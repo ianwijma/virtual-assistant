@@ -83,16 +83,23 @@ describe("BackupsView", () => {
     expect(html).toContain("412 MB");
   });
 
-  it("removes a marked copy when saved", async () => {
+  it("removes a copy at once, without a save", async () => {
     const features = createFakeFeaturesInterface();
-    const saved = await features.loadBackups();
-    const draft = structuredClone(saved);
-    const first = draft.copies[0];
-    if (first) first.removed = true;
-    expect(countChanges(saved, draft)).toBe(1);
+    const before = await features.loadBackups();
+    const first = before.copies[0];
+    if (!first) throw new Error("no seeded copy");
 
-    await features.saveBackups(draft);
+    const after = await features.removeBackupCopy(first.copyKey);
+    expect(after.copies).toHaveLength(before.copies.length - 1);
     const reloaded = await features.loadBackups();
-    expect(reloaded.copies).toHaveLength(saved.copies.length - 1);
+    expect(reloaded.copies.map((copy) => copy.copyKey)).not.toContain(
+      first.copyKey,
+    );
+  });
+
+  it("offers a Remove action for each copy", async () => {
+    const backups = await createFakeFeaturesInterface().loadBackups();
+    const html = render(<BackupsView draft={backups} onChange={noChange} />);
+    expect(html).toContain("Remove the copy of 2026-11-14");
   });
 });

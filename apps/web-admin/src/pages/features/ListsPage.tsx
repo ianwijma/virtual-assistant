@@ -6,7 +6,7 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type { FeaturesInterface, HouseholdLists } from "./features";
 import { useDraft } from "./useDraft";
 
@@ -75,15 +75,19 @@ export function ListsView({ draft, onChange }: ViewProps<HouseholdLists>) {
   );
 }
 
-export function ListsPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const state = useDraft(features.loadLists, features.saveLists);
+export function ListsPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const state = useDraft(
+    () => features.loadLists(),
+    (lists) => features.saveLists(lists),
+  );
   return (
     <FeaturePage
       path={["Lists"]}
       title="Lists"
       sentence="The lists the household shares."
       state={state}
+      onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => <ListsView draft={draft} onChange={onChange} />}
     </FeaturePage>

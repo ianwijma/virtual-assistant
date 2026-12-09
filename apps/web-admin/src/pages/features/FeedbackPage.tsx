@@ -9,7 +9,7 @@ import {
   Surface,
 } from "@heem/ui";
 import { useState } from "react";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type {
   FeaturesInterface,
   FeedbackReport,
@@ -183,15 +183,19 @@ export function FeedbackView({ draft, onChange }: ViewProps<FeedbackReports>) {
   );
 }
 
-export function FeedbackPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const state = useDraft(features.loadFeedback, features.saveFeedback);
+export function FeedbackPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const state = useDraft(
+    () => features.loadFeedback(),
+    (feedback) => features.saveFeedback(feedback),
+  );
   return (
     <FeaturePage
       path={["Feedback reports"]}
       title="Feedback reports"
       sentence="The issue as it will be filed. Trim what should not go with it."
       state={state}
+      onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => <FeedbackView draft={draft} onChange={onChange} />}
     </FeaturePage>

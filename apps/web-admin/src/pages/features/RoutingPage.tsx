@@ -11,7 +11,12 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import {
+  FeaturePage,
+  type PageProps,
+  useLeaveGuard,
+  type ViewProps,
+} from "./FeaturePage";
 import type {
   FeaturesInterface,
   PersonRouting,
@@ -147,48 +152,36 @@ export function RoutingView({ draft, onChange }: ViewProps<PersonRouting>) {
       <List kind="inset">
         <Row
           title="When no rule matches"
-          description={`A notification that matches no rule goes to ${draft.personName}'s phone.`}
+          description={
+            draft.fallbackDeviceName
+              ? `A notification that matches no rule goes to ${draft.fallbackDeviceName}.`
+              : "A notification that matches no rule goes only into the history."
+          }
         />
       </List>
     </>
   );
 }
 
-function RoutingEditor(props: {
-  features: FeaturesInterface;
-  person: RoutingPerson;
-}) {
-  const { features, person } = props;
-  const state = useDraft(
-    () => features.loadRouting(person.personEmail),
-    (routing) => features.saveRouting(person.personEmail, routing),
-  );
-  return (
-    <FeaturePage
-      path={["Notifications", person.personName]}
-      title={person.personName}
-      sentence="Where this person's notifications go, and when they wait."
-      state={state}
-    >
-      {(draft, onChange) => <RoutingView draft={draft} onChange={onChange} />}
-    </FeaturePage>
-  );
-}
-
-/** Notification routing: pick a person, then change their rules. */
-export function RoutingPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const [people, setPeople] = useState<RoutingPerson[]>([]);
-  const [chosenEmail, setChosenEmail] = useState<string>();
-  useEffect(() => {
-    features.listRoutingPeople().then((listed) => {
-      setPeople(listed);
-      setChosenEmail((now) => now ?? listed[0]?.personEmail);
-    });
-  }, [features]);
+function RoutingBody(
+  props: PageProps<FeaturesInterface> & {
+    people: RoutingPerson[];
+  },
+) {
+  const { features, people, onUnsavedChanges } = props;
+  const [chosenEmail, setChosenEmail] = useState(people[0]?.personEmail ?? "");
   const person = people.find((one) => one.personEmail === chosenEmail);
+  // The draft is one person's; another person drops it, so ask first.
+  const state = useDraft(
+    () => features.loadRouting(chosenEmail),
+    (routing) => features.saveRouting(chosenEmail, routing),
+    chosenEmail,
+  );
+  const guard = useLeaveGuard(state, [
+    person ? `${person.personName}'s routing` : "The routing",
+  ]);
   return (
-    <div className="flex min-w-0 gap-4">
+    <div className="relative flex min-w-0 gap-4">
       <ListColumn
         title="People"
         groups={[
@@ -202,15 +195,39 @@ export function RoutingPage(props: { features: FeaturesInterface }) {
           },
         ]}
         selectedId={chosenEmail}
-        onSelect={setChosenEmail}
+        onSelect={(email) => {
+          if (email !== chosenEmail) {
+            guard.request(() => setChosenEmail(email));
+          }
+        }}
       />
-      {person ? (
-        <RoutingEditor
-          key={person.personEmail}
-          features={features}
-          person={person}
-        />
-      ) : null}
+      <FeaturePage
+        path={["Notifications", person?.personName ?? ""]}
+        title={person?.personName ?? ""}
+        sentence="Where this person's notifications go, and when they wait."
+        state={state}
+        onUnsavedChanges={onUnsavedChanges}
+      >
+        {(draft, onChange) => <RoutingView draft={draft} onChange={onChange} />}
+      </FeaturePage>
+      {guard.sheet}
     </div>
+  );
+}
+
+/** Notification routing: pick a person, then change their rules. */
+export function RoutingPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const [people, setPeople] = useState<RoutingPerson[]>();
+  useEffect(() => {
+    features.listRoutingPeople().then(setPeople);
+  }, [features]);
+  if (people === undefined || people.length === 0) return null;
+  return (
+    <RoutingBody
+      features={features}
+      people={people}
+      onUnsavedChanges={onUnsavedChanges}
+    />
   );
 }

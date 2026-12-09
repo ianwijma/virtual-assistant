@@ -1,5 +1,5 @@
 import { Field, Select, SettingsGroup, SettingsLine } from "@heem/ui";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type { EmailSettings, FeaturesInterface } from "./features";
 import { useDraft } from "./useDraft";
 
@@ -43,15 +43,19 @@ export function EmailView({ draft, onChange }: ViewProps<EmailSettings>) {
   );
 }
 
-export function EmailPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const state = useDraft(features.loadEmail, features.saveEmail);
+export function EmailPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const state = useDraft(
+    () => features.loadEmail(),
+    (email) => features.saveEmail(email),
+  );
   return (
     <FeaturePage
       path={["Email"]}
       title="Email"
       sentence="The household mail account."
       state={state}
+      onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => <EmailView draft={draft} onChange={onChange} />}
     </FeaturePage>

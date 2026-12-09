@@ -1,5 +1,7 @@
+import { Trash } from "@heem/assets/icons";
 import {
-  Button,
+  DangerSection,
+  Icon,
   List,
   Row,
   RowValue,
@@ -7,7 +9,7 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type { BackupCopies, FeaturesInterface } from "./features";
 import { useDraft } from "./useDraft";
 
@@ -19,15 +21,17 @@ const AUTO_REMOVE_OPTIONS = [
   { value: "off", label: "Off" },
 ];
 
+const REMOVE_PREFIX = "remove-";
+
 /** The copies made before updates, and when old ones are removed. */
-export function BackupsView({ draft, onChange }: ViewProps<BackupCopies>) {
-  const markRemoved = (copyKey: string, removed: boolean) =>
-    onChange({
-      ...draft,
-      copies: draft.copies.map((copy) =>
-        copy.copyKey === copyKey ? { ...copy, removed } : copy,
-      ),
-    });
+export function BackupsView({
+  draft,
+  onChange,
+  onRemoveCopy,
+}: ViewProps<BackupCopies> & {
+  /** Removing a copy acts at once: it is not an edit of the draft. */
+  onRemoveCopy?: (copyKey: string) => void;
+}) {
   return (
     <>
       <SettingsGroup
@@ -43,26 +47,8 @@ export function BackupsView({ draft, onChange }: ViewProps<BackupCopies>) {
             {draft.copies.map((copy) => (
               <Row
                 key={copy.copyKey}
-                dimmed={copy.removed}
                 title={`${copy.madeOn}, version ${copy.version}`}
-                description={
-                  copy.removed
-                    ? "Will be removed when you save"
-                    : `${copy.sizeMegabytes} MB`
-                }
-                end={
-                  <>
-                    <RowValue>{`${copy.sizeMegabytes} MB`}</RowValue>
-                    <Button
-                      kind="quiet"
-                      size="small"
-                      aria-label={`${copy.removed ? "Keep" : "Remove"} the copy of ${copy.madeOn}`}
-                      onClick={() => markRemoved(copy.copyKey, !copy.removed)}
-                    >
-                      {copy.removed ? "Keep" : "Remove"}
-                    </Button>
-                  </>
-                }
+                end={<RowValue>{`${copy.sizeMegabytes} MB`}</RowValue>}
               />
             ))}
           </List>
@@ -72,7 +58,6 @@ export function BackupsView({ draft, onChange }: ViewProps<BackupCopies>) {
         <SettingsLine>
           <Select
             label="Remove copies on their own"
-            hint="Copies marked for removal are removed when you save."
             options={AUTO_REMOVE_OPTIONS}
             value={
               draft.autoRemoveAfterDays === null
@@ -88,21 +73,53 @@ export function BackupsView({ draft, onChange }: ViewProps<BackupCopies>) {
           />
         </SettingsLine>
       </SettingsGroup>
+      {draft.copies.length > 0 ? (
+        <DangerSection
+          sentence="A removed copy cannot be brought back."
+          actions={draft.copies.map((copy) => ({
+            id: `${REMOVE_PREFIX}${copy.copyKey}`,
+            icon: <Icon icon={Trash} />,
+            title: `Remove the copy of ${copy.madeOn}`,
+            summary: `Removes the ${copy.sizeMegabytes} MB copy made before version ${copy.version}.`,
+            consequence: `The copy of ${copy.madeOn} is removed at once. You cannot go back to it.`,
+            word: "Remove",
+          }))}
+          onConfirm={(id) => onRemoveCopy?.(id.slice(REMOVE_PREFIX.length))}
+        />
+      ) : null}
     </>
   );
 }
 
-export function BackupsPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const state = useDraft(features.loadBackups, features.saveBackups);
+export function BackupsPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const state = useDraft(
+    () => features.loadBackups(),
+    (backups) => features.saveBackups(backups),
+  );
+  const { applyToBoth } = state;
   return (
     <FeaturePage
       path={["Backups"]}
       title="Backups"
       sentence="Copies of the household made before updates."
       state={state}
+      onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => <BackupsView draft={draft} onChange={onChange} />}
+      {(draft, onChange) => (
+        <BackupsView
+          draft={draft}
+          onChange={onChange}
+          onRemoveCopy={(copyKey) => {
+            void features.removeBackupCopy(copyKey).then(() =>
+              applyToBoth((value) => ({
+                ...value,
+                copies: value.copies.filter((copy) => copy.copyKey !== copyKey),
+              })),
+            );
+          }}
+        />
+      )}
     </FeaturePage>
   );
 }

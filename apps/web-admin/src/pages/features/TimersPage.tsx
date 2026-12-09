@@ -1,5 +1,5 @@
 import { Field, List, Row, SettingsGroup, Toggle } from "@heem/ui";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type {
   FeaturesInterface,
   HouseholdTimer,
@@ -74,15 +74,19 @@ export function TimersView({ draft, onChange }: ViewProps<HouseholdTimers>) {
   );
 }
 
-export function TimersPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const state = useDraft(features.loadTimers, features.saveTimers);
+export function TimersPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const state = useDraft(
+    () => features.loadTimers(),
+    (timers) => features.saveTimers(timers),
+  );
   return (
     <FeaturePage
       path={["Timers and alarms"]}
       title="Timers and alarms"
       sentence="The timers and alarms of the household."
       state={state}
+      onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => <TimersView draft={draft} onChange={onChange} />}
     </FeaturePage>

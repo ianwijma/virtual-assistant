@@ -13,6 +13,7 @@ import type { ComponentType } from "react";
 import { BackupsPage } from "./BackupsPage";
 import { ClipboardPage } from "./ClipboardPage";
 import { EmailPage } from "./EmailPage";
+import type { PageProps } from "./FeaturePage";
 import { FeedbackPage } from "./FeedbackPage";
 import type { FeaturesInterface } from "./features";
 import { ListsPage } from "./ListsPage";
@@ -32,7 +33,7 @@ export type FeaturePageEntry = {
   title: string;
   summary: string;
   icon: PhosphorIcon;
-  Page: ComponentType<{ features: FeaturesInterface }>;
+  Page: ComponentType<PageProps<FeaturesInterface>>;
 };
 
 /** The pages of the features, in the order of the admin panel. */

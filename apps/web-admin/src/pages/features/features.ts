@@ -100,8 +100,6 @@ export type BackupCopy = {
   madeOn: string;
   version: string;
   sizeMegabytes: number;
-  /** Marked for removal; the save removes it. */
-  removed: boolean;
 };
 
 export type BackupCopies = {
@@ -165,8 +163,12 @@ export interface FeaturesInterface {
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
   loadWallpapers(): Promise<WallpaperGalleries>;
   saveWallpapers(wallpapers: WallpaperGalleries): Promise<WallpaperGalleries>;
+  /** Acts at once, not with the save bar. Gives back what the server holds. */
+  removeWallpaperGallery(galleryKey: string): Promise<WallpaperGalleries>;
   loadBackups(): Promise<BackupCopies>;
   saveBackups(backups: BackupCopies): Promise<BackupCopies>;
+  /** Acts at once, not with the save bar. Gives back what the server holds. */
+  removeBackupCopy(copyKey: string): Promise<BackupCopies>;
   loadTimers(): Promise<HouseholdTimers>;
   saveTimers(timers: HouseholdTimers): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
@@ -362,21 +364,18 @@ const SEED_BACKUPS: BackupCopies = {
       madeOn: "2026-11-14",
       version: "0.8.2",
       sizeMegabytes: 412,
-      removed: false,
     },
     {
       copyKey: "copy-2",
       madeOn: "2026-10-02",
       version: "0.8.1",
       sizeMegabytes: 398,
-      removed: false,
     },
     {
       copyKey: "copy-3",
       madeOn: "2026-08-19",
       version: "0.8.0",
       sizeMegabytes: 371,
-      removed: false,
     },
   ],
 };
@@ -447,14 +446,19 @@ const SEED_CLIPBOARD: ClipboardDefaults = {
 };
 
 /** One stored value: load gives a copy, save stores a copy and gives it back. */
-function makeStore<T>(seed: T, settle: (stored: T) => T = (stored) => stored) {
+function makeStore<T>(seed: T) {
   let stored = structuredClone(seed);
   return {
     async load(): Promise<T> {
       return structuredClone(stored);
     },
     async save(next: T): Promise<T> {
-      stored = settle(structuredClone(next));
+      stored = structuredClone(next);
+      return structuredClone(stored);
+    },
+    /** A change that acts at once, on what is stored. */
+    async change(apply: (current: T) => T): Promise<T> {
+      stored = apply(structuredClone(stored));
       return structuredClone(stored);
     },
   };
@@ -470,11 +474,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   );
   const feedback = makeStore(SEED_FEEDBACK);
   const wallpapers = makeStore(SEED_WALLPAPERS);
-  // The save removes the copies that were marked.
-  const backups = makeStore(SEED_BACKUPS, (stored) => ({
-    ...stored,
-    copies: stored.copies.filter((copy) => !copy.removed),
-  }));
+  const backups = makeStore(SEED_BACKUPS);
   const timers = makeStore(SEED_TIMERS);
   const lists = makeStore(SEED_LISTS);
   const email = makeStore(SEED_EMAIL);
@@ -500,8 +500,20 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     saveFeedback: feedback.save,
     loadWallpapers: wallpapers.load,
     saveWallpapers: wallpapers.save,
+    removeWallpaperGallery: (galleryKey) =>
+      wallpapers.change((current) => ({
+        ...current,
+        galleries: current.galleries.filter(
+          (gallery) => gallery.galleryKey !== galleryKey,
+        ),
+      })),
     loadBackups: backups.load,
     saveBackups: backups.save,
+    removeBackupCopy: (copyKey) =>
+      backups.change((current) => ({
+        ...current,
+        copies: current.copies.filter((copy) => copy.copyKey !== copyKey),
+      })),
     loadTimers: timers.load,
     saveTimers: timers.save,
     loadLists: lists.load,

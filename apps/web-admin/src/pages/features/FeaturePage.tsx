@@ -1,5 +1,5 @@
-import { Banner, PageHead, SaveBar } from "@heem/ui";
-import type { ReactNode } from "react";
+import { Banner, LeaveSheetLayer, PageHead, SaveBar } from "@heem/ui";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { DraftState } from "./useDraft";
 
 /** The props of the pure view each page exports: the draft and a way to change it. */
@@ -7,6 +7,58 @@ export type ViewProps<T> = {
   draft: T;
   onChange: (next: T) => void;
 };
+
+/** The props every features page takes. */
+export type PageProps<Features> = {
+  features: Features;
+  /** Called when the number of unsaved changes changes, so a frame can ask before it switches destination. */
+  onUnsavedChanges?: (changeCount: number) => void;
+};
+
+/**
+ * The guard for a choice inside a page that would drop the draft (another
+ * person's page, for example). `request(go)` runs `go` at once when nothing is
+ * unsaved. Otherwise it holds `go` and shows the leave sheet in `sheet`: Save
+ * saves and then goes, Discard discards and then goes, Stay keeps the draft.
+ */
+export function useLeaveGuard<T extends object>(
+  state: DraftState<T>,
+  /** What changed, in words, for the sheet. */
+  changes: readonly string[],
+) {
+  const [held, setHeld] = useState<{ go: () => void }>();
+  const { changeCount, save, discard } = state;
+  const request = (go: () => void) => {
+    if (changeCount === 0) go();
+    else setHeld({ go });
+  };
+  const sheet =
+    held === undefined ? null : (
+      <LeaveSheetLayer
+        changes={changes}
+        onSave={() => {
+          const { go } = held;
+          void save().then((saved) => {
+            if (saved) {
+              setHeld(undefined);
+              go();
+            } else {
+              // The save failed: the banner says why, and the admin stays.
+              setHeld(undefined);
+            }
+          });
+        }}
+        onDiscard={() => {
+          const { go } = held;
+          discard();
+          setHeld(undefined);
+          go();
+        }}
+        onStay={() => setHeld(undefined)}
+      />
+    );
+  return { request, sheet };
+}
 
 /**
  * The shell every features page uses: the head, the page's content once the
@@ -18,17 +70,24 @@ export function FeaturePage<T extends object>({
   title,
   sentence,
   state,
+  onUnsavedChanges,
   children,
 }: {
   path: string[];
   title: string;
   sentence?: string;
   state: DraftState<T>;
+  onUnsavedChanges?: (changeCount: number) => void;
   /** The content, given the draft. Use the page's `XxxView` here. */
   children: (draft: T, onChange: (next: T) => void) => ReactNode;
 }) {
   const { draft, setDraft, changeCount, saving, problem, save, discard } =
     state;
+  const report = useRef(onUnsavedChanges);
+  report.current = onUnsavedChanges;
+  useEffect(() => {
+    report.current?.(changeCount);
+  }, [changeCount]);
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHead path={path} title={title} sentence={sentence} />
@@ -45,7 +104,7 @@ export function FeaturePage<T extends object>({
         changeCount={changeCount}
         saving={saving}
         onDiscard={discard}
-        onSave={save}
+        onSave={() => void save()}
       />
     </div>
   );

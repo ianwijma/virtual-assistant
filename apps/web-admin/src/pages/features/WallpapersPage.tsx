@@ -11,7 +11,7 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useState } from "react";
-import { FeaturePage, type ViewProps } from "./FeaturePage";
+import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
   type FeaturesInterface,
   gradientPicture,
@@ -133,6 +133,7 @@ function GalleryEditor(props: {
             <Select
               label="Add a device"
               placeholder="Choose a device"
+              value=""
               options={freeDevices.map((name) => ({
                 value: name,
                 label: name,
@@ -166,7 +167,7 @@ function GalleryEditor(props: {
             icon: <Icon icon={Trash} />,
             title: "Remove gallery",
             summary: "Removes the gallery and its pictures.",
-            consequence: `The gallery ${gallery.name} and its ${gallery.pictures.length} pictures are removed. Its devices go back to their own wallpaper. Press Save to make it final.`,
+            consequence: `The gallery ${gallery.name} and its ${gallery.pictures.length} pictures are removed. Its devices go back to their own wallpaper. This happens at once.`,
             word: "Remove",
           },
         ]}
@@ -185,7 +186,11 @@ function counted(amount: number, noun: string): string {
 export function WallpapersView({
   draft,
   onChange,
-}: ViewProps<WallpaperGalleries>) {
+  onRemoveGallery,
+}: ViewProps<WallpaperGalleries> & {
+  /** Removing a gallery acts at once: it is not an edit of the draft. */
+  onRemoveGallery?: (galleryKey: string) => void;
+}) {
   const [chosenKey, setChosenKey] = useState<string>();
   const gallery =
     draft.galleries.find((one) => one.galleryKey === chosenKey) ??
@@ -225,12 +230,7 @@ export function WallpapersView({
             }
             onRemoveGallery={() => {
               setChosenKey(undefined);
-              onChange({
-                ...draft,
-                galleries: draft.galleries.filter(
-                  (one) => one.galleryKey !== gallery.galleryKey,
-                ),
-              });
+              onRemoveGallery?.(gallery.galleryKey);
             }}
           />
         </div>
@@ -239,18 +239,37 @@ export function WallpapersView({
   );
 }
 
-export function WallpapersPage(props: { features: FeaturesInterface }) {
-  const { features } = props;
-  const state = useDraft(features.loadWallpapers, features.saveWallpapers);
+export function WallpapersPage(props: PageProps<FeaturesInterface>) {
+  const { features, onUnsavedChanges } = props;
+  const state = useDraft(
+    () => features.loadWallpapers(),
+    (wallpapers) => features.saveWallpapers(wallpapers),
+  );
+  const { applyToBoth } = state;
   return (
     <FeaturePage
       path={["Wallpapers"]}
       title="Wallpapers"
       sentence="Galleries of pictures, and the devices that show them."
       state={state}
+      onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => (
-        <WallpapersView draft={draft} onChange={onChange} />
+        <WallpapersView
+          draft={draft}
+          onChange={onChange}
+          onRemoveGallery={(galleryKey) => {
+            // Acts at once: the save bar does not count it.
+            void features.removeWallpaperGallery(galleryKey).then(() =>
+              applyToBoth((value) => ({
+                ...value,
+                galleries: value.galleries.filter(
+                  (one) => one.galleryKey !== galleryKey,
+                ),
+              })),
+            );
+          }}
+        />
       )}
     </FeaturePage>
   );
