@@ -52,7 +52,7 @@ export function CallScreen({
       <div className="relative flex-none px-3">
         <CallHeader
           name={assistantName}
-          state={state}
+          state={muted ? "muted" : state}
           time={time}
           person={person}
         />

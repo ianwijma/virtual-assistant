@@ -106,9 +106,8 @@ drawn on their pages (2 December 2026).
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
-- On the assistant screen, should the assistant's name open a menu of
-  assistants to switch between? Built now: from 600 the name shows with
-  a caret at the top left, but it does nothing when touched, and on a
-  narrow screen the name has no caret.
-  Suggested answer: yes, and the screen gets the list of assistants
-  passed in.
+- Two approved pages disagree on the chat bar's hint text: the chat page
+  says "Message Juno", while the chat bar's own page and the assistant,
+  stage and call pages say "Type to Juno…". Which is it?
+  Suggested answer: "Type to Juno…", as on the chat bar component's own
+  page and most pages; the build uses it.

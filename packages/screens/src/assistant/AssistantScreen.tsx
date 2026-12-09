@@ -1,16 +1,26 @@
-import { CaretDown, ChatCircle } from "@heem/assets/icons";
+import { ChatCircle } from "@heem/assets/icons";
 import {
   type ConversationEntry,
   Dot,
-  Icon,
   RoundButton,
   StageColumn,
+  TopBar,
+  TopDock,
 } from "@heem/ui";
 import type { ReactNode } from "react";
+import { topBarOffset } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
+import { type AssistantChoice, AssistantNameMenu } from "./AssistantMenu";
 
 export type AssistantScreenProps = {
   assistantName: string;
+  /** The assistants of the home. With several, the name opens a menu of them. */
+  assistants?: AssistantChoice[];
+  assistantId?: string;
+  onChooseAssistant?: (assistantId: string) => void;
+  /** The top bar's end, narrow: the person's avatar, a core `Avatar` of size 32. */
+  avatar?: ReactNode;
+  onAvatar?: () => void;
   /** The whole figure. */
   figure: ReactNode;
   widthClass: WidthClass;
@@ -63,6 +73,11 @@ function NameAndState({
  */
 export function AssistantScreen({
   assistantName,
+  assistants = [],
+  assistantId = "",
+  onChooseAssistant,
+  avatar,
+  onAvatar,
   figure,
   widthClass,
   onStartCall,
@@ -83,9 +98,39 @@ export function AssistantScreen({
     </button>
   );
 
+  const several = assistants.length > 1;
+  const nameMenu = (className?: string) => (
+    <AssistantNameMenu
+      assistants={assistants}
+      assistantId={assistantId}
+      assistantName={assistantName}
+      onChooseAssistant={onChooseAssistant}
+      className={className}
+    />
+  );
+
   if (widthClass === "narrow") {
     return (
-      <div className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pt-4 pb-[calc(var(--s-16)+var(--s-8))]">
+      <div
+        className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8))]"
+        style={{ paddingTop: topBarOffset }}
+      >
+        <TopDock>
+          <div className="relative mx-3">
+            {/* The shared bar holds only a plain title: with several assistants
+                the name and its caret are drawn over the bar's empty title. */}
+            <TopBar
+              title={several ? "" : assistantName}
+              avatar={avatar}
+              onAvatar={onAvatar}
+            />
+            {several ? (
+              <div className="absolute inset-y-[0px] start-4 flex items-center">
+                {nameMenu("type-body-strong text-text")}
+              </div>
+            ) : null}
+          </div>
+        </TopDock>
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}
         </div>
@@ -104,9 +149,8 @@ export function AssistantScreen({
             : "0px",
         }}
       >
-        <div className="flex w-full flex-none items-center gap-1 type-heading text-text">
-          {assistantName}
-          <Icon icon={CaretDown} small />
+        <div className="flex w-full flex-none items-center type-heading text-text">
+          {nameMenu()}
         </div>
         <div className="flex min-h-[0] flex-1 items-center justify-center">
           {figureButton}

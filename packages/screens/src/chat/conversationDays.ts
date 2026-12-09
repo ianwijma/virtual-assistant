@@ -1,7 +1,7 @@
 import type { ConversationSummary } from "./ChatScreen";
 
 export type ConversationDay = {
-  /** "Today", "Yesterday" or the date. */
+  /** "Today", "Yesterday", "Earlier this week" or the date. */
   label: string;
   conversations: ConversationSummary[];
 };
@@ -23,10 +23,26 @@ function dayLabel(timestamp: number, now: number): string {
   );
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
+  if (days < 7) return "Earlier this week";
   return new Date(timestamp).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
   });
+}
+
+/** The second line of a row: the time today and yesterday, else the weekday. */
+export function conversationWhen(timestamp: number, now: number): string {
+  const days = Math.round(
+    (startOfDay(now) - startOfDay(timestamp)) / dayMilliseconds,
+  );
+  const date = new Date(timestamp);
+  if (days <= 1) {
+    return date.toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  return date.toLocaleDateString("en-GB", { weekday: "long" });
 }
 
 /** Conversations grouped by the day of their last words, newest day first. */

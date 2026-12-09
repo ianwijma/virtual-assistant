@@ -3,21 +3,29 @@ import type { ConversationEntry } from "@heem/ui";
 
 /** One line of the thread as it grows from `voice.text` messages. */
 export type ConversationLine = {
+  /** Counts the conversations: line numbers start at 1 again in each. */
+  conversation: number;
   line: number;
   side: "assistant" | "me";
   text: string;
   done: boolean;
 };
 
-/** Adds the words to the line of that number, or starts a new line. */
+/**
+ * Adds the words to the line of that number in that conversation, or starts
+ * a new line.
+ */
 export function applyVoiceText(
   lines: ConversationLine[],
   message: VoiceText,
+  conversation = 0,
 ): ConversationLine[] {
-  const known = lines.some((entry) => entry.line === message.line);
+  const same = (entry: ConversationLine) =>
+    entry.conversation === conversation && entry.line === message.line;
+  const known = lines.some(same);
   if (known) {
     return lines.map((entry) =>
-      entry.line === message.line
+      same(entry)
         ? {
             ...entry,
             text: entry.text + message.append,
@@ -29,6 +37,7 @@ export function applyVoiceText(
   return [
     ...lines,
     {
+      conversation,
       line: message.line,
       side: message.from === "assistant" ? "assistant" : "me",
       text: message.append,
@@ -43,7 +52,7 @@ export function conversationEntries(
 ): ConversationEntry[] {
   return lines.map((entry) => ({
     kind: "message",
-    id: `line-${entry.line}`,
+    id: `line-${entry.conversation}-${entry.line}`,
     side: entry.side,
     text: entry.text,
   }));

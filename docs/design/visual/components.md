@@ -1084,6 +1084,11 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
+- Two approved pages disagree on the chat bar's hint text: the chat page
+  says "Message Juno", while the chat bar's own page and the assistant,
+  stage and call pages say "Type to Juno…". Which is it?
+  Suggested answer: "Type to Juno…", as on the chat bar component's own
+  page and most pages; the build uses it.
 - Which component is the assistant's card on top of the Overview? The
   phone design and this page show it, but no component is named for it.
   The screens package draws it with a notification row for now.

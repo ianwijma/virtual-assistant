@@ -9,12 +9,10 @@ import {
   StageColumn,
 } from "@heem/ui";
 import { useState } from "react";
-import type { WidthClass } from "../layout/width";
 import type { CallScreenProps } from "./CallScreen";
 import { useUnfold } from "./useUnfold";
 
 export type StageScreenProps = CallScreenProps & {
-  widthClass: WidthClass;
   /** The column with the conversation is shown. */
   chatShown: boolean;
   entries: ConversationEntry[];
@@ -68,7 +66,7 @@ export function StageScreen({
           <CallHeader
             wide
             name={assistantName}
-            state={state}
+            state={muted ? "muted" : state}
             time={time}
             person={person}
           />

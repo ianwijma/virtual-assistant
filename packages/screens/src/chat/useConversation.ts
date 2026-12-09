@@ -1,6 +1,6 @@
 import type { Bridge, DeviceState } from "@heem/bridge";
 import type { ConversationEntry } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyVoiceText,
   type ConversationLine,
@@ -17,16 +17,21 @@ export function useConversation(bridge: Bridge, assistantId: string) {
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [muted, setMuted] = useState(false);
 
+  // Line numbers start at 1 again in each conversation: `voice.closed` ends one.
+  const conversation = useRef(0);
+
   useEffect(() => {
     const stops = [
-      bridge.on("voice.text", (message) =>
-        setLines((current) => applyVoiceText(current, message)),
-      ),
+      bridge.on("voice.text", (message) => {
+        const number = conversation.current;
+        setLines((current) => applyVoiceText(current, message, number));
+      }),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
         setMuted(message.muted ?? false);
       }),
       bridge.on("voice.closed", () => {
+        conversation.current += 1;
         setDeviceState("idle");
         setMuted(false);
       }),

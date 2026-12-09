@@ -13,8 +13,23 @@ test("words for a known line are appended to it", () => {
     message({ append: " there", done: true }),
   );
   expect(second).toEqual([
-    { line: 1, side: "assistant", text: "Hello there", done: true },
+    {
+      conversation: 0,
+      line: 1,
+      side: "assistant",
+      text: "Hello there",
+      done: true,
+    },
   ]);
+});
+
+test("line 1 of a new conversation does not merge into the old line 1", () => {
+  const old = applyVoiceText([], message({ append: "Old" }), 0);
+  const lines = applyVoiceText(old, message({ append: "New" }), 1);
+  expect(lines.map((entry) => entry.text)).toEqual(["Old", "New"]);
+  expect(
+    new Set(conversationEntries(lines).map((entry) => entry.id)).size,
+  ).toBe(2);
 });
 
 test("a new line number adds a line after the others", () => {
@@ -24,8 +39,8 @@ test("a new line number adds a line after the others", () => {
   );
   expect(lines.map((entry) => entry.line)).toEqual([1, 2]);
   expect(conversationEntries(lines).map((entry) => entry.id)).toEqual([
-    "line-1",
-    "line-2",
+    "line-0-1",
+    "line-0-2",
   ]);
 });
 

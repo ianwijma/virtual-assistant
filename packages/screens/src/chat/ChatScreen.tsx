@@ -1,18 +1,17 @@
-import { CaretDown } from "@heem/assets/icons";
 import {
   ChatBar,
   Conversation,
   type ConversationEntry,
   FoldedCall,
   type FoldedCallProps,
-  Icon,
   ListColumn,
   type ListColumnGroup,
   TopBar,
 } from "@heem/ui";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type AssistantChoice, AssistantNameMenu } from "../assistant";
 import type { WidthClass } from "../layout/width";
-import { groupConversationsByDay } from "./conversationDays";
+import { conversationWhen, groupConversationsByDay } from "./conversationDays";
 
 /** An earlier conversation, for the list. */
 export type ConversationSummary = {
@@ -24,6 +23,12 @@ export type ConversationSummary = {
 
 export type ChatScreenProps = {
   assistantName: string;
+  /** The assistants of the home. With several, the name opens a menu of them. */
+  assistants?: AssistantChoice[];
+  assistantId?: string;
+  onChooseAssistant?: (assistantId: string) => void;
+  /** Home cannot be reached: the chat bar is off. */
+  unreachable?: boolean;
   entries: ConversationEntry[];
   /** The assistant hears the person: "Listening..." under the last bubble. */
   listening?: boolean;
@@ -79,6 +84,10 @@ function FoldIn({ children }: { children: ReactNode }) {
  */
 export function ChatScreen({
   assistantName,
+  assistants = [],
+  assistantId = "",
+  onChooseAssistant,
+  unreachable,
   entries,
   listening,
   widthClass,
@@ -93,16 +102,28 @@ export function ChatScreen({
   // Narrow only: the list of conversations in place of the thread.
   const [listShown, setListShown] = useState(false);
   const narrow = widthClass === "narrow";
+  const several = assistants.length > 1;
+  const now = Date.now();
+  const nameMenu = (className?: string) => (
+    <AssistantNameMenu
+      assistants={assistants}
+      assistantId={assistantId}
+      assistantName={assistantName}
+      onChooseAssistant={onChooseAssistant}
+      className={className}
+    />
+  );
 
   const groups: ListColumnGroup[] = groupConversationsByDay(
     conversations,
-    Date.now(),
+    now,
   ).map((day) => ({
     id: day.label,
     label: day.label,
     items: day.conversations.map((conversation) => ({
       id: conversation.conversationId,
       title: conversation.title,
+      description: conversationWhen(conversation.lastAt, now),
     })),
   }));
 
@@ -135,6 +156,7 @@ export function ChatScreen({
       <ChatBar
         onSend={onSend}
         onCall={onCall}
+        unreachable={unreachable}
         placeholder={`Type to ${assistantName}…`}
       />
     </>
@@ -157,11 +179,22 @@ export function ChatScreen({
     return (
       <div className="absolute inset-[0px] flex flex-col gap-2 p-3 pb-[calc(var(--s-16)+var(--s-8))]">
         {folded ?? (
-          <TopBar
-            title={assistantName}
-            backLabel="Conversations"
-            onBack={() => setListShown(true)}
-          />
+          <div className="relative">
+            {/* The shared bar holds only a plain title: with several assistants
+                the name and its caret are drawn over the bar's empty title. */}
+            <TopBar
+              title={several ? "" : assistantName}
+              backLabel="Conversations"
+              onBack={() => setListShown(true)}
+            />
+            {several ? (
+              <div className="pointer-events-none absolute inset-[0px] flex items-center justify-center">
+                <div className="pointer-events-auto">
+                  {nameMenu("type-body-strong text-text")}
+                </div>
+              </div>
+            ) : null}
+          </div>
         )}
         {thread}
       </div>
@@ -173,9 +206,8 @@ export function ChatScreen({
       {list("h-full")}
       <div className="flex min-h-[0] min-w-[0] flex-1 flex-col gap-2">
         {folded}
-        <div className="type-heading flex flex-none items-center gap-1 px-2 py-1">
-          {assistantName}
-          <Icon icon={CaretDown} small />
+        <div className="type-heading flex flex-none items-center px-2 py-1">
+          {nameMenu()}
         </div>
         {thread}
       </div>
