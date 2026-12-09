@@ -31,8 +31,8 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 42 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
-| 5 | Milestone 3: the rest of the first release | 14, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
+| 4 | Milestone 2: voice, and the first features | 43 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
+| 5 | Milestone 3: the rest of the first release | 15, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
 What each part of a stage builds, what it needs and when it is done is
@@ -183,6 +183,7 @@ merged.
   tags, the character's state, the figure driven by the server.
 - **Server:** settings and the audit log, notifications and routing
   with the Notifications module, approvals, timers, lists, feedback;
+  the notifications service wired in the running server;
   the timer and list messages with their sync to clients; the admin
   backend, which gives the admin pages their messages and handlers.
 - **UI:** the composed components (three threads, by group), the
@@ -234,6 +235,8 @@ M1, the two M2 threads, M3 and the release check the parts together.
 - **Cards an assistant composes:** A2UI checking and compiling, the rest
   of the catalogue, input sent back. It waits for the owner's answers
   to the two open questions on the catalogue and on entered input.
+- **Admin panel:** the features pages whose backend is built in this
+  stage: wallpapers, backups, email and clipboard.
 - **Providers:** Claude Code and Codex, the cloud speech services.
 - **Running it:** Tailscale, updates and backups.
 - **Models and notices:** the local speech model and voice, downloaded
@@ -369,30 +372,3 @@ Each is also in [the open questions list](open-questions.md).
 - Reading: Launcher keeps its `Needs`. Its actions run on the device and
   need no backend part. Clipboard builds its own server part, and its
   launcher check now runs with a test server.
-- The running server does not hook up the notifications service: it
-  builds no `NotificationService` and sends no `notifications.delivered`,
-  `changed` or `removed` (`apps/server/src/notifications/mod.rs`). No
-  package owns that wiring, and Shared screens in the desktop app needs
-  it. Who builds it?
-  Suggested answer: a small backend package "Notifications wired in the
-  server", owning `apps/server/src/bootstrap` (the notifications wiring
-  only) and the connection's notifications dispatch, needing
-  Notifications and routing and Settings and audit log. Done when: a
-  notification sent with the module's tool reaches a test client as
-  `notifications.delivered`, and an action on it comes back. Also in
-  [notifications and routing](design/technical/server/notifications-and-routing.md).
-- The features page also shows wallpapers, the backup overview, email
-  and clipboard, whose backends are milestone 3 packages. Under backend
-  first, how do those pages land?
-  Suggested answer: Admin pages: features finishes with the routing,
-  feedback, timers and lists pages on the real server. A follow-up
-  package "Admin pages: features of milestone 3", owning the same folder
-  after Features is merged, adds the wallpaper, backup, email and
-  clipboard pages once Wallpapers, Updates and backups, New-email
-  notifications and Clipboard are merged. Also in
-  [web-admin](design/technical/clients/web-admin.md).
-- What may the admin panel do with the vault through Admin backend?
-  Suggested answer: list the names of the stored secrets and when each
-  was set, set or replace a secret, and remove one. A secret is never
-  sent back to the panel. Also in [vault](design/technical/server/vault.md)
-  and [web-admin](design/technical/clients/web-admin.md).

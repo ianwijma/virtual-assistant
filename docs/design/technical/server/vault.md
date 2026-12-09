@@ -32,6 +32,9 @@ Status: draft. Only the outline is decided.
 - **An AI provider's API key reaches the vault in the first set-up.**
   `setup.ai_provider` carries the key, and the server stores it in the
   vault. This is built in M1, the joined path.
+- **The admin panel lists the names of the stored secrets, and can set,
+  replace or remove a secret.** It never shows a stored secret back: the
+  server sends no secret to the panel (decision 1203).
 - **Encrypting the secrets comes later,** together with the vault for
   sealed data and the password manager. The vault is built so that
   encryption can be added without a painful migration.
@@ -49,10 +52,6 @@ without sealed data.
 
 ## Open questions
 
-- What may the admin panel do with the vault through Admin backend?
-  Suggested answer: list the names of the stored secrets and when each
-  was set, set or replace a secret, and remove one. A secret is never
-  sent back to the panel.
 
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a

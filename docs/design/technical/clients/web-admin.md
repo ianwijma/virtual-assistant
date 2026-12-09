@@ -27,6 +27,13 @@ fulfils "a screen for every setting".
 - The household device invites, and the devices waiting for approval.
 - The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
+- The [vault](../server/vault.md): the names of the stored secrets, and
+  setting, replacing or removing a secret. A stored secret is never
+  shown back.
+
+The feature pages land in two steps (decision 1202): routing, feedback,
+timers and lists in milestone 2; wallpapers, the backup overview, email
+and clipboard in milestone 3, once their backends are merged.
 
 ## What it keeps in the browser
 
@@ -267,16 +274,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- The features page also shows wallpapers, the backup overview, email
-  and clipboard, whose backends are milestone 3 packages. Under backend
-  first, how do those pages land?
-  Suggested answer: Admin pages: features finishes with the routing,
-  feedback, timers and lists pages on the real server. A follow-up
-  package "Admin pages: features of milestone 3", owning the same folder
-  after Features is merged, adds the wallpaper, backup, email and
-  clipboard pages once Wallpapers, Updates and backups, New-email
-  notifications and Clipboard are merged.
-- What may the admin panel do with the vault through Admin backend?
-  Suggested answer: list the names of the stored secrets and when each
-  was set, set or replace a secret, and remove one. A secret is never
-  sent back to the panel.
+None at the moment.

@@ -481,7 +481,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-42 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
+43 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
 
 ### Voice loop
 
@@ -855,6 +855,24 @@ Done when: Each screen works against the mock at phone, tablet and desktop width
 
 Design: [mobile](design/technical/clients/mobile.md), [phone](design/visual/phone.md), [tablet](design/visual/tablet.md).
 
+### Notifications wired in the server
+
+A building thread. A small backend package: the running server builds no `NotificationService` and sends no notifications to devices (`apps/server/src/notifications/mod.rs`).
+
+- One `NotificationService` built in the running server, with the real clock, a directory over the people and devices tables, the household's time zone and a sender over the connection registry.
+- The connection hands every message from a signed-in device to the service, and tells it when a device connects and when its last connection ends.
+- A tick about once a minute; the routing rules and quiet hours loaded from Settings.
+- The Notifications module's tools get the service as their sender.
+- Small wiring pull requests for the server's start-up and the connection, which S2 owns.
+
+Owns: `apps/server/src/bootstrap` (the notifications wiring only), `apps/server/src/connection` (the notifications dispatch only).
+
+Needs: Notifications and routing, Settings and audit log.
+
+Done when: In a test against the real server, a notification sent with the module's tool reaches a test client as `notifications.delivered`, and an action on it comes back.
+
+Design: [notifications-and-routing](design/technical/server/notifications-and-routing.md).
+
 ### Shared screens in the desktop app
 
 A building thread. A wiring package: `@heem/screens` is used only by its own demo, and the desktop app's settings view runs on a fake store.
@@ -869,7 +887,7 @@ A building thread. A wiring package: `@heem/screens` is used only by its own dem
 
 Owns: `apps/client/src/screens`, `apps/client/src/settings` (the settings store only), the app's root component (the screens wiring only).
 
-Needs: Shared screens: overview and timeline, Shared screens: assistant, call and chat, Notification cards and settings view, M1 The joined path, Notifications and routing, Settings and audit log, Device store; and the notifications service hooked up in the running server, which no package owns yet (open question in [the plan](implementation-plan.md#open-questions)).
+Needs: Shared screens: overview and timeline, Shared screens: assistant, call and chat, Notification cards and settings view, M1 The joined path, Notifications and routing, Settings and audit log, Device store, Notifications wired in the server.
 
 Done when: On the desktop app with a test server, a notification sent with the Notifications module's tool shows on the Overview and as a card and is answered from its row menu; text typed in Chat gets the assistant's reply; and a setting changed in the settings view reaches a second device.
 
@@ -981,7 +999,7 @@ A building thread. The backend the admin pages need and no package owns. Checked
 - AI providers: the list of providers with their state, and a test of one. Today there is only `setup.ai_provider` at first run.
 - Speech: the speech settings (provider, language, voice, the wake word's sensitivity per device), stored through Settings, and a test of each.
 - Modules: the list of modules, and turning one on or off.
-- The vault: setting and replacing a secret, such as a provider's key. What else the panel may do with it is an open question.
+- The vault: the names of the stored secrets, and setting, replacing or removing a secret, such as a provider's key. A stored secret is never sent back to the panel (decision 1203).
 - Settings read and write for the admin panel, in the household's, a person's and a device's scope, through the Settings service. A device already writes its own settings through sync.
 - Feedback reports: the list, the preview of the issue, and sending it. Feedback has no protocol messages.
 - Each handler checks the permission: an admin reaches everything, a member only their own things, so Admin pages: a member's own things is filtered by the server.
@@ -992,7 +1010,7 @@ Owns: `crates/protocol/src/admin.rs`, `apps/server/src/admin`, `apps/server/src/
 
 Needs: M1 The joined path, S2 Server, identity and pairing, S3 AI and tools, S8 Speech parts, Settings and audit log, Assistant voice and character, Feedback.
 
-Done when: In a test against the real server, an admin's test client creates, reads, changes and deletes an assistant and gives it a module; lists the providers and tests one; saves a speech setting and tests the voice; turns a module off and on; sets a secret; reads and writes a setting in each scope; and lists a feedback report with its preview. A member's test client gets only their own things and is refused the rest.
+Done when: In a test against the real server, an admin's test client creates, reads, changes and deletes an assistant and gives it a module; lists the providers and tests one; saves a speech setting and tests the voice; turns a module off and on; lists the secret names, sets, replaces and removes a secret, and never gets a stored secret back; reads and writes a setting in each scope; and lists a feedback report with its preview. A member's test client gets only their own things and is refused the rest.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [assistants](design/technical/voice/assistants.md), [ai-providers](design/technical/server/ai-providers.md), [settings](design/technical/server/settings.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md), [feedback](design/technical/server/feedback.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
 
@@ -1081,13 +1099,13 @@ A building thread.
 - The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
 - A page for each other feature of the system: timers, lists, email and clipboard.
 - Held: pull requests 167 and 168 were built on the mock. They wait until Admin backend is merged; then this thread wires the pages to the real server and finishes.
-- The wallpaper, backup, email and clipboard pages read backends of milestone 3. How they land is an open question in [the plan](implementation-plan.md#open-questions).
+- This package finishes with the routing, feedback, timers and lists pages. The wallpaper, backup, email and clipboard pages read backends of milestone 3; Admin pages: features of milestone 3 adds them (decision 1202).
 
 Owns: `apps/web-admin/src/pages/features`.
 
 Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server, Timer and list messages.
 
-Done when: Against the real server, each page whose backend is merged shows its data and saves a change with the save bar: at least the routing, feedback, timers and lists pages.
+Done when: Against the real server, the routing, feedback, timers and lists pages each show their data and save a change with the save bar.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [server](design/technical/server/README.md).
 
@@ -1273,7 +1291,7 @@ Design: [voice](design/technical/voice/README.md#speed-targets), [mobile](design
 
 ## Stage 5: Milestone 3: the rest of the first release
 
-14 threads. Ends when: every piece in the first release table works, joined on the real server.
+15 threads. Ends when: every piece in the first release table works, joined on the real server.
 
 ### Clipboard
 
@@ -1490,6 +1508,23 @@ Done when: A release candidate installed on a clean virtual machine runs local s
 
 Design: [licensing-and-hardware](design/technical/licensing-and-hardware.md), [design-tokens](design/technical/design-tokens.md).
 
+### Admin pages: features of milestone 3
+
+A building thread. Follow-up to Admin pages: features, for the pages whose backend is a milestone 3 package.
+
+- The wallpaper galleries.
+- The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
+- The email and clipboard pages.
+- Each page on the real server, on the messages its backend package adds.
+
+Owns: `apps/web-admin/src/pages/features`, after Admin pages: features is merged.
+
+Needs: Admin pages: features, Wallpapers, Updates and backups, New-email notifications, Clipboard.
+
+Done when: Against the real server, the wallpaper, backup, email and clipboard pages each show their data and save a change with the save bar.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [wallpapers](design/technical/server/wallpapers.md), [email](design/technical/server/email.md), [clipboard](design/technical/server/clipboard.md).
+
 ### M3 The joined release path
 
 A building thread. Joins the parts of milestone 3 on the real server, in the manner of M1 The joined path.
@@ -1500,7 +1535,7 @@ A building thread. Joins the parts of milestone 3 on the real server, in the man
 
 Owns: `apps/server/tests/joined_release`.
 
-Needs: M2 The joined voice path, M2 The joined screens, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices.
+Needs: M2 The joined voice path, M2 The joined screens, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3.
 
 Done when: With a test server started on an empty database: text copied on the desktop is found in the launcher and sent to a second device; an email to the test mail server arrives as a notification; a wallpaper assigned to the desktop shows; the idle tablet shows the next alarm on its glance bars; "open the settings" said to the desktop opens its settings; and a card an assistant composes draws in Chat and sends what a person enters back.
 

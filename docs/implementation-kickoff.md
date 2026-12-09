@@ -719,7 +719,16 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-12 threads.
+13 threads.
+
+### Notifications wired in the server
+
+Start when: these are merged: Notifications and routing, Settings and
+audit log. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Notifications wired in the server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### Admin backend
 
@@ -745,8 +754,8 @@ Using $delegate, finish only the work package "Admin panel on the real server" i
 Start when: these are merged: Shared screens: overview and timeline,
 Shared screens: assistant, call and chat, Notification cards and
 settings view, M1 The joined path, Notifications and routing, Settings
-and audit log, Device store; and the notifications service is hooked up
-in the running server (open question in the plan). Part of stage 4.
+and audit log, Device store, Notifications wired in the server. Part of
+stage 4.
 
 ```text
 Using $delegate, finish only the work package "Shared screens in the desktop app" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -920,7 +929,16 @@ Using $delegate, finish only the work package "M2 The joined voice path" in docs
 
 ## Wave 8
 
-2 threads, and a check by the owner.
+3 threads, and a check by the owner.
+
+### Admin pages: features of milestone 3
+
+Start when: these are merged: Admin pages: features, Wallpapers, Updates
+and backups, New-email notifications, Clipboard. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Admin pages: features of milestone 3" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### Early hardware check
 
@@ -935,7 +953,8 @@ Start when: these are merged: M2 The joined voice path, M2 The joined
 screens, Clipboard, New-email notifications, Wallpapers, Glance bars,
 Device control, Household tablet, Linux glue, Cards an assistant
 composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and
-backups, Models and notices. Part of stage 5.
+backups, Models and notices, Admin pages: features of milestone 3. Part
+of stage 5.
 
 ```text
 Using $delegate, finish only the work package "M3 The joined release path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
