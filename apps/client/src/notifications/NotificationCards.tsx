@@ -1,0 +1,37 @@
+import type { Notification } from "@heem/bridge";
+import { NotificationStack } from "@heem/ui";
+import { kindIcon, timeLabel } from "./present";
+
+export type NotificationCardsProps = {
+  /** The cards, the newest first. */
+  cards: readonly Notification[];
+  /** Called when the stack opens or closes. */
+  onListOpenChange?: (open: boolean) => void;
+};
+
+/**
+ * The layer at the top right with the stack of cards. It never takes
+ * focus, and lets every touch through except on the cards themselves.
+ */
+export function NotificationCards({
+  cards,
+  onListOpenChange,
+}: NotificationCardsProps) {
+  const now = Date.now();
+  return (
+    <div className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end">
+      <NotificationStack
+        className="pointer-events-auto"
+        onOpenChange={onListOpenChange}
+        notifications={cards.map((card) => ({
+          id: card.notification_id,
+          icon: kindIcon(card.kind),
+          title: card.source_name,
+          time: timeLabel(card.arrived_at, now),
+          text: card.title,
+          state: card.needs_answer ? ("asking" as const) : undefined,
+        }))}
+      />
+    </div>
+  );
+}
