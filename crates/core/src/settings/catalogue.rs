@@ -283,13 +283,13 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "approval_reminder_after_answers",
         PERSON,
         "approval_reminder_after_answers",
-        COUNT
+        ColumnType::Switch
     ),
     single!(
-        "approval_reminder_after_silence_seconds",
+        "approval_reminder_on_silence",
         PERSON,
-        "approval_reminder_after_silence_seconds",
-        COUNT
+        "approval_reminder_on_silence",
+        ColumnType::Switch
     ),
     single!("volume", DEVICE, "volume_percent", PERCENT),
     single!("brightness", DEVICE, "brightness_percent", PERCENT),
