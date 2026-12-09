@@ -44,8 +44,40 @@ impl SqliteSettingStore {
         owner: &SettingOwner,
         setting_key: &str,
     ) -> Result<Option<(Value, Version)>, PortError> {
+        match self.stored_text(owner, setting_key)? {
+            None => Ok(None),
+            Some((text, version)) => {
+                let value = serde_json::from_str(&text)
+                    .map_err(|error| PortError::other(format!("bad setting value: {error}")))?;
+                Ok(Some((value, Version(version as u64))))
+            }
+        }
+    }
+
+    /// Like [`Self::value`], but a stored text that is not valid JSON counts as
+    /// no value. Only a database error is returned.
+    pub fn readable_value(
+        &self,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> Result<Option<(Value, Version)>, PortError> {
+        Ok(self
+            .stored_text(owner, setting_key)?
+            .and_then(|(text, version)| {
+                serde_json::from_str(&text)
+                    .ok()
+                    .map(|value| (value, Version(version as u64)))
+            }))
+    }
+
+    /// The stored JSON text of a setting and its version.
+    fn stored_text(
+        &self,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> Result<Option<(String, i64)>, PortError> {
         let (scope, owner_key) = owner_columns(owner);
-        let row: Option<(String, i64)> = self.db.with(|connection| {
+        self.db.with(|connection| {
             connection
                 .query_row(
                     "SELECT value_json, version FROM setting_values \
@@ -54,15 +86,7 @@ impl SqliteSettingStore {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()
-        })?;
-        match row {
-            None => Ok(None),
-            Some((text, version)) => {
-                let value = serde_json::from_str(&text)
-                    .map_err(|error| PortError::other(format!("bad setting value: {error}")))?;
-                Ok(Some((value, Version(version as u64))))
-            }
-        }
+        })
     }
 
     /// Store the value of a setting at a version.
