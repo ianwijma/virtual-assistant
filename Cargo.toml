@@ -38,6 +38,7 @@ mdns-sd = { version = "0.22.1", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-28", "std"] }
 ort-sys = { version = "=2.0.0-rc.15", default-features = false, features = ["disable-linking"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["pem", "ring"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = { version = "2.9.0", features = ["from-directory"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
