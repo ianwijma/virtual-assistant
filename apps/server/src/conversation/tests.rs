@@ -620,7 +620,7 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     let calls = setup.tool.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].1, json!({ "plant": "fern" }));
-    assert!(seen(&sink).contains(&text(1, Speaker::Assistant, "Watered.", true)));
+    assert!(seen(&sink).contains(&text(2, Speaker::Assistant, "Watered.", true)));
     let requests = setup.ai.requests();
     assert_eq!(requests.len(), 1);
     assert!(
@@ -631,4 +631,53 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     assert!(requests[0].messages.iter().any(|message| {
         message.role == ChatRole::Tool && message.tool_call_id.as_deref() == Some("call-1-approved")
     }));
+}
+
+#[tokio::test]
+async fn the_turn_after_an_approval_takes_lines_of_its_own() {
+    let setup = approval_setup(vec![finished_with("Watered."), finished_with("Done.")]);
+    let person = PersonId("person-1".to_string());
+    let conversation = setup
+        .conversations
+        .store
+        .continue_or_start(&setup.assistant.id, Some(&person), CONVERSATION_MEMORY)
+        .unwrap();
+    let settled = SettledApproval {
+        approval_id: "approval-1".to_string(),
+        request: ApprovalRequest {
+            kind: ApprovalKind::Personal,
+            touches_admin_matters: false,
+            form: ApprovalForm::Approval,
+            for_person: person,
+            asked_by_assistant: setup.assistant.id.clone(),
+            origin: ApprovalOrigin::Conversation {
+                conversation_id: conversation,
+                device: DeviceId("device-1".to_string()),
+            },
+            prompt_text: "Heem asks to use test.water_plants".to_string(),
+            answer_needed_by: None,
+            waiting_tool_call: None,
+        },
+        settlement: Settlement::Approved,
+    };
+    let sink = Arc::new(Collect::default());
+    setup
+        .conversations
+        .after_approval(person_origin(), settled, sink.clone())
+        .await;
+    setup
+        .conversations
+        .typed(
+            person_origin(),
+            Typed {
+                assistant: setup.assistant.id.clone(),
+                text: "Thanks".to_string(),
+            },
+            sink.clone(),
+        )
+        .await;
+
+    let seen = seen(&sink);
+    assert!(seen.contains(&text(2, Speaker::Assistant, "Watered.", true)));
+    assert!(seen.contains(&text(4, Speaker::Assistant, "Done.", true)));
 }
