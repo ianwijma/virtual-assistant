@@ -1,14 +1,13 @@
-//! Where a person's voice recordings and voiceprint are kept.
-//!
-//! The database comes with another package. Until then this is a trait with an
-//! in-memory implementation.
+//! Where a person's voice recordings and voiceprint are kept: the server's
+//! database, in the tables of the `10-voices` migration.
 
-use std::collections::BTreeMap;
-use std::sync::Mutex;
-
+use heem_core::ports::PortError;
 use heem_core::ports::speaker_match::Voiceprint;
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::PersonId;
+use rusqlite::{OptionalExtension, params};
+
+use crate::db::Database;
 
 /// What a recording is of.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +32,7 @@ pub trait VoiceStore: Send + Sync {
     /// Start an enrolment attempt for a person, before the voiceprint is
     /// made. Gives the attempt a new version; a later attempt or a delete
     /// makes it stale.
-    fn begin_enrolment(&self, person: &PersonId) -> u64;
+    fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError>;
     /// Keep the recordings and the voiceprint of a person together, replacing
     /// any earlier ones, in one step, but only while `attempt` is still the
     /// person's current attempt. Returns whether they were kept.
@@ -43,56 +42,91 @@ pub trait VoiceStore: Send + Sync {
         attempt: u64,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
-    ) -> bool;
+    ) -> Result<bool, PortError>;
     /// The kept recordings of a person. Empty when there are none.
-    fn recordings(&self, person: &PersonId) -> Vec<EnrolmentRecording>;
+    fn recordings(&self, person: &PersonId) -> Result<Vec<EnrolmentRecording>, PortError>;
     /// The kept recordings of a person with their enrolment version. The
     /// version changes on every `save_enrolment`. `None` when there are none.
-    fn recordings_with_version(&self, person: &PersonId) -> Option<(u64, Vec<EnrolmentRecording>)>;
+    fn recordings_with_version(
+        &self,
+        person: &PersonId,
+    ) -> Result<Option<(u64, Vec<EnrolmentRecording>)>, PortError>;
     /// Keep the voiceprint only if the person's enrolment still has this
     /// version. Returns whether it was kept.
-    fn save_voiceprint_if_enrolment(&self, version: u64, voiceprint: Voiceprint) -> bool;
+    fn save_voiceprint_if_enrolment(
+        &self,
+        version: u64,
+        voiceprint: Voiceprint,
+    ) -> Result<bool, PortError>;
     /// The voiceprint of a person, if there is one.
-    fn voiceprint(&self, person: &PersonId) -> Option<Voiceprint>;
+    fn voiceprint(&self, person: &PersonId) -> Result<Option<Voiceprint>, PortError>;
     /// Every voiceprint.
-    fn voiceprints(&self) -> Vec<Voiceprint>;
+    fn voiceprints(&self) -> Result<Vec<Voiceprint>, PortError>;
     /// Every person who has kept recordings.
-    fn people_with_recordings(&self) -> Vec<PersonId>;
+    fn people_with_recordings(&self) -> Result<Vec<PersonId>, PortError>;
     /// Remove the recordings and the voiceprint of a person.
-    fn delete_person(&self, person: &PersonId);
+    fn delete_person(&self, person: &PersonId) -> Result<(), PortError>;
 }
 
-#[derive(Default)]
-struct MemoryVoiceStoreState {
-    recordings_by_person: BTreeMap<PersonId, (u64, Vec<EnrolmentRecording>)>,
-    /// Last version given out. Never reused, so a delete and a new enrolment
-    /// cannot look like the old one.
-    last_version: u64,
-    /// The current enrolment attempt of each person.
-    attempt_by_person: BTreeMap<PersonId, u64>,
-    voiceprint_by_person: BTreeMap<PersonId, Voiceprint>,
+/// Turn audio frames into bytes: for each frame, the sample count as a
+/// little-endian `u32`, then each sample as a little-endian `i16`.
+pub(crate) fn encode_frames(frames: &[AudioFrame]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for frame in frames {
+        bytes.extend_from_slice(&(frame.samples.len() as u32).to_le_bytes());
+        for sample in &frame.samples {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+    }
+    bytes
 }
 
-/// A [`VoiceStore`] that keeps everything in memory.
-#[derive(Default)]
-pub struct MemoryVoiceStore {
-    state: Mutex<MemoryVoiceStoreState>,
+/// The audio frames [`encode_frames`] made. An error when the bytes end early.
+pub(crate) fn decode_frames(bytes: &[u8]) -> Result<Vec<AudioFrame>, PortError> {
+    let truncated = || PortError::other("stored audio is truncated");
+    let mut frames = Vec::new();
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let (count_bytes, after_count) = rest.split_first_chunk::<4>().ok_or_else(truncated)?;
+        let count = u32::from_le_bytes(*count_bytes) as usize;
+        let sample_bytes_len = count.checked_mul(2).ok_or_else(truncated)?;
+        if after_count.len() < sample_bytes_len {
+            return Err(truncated());
+        }
+        let (sample_bytes, after_samples) = after_count.split_at(sample_bytes_len);
+        let samples = sample_bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| i16::from_le_bytes(*pair))
+            .collect();
+        frames.push(AudioFrame { samples });
+        rest = after_samples;
+    }
+    Ok(frames)
 }
 
-impl MemoryVoiceStore {
-    /// An empty store.
-    pub fn new() -> Self {
-        Self::default()
+/// A [`VoiceStore`] in the server's database.
+pub struct DatabaseVoiceStore {
+    db: Database,
+}
+
+impl DatabaseVoiceStore {
+    /// A store over the database.
+    pub fn new(db: Database) -> Self {
+        Self { db }
     }
 }
 
-impl VoiceStore for MemoryVoiceStore {
-    fn begin_enrolment(&self, person: &PersonId) -> u64 {
-        let mut state = self.state.lock().unwrap();
-        state.last_version += 1;
-        let attempt = state.last_version;
-        state.attempt_by_person.insert(person.clone(), attempt);
-        attempt
+impl VoiceStore for DatabaseVoiceStore {
+    fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO voice_enrolment_attempts (person_id) VALUES (?1)",
+                params![person.0],
+            )?;
+            Ok(conn.last_insert_rowid() as u64)
+        })
     }
 
     fn save_enrolment(
@@ -101,79 +135,201 @@ impl VoiceStore for MemoryVoiceStore {
         attempt: u64,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
-    ) -> bool {
-        let mut state = self.state.lock().unwrap();
-        if state.attempt_by_person.get(person) != Some(&attempt) {
-            return false;
-        }
-        state
-            .recordings_by_person
-            .insert(person.clone(), (attempt, recordings));
-        state
-            .voiceprint_by_person
-            .insert(person.clone(), voiceprint);
-        true
+    ) -> Result<bool, PortError> {
+        let encoded: Vec<_> = recordings
+            .iter()
+            .map(|recording| encode_frames(&recording.audio))
+            .collect();
+        self.db.with(|conn| {
+            let tx = conn.transaction()?;
+            let current: Option<i64> = tx.query_row(
+                "SELECT MAX(attempt_number) FROM voice_enrolment_attempts WHERE person_id = ?1",
+                params![person.0],
+                |row| row.get(0),
+            )?;
+            if current != Some(attempt as i64) {
+                return Ok(false);
+            }
+            tx.execute(
+                "DELETE FROM voice_recordings WHERE person_id = ?1",
+                params![person.0],
+            )?;
+            for (position, (recording, audio_frames)) in recordings.iter().zip(&encoded).enumerate()
+            {
+                let (wake_word, sentence_id) = match &recording.kind {
+                    RecordingKind::WakeWord(word) => (Some(word.as_str()), None),
+                    RecordingKind::Sentence(id) => (None, Some(*id as i64)),
+                };
+                tx.execute(
+                    "INSERT INTO voice_recordings
+                        (person_id, recording_position, attempt_number, wake_word, sentence_id, audio_frames)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        person.0,
+                        position as i64,
+                        attempt as i64,
+                        wake_word,
+                        sentence_id,
+                        audio_frames
+                    ],
+                )?;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, ?2)",
+                params![person.0, voiceprint.data],
+            )?;
+            tx.execute(
+                "DELETE FROM voice_enrolment_attempts WHERE person_id = ?1 AND attempt_number < ?2",
+                params![person.0, attempt as i64],
+            )?;
+            tx.commit()?;
+            Ok(true)
+        })
     }
 
-    fn recordings(&self, person: &PersonId) -> Vec<EnrolmentRecording> {
-        self.recordings_with_version(person)
+    fn recordings(&self, person: &PersonId) -> Result<Vec<EnrolmentRecording>, PortError> {
+        Ok(self
+            .recordings_with_version(person)?
             .map(|(_, recordings)| recordings)
-            .unwrap_or_default()
+            .unwrap_or_default())
     }
 
-    fn recordings_with_version(&self, person: &PersonId) -> Option<(u64, Vec<EnrolmentRecording>)> {
-        let state = self.state.lock().unwrap();
-        state.recordings_by_person.get(person).cloned()
-    }
-
-    fn save_voiceprint_if_enrolment(&self, version: u64, voiceprint: Voiceprint) -> bool {
-        let mut state = self.state.lock().unwrap();
-        let current = state
-            .recordings_by_person
-            .get(&voiceprint.person)
-            .map(|(current, _)| *current);
-        if current != Some(version) {
-            return false;
+    fn recordings_with_version(
+        &self,
+        person: &PersonId,
+    ) -> Result<Option<(u64, Vec<EnrolmentRecording>)>, PortError> {
+        type Row = (i64, Option<String>, Option<i64>, Vec<u8>);
+        let rows: Vec<Row> = self.db.with(|conn| {
+            let mut statement = conn.prepare(
+                "SELECT attempt_number, wake_word, sentence_id, audio_frames
+                 FROM voice_recordings WHERE person_id = ?1 ORDER BY recording_position",
+            )?;
+            statement
+                .query_map(params![person.0], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })?
+                .collect()
+        })?;
+        let Some(version) = rows.first().map(|row| row.0 as u64) else {
+            return Ok(None);
+        };
+        let mut recordings = Vec::with_capacity(rows.len());
+        for (_, wake_word, sentence_id, audio_frames) in rows {
+            let kind = match (wake_word, sentence_id) {
+                (Some(word), _) => RecordingKind::WakeWord(word),
+                (None, Some(id)) => RecordingKind::Sentence(id as u32),
+                (None, None) => return Err(PortError::other("stored recording has no kind")),
+            };
+            recordings.push(EnrolmentRecording {
+                kind,
+                audio: decode_frames(&audio_frames)?,
+            });
         }
-        state
-            .voiceprint_by_person
-            .insert(voiceprint.person.clone(), voiceprint);
-        true
+        Ok(Some((version, recordings)))
     }
 
-    fn voiceprint(&self, person: &PersonId) -> Option<Voiceprint> {
-        self.state
-            .lock()
-            .unwrap()
-            .voiceprint_by_person
-            .get(person)
-            .cloned()
+    fn save_voiceprint_if_enrolment(
+        &self,
+        version: u64,
+        voiceprint: Voiceprint,
+    ) -> Result<bool, PortError> {
+        self.db.with(|conn| {
+            let tx = conn.transaction()?;
+            let current: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM voice_recordings
+                                WHERE person_id = ?1 AND attempt_number = ?2)",
+                params![voiceprint.person.0, version as i64],
+                |row| row.get(0),
+            )?;
+            if !current {
+                return Ok(false);
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, ?2)",
+                params![voiceprint.person.0, voiceprint.data],
+            )?;
+            tx.commit()?;
+            Ok(true)
+        })
     }
 
-    fn voiceprints(&self) -> Vec<Voiceprint> {
-        self.state
-            .lock()
-            .unwrap()
-            .voiceprint_by_person
-            .values()
-            .cloned()
-            .collect()
+    fn voiceprint(&self, person: &PersonId) -> Result<Option<Voiceprint>, PortError> {
+        self.db.with(|conn| {
+            conn.query_row(
+                "SELECT voiceprint_bytes FROM voiceprints WHERE person_id = ?1",
+                params![person.0],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map(|bytes| {
+                bytes.map(|data| Voiceprint {
+                    person: person.clone(),
+                    data,
+                })
+            })
+        })
     }
 
-    fn people_with_recordings(&self) -> Vec<PersonId> {
-        self.state
-            .lock()
-            .unwrap()
-            .recordings_by_person
-            .keys()
-            .cloned()
-            .collect()
+    fn voiceprints(&self) -> Result<Vec<Voiceprint>, PortError> {
+        self.db.with(|conn| {
+            let mut statement = conn.prepare(
+                "SELECT person_id, voiceprint_bytes FROM voiceprints ORDER BY person_id",
+            )?;
+            statement
+                .query_map([], |row| {
+                    Ok(Voiceprint {
+                        person: PersonId(row.get(0)?),
+                        data: row.get(1)?,
+                    })
+                })?
+                .collect()
+        })
     }
 
-    fn delete_person(&self, person: &PersonId) {
-        let mut state = self.state.lock().unwrap();
-        state.recordings_by_person.remove(person);
-        state.voiceprint_by_person.remove(person);
-        state.attempt_by_person.remove(person);
+    fn people_with_recordings(&self) -> Result<Vec<PersonId>, PortError> {
+        self.db.with(|conn| {
+            let mut statement =
+                conn.prepare("SELECT DISTINCT person_id FROM voice_recordings ORDER BY person_id")?;
+            statement
+                .query_map([], |row| Ok(PersonId(row.get(0)?)))?
+                .collect()
+        })
+    }
+
+    fn delete_person(&self, person: &PersonId) -> Result<(), PortError> {
+        self.db.with(|conn| {
+            let tx = conn.transaction()?;
+            for table in [
+                "voice_recordings",
+                "voiceprints",
+                "voice_enrolment_attempts",
+            ] {
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE person_id = ?1"),
+                    params![person.0],
+                )?;
+            }
+            tx.commit()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_round_trip_and_truncated_bytes_fail() {
+        let frames = vec![
+            AudioFrame {
+                samples: vec![1, -2, 300],
+            },
+            AudioFrame {
+                samples: vec![-32768],
+            },
+        ];
+        let bytes = encode_frames(&frames);
+        assert_eq!(decode_frames(&bytes).unwrap(), frames);
+        assert!(decode_frames(&bytes[..bytes.len() - 1]).is_err());
     }
 }
