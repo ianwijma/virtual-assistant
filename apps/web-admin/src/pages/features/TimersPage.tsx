@@ -1,10 +1,77 @@
+import { Field, List, Row, SettingsGroup, Toggle } from "@heem/ui";
 import { FeaturePage, type ViewProps } from "./FeaturePage";
-import type { FeaturesInterface, HouseholdTimers } from "./features";
+import type {
+  FeaturesInterface,
+  HouseholdTimer,
+  HouseholdTimers,
+} from "./features";
 import { useDraft } from "./useDraft";
 
-// A stub: the next step fills it in.
-export function TimersView({ draft }: ViewProps<HouseholdTimers>) {
-  return <p className="type-body">{draft.timers[0]?.label}</p>;
+/** The household's timers and alarms: switch an alarm on or off, rename it. */
+export function TimersView({ draft, onChange }: ViewProps<HouseholdTimers>) {
+  const changeTimer = (timerKey: string, change: Partial<HouseholdTimer>) =>
+    onChange({
+      timers: draft.timers.map((timer) =>
+        timer.timerKey === timerKey ? { ...timer, ...change } : timer,
+      ),
+    });
+  const alarms = draft.timers.filter((timer) => timer.kind === "alarm");
+  const timers = draft.timers.filter((timer) => timer.kind === "timer");
+  return (
+    <>
+      <SettingsGroup
+        heading="Alarms"
+        sentence="Switch an alarm off or rename it."
+      >
+        {alarms.length === 0 ? (
+          <p className="type-body text-text-2">No alarms are set.</p>
+        ) : (
+          <List>
+            {alarms.map((alarm) => (
+              <Row
+                key={alarm.timerKey}
+                dimmed={!alarm.enabled}
+                title={
+                  <Field
+                    aria-label={`Name of the alarm ${alarm.label}`}
+                    value={alarm.label}
+                    onValueChange={(label) =>
+                      changeTimer(alarm.timerKey, { label })
+                    }
+                  />
+                }
+                description={`${alarm.setFor}, ${alarm.personName} on ${alarm.deviceName}`}
+                end={
+                  <Toggle
+                    aria-label={`Alarm ${alarm.label}`}
+                    checked={alarm.enabled}
+                    onCheckedChange={(enabled) =>
+                      changeTimer(alarm.timerKey, { enabled })
+                    }
+                  />
+                }
+              />
+            ))}
+          </List>
+        )}
+      </SettingsGroup>
+      <SettingsGroup heading="Timers" sentence="Timers that are running now.">
+        {timers.length === 0 ? (
+          <p className="type-body text-text-2">No timers are running.</p>
+        ) : (
+          <List>
+            {timers.map((timer) => (
+              <Row
+                key={timer.timerKey}
+                title={timer.label}
+                description={`${timer.setFor}, ${timer.personName} on ${timer.deviceName}`}
+              />
+            ))}
+          </List>
+        )}
+      </SettingsGroup>
+    </>
+  );
 }
 
 export function TimersPage(props: { features: FeaturesInterface }) {
@@ -14,6 +81,7 @@ export function TimersPage(props: { features: FeaturesInterface }) {
     <FeaturePage
       path={["Timers and alarms"]}
       title="Timers and alarms"
+      sentence="The timers and alarms of the household."
       state={state}
     >
       {(draft, onChange) => <TimersView draft={draft} onChange={onChange} />}
