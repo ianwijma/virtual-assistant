@@ -274,3 +274,37 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+
+Admin pages: a member's own things. The same questions sit in
+[the admin panel](../clients/web-admin.md#open-questions).
+
+- Household assistants for a member (needs preview): this file lets a
+  member read and change the household's things except settings, people,
+  roles, devices and galleries, while the roles table says the admin
+  manages assistants. a) Hidden. b) Shown read-only. c) Shown and
+  changeable, as the rule reads.
+- What may a member not create? a) Only own assistants and own settings
+  may be created; not people, household devices, invites, galleries or
+  household assistants. b) As a), and also no new assistant beyond a cap.
+  Suggested answer: a). It matches the rule above and decision 1095.
+- What may a member not delete? a) May delete own assistants and remove
+  own devices; not themselves, other people or household things. b) May
+  remove own devices only. c) Nothing except signing out this browser.
+  Suggested answer: a). A member does everything with their own things.
+- The role field on a member's own page (needs preview): a) shown
+  read-only, or b) hidden?
+  Suggested answer: a). The person page holds the role; only changing it
+  is forbidden.
+- The People destination for a member (needs preview): a) hidden; the
+  member reaches their own page from a "Profile" entry. b) Shown, listing
+  only themselves. c) Shown read-only with the whole household.
+- AI providers, Speech and the AI command-line tool pages for a member
+  (needs preview): a) hidden, b) shown read-only, or c) the member may
+  connect their own provider account for own assistants.
+  Suggested answer: a). Household and server settings are the admin's.
+- Logs for a member: summoning log, admin access log, audit log (needs
+  preview). a) All hidden. b) Each filtered to the member's own entries,
+  with undo on own changes. c) Admin access log only, filtered to their
+  data.
+- Wallpaper galleries for a member (needs preview): a) hidden, b)
+  read-only, or c) read-only, and the member may add pictures?

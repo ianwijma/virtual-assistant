@@ -267,4 +267,86 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+Admin pages: a member's own things.
+
+- Order of work: the pages this package reuses are not built. a) Add the
+  four sibling Admin pages packages to `Needs` and start after they
+  merge. b) Build now: routing, the refusal removal, own profile and own
+  devices in `pages/member`, and fold them in later. c) Build only the
+  wiring now and the page filtering after the siblings.
+  Suggested answer: a). Decision 1093 says the same pages, so building
+  them separately now means duplicate pages.
+- How does the panel learn the role? a) Keep inferring it: `people.list`
+  refused means a member. b) Add `role` to `session.welcome`, in a small
+  protocol pull request. c) Add a read of one's own person (name, photo,
+  email, role), which the own profile page needs anyway.
+  Suggested answer: c). The profile page needs the data, and one message
+  gives the role too; a) mixes errors with roles.
+- Where does the leaving-out of forbidden parts live? a) One access table
+  in `pages/member`; each sibling page reads a viewer context and hides
+  parts. b) Each sibling page decides its own member view. c) The server
+  sends only what is allowed; the client hides actions only.
+  Suggested answer: a), plus server filtering for data. One list to
+  review, and the server already checks permissions.
+- Where do the member's fake fixtures live? a) In
+  `pages/member/fakeMember.ts`, plugged into `setup/fakeServer.ts` by the
+  wiring pull request. b) In `setup/fakeServer.ts`, by the owner of that
+  package.
+  Suggested answer: a). It keeps the data in the owned folder.
+- Where does a member land after sign-in? (needs preview) a) Their own
+  person page. b) Their Assistants list. c) Their Devices list.
+  Suggested answer: a). An admin lands on People; the member's equivalent
+  is their own entry.
+- What may a member not create? a) Only own assistants and own settings
+  may be created; not people, household devices, invites, galleries or
+  household assistants. b) As a), and also no new assistant beyond a cap.
+  Suggested answer: a). It matches rule 1000 and decision 1095.
+- What may a member not delete? a) May delete own assistants and remove
+  own devices; not themselves, other people or household things. b) May
+  remove own devices only. c) Nothing except signing out this browser.
+  Suggested answer: a). Rule 1000: a member does everything with their
+  own things.
+- Does a member see removed own things (soft-deleted) and restore them?
+  a) No, restore is admin only. b) Yes, own things only.
+- The People destination for a member (needs preview): a) hidden; the
+  member reaches their own page from a "Profile" entry or the side bar
+  foot. b) Shown, listing only themselves. c) Shown read-only with the
+  whole household.
+- The role field on a member's own page (needs preview): a) shown
+  read-only, or b) hidden?
+  Suggested answer: a). The person page holds the role; only changing it
+  is forbidden.
+- Household devices in a member's Devices list (needs preview): a)
+  hidden, or b) shown read-only, in their own group?
+  Suggested answer: a). The decided example says "only their own
+  devices".
+- Does a member get "a code for a new device" on their own page? a) Yes,
+  on own devices. b) No, only from the client apps.
+- Household assistants for a member (needs preview): rule 1000 lets a
+  member change household things, while the roles table says the admin
+  manages assistants. a) Hidden. b) Shown read-only. c) Shown and
+  changeable, as rule 1000 reads.
+- Modules on a member's own assistant: a) any module, b) only modules the
+  admin has allowed for members, or c) a fixed personal set?
+- Guest setting on a member's own assistant (needs preview): a) left out,
+  since an own assistant is never a guest, or b) shown?
+  Suggested answer: a), once the reading that an own assistant is never a
+  guest is confirmed.
+- AI providers, Speech and the AI command-line tool pages for a member
+  (needs preview): a) hidden, b) shown read-only, or c) the member may
+  connect their own provider account for own assistants.
+  Suggested answer: a). Household and server settings are the admin's.
+- Feedback for a member (needs preview): a) hidden, b) shown with only
+  their own reports, or c) shown with send-to-GitHub left out?
+- Logs for a member: summoning log, admin access log, audit log (needs
+  preview). a) All hidden. b) Each filtered to the member's own entries,
+  with undo on own changes. c) Admin access log only, filtered to their
+  data.
+- Wallpaper galleries for a member (needs preview): a) hidden, b)
+  read-only, or c) read-only, and the member may add pictures?
+- Backup overview for a member: a) hidden, or b) read-only?
+  Suggested answer: a). Backups are the server's, which the admin
+  manages.
+- Settings search for a member: a) finds only settings the member can
+  reach, or b) finds all, then says "only an admin"?
+  Suggested answer: a). Decision 1093: forbidden parts are left out.
