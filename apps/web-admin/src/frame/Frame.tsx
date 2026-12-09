@@ -23,7 +23,16 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { AiProvidersPage } from "../pages/ai";
+import { type AiProvider, createFakeAiProvidersApi } from "../pages/ai/api";
+import { AssistantPage, AssistantsList } from "../pages/assistants";
+import {
+  type Assistant,
+  createFakeAssistantsApi,
+} from "../pages/assistants/api";
+import { SpeechPage } from "../pages/speech";
+import { createFakeSpeechApi } from "../pages/speech/api";
 import {
   keepPageLocation,
   listPeopleOnServer,
@@ -64,7 +73,47 @@ function useMedia(queryText: string) {
   return matches;
 }
 
-/** The admin panel: three columns, "Three columns, calmer". Only People has content. */
+/** The assistants of the list column and which one the page shows. */
+function useAssistants(shown: boolean) {
+  // These pages run against their fakes until the protocol has them.
+  const [apis] = useState(() => ({
+    assistantsApi: createFakeAssistantsApi(),
+    aiProvidersApi: createFakeAiProvidersApi(),
+    speechApi: createFakeSpeechApi(),
+  }));
+  const [assistants, setAssistants] = useState<Assistant[]>([]);
+  const [providers, setProviders] = useState<AiProvider[]>([]);
+  const [chosenId, setChosenId] = useState<string | undefined>();
+  const [adding, setAdding] = useState(false);
+
+  const reload = useCallback(async () => {
+    const [listed, listedProviders] = await Promise.all([
+      apis.assistantsApi.list(),
+      apis.aiProvidersApi.list(),
+    ]);
+    setAssistants(listed);
+    setProviders(listedProviders);
+  }, [apis]);
+
+  // Listed on each visit, so a changed AI provider shows.
+  useEffect(() => {
+    if (shown) reload().catch(() => {});
+  }, [shown, reload]);
+
+  const chosen = assistants.find((one) => one.assistantId === chosenId);
+  return {
+    apis,
+    assistants,
+    providers,
+    chosen,
+    adding,
+    setChosenId,
+    setAdding,
+    reload,
+  };
+}
+
+/** The admin panel: three columns, "Three columns, calmer". */
 export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const { bridge, opened } = props;
   const onServer = import.meta.env.VITE_HEEM_SERVER === "1";
@@ -143,15 +192,24 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
   const shown = DESTINATIONS.find((one) => one.name === destination);
-  // With two columns the third level (a person) turns the side bar into a rail.
+  const assistants = useAssistants(destination === "Assistants");
+  const assistantOpen = assistants.adding || assistants.chosen !== undefined;
+  // A destination without a list of items has two columns.
+  const noList = destination === "AI providers" || destination === "Speech";
+  // With two columns the third level (an item) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
-    narrow && deep && destination === "People" && person !== undefined;
+    narrow &&
+    deep &&
+    ((destination === "People" && person !== undefined) ||
+      (destination === "Assistants" && assistantOpen));
   const showDestinations = phone ? level === "destinations" : true;
-  const showList = phone ? level === "list" : true;
-  const showPage = phone ? level === "page" : !narrow || rail;
+  const showList = !noList && (phone ? level === "list" : true);
+  let showPage = phone ? level === "page" : !narrow || rail;
+  if (noList) showPage = !phone || level !== "destinations";
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
+  else if (noList) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
   else if (narrow) columns = "grid-cols-[15rem_1fr]";
 
@@ -253,25 +311,65 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               Invite a person
             </Button>
           </>
+        ) : destination === "Assistants" ? (
+          <AssistantsList
+            assistants={assistants.assistants}
+            providers={assistants.providers}
+            chosenId={
+              assistants.adding ? undefined : assistants.chosen?.assistantId
+            }
+            onChoose={(assistantId) => {
+              assistants.setAdding(false);
+              assistants.setChosenId(assistantId);
+              setLevel("page");
+              setDeep(true);
+            }}
+            onAdd={() => {
+              assistants.setAdding(true);
+              setLevel("page");
+              setDeep(true);
+            }}
+          />
         ) : (
           <p className="type-body px-3 text-text-2">{shown?.summary}</p>
         )}
       </div>
       <main
-        className={`min-w-0 flex-col gap-4 p-6 ${showPage ? "flex" : "hidden"}`}
+        className={`min-w-0 flex-col gap-4 overflow-y-auto p-6 ${showPage ? "flex" : "hidden"}`}
       >
         {phone ? (
           <BackLink
             className="self-start"
             onClick={() => {
-              setLevel("list");
+              setLevel(noList ? "destinations" : "list");
               setDeep(false);
             }}
           >
             Back
           </BackLink>
         ) : null}
-        {destination === "People" && person ? (
+        {destination === "AI providers" ? (
+          <AiProvidersPage aiProvidersApi={assistants.apis.aiProvidersApi} />
+        ) : destination === "Speech" ? (
+          <SpeechPage speechApi={assistants.apis.speechApi} />
+        ) : destination === "Assistants" && assistantOpen ? (
+          <AssistantPage
+            {...assistants.apis}
+            assistant={assistants.adding ? null : (assistants.chosen ?? null)}
+            onSaved={(kept) => {
+              assistants.setAdding(false);
+              assistants.setChosenId(kept.assistantId);
+              assistants.reload().catch(() => {});
+            }}
+            onDiscarded={() => assistants.setAdding(false)}
+            onRemoved={(removedId) => {
+              assistants.setChosenId((now) =>
+                now === removedId ? undefined : now,
+              );
+              assistants.reload().catch(() => {});
+            }}
+          />
+        ) : destination === "People" && person ? (
           <>
             <Path parts={["People", person.name]} />
             <h1 className="type-title">{person.name}</h1>
