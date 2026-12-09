@@ -17,6 +17,9 @@ Status: agreed.
 | Timeline | Everything of today in one stream, newest first |
 | Chat | The conversation with an assistant as text |
 
+- **The Timeline's icon, on the bar and in All, is ClockCounterClockwise:**
+  a clock with a turning arrow.
+
 - **A floating glass tab bar joins them.** This is "Tab bar" on
   [the phone screens board](examples/phone-screens-board.html).
 - **A person chooses what is on the bar.** It has four buttons that the
@@ -129,3 +132,7 @@ Status: agreed.
 - **"Notifications" stays the name of the hub** in the desktop launcher,
   and of what the Overview holds. Only the area in the phone and tablet
   app is called Overview.
+
+## Open questions
+
+None at the moment.

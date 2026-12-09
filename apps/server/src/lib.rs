@@ -8,6 +8,7 @@ pub mod connection;
 pub mod conversation;
 pub mod db;
 pub mod enrolment;
+pub mod feedback;
 pub mod identity;
 pub mod mail;
 pub mod notifications;
