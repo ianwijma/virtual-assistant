@@ -187,3 +187,11 @@ Status: agreed.
   list. Feedback moved from the frame's fixed list into the features
   entry.
   Suggested answer: approve this reading.
+- The admin frame has no way for a page to tell it there are unsaved
+  changes, so clicking another destination in the side bar drops a
+  features page's draft without asking, although the design says leaving
+  with changes asks first. Each features page already takes an optional
+  `onUnsavedChanges` prop. How does the frame learn of them?
+  Suggested answer: the frame (owned by S6 Admin panel) uses that prop and
+  shows the leave sheet before it switches destination. This is done as a
+  small pull request of its own for the frame.
