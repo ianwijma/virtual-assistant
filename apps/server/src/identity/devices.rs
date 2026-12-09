@@ -202,6 +202,19 @@ impl Identity {
         })
     }
 
+    /// The devices of a person that are not revoked, also while the person is removed.
+    pub fn devices_of_person(&self, person: &PersonId) -> Result<Vec<DeviceId>, PortError> {
+        self.db.with(|c| {
+            let mut statement = c.prepare(
+                "SELECT device_id FROM devices WHERE person_id = ?1 AND revoked_at IS NULL
+                 ORDER BY registered_at, rowid",
+            )?;
+            statement
+                .query_map([&person.0], |row| Ok(DeviceId(row.get(0)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
     /// The device with this id, when its credential still works.
     pub fn device_by_id(&self, id: &DeviceId) -> Result<Option<Device>, PortError> {
         self.db.with(|c| {

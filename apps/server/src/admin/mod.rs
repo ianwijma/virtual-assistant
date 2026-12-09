@@ -4,7 +4,9 @@
 mod assistants;
 mod feedback;
 mod modules;
+mod people;
 pub mod permit;
+pub mod photos;
 mod providers;
 mod settings;
 mod setup_speech;
@@ -132,7 +134,11 @@ impl Admin {
             | "feedback.restore_attachment"
             | "feedback.remove_logs"
             | "feedback.restore_logs" => self.handle_feedback(actor, envelope).await,
-            // people
+            "people.get"
+            | "people.list_removed"
+            | "people.set_role"
+            | "people.remove"
+            | "people.restore" => self.handle_people(actor, envelope),
             // devices
             // rooms
             // signin codes

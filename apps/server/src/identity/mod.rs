@@ -14,7 +14,7 @@ use heem_core::ports::clock::Clock;
 pub use clock::SystemClock;
 pub use devices::{Device, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
-pub use people::{Person, normalize_email};
+pub use people::{Person, PersonChange, normalize_email};
 pub use permission::{Permissions, area_of_kind};
 
 use crate::db::Database;

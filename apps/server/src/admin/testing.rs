@@ -111,6 +111,11 @@ impl Harness {
         assert!(self.admin.handle(actor, &envelope).await.unwrap());
     }
 
+    /// The next command sent to the connection, a reply or not. Panics when there is none.
+    pub fn next_command(&self) -> Command {
+        self.replies.lock().unwrap().try_recv().unwrap()
+    }
+
     /// The next reply sent to the device. Panics when there is none.
     pub fn next(&self) -> Envelope {
         loop {
