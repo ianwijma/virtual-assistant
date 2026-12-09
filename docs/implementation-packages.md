@@ -691,6 +691,7 @@ A building thread.
 - Issues go to `ianwijma/virtual-assistant-feedback`; tests use the token on the development machine.
 - Reports and drafts are stored in a database table (suggested: `feedback_reports`), and the attached logs in another (suggested: `feedback_attachments`).
 - Its module.
+- The facts and log lines an app attaches are built by each client package with its "Report a bug" screen; this package has the seam and the server's own log lines are added later with it.
 
 Owns: `apps/server/src/feedback`, `crates/modules/src/feedback`.
 
