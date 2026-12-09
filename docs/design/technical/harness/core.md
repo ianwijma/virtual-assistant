@@ -197,4 +197,12 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-None at the moment.
+- What are the words of the model's instructions? This design names what
+  they hold, not the wording.
+  Suggested answer: a first line "You are <name>, a home assistant.
+  Answer briefly."; then, when the assistant record has a personality
+  and purpose text, the heading "Your personality and purpose:" with
+  that text under it; then the heading "What the device you are talking
+  through can do:" with one short sentence for each thing the device
+  says it can do, such as "It has a screen." or "It has a microphone.",
+  in place of the JSON of the stand-in text.

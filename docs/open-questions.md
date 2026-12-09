@@ -231,6 +231,17 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
+27. What are the words of the model's instructions? The harness core
+    design names what they hold, not the wording.
+    Suggested answer: a first line "You are <name>, a home assistant.
+    Answer briefly."; then, when the assistant record has a personality
+    and purpose text, the heading "Your personality and purpose:" with
+    that text under it; then the heading "What the device you are
+    talking through can do:" with one short sentence for each thing the
+    device says it can do, such as "It has a screen." or "It has a
+    microphone.", in place of the JSON of the stand-in text.
+    (from 2. Next) [harness core]
+
 ## 1. Now
 
 None at the moment.
