@@ -231,41 +231,25 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-27. Reading: "How long a conversation is remembered" is set on the server,
-    so the server can decide how to handle a request. A person's value
-    for a device is the existing device-level value in the settings
-    tables, with no new table, and the server works out which value
-    applies. This is the owner's loose answer on how a person's value for
-    a device is stored. [settings], [assistants]
-
-28. Which admin page holds the field for "How long a conversation is
+27. Which admin page holds the field for "How long a conversation is
     remembered"?
     Suggested answer: the Speech page, in a new group "Conversation".
     (from decision 1247, issue #198) [visual admin panel], [settings]
 
-29. What are the label and unit of that field?
+28. What are the label and unit of that field?
     Suggested answer: the label "How long a conversation is remembered",
     a number in minutes, from 1 to 60. A preview picture is made before
     this is asked.
     (from decision 1247, issue #198) [visual admin panel], [settings]
 
-30. Reading: the reminder at the end of every third answer is its own new
+29. Reading: the reminder at the end of every third answer is its own new
     assistant line, saved as its own entry in the history, the same as the
     silence reminder. [approvals]
 
-31. The setting "How long a conversation is remembered" can differ per
-    device. A new message uses the value of the device it is sent from.
-    But when the server checks on its own whether a conversation has
-    stopped (to settle unanswered approvals as No), there is no new
-    message. Which device's value counts for that check? (a) The device
-    of the conversation's last entry. (b) The longest value among the
-    person's devices, so a conversation is never counted as stopped while
-    any device could still continue it.
-    Suggested answer: (a) the device of the conversation's last entry. It
-    is what the code does now and needs one lookup; the cost is that a
-    device with a longer value could still have continued the
-    conversation.
-    (from the review of pull request #203) [settings], [assistants]
+30. Reading: with the setting per person, a guest or a speaker who is not
+    recognised gets the household's value, and the server's own check that
+    a conversation has stopped uses the value of the conversation's
+    person. [settings], [assistants]
 
 ## 1. Now
 

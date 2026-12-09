@@ -93,14 +93,17 @@ device. A household can have several, each a distinct character.
 - **Guests share one memory.** A guest is treated as one user, since
   one guest cannot be told apart from another: all guests share one
   memory for the whole household. A recognised person does not get it,
-  and a guest does not get a person's. By default it follows the same
-  setting for how long a conversation is remembered as everyone else:
-  guests have no memory time of their own.
+  and a guest does not get a person's. It uses the household's value
+  for how long a conversation is remembered: guests have no memory time
+  of their own.
 - **The time can be set, up to one hour at most for now.** It is set for
-  the whole server, for each person, and by a person for each device.
-  The order is the device's value, then the person's, then the server's;
-  for a guest, the device's and then the server's. The range is 1 second
-  to 1 hour, and a changed value takes effect at once. See
+  each person, with a value for the whole household as the fallback.
+  The order is the person's value, then the household's, then the
+  2-minute default. There is no value for a device. A guest, or a speaker
+  who is not recognised, gets the household's value, and the server's own
+  check that a conversation has stopped uses the value of the
+  conversation's person. The range is 1 second to 1 hour, and a changed
+  value takes effect at once. See
   [settings](../server/settings.md#how-long-a-conversation-is-remembered).
   With a few minutes no compacting is needed.
 - **Long-term memory comes after the first release.** An assistant keeps
@@ -189,7 +192,7 @@ is used.
 | Setting | Default |
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
-| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set for the server, for a person, and by a person for a device |
+| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set per person, with the household's value as the fallback |
 | The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
@@ -206,17 +209,5 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
-- The setting "How long a conversation is remembered" can differ per
-  device. A new message uses the value of the device it is sent from. But
-  when the server checks on its own whether a conversation has stopped (to
-  settle unanswered approvals as No), there is no new message. Which
-  device's value counts for that check? (a) The device of the
-  conversation's last entry. (b) The longest value among the person's
-  devices, so a conversation is never counted as stopped while any device
-  could still continue it.
-  Suggested answer: (a) the device of the conversation's last entry. It is
-  what the code does now and needs one lookup; the cost is that a device
-  with a longer value could still have continued the conversation.
-  (from the review of pull request #203)
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).

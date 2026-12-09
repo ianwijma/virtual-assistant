@@ -24,8 +24,10 @@ A setting is kept at one or more of three scopes:
   [identity and sharing](identity-and-sharing.md).
 - **The main action of a notification is the other exception.** A value
   set for a device wins over the person's on that device. See
-  [notifications and routing](notifications-and-routing.md). How long a
-  conversation is remembered follows the same order.
+  [notifications and routing](notifications-and-routing.md).
+- **How long a conversation is remembered is the third exception.** It is
+  kept per person, with no value for a device. See
+  [below](#how-long-a-conversation-is-remembered).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -71,7 +73,7 @@ stored, at which scope and what it starts as.
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
-| How long a conversation is remembered | Household, person, device | 2 minutes | Key `conversation_memory_seconds`, a whole number of seconds, from 1 second to 1 hour. See [How long a conversation is remembered](#how-long-a-conversation-is-remembered) and [assistants](../voice/assistants.md) |
+| How long a conversation is remembered | Household, person | 2 minutes | Key `conversation_memory_seconds`, a whole number of seconds, from 1 second to 1 hour. See [How long a conversation is remembered](#how-long-a-conversation-is-remembered) and [assistants](../voice/assistants.md) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
@@ -107,17 +109,16 @@ exist so far:
 ## How long a conversation is remembered
 
 - **The key is `conversation_memory_seconds`,** a whole number of seconds.
-- **The order is device, then person, then household.** It is a special
-  order, like the main action of a notification. For a guest it is
-  device, then household.
+- **It is set per person.** The person's value is used, then the
+  household's, then the 2-minute default. There is no value for a device,
+  so a device setting never has to be taken into account.
+- **A guest, or a speaker who is not recognised, gets the household's
+  value.** The server's own check that a conversation has stopped uses the
+  value of the conversation's person. This is a reading of the owner's
+  answer, to be confirmed.
 - **The key and its order live in the shared core** (`heem-core`), next to
   the other settings with a special order, so that clients that work from
   their saved copy agree with the server.
-- **A person's value for a device is the device-level value** in the
-  settings tables, with no table of its own. The server works out which
-  value applies, since the settings sit on the server and it decides how
-  to handle a request. This is a reading of the owner's answer, to be
-  confirmed.
 - **The range is 1 second to 1 hour.** A value above 1 hour is read as 1
   hour. Zero, a negative or an unreadable value is ignored, and the next
   value in line, or the 2-minute default, is used. Saving is not checked.
@@ -243,15 +244,6 @@ hand is not worth it. See [described screens](../a2ui.md).
   Suggested answer: the label "How long a conversation is remembered", a
   number in minutes, from 1 to 60. A preview picture is made before this
   is asked.
-- The setting "How long a conversation is remembered" can differ per
-  device. A new message uses the value of the device it is sent from. But
-  when the server checks on its own whether a conversation has stopped (to
-  settle unanswered approvals as No), there is no new message. Which
-  device's value counts for that check? (a) The device of the
-  conversation's last entry. (b) The longest value among the person's
-  devices, so a conversation is never counted as stopped while any device
-  could still continue it.
-  Suggested answer: (a) the device of the conversation's last entry. It is
-  what the code does now and needs one lookup; the cost is that a device
-  with a longer value could still have continued the conversation.
-  (from the review of pull request #203)
+- Reading: with the setting per person, a guest or a speaker who is not
+  recognised gets the household's value, and the server's own check that a
+  conversation has stopped uses the value of the conversation's person.
