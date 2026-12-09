@@ -76,6 +76,24 @@ fn put_get_scan_delete() {
 }
 
 #[test]
+fn scan_excludes_neighbouring_keys() {
+    block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let writes = ["a", "a/1", "a0", "b/1"]
+            .map(|key| (key.to_string(), Some(key.as_bytes().to_vec())))
+            .to_vec();
+        store.put(writes).await.unwrap();
+        let keys = |scanned: Vec<(String, Vec<u8>)>| -> Vec<String> {
+            scanned.into_iter().map(|(key, _)| key).collect()
+        };
+        assert_eq!(keys(store.scan("a/").await.unwrap()), ["a/1"]);
+        assert_eq!(keys(store.scan("").await.unwrap()).len(), 4);
+        assert_eq!(keys(store.scan("\u{10FFFF}").await.unwrap()).len(), 0);
+    });
+}
+
+#[test]
 fn survives_a_restart_and_catches_up() {
     block_on(async {
         let dir = tempfile::tempdir().unwrap();

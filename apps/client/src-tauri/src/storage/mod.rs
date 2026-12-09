@@ -32,6 +32,24 @@ fn poisoned<T>(_: T) -> PortError {
     PortError::other("device store lock poisoned")
 }
 
+/// The smallest string above every string that starts with `prefix`: the prefix with its last
+/// char incremented. Trailing chars that cannot be incremented are dropped first. `None` means
+/// no upper bound (the empty prefix, or a prefix of only the highest char).
+fn prefix_upper_bound(prefix: &str) -> Option<String> {
+    let mut chars: Vec<char> = prefix.chars().collect();
+    while let Some(last) = chars.pop() {
+        let next = match last as u32 {
+            0xD7FF => Some('\u{E000}'),
+            code => char::from_u32(code + 1),
+        };
+        if let Some(next) = next {
+            chars.push(next);
+            return Some(chars.into_iter().collect());
+        }
+    }
+    None
+}
+
 /// The SQLite file on the device. Clones share one connection.
 #[derive(Clone)]
 pub struct DeviceStore {
@@ -90,15 +108,19 @@ impl Storage for DeviceStore {
     }
 
     async fn scan(&self, prefix: &str) -> Result<Vec<(String, Vec<u8>)>, PortError> {
+        // The key column is TEXT with the default BINARY collation, which orders like
+        // Rust strings, so the prefix is a range on the primary-key index.
         let connection = self.connection.lock().map_err(poisoned)?;
         let mut statement = connection
             .prepare(
                 "SELECT value_key, value_bytes FROM stored_values \
-                 WHERE substr(value_key, 1, length(?1)) = ?1 ORDER BY value_key",
+                 WHERE value_key >= ?1 AND (?2 IS NULL OR value_key < ?2) ORDER BY value_key",
             )
             .map_err(port_error)?;
         statement
-            .query_map(params![prefix], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map(params![prefix, prefix_upper_bound(prefix)], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
             .map_err(port_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(port_error)
