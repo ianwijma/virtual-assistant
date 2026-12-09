@@ -1,0 +1,184 @@
+import { CaretDown } from "@heem/assets/icons";
+import {
+  ChatBar,
+  Conversation,
+  type ConversationEntry,
+  FoldedCall,
+  type FoldedCallProps,
+  Icon,
+  ListColumn,
+  type ListColumnGroup,
+  TopBar,
+} from "@heem/ui";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { WidthClass } from "../layout/width";
+import { groupConversationsByDay } from "./conversationDays";
+
+/** An earlier conversation, for the list. */
+export type ConversationSummary = {
+  conversationId: string;
+  title: string;
+  /** When the last words were said, in milliseconds. */
+  lastAt: number;
+};
+
+export type ChatScreenProps = {
+  assistantName: string;
+  entries: ConversationEntry[];
+  /** The assistant hears the person: "Listening..." under the last bubble. */
+  listening?: boolean;
+  widthClass: WidthClass;
+  /** Earlier conversations, listed by day. */
+  conversations: ConversationSummary[];
+  openConversationId?: string;
+  onOpenConversation?: (conversationId: string) => void;
+  onNewConversation?: () => void;
+  onSend: (text: string) => void;
+  /** The chat bar's call button. */
+  onCall?: () => void;
+  /** Present while a call is on: the call folded into the chat. */
+  foldedCall?: FoldedCallProps;
+};
+
+const foldMilliseconds = 240;
+
+/**
+ * Wraps the folded call and animates it in when it mounts: it slides down
+ * from the top and grows to its size, ease-out, 240 ms. Not with reduced
+ * motion.
+ */
+function FoldIn({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!node || typeof node.animate !== "function") return;
+    const reduced =
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      node.closest(".reduced-motion") !== null;
+    if (reduced) return;
+    const animation = node.animate(
+      [
+        { transform: "translateY(-24px) scale(0.92)", opacity: 0 },
+        { transform: "translateY(0) scale(1)", opacity: 1 },
+      ],
+      { duration: foldMilliseconds, easing: "ease-out" },
+    );
+    return () => animation.cancel();
+  }, []);
+  return (
+    <div ref={box} style={{ transformOrigin: "top center" }}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The chat. Narrow it is one column: the folded call or a top bar with a
+ * back link to the conversations, the thread and the chat bar. From 600 it
+ * is the list of conversations beside the thread.
+ */
+export function ChatScreen({
+  assistantName,
+  entries,
+  listening,
+  widthClass,
+  conversations,
+  openConversationId,
+  onOpenConversation,
+  onNewConversation,
+  onSend,
+  onCall,
+  foldedCall,
+}: ChatScreenProps) {
+  // Narrow only: the list of conversations in place of the thread.
+  const [listShown, setListShown] = useState(false);
+  const narrow = widthClass === "narrow";
+
+  const groups: ListColumnGroup[] = groupConversationsByDay(
+    conversations,
+    Date.now(),
+  ).map((day) => ({
+    id: day.label,
+    label: day.label,
+    items: day.conversations.map((conversation) => ({
+      id: conversation.conversationId,
+      title: conversation.title,
+    })),
+  }));
+
+  const list = (className?: string) => (
+    <ListColumn
+      title="Conversations"
+      groups={groups}
+      selectedId={openConversationId}
+      onSelect={(conversationId) => {
+        onOpenConversation?.(conversationId);
+        setListShown(false);
+      }}
+      addLabel="New conversation"
+      onAdd={() => {
+        onNewConversation?.();
+        setListShown(false);
+      }}
+      emptyLine="No conversations yet."
+      className={className}
+    />
+  );
+
+  const thread = (
+    <>
+      <Conversation
+        entries={entries}
+        listening={listening}
+        className="min-h-[0] flex-1"
+      />
+      <ChatBar
+        onSend={onSend}
+        onCall={onCall}
+        placeholder={`Type to ${assistantName}…`}
+      />
+    </>
+  );
+
+  const folded = foldedCall ? (
+    <FoldIn>
+      <FoldedCall {...foldedCall} />
+    </FoldIn>
+  ) : null;
+
+  if (narrow) {
+    if (listShown) {
+      return (
+        <div className="absolute inset-[0px] flex flex-col p-3 pb-[calc(var(--s-16)+var(--s-8))]">
+          {list("h-full w-full! min-h-[0]")}
+        </div>
+      );
+    }
+    return (
+      <div className="absolute inset-[0px] flex flex-col gap-2 p-3 pb-[calc(var(--s-16)+var(--s-8))]">
+        {folded ?? (
+          <TopBar
+            title={assistantName}
+            backLabel="Conversations"
+            onBack={() => setListShown(true)}
+          />
+        )}
+        {thread}
+      </div>
+    );
+  }
+
+  return (
+    <div className="absolute inset-[0px] flex gap-3 p-3">
+      {list("h-full")}
+      <div className="flex min-w-[0] flex-1 flex-col gap-2">
+        {folded}
+        <div className="type-heading flex flex-none items-center gap-1 px-2 py-1">
+          {assistantName}
+          <Icon icon={CaretDown} small />
+        </div>
+        {thread}
+      </div>
+    </div>
+  );
+}
