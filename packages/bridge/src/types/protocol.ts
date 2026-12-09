@@ -550,7 +550,11 @@ current: unknown,
 /**
  * The version of the record now.
  */
-version: Version, };
+version: Version, 
+/**
+ * Why it was refused, when it was not stale: unknown setting, wrong type, not allowed.
+ */
+reason?: string, };
 
 export type PushResult = { 
 /**

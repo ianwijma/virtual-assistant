@@ -58,6 +58,10 @@ pub struct RefusedChange {
     pub current: serde_json::Value,
     /// The version of the record now.
     pub version: Version,
+    /// Why it was refused, when it was not stale: unknown setting, wrong type, not allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
 }
 
 /// Server to device: what happened to each change of one push.
