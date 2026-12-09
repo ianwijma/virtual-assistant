@@ -71,7 +71,9 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   turn. A turn does not stay open for an approval, since a model
   provider keeps a prompt ready for about five minutes. This fits
   [approvals](../server/approvals.md), where the assistant reminds the
-  person while they keep talking.
+  person while they keep talking. A reminder is saved in the history as
+  an assistant line and does not move the conversation's last-active
+  time.
 
 ### The events
 
@@ -197,10 +199,4 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-- Approval reminders: is a reminder kept in the conversation's history?
-  Either no: it is shown on the device only, not saved, and does not keep
-  the conversation alive. Or yes: saved as an assistant entry, without
-  moving the time of last activity. See [approvals](../server/approvals.md).
-  Suggested answer: no. Saving it would restart the 2 minutes of memory
-  each time, so reminding would never stop, and it breaks the order of
-  person and assistant turns.
+None at the moment.

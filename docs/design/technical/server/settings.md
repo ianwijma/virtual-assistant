@@ -24,7 +24,8 @@ A setting is kept at one or more of three scopes:
   [identity and sharing](identity-and-sharing.md).
 - **The main action of a notification is the other exception.** A value
   set for a device wins over the person's on that device. See
-  [notifications and routing](notifications-and-routing.md).
+  [notifications and routing](notifications-and-routing.md). How long a
+  conversation is remembered follows the same order.
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -70,10 +71,10 @@ stored, at which scope and what it starts as.
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
-| How long a conversation is remembered | Household, person, device | 2 minutes | Up to one hour for now. A person can set it for themselves and for one device. The most specific wins: the person's value for the device, then the person's, then the household's. Guests follow the household's, or the device's. See [assistants](../voice/assistants.md) |
+| How long a conversation is remembered | Household, person, device | 2 minutes | Key `conversation_memory_seconds`, a whole number of seconds, from 1 second to 1 hour. See [How long a conversation is remembered](#how-long-a-conversation-is-remembered) and [assistants](../voice/assistants.md) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
-| A reminder that an approval is waiting, at the end of an answer | Person | | An option that can be switched off. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
-| A reminder that an approval is waiting, after silence | Person | | An option that can be switched off. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
@@ -102,6 +103,30 @@ exist so far:
 |---|---|---|
 | How long settled things are kept in Notifications | Household, a month at first | [notifications and routing](notifications-and-routing.md) |
 | How long history is kept, per kind | Household, and a person for their own | [data and sync](data-and-sync.md) |
+
+## How long a conversation is remembered
+
+- **The key is `conversation_memory_seconds`,** a whole number of seconds.
+- **The order is device, then person, then household.** It is a special
+  order, like the main action of a notification. For a guest it is
+  device, then household.
+- **The key and its order live in the shared core** (`heem-core`), next to
+  the other settings with a special order, so that clients that work from
+  their saved copy agree with the server.
+- **A person's value for a device is the device-level value** in the
+  settings tables, with no table of its own. The server works out which
+  value applies, since the settings sit on the server and it decides how
+  to handle a request. This is a reading of the owner's answer, to be
+  confirmed.
+- **The range is 1 second to 1 hour.** A value above 1 hour is read as 1
+  hour. Zero, a negative or an unreadable value is ignored, and the next
+  value in line, or the 2-minute default, is used. Saving is not checked.
+- **A changed value takes effect at once.** The server reads it at each
+  message and at each "has stopped" check, so a running conversation
+  uses it too.
+- **A field for the household value in the admin panel** belongs to the
+  work on the setting. It is built on the server part and checked against
+  the real server.
 
 ## The four pinned areas
 
@@ -207,72 +232,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Approval reminders: which settings are stored, and are they on or off
-  at first? Either two settings, "after answers" and "on silence"
-  (`approval_reminder_after_answers`, `approval_reminder_on_silence`),
-  each a person's own on/off switch, on at first. Or the same two,
-  off at first. Or one setting `approval_reminders` holding both
-  switches.
-  Suggested answer: two settings, on at first. It matches the two
-  separate options in the settings design and the default in the core.
-- "How long a conversation is remembered": how is a person's value for a
-  device stored? Either as the existing device value: on a personal
-  device the owner is the person, so it is already their value for that
-  device, and on a household device only an admin sets a device value.
-  Or a new table with one row per person, device and setting, with a new
-  kind of owner in the core, so a person can set it per household device
-  too. Or a table of its own in the conversation part, with the number of
-  seconds.
-  Suggested answer: the existing device value. It needs no schema change
-  and fits "Where a value lives", and a person on a household device is
-  only recognised for one conversation anyway.
-- "How long a conversation is remembered": what is the key called and
-  in what unit? Either `conversation_memory_seconds`, a whole number of
-  seconds. Or `conversation_memory_minutes`, a whole number of minutes
-  (1 to 60). Or `conversation_memory`, a number of milliseconds.
-  Suggested answer: seconds. They allow short test values and match how
-  other durations are written, such as "8 seconds" and "30 seconds".
-- "How long a conversation is remembered": which value wins when several
-  are set? Either device, then person, then household, for everyone, like
-  the main notification action; on a household device an admin's device
-  value then beats a recognised person's own value. Or on a personal
-  device: device, person, household, and on a household device: person,
-  device, household, which needs the device's access from the identity
-  tables. Or person, device, household, the general rule. Guests always
-  get device, then household.
-  Suggested answer: device, person, household for everyone. It is the
-  literal order in the design for a personal device and the smallest
-  change; the second option only matters if admins set household-device
-  values.
-- "How long a conversation is remembered": what range is allowed, and
-  what happens to a value outside it? Either 1 to 3600 seconds, where
-  more than 3600 is read as 3600, and zero, negative or unreadable is
-  ignored (the next scope or the 2-minute default applies); saving is not
-  checked. Or the same range, but saving refuses an out-of-range value,
-  which needs a check per setting that does not exist yet. Or 30 to 3600
-  seconds, held to both ends when read.
-  Suggested answer: 1 to 3600, held when read. Saving has no check per
-  setting today, and this keeps the change inside the conversation part.
-- "How long a conversation is remembered": where do the key and its
-  order of scopes live? Either in the shared core settings (the name and
-  the order), in a small pull request merged first, so clients that work
-  from their saved copy agree with the server. Or only in the server's
-  conversation part, with no shared-interface pull request.
-  Suggested answer: in the shared core settings if the order of scopes
-  is the first or second option, because a special order belongs next to
-  the other two special keys; only in the server if it is the third.
-- "How long a conversation is remembered": when does a changed value take
-  effect? Either at once: the server reads the tables on each turn and on
-  each "has stopped" check, so also a conversation already running uses
-  it. Or only for conversations started after the change. Or reloaded
-  into memory every minute, like the notification settings.
-  Suggested answer: at once. It is the simplest, and it fits "the memory
-  runs out" being judged at the moment of the next request.
-- "How long a conversation is remembered": does a settings screen (the
-  admin panel household value, the personal settings page) belong to
-  this work? Either no: backend only, and the screen is noted as
-  follow-up work for the client and admin settings packages or as an
-  issue. Or yes: a field on the admin panel's Speech or General page in
-  the same issue.
-  Suggested answer: no. "Backend first", and the design names no page
-  for this setting.
+None at the moment.

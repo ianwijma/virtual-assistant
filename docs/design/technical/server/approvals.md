@@ -59,17 +59,36 @@ Status: draft.
 - **An approval is not turned into No by time.** It stays until it is
   answered, except as the two rules above and below say. While the person
   keeps talking with the assistant that asked, the assistant reminds
-  them. There are two kinds of reminder, each its own option that can be
-  switched off, and both set for each person:
-  1. at the end of an answer, every so often and not with every message,
-     such as "Hey, I'm still waiting for approval or denial of this
-     request". It starts from the end of every third answer;
+  them. There are two kinds of reminder, each its own setting of the
+  person, true or false and on by default: `approval_reminder_after_answers`
+  and `approval_reminder_on_silence`.
+  1. at the end of an answer, every so often and not with every message.
+     It comes at the end of the third answer after the turn that asked;
   2. by itself, when there has been silence for a while or no reply. It
-     starts from 30 seconds of silence.
+     starts from 30 seconds of silence, counted from the end of the
+     turn that asked.
 
-  When either reminder is given, both counters start again. The numbers
-  are settled while building. Reminding stops when the conversation
-  stops.
+  The turn that asked is not counted as an answer. When either reminder
+  is given, both counters start again. The numbers are settled while
+  building. Reminding stops when the conversation stops.
+
+  - **The words are fixed.** A reminder for an approval says "Hey, I'm
+    still waiting for approval or denial of this request." and one for a
+    question says "Hey, I'm still waiting for your answer to my
+    question." The model does not write it.
+  - **A reminder is saved in the conversation's history** as an assistant
+    line, without moving the conversation's last-active time, so it does
+    not keep the conversation alive.
+  - **The reminder after silence shows as a new assistant line** on the
+    device, with the next line number, and is not added to the last line.
+  - **It goes to the device of the person's latest turn** in that
+    conversation.
+  - **A person is reminded only about what they may answer,** among the
+    approvals and questions asked in this conversation: personal and
+    household ones always, admin ones only when the person is an admin.
+  - **The counts are stored** in the table `approval_reminder_counters`
+    (`conversation_id`, `answers_since_reminder`, `last_activity_at`), in
+    the approvals part's own migrations. They survive a restart.
 - **A personal approval asked in a conversation that is ignored counts
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or
@@ -131,60 +150,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Approval reminders: where is the count of answers kept, and what
-  happens to it after a restart? Either in memory only, so a restart
-  starts counting again from the approvals still waiting in
-  conversations that have not stopped. Or in a new table of its own, one
-  row per conversation.
-  Suggested answer: in memory only. A reminder is sent and forgotten, a
-  conversation lives about 2 minutes, and the core already says "memory
-  only".
-- Approval reminders: which settings are stored, and are they on or off
-  at first? Either two settings, "after answers" and "on silence"
-  (`approval_reminder_after_answers`, `approval_reminder_on_silence`),
-  each a person's own on/off switch, on at first. Or the same two,
-  off at first. Or one setting `approval_reminders` holding both
-  switches.
-  Suggested answer: two settings, on at first. It matches the two
-  separate options in the settings design and the default in the core.
-- Approval reminders: what words does a reminder use? Either a fixed
-  sentence, "Hey, I'm still waiting for approval or denial of this
-  request." and, for a question, "Hey, I'm still waiting for your answer
-  to my question." Or the model writes it, in one extra request without
-  tools. Or a fixed sentence that names the request.
-  Suggested answer: the fixed sentence. The design gives this example,
-  and it costs no model call every 30 seconds.
-- Approval reminders: is a reminder kept in the conversation's history?
-  Either no: it is shown on the device only, not saved, and does not keep
-  the conversation alive. Or yes: saved as an assistant entry, without
-  moving the time of last activity.
-  Suggested answer: no. Saving it would restart the 2 minutes of memory
-  each time, so reminding would never stop, and it breaks the order of
-  person and assistant turns.
-- Approval reminders: where does the reminder after silence show? Either
-  added to the assistant's last line on the device. Or as a new assistant
-  line. Or as a new kind of message, which needs a separate protocol pull
-  request first.
-  Suggested answer: added to the last line. It needs no protocol change,
-  and it does not clash with the next line number while a reminder is not
-  saved. A preview is made if the owner wants to see it.
-- Approval reminders: which device gets the reminder after silence?
-  Either the device of the person's latest turn in that conversation, or
-  the device the approval was asked on.
-  Suggested answer: the device of the latest turn. Reminders go while the
-  person keeps talking, and the conversation follows the person, not one
-  device.
-- Approval reminders: when does counting start? Either from the end of
-  the turn that asked: that answer is not counted, the reminder comes at
-  the end of the third answer after it, and silence is counted from that
-  end too. Or the answer of the asking turn counts as the first.
-  Suggested answer: from the end of the asking turn. "Every third
-  answer" reads as answers after the asking.
-- Approval reminders: which waiting items does a reminder cover? Either
-  the approvals and questions asked in this conversation that the person
-  in it may answer (personal and household always, admin only when the
-  person is an admin). Or every waiting approval of the conversation, of
-  any kind. Or only yes/no approvals, not questions.
-  Suggested answer: the ones the person may answer. An admin approval in
-  a member's conversation goes to the admins, and reminding a member who
-  cannot answer it is noise.
+None at the moment.

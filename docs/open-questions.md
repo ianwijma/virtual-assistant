@@ -231,153 +231,12 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-27. Approval reminders: where is the count of answers kept, and what
-    happens to it after a restart? Either in memory only, so a restart
-    starts counting again from the approvals still waiting in
-    conversations that have not stopped. Or in a new table of its own, one
-    row per conversation.
-    Suggested answer: in memory only. A reminder is sent and forgotten, a
-    conversation lives about 2 minutes, and the core already says "memory
-    only".
-    (from 3. Later) [approvals]
-
-28. Approval reminders: which settings are stored, and are they on or off
-    at first? Either two settings, "after answers" and "on silence"
-    (`approval_reminder_after_answers`, `approval_reminder_on_silence`),
-    each a person's own on/off switch, on at first. Or the same two,
-    off at first. Or one setting `approval_reminders` holding both
-    switches.
-    Suggested answer: two settings, on at first. It matches the two
-    separate options in the settings design and the default in the core.
-    (from 3. Later) [settings], [approvals]
-
-29. Approval reminders: what words does a reminder use? Either a fixed
-    sentence, "Hey, I'm still waiting for approval or denial of this
-    request." and, for a question, "Hey, I'm still waiting for your answer
-    to my question." Or the model writes it, in one extra request without
-    tools. Or a fixed sentence that names the request.
-    Suggested answer: the fixed sentence. The design gives this example,
-    and it costs no model call every 30 seconds.
-    (from 3. Later) [approvals]
-
-30. Approval reminders: is a reminder kept in the conversation's history?
-    Either no: it is shown on the device only, not saved, and does not keep
-    the conversation alive. Or yes: saved as an assistant entry, without
-    moving the time of last activity.
-    Suggested answer: no. Saving it would restart the 2 minutes of memory
-    each time, so reminding would never stop, and it breaks the order of
-    person and assistant turns.
-    (from 3. Later) [approvals], [harness core]
-
-31. Approval reminders: where does the reminder after silence show? Either
-    added to the assistant's last line on the device. Or as a new assistant
-    line. Or as a new kind of message, which needs a separate protocol pull
-    request first.
-    Suggested answer: added to the last line. It needs no protocol change,
-    and it does not clash with the next line number while a reminder is not
-    saved (question 30). A preview is made if the owner wants to see it.
-    (from 3. Later) [approvals]
-
-32. Approval reminders: which device gets the reminder after silence?
-    Either the device of the person's latest turn in that conversation, or
-    the device the approval was asked on.
-    Suggested answer: the device of the latest turn. Reminders go while the
-    person keeps talking, and the conversation follows the person, not one
-    device.
-    (from 3. Later) [approvals]
-
-33. Approval reminders: when does counting start? Either from the end of
-    the turn that asked: that answer is not counted, the reminder comes at
-    the end of the third answer after it, and silence is counted from that
-    end too. Or the answer of the asking turn counts as the first.
-    Suggested answer: from the end of the asking turn. "Every third
-    answer" reads as answers after the asking.
-    (from 3. Later) [approvals]
-
-34. Approval reminders: which waiting items does a reminder cover? Either
-    the approvals and questions asked in this conversation that the person
-    in it may answer (personal and household always, admin only when the
-    person is an admin). Or every waiting approval of the conversation, of
-    any kind. Or only yes/no approvals, not questions.
-    Suggested answer: the ones the person may answer. An admin approval in
-    a member's conversation goes to the admins, and reminding a member who
-    cannot answer it is noise.
-    (from 3. Later) [approvals]
-
-35. "How long a conversation is remembered": how is a person's value for a
-    device stored? Either as the existing device value: on a personal
-    device the owner is the person, so it is already their value for that
-    device, and on a household device only an admin sets a device value.
-    Or a new table with one row per person, device and setting, with a new
-    kind of owner in the core, so a person can set it per household device
-    too. Or a table of its own in the conversation part, with the number of
-    seconds.
-    Suggested answer: the existing device value. It needs no schema change
-    and fits "Where a value lives", and a person on a household device is
-    only recognised for one conversation anyway.
-    (from 3. Later) [settings], [assistants]
-
-36. "How long a conversation is remembered": what is the key called and
-    in what unit? Either `conversation_memory_seconds`, a whole number of
-    seconds. Or `conversation_memory_minutes`, a whole number of minutes
-    (1 to 60). Or `conversation_memory`, a number of milliseconds.
-    Suggested answer: seconds. They allow short test values and match how
-    other durations are written, such as "8 seconds" and "30 seconds".
-    (from 3. Later) [settings]
-
-37. "How long a conversation is remembered": which value wins when several
-    are set? Either device, then person, then household, for everyone, like
-    the main notification action; on a household device an admin's device
-    value then beats a recognised person's own value. Or on a personal
-    device: device, person, household, and on a household device: person,
-    device, household, which needs the device's access from the identity
-    tables. Or person, device, household, the general rule. Guests always
-    get device, then household.
-    Suggested answer: device, person, household for everyone. It is the
-    literal order in the design for a personal device and the smallest
-    change; the second option only matters if admins set household-device
-    values.
-    (from 3. Later) [settings], [assistants]
-
-38. "How long a conversation is remembered": what range is allowed, and
-    what happens to a value outside it? Either 1 to 3600 seconds, where
-    more than 3600 is read as 3600, and zero, negative or unreadable is
-    ignored (the next scope or the 2-minute default applies); saving is not
-    checked. Or the same range, but saving refuses an out-of-range value,
-    which needs a check per setting that does not exist yet. Or 30 to 3600
-    seconds, held to both ends when read.
-    Suggested answer: 1 to 3600, held when read. Saving has no check per
-    setting today, and this keeps the change inside the conversation part.
-    (from 3. Later) [settings]
-
-39. "How long a conversation is remembered": where do the key and its
-    order of scopes live? Either in the shared core settings (the name and
-    the order), in a small pull request merged first, so clients that work
-    from their saved copy agree with the server. Or only in the server's
-    conversation part, with no shared-interface pull request.
-    Suggested answer: in the shared core settings if question 37 is the
-    first or second option, because a special order belongs next to the
-    other two special keys; only in the server if it is the third.
-    (from 3. Later) [settings]
-
-40. "How long a conversation is remembered": when does a changed value take
-    effect? Either at once: the server reads the tables on each turn and on
-    each "has stopped" check, so also a conversation already running uses
-    it. Or only for conversations started after the change. Or reloaded
-    into memory every minute, like the notification settings.
-    Suggested answer: at once. It is the simplest, and it fits "the memory
-    runs out" being judged at the moment of the next request.
-    (from 3. Later) [settings], [assistants]
-
-41. "How long a conversation is remembered": does a settings screen (the
-    admin panel household value, the personal settings page) belong to
-    this work? Either no: backend only, and the screen is noted as
-    follow-up work for the client and admin settings packages or as an
-    issue. Or yes: a field on the admin panel's Speech or General page in
-    the same issue.
-    Suggested answer: no. "Backend first", and the design names no page
-    for this setting.
-    (from 3. Later) [settings], [packages]
+27. Reading: "How long a conversation is remembered" is set on the server,
+    so the server can decide how to handle a request. A person's value
+    for a device is the existing device-level value in the settings
+    tables, with no new table, and the server works out which value
+    applies. This is the owner's loose answer on how a person's value for
+    a device is stored. [settings], [assistants]
 
 ## 1. Now
 
@@ -387,19 +246,19 @@ None at the moment.
 
 ### Described screens
 
-42. Which base components does the catalog hold at the first release, and
+28. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-43. How is what a person enters in a composed card checked and sent back to
+29. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-44. The advanced line of a conversation shows "Tools: ..." (decision 675),
+30. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
-45. Which component is the assistant's card on top of the Overview? The
+31. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
@@ -408,7 +267,7 @@ None at the moment.
 
 ### Speech
 
-46. While the device speaks, "stop" needs a stricter match, and text
+32. While the device speaks, "stop" needs a stricter match, and text
    that matches the reply being spoken is ignored (decision 723). How
    strict is that match, and which package builds it? The Echo
    cancelling package built only the canceller in
@@ -421,13 +280,13 @@ None at the moment.
 
 ### Data and settings
 
-47. Sealed data and a password manager, after the first release: data
+33. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-48. How often is a ping sent, and after how long without an answer does a
+34. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-49. Where does an archived conversation show, and how long after it is
+35. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -435,15 +294,15 @@ None at the moment.
 
 ### Voice and the character
 
-50. Which default strictness replaces the interim one after a test in a
+36. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-51. How long before a conversation closes does the character start
+37. How long before a conversation closes does the character start
    winding down? The design says "shortly before". For now the server
    takes the time as a setting with no default. [summoning]
-52. How long are the rows of the summoning log kept, and is speech
+38. How long are the rows of the summoning log kept, and is speech
    without a wake word on an idle device stored at all? Every event is
    now one row, and nothing is deleted. [summoning]
-53. Who sets the time after which a conversation on a personal device
+39. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
@@ -452,32 +311,32 @@ None at the moment.
 
 ### The harness and memory
 
-54. After the first release: may an assistant search a person's past
+40. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-55. After the first release: does "remember this for me" go to memory
+41. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-56. Is there a memory of the household, who may add to it, and may guests
+42. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-57. Does an assistant say when it uses something it remembered, such as
+43. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-58. After the first release: may a household install outside tool
+44. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-59. May a person have an answer remembered ("always allow this"), and for
+45. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-60. After the first release: may a household add skills, and who may: an
+46. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-61. Skills with scripts: are they wanted at all, given that they need a
+47. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-62. After the first release: is a fast model put in front of a slow one,
+48. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-63. Is there a limit to what one person, or one piece of background work,
+49. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
@@ -485,16 +344,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-64. Where the translations live, when a second language is added. English
+50. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-65. Which web address does the project use? heem.com, heem.app, heem.nl
+51. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-66. How does the core wait, for a time-out or the next ping, without a
+52. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -529,7 +388,7 @@ product, not a complete study.
 
 ### Data and settings
 
-67. Whether audio on the same connection is fast enough, or needs a
+53. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -542,7 +401,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-68. Which small model finds the wake word in a stream, after the first
+54. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -553,19 +412,19 @@ product, not a complete study.
 
 ### The harness
 
-69. How a local model on a small box fares with our own loop, and whether
+55. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-70. Which share of what a household says the fast path can handle. Home
+56. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-71. How fast a small box reads the kept memories at the start of a
+57. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Clients
 
-72. How does music reach the media player of the composed cards from
+58. How does music reach the media player of the composed cards from
     self-hosted media servers (Plex, Jellyfin, and open-source
     self-hostable music servers), from YouTube and from Spotify? Which
     can be integrated, through which interface, and do each one's terms
@@ -575,16 +434,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-73. Can a model repair a screen well enough from one mistake per round,
+59. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-74. Does `@a2ui/react` draw a surface whose components come from two
+60. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-75. Do passkeys work with the server's own certificate? They need a secure
+61. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-76. What does the renderer cost in time against plain React? This is
+62. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -600,7 +459,7 @@ detail.
 
 ### The glass
 
-77. Can the launcher find out how bright the windows behind it are? This
+63. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -611,7 +470,7 @@ detail.
 
 ### Shape, spacing and icons
 
-78. Which icons are added to the set? Builders missed: a phone (a call),
+64. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -619,7 +478,7 @@ detail.
 
 ### Motion and sound
 
-79. How does a sheet close: which duration and which easing? The approved
+65. How does a sheet close: which duration and which easing? The approved
    sheet page says it shrinks back into what opened it, and with reduced
    motion only fades, but gives no duration or easing for closing. The
    motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -631,21 +490,21 @@ detail.
 
 ### Tokens and components
 
-80. Should the tablet's welcome step have the languages and the language
+66. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-81. Should a bar over text be more solid where glass cannot be blurred?
+67. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. Note: the tab bar page says without blur the bar is
    "flat, almost solid glass", but its style sets a solid ground. Built
    for now: the solid ground, as drawn. Which holds? Drawn on [the tab
    bar page](design/visual/components/composed/tab-bar.html).
    [components]
-82. Who gives the media player its items, and does a video ever have a
+68. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
-83. Do spaces at the start or end of the typed word count? The approved
+69. Do spaces at the start or end of the typed word count? The approved
    danger section page decides capitals (they do not count) but draws no
    spaces. Built for now: the typed text is used as it is, so " Reset"
    does not make the button work. Drawn on [the danger section
@@ -657,20 +516,20 @@ detail.
 
 ### The clients
 
-84. How does a person reach the settings of the voice page, which has no
+70. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-85. What fills the last place of the idle tablet's shelf? The glance bar
+71. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-86. What does the All chip open in the launcher? The launcher head page
+72. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-87. How does a person get from the idle screen of a household tablet to
+73. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-88. Which four areas does a household tablet have at first? The tablet
+74. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 
