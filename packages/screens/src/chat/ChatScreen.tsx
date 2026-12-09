@@ -157,7 +157,7 @@ export function ChatScreen({
         onSend={onSend}
         onCall={onCall}
         unreachable={unreachable}
-        placeholder={`Type to ${assistantName}…`}
+        placeholder={`Message ${assistantName}`}
       />
     </>
   );

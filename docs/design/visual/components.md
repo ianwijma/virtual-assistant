@@ -568,6 +568,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **The chat bar is a glass pill above the tab bar** with the message
   field and a round send button in the accent, which carries an arrow
   pointing up. It grows upward, up to eight lines.
+- **The field's hint is "Message" and the assistant's name,** for example
+  "Message Juno".
 - **While home cannot be reached the field and send are off,** and the field
   says "Cannot reach home right now".
 - **The chat bar has a small round microphone button at its start** that
@@ -1084,11 +1086,6 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Two approved pages disagree on the chat bar's hint text: the chat page
-  says "Message Juno", while the chat bar's own page and the assistant,
-  stage and call pages say "Type to Juno…". Which is it?
-  Suggested answer: "Type to Juno…", as on the chat bar component's own
-  page and most pages; the build uses it.
 - Which component is the assistant's card on top of the Overview? The
   phone design and this page show it, but no component is named for it.
   The screens package draws it with a notification row for now.

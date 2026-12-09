@@ -11,6 +11,20 @@ export type ConversationLine = {
   done: boolean;
 };
 
+/** The lines kept, with the assistant whose conversation they are. */
+export type AssistantLines = {
+  assistantId: string;
+  lines: ConversationLine[];
+};
+
+/** The lines of this assistant's conversation: empty after a switch. */
+export function linesOf(
+  kept: AssistantLines,
+  assistantId: string,
+): ConversationLine[] {
+  return kept.assistantId === assistantId ? kept.lines : [];
+}
+
 /**
  * Adds the words to the line of that number in that conversation, or starts
  * a new line.

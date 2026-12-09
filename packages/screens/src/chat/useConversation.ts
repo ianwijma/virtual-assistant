@@ -2,9 +2,10 @@ import type { Bridge, DeviceState } from "@heem/bridge";
 import type { ConversationEntry } from "@heem/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type AssistantLines,
   applyVoiceText,
-  type ConversationLine,
   conversationEntries,
+  linesOf,
 } from "./conversationLines";
 
 /**
@@ -13,7 +14,12 @@ import {
  * forgotten, the kept history comes later from sync.
  */
 export function useConversation(bridge: Bridge, assistantId: string) {
-  const [lines, setLines] = useState<ConversationLine[]>([]);
+  const [kept, setKept] = useState<AssistantLines>({
+    assistantId,
+    lines: [],
+  });
+  // Another assistant shows its own conversation, which starts empty.
+  const lines = linesOf(kept, assistantId);
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [muted, setMuted] = useState(false);
 
@@ -24,7 +30,10 @@ export function useConversation(bridge: Bridge, assistantId: string) {
     const stops = [
       bridge.on("voice.text", (message) => {
         const number = conversation.current;
-        setLines((current) => applyVoiceText(current, message, number));
+        setKept((current) => ({
+          assistantId,
+          lines: applyVoiceText(linesOf(current, assistantId), message, number),
+        }));
       }),
       bridge.on("voice.state", (message) => {
         setDeviceState(message.state);
@@ -39,7 +48,7 @@ export function useConversation(bridge: Bridge, assistantId: string) {
     return () => {
       for (const stop of stops) stop();
     };
-  }, [bridge]);
+  }, [bridge, assistantId]);
 
   const entries: ConversationEntry[] = useMemo(
     () => conversationEntries(lines),

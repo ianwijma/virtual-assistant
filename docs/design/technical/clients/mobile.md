@@ -61,6 +61,10 @@ which screen it opens on, in the settings of the app on that device.
   conversation without leaving it. What an assistant shows pops up as a
   sheet low on the screen, with everything behind it dimmed. See
   [the clients](README.md).
+- **The protocol gets one device message each for starting, muting and
+  ending a call.** They are added in the protocol crate in a small pull
+  request of its own, which is still to do. Until then the shared screens
+  take a callback for each.
 - **A touch on a clipboard item copies it to the phone.** Holding it
   opens the item, with its whole content and where and when it was
   copied. Its buttons are the actions of the desktop: Copy, Open, Save to
@@ -156,10 +160,3 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- The protocol has no message to start, mute or end a call, so the
-  shared screens keep these in the app for now: the app passes in a
-  callback for each. Should the protocol get device messages for
-  starting, muting and ending a call?
-  Suggested answer: yes, one device message each, added in the protocol
-  crate in a small pull request of its own. Until then the screens take
-  callbacks.

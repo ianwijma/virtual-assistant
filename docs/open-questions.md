@@ -234,32 +234,6 @@ the owner.
     its pull request and renumbers on rebase if another merged first.
     (from the review of the storage plan) [repository]
 
-29. The protocol has no message to start, mute or end a call, so the
-    shared screens keep these in the app for now: the app passes in a
-    callback for each. Should the protocol get device messages for
-    starting, muting and ending a call?
-    Suggested answer: yes, one device message each, added in the protocol
-    crate in a small pull request of its own. Until then the screens take
-    callbacks.
-    (from the package "Shared screens: assistant, call and chat")
-    [mobile]
-
-30. Two approved pages disagree on the chat bar's hint text: the chat
-    page says "Message Juno", while the chat bar's own page and the
-    assistant, stage and call pages say "Type to Juno…". Which is it?
-    Suggested answer: "Type to Juno…", as on the chat bar component's own
-    page and most pages; the build uses it.
-    (from the package "Shared screens: assistant, call and chat")
-    [talking screens] [components]
-
-31. When a person picks another assistant from the menu on the name, does
-    the conversation on screen reset? Today the lines stay, because
-    `voice.text` does not say which assistant a line belongs to.
-    Suggested answer: yes, the screen shows the chosen assistant's own
-    conversation and starts empty after a switch.
-    (from the package "Shared screens: assistant, call and chat")
-    [talking screens]
-
 ## 1. Now
 
 None at the moment.
@@ -268,19 +242,19 @@ None at the moment.
 
 ### Described screens
 
-32. Which base components does the catalog hold at the first release, and
+29. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-33. How is what a person enters in a composed card checked and sent back to
+30. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-34. The advanced line of a conversation shows "Tools: ..." (decision 675),
+31. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
-35. Which component is the assistant's card on top of the Overview? The
+32. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
@@ -289,7 +263,7 @@ None at the moment.
 
 ### Speech
 
-36. While the device speaks, "stop" needs a stricter match, and text
+33. While the device speaks, "stop" needs a stricter match, and text
    that matches the reply being spoken is ignored (decision 723). How
    strict is that match, and which package builds it? The Echo
    cancelling package built only the canceller in
@@ -304,13 +278,13 @@ None at the moment.
 
 ### Data and settings
 
-37. Sealed data and a password manager, after the first release: data
+34. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-38. How often is a ping sent, and after how long without an answer does a
+35. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-39. Where does an archived conversation show, and how long after it is
+36. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -318,15 +292,15 @@ None at the moment.
 
 ### Voice and the character
 
-40. Which default strictness replaces the interim one after a test in a
+37. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-41. How long before a conversation closes does the character start
+38. How long before a conversation closes does the character start
    winding down? The design says "shortly before". For now the server
    takes the time as a setting with no default. [summoning]
-42. How long are the rows of the summoning log kept, and is speech
+39. How long are the rows of the summoning log kept, and is speech
    without a wake word on an idle device stored at all? Every event is
    now one row, and nothing is deleted. [summoning]
-43. Who sets the time after which a conversation on a personal device
+40. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
@@ -335,32 +309,32 @@ None at the moment.
 
 ### The harness and memory
 
-44. After the first release: may an assistant search a person's past
+41. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-45. After the first release: does "remember this for me" go to memory
+42. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-46. Is there a memory of the household, who may add to it, and may guests
+43. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-47. Does an assistant say when it uses something it remembered, such as
+44. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-48. After the first release: may a household install outside tool
+45. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-49. May a person have an answer remembered ("always allow this"), and for
+46. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-50. After the first release: may a household add skills, and who may: an
+47. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-51. Skills with scripts: are they wanted at all, given that they need a
+48. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-52. After the first release: is a fast model put in front of a slow one,
+49. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-53. Is there a limit to what one person, or one piece of background work,
+50. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
@@ -368,16 +342,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-54. Where the translations live, when a second language is added. English
+51. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-55. Which web address does the project use? heem.com, heem.app, heem.nl
+52. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-56. How does the core wait, for a time-out or the next ping, without a
+53. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -412,7 +386,7 @@ product, not a complete study.
 
 ### Data and settings
 
-57. Whether audio on the same connection is fast enough, or needs a
+54. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -425,7 +399,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-58. Which small model finds the wake word in a stream, after the first
+55. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -436,13 +410,13 @@ product, not a complete study.
 
 ### The harness
 
-59. How a local model on a small box fares with our own loop, and whether
+56. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-60. Which share of what a household says the fast path can handle. Home
+57. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-61. How fast a small box reads the kept memories at the start of a
+58. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
@@ -450,16 +424,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-62. Can a model repair a screen well enough from one mistake per round,
+59. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-63. Does `@a2ui/react` draw a surface whose components come from two
+60. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-64. Do passkeys work with the server's own certificate? They need a secure
+61. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-65. What does the renderer cost in time against plain React? This is
+62. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -475,7 +449,7 @@ detail.
 
 ### The glass
 
-66. Can the launcher find out how bright the windows behind it are? This
+63. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -486,7 +460,7 @@ detail.
 
 ### Shape, spacing and icons
 
-67. Which icons are added to the set? Builders missed: a phone (a call),
+64. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -494,7 +468,7 @@ detail.
 
 ### Motion and sound
 
-68. How does a sheet close: which duration and which easing? The approved
+65. How does a sheet close: which duration and which easing? The approved
    sheet page says it shrinks back into what opened it, and with reduced
    motion only fades, but gives no duration or easing for closing. The
    motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -506,21 +480,21 @@ detail.
 
 ### Tokens and components
 
-69. Should the tablet's welcome step have the languages and the language
+66. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-70. Should a bar over text be more solid where glass cannot be blurred?
+67. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. Note: the tab bar page says without blur the bar is
    "flat, almost solid glass", but its style sets a solid ground. Built
    for now: the solid ground, as drawn. Which holds? Drawn on [the tab
    bar page](design/visual/components/composed/tab-bar.html).
    [components]
-71. Who gives the media player its items, and does a video ever have a
+68. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
-72. Do spaces at the start or end of the typed word count? The approved
+69. Do spaces at the start or end of the typed word count? The approved
    danger section page decides capitals (they do not count) but draws no
    spaces. Built for now: the typed text is used as it is, so " Reset"
    does not make the button work. Drawn on [the danger section
@@ -532,20 +506,20 @@ detail.
 
 ### The clients
 
-73. How does a person reach the settings of the voice page, which has no
+70. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-74. What fills the last place of the idle tablet's shelf? The glance bar
+71. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-75. What does the All chip open in the launcher? The launcher head page
+72. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-76. How does a person get from the idle screen of a household tablet to
+73. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-77. Which four areas does a household tablet have at first? The tablet
+74. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 

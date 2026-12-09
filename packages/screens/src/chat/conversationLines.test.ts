@@ -1,6 +1,16 @@
 import type { VoiceText } from "@heem/bridge";
 import { expect, test } from "vitest";
-import { applyVoiceText, conversationEntries } from "./conversationLines";
+import {
+  applyVoiceText,
+  conversationEntries,
+  linesOf,
+} from "./conversationLines";
+
+test("another assistant starts with an empty conversation", () => {
+  const lines = applyVoiceText([], message({ append: "Hello" }));
+  expect(linesOf({ assistantId: "juno", lines }, "juno")).toEqual(lines);
+  expect(linesOf({ assistantId: "juno", lines }, "mira")).toEqual([]);
+});
 
 function message(overrides: Partial<VoiceText>): VoiceText {
   return { line: 1, from: "assistant", append: "", done: false, ...overrides };

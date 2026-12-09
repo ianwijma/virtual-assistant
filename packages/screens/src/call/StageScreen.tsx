@@ -96,7 +96,11 @@ export function StageScreen({
         />
       </div>
       {chatShown ? (
-        <StageColumn docked conversation={{ entries }} chatBar={{ onSend }} />
+        <StageColumn
+          docked
+          conversation={{ entries }}
+          chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
+        />
       ) : null}
       {sideBar && sideBarShown ? (
         <>

@@ -167,7 +167,7 @@ export function AssistantScreen({
         <StageColumn
           docked
           conversation={{ entries }}
-          chatBar={{ onSend }}
+          chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
           unreachable={unreachable}
         />
       ) : null}

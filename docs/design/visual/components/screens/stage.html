@@ -64,7 +64,7 @@
       '<div class="call-cc-dock">' + ccBtn + '</div>' +
       '<div class="call-foot-dock"><div class="call-foot">' + line + '<div class="rb-row' + (lg ? ' lg' : '') + '">' + mic + rb('chat', 'Chat', lg, o.hide ? '' : 'is-on') + rb('end', 'End', lg, o.off ? 'is-disabled' : '') + '</div></div></div></div>';
     var barOff = o.out;
-    var field = '<div class="field-bar chat-bar is-in-column"><div class="field field-round' + (barOff ? ' is-disabled' : '') + '"><span class="field-text"><span class="ph">' + (barOff ? 'Cannot reach home right now' : 'Type to Juno…') + '</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div>';
+    var field = '<div class="field-bar chat-bar is-in-column"><div class="field field-round' + (barOff ? ' is-disabled' : '') + '"><span class="field-text"><span class="ph">' + (barOff ? 'Cannot reach home right now' : 'Message Juno') + '</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div>';
     var conv = o.out ? '<div class="chat conv is-small">' + bubble('How long is left on the pasta timer?', 1) + '<div class="conv-line is-danger">' + ic('cloudoff') + 'Cannot reach home right now</div></div>'
       : '<div class="chat conv is-small">' + (o.chat || '<div class="conv-empty">Say something, or type below.</div>') + '</div>';
     var col = o.hide ? '' : '<div class="glass-thick stage-col is-docked"><div class="conv-scroll is-fade">' + conv + '</div>' + (o.cards || '') + field + '</div>';
