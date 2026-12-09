@@ -6,6 +6,7 @@ use heem_core::notifications::{NotificationSender, SendRequest, SendTarget};
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
+use heem_protocol::notifications::NotificationKind;
 use serde_json::json;
 
 /// The tools of the module: `notifications.send` and `notifications.announce`.
@@ -88,6 +89,7 @@ impl Tool for SendTool {
             title: title.to_string(),
             body: args["body"].as_str().unwrap_or_default().to_string(),
             announcement: self.announcement,
+            kind: NotificationKind::Notification,
         };
         let id = self.sender.send(&ctx.actor, request).await?;
         Ok(json!({ "notification": id }))
