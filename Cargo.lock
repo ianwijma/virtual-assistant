@@ -1754,6 +1754,7 @@ dependencies = [
  "hostname",
  "if-addrs",
  "include_dir",
+ "jiff 0.2.46",
  "lettre",
  "mdns-sd",
  "rcgen",

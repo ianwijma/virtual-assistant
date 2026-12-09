@@ -1,5 +1,6 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
+mod notifications;
 mod routes;
 mod state;
 
@@ -19,6 +20,7 @@ pub use routes::{http_router, https_router};
 pub use state::AppState;
 
 use crate::db::Database;
+use crate::settings::SqliteSettingStore;
 use crate::tls::{self, TlsError};
 use crate::vault::{Vault, VaultError};
 
@@ -95,12 +97,17 @@ pub struct RunningServer {
     https_handle: Handle<SocketAddr>,
     http_handle: Handle<SocketAddr>,
     tasks: Vec<JoinHandle<()>>,
+    // Loops that never end by themselves: stopped at shutdown.
+    background_tasks: Vec<JoinHandle<()>>,
 }
 
 impl RunningServer {
     /// Stop the listeners and the announcement, and wait until they are done.
     pub async fn shutdown(self) {
         self.state.announcer.stop();
+        for task in &self.background_tasks {
+            task.abort();
+        }
         self.https_handle
             .graceful_shutdown(Some(Duration::from_secs(2)));
         self.http_handle
@@ -135,7 +142,10 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         &identity.ca_certificate_pem,
         &identity.ca_certificate_fingerprint,
         https_addr,
-    );
+    )
+    .map_err(|e| StartError::Database(e.to_string()))?;
+
+    load_notification_settings(&state);
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
@@ -149,6 +159,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         .map_err(|e| StartError::Io("HTTP listener".to_string(), e))?
         .handle(http_handle.clone());
 
+    let background_tasks = vec![spawn_notification_ticks(state.clone())];
     let tasks = vec![
         spawn_listener(
             "HTTPS",
@@ -179,6 +190,33 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         https_handle,
         http_handle,
         tasks,
+        background_tasks,
+    })
+}
+
+/// How often the notification settings are read again and time passes for notifications.
+const NOTIFICATION_TICK: Duration = Duration::from_secs(60);
+
+fn load_notification_settings(state: &AppState) {
+    notifications::load_notification_settings(
+        &SqliteSettingStore::new(state.database.clone()),
+        &state.notifications,
+        &state.notification_calendar,
+        &notifications::TableDirectory::new(state.database.clone()),
+    );
+}
+
+/// Every minute: read the settings again, then let time pass for notifications.
+fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(NOTIFICATION_TICK);
+        // The first tick is at once, and the settings were just loaded.
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            load_notification_settings(&state);
+            state.notifications.tick();
+        }
     })
 }
 
