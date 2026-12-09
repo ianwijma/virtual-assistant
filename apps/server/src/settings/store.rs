@@ -65,6 +65,28 @@ impl SqliteSettingStore {
         }
     }
 
+    /// Every value stored for an owner, as key and value, sorted by key.
+    pub fn values_of(&self, owner: &SettingOwner) -> Result<Vec<(String, Value)>, PortError> {
+        let (scope, owner_key) = owner_columns(owner);
+        let rows: Vec<(String, String)> = self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT setting_key, value_json FROM setting_values \
+                 WHERE setting_scope = ?1 AND owner_key = ?2 ORDER BY setting_key",
+            )?;
+            let rows = statement.query_map(params![scope, owner_key], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+            rows.collect()
+        })?;
+        rows.into_iter()
+            .map(|(key, text)| {
+                let value = serde_json::from_str(&text)
+                    .map_err(|error| PortError::other(format!("bad setting value: {error}")))?;
+                Ok((key, value))
+            })
+            .collect()
+    }
+
     /// Store the value of a setting at a version.
     pub fn put(
         &self,

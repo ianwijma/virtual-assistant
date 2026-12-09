@@ -46,6 +46,13 @@ impl Gateway {
         self.tools.insert(name, tool);
     }
 
+    /// The names of the modules the registered tools belong to, sorted, each once.
+    pub fn module_names(&self) -> Vec<String> {
+        let names: std::collections::BTreeSet<String> =
+            self.tools.values().map(|tool| tool.spec().module).collect();
+        names.into_iter().collect()
+    }
+
     /// The tools the model sees this turn: the ones that pass the checks, sorted by name.
     pub async fn tools_for(&self, caller: &Caller) -> Vec<ToolSpec> {
         let mut specs = Vec::new();

@@ -1,7 +1,13 @@
 //! The admin panel's messages. `connection` hands every message of a signed-in
 //! device to [`Admin::handle`]; each area adds its arm and its own file.
 
+mod feedback;
+mod modules;
 pub mod permit;
+mod settings;
+#[cfg(test)]
+mod testing;
+mod vault;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -9,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
+use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -46,6 +53,8 @@ pub struct Admin {
     pub clock: Arc<dyn Clock>,
     /// The folder that holds the database, the vault and uploaded files.
     pub data_dir: PathBuf,
+    /// The names of the modules the server knows.
+    pub module_names: Vec<String>,
     ids: Mutex<MessageIds>,
 }
 
@@ -64,6 +73,7 @@ impl Admin {
         database: Database,
         clock: Arc<dyn Clock>,
         data_dir: PathBuf,
+        module_names: Vec<String>,
     ) -> Self {
         Self {
             identity,
@@ -77,24 +87,29 @@ impl Admin {
             database,
             clock,
             data_dir,
+            module_names,
             ids: Mutex::new(MessageIds::new()),
         }
     }
 
     /// Handle an admin message. `false` means it is not one.
     pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> Result<bool, PortError> {
-        let _ = actor;
-        // Each area adds an arm; until then the match has only the default.
-        #[allow(clippy::match_single_binding)]
         match envelope.kind.as_str() {
             // assistants
             // ai_providers
             // speech
             // setup.speech
-            // modules
-            // vault
-            // settings
-            // feedback
+            "modules.list" => self.handle_modules(actor, envelope),
+            "vault.list_names" | "vault.set" | "vault.remove" => self.handle_vault(actor, envelope),
+            "settings.read" | "settings.write" => self.handle_settings(actor, envelope).await,
+            "feedback.list"
+            | "feedback.preview"
+            | "feedback.send"
+            | "feedback.set_token"
+            | "feedback.remove_attachment"
+            | "feedback.restore_attachment"
+            | "feedback.remove_logs"
+            | "feedback.restore_logs" => self.handle_feedback(actor, envelope).await,
             // people
             // devices
             // rooms
@@ -110,6 +125,29 @@ impl Admin {
         if let Ok(envelope) = Envelope::reply(id, re, message) {
             self.registry.send_to_device(&actor.device, envelope);
         }
+    }
+
+    /// Read the body of an admin message. A body that does not fit is logged and
+    /// the message is dropped: `None`.
+    fn decode<M: Message>(&self, envelope: &Envelope) -> Option<M> {
+        match envelope.decode::<M>()? {
+            Ok(message) => Some(message),
+            Err(error) => {
+                tracing::warn!("bad {}: {error}", envelope.kind);
+                None
+            }
+        }
+    }
+
+    /// Refuse a message for a reason other than rights.
+    pub fn refuse(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        reason: AdminRefusedReason,
+        detail: Option<String>,
+    ) {
+        self.reply(actor, re, &AdminRefused { reason, detail });
     }
 
     /// Refuse a message for lack of rights.
