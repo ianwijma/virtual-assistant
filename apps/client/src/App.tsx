@@ -40,7 +40,9 @@ function startScreen(): Screen {
 export function App(props: { walk?: boolean }) {
   const walk = props.walk ?? false;
   const [screen, setScreen] = useState<Screen>(startScreen);
-  const before = useRef<Screen>("setup");
+  // The screens to go back to, the last one on top.
+  const before = useRef<Screen[]>([]);
+  const goBack = () => setScreen(before.current.pop() ?? "setup");
   const { cards, history, setListOpen } = useNotificationCards(feed);
   const [cardListOpen, setCardListOpen] = useState(false);
   // Screens shown once stay mounted, so their state survives a visit elsewhere.
@@ -71,7 +73,7 @@ export function App(props: { walk?: boolean }) {
       if (event.ctrlKey && event.key === ",") {
         event.preventDefault();
         if (screen !== "settings") {
-          before.current = screen;
+          before.current.push(screen);
           setScreen("settings");
         }
       } else if (
@@ -79,7 +81,7 @@ export function App(props: { walk?: boolean }) {
         screen === "notifications" &&
         !cardListOpen
       ) {
-        setScreen(before.current);
+        goBack();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -109,7 +111,7 @@ export function App(props: { walk?: boolean }) {
           <SettingsView
             store={settingsStore}
             active={screen === "settings" && !cardListOpen}
-            onLeave={() => setScreen(before.current)}
+            onLeave={goBack}
           />
         </div>
       )}
