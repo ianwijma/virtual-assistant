@@ -107,6 +107,7 @@ impl AppState {
             clock.clone(),
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
+        let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         Self {
             settings,
             assistants,
@@ -123,7 +124,7 @@ impl AppState {
             clock,
             identity,
             permissions,
-            waiting_devices: Arc::new(WaitingDevices::new()),
+            waiting_devices,
             connections: Arc::new(Registry::new()),
             event_log,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),

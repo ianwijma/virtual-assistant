@@ -144,6 +144,21 @@ impl Identity {
         })
     }
 
+    /// Give a device that is not revoked a fresh credential, which replaces the
+    /// old one. `None` when there is no such device.
+    pub fn replace_credential(&self, id: &DeviceId) -> Result<Option<Credential>, PortError> {
+        let credential = new_credential();
+        let hash = hash_credential(&credential);
+        self.db
+            .with(|c| {
+                c.execute(
+                    "UPDATE devices SET credential_hash = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
+                    params![id.0, hash],
+                )
+            })
+            .map(|changed| (changed > 0).then_some(credential))
+    }
+
     /// Undo [`Self::register_device_with_invite`] for a grant that was never
     /// delivered: revoke the device if it is not revoked yet, and give the invite
     /// its use back in any case, in one transaction. Call it once per grant.
