@@ -235,32 +235,6 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-28. Does the notice of a wrong-match report hold the wake word snippet
-    itself, or only the key of the report, with the snippet read from the
-    stored report when an admin listens? The design says the snippet "is
-    kept with the notice".
-    Suggested answer: the notice holds only the key of the report. The
-    snippet is stored once, with the report, and is read from there, so
-    removing it after 30 days or with the notice removes the only copy.
-    (from 3. Later) [speaker identification]
-
-29. Which part removes old wrong-match snippets on a regular basis, and
-    which part removes a snippet when its notice is removed? Voices kept
-    leaves out a snippet older than 30 days on every read and removes it
-    then, but nothing runs the clean-up on a timer and nothing calls the
-    removal with the notice.
-    Suggested answer: "Voice parts wired" runs the clean-up once a day,
-    and Notifications calls the removal when the notice of a report is
-    removed.
-    (from 3. Later) [speaker identification], [notifications]
-
-30. Does a wrong-match report refer to the row of the summoning decision
-    it is about? The design says reports are "logged with the summoning
-    decisions"; today a report has its own table and no link.
-    Suggested answer: no link for now. A report is found by its device,
-    assistant and time.
-    (from 3. Later) [speaker identification], [summoning]
-
 ## 1. Now
 
 None at the moment.
