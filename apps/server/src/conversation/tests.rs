@@ -14,9 +14,10 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::{Actor, Risk, Role};
 use heem_core::ports::tool::ToolSpec;
+use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner};
 use heem_modules::{Gateway, base_tools};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp};
+use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp, Version};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use serde_json::json;
@@ -682,4 +683,143 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
     assert!(seen.contains(&text(1, Speaker::Assistant, "Watered.", true)));
     assert!(seen.contains(&text(2, Speaker::Typed, "Thanks", true)));
     assert!(seen.contains(&text(3, Speaker::Assistant, "Done.", true)));
+}
+
+/// Conversations with a household assistant, the settings tables and a clock to move.
+struct MemorySetup {
+    conversations: Conversations,
+    settings: SqliteSettingStore,
+    clock: Arc<FakeClock>,
+    assistant: crate::assistants::Assistant,
+    _folder: tempfile::TempDir,
+}
+
+fn memory_setup() -> MemorySetup {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant {
+            serves_guests: true,
+            ..NewAssistant::default_household("Heem", "scripted", "test-model")
+        })
+        .unwrap();
+    let providers = AiProviders::new(vault);
+    let script = (0..4).map(|_| finished_with("Hello.")).collect();
+    providers.insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
+    MemorySetup {
+        settings: SqliteSettingStore::new(database.clone()),
+        conversations: Conversations::new(
+            database,
+            clock.clone(),
+            assistants,
+            providers,
+            Arc::new(gateway),
+        ),
+        clock,
+        assistant,
+        _folder: folder,
+    }
+}
+
+impl MemorySetup {
+    fn set(&self, owner: SettingOwner, value: serde_json::Value) {
+        self.settings
+            .put(&owner, CONVERSATION_MEMORY_SECONDS, &value, Version(1))
+            .unwrap();
+    }
+
+    /// The conversation the speaker would continue now, after a message was typed.
+    async fn type_a_message(&self, origin: TurnOrigin) -> String {
+        let typed = Typed {
+            assistant: self.assistant.id.clone(),
+            text: "Hi".to_string(),
+        };
+        let person = origin.actor.person.clone();
+        self.conversations
+            .typed(origin, typed, Arc::new(Collect::default()))
+            .await;
+        self.conversations
+            .store
+            .continue_or_start(&self.assistant.id, person.as_ref(), CONVERSATION_MEMORY)
+            .unwrap()
+    }
+}
+
+fn guest_origin() -> TurnOrigin {
+    TurnOrigin {
+        actor: Actor {
+            device: DeviceId("device-1".to_string()),
+            person: None,
+            role: None,
+        },
+        capabilities: Capabilities::default(),
+    }
+}
+
+#[tokio::test]
+async fn a_household_value_keeps_the_conversation_past_the_default() {
+    let setup = memory_setup();
+    let conversation = setup.type_a_message(person_origin()).await;
+    setup.clock.advance(3 * 60 * 1000);
+    assert!(setup.conversations.has_stopped(&conversation).unwrap());
+
+    setup.set(SettingOwner::Household, json!(600));
+    assert!(!setup.conversations.has_stopped(&conversation).unwrap());
+    let next = setup.type_a_message(person_origin()).await;
+    assert_eq!(next, conversation);
+}
+
+#[tokio::test]
+async fn a_device_value_beats_the_persons_and_a_guest_uses_it_too() {
+    let setup = memory_setup();
+    let person = PersonId("person-1".to_string());
+    let device = DeviceId("device-1".to_string());
+    setup.set(SettingOwner::Person(person.clone()), json!(60));
+    setup.set(SettingOwner::Device(device.clone()), json!(600));
+    assert_eq!(
+        setup.conversations.memory_for(Some(&person), &device),
+        Duration::from_secs(600)
+    );
+    assert_eq!(
+        setup.conversations.memory_for(None, &device),
+        Duration::from_secs(600)
+    );
+    let other_device = DeviceId("device-2".to_string());
+    assert_eq!(
+        setup.conversations.memory_for(Some(&person), &other_device),
+        Duration::from_secs(60)
+    );
+
+    let conversation = setup.type_a_message(guest_origin()).await;
+    setup.clock.advance(5 * 60 * 1000);
+    assert!(!setup.conversations.has_stopped(&conversation).unwrap());
+}
+
+#[tokio::test]
+async fn a_value_over_an_hour_counts_as_an_hour_and_zero_is_ignored() {
+    let setup = memory_setup();
+    let person = PersonId("person-1".to_string());
+    let device = DeviceId("device-1".to_string());
+    setup.set(SettingOwner::Household, json!(7200));
+    assert_eq!(
+        setup.conversations.memory_for(Some(&person), &device),
+        Duration::from_secs(3600)
+    );
+
+    setup.set(SettingOwner::Household, json!(0));
+    assert_eq!(
+        setup.conversations.memory_for(Some(&person), &device),
+        CONVERSATION_MEMORY
+    );
+    // A zero on the device falls to the next value in line.
+    setup.set(SettingOwner::Household, json!(300));
+    setup.set(SettingOwner::Device(device.clone()), json!(0));
+    assert_eq!(
+        setup.conversations.memory_for(Some(&person), &device),
+        Duration::from_secs(300)
+    );
 }

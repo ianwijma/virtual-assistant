@@ -16,21 +16,26 @@ use heem_core::approvals::{ApprovalOrigin, ApprovalRequest, SettledApproval};
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
+use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, PersonId};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
+use serde_json::Value;
 
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 use store::ConversationStore;
 
 use crate::assistants::AssistantStore;
 use crate::db::Database;
+use crate::settings::SqliteSettingStore;
 
-/// How long a conversation is remembered after its last entry. The setting for
-/// this comes with a later package.
+/// How long a conversation is remembered after its last entry, when no value is set.
 pub const CONVERSATION_MEMORY: Duration = Duration::from_secs(2 * 60);
+
+/// The longest a conversation is remembered: a larger value is read as this.
+pub const MAX_CONVERSATION_MEMORY: Duration = Duration::from_secs(60 * 60);
 
 /// The most model requests one turn may make (25). The last one is sent without
 /// tools, so the model must answer in words.
@@ -87,6 +92,7 @@ pub struct Conversations {
     providers: AiProviders,
     gateway: Arc<Gateway>,
     store: ConversationStore,
+    settings: SqliteSettingStore,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
 }
@@ -104,6 +110,7 @@ impl Conversations {
             assistants,
             providers,
             gateway,
+            settings: SqliteSettingStore::new(db.clone()),
             store: ConversationStore::new(db, clock),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
@@ -122,9 +129,49 @@ impl Conversations {
     }
 
     /// Whether the conversation has stopped: the assistant's memory of it has
-    /// run out ([`CONVERSATION_MEMORY`] after its last entry).
+    /// run out (the setting's time after its last entry, read now; see
+    /// [`Self::memory_for`]). An unknown conversation counts as stopped.
     pub fn has_stopped(&self, conversation_id: &str) -> Result<bool, PortError> {
-        self.store.has_stopped(conversation_id, CONVERSATION_MEMORY)
+        let Some((person, device)) = self.store.speaker_and_last_device(conversation_id)? else {
+            return Ok(true);
+        };
+        self.store
+            .has_stopped(conversation_id, self.memory_for(person.as_ref(), &device))
+    }
+
+    /// How long a conversation is remembered for this speaker on this device.
+    ///
+    /// The setting `conversation_memory_seconds` is read from the tables each
+    /// time, so a change takes effect at once. A value that is not a whole
+    /// number of at least 1 is ignored, and the next value in line is used (the
+    /// order is in `heem_core::settings::resolve`); above an hour counts as an
+    /// hour. With no usable value it is [`CONVERSATION_MEMORY`]. A value that
+    /// cannot be read is logged and skipped, it never fails a turn.
+    fn memory_for(&self, person: Option<&PersonId>, device: &DeviceId) -> Duration {
+        let read = |owner: SettingOwner| -> Option<Value> {
+            match self.settings.value(&owner, CONVERSATION_MEMORY_SECONDS) {
+                Ok(found) => found
+                    .map(|(value, _version)| value)
+                    .filter(|value| value.as_u64().is_some_and(|seconds| seconds >= 1)),
+                Err(error) => {
+                    tracing::warn!(%error, "could not read how long a conversation is remembered");
+                    None
+                }
+            }
+        };
+        let household = read(SettingOwner::Household);
+        let device = read(SettingOwner::Device(device.clone()));
+        let person = person.and_then(|person| read(SettingOwner::Person(person.clone())));
+        resolve(
+            CONVERSATION_MEMORY_SECONDS,
+            household.as_ref(),
+            device.as_ref(),
+            person.as_ref(),
+        )
+        .and_then(|value| value.as_u64())
+        .map_or(CONVERSATION_MEMORY, |seconds| {
+            Duration::from_secs(seconds).min(MAX_CONVERSATION_MEMORY)
+        })
     }
 
     /// Run one typed turn, from the person's words to the end of the answer.

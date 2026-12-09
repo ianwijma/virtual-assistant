@@ -133,6 +133,32 @@ impl ConversationStore {
         })
     }
 
+    /// Who spoke in the conversation (no person means a guest) and the device of
+    /// its latest entry. None when the conversation is unknown or has no entry.
+    pub fn speaker_and_last_device(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<(Option<PersonId>, DeviceId)>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT conversations.person_id, conversation_entries.device_id
+                     FROM conversations
+                     JOIN conversation_entries
+                       ON conversation_entries.conversation_id = conversations.conversation_id
+                     WHERE conversations.conversation_id = ?1
+                     ORDER BY conversation_entries.entry_number DESC LIMIT 1",
+                    params![conversation],
+                    |row| {
+                        let person: Option<String> = row.get(0)?;
+                        let device: String = row.get(1)?;
+                        Ok((person.map(PersonId), DeviceId(device)))
+                    },
+                )
+                .optional()
+        })
+    }
+
     /// The saved entries of a conversation, as chat messages, oldest first.
     pub fn messages(&self, conversation: &str) -> Result<Vec<ChatMessage>, PortError> {
         self.db.with(|connection| {
