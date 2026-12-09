@@ -26,7 +26,10 @@ export {
 } from "./features";
 
 export type FeaturePageEntry = {
+  /** The page's key, as in a kept page location. */
   name: string;
+  /** The destination's name in the side bar. */
+  title: string;
   summary: string;
   icon: PhosphorIcon;
   Page: ComponentType<{ features: FeaturesInterface }>;
@@ -36,48 +39,56 @@ export type FeaturePageEntry = {
 export const FEATURE_PAGES: FeaturePageEntry[] = [
   {
     name: "routing",
+    title: "Notifications",
     summary: "Where each person's notifications go.",
     icon: Bell,
     Page: RoutingPage,
   },
   {
     name: "feedback",
+    title: "Feedback",
     summary: "Reports people sent, ready for GitHub.",
     icon: Bug,
     Page: FeedbackPage,
   },
   {
     name: "wallpapers",
+    title: "Wallpapers",
     summary: "Galleries and the devices that show them.",
     icon: Images,
     Page: WallpapersPage,
   },
   {
     name: "backups",
+    title: "Backups",
     summary: "Copies made before updates.",
     icon: Archive,
     Page: BackupsPage,
   },
   {
     name: "timers",
+    title: "Timers",
     summary: "The household's timers and alarms.",
     icon: Timer,
     Page: TimersPage,
   },
   {
     name: "lists",
+    title: "Lists",
     summary: "The household's lists.",
     icon: ListChecks,
     Page: ListsPage,
   },
   {
     name: "email",
+    title: "Email",
     summary: "The household mail account.",
     icon: EnvelopeSimple,
     Page: EmailPage,
   },
   {
     name: "clipboard",
+    title: "Clipboard",
     summary: "Household clipboard defaults.",
     icon: Clipboard,
     Page: ClipboardPage,
