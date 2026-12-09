@@ -236,8 +236,8 @@ impl Session {
                     Ok(())
                 } else {
                     self.waiting_device = None;
-                    // Recorded first, so `ended` undoes the grant unless the socket
-                    // write is confirmed, whatever happens below.
+                    // Recorded first, so the request stays stored (approved) unless
+                    // the socket write is confirmed, whatever happens below.
                     self.pending_grant = Some((message.device.clone(), invite));
                     self.become_device(message.device.clone(), message.person.clone());
                     match self.still_active() {
@@ -1019,8 +1019,10 @@ impl Session {
             DeviceKind::Personal => self.register_personal(re, register),
             DeviceKind::Household => self.register_household(re, register),
         };
+        // A request this connection now waits as, or is being granted, stays.
         if let Some(earlier) = earlier
             && self.waiting_device.as_ref() != Some(&earlier)
+            && self.pending_grant.as_ref().map(|(device, _)| device) != Some(&earlier)
         {
             self.state.waiting_devices.remove(&earlier)?;
         }
