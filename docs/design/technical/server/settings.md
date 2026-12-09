@@ -315,4 +315,14 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- The design says an empty value clears a setting. Does "empty" mean
+  `null` only? Today only `null` clears; an empty text `""` or an empty
+  object `{}` is refused as a wrong value.
+  Suggested answer: `null` only. An empty text or an empty object is
+  not a valid value and is refused with a reason.
+- The design says a refused save carries a `reason`, but a save refused
+  because it was based on an old version carries none.
+  Suggested answer: a save refused for an unknown setting or a value
+  that does not fit carries a `reason`; a save refused as based on an
+  old version carries none, since the device already handles that case
+  by its kind.
