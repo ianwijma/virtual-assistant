@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use heem_core::ports::clock::Clock;
 use heem_core::settings::SettingOwner;
-use heem_voice::wake::{FalseWakeLog, WakeSensitivity};
+use heem_voice::wake::WakeSensitivity;
 use tokio::task::JoinHandle;
 
 use super::AppState;
@@ -30,15 +30,13 @@ const WINDING_DOWN_BEFORE_MS: u64 = 5_000;
 const SUMMONING_TICK: Duration = Duration::from_millis(50);
 
 /// A summoner that writes its decisions to the summoning log. The false wake
-/// count is answered from that table (`false_wake_count_since`). The summoner
-/// still needs a `FalseWakeLog` to record into; nothing reads this one.
+/// count is answered from that table (`false_wake_count_since`).
 pub fn build_summoner(clock: Arc<dyn Clock>, log: Arc<SqliteSummoningLog>) -> Summoner {
     Summoner::new(
         SummoningSettings::new(WINDING_DOWN_BEFORE_MS),
         clock,
         log,
         Box::new(HeardBest),
-        Arc::new(FalseWakeLog::default()),
     )
 }
 
