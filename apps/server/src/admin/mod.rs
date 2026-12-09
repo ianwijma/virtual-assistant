@@ -5,11 +5,15 @@ mod assistants;
 mod feedback;
 mod modules;
 pub mod permit;
+mod providers;
 mod settings;
+mod setup_speech;
+mod speech;
 #[cfg(test)]
 mod testing;
 mod vault;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -22,12 +26,14 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
+use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::feedback::FeedbackService;
 use crate::identity::Identity;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
 use crate::vault::Vault;
+pub use speech::SpeechEngines;
 
 /// What the admin handlers need. Each area adds a field only for a service
 /// that is not here yet.
@@ -56,6 +62,13 @@ pub struct Admin {
     pub data_dir: PathBuf,
     /// The names of the modules the server knows.
     pub module_names: Vec<String>,
+    /// The AI providers the tests call, built from the vault.
+    pub providers: AiProviders,
+    /// The providers whose last test failed. Kept in memory and forgotten on
+    /// restart.
+    failing_providers: Mutex<HashSet<String>>,
+    /// The engines the speech tests run through, once the server gives them.
+    speech_engines: Mutex<Option<SpeechEngines>>,
     ids: Mutex<MessageIds>,
 }
 
@@ -81,6 +94,9 @@ impl Admin {
             registry,
             assistants,
             settings,
+            providers: AiProviders::new(vault.clone()),
+            failing_providers: Mutex::new(HashSet::new()),
+            speech_engines: Mutex::new(None),
             vault,
             feedback,
             sign_in_codes,
@@ -98,9 +114,13 @@ impl Admin {
         match envelope.kind.as_str() {
             "assistants.list" | "assistants.get" | "assistants.create" | "assistants.change"
             | "assistants.remove" | "assistants.assign" => self.handle_assistants(actor, envelope),
-            // ai_providers
-            // speech
-            // setup.speech
+            "ai_providers.list" | "ai_providers.test" => {
+                self.handle_providers(actor, envelope).await
+            }
+            "speech.test_voice" | "speech.test_transcription" => {
+                self.handle_speech(actor, envelope).await
+            }
+            "setup.speech" => self.handle_setup_speech(actor, envelope).await,
             "modules.list" => self.handle_modules(actor, envelope),
             "vault.list_names" | "vault.set" | "vault.remove" => self.handle_vault(actor, envelope),
             "settings.read" | "settings.write" => self.handle_settings(actor, envelope).await,

@@ -13,6 +13,12 @@ pub const OPENROUTER_VAULT_SECRET_NAME: &str = "openrouter_api_key";
 /// The provider name of OpenRouter.
 pub const OPENROUTER: &str = "openrouter";
 
+/// The provider name of Ollama.
+pub const OLLAMA: &str = "ollama";
+
+/// The providers the admin panel lists, each with whether it needs an API key.
+pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, false)];
+
 /// The AI providers, by the name an assistant's record gives. A provider that was
 /// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault.
 pub struct AiProviders {
@@ -33,6 +39,11 @@ impl AiProviders {
     /// the server runs.
     pub fn insert(&self, name: impl Into<String>, provider: Arc<dyn AiProvider>) {
         self.inserted.lock().unwrap().insert(name.into(), provider);
+    }
+
+    /// Whether the vault holds the API key of a provider that needs one.
+    pub fn has_key(&self, name: &str) -> bool {
+        name != OPENROUTER || self.vault.get(OPENROUTER_VAULT_SECRET_NAME).is_some()
     }
 
     /// Whether a name is a provider this server can serve: OpenRouter, or one
