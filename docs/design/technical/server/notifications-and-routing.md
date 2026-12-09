@@ -158,7 +158,8 @@ approvals and questions from an assistant. How it looks is in
   notification waits for each admin's. A device can also be set quiet,
   such as a bedroom tablet at night, whoever the notification is for. A
   held-back notification is stored, but its delivery to a device
-  waits until the quiet hours end.
+  waits until the quiet hours end. A timer or an alarm is not held back
+  by quiet hours. See [timers](timers.md).
 - **A held notification survives a restart.** It waits in its table, and
   when the quiet hours end it is delivered, also when the server was
   restarted in between.
@@ -249,4 +250,6 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- Reading: "an alarm or a timer always rings" also means that quiet hours
+  do not hold it back, neither a person's nor a device's. A reminder
+  waits for quiet hours like any other notification.

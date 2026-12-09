@@ -22,13 +22,16 @@ Providers supported from day one:
 
 ### The first working path
 
-The first working path uses one provider, OpenRouter or Ollama, called
-with `genai` behind the `AiProvider` interface. The agent runtime is
-the server's own [harness](../harness/README.md). `genai` behind
-`AiProvider` is kept for OpenRouter and Ollama, and is replaced only if
-the Ollama provider package shows that it cannot set the window size,
-keep the model loaded, or handle tool calls without an id. Claude Code
-and Codex run behind their own interface, beside `AiProvider`, see
+The first working path uses one provider, OpenRouter or Ollama, behind
+the `AiProvider` interface. The agent runtime is the server's own
+[harness](../harness/README.md). Both providers are called by our own
+clients, not by `genai`: `genai` cannot set Ollama's window size or keep
+the model loaded per request. The Ollama client speaks Ollama's own chat
+interface and lives in `crates/ai/src/ollama`. OpenRouter runs through
+`genai` until its own client is built. That client is built by the package
+"OpenRouter without genai", which also removes `genai` from the workspace
+(decision 1190). Claude Code and Codex run behind
+their own interface, beside `AiProvider`, see
 [harness backends](../harness/backends.md).
 
 ## What the model is told about the device
