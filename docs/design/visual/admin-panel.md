@@ -158,9 +158,8 @@ Status: agreed.
   after its name,** and a line with a link on its page. A failed request
   shows the word Failed in the danger colour.
 - **A change that was undone stays in the audit log,** dimmed, with the
-  word Undone, and a new entry says "Alex undid: ...". An undo cannot itself
-  be undone: to go back, the person makes the change again, as a new change
-  with its own Undo.
+  word Undone, and a new entry says "Alex undid: ...". An undo is itself a
+  change in the log, with its own Undo.
 - **The sizes and small behaviours of the gallery, the character card, the
   set-up pane and the accent picker** are in
   [components](components.md#the-composed-components).

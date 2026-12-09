@@ -120,13 +120,19 @@ exist so far:
 |---|---|
 | The household | An admin |
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
-| A personal device | The person it belongs to |
-| A household device: its comfort settings | Anyone at the tablet |
-| A household device: the lists on its glance bars | An admin, and any recognised household member, by voice or in the tablet's settings |
+| A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
+| A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
+| A household device: the lists on its glance bars (`glance_bar_lists`) | An admin, and any recognised household member, by voice or in the tablet's settings |
 | A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and the choice of glance bar lists, and nothing else. See [household tablet](../clients/household-tablet.md) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
-  the chat's text, and how dark it gets.
+  the chat's text, and how dark it gets: the keys `volume`, `brightness`,
+  `chat_text_size` and `night_screen`. A save of one of them that comes
+  from the household device itself needs no admin. A save of the same key
+  from another device needs an admin.
+- **The lists on a tablet's glance bars are the key** `glance_bar_lists`.
+  An admin or any identified person of the household may save it, from
+  any device.
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
 - **One exception:** any recognised household member, not a guest, may
@@ -182,7 +188,13 @@ reached, the record stays until an admin removes it.
   has been changed again since: Undo sets the field back to the value it
   had before that change, as the log holds it. Removing a person or a
   device, an approval, anything that was sent and deleted data cannot,
-  and the entry says why.
+  and the entry says why. The first save of a setting cannot be undone
+  either: there was no earlier value, so its entry is marked as not
+  undoable and says so.
+- **The messages for reading the log and asking for an undo** are added
+  by the thread that builds the audit log screen in the admin panel, in
+  a small protocol pull request of its own. The Settings and audit log
+  package does not add them.
 - **The log is filtered** by person, by kind of change and by date.
 
 ## Pages made by hand

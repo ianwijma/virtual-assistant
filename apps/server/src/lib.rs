@@ -1,6 +1,7 @@
 //! The Heem server.
 
 pub mod assistants;
+pub mod audit;
 pub mod bootstrap;
 pub mod connection;
 pub mod conversation;
@@ -10,6 +11,7 @@ pub mod identity;
 pub mod mail;
 pub mod notifications;
 pub mod pairing;
+pub mod settings;
 pub mod setup;
 pub mod summoning;
 pub mod tags;

@@ -1,0 +1,333 @@
+//! The settings service: permission, the event log, the stored values and the audit log.
+
+use std::sync::Arc;
+
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
+use heem_core::ports::permission::{Actor, Role};
+use heem_core::settings::{
+    COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner, record_key,
+};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
+use serde_json::Value;
+
+use super::store::SqliteSettingStore;
+use crate::audit::{SettingChangeEntry, SqliteAuditLog};
+use crate::db::Database;
+use crate::db::devices::{DeviceAccess, Devices};
+use crate::identity::secrets::new_id;
+
+/// Which log carries the settings of a device: its owner's.
+pub trait DeviceOwners: Send + Sync {
+    /// The person's log for a personal device, the household's for a household
+    /// device. None for a device that is not known.
+    fn log_of(&self, device: &DeviceId) -> Option<LogId>;
+}
+
+/// [`DeviceOwners`] from what each device may follow.
+pub struct DeviceAccessOwners {
+    devices: Arc<dyn Devices>,
+}
+
+impl DeviceAccessOwners {
+    /// Owners read from `devices`.
+    pub fn new(devices: Arc<dyn Devices>) -> Self {
+        Self { devices }
+    }
+}
+
+impl DeviceOwners for DeviceAccessOwners {
+    fn log_of(&self, device: &DeviceId) -> Option<LogId> {
+        match self.devices.access(device).ok()?? {
+            DeviceAccess::Household => Some(LogId::Household),
+            DeviceAccess::Personal(person) => Some(LogId::Person(person)),
+        }
+    }
+}
+
+/// One setting to save.
+#[derive(Clone, Debug)]
+pub struct SettingWrite {
+    /// The id of the change, so a resend is recognised.
+    pub change: ChangeId,
+    /// Whose value.
+    pub owner: SettingOwner,
+    /// Which setting.
+    pub setting_key: String,
+    /// The new value.
+    pub value: Value,
+    /// The version the client saw. None when it saw no value.
+    pub based_on: Option<Version>,
+}
+
+/// A write refused because the value is newer than the write was based on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefusedSetting {
+    /// The change that was refused.
+    pub change: ChangeId,
+    /// The value now.
+    pub current: Option<Value>,
+    /// The version now.
+    pub version: Version,
+}
+
+/// What happened to a batch. Each write is judged on its own.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SaveOutcome {
+    /// The writes that were stored, with the position they got.
+    pub applied: Vec<(ChangeId, Seq)>,
+    /// The writes that were stale.
+    pub refused: Vec<RefusedSetting>,
+    /// The writes the actor may not make.
+    pub denied: Vec<ChangeId>,
+}
+
+/// An undo that was done.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UndoOutcome {
+    /// The audit entry of the undo.
+    pub setting_change_id: i64,
+    /// Where the undo went in the log.
+    pub seq: Seq,
+}
+
+/// Why an undo did not happen.
+#[derive(Debug)]
+pub enum UndoError {
+    /// There is no such entry.
+    NotFound,
+    /// The actor may not undo it.
+    Denied,
+    /// The entry cannot be undone, and why.
+    NotUndoable(String),
+    /// The database or the log failed.
+    Port(PortError),
+}
+
+impl From<PortError> for UndoError {
+    fn from(error: PortError) -> Self {
+        UndoError::Port(error)
+    }
+}
+
+/// Saves settings and undoes changes.
+pub struct SettingsService {
+    values: SqliteSettingStore,
+    audit: SqliteAuditLog,
+    event_log: Arc<dyn EventLog>,
+    clock: Arc<dyn Clock>,
+    device_owners: Arc<dyn DeviceOwners>,
+}
+
+impl SettingsService {
+    /// A service over the database and the event log.
+    pub fn new(
+        db: Database,
+        event_log: Arc<dyn EventLog>,
+        clock: Arc<dyn Clock>,
+        device_owners: Arc<dyn DeviceOwners>,
+    ) -> Self {
+        Self {
+            values: SqliteSettingStore::new(db.clone()),
+            audit: SqliteAuditLog::new(db),
+            event_log,
+            clock,
+            device_owners,
+        }
+    }
+
+    /// The audit log, for listing.
+    pub fn audit(&self) -> &SqliteAuditLog {
+        &self.audit
+    }
+
+    /// The stored values.
+    pub fn values(&self) -> &SqliteSettingStore {
+        &self.values
+    }
+
+    fn is_admin(actor: &Actor) -> bool {
+        actor.role == Some(Role::Admin)
+    }
+
+    /// The log a value goes to, when the actor may change it.
+    ///
+    /// On a household device an admin may change everything. Anyone on the device itself
+    /// may change its comfort keys, and any identified person its glance bar lists.
+    fn log_if_allowed(
+        &self,
+        actor: &Actor,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> Option<LogId> {
+        match owner {
+            SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
+            SettingOwner::Person(person) => (Self::is_admin(actor)
+                || actor.person.as_ref() == Some(person))
+            .then(|| LogId::Person(person.clone())),
+            SettingOwner::Device(device) => match self.device_owners.log_of(device)? {
+                // A personal device: the person it belongs to, and an admin.
+                LogId::Person(person) => (Self::is_admin(actor)
+                    || actor.person.as_ref() == Some(&person))
+                .then_some(LogId::Person(person)),
+                // A household device: an admin, or the open keys below.
+                log => {
+                    let at_the_device = &actor.device == device;
+                    let open = (at_the_device && COMFORT_KEYS.contains(&setting_key))
+                        || (setting_key == GLANCE_BAR_LISTS && actor.person.is_some());
+                    (Self::is_admin(actor) || open).then_some(log)
+                }
+            },
+        }
+    }
+
+    /// Save a batch. A refused or denied write does not stop the rest.
+    pub async fn save(
+        &self,
+        actor: &Actor,
+        writes: Vec<SettingWrite>,
+    ) -> Result<SaveOutcome, PortError> {
+        let mut outcome = SaveOutcome::default();
+        for write in writes {
+            let Some(log) = self.log_if_allowed(actor, &write.owner, &write.setting_key) else {
+                outcome.denied.push(write.change);
+                continue;
+            };
+            let data = SettingChanged {
+                owner: write.owner.clone(),
+                setting_key: write.setting_key.clone(),
+                value: write.value.clone(),
+            };
+            let event = NewEvent {
+                change: Some(write.change.clone()),
+                kind: SETTING_CHANGED.to_owned(),
+                record_key: Some(record_key(&write.owner, &write.setting_key)),
+                // A client that saw no value is based on version 0: refused when one exists.
+                based_on: write.based_on.or(Some(Version(0))),
+                by: actor.person.clone(),
+                data: serde_json::to_value(&data)
+                    .map_err(|error| PortError::other(format!("setting data: {error}")))?,
+            };
+            match self.event_log.append(&log, event).await? {
+                Appended::Stored(seq) => {
+                    let old = self
+                        .values
+                        .value(&write.owner, &write.setting_key)?
+                        .map(|(value, _)| value);
+                    let has_earlier = old.is_some();
+                    self.values.put(
+                        &write.owner,
+                        &write.setting_key,
+                        &write.value,
+                        Version(seq.0),
+                    )?;
+                    self.audit.record(&SettingChangeEntry {
+                        setting_change_id: 0,
+                        change: write.change.clone(),
+                        changed_by: actor.person.clone(),
+                        changed_from_device: Some(actor.device.clone()),
+                        changed_at: self.clock.now(),
+                        owner: write.owner,
+                        setting_key: write.setting_key,
+                        old_value: old,
+                        new_value: write.value,
+                        undoable: has_earlier,
+                        not_undoable_reason: (!has_earlier)
+                            .then(|| "no earlier value to set it back to".to_owned()),
+                        undoes: None,
+                    })?;
+                    outcome.applied.push((write.change, seq));
+                }
+                Appended::Duplicate(seq) => outcome.applied.push((write.change, seq)),
+                Appended::Refused { current, version } => {
+                    outcome.refused.push(RefusedSetting {
+                        change: write.change,
+                        current: current.and_then(|data| data.get("value").cloned()),
+                        version,
+                    });
+                }
+            }
+        }
+        Ok(outcome)
+    }
+
+    /// Set a setting back to the value it had before an audit entry's change.
+    ///
+    /// Allowed for an admin and for the person who made the change. It works
+    /// also when the setting changed again since: the undo is based on the
+    /// current version, so it is never stale.
+    pub async fn undo(
+        &self,
+        actor: &Actor,
+        setting_change_id: i64,
+    ) -> Result<UndoOutcome, UndoError> {
+        let entry = self
+            .audit
+            .entry(setting_change_id)?
+            .ok_or(UndoError::NotFound)?;
+        let made_by_actor = entry.changed_by.is_some() && entry.changed_by == actor.person;
+        if !Self::is_admin(actor) && !made_by_actor {
+            return Err(UndoError::Denied);
+        }
+        if !entry.undoable {
+            let reason = entry
+                .not_undoable_reason
+                .unwrap_or_else(|| "this change cannot be undone".to_owned());
+            return Err(UndoError::NotUndoable(reason));
+        }
+        // MVP: a setting that had no value before is not removed.
+        let Some(earlier) = entry.old_value.clone() else {
+            return Err(UndoError::NotUndoable("no earlier value".to_owned()));
+        };
+        // The actor must also be allowed to change the setting now.
+        let Some(log) = self.log_if_allowed(actor, &entry.owner, &entry.setting_key) else {
+            return Err(UndoError::Denied);
+        };
+        if self.audit.is_undone(setting_change_id)? {
+            return Err(UndoError::NotUndoable("it was undone already".to_owned()));
+        }
+        let current = self.values.value(&entry.owner, &entry.setting_key)?;
+        let change = ChangeId(new_id());
+        let data = SettingChanged {
+            owner: entry.owner.clone(),
+            setting_key: entry.setting_key.clone(),
+            value: earlier.clone(),
+        };
+        let event = NewEvent {
+            change: Some(change.clone()),
+            kind: SETTING_CHANGED.to_owned(),
+            record_key: Some(record_key(&entry.owner, &entry.setting_key)),
+            based_on: current.as_ref().map(|(_, version)| *version),
+            by: actor.person.clone(),
+            data: serde_json::to_value(&data)
+                .map_err(|error| PortError::other(format!("setting data: {error}")))?,
+        };
+        let seq = match self.event_log.append(&log, event).await? {
+            Appended::Stored(seq) | Appended::Duplicate(seq) => seq,
+            Appended::Refused { .. } => {
+                return Err(PortError::other("the setting changed during the undo").into());
+            }
+        };
+        self.values
+            .put(&entry.owner, &entry.setting_key, &earlier, Version(seq.0))?;
+        let undo_id = self.audit.record(&SettingChangeEntry {
+            setting_change_id: 0,
+            change,
+            changed_by: actor.person.clone(),
+            changed_from_device: Some(actor.device.clone()),
+            changed_at: self.clock.now(),
+            owner: entry.owner,
+            setting_key: entry.setting_key,
+            old_value: current.map(|(value, _)| value),
+            new_value: earlier,
+            undoable: true,
+            not_undoable_reason: None,
+            undoes: Some(setting_change_id),
+        })?;
+        Ok(UndoOutcome {
+            setting_change_id: undo_id,
+            seq,
+        })
+    }
+}
