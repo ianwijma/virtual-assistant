@@ -3,6 +3,7 @@
 //! `ports` holds the interfaces the platform and the server parts fill in.
 //! `fakes` holds in-memory versions of them for tests and the browser mock.
 
+pub mod approvals;
 pub mod character;
 pub mod fakes;
 pub mod notifications;
