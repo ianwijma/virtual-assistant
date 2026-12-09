@@ -86,39 +86,6 @@ fn voice_character_and_wake_phrases_survive_a_reopen() {
 }
 
 #[test]
-fn wake_phrases_for_device_lists_each_phrase_with_its_spellings() {
-    let store = store();
-    let everywhere = store
-        .create(NewAssistant {
-            wake_phrases: vec![wake_phrase("hey jeff", &["hay jeff", "hey geoff"])],
-            ..NewAssistant::default_household("A", "openrouter", "m")
-        })
-        .unwrap();
-    store
-        .create(NewAssistant {
-            devices: AssistantDevices::Named(BTreeSet::from([DeviceId("kitchen".into())])),
-            wake_phrases: vec![wake_phrase("hey chef", &[])],
-            ..NewAssistant::default_household("B", "openrouter", "m")
-        })
-        .unwrap();
-
-    let hall = store
-        .wake_phrases_for_device(&DeviceId("hall".into()))
-        .unwrap();
-    assert_eq!(
-        hall,
-        vec![WakePhrase {
-            assistant: everywhere.id,
-            spellings: vec![
-                "hey jeff".to_string(),
-                "hay jeff".to_string(),
-                "hey geoff".to_string()
-            ],
-        }]
-    );
-}
-
-#[test]
 fn the_last_assistant_cannot_be_removed() {
     let store = store();
     let first = store

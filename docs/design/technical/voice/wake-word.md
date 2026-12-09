@@ -13,8 +13,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   `wake_phrases` on each assistant: each phrase with its spellings, the
   phrase as typed first, then its other spellings. See
   [protocol](../server/protocol.md). The household chooses the words
-  and types them in; any word can be used. They are stored with the assistant in the
-  database, with its voice and its character.
+  and types them in; any word can be used. They are stored with the
+  assistant in the database, with its voice and its character.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
 - **People can record themselves saying the wake words.** The

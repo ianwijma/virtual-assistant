@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
-use heem_core::ports::wake_word::WakePhrase;
 use heem_modules::AssistantModules;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use rusqlite::{OptionalExtension, Row, params};
@@ -204,8 +203,9 @@ fn complete(
     for row in rows {
         let mut assistant = row.assistant;
         if !row.on_every_device {
-            let mut statement = connection
-                .prepare("SELECT device_id FROM assistant_devices WHERE assistant_id = ?1")?;
+            let mut statement = connection.prepare_cached(
+                "SELECT device_id FROM assistant_devices WHERE assistant_id = ?1",
+            )?;
             let devices = statement
                 .query_map([&assistant.id.0], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<BTreeSet<_>>>()?;
@@ -213,14 +213,15 @@ fn complete(
                 AssistantDevices::Named(devices.into_iter().map(DeviceId).collect());
         }
         if !row.has_every_module {
-            let mut statement = connection
-                .prepare("SELECT module_name FROM assistant_modules WHERE assistant_id = ?1")?;
+            let mut statement = connection.prepare_cached(
+                "SELECT module_name FROM assistant_modules WHERE assistant_id = ?1",
+            )?;
             let modules = statement
                 .query_map([&assistant.id.0], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<BTreeSet<_>>>()?;
             assistant.modules = AssistantModules::Named(modules);
         }
-        let mut phrases = connection.prepare(
+        let mut phrases = connection.prepare_cached(
             "SELECT phrase_number, phrase_text FROM assistant_wake_phrases
              WHERE assistant_id = ?1 ORDER BY phrase_number",
         )?;
@@ -230,7 +231,7 @@ fn complete(
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (phrase_number, phrase) in phrases {
-            let mut statement = connection.prepare(
+            let mut statement = connection.prepare_cached(
                 "SELECT spelling_text FROM assistant_wake_phrase_spellings
                  WHERE assistant_id = ?1 AND phrase_number = ?2 ORDER BY spelling_number",
             )?;
@@ -245,7 +246,7 @@ fn complete(
             });
         }
         if let Some(figure_id) = row.figure_id {
-            let mut statement = connection.prepare(
+            let mut statement = connection.prepare_cached(
                 "SELECT option_name, choice_name FROM assistant_figure_choices
                  WHERE assistant_id = ?1",
             )?;
@@ -392,25 +393,6 @@ impl AssistantStore {
             .list()?
             .into_iter()
             .filter(|assistant| assistant.devices.contains(device))
-            .collect())
-    }
-
-    /// The wake phrases of the assistants on a device, as the wake word takes them:
-    /// one entry per phrase, its spellings the phrase first and then its other spellings.
-    pub fn wake_phrases_for_device(&self, device: &DeviceId) -> Result<Vec<WakePhrase>, PortError> {
-        Ok(self
-            .for_device(device)?
-            .into_iter()
-            .flat_map(|assistant| {
-                let id = assistant.id;
-                assistant
-                    .wake_phrases
-                    .into_iter()
-                    .map(move |wake_phrase| WakePhrase {
-                        assistant: id.clone(),
-                        spellings: wake_phrase.spellings(),
-                    })
-            })
             .collect())
     }
 
