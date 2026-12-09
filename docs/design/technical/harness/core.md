@@ -53,10 +53,19 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   can do, and the assistant's personality and purpose, a text of the
   assistant record (see [assistants](../voice/assistants.md)). A kitchen
   assistant that talks like a well-known chef gets that in its
-  instructions. Until the harness package writes the real text, the
-  instructions are a short fixed one with the name, that it is a home
-  assistant that answers briefly, what the device can do, and the
-  personality text when the assistant has one. The tools are
+  instructions. The words are: a first line "You are <name>, a home
+  assistant. Answer briefly."; then, when the assistant record has a
+  personality and purpose text, the heading "Your personality and
+  purpose:" with that text under it; then the heading "What the device
+  you are talking through can do:" with one short sentence in plain
+  words for each thing the device says it can do, such as "It has a
+  screen.", and no JSON (decision 1257). A device that can draw
+  described screens gets "It can draw described screens (A2UI catalog
+  version <version>)." (decision 1259). When the device lists nothing it
+  can do, the heading is left out and one sentence takes its place: "The
+  device you are talking through lists nothing it can do." (decision
+  1258). They are the same at the start
+  of every turn, so the provider can cache them. The tools are
   not written into the instructions: they reach the model as its list of
   tools with each request, which the gateway builds for each turn. See
   [tools](tools.md).
@@ -71,7 +80,9 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   turn. A turn does not stay open for an approval, since a model
   provider keeps a prompt ready for about five minutes. This fits
   [approvals](../server/approvals.md), where the assistant reminds the
-  person while they keep talking.
+  person while they keep talking. A reminder is saved in the history as
+  an assistant line and does not move the conversation's last-active
+  time.
 
 ### The events
 

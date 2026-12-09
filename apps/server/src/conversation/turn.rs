@@ -20,28 +20,11 @@ use tokio::task::JoinHandle;
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
-    CONVERSATION_MEMORY, Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE,
-    NOT_SHARED_SENTENCE, ReplySink, STEP_LIMIT, TurnOrigin,
+    Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, ReplySink,
+    STEP_LIMIT, TurnOrigin,
 };
 use crate::assistants::Assistant;
-
-// The instructions text is a stand-in until the harness package writes the real
-// one (decisions 1017 and 1021). The fixed sentences are decisions 1015 and 1022.
-/// The start of the system prompt. It is the same every turn, so the model's
-/// provider can cache it. What differs comes after it.
-fn system_prompt(assistant: &Assistant, from: &TurnOrigin) -> Result<String, PortError> {
-    let capabilities = serde_json::to_string(&from.capabilities)
-        .map_err(|error| PortError::other(format!("capabilities: {error}")))?;
-    let personality = assistant
-        .personality
-        .as_ref()
-        .map(|text| format!(" {text}"))
-        .unwrap_or_default();
-    Ok(format!(
-        "You are {}, a home assistant. Answer briefly.{personality} Device capabilities: {capabilities}",
-        assistant.name
-    ))
-}
+use crate::harness::instructions::instructions;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
     ChatMessage {
@@ -154,7 +137,20 @@ impl Conversations {
             let shown = out.fail(FAILED_SENTENCE);
             if let Some(conversation) = conversation {
                 self.save_said(from, &conversation, &shown);
+                // An approval stored before the failure still waits: count from here.
+                if out.asked_approval
+                    && let Some(hook) = self.reminder_hook.get()
+                {
+                    let _ = hook.turn_ended(&conversation, from.actor.person.as_ref(), true);
+                }
             }
+        } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
+            && let Some(sentence) =
+                hook.turn_ended(conversation, from.actor.person.as_ref(), out.asked_approval)
+            && let Some(line) = self.save_reminder(conversation, &from.actor.device, sentence)
+        {
+            // Its own new line, right after the answer.
+            out.reminder_text(line, sentence);
         }
         out.state(DeviceState::Idle);
     }
@@ -211,8 +207,11 @@ impl Conversations {
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            CONVERSATION_MEMORY,
+            self.memory_for(from.actor.person.as_ref())?,
         )?;
+        if let Some(hook) = self.reminder_hook.get() {
+            hook.person_spoke(&conversation);
+        }
         let line = self.store.lines_used(&conversation)? + 1;
         out.typed_line(line, &typed.text);
         out.state(DeviceState::Thinking);
@@ -224,7 +223,10 @@ impl Conversations {
         )?;
         *saved_in = Some(conversation.clone());
 
-        let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
+        let mut messages = vec![chat(
+            ChatRole::System,
+            &instructions(&assistant, &from.capabilities),
+        )];
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &typed.text));
         self.run_steps(from, &assistant, &conversation, messages, out)
@@ -250,7 +252,10 @@ impl Conversations {
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
-        let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
+        let mut messages = vec![chat(
+            ChatRole::System,
+            &instructions(&assistant, &from.capabilities),
+        )];
         messages.extend(remembered);
         // The note is not kept in the conversation: only this turn tells the model.
         messages.push(chat(ChatRole::System, &settlement_note(settled)));
@@ -429,6 +434,7 @@ impl Conversations {
                         match asked {
                             Ok(()) => {
                                 tools_off = true;
+                                out.asked_approval = true;
                                 outcome.for_model()
                             }
                             Err(reason) => json!({ "error": reason }),
