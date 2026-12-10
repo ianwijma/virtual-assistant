@@ -127,13 +127,12 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   [assistants](assistants.md).
 - **Every change of state is logged,** with the device, the assistant,
   the person if known, and the reason. A wake that ends in Listening with
-  nothing said is logged as a false wake, and reported to the
-  [wake word](wake-word.md)'s false wake log, which counts false wakes
-  per device against the target of less than one a day. The count is
-  worked out from this summoning log. A follow-up
+  nothing said is logged as a false wake. The count per device, against
+  the target of less than one a day, is worked out from this summoning
+  log (see [wake word](wake-word.md#measuring-wakes)). A follow-up
   window that ends with nothing said, after a request that succeeded, in
   silence or after sound that held no words, is not a false wake. It is
-  logged as "follow_up_timed_out" and is not reported.
+  logged as "follow_up_timed_out" and is not counted.
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
@@ -154,7 +153,7 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **The character winds down first.** Shortly before the time runs out
   the server sends a winding-down state, and the device shows the
   character winding down. No countdown is shown. The winding down is the
-  only sign.
+  only sign. The time is 5 seconds for now.
 - **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
   Notifications. See
   [notifications and routing](../server/notifications-and-routing.md).
@@ -212,8 +211,8 @@ A shortcut also mutes the microphone for the assistant.
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - How long before a conversation closes does the character start winding
-  down? The design says "shortly before". For now the server takes the
-  time as a setting with no default.
+  down? The design says "shortly before". Until the final time is set
+  after it is seen on a device, the server wiring passes 5 seconds.
 - How long are the rows of the summoning log kept, and is speech without
   a wake word on an idle device stored at all? Every event is now one
   row, and nothing is deleted.
@@ -223,7 +222,7 @@ A shortcut also mutes the microphone for the assistant.
   too, and the text does not say who sets their time. For now a personal
   device uses the same time as a household device.
 - The design counts a wake that the person cancelled as a false wake.
-  Summoning has no cancel path yet, so that kind is never reported to the
-  [wake word](wake-word.md)'s false wake log. When is it added?
+  Summoning has no cancel path yet, so that kind is never recorded as a
+  false wake in the summoning log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
-  false wake log already takes the "cancelled" cause.
+  summoning log then records it as a false wake.

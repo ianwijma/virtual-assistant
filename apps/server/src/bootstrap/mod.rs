@@ -4,6 +4,7 @@ mod approvals;
 mod notifications;
 mod routes;
 mod state;
+mod voice;
 
 use std::fmt;
 use std::io;
@@ -20,9 +21,11 @@ use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
 
+pub use approvals::send_due_approval_reminders;
 pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
+pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
 
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
@@ -167,6 +170,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     .map_err(|e| StartError::Database(e.to_string()))?;
 
     load_notification_settings(&state);
+    load_voice_settings(&state);
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
@@ -183,6 +187,8 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let background_tasks = vec![
         spawn_notification_ticks(state.clone()),
         spawn_approval_turns(state.clone()),
+        voice::spawn_summoning_ticks(state.clone()),
+        spawn_approval_reminder_ticks(state.clone()),
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
@@ -233,6 +239,16 @@ pub fn load_notification_settings(state: &AppState) {
     );
 }
 
+/// Read the wake sensitivity into the running server. Done at start and every
+/// minute; public so a test can store a setting and load it at once.
+pub fn load_voice_settings(state: &AppState) {
+    voice::load_wake_sensitivity(
+        &SqliteSettingStore::new(state.database.clone()),
+        &notifications::TableDirectory::new(state.database.clone()),
+        &state.wake_sensitivity,
+    );
+}
+
 /// Every minute: read the settings again, let time pass for notifications, and
 /// settle the approvals that ran out of time.
 fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
@@ -243,12 +259,28 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
         loop {
             interval.tick().await;
             load_notification_settings(&state);
+            load_voice_settings(&state);
             state.notifications.tick();
             if let Err(error) = state.approvals.settle_expired().await {
                 tracing::error!("cannot settle the expired approvals: {error}");
             }
             settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// How often the approval reminders look at the silence.
+const APPROVAL_REMINDER_TICK: Duration = Duration::from_secs(5);
+
+/// Every few seconds, and at once at start: remind the conversations that are
+/// silent, and forget the ones that stopped or have nothing left to answer.
+fn spawn_approval_reminder_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(APPROVAL_REMINDER_TICK);
+        loop {
+            interval.tick().await;
+            send_due_approval_reminders(&state);
         }
     })
 }

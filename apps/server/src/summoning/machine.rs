@@ -7,7 +7,6 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
 use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
-use heem_voice::wake::{FalseWake, FalseWakeCause, FalseWakeLog};
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
@@ -73,8 +72,9 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
-    /// The wake that started the turn and when it was heard, for the false
-    /// wake log. Cleared once something is said after it.
+    /// The wake that started the turn and when it was heard. It marks that a
+    /// wake was detected, so a wake with nothing said is logged as a false
+    /// wake. Cleared once something is said after it.
     wake: Option<(WakeDetection, Timestamp)>,
 }
 
@@ -113,7 +113,6 @@ pub struct Summoner {
     clock: Arc<dyn Clock>,
     log: Arc<dyn SummoningLog>,
     picker: Box<dyn DevicePicker>,
-    false_wakes: Arc<FalseWakeLog>,
     slots: HashMap<DeviceId, DeviceSlot>,
     rounds: HashMap<AssistantId, Round>,
 }
@@ -125,14 +124,12 @@ impl Summoner {
         clock: Arc<dyn Clock>,
         log: Arc<dyn SummoningLog>,
         picker: Box<dyn DevicePicker>,
-        false_wakes: Arc<FalseWakeLog>,
     ) -> Self {
         Self {
             settings,
             clock,
             log,
             picker,
-            false_wakes,
             slots: HashMap::new(),
             rounds: HashMap::new(),
         }
@@ -409,13 +406,8 @@ impl Summoner {
             );
         } else {
             // A wake that opened a follow-up has no detection, and is not a false wake.
-            let reason = if let Some((detection, woke_at)) = self.slot(device).wake.take() {
-                self.false_wakes.record(FalseWake::from_detection(
-                    device.clone(),
-                    &detection,
-                    woke_at,
-                    FalseWakeCause::NothingSaid,
-                ));
+            // The log entry is the record: false wakes are counted from the table.
+            let reason = if self.slot(device).wake.take().is_some() {
                 SummoningReason::FalseWake
             } else {
                 SummoningReason::FollowUpTimedOut

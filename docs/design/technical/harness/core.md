@@ -80,7 +80,9 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   turn. A turn does not stay open for an approval, since a model
   provider keeps a prompt ready for about five minutes. This fits
   [approvals](../server/approvals.md), where the assistant reminds the
-  person while they keep talking.
+  person while they keep talking. A reminder is saved in the history as
+  an assistant line and does not move the conversation's last-active
+  time.
 
 ### The events
 

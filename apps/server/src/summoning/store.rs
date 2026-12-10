@@ -4,7 +4,7 @@ use heem_core::ports::PortError;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use rusqlite::params;
 
-use super::log::{SummoningLog, SummoningLogEntry};
+use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use crate::db::Database;
 
 /// One stored decision.
@@ -64,6 +64,24 @@ impl SqliteSummoningLog {
                 })
             })?;
             rows.collect()
+        })
+    }
+
+    /// How many false wakes a device had at or after `since`, worked out from the
+    /// summoning log (reason `false_wake`). See wake-word.md, "Measuring wakes".
+    pub fn false_wake_count_since(
+        &self,
+        device: &DeviceId,
+        since: Timestamp,
+    ) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            let count: i64 = connection.query_row(
+                "SELECT COUNT(*) FROM summoning_decisions \
+                 WHERE device_id = ?1 AND decided_at >= ?2 AND reason_code = ?3",
+                params![device.0, since.0, SummoningReason::FalseWake.code()],
+                |row| row.get(0),
+            )?;
+            Ok(count as usize)
         })
     }
 }
