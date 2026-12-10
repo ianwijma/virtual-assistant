@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use heem_core::lists::{ListEditor, kind_name, parse_kind};
 use heem_core::ports::PortError;
-use heem_core::ports::lists::{ListKind, ListSummary};
+use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::{Owner, Risk};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use serde_json::{Value, json};
@@ -44,13 +44,17 @@ fn text_arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, PortError> {
         .ok_or_else(|| PortError::other(format!("the argument `{name}` is missing")))
 }
 
-/// The list with this name, ignoring case. The error names the lists, for the model.
+/// The list with this id, or else the one with this name, ignoring case. The error names
+/// the lists, for the model.
 async fn find_list(
     lists: &Arc<dyn ListEditor>,
     ctx: &ToolContext,
     name: &str,
 ) -> Result<ListSummary, PortError> {
     let all = lists.lists(&ctx.actor).await?;
+    if let Some(list) = all.iter().find(|list| list.id.0 == name) {
+        return Ok(list.clone());
+    }
     let matching: Vec<&ListSummary> = all
         .iter()
         .filter(|list| list.name.eq_ignore_ascii_case(name))
@@ -58,17 +62,20 @@ async fn find_list(
     match matching.as_slice() {
         [list] => Ok((*list).clone()),
         [_, _, ..] => {
-            let owners: Vec<&str> = matching
+            let candidates: Vec<String> = matching
                 .iter()
-                .map(|list| match list.owner {
-                    Owner::Household => "household",
-                    Owner::Person(_) => "private",
+                .map(|list| {
+                    let owner = match list.owner {
+                        Owner::Household => "household",
+                        Owner::Person(_) => "private",
+                    };
+                    format!("{} ({}, {owner})", list.id.0, list.name)
                 })
                 .collect();
             Err(PortError::other(format!(
-                "there are {} lists called {name} ({}); say which one",
+                "there are {} lists called {name}: {}; say which one by its id",
                 matching.len(),
-                owners.join(", ")
+                candidates.join(", ")
             )))
         }
         [] => {
@@ -113,20 +120,22 @@ impl Tool for CreateList {
             Some(text) => parse_kind(text)
                 .ok_or_else(|| PortError::other("the kind is `checklist` or `note`"))?,
         };
-        let owner = match (&ctx.actor.person, args["private"].as_bool()) {
-            (Some(person), Some(true)) => Owner::Person(person.clone()),
-            (None, Some(true)) => {
-                return Err(PortError::refused(
-                    "I do not know who you are, so I cannot make a private list",
-                ));
-            }
+        let private = args["private"].as_bool() == Some(true);
+        let owner = match (&ctx.actor.person, private) {
+            (Some(person), true) => Owner::Person(person.clone()),
             _ => Owner::Household,
         };
         let list = self
             .lists
             .create_list(&ctx.actor, name, kind, owner)
             .await?;
-        Ok(json!({ "list": list.name, "kind": kind_name(list.kind) }))
+        let mut result = json!({ "list": list.name, "kind": kind_name(list.kind) });
+        if private && ctx.actor.person.is_none() {
+            result["notice"] = json!(
+                "I made this as a household list that everyone sees, because I do not know who you are."
+            );
+        }
+        Ok(result)
     }
 }
 
@@ -145,7 +154,7 @@ impl Tool for ReadList {
             json!({
                 "type": "object",
                 "properties": {
-                    "list": { "type": "string", "description": "The name of the list." }
+                    "list": { "type": "string", "description": "The list's id or name." }
                 },
                 "required": ["list"]
             }),
@@ -179,8 +188,8 @@ impl Tool for ChangeItem {
             json!({
                 "type": "object",
                 "properties": {
-                    "list": { "type": "string", "description": "The name of the list." },
-                    "item_text": { "type": "string", "description": "The text of the item now." },
+                    "list": { "type": "string", "description": "The list's id or name." },
+                    "item_text": { "type": "string", "description": "The item's id or its text now." },
                     "ticked": { "type": "boolean" },
                     "new_text": { "type": "string", "description": "The new text of the item." }
                 },
@@ -194,17 +203,40 @@ impl Tool for ChangeItem {
         let list = find_list(&self.lists, ctx, text_arg(&args, "list")?).await?;
         let wanted = text_arg(&args, "item_text")?;
         let items = self.lists.items(&ctx.actor, &list.id).await?;
-        let item = items
+        let by_text: Vec<&ListItem> = items
             .iter()
-            .find(|item| item.text.eq_ignore_ascii_case(wanted))
-            .ok_or_else(|| {
-                let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
-                PortError::not_found(format!(
-                    "there is no item {wanted} in {}; the items are: {}",
-                    list.name,
-                    texts.join(", ")
-                ))
-            })?;
+            .filter(|item| item.text.eq_ignore_ascii_case(wanted))
+            .collect();
+        let item = if let Some(item) = items.iter().find(|item| item.id == wanted) {
+            item
+        } else {
+            match by_text.as_slice() {
+                [item] => item,
+                [_, _, ..] => {
+                    let candidates: Vec<String> = by_text
+                        .iter()
+                        .map(|item| {
+                            let state = if item.done { "ticked" } else { "not ticked" };
+                            format!("{} ({}, {state})", item.id, item.text)
+                        })
+                        .collect();
+                    return Err(PortError::other(format!(
+                        "there are {} items called {wanted} in {}: {}; say which one by its id",
+                        by_text.len(),
+                        list.name,
+                        candidates.join(", ")
+                    )));
+                }
+                [] => {
+                    let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+                    return Err(PortError::not_found(format!(
+                        "there is no item {wanted} in {}; the items are: {}",
+                        list.name,
+                        texts.join(", ")
+                    )));
+                }
+            }
+        };
         let changed = self
             .lists
             .change_item(
