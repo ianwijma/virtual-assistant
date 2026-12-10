@@ -61,22 +61,26 @@ async fn read_language(admin: &mut TestClient) -> serde_json::Value {
 async fn counts(admin: &mut TestClient, filter: &LogFilter) -> [usize; 4] {
     let timelines: RequestTimelinesListed = admin
         .ask(&ListRequestTimelines {
+            before: None,
             filter: filter.clone(),
         })
         .await;
     let decisions: SummoningDecisionsListed = admin
         .ask(&ListSummoningDecisions {
+            before: None,
             filter: filter.clone(),
         })
         .await;
     let changes: SettingChangesListed = admin
         .ask(&ListSettingChanges {
+            before: None,
             filter: filter.clone(),
             setting_key: None,
         })
         .await;
     let access: AdminAccessListed = admin
         .ask(&ListAdminAccess {
+            before: None,
             filter: filter.clone(),
         })
         .await;
@@ -144,6 +148,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     };
     let timelines: RequestTimelinesListed = admin
         .ask(&ListRequestTimelines {
+            before: None,
             filter: matching.clone(),
         })
         .await;
@@ -160,6 +165,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
 
     let decisions: SummoningDecisionsListed = admin
         .ask(&ListSummoningDecisions {
+            before: None,
             filter: matching.clone(),
         })
         .await;
@@ -169,6 +175,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
 
     let changes: SettingChangesListed = admin
         .ask(&ListSettingChanges {
+            before: None,
             filter: matching.clone(),
             setting_key: Some("speech_language".to_owned()),
         })
@@ -190,6 +197,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     // nothing back.
     let none: SettingChangesListed = admin
         .ask(&ListSettingChanges {
+            before: None,
             filter: matching.clone(),
             setting_key: Some("morning_time".to_owned()),
         })
@@ -227,6 +235,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
                 ..LogFilter::default()
             },
             setting_key: Some("conversation_memory_seconds".to_owned()),
+            before: None,
         })
         .await;
     assert_eq!(own.changes.len(), 2);
@@ -247,6 +256,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
                 person: Some(member_id.clone()),
                 ..matching.clone()
             },
+            before: None,
         })
         .await;
     let opened: Vec<_> = access
@@ -295,6 +305,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     assert_eq!(read_language(&mut admin).await, json!("de"));
     let changes: SettingChangesListed = admin
         .ask(&ListSettingChanges {
+            before: None,
             filter: LogFilter::default(),
             setting_key: None,
         })
@@ -316,6 +327,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     expect_denied(
         &mut member,
         &ListRequestTimelines {
+            before: None,
             filter: LogFilter::default(),
         },
     )
@@ -323,6 +335,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     expect_denied(
         &mut member,
         &ListSummoningDecisions {
+            before: None,
             filter: LogFilter::default(),
         },
     )
@@ -330,6 +343,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     expect_denied(
         &mut member,
         &ListSettingChanges {
+            before: None,
             filter: LogFilter::default(),
             setting_key: None,
         },
@@ -345,6 +359,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     expect_denied(
         &mut member,
         &ListAdminAccess {
+            before: None,
             filter: LogFilter::default(),
         },
     )
