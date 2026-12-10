@@ -1,9 +1,9 @@
 //! The Heem app (desktop and Android): the page talks to the bridge, and the
 //! bridge to the real relay core, which talks to the server over a TLS
 //! connection pinned to the server's key. The set-up page finds servers on
-//! the home network through the `find_servers` command. A fake core that answers by rules
-//! stands in for screenshot walks (`HEEM_CLIENT_WALK`) and for
-//! `HEEM_CLIENT_FAKE=1`.
+//! the home network through the `find_servers` command. A fake core that
+//! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
+//! for `HEEM_CLIENT_FAKE=1`.
 
 mod discovery;
 mod fake_core;
