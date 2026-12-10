@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("../../../../../../", import.meta.url));
 const START_WAIT_MS = 30_000;
+const STOP_WAIT_MS = 10_000;
 const MAIL_WAIT_MS = 60_000;
 
 /** A mail server that keeps every mail and delivers none. */
@@ -89,8 +90,11 @@ export async function startTestServer() {
     server.once("error", () => resolve());
   });
   const stop = async () => {
-    server.kill("SIGKILL");
+    // Ctrl-C is the server's own way to stop. A server that hangs is killed.
+    server.kill("SIGINT");
+    const timer = setTimeout(() => server.kill("SIGKILL"), STOP_WAIT_MS);
     await exited;
+    clearTimeout(timer);
     mail.stop();
     await rm(dataDir, { recursive: true, force: true });
   };
@@ -100,6 +104,7 @@ export async function startTestServer() {
       const timer = setTimeout(() => fail("did not start"), START_WAIT_MS);
       exited.then(() => fail("stopped before it listened"));
       createInterface({ input: server.stdout }).on("line", (line) => {
+        console.log(`[server] ${line}`);
         const found = line.match(/HTTPS on \S*:(\d+)/)?.[1];
         if (!found) return;
         clearTimeout(timer);

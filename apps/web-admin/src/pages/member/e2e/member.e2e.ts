@@ -53,9 +53,15 @@ async function setUp(page: Page, server: TestServer) {
 function ask<T extends keyof Messages>(page: Page, type: T, body: Messages[T]) {
   return page.evaluate(
     (request) =>
-      new Promise<Envelope>((resolve) => {
+      new Promise<Envelope>((resolve, reject) => {
         const core = new Worker("/heem-bridge-worker.js", { type: "module" });
+        core.addEventListener("error", ({ message }) =>
+          reject(new Error(`the second core failed: ${message}`)),
+        );
         core.addEventListener("message", ({ data }) => {
+          if (typeof data?.failed === "string") {
+            reject(new Error(`the second core failed: ${data.error}`));
+          }
           if (typeof data !== "string") return;
           const envelope: Envelope = JSON.parse(data);
           if (envelope.type === "session.welcome") {
@@ -99,7 +105,9 @@ test("a member signs in to the admin panel on a real server", async ({
     ).toBeVisible();
     await expect(member.getByText(MEMBER)).toBeVisible();
     await expect(member.getByText("Member", { exact: true })).toBeVisible();
-    expect(await buttons(member)).toEqual(["Profile", "Settings", "Sign out"]);
+    await expect
+      .poll(() => buttons(member))
+      .toEqual(["Profile", "Settings", "Sign out"]);
 
     // A changed setting is stored by the server.
     await member.getByRole("button", { name: "Settings" }).click();
@@ -123,9 +131,9 @@ test("a member signs in to the admin panel on a real server", async ({
     await expect(
       adminAgain.getByRole("heading", { name: "People" }),
     ).toBeVisible();
-    expect(await buttons(adminAgain)).toEqual(
-      expect.arrayContaining(["People", "AI providers", "Speech"]),
-    );
+    await expect
+      .poll(() => buttons(adminAgain))
+      .toEqual(expect.arrayContaining(["People", "AI providers", "Speech"]));
   } finally {
     await server.stop();
   }
