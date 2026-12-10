@@ -282,7 +282,13 @@ device: DeviceId,
 /**
  * The person the device belongs to. Absent on a household device.
  */
-person?: PersonId, };
+person?: PersonId, 
+/**
+ * What that person may do, read when the device is granted. Absent when
+ * there is no person. A client may shape what it shows by it; the
+ * server still checks every request.
+ */
+role?: Role, };
 
 export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved";
 

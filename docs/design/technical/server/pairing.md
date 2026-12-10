@@ -203,7 +203,9 @@ Signing in a device uses these messages, in the envelope of
   before it registers, and so may any signed-in device (reading, to
   confirm).
 - The server answers `signin.register` with one of:
-  - `signin.granted`, with the credential, the device and the person;
+  - `signin.granted`, with the credential, the device, the person and
+    the person's `role` (`admin` or `member`), as on the welcome. A
+    household device has no person, so its grant carries no role;
   - `signin.waiting`, while an admin has not approved the device, with
     the waiting token;
   - `signin.refused`, with the reason: wrong, expired, too many tries

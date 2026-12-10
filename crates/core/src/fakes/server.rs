@@ -246,6 +246,7 @@ impl FakeServer {
                     credential: Credential("credential-1".to_string()),
                     device: DeviceId("device-1".to_string()),
                     person: Some(PersonId("person-1".to_string())),
+                    role: Some(heem_protocol::people::Role::Member),
                 },
                 Some(id),
             )
