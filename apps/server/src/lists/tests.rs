@@ -300,7 +300,7 @@ fn the_first_change_to_an_item_stands() {
         .unwrap();
         w.tool(
             "lists.change_item",
-            json!({ "list": "Shopping", "item_text": "milk", "new_text": "oat milk" }),
+            json!({ "list_name": "Shopping", "item_text": "milk", "new_text": "oat milk" }),
         )
         .await;
         connect(&b, &mut w.session()).await;

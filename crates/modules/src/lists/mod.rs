@@ -44,17 +44,51 @@ fn text_arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, PortError> {
         .ok_or_else(|| PortError::other(format!("the argument `{name}` is missing")))
 }
 
-/// The list with this id, or else the one with this name, ignoring case. The error names
-/// the lists, for the model.
+/// How a tool names a list or an item: by its id, or by its name or text. Never both,
+/// and an id never matches a name.
+enum Named<'a> {
+    Id(&'a str),
+    Text(&'a str),
+}
+
+/// Exactly one of the arguments `id_arg` and `text_arg_name` must be given.
+fn named<'a>(args: &'a Value, id_arg: &str, text_arg_name: &str) -> Result<Named<'a>, PortError> {
+    match (args[id_arg].as_str(), args[text_arg_name].as_str()) {
+        (Some(id), None) => Ok(Named::Id(id)),
+        (None, Some(text)) => Ok(Named::Text(text)),
+        (Some(_), Some(_)) => Err(PortError::other(format!(
+            "give either `{id_arg}` or `{text_arg_name}`, not both"
+        ))),
+        (None, None) => Err(PortError::other(format!(
+            "give `{id_arg}` or `{text_arg_name}`"
+        ))),
+    }
+}
+
+/// The list with this id, or the one with this name, ignoring case. The error names the
+/// lists, for the model.
 async fn find_list(
     lists: &Arc<dyn ListEditor>,
     ctx: &ToolContext,
-    name: &str,
+    wanted: Named<'_>,
 ) -> Result<ListSummary, PortError> {
     let all = lists.lists(&ctx.actor).await?;
-    if let Some(list) = all.iter().find(|list| list.id.0 == name) {
-        return Ok(list.clone());
-    }
+    let name = match wanted {
+        Named::Id(id) => {
+            return all
+                .iter()
+                .find(|list| list.id.0 == id)
+                .cloned()
+                .ok_or_else(|| {
+                    let ids: Vec<&str> = all.iter().map(|list| list.id.0.as_str()).collect();
+                    PortError::not_found(format!(
+                        "there is no list with the id {id}; the ids are: {}",
+                        ids.join(", ")
+                    ))
+                });
+        }
+        Named::Text(name) => name,
+    };
     let matching: Vec<&ListSummary> = all
         .iter()
         .filter(|list| list.name.eq_ignore_ascii_case(name))
@@ -73,7 +107,7 @@ async fn find_list(
                 })
                 .collect();
             Err(PortError::other(format!(
-                "there are {} lists called {name}: {}; say which one by its id",
+                "there are {} lists called {name}: {}; say which one with `list_id`",
                 matching.len(),
                 candidates.join(", ")
             )))
@@ -83,6 +117,58 @@ async fn find_list(
             Err(PortError::not_found(format!(
                 "there is no list called {name}; the lists are: {}",
                 names.join(", ")
+            )))
+        }
+    }
+}
+
+/// The item of `list` with this id, or the one with this text, ignoring case. The error
+/// names the items, for the model.
+fn find_item<'a>(
+    list: &ListSummary,
+    items: &'a [ListItem],
+    wanted: Named<'_>,
+) -> Result<&'a ListItem, PortError> {
+    let wanted = match wanted {
+        Named::Id(id) => {
+            return items.iter().find(|item| item.id == id).ok_or_else(|| {
+                let ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
+                PortError::not_found(format!(
+                    "there is no item with the id {id} in {}; the ids are: {}",
+                    list.name,
+                    ids.join(", ")
+                ))
+            });
+        }
+        Named::Text(text) => text,
+    };
+    let by_text: Vec<&ListItem> = items
+        .iter()
+        .filter(|item| item.text.eq_ignore_ascii_case(wanted))
+        .collect();
+    match by_text.as_slice() {
+        [item] => Ok(item),
+        [_, _, ..] => {
+            let candidates: Vec<String> = by_text
+                .iter()
+                .map(|item| {
+                    let state = if item.done { "ticked" } else { "not ticked" };
+                    format!("{} ({}, {state})", item.id, item.text)
+                })
+                .collect();
+            Err(PortError::other(format!(
+                "there are {} items called {wanted} in {}: {}; say which one with `item_id`",
+                by_text.len(),
+                list.name,
+                candidates.join(", ")
+            )))
+        }
+        [] => {
+            let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+            Err(PortError::not_found(format!(
+                "there is no item {wanted} in {}; the items are: {}",
+                list.name,
+                texts.join(", ")
             )))
         }
     }
@@ -150,20 +236,20 @@ impl Tool for ReadList {
     fn spec(&self) -> ToolSpec {
         spec(
             "lists.read_list",
-            "Read a list: its items and which are ticked.",
+            "Read a list: its items and which are ticked. Name the list by `list_id` or by `list_name`, not both.",
             json!({
                 "type": "object",
                 "properties": {
-                    "list": { "type": "string", "description": "The list's id or name." }
-                },
-                "required": ["list"]
+                    "list_id": { "type": "string", "description": "The list's id." },
+                    "list_name": { "type": "string", "description": "The list's name." }
+                }
             }),
             Risk::Read,
         )
     }
 
     async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
-        let list = find_list(&self.lists, ctx, text_arg(&args, "list")?).await?;
+        let list = find_list(&self.lists, ctx, named(&args, "list_id", "list_name")?).await?;
         let items = self.lists.items(&ctx.actor, &list.id).await?;
         let items: Vec<Value> = items
             .iter()
@@ -173,7 +259,7 @@ impl Tool for ReadList {
     }
 }
 
-/// `lists.change_item`: tick, untick or reword an item, found by its text.
+/// `lists.change_item`: tick, untick or reword an item, found by its id or its text.
 struct ChangeItem {
     lists: Arc<dyn ListEditor>,
 }
@@ -184,59 +270,27 @@ impl Tool for ChangeItem {
     fn spec(&self) -> ToolSpec {
         spec(
             "lists.change_item",
-            "Tick or untick an item of a list, or change its text. The item is found by its text.",
+            "Tick or untick an item of a list, or change its text. Name the list by `list_id` or `list_name`, and the item by `item_id` or `item_text`, never both of a pair.",
             json!({
                 "type": "object",
                 "properties": {
-                    "list": { "type": "string", "description": "The list's id or name." },
-                    "item_text": { "type": "string", "description": "The item's id or its text now." },
+                    "list_id": { "type": "string", "description": "The list's id." },
+                    "list_name": { "type": "string", "description": "The list's name." },
+                    "item_id": { "type": "string", "description": "The item's id." },
+                    "item_text": { "type": "string", "description": "The item's text now." },
                     "ticked": { "type": "boolean" },
                     "new_text": { "type": "string", "description": "The new text of the item." }
-                },
-                "required": ["list", "item_text"]
+                }
             }),
             Risk::Change,
         )
     }
 
     async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
-        let list = find_list(&self.lists, ctx, text_arg(&args, "list")?).await?;
-        let wanted = text_arg(&args, "item_text")?;
+        let list = find_list(&self.lists, ctx, named(&args, "list_id", "list_name")?).await?;
+        let wanted = named(&args, "item_id", "item_text")?;
         let items = self.lists.items(&ctx.actor, &list.id).await?;
-        let by_text: Vec<&ListItem> = items
-            .iter()
-            .filter(|item| item.text.eq_ignore_ascii_case(wanted))
-            .collect();
-        let item = if let Some(item) = items.iter().find(|item| item.id == wanted) {
-            item
-        } else {
-            match by_text.as_slice() {
-                [item] => item,
-                [_, _, ..] => {
-                    let candidates: Vec<String> = by_text
-                        .iter()
-                        .map(|item| {
-                            let state = if item.done { "ticked" } else { "not ticked" };
-                            format!("{} ({}, {state})", item.id, item.text)
-                        })
-                        .collect();
-                    return Err(PortError::other(format!(
-                        "there are {} items called {wanted} in {}: {}; say which one by its id",
-                        by_text.len(),
-                        list.name,
-                        candidates.join(", ")
-                    )));
-                }
-                [] => {
-                    let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
-                    return Err(PortError::not_found(format!(
-                        "there is no item {wanted} in {}; the items are: {}",
-                        list.name,
-                        texts.join(", ")
-                    )));
-                }
-            }
-        };
+        let item = find_item(&list, &items, wanted)?;
         let changed = self
             .lists
             .change_item(
