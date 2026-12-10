@@ -258,28 +258,28 @@ the owner.
     page lists the stored names in one inset list, each with "Replace"
     and "Remove", and "Add a secret" below.
     Suggested answer: as built.
-    (from 6. Visual design, Admin panel) [web-admin], [visual admin panel],
+    (from 6. Visual design, Admin panel) [web admin], [visual admin panel],
     [vault]
 
 32. Does removing a secret ask first?
     Built for now: a sheet "Remove <name>?" with "Anything that uses this
     secret stops working until it is set again." and Cancel / Remove.
     Suggested answer: as built.
-    (from 6. Visual design, Admin panel) [web-admin], [vault]
+    (from 6. Visual design, Admin panel) [web admin], [vault]
 
 33. How is a secret's name shown?
     Built for now: as stored, for example `openrouter_api_key`, with no
     friendlier label.
     Suggested answer: as stored for now; friendly labels for known names
     can come later.
-    (from 2. Next) [web-admin], [vault]
+    (from 2. Next) [web admin], [vault]
 
 34. What happens when "Add a secret" is given a name that is already
     stored?
     Built for now: the value is replaced without a warning, as the
     server's `vault.set` does.
     Suggested answer: as built.
-    (from 2. Next) [web-admin], [vault]
+    (from 2. Next) [web admin], [vault]
 
 ## 1. Now
 
@@ -596,7 +596,6 @@ detail.
 [mobile]: design/technical/clients/mobile.md
 [admin panel]: design/technical/clients/web-admin.md
 [web admin]: design/technical/clients/web-admin.md
-[web-admin]: design/technical/clients/web-admin.md
 [voice page]: design/technical/clients/web-voice.md
 [feedback]: design/technical/server/feedback.md
 [kick-off]: implementation-kickoff.md
