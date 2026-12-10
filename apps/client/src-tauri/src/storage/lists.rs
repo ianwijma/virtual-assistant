@@ -1,4 +1,11 @@
 //! The lists of the device store: one table for the lists and one for their lines.
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "filled by the lists screen thread, which copies synced list changes into these tables"
+    )
+)]
 
 use heem_core::ports::PortError;
 use heem_protocol::ids::{ListId, PersonId, Timestamp, Version};
