@@ -25,10 +25,20 @@ Status: draft. Only the outline is decided.
   [A2UI](../a2ui.md).
 - A lists [module](../modules/README.md) gives an assistant the tools to
   use them, such as adding an item or reading a list out.
-- "Remember this for me" is handled here, and is saved as a plain text
-  entry. It is how an assistant keeps
+- "Remember this for me" is handled here. Each remembered thing becomes
+  its own private note list, owned by the person speaking, or by the
+  household when the person is not known, with one item for each line.
+  It is how an assistant keeps
   something across conversations, because it has no memory of its own
   for now. See [assistants](../voice/assistants.md).
+- **One list is one entry:** a checklist or a note, with its lines as
+  items. The server keeps them in the tables `lists` and `list_items`.
+- **A household checklist "Shopping" exists from the first set-up.** The
+  server creates it then, written as a normal list event so that every
+  device sees it.
+- **Each device keeps lists in tables of its own** in the device store,
+  not only in the saved sync events. See
+  [data and sync](data-and-sync.md#the-database).
 - **Each item records who added it and when,** so that a shared list
   can show the person's photo and accent beside it, see
   [colour](../../visual/colour.md).
@@ -45,3 +55,15 @@ Status: draft. Only the outline is decided.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
+- **A change the assistant makes through its tool is a fresh change,**
+  accepted now on the server's current state. It needs no "version I
+  saw"; only a device's change must carry it.
+- **A speaker the assistant does not recognise** who asks for a private
+  list gets a household list instead, which everyone sees. The assistant
+  says so. The request is not refused.
+- **A tool does not guess between lists that share a name,** such as a
+  private "Shopping" next to the household "Shopping" that the speaker
+  can both see. The assistant asks which one is meant.
+- **The thread that builds the lists screen in the client** copies
+  synced list changes into the device's list tables, as its first step.
+  That code sits in the client's sync path, outside the lists folders.

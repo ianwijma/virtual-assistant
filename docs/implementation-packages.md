@@ -708,7 +708,7 @@ A building thread.
 - Working while the server is out of reach.
 - Its module.
 - The real list interface behind the tool of S3.
-- Lists and their entries, with the tick memory, are stored in database tables (suggested: `lists` and `list_entries`), and each change is also an event in the owner's log.
+- Lists and their entries, with the tick memory, are stored in database tables (`lists` and `list_items`), and each change is also an event in the owner's log.
 
 Owns: `crates/core/src/lists`, `apps/server/src/lists`, `crates/modules/src/lists`.
 
@@ -1042,6 +1042,7 @@ A building thread.
 
 - The lists and timers areas, which show the bundled layouts.
 - A single list as one of the four buttons.
+- As its first step, copying synced list changes into the device's list tables in the device store (Device store).
 - Working while the server is out of reach, on the desktop client.
 - Offline edits wait in the outbox of the device store (Device store).
 - Mounted in the desktop app beside the other shared screens, in the place Shared screens in the desktop app made for them.

@@ -69,6 +69,14 @@ sign-in details and last page. Each keeps its state in a table of its
 own on the device. There is no generic key-value table; a generic
 key-value store is allowed only for a cache.
 
+**Lists are kept on a device in tables of their own,** so that they are
+there while home cannot be reached. They sit in the device store, in
+`apps/client/src-tauri/src/storage`, and are added in a small pull
+request of their own from the lists work, since the Device store package
+owns that folder. The table names are chosen in the build. The thread
+that builds the lists screen in the client copies synced list changes
+into these tables, as its first step.
+
 **Nothing that must survive a restart is kept only in memory in an
 app.** The in-memory fakes exist for tests only and are never the store
 of a running Tauri app. The browser fills the same typed stores in with
@@ -89,6 +97,9 @@ bridge and the admin panel stay.
 - **The first change stands.** When two people change the same record,
   the second person gets an error that says someone else changed it, and
   what the value is now.
+- **A change an assistant makes through its tool is a fresh change.** The
+  tool acts on the server's current state, so the change is accepted now
+  and needs no version. Only a device's change must carry it.
 - **The first change is the first to reach the server.** It is not the
   first one made, since a device's clock cannot be trusted and a device
   can be out of reach while a change is made.
