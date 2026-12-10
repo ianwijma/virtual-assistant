@@ -82,8 +82,9 @@ impl DeviceTimer {
             .unwrap_or(&self.set_on_device_id)
     }
 
-    /// Mark the occurrence due at `due_at` as rung, and move on to the next one.
-    fn mark_rung(&mut self, due_at: Timestamp, now: Timestamp, cal: &dyn LocalCalendar) {
+    /// Mark the occurrence due at `due_at` as rung, and move on to the next one:
+    /// the next repeat after that occurrence, as the server works it out.
+    fn mark_rung(&mut self, due_at: Timestamp, cal: &dyn LocalCalendar) {
         self.last_rang_due_at = Some(
             self.last_rang_due_at
                 .map_or(due_at, |last| last.max(due_at)),
@@ -94,7 +95,7 @@ impl DeviceTimer {
         match (self.repeat_days.is_empty(), self.minute_of_day) {
             (false, Some(minute)) => {
                 self.timer_state = TimerState::Running;
-                self.next_due_at = Some(next_repeat(minute, &self.repeat_days, now, cal));
+                self.next_due_at = Some(next_repeat(minute, &self.repeat_days, due_at, cal));
             }
             _ => {
                 self.timer_state = TimerState::Done;
@@ -160,20 +161,20 @@ impl DeviceTimers {
                 let Ok(rang) = serde_json::from_value::<TimerRang>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, now, cal)
+                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, cal)
             }
             TIMER_STOPPED => {
                 let Ok(stopped) = serde_json::from_value::<TimerStopped>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.occurrence_rung(&stopped.timer_id.0, stopped.due_at, version, now, cal)
+                self.occurrence_rung(&stopped.timer_id.0, stopped.due_at, version, cal)
             }
             TIMER_RANG_ON_DEVICE => {
                 let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
                 else {
                     return Ok(());
                 };
-                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, now, cal)
+                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, cal)
             }
             _ => Ok(()),
         }
@@ -197,10 +198,16 @@ impl DeviceTimers {
 
     /// The device rang this timer. The occurrence is marked rung in the store, so
     /// it never rings twice, also after a restart. The returned change goes to
-    /// the outbox.
+    /// the outbox. It is refused when the timer's current occurrence is not the
+    /// one due at `due_at`, so a stale or concurrent callback cannot advance
+    /// the wrong repeat.
+    ///
+    /// The caller must queue the returned change in the same transaction as the
+    /// store write once a native flow exists.
     pub fn rang_locally(
         &self,
         timer_id: &TimerId,
+        due_at: Timestamp,
         now: Timestamp,
         change: ChangeId,
         cal: &dyn LocalCalendar,
@@ -211,10 +218,12 @@ impl DeviceTimers {
         if timer.timer_kind == TimerKind::Reminder {
             return Err(PortError::refused("a reminder is not rung by a device"));
         }
-        let due_at = timer
-            .next_due_at
-            .ok_or_else(|| PortError::refused("that timer has nothing left to ring"))?;
-        timer.mark_rung(due_at, now, cal);
+        if timer.next_due_at != Some(due_at) {
+            return Err(PortError::refused(
+                "that occurrence is not the one the timer waits for",
+            ));
+        }
+        timer.mark_rung(due_at, cal);
         self.store.save_timer(&timer)?;
         let rang = TimerRangOnDevice {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
@@ -230,13 +239,12 @@ impl DeviceTimers {
         timer_id: &str,
         due_at: Timestamp,
         version: Version,
-        now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Result<(), PortError> {
         let Some(mut timer) = self.find(&TimerId(timer_id.to_string()))? else {
             return Ok(());
         };
-        timer.mark_rung(due_at, now, cal);
+        timer.mark_rung(due_at, cal);
         timer.version = timer.version.max(version);
         self.store.save_timer(&timer)
     }
@@ -300,6 +308,7 @@ mod tests {
         let change = timers
             .rang_locally(
                 &TimerId("a".into()),
+                Timestamp(60_000),
                 Timestamp(60_010),
                 ChangeId("c1".into()),
                 &CAL,
@@ -312,6 +321,74 @@ mod tests {
 
         let rebuilt = DeviceTimers::new(store, device());
         assert!(rebuilt.due(Timestamp(70_000)).unwrap().is_empty());
+    }
+
+    const DAY_MS: i64 = 86_400_000;
+    const EIGHT_MS: i64 = 8 * 3_600_000;
+
+    /// An alarm at 08:00 on every day, first due on day 1.
+    fn daily_alarm_event() -> LogEvent {
+        let mut event = set_event("a");
+        let mut set: TimerSet = serde_json::from_value(event.data).unwrap();
+        set.kind = WireKind::Alarm;
+        set.duration_ms = None;
+        set.started_at = None;
+        set.minute_of_day = Some(480);
+        set.repeat_days = vec![
+            heem_protocol::timers::Weekday::Monday,
+            heem_protocol::timers::Weekday::Tuesday,
+            heem_protocol::timers::Weekday::Wednesday,
+            heem_protocol::timers::Weekday::Thursday,
+            heem_protocol::timers::Weekday::Friday,
+            heem_protocol::timers::Weekday::Saturday,
+            heem_protocol::timers::Weekday::Sunday,
+        ];
+        set.next_due_at = Some(Timestamp(DAY_MS + EIGHT_MS));
+        event.data = serde_json::to_value(set).unwrap();
+        event
+    }
+
+    #[test]
+    fn replaying_a_ring_on_a_later_day_advances_to_the_next_day_only() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let rang = TimerRang {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at: Timestamp(DAY_MS + EIGHT_MS),
+            notification_id: heem_protocol::notifications::NotificationId("n1".into()),
+            rang_at: Timestamp(DAY_MS + EIGHT_MS),
+        };
+        let event = LogEvent {
+            seq: Seq(2),
+            kind: TIMER_RANG.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: Timestamp(DAY_MS + EIGHT_MS),
+            data: serde_json::to_value(rang).unwrap(),
+        };
+        // Read three days later.
+        timers.apply(&event, Timestamp(4 * DAY_MS), &CAL).unwrap();
+        let timer = store.load_timers().unwrap().remove(0);
+        assert_eq!(timer.next_due_at, Some(Timestamp(2 * DAY_MS + EIGHT_MS)));
+    }
+
+    #[test]
+    fn a_local_ring_of_a_stale_occurrence_is_refused() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store, device());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        let refused = timers.rang_locally(
+            &TimerId("a".into()),
+            Timestamp(1_000),
+            Timestamp(60_010),
+            ChangeId("c1".into()),
+            &CAL,
+        );
+        assert!(refused.is_err());
+        assert_eq!(timers.due(Timestamp(70_000)).unwrap().len(), 1);
     }
 
     #[test]
