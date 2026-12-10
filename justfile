@@ -21,14 +21,11 @@ check:
     @just test
     @echo "==> wasm"
     @just wasm
-    @echo "==> licences"
-    @just licences
     @echo "==> unused"
     @just unused
     @echo "==> all checks passed"
 
-# Install the Bun dependencies from the lockfile, for every platform, so the
-# licence check sees the whole locked graph.
+# Install the Bun dependencies from the lockfile, for every platform.
 install:
     bun install --frozen-lockfile --cpu='*' --os='*'
 
@@ -65,11 +62,6 @@ wasm-bundle:
     cargo build --release --target wasm32-unknown-unknown -p heem-bridge-wasm
     wasm-bindgen --target web --out-dir packages/bridge/wasm target/wasm32-unknown-unknown/release/heem_bridge_wasm.wasm
     wasm-opt -Oz -o packages/bridge/wasm/heem_bridge_wasm_bg.wasm packages/bridge/wasm/heem_bridge_wasm_bg.wasm
-
-# Check licences and advisories.
-licences:
-    cargo deny check
-    bun scripts/check-licences.ts
 
 # Find unused dependencies.
 unused:

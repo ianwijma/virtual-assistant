@@ -63,8 +63,10 @@ approvals and questions from an assistant. How it looks is in
 - **An approval that expired** stays in the settled section, marked
   expired. See [approvals](approvals.md).
 - **A report of a wrong voice match** gives an item to the admins only,
-  with a short snippet of the wake word to listen to, unless an admin
-  has switched the keeping of snippets off. An admin can
+  that refers to the stored report by its key, unless an admin
+  has switched the keeping of snippets off. The snippet of the wake word
+  is read from the stored report when an admin listens. Removing the
+  item removes the snippet. An admin can
   forward it to a person as a request to train their voice. See
   [speaker identification](../voice/speaker-identification.md).
 
@@ -150,7 +152,10 @@ approvals and questions from an assistant. How it looks is in
 - **There is always a fallback.** A notification that matches no rule is
   never lost. A personal one goes to its owner's phone, or only into
   the history when they have no phone. A household one goes to the phone
-  of every admin and into the history.
+  of every admin and into the history. A device's form (phone, tablet or
+  desktop) is said by the app when it signs in, and the server keeps it
+  with the device. That is how the server knows a person's phone. See
+  [pairing](pairing.md#the-messages).
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to
@@ -167,6 +172,15 @@ approvals and questions from an assistant. How it looks is in
   during work hours, and the phone always. A schedule, such as work
   hours or quiet hours, uses the household time zone, which is a
   household setting. See [settings](settings.md).
+- **Rules and quiet hours are stored in tables with proper columns,**
+  not as JSON values: `notification_routing_rules` with its targets in
+  `notification_routing_rule_targets` and its schedule in
+  `notification_routing_rule_windows`, and quiet hours in
+  `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row
+  per weekday a window holds. The household time zone and a person's
+  morning time (as a minute of the day) are columns of the settings
+  tables. Their names and shapes on the wire stay. See
+  [the columns](settings.md#the-columns).
 - **A rule that sends to another person** hands the notification to that
   person's own rules, which route it. This is one step only: it is not
   passed on further. When none of that person's rules match, their own
@@ -247,6 +261,17 @@ row, and never changes the `notifications` table.
 - **`notification_forwarded_sources`** holds the source of a forwarded
   notification.
 - The code handles one reply and one snooze per notification for now.
+- **The running server hooks up the notifications service** in a small
+  backend package of its own, "Notifications wired in the server": one
+  service in the server, every message of a signed-in device handed to
+  it, a tick about once a minute, rules and quiet hours from Settings,
+  and `notifications.delivered`, `changed` and `removed` sent to the
+  devices. The shared screens in the desktop app wait for it (decision
+  1201).
+- **The form of a device is a small backend package of its own,**
+  "Device form at sign-in": the form field of the sign-in message, the
+  form kept with the device, and the phone fallback in the routing
+  (decision 1226).
 
 ## Open questions
 

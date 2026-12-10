@@ -1,6 +1,7 @@
 //! A few checks on the wire shape of the messages.
 
 use heem_protocol::ids::{LogId, PersonId};
+use heem_protocol::notifications::NotificationAction;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
@@ -24,6 +25,20 @@ fn hello_round_trips_through_the_envelope() {
     );
     let back = Envelope::from_json(&json).unwrap();
     assert_eq!(back.decode::<Hello>().unwrap().unwrap(), hello);
+}
+
+#[test]
+fn approve_and_refuse_actions_round_trip() {
+    for (action, json) in [
+        (NotificationAction::Approve, r#"{"type":"approve"}"#),
+        (NotificationAction::Refuse, r#"{"type":"refuse"}"#),
+    ] {
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        assert_eq!(
+            serde_json::from_str::<NotificationAction>(json).unwrap(),
+            action
+        );
+    }
 }
 
 #[test]

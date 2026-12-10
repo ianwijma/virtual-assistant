@@ -313,9 +313,10 @@ core.
   and kept.
 - **The core sends `session.hello`,** with the stored credential. The UI
   does not.
-- **The desktop keeps the server address, the pinned key and its
-  credential** in a private file `server.json` (mode 0600) in the app's
-  data folder. The operating system's secure storage comes later.
+- **The desktop keeps the server address and the pinned key** in a
+  private file `server.json` (mode 0600) in the app's data folder. The
+  credential is not in that file: it lives only in the device store's
+  sign-in table. The operating system's secure storage comes later.
 - **The core tells the host the pinned key at connect time,** and the host
   sets the pin on the network.
 

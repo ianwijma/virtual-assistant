@@ -1,0 +1,176 @@
+import { ChatCircle } from "@heem/assets/icons";
+import {
+  type ConversationEntry,
+  Dot,
+  RoundButton,
+  StageColumn,
+  TopBar,
+  TopDock,
+} from "@heem/ui";
+import type { ReactNode } from "react";
+import { topBarOffset } from "../layout/NarrowPage";
+import type { WidthClass } from "../layout/width";
+import { type AssistantChoice, AssistantNameMenu } from "./AssistantMenu";
+
+export type AssistantScreenProps = {
+  assistantName: string;
+  /** The assistants of the home. With several, the name opens a menu of them. */
+  assistants?: AssistantChoice[];
+  assistantId?: string;
+  onChooseAssistant?: (assistantId: string) => void;
+  /** The top bar's end, narrow: the person's avatar, a core `Avatar` of size 32. */
+  avatar?: ReactNode;
+  onAvatar?: () => void;
+  /** The whole figure. */
+  figure: ReactNode;
+  widthClass: WidthClass;
+  onStartCall: () => void;
+  /** Home cannot be reached: the puzzled line replaces the state line. */
+  unreachable?: boolean;
+  /** From 600: the glass column with the conversation is shown. */
+  chatShown: boolean;
+  onToggleChat: () => void;
+  entries: ConversationEntry[];
+  onSend: (text: string) => void;
+};
+
+/** The assistant's name, then "Ready", or the puzzled line while home is out of reach. */
+function NameAndState({
+  assistantName,
+  unreachable,
+}: {
+  assistantName: string;
+  unreachable?: boolean;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <div className="flex flex-col items-center gap-[2px]">
+        <span className="type-heading text-text">{assistantName}</span>
+        {unreachable ? null : (
+          <span className="inline-flex items-center gap-2 type-label text-text-2">
+            <Dot kind="accent" />
+            Ready
+          </span>
+        )}
+      </div>
+      {unreachable ? (
+        <p className="m-0 rounded-lg bg-glass-solid px-4 py-2 type-body text-text">
+          I cannot reach home right now.
+        </p>
+      ) : (
+        <p className="m-0 type-label text-text-2">
+          Tap or say “Hey {assistantName}”
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Before a call: the whole figure, its name and "Ready", and how to start.
+ * A touch on the figure starts a call. From 600 the name stands at the top
+ * left with its caret, and a round Chat button shows the glass column.
+ */
+export function AssistantScreen({
+  assistantName,
+  assistants = [],
+  assistantId = "",
+  onChooseAssistant,
+  avatar,
+  onAvatar,
+  figure,
+  widthClass,
+  onStartCall,
+  unreachable,
+  chatShown,
+  onToggleChat,
+  entries,
+  onSend,
+}: AssistantScreenProps) {
+  const figureButton = (
+    <button
+      type="button"
+      aria-label={`Talk to ${assistantName}`}
+      onClick={onStartCall}
+      className="flex max-h-full min-h-[0] max-w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
+    >
+      {figure}
+    </button>
+  );
+
+  const several = assistants.length > 1;
+  const nameMenu = (className?: string) => (
+    <AssistantNameMenu
+      assistants={assistants}
+      assistantId={assistantId}
+      assistantName={assistantName}
+      onChooseAssistant={onChooseAssistant}
+      className={className}
+    />
+  );
+
+  if (widthClass === "narrow") {
+    return (
+      <div
+        className="absolute inset-[0px] flex flex-col items-center justify-center gap-5 px-3 pb-[calc(var(--s-16)+var(--s-8))]"
+        style={{ paddingTop: topBarOffset }}
+      >
+        <TopDock>
+          <div className="relative mx-3">
+            {/* The shared bar holds only a plain title: with several assistants
+                the name and its caret are drawn over the bar's empty title. */}
+            <TopBar
+              title={several ? "" : assistantName}
+              avatar={avatar}
+              onAvatar={onAvatar}
+            />
+            {several ? (
+              <div className="absolute inset-y-[0px] start-4 end-16 flex min-w-[0] items-center">
+                {nameMenu("type-body-strong text-text")}
+              </div>
+            ) : null}
+          </div>
+        </TopDock>
+        <div className="flex min-h-[0] flex-1 items-center justify-center">
+          {figureButton}
+        </div>
+        <NameAndState assistantName={assistantName} unreachable={unreachable} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      <div
+        className="absolute top-[0px] bottom-[0px] left-[0px] flex flex-col items-center gap-5 p-3"
+        style={{
+          right: chatShown
+            ? "calc(clamp(320px, 30%, 400px) + var(--s-3))"
+            : "0px",
+        }}
+      >
+        <div className="flex w-full flex-none items-center type-heading text-text">
+          {nameMenu()}
+        </div>
+        <div className="flex min-h-[0] flex-1 items-center justify-center">
+          {figureButton}
+        </div>
+        <NameAndState assistantName={assistantName} unreachable={unreachable} />
+        <RoundButton
+          icon={<ChatCircle />}
+          caption="Chat"
+          on={chatShown}
+          onClick={onToggleChat}
+        />
+      </div>
+      {chatShown ? (
+        <StageColumn
+          docked
+          conversation={{ entries }}
+          chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
+          unreachable={unreachable}
+        />
+      ) : null}
+    </div>
+  );
+}

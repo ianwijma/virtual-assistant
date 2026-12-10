@@ -27,6 +27,13 @@ fulfils "a screen for every setting".
 - The household device invites, and the devices waiting for approval.
 - The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
+- The [vault](../server/vault.md): the names of the stored secrets, and
+  setting, replacing or removing a secret. A stored secret is never
+  shown back.
+
+The feature pages land in two steps (decision 1202): routing, feedback,
+timers and lists in milestone 2; wallpapers, the backup overview, email
+and clipboard in milestone 3, once their backends are merged.
 
 ## What it keeps in the browser
 
@@ -54,6 +61,8 @@ state of the screen, and every visit loads from the server.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
+- **The web admin always says desktop at sign-in,** so it is never picked
+  as a person's phone. See [phone and tablet app](mobile.md#personal-use).
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel
@@ -265,6 +274,37 @@ can and cannot do is in [the Rust core in a
 browser](../../../reference/core-in-the-browser.md).
 
 Browsers need HTTPS. See [networking](../server/networking.md).
+
+- **A shipped server finds the panel's build in a folder `admin` next to
+  the server program,** as the release puts `espeak-ng-data` next to it,
+  when it is started without `--admin-dir`. The release archive holds the
+  panel's build as `admin/`. Without that folder the server serves its
+  test page, which is for tests only.
+
+## The admin backend
+
+- **All the admin messages are in one protocol file,** `admin.rs`, with
+  their dotted names by area (`assistants.*`, `devices.*`, `modules.*`
+  and so on). That includes `setup.speech`, `signin.link` and the
+  `signin.code_*` messages. The protocol files of the set-up and the
+  sign-in are not changed.
+- **The handlers may add small functions to the modules they need**
+  (assistants, identity, pairing, vault, the settings keys in
+  `crates/core`, the modules gateway, providers). Each addition is made
+  in the pull request that needs it, and the wiring lines (`lib.rs`,
+  bootstrap) are in the wiring pull request. The handlers write no SQL
+  against another module's tables.
+- **The quick link is used once and is valid for 2 minutes.** Redeeming
+  it acts like an accepted code, and then the browser registers as a
+  personal device, as on a normal sign-in. The address in the link is
+  the server's own address that the device connected to.
+- **The provider list holds the supported providers,** OpenRouter and
+  Ollama. A provider's state is `not_set_up` (it needs a key and none is
+  in the vault), `ready` (a key is stored, or none is needed) or
+  `failing` (the last test failed, kept in memory). A test is a
+  one-token chat call to the chosen model.
+- **An admin sets a device's name and room, not its kind.** The kind
+  stays fixed, and the device page only shows it.
 
 ## Open questions
 

@@ -18,7 +18,8 @@ device. A household can have several, each a distinct character.
 
 - **There is a default household assistant.** First-run setup creates
   it, with the butterfly as its figure and the name "Heem", which an admin
-  can change later. It is made when the AI provider pane of the set-up is
+  can change later. It starts with one wake phrase, "Hey" plus its name
+  (for example "Hey Jeff"), following the name chosen in set-up. It is made when the AI provider pane of the set-up is
   saved, with the `setup.ai_provider` message; the model is left empty
   until the AI providers thread settles each provider's default. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
@@ -55,7 +56,12 @@ device. A household can have several, each a distinct character.
   [harness core](../harness/core.md).
 - **Its wake phrases, voice and character are stored with the
   assistant** in the database: a table of wake phrases and fields on the
-  assistant's record. They are not household settings.
+  assistant's record. They are not household settings. The tables are
+  `assistant_wake_phrases` (`assistant_id`, `phrase_number`,
+  `phrase_text`), `assistant_wake_phrase_spellings` (`spelling_number`,
+  `spelling_text`) and `assistant_figure_choices` (`option_name`,
+  `choice_name`); `voice_id` and `figure_id` are columns of
+  `assistants`.
 - **An assistant can act on another device,** such as "show it on my
   desktop" or "send this to my partner's phone". It may act on the
   speaker's own devices, on household devices and on other people's
@@ -91,14 +97,18 @@ device. A household can have several, each a distinct character.
 - **Guests share one memory.** A guest is treated as one user, since
   one guest cannot be told apart from another: all guests share one
   memory for the whole household. A recognised person does not get it,
-  and a guest does not get a person's. By default it follows the same
-  setting for how long a conversation is remembered as everyone else:
-  guests have no memory time of their own.
+  and a guest does not get a person's. It uses the household's value
+  for how long a conversation is remembered: guests have no memory time
+  of their own.
 - **The time can be set, up to one hour at most for now.** It is set for
-  the whole server, for each person, and by a person for each device.
-  The most specific wins: the person's setting for a device, then the
-  person's setting, then the server's. See
-  [settings](../server/settings.md).
+  each person, with a value for the whole household as the fallback.
+  The order is the person's value, then the household's, then the
+  2-minute default. There is no value for a device. A guest, or a speaker
+  who is not recognised, gets the household's value, and the server's own
+  check that a conversation has stopped uses the value of the
+  conversation's person. The range is 1 second to 1 hour, and a changed
+  value takes effect at once. See
+  [settings](../server/settings.md#how-long-a-conversation-is-remembered).
   With a few minutes no compacting is needed.
 - **Long-term memory comes after the first release.** An assistant keeps
   a fact when a person asks it to remember, or when it proposes one and
@@ -186,7 +196,7 @@ is used.
 | Setting | Default |
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
-| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set for the server, for a person, and by a person for a device |
+| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set per person, with the household's value as the fallback |
 | The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |

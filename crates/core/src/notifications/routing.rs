@@ -2,12 +2,14 @@
 
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::{Arrival, Notification, NotificationOwner};
+use serde::{Deserialize, Serialize};
 
 use super::directory::Directory;
 use super::schedule::{LocalTime, WeeklySchedule};
 
 /// What a rule applies to.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RuleWhat {
     /// Every notification of the owner.
     Everything,
@@ -19,7 +21,8 @@ pub enum RuleWhat {
 }
 
 /// When a rule applies.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RuleWhen {
     /// Always.
     Always,
@@ -28,7 +31,7 @@ pub enum RuleWhen {
 }
 
 /// One routing rule: this kind of notification, at this time, goes to these devices.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoutingRule {
     /// The id of the rule.
     pub rule_id: String,
@@ -45,7 +48,8 @@ pub struct RoutingRule {
 }
 
 /// Where a rule sends a notification.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RuleTarget {
     /// One device.
     Device(DeviceId),

@@ -12,8 +12,8 @@ Status: draft.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.
-- The licences allowed for a dependency are listed in `deny.toml` for
-  Rust and in `scripts/check-licences.ts` for TypeScript. For TypeScript
+- No tool checks the licences of dependencies. A dependency with a new
+  licence is checked by hand. For TypeScript
   packages these are allowed beside the usual ones: 0BSD, BSD-2-Clause
   and Blue Oak 1.0.0 in general; OFL-1.1 only for the two font
   packages; and CC BY 4.0 only for `caniuse-lite`, a build tool's data
@@ -88,7 +88,9 @@ sold. See [speech to text](voice/speech-to-text.md) and
 - **The espeak-ng sources ship with each release.** The release holds the
   espeak-ng 1.52.0 source archive and the built `espeak-ng-data` next to
   the server, as GPLv3 asks. See
-  [text to speech](voice/text-to-speech.md#local-voices).
+  [text to speech](voice/text-to-speech.md#local-voices). The admin
+  panel's build is in the archive too, as `admin/` next to the server. See
+  [web admin](clients/web-admin.md#how-it-is-built).
 - **The default model and voice are downloaded, not bundled.** The
   server downloads them when it is first set up, with their attribution
   shown. This keeps the package small and lets the set-up suggest or

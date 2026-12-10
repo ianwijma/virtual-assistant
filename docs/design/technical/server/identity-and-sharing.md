@@ -42,6 +42,17 @@ devices and assistants.
   the person's accent, with their name, wherever the person is marked:
   in the chip on a household device, and beside an item they added to a
   shared list. A person without a photo shows their initial in the ring.
+  The photo is uploaded with `PUT /people/{person_id}/photo` and
+  fetched with `GET /people/{person_id}/photo`, over the server's HTTPS
+  listener, not in a protocol message. The request carries
+  `Authorization: Bearer <device credential>`, which the server checks
+  as it checks a device that reconnects, since it has no other HTTP
+  sign-in yet. A person uploads their own photo, and an admin anyone's.
+  Any active device of the household may fetch it. The body is the
+  image: JPEG, PNG or WebP, at most 2 MB. The
+  file is kept in the server's data folder and its row in the table
+  `person_photos`. The person's record says whether a photo exists, so
+  that a client knows to fetch it.
 - **The accent** is one of the built-in ones or the person's own, a pair
   of colours. It is set per person, and wins over a device's and the
   household's. See [settings](settings.md).
@@ -76,6 +87,10 @@ local thing.
   signed in keep working.
 - A code from a device that is already signed in also works when there is
   internet, as a quick way to add a device.
+- **A code an admin issues, or that a device asks for,** is valid for 10
+  minutes, like an emailed code. A new code replaces a pending emailed
+  one for the same address, by the same rule. Like an emailed code, it is
+  accepted only after `signin.email` on the same connection.
 
 ## Devices
 
@@ -104,7 +119,8 @@ There are two kinds of device:
   [Notifications](notifications-and-routing.md).
 - **A new device is set up in five steps,** with the same design as the
   first-run setup. See [pairing](pairing.md).
-- **The page of a device** holds its name, its room and its kind, its
+- **The page of a device** holds its name, its room and its kind (an
+  admin changes the name and the room, never the kind), its
   vibration on a phone, the size of the chat's text, and what it is
   signed in as. The other settings of a device are in
   [settings](settings.md).

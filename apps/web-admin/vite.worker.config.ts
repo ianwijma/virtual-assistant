@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
-// Builds the core's worker for the real-server build, next to the panel's
+// Builds the core's worker for the panel's build (real server), next to the panel's
 // index.html: `dist/heem-bridge-worker.js` (the wasm lands in `dist/assets`).
 // Run after the panel's own build, which empties `dist`. It needs the wasm
 // from `just wasm-bundle`.

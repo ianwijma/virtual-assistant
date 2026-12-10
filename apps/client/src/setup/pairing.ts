@@ -1,4 +1,5 @@
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import { deviceForm } from "./device-form";
 
 /** Ask the server to mail a code. Resolves when it says the code was sent. */
 export async function requestCode(bridge: Bridge, email: string) {
@@ -51,6 +52,7 @@ export async function register(
 ): Promise<Registered> {
   const answer = await bridge.request("signin.register", {
     kind: entry.kind,
+    form: deviceForm(),
     name: entry.deviceName,
     ...(entry.room ? { room: entry.room } : {}),
     capabilities: {

@@ -54,8 +54,10 @@ fn kind_text(kind: DeviceKind) -> &'static str {
 /// The columns of a device, then the join that leaves out revoked devices and
 /// devices of a removed person.
 const ACTIVE_DEVICES: &str =
-    "SELECT d.device_id, d.device_kind, d.person_id, d.device_name, d.room, d.capabilities_json
+    "SELECT d.device_id, d.device_kind, d.person_id, d.device_name, r.room_name, d.capabilities_json
      FROM devices d LEFT JOIN people p ON p.person_id = d.person_id
+     LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
+     LEFT JOIN rooms r ON r.room_id = dr.room_id
      WHERE d.revoked_at IS NULL AND (d.person_id IS NULL OR p.removed_at IS NULL)";
 
 fn insert_device(
@@ -65,21 +67,75 @@ fn insert_device(
     capabilities_json: &str,
     now: i64,
 ) -> rusqlite::Result<usize> {
-    c.execute(
-        "INSERT INTO devices (device_id, device_kind, person_id, device_name, room,
+    let inserted = c.execute(
+        "INSERT INTO devices (device_id, device_kind, person_id, device_name,
              capabilities_json, credential_hash, registered_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             device.id.0,
             kind_text(device.kind),
             device.person.map(|person| person.0),
             device.name,
-            device.room,
             capabilities_json,
             hash_credential(credential),
             now
         ],
-    )
+    )?;
+    if let Some(room) = device
+        .room
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
+        super::rooms::put_device_in_room(c, &device.id.0, Some(room), now)?;
+    }
+    Ok(inserted)
+}
+
+/// One device with everything the admin panel lists, revoked or not.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeviceRecord {
+    /// The device's id.
+    pub id: DeviceId,
+    /// Whether the device is personal or household.
+    pub kind: DeviceKind,
+    /// The person a personal device belongs to.
+    pub person: Option<PersonId>,
+    /// The name of the device.
+    pub name: String,
+    /// The name of the room the device is in.
+    pub room_name: Option<String>,
+    /// When the device was registered.
+    pub registered_at: i64,
+    /// Whether the credential was cancelled.
+    pub revoked: bool,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+const DEVICE_RECORDS: &str = "SELECT d.device_id, d.device_kind, d.person_id, d.device_name,
+        r.room_name, d.registered_at, d.revoked_at IS NOT NULL, d.capabilities_json
+     FROM devices d
+     LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
+     LEFT JOIN rooms r ON r.room_id = dr.room_id";
+
+fn record_from_row(row: &Row<'_>) -> rusqlite::Result<DeviceRecord> {
+    let kind: String = row.get(1)?;
+    let capabilities_json: String = row.get(7)?;
+    Ok(DeviceRecord {
+        id: DeviceId(row.get(0)?),
+        kind: if kind == "personal" {
+            DeviceKind::Personal
+        } else {
+            DeviceKind::Household
+        },
+        person: row.get::<_, Option<String>>(2)?.map(PersonId),
+        name: row.get(3)?,
+        room_name: row.get(4)?,
+        registered_at: row.get(5)?,
+        revoked: row.get(6)?,
+        capabilities: serde_json::from_str(&capabilities_json).unwrap_or_default(),
+    })
 }
 
 fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
@@ -144,6 +200,21 @@ impl Identity {
         })
     }
 
+    /// Give a device that is not revoked a fresh credential, which replaces the
+    /// old one. `None` when there is no such device.
+    pub fn replace_credential(&self, id: &DeviceId) -> Result<Option<Credential>, PortError> {
+        let credential = new_credential();
+        let hash = hash_credential(&credential);
+        self.db
+            .with(|c| {
+                c.execute(
+                    "UPDATE devices SET credential_hash = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
+                    params![id.0, hash],
+                )
+            })
+            .map(|changed| (changed > 0).then_some(credential))
+    }
+
     /// Undo [`Self::register_device_with_invite`] for a grant that was never
     /// delivered: revoke the device if it is not revoked yet, and give the invite
     /// its use back in any case, in one transaction. Call it once per grant.
@@ -187,6 +258,19 @@ impl Identity {
         })
     }
 
+    /// The devices of a person that are not revoked, also while the person is removed.
+    pub fn devices_of_person(&self, person: &PersonId) -> Result<Vec<DeviceId>, PortError> {
+        self.db.with(|c| {
+            let mut statement = c.prepare(
+                "SELECT device_id FROM devices WHERE person_id = ?1 AND revoked_at IS NULL
+                 ORDER BY registered_at, rowid",
+            )?;
+            statement
+                .query_map([&person.0], |row| Ok(DeviceId(row.get(0)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
     /// The device with this id, when its credential still works.
     pub fn device_by_id(&self, id: &DeviceId) -> Result<Option<Device>, PortError> {
         self.db.with(|c| {
@@ -197,6 +281,42 @@ impl Identity {
             )
             .optional()
         })
+    }
+
+    /// Every device that was registered, revoked ones too, oldest first.
+    pub fn list_devices(&self) -> Result<Vec<DeviceRecord>, PortError> {
+        self.db.with(|c| {
+            let mut statement = c.prepare(&format!(
+                "{DEVICE_RECORDS} ORDER BY d.registered_at, d.rowid"
+            ))?;
+            statement
+                .query_map([], record_from_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
+    /// One registered device, revoked or not.
+    pub fn device_record(&self, id: &DeviceId) -> Result<Option<DeviceRecord>, PortError> {
+        self.db.with(|c| {
+            c.query_row(
+                &format!("{DEVICE_RECORDS} WHERE d.device_id = ?1"),
+                [&id.0],
+                record_from_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Give a device a new name. `false` when there is no such device.
+    pub fn rename_device(&self, id: &DeviceId, name: &str) -> Result<bool, PortError> {
+        self.db
+            .with(|c| {
+                c.execute(
+                    "UPDATE devices SET device_name = ?2 WHERE device_id = ?1",
+                    params![id.0, name],
+                )
+            })
+            .map(|changed| changed > 0)
     }
 
     /// Cancel a device's credential. Returns whether a working device was revoked.

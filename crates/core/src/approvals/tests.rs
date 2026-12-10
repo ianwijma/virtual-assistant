@@ -147,6 +147,21 @@ fn reminders_come_every_third_answer_and_after_silence() {
 }
 
 #[test]
+fn a_tracker_goes_on_from_stored_counts() {
+    let mut tracker = ReminderTracker::new(ReminderOptions::default(), 0);
+    assert!(!tracker.answer_ended(1_000));
+    assert!(!tracker.answer_ended(2_000));
+    let mut restored = ReminderTracker::from_counts(
+        ReminderOptions::default(),
+        tracker.answers_since_reminder(),
+        tracker.last_activity_ms(),
+    );
+    assert_eq!(restored.answers_since_reminder(), 2);
+    assert_eq!(restored.last_activity_ms(), 2_000);
+    assert!(restored.answer_ended(3_000));
+}
+
+#[test]
 fn one_reminder_restarts_both_counters() {
     let mut tracker = ReminderTracker::new(ReminderOptions::default(), 0);
     assert!(!tracker.answer_ended(1_000));

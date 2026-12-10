@@ -56,7 +56,8 @@ On the desktop:
 
 - **The room is a typed field with suggestions** of the existing rooms
   as the person types, so that devices in one room are grouped. A new
-  room can be typed and is added.
+  room can be typed and is added. The suggestions come from the server's
+  rooms list (`rooms.list`, see [the messages](#the-messages)).
 - **There is no microphone toggle.** The device checks for a microphone
   when a person starts talking to the assistant. See
   [the desktop client](../clients/desktop.md#the-set-up-and-chat-window).
@@ -82,7 +83,8 @@ On the desktop:
 
 Steps 2 and 3 can be replaced by a code or QR code from a device where the
 person is already signed in, or by a code an admin issues. Both also work
-without internet.
+without internet. Like an emailed code, each is accepted only after
+`signin.email` on the same connection.
 
 ## A household device
 
@@ -100,12 +102,22 @@ it ends by waiting for an admin's approval.
    and can then name its room and assign assistants to it.
 5. The server gives the device its credential, as for a personal device.
 
-Waiting lasts as long as the connection:
+Waiting lasts until an admin decides:
 
-- **The request lives with the connection.** A device that loses the
-  connection announces itself again when it is back.
-- **Approval is granted on the open connection:** the server sends
-  `signin.granted` to the waiting device.
+- **The request is stored until an admin approves or refuses it,** also
+  through a lost connection and a restart of the server. A device that
+  loses the connection announces itself again when it is back, and takes
+  over its own request.
+- **Stored requests have no time limit and no limit on their number.**
+- **A secret waiting token shows which request is the device's own.**
+  The server gives it to the device with `signin.waiting`. The device
+  keeps it and sends it with `signin.register` when it announces itself
+  again. The server keeps only the token's hash. An announcement without
+  the token, or with a wrong one, is a new request.
+- **Approval is granted on the device's connection:** the server sends
+  `signin.granted` to the waiting device. An admin can approve a request
+  while its device is away; the device is then granted as soon as it
+  announces itself again.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
 - **A device that an admin does not approve** is told with
@@ -162,15 +174,38 @@ Signing in a device uses these messages, in the envelope of
   `signin.invite` with an invite code.
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. For a household device this is its
-  announcement.
+  announcement. A household device that announces itself again also
+  sends its waiting token. The app also says its form there: phone,
+  tablet or desktop. The server keeps it with the device, so it knows
+  which device is a person's phone (see
+  [notifications and routing](notifications-and-routing.md)). The
+  package "Device form at sign-in" builds it.
 - The server answers a correct code or invite with `signin.accepted`,
   so the code boxes can show success before the last pane. The message
   is not in the protocol crate yet and is added in a small pull request
   of its own. Until then the desktop client waits one second for a
   refusal before it moves on.
+- For the room's suggestions the device sends `rooms.list`, and the
+  server answers `rooms.listed` with the household's rooms, each with
+  its key and its name. The household's rooms are rows of a `rooms`
+  table, so a room can exist with no device, and the link from a device
+  to its room is a row of `device_rooms`. `rooms.list` answers
+  `rooms.listed` with `rooms: [{room, room_name}]`. `signin.register`
+  finds or makes the room by its name. An admin or the owner of a
+  personal device sets a device's room with `devices.set_room {device,
+  room_name?}` (a missing name clears it), answered by `devices.done`.
+  An admin alone renames a room with `rooms.rename` and removes one with
+  `rooms.remove`. A room that still has devices cannot be removed: the
+  admin moves the devices first, and `rooms.remove` is refused
+  (`admin.refused`, `invalid_value`). Renaming to a name another room has
+  is refused the same way. The message is added to the protocol in a small pull
+  request of its own. A device whose code or invite was accepted may ask
+  before it registers, and so may any signed-in device (reading, to
+  confirm).
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
-  - `signin.waiting`, while an admin has not approved the device;
+  - `signin.waiting`, while an admin has not approved the device, with
+    the waiting token;
   - `signin.refused`, with the reason: wrong, expired, too many tries
     or `not_approved`.
 
@@ -209,8 +244,6 @@ real homes.
   desktop only. The pane list covers phones and tablets too, and the
   microphone stays on their last pane until their threads decide
   otherwise.
-- No protocol message lists the existing rooms, so the desktop set-up
-  suggests rooms from a local fake list. Which message gives a device the
-  rooms?
-  Suggested answer: a rooms list in the protocol, in a small pull request
-  of its own; S4 keeps the local list until then.
+- Reading: a device that is not yet registered may read the rooms list
+  only once its code or invite is accepted, so a stranger on the network
+  does not see the household's room names.

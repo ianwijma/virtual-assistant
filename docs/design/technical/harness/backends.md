@@ -97,8 +97,8 @@ OpenRouter and Ollama speak, and Anthropic's.
 
 Both are called by our own clients behind `AiProvider` (decision 1189).
 `genai` cannot set Ollama's window size or keep the model loaded per
-request. The Ollama client speaks Ollama's own chat interface; OpenRouter
-runs through `genai` until its own client is built. rig was the other
+request. The Ollama client speaks Ollama's own chat interface; the
+OpenRouter client speaks OpenRouter's. rig was the other
 candidate; it changed its main interface in a recent version.
 
 What each provider needs, as found in the code of others:
@@ -108,6 +108,25 @@ What each provider needs, as found in the code of others:
 | Ollama | The size of the model's window can be set only through Ollama's own interface, not the common one. The model must be kept loaded. A tool call may come without an identifier, or as text in a model's own form. Thinking arrives inside the text and must be taken out. Whether a model can call tools is asked from Ollama |
 | OpenRouter | Usage must be asked for. A model's thinking must be sent back as it came. Markers for keeping a prompt ready work for some models only. Which company serves a model can be steered |
 | Every provider | A tool call arrives in pieces and may be broken: missing parts are repaired, and what cannot be repaired is given back to the model as an error. Some models call one tool at a time. A model without tool calls needs a different way, or is refused |
+
+For OpenRouter:
+
+- **Markers for keeping a prompt ready** go on models whose name starts
+  with `anthropic/` or `google/gemini`: on the last system message, and
+  on the last message when it is a user or tool message.
+- **Usage** is asked for and written to the debug log only. Passing it
+  on to the harness is a later change to `AiProvider`, in a small pull
+  request of its own, when a part needs the numbers.
+- **Which company serves a model** is left to OpenRouter. The client
+  keeps a routing setting ready; the server sets none until there is a
+  need.
+- **A model's thinking** is kept in memory inside the OpenRouter
+  client, by tool call id, at most 256 entries, the oldest dropped
+  first. There is one store for the whole server process, shared by
+  every client, so a later turn that replays an earlier tool call, such
+  as an approval turn, finds its thinking. It is lost on a restart.
+  Storing thinking with the conversation needs a change to the shared
+  `AiProvider` interface and a table, and is a later change of its own.
 
 A list of models and what each can do is taken from models.dev, as
 OpenCode and Goose do, with a copy shipped in the server.

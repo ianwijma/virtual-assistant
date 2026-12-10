@@ -62,6 +62,8 @@ pub enum NotificationError {
     NeedsAnswer,
     /// The notification was not forwarded, so it has no source.
     NoSource,
+    /// The action is for the approvals to settle, not the hub.
+    NotForHub,
 }
 
 impl std::fmt::Display for NotificationError {
@@ -71,6 +73,7 @@ impl std::fmt::Display for NotificationError {
             NotificationError::NotAllowed => "not allowed to act on this notification",
             NotificationError::NeedsAnswer => "this notification needs an answer",
             NotificationError::NoSource => "this notification has no source device",
+            NotificationError::NotForHub => "the approvals settle this action",
         })
     }
 }
@@ -154,7 +157,7 @@ pub struct NotificationHub {
 }
 
 /// The morning time of a person who has not set one: 08:00.
-const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
+pub const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
 
 impl NotificationHub {
     /// A hub with no notifications. `next_id` makes the id of each new one.
@@ -450,6 +453,9 @@ impl NotificationHub {
                 if forwarded {
                     self.send_source_action(id, SourceRequest::Reply { text }, &mut out);
                 }
+            }
+            NotificationAction::Approve | NotificationAction::Refuse => {
+                return Err(NotificationError::NotForHub);
             }
             NotificationAction::OpenOnSource => {
                 if !forwarded {

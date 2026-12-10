@@ -25,6 +25,7 @@ use heem_voice::stream::{
 use tokio::sync::mpsc;
 
 use super::*;
+use crate::db::Database;
 
 /// What the server sent to the device.
 #[derive(Debug)]
@@ -166,7 +167,15 @@ fn device() -> Device {
     device_with(
         Arc::new(FakeSpeechToText::new("hello", 3)),
         Arc::new(FakeTextToSpeech::new()),
-        VoiceTimelines::new(),
+        timelines(),
+    )
+}
+
+/// A store over a fresh in-memory database.
+fn timelines() -> VoiceTimelines {
+    VoiceTimelines::new(
+        Database::open_in_memory().unwrap(),
+        Arc::new(FakeClock::new(Timestamp(0))),
     )
 }
 
@@ -238,7 +247,7 @@ impl Device {
     /// Wait until the store holds this many timelines.
     async fn wait_for_timelines(&self, count: usize) {
         tokio::time::timeout(Duration::from_secs(10), async {
-            while self.timelines.recent().len() < count {
+            while self.timelines.latest(usize::MAX).unwrap().len() < count {
                 tokio::task::yield_now().await;
             }
         })
@@ -375,7 +384,7 @@ async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
         after_frames: 3,
         received: received.clone(),
     };
-    let mut device = device_with(Arc::new(stt), Arc::new(MarkedVoice), VoiceTimelines::new());
+    let mut device = device_with(Arc::new(stt), Arc::new(MarkedVoice), timelines());
     let request = device.say(3);
     device.wait_until(|seen| binaries(seen) == 4).await;
     device.play(4 * FRAME_SAMPLES as u64);
@@ -404,8 +413,8 @@ async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
 }
 
 #[tokio::test]
-async fn timelines_outlive_their_connection_and_the_store_keeps_fifty() {
-    let timelines = VoiceTimelines::new();
+async fn timelines_outlive_their_connection() {
+    let timelines = timelines();
     let mut first = device_with(
         Arc::new(FakeSpeechToText::new("hello", 3)),
         Arc::new(FakeTextToSpeech::new()),
@@ -417,7 +426,7 @@ async fn timelines_outlive_their_connection_and_the_store_keeps_fifty() {
     first.wait_for_timelines(1).await;
     first.session.close();
     drop(first);
-    assert_eq!(timelines.recent().len(), 1);
+    assert_eq!(timelines.latest(10).unwrap().len(), 1);
 
     let mut second = device_with(
         Arc::new(FakeSpeechToText::new("hello", 3)),
@@ -428,22 +437,34 @@ async fn timelines_outlive_their_connection_and_the_store_keeps_fifty() {
     second.wait_until(|seen| binaries(seen) == 4).await;
     second.play(4 * FRAME_SAMPLES as u64);
     second.wait_for_timelines(2).await;
-    assert_eq!(timelines.recent().len(), 2);
+    assert_eq!(timelines.latest(10).unwrap().len(), 2);
+}
 
-    // The store holds the last 50, oldest first. A timeline of n marks is the
-    // n-th one pushed.
-    let store = VoiceTimelines::new();
-    for count in 1..=51u64 {
-        let mut timeline = RequestTimeline::new();
-        for _ in 0..count {
-            timeline.push(TimelineStep::SpeechStarted, 0);
-        }
-        store.push(timeline);
+#[test]
+fn a_timeline_is_read_back_after_the_database_is_reopened() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("heem.db");
+    let clock = Arc::new(FakeClock::new(Timestamp(5_000)));
+    let mut timeline = RequestTimeline::new();
+    for (step, at) in [
+        (TimelineStep::SpeechStarted, 100),
+        (TimelineStep::SpeechStopped, 400),
+        (TimelineStep::AssistantAsked, 450),
+        (TimelineStep::FirstSoundPlayed, 1_200),
+        (TimelineStep::Finished, 2_500),
+    ] {
+        timeline.push(step, at);
     }
-    let recent = store.recent();
-    assert_eq!(recent.len(), 50);
-    assert_eq!(recent.first().map(|t| t.marks.len()), Some(2));
-    assert_eq!(recent.last().map(|t| t.marks.len()), Some(51));
+    {
+        let store = VoiceTimelines::new(Database::open(&path).unwrap(), clock.clone());
+        store.push(timeline.clone());
+    }
+
+    let store = VoiceTimelines::new(Database::open(&path).unwrap(), clock);
+    let kept = store.latest(10).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].timeline.marks, timeline.marks);
+    assert_eq!(kept[0].finished_at, Timestamp(5_000));
 }
 
 #[tokio::test]

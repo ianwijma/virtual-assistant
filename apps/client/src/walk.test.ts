@@ -84,7 +84,9 @@ test("a server switch clears the assistant and takes the new one", async () => {
   });
   watchAssignedAssistant(bridge);
   const assign = (assistant: string) =>
-    push("assistants.assigned", { assistants: [{ assistant, name: "N" }] });
+    push("assistants.assigned", {
+      assistants: [{ assistant, name: "N", wake_phrases: [] }],
+    });
   const welcome = {
     version: { major: 1, minor: 0 },
     server_version: "0.1.0",

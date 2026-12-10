@@ -79,7 +79,7 @@
       bubble('Done. I added milk and eggs to Shopping.') +
       '<div class="row row-float surface card card-inline tap">' + ic('lists') + '<span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div>' +
       bubble('How long is left on the pasta timer?', 1) + bubble('The pasta timer has 7 minutes left.') + '</div>';
-    var bar = '<div class="chat-dock' + (o.tabs ? ' above-tabs' : '') + '"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
+    var bar = '<div class="chat-dock' + (o.tabs ? ' above-tabs' : '') + '"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Message Juno</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
     return sb() + '<div class="pb fold' + (o.tabs ? ' has-tabs' : '') + '">' + thread + '</div>' + f + bar + (o.tabs ? tabbar('Chat') : '');
   }
 

@@ -27,11 +27,10 @@ the `AiProvider` interface. The agent runtime is the server's own
 [harness](../harness/README.md). Both providers are called by our own
 clients, not by `genai`: `genai` cannot set Ollama's window size or keep
 the model loaded per request. The Ollama client speaks Ollama's own chat
-interface and lives in `crates/ai/src/ollama`. OpenRouter runs through
-`genai` until its own client is built. That client is built by the package
-"OpenRouter without genai", which also removes `genai` from the workspace
-(decision 1190). Claude Code and Codex run behind
-their own interface, beside `AiProvider`, see
+interface and lives in `crates/ai/src/ollama`. The OpenRouter client
+speaks OpenRouter's chat interface and lives in `crates/ai/src/openrouter`
+(decision 1190). `genai` is not in the workspace. Claude Code and Codex
+run behind their own interface, beside `AiProvider`, see
 [harness backends](../harness/backends.md).
 
 ## What the model is told about the device
@@ -99,6 +98,14 @@ on 30 November 2026:
 - The same page says this does not stop a person from signing in to the
   unmodified Claude Code program with their own subscription, also where a
   platform hosts that program, under stated conditions.
+
+## The provider list in the admin panel
+
+The list holds the supported providers, OpenRouter and Ollama. A
+provider's state is `not_set_up` (it needs a key and none is in the
+vault), `ready` (a key is stored, or none is needed) or `failing` (the
+last test failed, kept in memory). A test is a one-token chat call to the
+chosen model.
 
 ## Confirmation
 

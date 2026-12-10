@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
-use heem_core::fakes::{FakeLists, ScriptedAiProvider};
+use heem_core::fakes::ScriptedAiProvider;
 use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest, ChatRole, StopReason, ToolCall};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::{PortError, Stream, boxed};
@@ -153,7 +153,7 @@ async fn a_typed_message_runs_a_tool_and_the_answer_streams() {
         .identity
         .actor(&setup.granted.device, setup.granted.person.as_ref())
         .unwrap();
-    let lists = FakeLists::new(state.event_log.clone(), state.clock.clone());
+    let lists = state.lists.clone();
     let items = lists
         .items(&device, &ListId("list-shopping".to_string()))
         .await
@@ -165,8 +165,12 @@ async fn a_typed_message_runs_a_tool_and_the_answer_streams() {
     let requests = setup.provider.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].model, "test-model");
-    assert_eq!(requests[0].tools.len(), 1);
-    assert_eq!(requests[0].tools[0].name, "lists.add_item");
+    assert!(
+        requests[0]
+            .tools
+            .iter()
+            .any(|tool| tool.name == "lists.add_item")
+    );
     let last = requests[1].messages.last().unwrap();
     assert_eq!(last.role, ChatRole::Tool);
     assert_eq!(last.tool_call_id.as_deref(), Some("call-1"));
@@ -395,7 +399,7 @@ async fn live_openrouter_adds_an_item_to_the_list() {
         .identity
         .actor(&setup.granted.device, setup.granted.person.as_ref())
         .unwrap();
-    let lists = FakeLists::new(state.event_log.clone(), state.clock.clone());
+    let lists = state.lists.clone();
     let items = lists
         .items(&device, &ListId("list-shopping".to_string()))
         .await

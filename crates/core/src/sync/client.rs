@@ -1,141 +1,68 @@
 //! The device's side of sync: the outbox, a position per log and a saved copy of the events.
 
-use std::sync::Arc;
-
-use heem_protocol::ids::{LogId, PersonId, Seq};
+use heem_protocol::ids::{LogId, Seq};
 use heem_protocol::sync::{
-    Change, Events, Follow, LogEvent, LogPosition, Push, PushResult, ReadTo, RefusedChange,
+    Change, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange,
 };
 
 use crate::ports::PortError;
-use crate::ports::storage::Storage;
+use crate::ports::storage::SyncStores;
 
-const OUTBOX: &str = "sync/outbox/";
-const POSITION: &str = "sync/position/";
-const EVENTS: &str = "sync/events/";
-
-fn other(error: impl std::fmt::Display) -> PortError {
-    PortError::other(error.to_string())
-}
-
-/// The key part for one log: `household` or `person:<id>`.
-fn log_key(log: &LogId) -> String {
-    match log {
-        LogId::Household => "household".to_string(),
-        LogId::Person(person) => format!("person:{}", person.0),
-    }
-}
-
-fn parse_log_key(key: &str) -> Option<LogId> {
-    if key == "household" {
-        return Some(LogId::Household);
-    }
-    key.strip_prefix("person:")
-        .map(|id| LogId::Person(PersonId(id.to_string())))
-}
-
-/// A number padded so that key order is numeric order.
-fn pad(number: u64) -> String {
-    format!("{number:020}")
-}
-
-fn parse_number(bytes: &[u8]) -> Result<u64, PortError> {
-    std::str::from_utf8(bytes)
-        .map_err(other)?
-        .parse()
-        .map_err(other)
-}
-
-/// The device's side of sync. All state lives in the [`Storage`], so it
-/// survives a restart. Make one client per store: two clients on the same
-/// store would hand out the same outbox keys.
+/// The device's side of sync. All state lives in the [`SyncStores`], so it
+/// survives a restart (when the stores are backed by the platform).
 pub struct SyncClient {
-    storage: Arc<dyn Storage>,
-    /// Held while the outbox is read, written or emptied. Holds the last outbox
-    /// counter handed out; it only grows, and starts from the highest key in
-    /// storage on first use.
-    outbox_lock: futures::lock::Mutex<Option<u64>>,
+    stores: SyncStores,
+    /// Held while a push result reads the outbox and removes from it, so the
+    /// two steps do not interleave with another push result.
+    outbox_lock: futures::lock::Mutex<()>,
 }
 
 impl SyncClient {
-    /// A client that keeps its state in this storage.
-    pub fn new(storage: Arc<dyn Storage>) -> Self {
+    /// A client that keeps its state in these stores.
+    pub fn new(stores: SyncStores) -> Self {
         Self {
-            storage,
-            outbox_lock: futures::lock::Mutex::new(None),
+            stores,
+            outbox_lock: futures::lock::Mutex::new(()),
         }
     }
 
     /// Put a change in the outbox. It waits there until the server answers.
     pub async fn change(&self, change: Change) -> Result<(), PortError> {
-        let mut last = self.outbox_lock.lock().await;
-        let current = match *last {
-            Some(counter) => counter,
-            None => match self.storage.scan(OUTBOX).await?.pop() {
-                Some((key, _)) => parse_number(&key.as_bytes()[OUTBOX.len()..])?,
-                None => 0,
-            },
-        };
-        let counter = current + 1;
-        let value = serde_json::to_vec(&change).map_err(other)?;
-        self.storage
-            .put(vec![(format!("{OUTBOX}{}", pad(counter)), Some(value))])
-            .await?;
-        *last = Some(counter);
-        Ok(())
+        self.stores.outbox.add(change).await
     }
 
     /// The changes that wait to be sent or answered, oldest first.
     pub async fn waiting(&self) -> Result<Vec<Change>, PortError> {
-        let _guard = self.outbox_lock.lock().await;
-        Ok(self
-            .outbox()
-            .await?
-            .into_iter()
-            .map(|(_, change)| change)
-            .collect())
+        self.stores.outbox.waiting().await
     }
 
     /// What to send after the welcome, and on every reconnect: the follow with
     /// the position of every log held, and the whole outbox as one push (none
     /// when it is empty). A change sent twice is harmless.
     pub async fn on_connected(&self) -> Result<(Follow, Option<Push>), PortError> {
-        let mut from = Vec::new();
-        for (key, value) in self.storage.scan(POSITION).await? {
-            if let Some(log) = parse_log_key(&key[POSITION.len()..]) {
-                from.push(LogPosition {
-                    log,
-                    after: Seq(parse_number(&value)?),
-                });
-            }
-        }
+        let from = self.stores.read_positions.all().await?;
         let changes = self.waiting().await?;
-        // (`waiting` takes the outbox lock itself.)
         let push = (!changes.is_empty()).then_some(Push { changes });
         Ok((Follow { from }, push))
     }
 
-    /// Store new events and the new position in one write. Events at or below
-    /// the position are skipped (a resend). Returns the `ReadTo` to send, or
-    /// none when nothing new was stored.
+    /// Save new events, then set the new position. Events at or below the
+    /// position are skipped (a resend). Returns the `ReadTo` to send, or none
+    /// when nothing new was stored.
     pub async fn on_events(&self, events: Events) -> Result<Option<ReadTo>, PortError> {
         let position = self.position(&events.log).await?;
-        let key = log_key(&events.log);
-        let mut writes = Vec::new();
-        let mut last = position;
-        for event in events.events.iter().filter(|event| event.seq > position) {
-            let value = serde_json::to_vec(event).map_err(other)?;
-            writes.push((format!("{EVENTS}{key}/{}", pad(event.seq.0)), Some(value)));
-            last = last.max(event.seq);
-        }
-        if writes.is_empty() {
+        let new: Vec<LogEvent> = events
+            .events
+            .into_iter()
+            .filter(|event| event.seq > position)
+            .collect();
+        let Some(last) = new.iter().map(|event| event.seq).max() else {
             return Ok(None);
-        }
-        writes.push((
-            format!("{POSITION}{key}"),
-            Some(last.0.to_string().into_bytes()),
-        ));
-        self.storage.put(writes).await?;
+        };
+        // The events go first, then the position. A crash in between leaves a
+        // position that lags; the resend then replaces the same seqs.
+        self.stores.saved_events.save(&events.log, new).await?;
+        self.stores.read_positions.set(&events.log, last).await?;
         Ok(Some(ReadTo {
             log: events.log,
             seq: last,
@@ -150,66 +77,48 @@ impl SyncClient {
         result: PushResult,
     ) -> Result<Vec<(Change, RefusedChange)>, PortError> {
         let _guard = self.outbox_lock.lock().await;
-        let mut writes = Vec::new();
+        let mut gone = Vec::new();
         let mut refused = Vec::new();
-        for (key, change) in self.outbox().await? {
+        for change in self.stores.outbox.waiting().await? {
             if let Some(answer) = result.refused.iter().find(|r| r.change == change.change) {
+                gone.push(change.change.clone());
                 refused.push((change, answer.clone()));
-                writes.push((key, None));
             } else if result.accepted.iter().any(|a| a.change == change.change) {
-                writes.push((key, None));
+                gone.push(change.change);
             }
         }
-        if !writes.is_empty() {
-            self.storage.put(writes).await?;
+        if !gone.is_empty() {
+            self.stores.outbox.remove(gone).await?;
         }
         Ok(refused)
     }
 
     /// How far this device has stored a log. `Seq(0)` when it holds nothing.
     pub async fn position(&self, log: &LogId) -> Result<Seq, PortError> {
-        match self
-            .storage
-            .get(&format!("{POSITION}{}", log_key(log)))
+        Ok(self
+            .stores
+            .read_positions
+            .position(log)
             .await?
-        {
-            Some(value) => Ok(Seq(parse_number(&value)?)),
-            None => Ok(Seq(0)),
-        }
+            .unwrap_or(Seq(0)))
     }
 
     /// The saved copy of one log after a position, in order.
     pub async fn events(&self, log: &LogId, after: Seq) -> Result<Vec<LogEvent>, PortError> {
-        let prefix = format!("{EVENTS}{}/", log_key(log));
-        let mut events = Vec::new();
-        for (_, value) in self.storage.scan(&prefix).await? {
-            let event: LogEvent = serde_json::from_slice(&value).map_err(other)?;
-            if event.seq > after {
-                events.push(event);
-            }
-        }
-        Ok(events)
-    }
-
-    /// The outbox with its storage keys, oldest first.
-    async fn outbox(&self) -> Result<Vec<(String, Change)>, PortError> {
-        self.storage
-            .scan(OUTBOX)
-            .await?
-            .into_iter()
-            .map(|(key, value)| Ok((key, serde_json::from_slice(&value).map_err(other)?)))
-            .collect()
+        self.stores.saved_events.after(log, after).await
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use futures::executor::block_on;
-    use heem_protocol::ids::{ChangeId, DeviceId, Timestamp, Version};
+    use heem_protocol::ids::{ChangeId, DeviceId, PersonId, Timestamp, Version};
     use serde_json::json;
 
     use super::*;
-    use crate::fakes::{FakeClock, MemoryEventLog, MemoryStorage};
+    use crate::fakes::{FakeClock, MemoryEventLog, memory_sync_stores};
     use crate::sync::{MemoryPositions, SyncSession};
 
     fn change(id: &str, log: LogId, record_key: Option<&str>, based_on: Option<u64>) -> Change {
@@ -246,8 +155,8 @@ mod tests {
     fn offline_change_reaches_the_other_device_once() {
         block_on(async {
             let log = server();
-            let a = SyncClient::new(Arc::new(MemoryStorage::new()));
-            let b = SyncClient::new(Arc::new(MemoryStorage::new()));
+            let a = SyncClient::new(memory_sync_stores());
+            let b = SyncClient::new(memory_sync_stores());
             let mut a_session = session(&log, "a");
             let mut b_session = session(&log, "b");
 
@@ -294,7 +203,7 @@ mod tests {
     fn stale_change_is_refused_and_the_other_is_accepted() {
         block_on(async {
             let log = server();
-            let client = SyncClient::new(Arc::new(MemoryStorage::new()));
+            let client = SyncClient::new(memory_sync_stores());
             let mut s = session(&log, "a");
             let household = LogId::Household;
 

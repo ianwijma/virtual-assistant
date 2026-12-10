@@ -7,6 +7,13 @@ use heem_protocol::ids::{DeviceId, PersonId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod catalogue;
+
+pub use catalogue::{
+    Cell, ColumnType, SETTINGS, SettingCells, SettingColumn, SettingDefinition, SettingShape,
+    definition,
+};
+
 /// The kind of event that carries a changed setting.
 pub const SETTING_CHANGED: &str = "setting.changed";
 
@@ -15,6 +22,10 @@ pub const GUESTS_ALLOWED: &str = "guests_allowed";
 
 /// The main action of a notification: a device's value wins over the person's.
 pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
+
+/// How long a conversation is remembered, in whole seconds. The person's value wins over the
+/// household's. A device has no value for it.
+pub const CONVERSATION_MEMORY_SECONDS: &str = "conversation_memory_seconds";
 
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
@@ -33,6 +44,18 @@ pub const COMFORT_KEYS: [&str; 4] = [VOLUME, BRIGHTNESS, CHAT_TEXT_SIZE, NIGHT_S
 
 /// The lists on a household device's glance bars. Open to any recognised household member.
 pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
+
+/// The household's feedback repository, as `owner/name`.
+pub const FEEDBACK_REPOSITORY: &str = "feedback_repository";
+
+/// The household's speech provider, kept as a name.
+pub const SPEECH_PROVIDER: &str = "speech_provider";
+
+/// The household's speech language, a BCP 47 tag.
+pub const SPEECH_LANGUAGE: &str = "speech_language";
+
+/// The household's speech voice, a voice id.
+pub const SPEECH_VOICE: &str = "speech_voice";
 
 /// The three scopes a setting can be kept at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -91,8 +114,12 @@ pub struct SettingChanged {
 
 /// The value that applies, from what is kept at each scope.
 ///
-/// The most specific wins: person, then device, then household. Two keys
-/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`].
+/// The most specific wins: person, then device, then household. Three keys
+/// differ: [`GUESTS_ALLOWED`] (a refusal at the household or the device
+/// wins), [`NOTIFICATION_MAIN_ACTION`] (device, then person; it has no
+/// household value, so that scope is never looked at) and
+/// [`CONVERSATION_MEMORY_SECONDS`] (person, household; a device value is
+/// never used).
 pub fn resolve(
     setting_key: &str,
     household: Option<&Value>,
@@ -110,7 +137,8 @@ pub fn resolve(
                 None
             }
         }
-        NOTIFICATION_MAIN_ACTION => device.or(person).or(household).cloned(),
+        NOTIFICATION_MAIN_ACTION => device.or(person).cloned(),
+        CONVERSATION_MEMORY_SECONDS => person.or(household).cloned(),
         _ => person.or(device).or(household).cloned(),
     }
 }
@@ -159,5 +187,20 @@ mod tests {
             resolve(NOTIFICATION_MAIN_ACTION, None, None, Some(&open)),
             Some(open)
         );
+    }
+
+    #[test]
+    fn the_person_wins_over_the_household_for_conversation_memory_and_a_device_is_ignored() {
+        let (device, person, household) = (json!(600), json!(300), json!(120));
+        let key = CONVERSATION_MEMORY_SECONDS;
+        assert_eq!(
+            resolve(key, Some(&household), Some(&device), Some(&person)),
+            Some(person)
+        );
+        assert_eq!(
+            resolve(key, Some(&household), Some(&device), None),
+            Some(household)
+        );
+        assert_eq!(resolve(key, None, Some(&device), None), None);
     }
 }
