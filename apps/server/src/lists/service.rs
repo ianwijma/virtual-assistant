@@ -1,0 +1,197 @@
+//! The lists service: what the assistant's tools do to the lists.
+
+use std::sync::Arc;
+
+use heem_core::lists::{
+    LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED, ListCreated, ListEditor,
+    ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name, list_key,
+};
+use heem_core::ports::PortError;
+use heem_core::ports::event_log::{Appended, NewEvent};
+use heem_core::ports::lists::{ListItem, ListKind, ListSummary, Lists};
+use heem_core::ports::permission::{Actor, Owner};
+use heem_protocol::ids::{ListId, LogId};
+
+use super::store::SqliteListStore;
+use crate::identity::secrets::new_id;
+
+/// The lists, for the assistant. Every change goes through the store, so it is in the
+/// event log for the devices and in the tables for the assistant.
+pub struct ListService {
+    store: Arc<SqliteListStore>,
+}
+
+impl ListService {
+    /// A service over the store.
+    pub fn new(store: Arc<SqliteListStore>) -> Self {
+        Self { store }
+    }
+
+    /// The list, when this actor may see it.
+    fn visible(&self, actor: &Actor, list: &ListId) -> Result<ListSummary, PortError> {
+        let summary = self
+            .store
+            .list(list)?
+            .ok_or_else(|| PortError::not_found("no such list"))?;
+        let allowed = match &summary.owner {
+            Owner::Household => true,
+            Owner::Person(person) => actor.person.as_ref() == Some(person),
+        };
+        if allowed {
+            Ok(summary)
+        } else {
+            Err(PortError::not_found("no such list"))
+        }
+    }
+
+    fn record(
+        &self,
+        actor: &Actor,
+        owner: &Owner,
+        kind: &str,
+        record_key: String,
+        data: serde_json::Value,
+    ) -> Result<(), PortError> {
+        let log = match owner {
+            Owner::Household => LogId::Household,
+            Owner::Person(person) => LogId::Person(person.clone()),
+        };
+        let event = NewEvent {
+            change: None,
+            kind: kind.to_string(),
+            record_key: Some(record_key),
+            based_on: None,
+            by: actor.person.clone(),
+            data,
+        };
+        match self.store.record(&log, event)? {
+            Appended::Stored(_) | Appended::Duplicate(_) => Ok(()),
+            Appended::Refused { .. } => Err(PortError::refused(
+                "someone else changed that first, or it does not fit the list",
+            )),
+        }
+    }
+
+    fn item(&self, list: &ListId, item: &str) -> Result<ListItem, PortError> {
+        self.store
+            .items(list)?
+            .into_iter()
+            .find(|candidate| candidate.id == item)
+            .ok_or_else(|| PortError::not_found("no such item"))
+    }
+}
+
+fn payload<T: serde::Serialize>(value: T) -> serde_json::Value {
+    serde_json::to_value(value).unwrap_or_default()
+}
+
+#[async_trait::async_trait]
+impl Lists for ListService {
+    async fn lists(&self, actor: &Actor) -> Result<Vec<ListSummary>, PortError> {
+        self.store.visible_lists(actor.person.as_ref())
+    }
+
+    async fn add_item(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        text: &str,
+    ) -> Result<ListItem, PortError> {
+        let summary = self.visible(actor, list)?;
+        let item = format!("item-{}", new_id());
+        self.record(
+            actor,
+            &summary.owner,
+            LIST_ITEM_ADDED,
+            item_key(list, &item),
+            payload(ListItemAdded {
+                list: list.clone(),
+                item: item.clone(),
+                text: text.to_string(),
+            }),
+        )?;
+        self.item(list, &item)
+    }
+
+    async fn items(&self, actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
+        self.visible(actor, list)?;
+        self.store.items(list)
+    }
+}
+
+#[async_trait::async_trait]
+impl ListEditor for ListService {
+    async fn create_list(
+        &self,
+        actor: &Actor,
+        name: &str,
+        kind: ListKind,
+        owner: Owner,
+    ) -> Result<ListSummary, PortError> {
+        if let Owner::Person(person) = &owner
+            && actor.person.as_ref() != Some(person)
+        {
+            return Err(PortError::refused(
+                "a private list belongs to the person asking",
+            ));
+        }
+        let list = ListId(format!("list-{}", new_id()));
+        self.record(
+            actor,
+            &owner,
+            LIST_CREATED,
+            list_key(&list),
+            payload(ListCreated {
+                list: list.clone(),
+                list_name: name.to_string(),
+                list_kind: kind_name(kind).to_string(),
+            }),
+        )?;
+        self.visible(actor, &list)
+    }
+
+    async fn change_item(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        item: &str,
+        text: Option<&str>,
+        ticked: Option<bool>,
+    ) -> Result<ListItem, PortError> {
+        let summary = self.visible(actor, list)?;
+        self.item(list, item)?;
+        self.record(
+            actor,
+            &summary.owner,
+            LIST_ITEM_CHANGED,
+            item_key(list, item),
+            payload(ListItemChanged {
+                list: list.clone(),
+                item: item.to_string(),
+                text: text.map(str::to_string),
+                ticked,
+            }),
+        )?;
+        self.item(list, item)
+    }
+
+    async fn set_kind(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        kind: ListKind,
+    ) -> Result<ListSummary, PortError> {
+        let summary = self.visible(actor, list)?;
+        self.record(
+            actor,
+            &summary.owner,
+            LIST_KIND_CHANGED,
+            list_key(list),
+            payload(ListKindChanged {
+                list: list.clone(),
+                list_kind: kind_name(kind).to_string(),
+            }),
+        )?;
+        self.visible(actor, list)
+    }
+}
