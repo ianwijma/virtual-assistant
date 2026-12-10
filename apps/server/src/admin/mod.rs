@@ -5,6 +5,7 @@ mod assistants;
 mod codes;
 mod devices;
 mod feedback;
+mod lists;
 mod modules;
 mod people;
 pub mod permit;
@@ -17,11 +18,12 @@ mod setup_speech;
 mod speech;
 #[cfg(test)]
 mod testing;
+mod timers;
 mod vault;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -36,8 +38,10 @@ use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::feedback::FeedbackService;
 use crate::identity::Identity;
+use crate::lists::SqliteListStore;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
+use crate::timers::TimerService;
 use crate::vault::Vault;
 pub use speech::SpeechEngines;
 
@@ -75,6 +79,12 @@ pub struct Admin {
     failing_providers: Mutex<HashSet<String>>,
     /// The engines the speech tests run through, once the server gives them.
     speech_engines: Mutex<Option<SpeechEngines>>,
+    /// The lists, read for the admin. A handle on the same tables the list
+    /// service uses; built here from the database and the clock.
+    list_store: SqliteListStore,
+    /// The timer service, set once it is built. Until then the timers read is
+    /// refused.
+    timers: OnceLock<Arc<TimerService>>,
     ids: Mutex<MessageIds>,
 }
 
@@ -104,6 +114,8 @@ impl Admin {
             providers,
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
+            list_store: SqliteListStore::new(database.clone(), clock.clone()),
+            timers: OnceLock::new(),
             vault,
             feedback,
             sign_in_codes,
@@ -114,6 +126,11 @@ impl Admin {
             module_names,
             ids: Mutex::new(MessageIds::new()),
         }
+    }
+
+    /// Give the admin the timer service. Only the first call counts.
+    pub fn set_timers(&self, timers: Arc<TimerService>) {
+        let _ = self.timers.set(timers);
     }
 
     /// Handle an admin message. `false` means it is not one.
@@ -152,6 +169,8 @@ impl Admin {
             "rooms.list" | "rooms.rename" | "rooms.remove" => self.handle_rooms(actor, envelope),
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
+            "timers.household_read" => self.handle_timers(actor, envelope),
+            "lists.household_read" => self.handle_lists(actor, envelope),
             _ => Ok(false),
         }
     }

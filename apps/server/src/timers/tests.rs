@@ -193,6 +193,29 @@ fn set_timer(timers: &Arc<TimerService>, actor: Actor) {
 }
 
 #[test]
+fn the_household_read_holds_a_private_reminder_nobody_else_sees() {
+    use heem_core::timers::{NewTimer, TimerKind as CoreKind};
+    let s = setup();
+    block_on(s.timers.set(
+        &actor("ann-phone", true),
+        NewTimer {
+            kind: CoreKind::Reminder,
+            label: "surprise".to_owned(),
+            duration_ms: None,
+            minute_of_day: Some(600),
+            repeat_days: Vec::new(),
+            ring_on: None,
+        },
+    ))
+    .unwrap();
+    let nobody = actor("kitchen", false);
+    assert!(block_on(s.timers.list(&nobody)).unwrap().is_empty());
+    let all = s.timers.household_timers();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].label, "surprise");
+}
+
+#[test]
 fn a_timer_rings_on_its_device_when_it_is_due() {
     let s = setup();
     set_timer(&s.timers, actor("kitchen", true));

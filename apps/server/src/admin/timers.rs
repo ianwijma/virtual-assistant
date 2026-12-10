@@ -1,0 +1,51 @@
+//! The admin's read of every timer, alarm and reminder. Admins only. Private
+//! reminders are included (decisions 1350, 1351).
+
+use heem_core::ports::PortError;
+use heem_core::ports::permission::Actor;
+use heem_core::timers::{TimerState, timer_set_payload};
+use heem_protocol::admin::AdminRefusedReason;
+use heem_protocol::timers::{HouseholdTimer, HouseholdTimers, HouseholdTimersRead};
+use heem_protocol::{Envelope, timers::TimerState as WireState};
+
+use super::Admin;
+use super::permit::admin_only;
+
+impl Admin {
+    pub(super) fn handle_timers(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        if !admin_only(actor) {
+            self.deny(actor, envelope.id, "only an admin may read every timer");
+            return Ok(true);
+        }
+        if self.decode::<HouseholdTimersRead>(envelope).is_none() {
+            return Ok(true);
+        }
+        let Some(service) = self.timers.get() else {
+            self.refuse(
+                actor,
+                envelope.id,
+                AdminRefusedReason::ServiceFailed,
+                Some("timers are not running".to_string()),
+            );
+            return Ok(true);
+        };
+        let timers = service
+            .household_timers()
+            .into_iter()
+            .map(|timer| HouseholdTimer {
+                timer: timer_set_payload(&timer),
+                state: match timer.state {
+                    TimerState::Running => WireState::Running,
+                    TimerState::Ringing => WireState::Ringing,
+                    TimerState::Done => WireState::Done,
+                },
+            })
+            .collect();
+        self.reply(actor, envelope.id, &HouseholdTimers { timers });
+        Ok(true)
+    }
+}
