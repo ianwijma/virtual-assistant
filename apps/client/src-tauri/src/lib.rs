@@ -269,8 +269,8 @@ mod tests {
         drop(store);
         drop(_core);
 
-        let (_core, _store) = relay_core(dir.path()).unwrap();
-        let (_store, sync) = device_sync(dir.path()).unwrap();
+        let (_core, store) = relay_core(dir.path()).unwrap();
+        let sync = SyncClient::new(store.sync_stores());
         let waiting = block_on(sync.waiting()).unwrap();
         let ids: Vec<_> = waiting.iter().map(|c| c.change.0.as_str()).collect();
         assert_eq!(ids, ["c1", "c2"]);

@@ -390,7 +390,12 @@ impl SignInStore for DeviceStore {
             .optional()
             .map_err(port_error)?;
         if previous.is_some_and(|(address, fingerprint)| {
-            address != sign_in.address || fingerprint != sign_in.server_key_fingerprint
+            let same_key = match (&fingerprint, &sign_in.server_key_fingerprint) {
+                (Some(kept), Some(new)) => kept.eq_ignore_ascii_case(new),
+                (None, None) => true,
+                _ => false,
+            };
+            address != sign_in.address || !same_key
         }) {
             empty_sync_state(&transaction)?;
         }

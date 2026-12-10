@@ -253,6 +253,11 @@ fn sync_state_is_emptied_on_forget_or_another_server() {
             .await
             .unwrap();
         assert!(!is_empty().await);
+        // The same key in upper case is the same key: the state stays.
+        SignInStore::keep(&*store, sign_in("wss://a", "AA"))
+            .await
+            .unwrap();
+        assert!(!is_empty().await);
         // Another address (or key): the state is emptied.
         SignInStore::keep(&*store, sign_in("wss://b", "aa"))
             .await
