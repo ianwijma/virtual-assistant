@@ -188,6 +188,18 @@ stable enough to follow.
 
 ## Open questions
 
+- Where is a model's thinking kept between the steps and turns of a
+  conversation on OpenRouter? Built for now: in memory inside the
+  OpenRouter client, by tool call id, at most 256 entries. The server
+  builds a new client for each run of steps, so the thinking lives
+  through one tool loop only. A later turn that replays an earlier tool
+  call, such as an approval turn, sends it without its thinking, and
+  some models (Gemini 3) refuse that.
+  Suggested answer: one store in memory for the whole server process,
+  kept inside the OpenRouter client, so a later turn finds the thinking.
+  It is lost on a restart. Storing thinking with the conversation needs
+  a change to the shared `AiProvider` interface and a table, and is a
+  later change of its own.
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
