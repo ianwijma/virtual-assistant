@@ -81,7 +81,10 @@ impl VoiceSession {
             let mut sender = DeviceSender::new(sink);
             while let Some(output) = output_rx.next().await {
                 if let LoopOutput::RequestFinished(timeline) = output {
-                    timelines.push(timeline);
+                    // The write is blocking: it runs off this task, so it
+                    // cannot hold back the next request's sound.
+                    let timelines = timelines.clone();
+                    tokio::task::spawn_blocking(move || timelines.push(timeline));
                 } else {
                     sender.send(output);
                 }
