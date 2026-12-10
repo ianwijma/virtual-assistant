@@ -14,7 +14,7 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, PermissionChe
 use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_core::ports::storage::{OutboxStore, ReadPositionStore, SavedEventStore, Storage};
+use heem_core::ports::storage::{OutboxStore, ReadPositionStore, SavedEventStore};
 use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use heem_core::ports::wake_word::{WakePhrase, WakeWord};
@@ -49,23 +49,6 @@ fn new_event(change: &str, record_key: &str, based_on: Option<u64>) -> NewEvent 
         by: None,
         data: json!({ "value": change }),
     }
-}
-
-#[test]
-fn storage_put_get_scan() {
-    block_on(async {
-        let store = MemoryStorage::new();
-        let writes = vec![
-            ("a/1".to_string(), Some(vec![1])),
-            ("a/2".to_string(), Some(vec![2])),
-            ("b/1".to_string(), Some(vec![3])),
-        ];
-        store.put(writes).await.unwrap();
-        assert_eq!(store.get("a/1").await.unwrap(), Some(vec![1]));
-        assert_eq!(store.scan("a/").await.unwrap().len(), 2);
-        store.put(vec![("a/1".to_string(), None)]).await.unwrap();
-        assert_eq!(store.get("a/1").await.unwrap(), None);
-    });
 }
 
 fn change(id: &str) -> heem_protocol::sync::Change {

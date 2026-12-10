@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use futures::executor::block_on;
-use heem_core::fakes::{FakeClock, MemoryStorage};
+use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::sync::{Positions, SyncClient, SyncSession};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp};
 use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push};
@@ -46,7 +46,7 @@ fn change(id: &str, log: LogId) -> Change {
 }
 
 fn client() -> SyncClient {
-    SyncClient::new(Arc::new(MemoryStorage::new()))
+    SyncClient::new(memory_sync_stores())
 }
 
 fn session(world: &World, id: &str, person: Option<PersonId>) -> SyncSession {

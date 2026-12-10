@@ -1687,6 +1687,7 @@ dependencies = [
  "heem-bridge",
  "heem-core",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

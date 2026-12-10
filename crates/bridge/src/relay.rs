@@ -17,7 +17,7 @@ use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::future::{Either, select};
 use heem_core::ports::network::{Connection, Frame, Network};
-use heem_core::ports::storage::Storage;
+use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::ids::Credential;
 use heem_protocol::session::{
@@ -27,11 +27,6 @@ use heem_protocol::signin::{Granted, WaitingForApproval};
 use heem_protocol::{Envelope, MessageId, MessageIds};
 
 use crate::{Core, Ui};
-
-/// Storage key of the kept sign-in: JSON `{address, pin, credential}`.
-const SIGN_IN_KEY: &str = "sign_in";
-/// Storage key of the kept page location: plain text.
-const PAGE_LOCATION_KEY: &str = "page_location";
 
 /// Told which server the UI asked for, before the relay connects.
 pub trait ConnectHook: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static {}
@@ -91,8 +86,10 @@ pub struct RelayCore {
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
     state: Mutex<State>,
-    /// Where the sign-in and page location are kept, when the host gives one.
-    storage: Option<Arc<dyn Storage>>,
+    /// Where the sign-in is kept, when the host gives a store.
+    sign_in_store: Option<Arc<dyn SignInStore>>,
+    /// Where the page location is kept, when the host gives a store.
+    last_page_store: Option<Arc<dyn LastPageStore>>,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
@@ -125,40 +122,35 @@ impl RelayCore {
                 connecting: true,
                 ..State::default()
             }),
-            storage: None,
+            sign_in_store: None,
+            last_page_store: None,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
         }
     }
 
-    /// Keep the sign-in and the UI's page location in `storage`. `run` loads
-    /// them at its start, and sends the page location to the UI first.
-    pub fn with_storage(mut self, storage: Arc<dyn Storage>) -> Self {
-        self.storage = Some(storage);
+    /// Keep the sign-in and the UI's page location in these stores. `run`
+    /// loads them at its start, and sends the page location to the UI first.
+    pub fn with_stores(
+        mut self,
+        sign_in: Arc<dyn SignInStore>,
+        last_page: Arc<dyn LastPageStore>,
+    ) -> Self {
+        self.sign_in_store = Some(sign_in);
+        self.last_page_store = Some(last_page);
         self
-    }
-
-    async fn store(&self, key: &str, value: Option<Vec<u8>>) {
-        if let Some(storage) = &self.storage {
-            let _ = storage.put(vec![(key.to_owned(), value)]).await;
-        }
     }
 
     /// Load the kept sign-in into the credentials, and give the kept page location.
     async fn load_kept(&self) -> Option<String> {
-        let storage = self.storage.as_ref()?;
-        if let Ok(Some(bytes)) = storage.get(SIGN_IN_KEY).await
-            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
-            && let (Some(address), Some(credential)) =
-                (value["address"].as_str(), value["credential"].as_str())
+        if let Some(store) = &self.sign_in_store
+            && let Ok(Some(kept)) = store.kept().await
         {
-            let pin = value["pin"].as_str().map(str::to_owned);
             lock(&self.state)
                 .credentials
-                .insert(address.to_owned(), (pin, Credential(credential.to_owned())));
+                .insert(kept.address, (kept.server_key_fingerprint, kept.credential));
         }
-        let bytes = storage.get(PAGE_LOCATION_KEY).await.ok()??;
-        String::from_utf8(bytes).ok()
+        self.last_page_store.as_ref()?.kept().await.ok()?
     }
 
     /// Start with a credential the host kept for the server at `address` (a
@@ -427,13 +419,15 @@ impl RelayCore {
                 if let Some(hook) = hook {
                     hook(&granted.credential);
                 }
-                let kept = serde_json::json!({
-                    "address": url,
-                    "pin": key,
-                    "credential": granted.credential.0,
-                });
-                self.store(SIGN_IN_KEY, serde_json::to_vec(&kept).ok())
-                    .await;
+                if let Some(store) = &self.sign_in_store {
+                    let _ = store
+                        .keep(KeptSignIn {
+                            address: url.to_owned(),
+                            server_key_fingerprint: key,
+                            credential: granted.credential.clone(),
+                        })
+                        .await;
+                }
             }
             if let Some(wire) = envelope.re {
                 // `signin.waiting` is not the last answer to a `signin.register`:
@@ -473,19 +467,18 @@ impl Core for RelayCore {
     async fn handle(&self, envelope: Envelope, ui: &Ui) {
         // These two are between the UI and its own core and never go to the server.
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
-            self.store(PAGE_LOCATION_KEY, Some(page.location.into_bytes()))
-                .await;
+            if let Some(store) = &self.last_page_store {
+                let _ = store.keep(page.location).await;
+            }
             return;
         }
         if envelope.is::<ForgetSignIn>() {
             lock(&self.state).credentials.clear();
-            if let Some(storage) = &self.storage {
-                let _ = storage
-                    .put(vec![
-                        (SIGN_IN_KEY.to_owned(), None),
-                        (PAGE_LOCATION_KEY.to_owned(), None),
-                    ])
-                    .await;
+            if let Some(store) = &self.sign_in_store {
+                let _ = store.forget().await;
+            }
+            if let Some(store) = &self.last_page_store {
+                let _ = store.forget().await;
             }
             // The UI waits for this answer: the storage is cleared by now.
             let id = lock(&self.state).wire_ids.next();
@@ -1060,14 +1053,15 @@ mod tests {
 
     #[test]
     fn a_reload_keeps_the_sign_in_and_the_page_location() {
-        use heem_core::fakes::MemoryStorage;
-        let storage = Arc::new(MemoryStorage::new());
+        use heem_core::fakes::{MemoryLastPage, MemorySignIn};
+        let sign_in = Arc::new(MemorySignIn::new());
+        let last_page = Arc::new(MemoryLastPage::new());
         let network = Arc::new(FakeNetwork::new());
 
         block_on(async {
             let relay = Arc::new(
                 RelayCore::new(network.clone(), "wss://example/connection")
-                    .with_storage(storage.clone()),
+                    .with_stores(sign_in.clone(), last_page.clone()),
             );
             let bridge = Bridge::new(relay.clone());
             // The page location is kept and never goes to the server.
@@ -1092,10 +1086,10 @@ mod tests {
             join!(relay.run(bridge.ui()), script);
         });
 
-        // A reload: a new relay with the same storage, no new sign-in.
+        // A reload: a new relay with the same stores, no new sign-in.
         let relay = Arc::new(
             RelayCore::new(network.clone(), "wss://example/connection")
-                .with_storage(storage.clone()),
+                .with_stores(sign_in.clone(), last_page.clone()),
         );
         let bridge = Bridge::new(relay.clone());
         let got = collect(&bridge);
@@ -1123,32 +1117,34 @@ mod tests {
 
     #[test]
     fn forget_sign_in_clears_both_and_goes_nowhere() {
-        use heem_core::fakes::MemoryStorage;
-        let storage = Arc::new(MemoryStorage::new());
+        use heem_core::fakes::{MemoryLastPage, MemorySignIn};
+        let sign_in = Arc::new(MemorySignIn::new());
+        let last_page = Arc::new(MemoryLastPage::new());
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(
             RelayCore::new(network.clone(), "wss://example/connection")
-                .with_storage(storage.clone()),
+                .with_stores(sign_in.clone(), last_page.clone()),
         );
         let bridge = Bridge::new(relay.clone());
         let got = collect(&bridge);
 
         block_on(async {
-            storage
-                .put(vec![(
-                    SIGN_IN_KEY.to_owned(),
-                    Some(br#"{"address":"a","pin":null,"credential":"c"}"#.to_vec()),
-                )])
+            sign_in
+                .keep(KeptSignIn {
+                    address: "a".to_owned(),
+                    server_key_fingerprint: None,
+                    credential: Credential("c".to_owned()),
+                })
                 .await
                 .unwrap();
             bridge.send(&page_location_json(1, "home")).await.unwrap();
-            assert!(storage.get(PAGE_LOCATION_KEY).await.unwrap().is_some());
+            assert!(last_page.kept().await.unwrap().is_some());
             bridge
                 .send(r#"{"type":"session.forget_sign_in","id":2,"body":{}}"#)
                 .await
                 .unwrap();
-            assert!(storage.get(SIGN_IN_KEY).await.unwrap().is_none());
-            assert!(storage.get(PAGE_LOCATION_KEY).await.unwrap().is_none());
+            assert!(sign_in.kept().await.unwrap().is_none());
+            assert!(last_page.kept().await.unwrap().is_none());
             assert!(lock(&relay.state).credentials.is_empty());
             // Nothing was queued for the server.
             assert!(lock(&relay.state).waiting.is_empty());

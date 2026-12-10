@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use futures::executor::block_on;
-use heem_core::fakes::{FakeClock, MemoryStorage};
+use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
     ColumnType, SETTING_CHANGED, SETTINGS, SettingDefinition, SettingOwner, SettingScope,
@@ -165,7 +165,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         assert!(first.refused.is_empty() && first.denied.is_empty());
 
         // 2. Device B catches up and gets the change.
-        let client = SyncClient::new(Arc::new(MemoryStorage::new()));
+        let client = SyncClient::new(memory_sync_stores());
         let mut session = SyncSession::new(log.clone(), log.clone(), b, None);
         let follow = Follow {
             from: vec![LogPosition {
