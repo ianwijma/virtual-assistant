@@ -449,9 +449,4 @@ Assumed:
 
 ## Open questions
 
-- When an admin changes or removes an assistant's figure while a device
-  stays connected, is the device told at once, or at its next connect? The
-  figure files package tells a device only on connect.
-  Suggested answer: the server sends the assistant_figures message again
-  to connected devices when an assistant's figure changes or the assistant
-  is removed; built in a later package.
+None at the moment.
