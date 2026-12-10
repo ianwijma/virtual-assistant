@@ -119,6 +119,21 @@ Status: agreed.
   where the popup is a sheet. The first version holds favourites, the
   download of a local voice with progress, an editable preview sentence
   and "Use a model by name".
+- **The second panel of the selector keeps fixed columns.** Every row has
+  the same slots in the same order: download or state, play, favourite
+  star, chosen mark. A slot that is not used stays empty, so the controls
+  line up in every row and with the first panel. The header reads
+  "‹ <provider>", with the close button where the first panel has it. The
+  preview sentence sits at the foot of the panel. While a voice downloads,
+  its play slot holds the cancel button.
+- **Favourites are each person's own.** An admin's stars show only for
+  that admin.
+- **The model list shows every model the provider reports,** and "Use a
+  model by name" takes any model. See
+  [AI providers](../technical/server/ai-providers.md).
+- **The voice catalogue starts with the Piper voice ljspeech and the
+  Kokoro voices.** See
+  [text to speech](../technical/voice/text-to-speech.md).
 - **Undo is offered for a changed setting, accent, pinned areas and a
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
@@ -202,15 +217,6 @@ Status: agreed.
   voice select on the Speech page. It is designed and approved by the
   owner before it is built. The earlier assistant is a reference only; its
   code is not ported.
-- Whose are the favourites of the voice and model selector: each
-  person's own, or the household's?
-  Suggested answer: each person's own; an admin's stars show only for
-  that admin.
-  (from 1. Now)
-- How are the controls of the selector's second panel (favourite, play,
-  chosen mark, download, and the provider's name in the header) lined up
-  with each other and with the first panel? Several solutions are drawn
-  and put to the owner with pictures.
 - Reading: the AI providers page has no list column, like Speech and
   Feedback. This page and [the admin panel](../technical/clients/web-admin.md)
   name pages without a list column with "such as Speech or Feedback", and

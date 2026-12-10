@@ -147,13 +147,11 @@ a small protocol and server pull request of its own, merged before the
 selector is used in the pages. See
 [the admin panel](../clients/web-admin.md).
 
+The model list of the selector shows every model the provider reports,
+whether or not it can call tools. "Use a model by name" takes any model.
+
 ## Open questions
 
-- Does the model list of the selector show only models that can use
-  tools?
-  Suggested answer: yes, only models that can call tools are listed; "Use
-  a model by name" still takes any model.
-  (from 1. Now)
 - After a provider change, what does the selector show for the model:
   nothing chosen until the admin picks one of the new provider's models?
   This file only says there is no default model in the code. Kept as it
