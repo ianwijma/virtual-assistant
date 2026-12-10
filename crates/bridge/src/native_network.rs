@@ -133,6 +133,23 @@ impl ServerCertVerifier for PinVerifier {
     }
 }
 
+/// A TLS client configuration that trusts only the key with this fingerprint
+/// (`None`: any well-formed certificate, as for trust on first use). The same
+/// check the pinned network makes, for an HTTPS client.
+pub fn pinned_client_config(pin: Option<String>) -> Result<rustls::ClientConfig, PortError> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = PinVerifier {
+        pin,
+        algorithms: provider.signature_verification_algorithms,
+    };
+    Ok(rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| PortError::other(e.to_string()))?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth())
+}
+
 /// Connects to `wss://host[:port]/path`, trusting only the pinned key.
 pub struct PinnedNetwork {
     pin: Mutex<Option<String>>,
