@@ -195,7 +195,10 @@ Signing in a device uses these messages, in the envelope of
   personal device sets a device's room with `devices.set_room {device,
   room_name?}` (a missing name clears it), answered by `devices.done`.
   An admin alone renames a room with `rooms.rename` and removes one with
-  `rooms.remove`. The message is added to the protocol in a small pull
+  `rooms.remove`. A room that still has devices cannot be removed: the
+  admin moves the devices first, and `rooms.remove` is refused
+  (`admin.refused`, `invalid_value`). Renaming to a name another room has
+  is refused the same way. The message is added to the protocol in a small pull
   request of its own. A device whose code or invite was accepted may ask
   before it registers, and so may any signed-in device (reading, to
   confirm).
@@ -244,5 +247,3 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- Reading: removing a room clears the room of the devices in it;
-  renaming to a name another room has is refused.

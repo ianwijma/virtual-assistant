@@ -149,7 +149,7 @@ impl Admin {
             | "devices.rename"
             | "devices.set_room"
             | "devices.invite_list" => self.handle_devices(actor, envelope),
-            "rooms.list" => self.handle_rooms(actor, envelope),
+            "rooms.list" | "rooms.rename" | "rooms.remove" => self.handle_rooms(actor, envelope),
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
             _ => Ok(false),
