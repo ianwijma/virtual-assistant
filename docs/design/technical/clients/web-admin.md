@@ -29,7 +29,15 @@ fulfils "a screen for every setting".
 - The installing of, and signing in to, a vendor's AI command-line tool.
 - The [vault](../server/vault.md): the names of the stored secrets, and
   setting, replacing or removing a secret. A stored secret is never
-  shown back.
+  shown back. "Vault" is a side-bar destination after Speech, with a key
+  icon, and has two columns, with no list column. Its page lists the
+  stored names in one inset list, each with "Replace" and "Remove", and
+  "Add a secret" below. A name is shown as stored, for example
+  `openrouter_api_key`; friendly labels for known names can come later.
+  "Remove" asks first, in a sheet "Remove <name>?" that says "Anything
+  that uses this secret stops working until it is set again.", with
+  Cancel and Remove. "Add a secret" with a name that is already stored
+  replaces the value without a warning, as the server's `vault.set` does.
 
 The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
@@ -104,7 +112,7 @@ state of the screen, and every visit loads from the server.
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
   server leaves the devices a member has removed out of what it sends
-  them (decisions 1346 and 1349), fixed in a small pull request in
+  them (decisions 1352 and 1355), fixed in a small pull request in
   Admin backend's folder. The
   panel may know the role and shapes what it shows from it, while the
   server stays the judge: an action that a person may not do is refused

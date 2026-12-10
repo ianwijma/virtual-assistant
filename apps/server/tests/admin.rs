@@ -17,19 +17,19 @@ use heem_protocol::admin::{
     CreateAdminLink, CreateAssistant, DeviceChoice, DeviceFound, DeviceInvitesListed,
     DevicesListed, GetAssistant, GetDevice, GetPerson, IssueSignInCode, ListAssistants,
     ListDeviceInvites, ListDevices, ListModules, ListProviders, ListRemovedPeople, ListReports,
-    ListRooms, ListSecretNames, ModuleChoice, ModulesListed, PersonChanged, PersonFound,
-    PreviewReport, ProviderState, ProviderTested, ProvidersListed, ReadSettings, RemoveAssistant,
-    RemovePerson, RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed, RestorePerson,
-    RoomsListed, SecretNames, SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret, SettingOwner,
-    SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink,
-    TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
-    WriteSettings,
+    ListSecretNames, ModuleChoice, ModulesListed, PersonChanged, PersonFound, PreviewReport,
+    ProviderState, ProviderTested, ProvidersListed, ReadSettings, RemoveAssistant, RemovePerson,
+    RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed, RestorePerson, SecretNames,
+    SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret, SettingOwner, SettingValue,
+    SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink, TestProvider,
+    TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase, WriteSettings,
 };
 use heem_protocol::devices::DeviceDone;
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::PersonId;
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::rooms::{ListRooms, RoomsListed};
 use heem_protocol::session::Capabilities;
 use heem_protocol::setup::SetupSaved;
 use heem_protocol::signin::{

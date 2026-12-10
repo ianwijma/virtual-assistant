@@ -1309,8 +1309,8 @@ A building thread.
 - The pages are filtered to the member's own things: the devices list,
   for example, shows only their own devices. What a member may create and
   delete is in [web-admin](design/technical/clients/web-admin.md)
-  (decisions 1350 and 1351), and the server does the leaving-out
-  (decision 1349).
+  (decisions 1356 and 1357), and the server does the leaving-out
+  (decision 1355).
 - The purpose is that a member can set up their own things when needed,
   for example create their own assistant, also a second one. The client
   apps have no such pages (decision 69), which is why the panel offers
@@ -1325,7 +1325,7 @@ A building thread.
 - The package is built against the real server. There is no mock data
   for a member; tests sign in as a member on a test server.
 - The package is built in two parts, each with its own pull request
-  (decision 1355, which replaces decision 1345):
+  (decision 1361, which replaces decision 1351):
   - Part 1: the role, the routing of a member into the panel, the
     removal of the refusal, and showing a member only the destinations
     they may reach. It is in pull requests 255 (the role in the welcome
@@ -1334,7 +1334,7 @@ A building thread.
     with the end-to-end check below.
   - Part 2: the member's own devices, own profile and own assistants,
     and the features page only as far as a member sees it. What a
-    member sees is decided in decisions 1361 to 1367 (own profile as
+    member sees is decided in decisions 1367 to 1373 (own profile as
     the landing page, a "Profile" entry, and the People, AI providers,
     Speech, AI command-line tool, Feedback, log and household assistant
     pages hidden; galleries read-only with pictures added). The role
