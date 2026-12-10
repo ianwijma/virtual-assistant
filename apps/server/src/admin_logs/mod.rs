@@ -461,14 +461,8 @@ fn json_column(
     .transpose()
 }
 
-/// The values of a filter and a page, in the order the queries bind them: the
-/// four filter values, the time and the id of the `before` position, and one
-/// more than the page size, so that an extra row shows older entries exist.
-pub(crate) fn page_params<'a>(
-    filter: &'a LogFilter,
-    before: Option<&LogPosition>,
-    page_size: usize,
-) -> (
+/// The bound values of [`page_params`].
+pub(crate) type PageParams<'a> = (
     Option<i64>,
     Option<i64>,
     Option<&'a String>,
@@ -476,7 +470,16 @@ pub(crate) fn page_params<'a>(
     Option<i64>,
     Option<i64>,
     i64,
-) {
+);
+
+/// The values of a filter and a page, in the order the queries bind them: the
+/// four filter values, the time and the id of the `before` position, and one
+/// more than the page size, so that an extra row shows older entries exist.
+pub(crate) fn page_params<'a>(
+    filter: &'a LogFilter,
+    before: Option<&LogPosition>,
+    page_size: usize,
+) -> PageParams<'a> {
     (
         filter.since.map(|time| time.0),
         filter.until.map(|time| time.0),
