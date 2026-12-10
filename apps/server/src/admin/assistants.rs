@@ -455,6 +455,12 @@ impl Admin {
                 }
                 Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
             }
+            crate::figures::send_assistant_figures_to_device(
+                &self.registry,
+                &self.assistants,
+                &device,
+                self.next_id(),
+            );
         }
     }
 }
