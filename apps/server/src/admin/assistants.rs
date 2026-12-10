@@ -15,6 +15,7 @@ use heem_protocol::admin::{
     ChangeAssistant, CreateAssistant, DeviceChoice, FigureChoice, GetAssistant, ListAssistants,
     ModuleChoice, RemoveAssistant, WakePhrase,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
@@ -341,6 +342,7 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
+        self.note_assistant_access(actor, &existing, "assistants.change");
         self.reply(
             actor,
             re,
@@ -353,6 +355,14 @@ impl Admin {
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
         Ok(())
+    }
+
+    /// Note an admin's change of an assistant that belongs to a person.
+    fn note_assistant_access(&self, actor: &Actor, assistant: &Assistant, request_type: &str) {
+        if let Some(person) = &assistant.owner {
+            self.access_log
+                .note(actor, person, AdminAccessKind::Change, request_type);
+        }
     }
 
     fn remove_assistant(
@@ -371,6 +381,7 @@ impl Admin {
         }
         match self.assistants.remove(id) {
             Ok(_) => {
+                self.note_assistant_access(actor, &existing, "assistants.remove");
                 self.reply(actor, re, &AssistantRemoved {});
                 self.push_assigned(Some(&existing.devices), None);
                 Ok(())
@@ -418,6 +429,26 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
+        // The person it is given to or taken from, and the people whose devices
+        // it goes to.
+        let mut people: BTreeSet<PersonId> = changed
+            .owner
+            .iter()
+            .chain(existing.owner.iter())
+            .cloned()
+            .collect();
+        if let AssistantDevices::Named(devices) = &changed.devices {
+            people.extend(
+                devices
+                    .iter()
+                    .filter_map(|device| self.identity.device_record(device).ok().flatten())
+                    .filter_map(|record| record.person),
+            );
+        }
+        for person in &people {
+            self.access_log
+                .note(actor, person, AdminAccessKind::Change, "assistants.assign");
+        }
         self.reply(
             actor,
             re,

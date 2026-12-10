@@ -12,6 +12,7 @@ use heem_protocol::Envelope;
 use heem_protocol::admin::{
     ReadSettings, SettingOwner, SettingValue, SettingsValues, SettingsWritten, WriteSettings,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::ChangeId;
 
 use super::Admin;
@@ -86,6 +87,26 @@ impl Admin {
         Ok(not_saved)
     }
 
+    /// Note an admin's read or change of the settings of a person or of a
+    /// person's device. Household settings belong to no person.
+    fn note_settings_access(
+        &self,
+        actor: &Actor,
+        owner: &SettingOwner,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) {
+        match owner {
+            SettingOwner::Household => {}
+            SettingOwner::Person { person } => {
+                self.access_log.note(actor, person, kind, request_type)
+            }
+            SettingOwner::Device { device } => {
+                self.note_device_access(actor, device, kind, request_type)
+            }
+        }
+    }
+
     pub(super) async fn handle_settings(
         &self,
         actor: &Actor,
@@ -139,6 +160,12 @@ impl Admin {
                     .into_iter()
                     .map(|(setting_key, value)| SettingValue { setting_key, value })
                     .collect();
+                self.note_settings_access(
+                    actor,
+                    &message.owner,
+                    AdminAccessKind::Read,
+                    "settings.read",
+                );
                 self.reply(
                     actor,
                     re,
@@ -153,12 +180,22 @@ impl Admin {
                     return Ok(true);
                 };
                 let owner = core_owner(&message.owner);
-                let values = message
+                let values: Vec<(String, serde_json::Value)> = message
                     .values
                     .into_iter()
                     .map(|value| (value.setting_key, value.value))
                     .collect();
+                let asked: Vec<String> = values.iter().map(|(key, _)| key.clone()).collect();
                 let denied = self.save_over(actor, &owner, values).await?;
+                // One entry per request, when a key was written for someone.
+                if asked.iter().any(|key| !denied.contains(key)) {
+                    self.note_settings_access(
+                        actor,
+                        &message.owner,
+                        AdminAccessKind::Change,
+                        "settings.write",
+                    );
+                }
                 self.registry.wake_all();
                 self.reply(actor, re, &SettingsWritten { denied });
             }

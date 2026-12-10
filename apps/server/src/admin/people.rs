@@ -11,6 +11,7 @@ use heem_protocol::admin::{
     AdminRefusedReason, GetPerson, ListRemovedPeople, PersonChanged, PersonFound, PersonRecord,
     RemovePerson, RemovedPeopleListed, RestorePerson, SetPersonRole,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::PersonId;
 
 use super::Admin;
@@ -38,6 +39,8 @@ impl Admin {
     ) -> Result<(), PortError> {
         match change {
             PersonChange::Changed(person) => {
+                self.access_log
+                    .note(actor, &person.id, AdminAccessKind::Change, &envelope.kind);
                 let person = self.person_record(person)?;
                 self.reply(actor, envelope.id, &PersonChanged { person });
             }
@@ -68,6 +71,12 @@ impl Admin {
                 }
                 match self.identity.person_by_id(&message.person)? {
                     Some(person) => {
+                        self.access_log.note(
+                            actor,
+                            &person.id,
+                            AdminAccessKind::Read,
+                            "people.get",
+                        );
                         let person = self.person_record(person)?;
                         self.reply(actor, re, &PersonFound { person });
                     }

@@ -10,8 +10,9 @@ use heem_protocol::admin::{
     AdminRefusedReason, DeviceFound, DeviceInvitesListed, DevicesListed, GetDevice,
     ListDeviceInvites, ListDevices, ListedDevice, ListedInvite, RenameDevice, SetDeviceRoom,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::devices::DeviceDone;
-use heem_protocol::ids::Timestamp;
+use heem_protocol::ids::{DeviceId, Timestamp};
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_active_own_device};
@@ -28,6 +29,21 @@ impl Admin {
             registered_at: Timestamp(record.registered_at),
             revoked: record.revoked,
             connected: self.registry.connected_devices().contains(&record.id),
+        }
+    }
+
+    /// Note an admin's read or change of a device, when it belongs to a person.
+    pub(super) fn note_device_access(
+        &self,
+        actor: &Actor,
+        device: &DeviceId,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) {
+        if let Ok(Some(record)) = self.identity.device_record(device)
+            && let Some(person) = record.person
+        {
+            self.access_log.note(actor, &person, kind, request_type);
         }
     }
 
@@ -67,6 +83,14 @@ impl Admin {
                 }
                 match self.identity.device_record(&message.device)? {
                     Some(record) => {
+                        if let Some(person) = &record.person {
+                            self.access_log.note(
+                                actor,
+                                person,
+                                AdminAccessKind::Read,
+                                "devices.get",
+                            );
+                        }
                         let assistants = self
                             .assistants
                             .assigned_to(&record.id)?
@@ -98,6 +122,12 @@ impl Admin {
                 if name.is_empty() {
                     self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
                 } else if self.identity.rename_device(&message.device, name)? {
+                    self.note_device_access(
+                        actor,
+                        &message.device,
+                        AdminAccessKind::Change,
+                        "devices.rename",
+                    );
                     self.reply(actor, re, &DeviceDone {});
                 } else {
                     self.refuse(actor, re, AdminRefusedReason::NotFound, None);
@@ -115,6 +145,12 @@ impl Admin {
                 if room_name == Some("") {
                     self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
                 } else if self.identity.set_device_room(&message.device, room_name)? {
+                    self.note_device_access(
+                        actor,
+                        &message.device,
+                        AdminAccessKind::Change,
+                        "devices.set_room",
+                    );
                     self.reply(actor, re, &DeviceDone {});
                 } else {
                     self.refuse(actor, re, AdminRefusedReason::NotFound, None);
