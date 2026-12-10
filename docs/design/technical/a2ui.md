@@ -93,10 +93,10 @@ own components through a catalog. We build against A2UI version 1.0. See
 - **The crate reports one mistake at a time,** and a checking mistake
   comes with the type of the component and no line number. The model
   gets only the first mistake each round.
-- **The licence Zlib is allowed for `foldhash` only.** The crate brings
-  in `foldhash` through `serde_json`, and it is under Zlib. Zlib is permissive, goes with
-  GPLv3 and allows hardware that is sold. No tool checks licences, so
-  nothing needs adding for it.
+- **The crate brings in `foldhash`, which is under the Zlib licence.**
+  It comes in through `serde_json`. Zlib is permissive, goes with GPLv3
+  and allows hardware that is sold. No tool checks licences, so nothing
+  needs adding for it.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens (the launcher, the
