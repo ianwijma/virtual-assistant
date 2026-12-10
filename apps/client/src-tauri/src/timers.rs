@@ -6,7 +6,7 @@
 //! the server cannot be reached: the copy and the device's id are kept in the
 //! device store.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -16,9 +16,10 @@ use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::ReadPositionStore;
 use heem_core::sync::SyncClient;
+use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use serde::Serialize;
@@ -75,69 +76,96 @@ impl RingSink for TauriRingSink {
     }
 }
 
+/// The timer rows of one batch of events, worked out in memory before they are
+/// written in one transaction.
+struct BatchTimers {
+    timers: Mutex<BTreeMap<String, DeviceTimer>>,
+}
+
+impl BatchTimers {
+    fn new(rows: &[DeviceTimer]) -> Self {
+        let timers = rows
+            .iter()
+            .map(|timer| (timer.timer_id.0.clone(), timer.clone()))
+            .collect();
+        Self {
+            timers: Mutex::new(timers),
+        }
+    }
+
+    fn rows(&self) -> BTreeMap<String, DeviceTimer> {
+        self.timers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+impl DeviceTimerStore for BatchTimers {
+    fn load_timers(&self) -> Result<Vec<DeviceTimer>, PortError> {
+        Ok(self.rows().into_values().collect())
+    }
+
+    fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError> {
+        self.timers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(timer.timer_id.0.clone(), timer.clone());
+        Ok(())
+    }
+
+    fn remove_timer(&self, timer_id: &TimerId) -> Result<(), PortError> {
+        self.timers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&timer_id.0);
+        Ok(())
+    }
+}
+
 /// Keeps the timer copy up to date from the saved events and rings what is due.
 pub struct DesktopTimers {
     store: Arc<DeviceStore>,
     sync: SyncClient,
     sink: Arc<dyn RingSink>,
-    /// The last event applied per log. Lost on a restart: applying again is harmless.
-    applied: Mutex<HashMap<LogId, Seq>>,
 }
 
 impl DesktopTimers {
     pub fn new(store: Arc<DeviceStore>, sink: Arc<dyn RingSink>) -> Self {
         let sync = SyncClient::new(store.sync_stores());
-        Self {
-            store,
-            sync,
-            sink,
-            applied: Mutex::new(HashMap::new()),
-        }
+        Self { store, sync, sink }
     }
 
     /// One step: apply new timer events, then ring what is due. Does nothing
-    /// until the device knows its own id.
+    /// until the device knows its own id. Every write checks that the store is
+    /// still signed in as the device read here; when it is not, the step stops
+    /// without writing.
     pub async fn step(&self, now: Timestamp, cal: &dyn LocalCalendar) -> Result<(), PortError> {
         let Some(device) = self.store.signed_in_device()? else {
             return Ok(());
         };
-        let timers = DeviceTimers::new(self.store.clone(), device);
 
         for position in ReadPositionStore::all(&*self.store).await? {
-            let after = self
-                .applied
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(&position.log)
-                .copied()
-                .unwrap_or(Seq(0));
-            let mut last = after;
-            for event in self.sync.events(&position.log, after).await? {
-                if event.kind.starts_with("timer.") {
-                    timers.apply(&event, now, cal)?;
-                }
-                last = last.max(event.seq);
+            if !self.apply_log(&device, &position.log, now, cal).await? {
+                return Ok(());
             }
-            self.applied
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(position.log, last);
         }
 
+        let timers = DeviceTimers::new(self.store.clone(), device.clone());
         for timer in timers.due(now)? {
             let Some(due_at) = timer.next_due_at else {
                 continue;
             };
             // The same occurrence always has the same change id, so a resend is harmless.
             let change_id = ChangeId(format!("rang-{}-{}", timer.timer_id.0, due_at.0));
-            let change = timers.rang_locally(
-                &TimerId(timer.timer_id.0.clone()),
-                due_at,
-                now,
-                change_id,
-                cal,
-            )?;
-            self.sync.change(change).await?;
+            let ring = timers.plan_local_ring(&timer.timer_id, due_at, now, change_id, cal)?;
+            // The outbox row is the queue: the relay sends it to the server.
+            if !self
+                .store
+                .ring_locally(due_at, &ring.timer_after, &ring.change, &device)?
+            {
+                continue;
+            }
             self.sink.ring(Ringing {
                 timer_id: timer.timer_id.0,
                 label: timer.label,
@@ -145,6 +173,44 @@ impl DesktopTimers {
             });
         }
         Ok(())
+    }
+
+    /// Takes one log's new events into the timer copy: works out the rows in
+    /// memory, then writes them and the log's apply position in one
+    /// transaction. False when the store is no longer signed in as `device`.
+    async fn apply_log(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<bool, PortError> {
+        let after = self.store.timer_applied_seq(log)?.unwrap_or(Seq(0));
+        let events = self.sync.events(log, after).await?;
+        let Some(last) = events.iter().map(|event| event.seq).max() else {
+            return Ok(true);
+        };
+        let batch = Arc::new(BatchTimers::new(&self.store.load_timers()?));
+        let before = batch.rows();
+        let timers = DeviceTimers::new(batch.clone(), device.clone());
+        for event in &events {
+            if event.kind.starts_with("timer.") {
+                timers.apply(event, now, cal)?;
+            }
+        }
+        let after_rows = batch.rows();
+        let saved: Vec<DeviceTimer> = after_rows
+            .values()
+            .filter(|timer| before.get(&timer.timer_id.0) != Some(*timer))
+            .cloned()
+            .collect();
+        let removed: Vec<TimerId> = before
+            .keys()
+            .filter(|timer_id| !after_rows.contains_key(*timer_id))
+            .map(|timer_id| TimerId(timer_id.clone()))
+            .collect();
+        self.store
+            .apply_timer_batch(device, log, &saved, &removed, last.max(after))
     }
 }
 
@@ -156,7 +222,10 @@ fn now() -> Timestamp {
 }
 
 /// The calendar of the system's current UTC offset. A proper local calendar
-/// (daylight saving, the household's time zone) comes later.
+/// (daylight saving, the household's time zone) comes later. Until then the
+/// device adopts the server's next occurrence from `timer.rang` and
+/// `timer.stopped`; the full fix (the household's IANA zone with its DST rules
+/// on the device) is tracked in issue #293.
 fn system_calendar() -> FixedOffsetCalendar {
     use chrono::Offset;
     let seconds = chrono::Local::now().offset().fix().local_minus_utc();
@@ -178,6 +247,7 @@ fn device_in(text: &str) -> Option<heem_protocol::ids::DeviceId> {
 }
 
 /// Keeps the device's own id from the messages the relay sends to the page.
+#[cfg(desktop)]
 fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
     app.listen_any(BRIDGE_EVENT, move |event| {
         // The event payload is the message text, JSON-encoded once more.
@@ -193,6 +263,8 @@ fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
 }
 
 /// Starts the desktop timers: keeps the device id and runs a step every second.
+/// Desktop only: a phone is no copy holder, the server rings its timers.
+#[cfg(desktop)]
 pub fn start(app: &AppHandle, store: Arc<DeviceStore>) -> Result<(), Box<dyn Error>> {
     keep_device_ids(app, store.clone());
     let runner = DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone())));
@@ -210,7 +282,7 @@ pub fn start(app: &AppHandle, store: Arc<DeviceStore>) -> Result<(), Box<dyn Err
 
 #[cfg(test)]
 mod tests {
-    use heem_core::ports::storage::OutboxStore;
+    use heem_core::ports::storage::{OutboxStore, SignInStore};
     use heem_protocol::ids::{DeviceId, TimerId as WireTimerId};
     use heem_protocol::sync::{Events, LogEvent};
     use heem_protocol::timers::{TIMER_RANG_ON_DEVICE, TIMER_SET, TimerKind, TimerSet};
@@ -228,21 +300,13 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_due_timer_rings_once_and_queues_one_change() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
-        let device = DeviceId("d1".into());
-        store.keep_signed_in_device(&device, 0).unwrap();
-        let sink = Arc::new(Recording::default());
-        let runner = DesktopTimers::new(store.clone(), sink.clone());
-
+    fn set_event() -> LogEvent {
         let set = TimerSet {
             timer_id: WireTimerId("a".into()),
             kind: TimerKind::Timer,
             label: "eggs".into(),
             set_by: None,
-            set_on: device,
+            set_on: DeviceId("d1".into()),
             ring_on: None,
             duration_ms: Some(60_000),
             minute_of_day: None,
@@ -250,24 +314,44 @@ mod tests {
             started_at: Some(Timestamp(0)),
             next_due_at: None,
         };
-        let event = LogEvent {
+        LogEvent {
             seq: Seq(1),
             kind: TIMER_SET.into(),
             record_key: Some("timer:a".into()),
             by: None,
             at: Timestamp(0),
             data: serde_json::to_value(set).unwrap(),
-        };
-        futures::executor::block_on(async {
-            runner
-                .sync
-                .on_events(Events {
-                    log: LogId::Household,
-                    events: vec![event],
-                })
-                .await
-                .unwrap();
+        }
+    }
 
+    /// A store signed in as `d1`, a runner with a recording sink, and the
+    /// timer `a` saved as a household event, due at 60 000.
+    fn runner_with_a_timer(
+        dir: &tempfile::TempDir,
+    ) -> (Arc<DeviceStore>, Arc<Recording>, DesktopTimers) {
+        let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 0)
+            .unwrap();
+        let sink = Arc::new(Recording::default());
+        let runner = DesktopTimers::new(store.clone(), sink.clone());
+        save_set_event(&runner);
+        (store, sink, runner)
+    }
+
+    fn save_set_event(runner: &DesktopTimers) {
+        futures::executor::block_on(runner.sync.on_events(Events {
+            log: LogId::Household,
+            events: vec![set_event()],
+        }))
+        .unwrap();
+    }
+
+    #[test]
+    fn a_due_timer_rings_once_and_queues_one_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(async {
             runner.step(Timestamp(70_000), &CAL).await.unwrap();
             assert_eq!(sink.0.lock().unwrap().len(), 1);
             let waiting = OutboxStore::waiting(&*store).await.unwrap();
@@ -279,6 +363,59 @@ mod tests {
             assert_eq!(sink.0.lock().unwrap().len(), 1);
             assert_eq!(OutboxStore::waiting(&*store).await.unwrap().len(), 1);
         });
+    }
+
+    #[test]
+    fn a_ring_of_an_occurrence_the_timer_moved_past_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, sink, runner) = runner_with_a_timer(&dir);
+        let device = DeviceId("d1".into());
+        futures::executor::block_on(runner.step(Timestamp(10_000), &CAL)).unwrap();
+        let timers = DeviceTimers::new(store.clone(), device.clone());
+        let ring = timers
+            .plan_local_ring(
+                &TimerId("a".into()),
+                Timestamp(60_000),
+                Timestamp(60_010),
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+
+        // Meanwhile the timer moved on to another occurrence.
+        let mut moved = store.load_timers().unwrap().remove(0);
+        moved.next_due_at = Some(Timestamp(120_000));
+        store.save_timer(&moved).unwrap();
+
+        let written = store
+            .ring_locally(Timestamp(60_000), &ring.timer_after, &ring.change, &device)
+            .unwrap();
+        assert!(!written);
+        assert_eq!(store.load_timers().unwrap(), vec![moved]);
+        assert!(
+            futures::executor::block_on(OutboxStore::waiting(&*store))
+                .unwrap()
+                .is_empty()
+        );
+        futures::executor::block_on(runner.step(Timestamp(100_000), &CAL)).unwrap();
+        assert!(sink.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn after_a_reset_and_a_new_sign_in_events_apply_from_the_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(runner.step(Timestamp(10_000), &CAL)).unwrap();
+        assert_eq!(store.load_timers().unwrap().len(), 1);
+
+        futures::executor::block_on(SignInStore::forget(&*store)).unwrap();
+        assert!(store.load_timers().unwrap().is_empty());
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 1)
+            .unwrap();
+        save_set_event(&runner);
+        futures::executor::block_on(runner.step(Timestamp(10_000), &CAL)).unwrap();
+        assert_eq!(store.load_timers().unwrap().len(), 1);
     }
 
     #[test]

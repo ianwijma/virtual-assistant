@@ -7,6 +7,8 @@
 mod fake_core;
 mod storage;
 mod stored_server;
+// Only a desktop starts the timers runner.
+#[cfg_attr(not(desktop), allow(dead_code))]
 mod timers;
 
 use std::error::Error;
@@ -100,8 +102,12 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let (core, store) = relay_core(&app.path().app_data_dir()?)?;
-    // The device rings its own timers from its copy, also without the server.
+    // A desktop rings its own timers from its copy, also without the server.
+    // A phone does not: the server rings its timers.
+    #[cfg(desktop)]
     timers::start(app.handle(), store)?;
+    #[cfg(not(desktop))]
+    drop(store);
     let core = Arc::new(core);
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();

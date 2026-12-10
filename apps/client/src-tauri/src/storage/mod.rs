@@ -165,30 +165,36 @@ impl OutboxRow {
     }
 }
 
+/// Adds a change to the end of the outbox, on the caller's connection or transaction.
+fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), PortError> {
+    let based_on = change
+        .based_on
+        .map(|version| to_sql_integer(version.0))
+        .transpose()?;
+    let fields = serde_json::to_string(&change.data).map_err(json_error)?;
+    connection
+        .execute(
+            "INSERT INTO outbox_changes \
+             (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                change.change.0,
+                log_id_text(&change.log),
+                change.record_key,
+                based_on,
+                change.kind,
+                fields
+            ],
+        )
+        .map_err(port_error)?;
+    Ok(())
+}
+
 #[async_trait::async_trait]
 impl OutboxStore for DeviceStore {
     async fn add(&self, change: Change) -> Result<(), PortError> {
-        let based_on = change
-            .based_on
-            .map(|version| to_sql_integer(version.0))
-            .transpose()?;
-        let fields = serde_json::to_string(&change.data).map_err(json_error)?;
-        self.lock()?
-            .execute(
-                "INSERT INTO outbox_changes \
-                 (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    change.change.0,
-                    log_id_text(&change.log),
-                    change.record_key,
-                    based_on,
-                    change.kind,
-                    fields
-                ],
-            )
-            .map_err(port_error)?;
-        Ok(())
+        let connection = self.lock()?;
+        insert_outbox_change(&connection, &change)
     }
 
     async fn waiting(&self) -> Result<Vec<Change>, PortError> {
@@ -433,9 +439,10 @@ impl SignInStore for DeviceStore {
     }
 }
 
-/// Deletes every saved event, read position, outbox change, timer and the kept device id. The
-/// caller's transaction decides when it becomes final. Repeat days go before
-/// their timers, so this does not rely on the foreign-key pragma.
+/// Deletes every saved event, read position, outbox change, timer, timer apply
+/// position and the kept device id. The caller's transaction decides when it
+/// becomes final. Repeat days go before their timers, so this does not rely on
+/// the foreign-key pragma.
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
     for table in [
         "saved_log_events",
@@ -443,6 +450,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "outbox_changes",
         "timer_repeat_days",
         "timers",
+        "timer_applied_positions",
         "signed_in_device",
     ] {
         transaction
