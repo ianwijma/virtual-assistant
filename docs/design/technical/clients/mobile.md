@@ -135,9 +135,14 @@ drawn is not yet looked into.
 - **On the screen,** the background runs behind the status bar and the
   navigation bar, the content keeps clear of both, and the screen
   resizes so the keyboard never covers the focused field. The Android
-  project sets the window up for this. The shared UI keeps its content
-  clear of the bars with the safe-area insets, which is work for the
-  thread that owns the shared UI.
+  project sets the window up for this. It gives the page the bar sizes
+  as four CSS variables on the root element: `--android-inset-top`,
+  `--android-inset-right`, `--android-inset-bottom` and
+  `--android-inset-left`, in CSS pixels. The status bar, the navigation
+  bar and a display cutout count as bars. While the keyboard is open the
+  bottom value is 0, because the screen is resized for the keyboard. The
+  shared UI keeps its content clear of the bars with these variables,
+  which is work for the thread that owns the shared UI.
 - **Reading: the app is sideloaded for now and is not released in a
   store,** so there is no release key and no signing secrets yet.
   Android refuses to install an APK that has no signature at all, so the
@@ -184,3 +189,19 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- Reading: the Android app is sideloaded for now and is not released in
+  a store, so there is no release key and no signing secrets yet.
+  Android refuses to install an APK that has no signature at all, so
+  the release job signs each APK with a throwaway key it makes during
+  the run. Because the key differs per release, an update needs the
+  earlier app removed first. A lasting release key is chosen before a
+  store release.
+  Owner's words (2026-12-10): "Can we leave the [APKs unsigned] right
+  now? I'm not planning to release it on the store right now. It will
+  be a sideloaded app for now."
+- Does the Android job also run on a pull request that changes the
+  Android project or its workflow, so a broken build is seen before a
+  release?
+  Suggested answer: yes, on those pull requests only; it builds the APK
+  and keeps it as a workflow artifact, and publishes nothing.
+  (from 2. Next)
