@@ -100,6 +100,26 @@ pub struct DeviceStore {
 }
 
 impl DeviceStore {
+    /// The kept sign-in, read at once. `SignInStore::kept` is this, for code
+    /// that is not async.
+    pub fn kept_now(&self) -> Result<Option<KeptSignIn>, PortError> {
+        self.lock()?
+            .query_row(
+                "SELECT server_address, server_key_fingerprint, credential \
+                 FROM kept_sign_in WHERE id = 1",
+                [],
+                |row| {
+                    Ok(KeptSignIn {
+                        address: row.get(0)?,
+                        server_key_fingerprint: row.get(1)?,
+                        credential: Credential(row.get(2)?),
+                    })
+                },
+            )
+            .optional()
+            .map_err(port_error)
+    }
+
     /// Open (or create) the file and bring it to the latest migration.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, PortError> {
         let path = path.as_ref();
@@ -368,21 +388,7 @@ impl SavedEventStore for DeviceStore {
 #[async_trait::async_trait]
 impl SignInStore for DeviceStore {
     async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
-        self.lock()?
-            .query_row(
-                "SELECT server_address, server_key_fingerprint, credential \
-                 FROM kept_sign_in WHERE id = 1",
-                [],
-                |row| {
-                    Ok(KeptSignIn {
-                        address: row.get(0)?,
-                        server_key_fingerprint: row.get(1)?,
-                        credential: Credential(row.get(2)?),
-                    })
-                },
-            )
-            .optional()
-            .map_err(port_error)
+        self.kept_now()
     }
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key

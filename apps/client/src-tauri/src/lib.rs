@@ -154,22 +154,10 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
     // The figure files service acts on the figures the server tells, one
     // message at a time in the order they came. It knows the server the app is
     // connected to, and only with a pinned key.
-    let chosen_server: figures::ChosenServerSource = {
-        let kept = kept.clone();
-        Arc::new(move || {
-            let server = lock(&kept);
-            Some(figures::ChosenServer {
-                address: server.address.clone(),
-                pin: server.pin.clone()?,
-            })
-        })
-    };
+    let connection = figures::connection_source(kept.clone(), store.clone());
     let figure_queue = figures::start(
-        figures::FigureService::new(
-            figures::HttpsFigureFetch::new(store.clone(), chosen_server.clone()),
-            &store,
-        ),
-        chosen_server,
+        figures::FigureService::new(figures::HttpsFigureFetch::new(connection.clone()), &store),
+        connection,
     );
     let core = core.with_server_message_observer(move |text| figure_queue.push(text));
     // A credential goes only with the key it was granted under.

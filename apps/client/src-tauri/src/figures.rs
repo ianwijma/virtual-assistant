@@ -17,13 +17,14 @@ use heem_bridge::native_network::pinned_client_config;
 use heem_core::figures::port::{FetchError, FigurePackageFetch};
 use heem_core::figures::{FigureFiles, ShippedFigures};
 use heem_core::ports::PortError;
-use heem_core::ports::storage::SignInStore;
+use heem_core::ports::storage::KeptSignIn;
 use heem_protocol::figure_files::{
     AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, figure_package_path,
 };
 use heem_protocol::{Envelope, Message};
 
 use crate::storage::DeviceStore;
+use crate::stored_server::StoredServer;
 
 /// The figure zips that ship with the app. None: the app ships no figures
 /// (decision 1351). The one place to fill in if that changes.
@@ -36,87 +37,110 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long one package request may take in all.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The server the app is connected to: its address and the key it is pinned to.
+/// Which connection the app is on: the one normalised form every comparison
+/// uses, built in one place from what the app stores. The address is kept as the
+/// page wrote it in `server.json` (`home.local:8443`) and as the relay wrote it
+/// with the sign-in (`wss://home.local:8443/connection`); both give one origin.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChosenServer {
-    pub address: String,
-    pub pin: String,
+pub struct ConnectionIdentity {
+    /// The server as `host:port`, lower case, without scheme or path.
+    pub origin: String,
+    /// The fingerprint of the server's key it is pinned to, lower case.
+    pub pinned_key: String,
 }
 
-/// Reads the server the app is connected to now. `None` when there is none, or
-/// it has no pinned key yet: a figure is never fetched from an unpinned server.
-pub type ChosenServerSource = Arc<dyn Fn() -> Option<ChosenServer> + Send + Sync>;
+/// The origin of an address in either stored form.
+fn origin_of(address: &str) -> String {
+    let address = address.trim();
+    let address = address
+        .strip_prefix("wss://")
+        .or_else(|| address.strip_prefix("ws://"))
+        .unwrap_or(address);
+    let host_and_port = address.split('/').next().unwrap_or(address);
+    host_and_port.to_ascii_lowercase()
+}
 
-/// A server and the credential granted by it, read together.
+/// The connection of the app now: its identity, and the credential it is signed
+/// in with.
 #[derive(Clone, PartialEq, Eq)]
-struct FigureServer {
-    address: String,
-    pinned_key: String,
-    credential: String,
+pub struct CurrentConnection {
+    pub identity: ConnectionIdentity,
+    pub credential: String,
+}
+
+/// Reads the connection the app is on now. `None` when there is none, it has no
+/// pinned key yet, or the kept sign-in is not for it: a figure is never fetched
+/// from an unpinned server, or with a credential from another one.
+pub type ConnectionSource = Arc<dyn Fn() -> Option<CurrentConnection> + Send + Sync>;
+
+/// The connection, from the server the app chose (`server.json`) and the kept
+/// sign-in of the device store. The one place the two stored forms meet.
+pub fn current_connection(
+    chosen: &StoredServer,
+    signed_in: Option<KeptSignIn>,
+) -> Option<CurrentConnection> {
+    let signed_in = signed_in?;
+    let pinned_key = chosen.pin.as_deref()?.to_ascii_lowercase();
+    let origin = origin_of(&chosen.address);
+    let signed_in_key = signed_in.server_key_fingerprint.as_deref()?;
+    if origin_of(&signed_in.address) != origin || signed_in_key.to_ascii_lowercase() != pinned_key {
+        return None;
+    }
+    Some(CurrentConnection {
+        identity: ConnectionIdentity { origin, pinned_key },
+        credential: signed_in.credential.0,
+    })
+}
+
+/// The source of the connection of the app: the server it chose, and the device
+/// store it is signed in in.
+pub fn connection_source(
+    chosen: Arc<StdMutex<StoredServer>>,
+    store: Arc<DeviceStore>,
+) -> ConnectionSource {
+    Arc::new(move || {
+        let signed_in = store.kept_now().ok().flatten();
+        current_connection(&lock(&chosen), signed_in)
+    })
 }
 
 fn lock<T>(state: &StdMutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A fetch that is bound to one server before it fetches.
+/// A fetch that is bound to one connection before it fetches.
 #[async_trait::async_trait]
 pub trait ServerBoundFetch: FigurePackageFetch + Send + Sync {
-    /// Bind the next fetches to this server. An error when it is not the server
-    /// the app is connected to and signed in to now.
-    async fn bind(&self, chosen: &ChosenServer) -> Result<(), PortError>;
+    /// Bind the next fetches to this connection. An error when it is not the
+    /// connection the app is on and signed in to now.
+    async fn bind(&self, expected: &ConnectionIdentity) -> Result<(), PortError>;
 }
 
 /// Fetches a package from the server the app joined: `GET /figures/{hash}.zip`
 /// over TLS that trusts only the pinned key, with the kept credential. A fetch
-/// goes to the server it was bound to, and only while the app is still
-/// connected to that server with that credential.
+/// goes to the connection it was bound to, and only while the app is still on
+/// that connection with that credential.
 pub struct HttpsFigureFetch {
-    store: Arc<DeviceStore>,
-    chosen: ChosenServerSource,
-    bound: StdMutex<Option<(ChosenServer, FigureServer)>>,
+    source: ConnectionSource,
+    bound: StdMutex<Option<CurrentConnection>>,
 }
 
 impl HttpsFigureFetch {
-    pub fn new(store: Arc<DeviceStore>, chosen: ChosenServerSource) -> Self {
+    pub fn new(source: ConnectionSource) -> Self {
         Self {
-            store,
-            chosen,
+            source,
             bound: StdMutex::new(None),
         }
-    }
-
-    /// The address, key and credential of the connection now, read together.
-    /// An error unless the app is connected to `expected` and signed in to it.
-    async fn read_server(&self, expected: &ChosenServer) -> Result<FigureServer, PortError> {
-        if (self.chosen)().as_ref() != Some(expected) {
-            return Err(PortError::unavailable("the server changed"));
-        }
-        let signed_in = self
-            .store
-            .kept()
-            .await?
-            .ok_or_else(|| PortError::unavailable("the device is not signed in"))?;
-        if signed_in.address != expected.address
-            || signed_in.server_key_fingerprint.as_deref() != Some(expected.pin.as_str())
-        {
-            return Err(PortError::unavailable(
-                "the credential is not for this server",
-            ));
-        }
-        Ok(FigureServer {
-            address: signed_in.address,
-            pinned_key: expected.pin.clone(),
-            credential: signed_in.credential.0,
-        })
     }
 }
 
 #[async_trait::async_trait]
 impl ServerBoundFetch for HttpsFigureFetch {
-    async fn bind(&self, chosen: &ChosenServer) -> Result<(), PortError> {
-        let server = self.read_server(chosen).await?;
-        *lock(&self.bound) = Some((chosen.clone(), server));
+    async fn bind(&self, expected: &ConnectionIdentity) -> Result<(), PortError> {
+        let current = (self.source)()
+            .filter(|current| &current.identity == expected)
+            .ok_or_else(|| PortError::unavailable("the connection changed"))?;
+        *lock(&self.bound) = Some(current);
         Ok(())
     }
 }
@@ -125,16 +149,16 @@ impl ServerBoundFetch for HttpsFigureFetch {
 impl FigurePackageFetch for HttpsFigureFetch {
     async fn fetch(&self, package_hash: &str) -> Result<Vec<u8>, FetchError> {
         let bound = lock(&self.bound).clone();
-        let (chosen, server) =
+        let bound =
             bound.ok_or_else(|| PortError::unavailable("no server is bound for the fetch"))?;
         // Before each fetch: still the same server, key and credential?
-        if self.read_server(&chosen).await? != server {
+        if (self.source)().as_ref() != Some(&bound) {
             return Err(PortError::unavailable(
                 "the server or its credential changed",
             ));
         }
         let client = reqwest::Client::builder()
-            .use_preconfigured_tls(pinned_client_config(Some(server.pinned_key))?)
+            .use_preconfigured_tls(pinned_client_config(Some(bound.identity.pinned_key))?)
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
@@ -142,11 +166,11 @@ impl FigurePackageFetch for HttpsFigureFetch {
             .map_err(|e| PortError::other(e.to_string()))?;
         let url = format!(
             "https://{}{}",
-            server.address.trim().trim_end_matches('/'),
+            bound.identity.origin,
             figure_package_path(package_hash)
         );
         // The download runs on the app's async runtime; this worker thread has none.
-        tauri::async_runtime::spawn(download(client, url, server.credential))
+        tauri::async_runtime::spawn(download(client, url, bound.credential))
             .await
             .map_err(|e| PortError::other(e.to_string()))?
     }
@@ -214,7 +238,7 @@ impl<F: FigurePackageFetch + Send + Sync> FigurePackageFetch for SharedFetch<F> 
 }
 
 /// A message of the server, with the server the app was connected to when it came.
-type QueuedMessage = (String, ChosenServer);
+type QueuedMessage = (String, ConnectionIdentity);
 
 /// The figure files of the app. One worker owns it, so it needs no lock.
 pub struct FigureService<F> {
@@ -238,15 +262,15 @@ impl<F: ServerBoundFetch> FigureService<F> {
     /// to `chosen`. For the assistants' figures: keep them, then fetch and keep
     /// the package of each assistant that has one. Any other message is ignored.
     /// A message from a server the app has left is dropped.
-    pub async fn on_server_message(&mut self, text: &str, chosen: &ChosenServer) {
+    pub async fn on_server_message(&mut self, text: &str, identity: &ConnectionIdentity) {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
         let Some(Ok(told)) = envelope.decode::<AssistantFigures>() else {
             return;
         };
-        if let Err(error) = self.fetch.bind(chosen).await {
-            eprintln!("heem: figures from {} dropped: {error}", chosen.address);
+        if let Err(error) = self.fetch.bind(identity).await {
+            eprintln!("heem: figures from {} dropped: {error}", identity.origin);
             return;
         }
         let with_figure: Vec<_> = told
@@ -274,7 +298,7 @@ impl<F: ServerBoundFetch> FigureService<F> {
 /// Where the observer of the server's messages puts them.
 pub struct FigureQueue {
     sender: mpsc::UnboundedSender<QueuedMessage>,
-    chosen: ChosenServerSource,
+    source: ConnectionSource,
 }
 
 impl FigureQueue {
@@ -284,11 +308,13 @@ impl FigureQueue {
         if !may_be_assistant_figures(text) {
             return;
         }
-        let Some(chosen) = (self.chosen)() else {
-            eprintln!("heem: figures dropped: the server is not pinned");
+        let Some(current) = (self.source)() else {
+            eprintln!("heem: figures dropped: the app is not signed in to a pinned server");
             return;
         };
-        let _ = self.sender.unbounded_send((text.to_owned(), chosen));
+        let _ = self
+            .sender
+            .unbounded_send((text.to_owned(), current.identity));
     }
 }
 
@@ -296,7 +322,7 @@ impl FigureQueue {
 /// worker ends when the queue is dropped.
 pub fn start<F: ServerBoundFetch + 'static>(
     service: FigureService<F>,
-    chosen: ChosenServerSource,
+    source: ConnectionSource,
 ) -> FigureQueue {
     let (sender, receiver) = mpsc::unbounded();
     let worker = std::thread::Builder::new()
@@ -305,7 +331,7 @@ pub fn start<F: ServerBoundFetch + 'static>(
     if let Err(error) = worker {
         eprintln!("heem: the figure files worker did not start: {error}");
     }
-    FigureQueue { sender, chosen }
+    FigureQueue { sender, source }
 }
 
 #[cfg(test)]
@@ -316,6 +342,7 @@ mod tests {
     use futures::executor::block_on;
     use heem_core::figures::package_hash;
     use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
+    use heem_core::ports::storage::SignInStore;
     use heem_protocol::MessageId;
     use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
     use heem_protocol::ids::AssistantId;
@@ -336,16 +363,71 @@ mod tests {
 
     #[async_trait::async_trait]
     impl ServerBoundFetch for FakeFetch {
-        async fn bind(&self, _chosen: &ChosenServer) -> Result<(), PortError> {
+        async fn bind(&self, _expected: &ConnectionIdentity) -> Result<(), PortError> {
             Ok(())
         }
     }
 
-    fn chosen() -> ChosenServer {
-        ChosenServer {
-            address: "home.local:8443".to_owned(),
-            pin: "pin".to_owned(),
+    fn chosen() -> ConnectionIdentity {
+        ConnectionIdentity {
+            origin: "home.local:8443".to_owned(),
+            pinned_key: "pin".to_owned(),
         }
+    }
+
+    /// Wait until the worker has done what the test waits for.
+    fn wait_for(done: impl Fn() -> bool) {
+        for _ in 0..500 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the worker did not finish");
+    }
+
+    #[test]
+    fn a_snapshot_on_the_connection_the_app_really_stored_is_applied_and_fetched() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        // The forms the app really writes: the page's address and the pin in
+        // `server.json`, the relay's `wss` URL and the key with the sign-in.
+        let file = crate::stored_server::path(dir.path());
+        crate::stored_server::write(
+            &file,
+            &StoredServer {
+                address: "home.local:8443".to_owned(),
+                pin: Some("AB12".to_owned()),
+            },
+        )
+        .unwrap();
+        block_on(SignInStore::keep(
+            &store,
+            KeptSignIn {
+                address: "wss://home.local:8443/connection".to_owned(),
+                server_key_fingerprint: Some("ab12".to_owned()),
+                credential: heem_protocol::ids::Credential("device-credential".to_owned()),
+            },
+        ))
+        .unwrap();
+        let chosen_server = Arc::new(StdMutex::new(
+            crate::stored_server::read(&file).unwrap_or_default(),
+        ));
+        let source = connection_source(chosen_server, Arc::new(store.clone()));
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let queue = start(
+            FigureService::new(FakeFetch(fetches.clone()), &store),
+            source.clone(),
+        );
+        let told = told_for("assistant-1");
+
+        let current = source().expect("the stored sign-in is the current connection");
+        assert!(block_on(HttpsFigureFetch::new(source).bind(&current.identity)).is_ok());
+        queue.push(&text_of(&told, 1));
+
+        wait_for(|| fetches.load(Ordering::SeqCst) == 1);
+        assert_eq!(store.assistant_figures(), told.assistants);
+        assert!(store.stored(&package_hash(AXOLOTL)).is_some());
     }
 
     fn told_for(assistant: &str) -> AssistantFigures {
