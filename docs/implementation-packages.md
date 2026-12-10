@@ -1534,6 +1534,7 @@ A building thread. A backend package: the running server builds no speech engine
 - The split of the single `speech_provider` setting into `speech_to_text_provider` and `text_to_speech_provider` is a small pull request of its own, merged before this package's pull request.
 - The settings store's write notice (a notice after each committed household settings write) is a small pull request of its own, merged before this package's pull request.
 - The engines are handed to the admin handlers of Admin backend, so its voice test and transcription test run on the real engines.
+- The start-up also builds the real speaker matcher (CAM++) and the real speech gate, and hands them, with the speech to text and text to speech engines, to the voice engines slot that Voice wired in the server leaves.
 - A change to a speech setting takes effect on the engines without a restart.
 - A small wiring pull request for the server's start-up, which S2 owns; it rebases on whichever dispatch change landed first.
 

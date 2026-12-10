@@ -241,6 +241,18 @@ Assumed, needing a build to confirm:
   model trained on Chinese alone did as well as the English ones on
   single English words. Dutch itself was not measured.
 
+## The enrolment messages
+
+- `enrolment.submit` carries a list of recordings. Each recording is
+  either a wake word, with its phrase, or a sentence, with its number,
+  and holds its audio frames as JSON, like `speech.voice_tested`.
+- The server answers `enrolment.done`, or `enrolment.refused` with a
+  short reason.
+- `enrolment.delete` removes the person's voiceprint and recordings.
+- Only a signed-in person may use them, for their own voice.
+- The messages are in the protocol crate, in a file of their own. See
+  [protocol](../server/protocol.md#enrolment).
+
 ## Settings
 
 The timings and thresholds of this part are settings of an assistant,
@@ -256,11 +268,3 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- Which messages does a device send to enrol a person's voice? The design
-  names no enrolment messages yet.
-  Suggested answer: `enrolment.submit` carries a list of recordings; each
-  recording is either a wake word (with its phrase) or a sentence (with
-  its number), and holds its audio frames as JSON, like
-  `speech.voice_tested`. The server answers `enrolment.done`, or
-  `enrolment.refused` with a short reason. `enrolment.delete` removes the
-  person's voiceprint. Only a signed-in person may use them.

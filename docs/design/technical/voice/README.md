@@ -115,6 +115,23 @@ Not taken over:
 Assumed, needing a measurement on a tablet: that this hears "stop" while
 the device speaks.
 
+## The voice loop in the server
+
+- **The wake word check is inside the voice loop.** Before the loop
+  shows any state for heard speech, it asks the summoner whether the
+  speech is for the assistant: a wake word was said, or a conversation
+  is open. Speech that is only overheard shows no state at all, not even
+  "thinking", and is not answered. The server's summoner answers the
+  question; the loop reaches it through an interface of its own.
+- **A spoken turn streams.** The conversations part has a spoken turn
+  that answers in text pieces as they come, the way the voice loop
+  speaks them. The server's start-up joins the voice loop to it.
+- **The real engines come from "Speech engines in the server".** That
+  package builds the speech to text, the text to speech, the speaker
+  matcher (CAM++) and the speech gate, and hands them to the voice
+  start-up. Until then the start-up has an empty slot for them and the
+  server answers no speech; tests fill it with fakes.
+
 ## A timeline of every request
 
 Every request has a timeline that shows how long each step took: when
@@ -154,23 +171,3 @@ These are targets to tune against, not gates.
   is that match, and which package builds it? The Echo cancelling
   package built only the canceller in `crates/voice/src/echo`; the match
   works on recognised text, which is the voice loop's part.
-- Where does the wake word check happen? The voice loop turns speech into
-  text, and the summoner decides whether a wake word was said, but no
-  code joins the two.
-  Suggested answer: a small wrapper in the server start-up code checks
-  each heard text for the device's wake phrases before the loop passes it
-  to the assistant. If there is no wake word and no conversation is open,
-  the text is dropped. Side effect: speech that is only overheard still
-  shows "thinking" for a moment.
-- How does a spoken turn reach the conversation? The voice loop needs an
-  assistant that answers with text pieces as they come, but the
-  conversations part only has the typed turn.
-  Suggested answer: the conversations part gets a spoken turn that streams
-  the answer in text pieces, added in a small pull request of its own to
-  the folder of the Conversations package. The voice adapter that calls it
-  is written in the server start-up code.
-- Who builds the real speaker matcher (CAM++) and the real speech gate for
-  the running server? Until then the server runs only with fakes.
-  Suggested answer: the package "Speech engines in the server" builds them
-  and hands them to the voice start-up code, next to the speech to text
-  and text to speech engines.
