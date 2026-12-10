@@ -27,6 +27,29 @@ impl ListService {
         Self { store }
     }
 
+    /// Make the household checklist `Shopping` when it is not there yet. It is a normal
+    /// `list.created` event, so every device sees it.
+    pub fn create_household_shopping(&self) -> Result<(), PortError> {
+        let list = ListId("list-shopping".to_string());
+        if self.store.list(&list)?.is_some() {
+            return Ok(());
+        }
+        let event = NewEvent {
+            change: None,
+            kind: LIST_CREATED.to_string(),
+            record_key: Some(list_key(&list)),
+            based_on: None,
+            by: None,
+            data: payload(ListCreated {
+                list,
+                list_name: "Shopping".to_string(),
+                list_kind: kind_name(ListKind::Checklist).to_string(),
+            }),
+        };
+        self.store.record(&LogId::Household, event)?;
+        Ok(())
+    }
+
     /// The list, when this actor may see it.
     fn visible(&self, actor: &Actor, list: &ListId) -> Result<ListSummary, PortError> {
         let summary = self

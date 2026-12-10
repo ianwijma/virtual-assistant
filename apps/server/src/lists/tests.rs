@@ -6,6 +6,7 @@ use std::sync::Arc;
 use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::lists::{ListView, add_item_change, change_item_change};
+use heem_core::ports::event_log::EventLog;
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
@@ -184,6 +185,25 @@ fn an_item_added_by_the_tool_shows_on_a_second_device_and_an_offline_change_is_k
             .collect();
         assert_eq!(shown, expected);
         assert!(b.waiting().await.unwrap().is_empty());
+    });
+}
+
+#[test]
+fn the_shopping_list_is_made_once() {
+    block_on(async {
+        let w = world();
+        w.service.create_household_shopping().unwrap();
+        w.service.create_household_shopping().unwrap();
+        let lists = w.service.lists(&w.context.actor).await.unwrap();
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].name, "Shopping");
+        let events = w
+            .log
+            .read(&device("b"), &LogId::Household, Seq(0), 100)
+            .await
+            .unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, "list.created");
     });
 }
 
