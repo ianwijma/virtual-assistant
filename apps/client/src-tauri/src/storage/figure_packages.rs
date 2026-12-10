@@ -74,22 +74,36 @@ impl FigurePackageStore for DeviceStore {
         // or a concurrent write never leaves a half zip under the final name.
         let written = std::fs::create_dir_all(&self.figures_folder).and_then(|()| {
             static WRITE_COUNTER: AtomicU64 = AtomicU64::new(0);
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |since| since.as_nanos());
-            let temp_path = self.figures_folder.join(format!(
-                "{package_hash}.{}-{}-{nanos}.tmp",
-                std::process::id(),
-                WRITE_COUNTER.fetch_add(1, Ordering::Relaxed)
-            ));
-            let result = (|| {
-                let mut file = std::fs::OpenOptions::new()
+            // Only a temp file this writer created is ever removed: on
+            // `AlreadyExists` a fresh name is tried and nothing is deleted.
+            let mut attempts_left = 8;
+            let (mut file, temp_path) = loop {
+                let nanos = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |since| since.as_nanos());
+                let temp_path = self.figures_folder.join(format!(
+                    "{package_hash}.{}-{}-{nanos}.tmp",
+                    std::process::id(),
+                    WRITE_COUNTER.fetch_add(1, Ordering::Relaxed)
+                ));
+                match std::fs::OpenOptions::new()
                     .write(true)
                     .create_new(true)
-                    .open(&temp_path)?;
+                    .open(&temp_path)
+                {
+                    Ok(file) => break (file, temp_path),
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::AlreadyExists
+                            && attempts_left > 1 =>
+                    {
+                        attempts_left -= 1;
+                    }
+                    Err(error) => return Err(error),
+                }
+            };
+            let result = (|| {
                 file.write_all(&package_bytes)?;
                 file.sync_all()?;
-                drop(file);
                 std::fs::rename(&temp_path, self.figures_folder.join(&file_name))
             })();
             if result.is_err() {
