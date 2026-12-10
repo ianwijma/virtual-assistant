@@ -432,10 +432,17 @@ impl SignInStore for DeviceStore {
     }
 }
 
-/// Deletes every saved event, read position and outbox change. The caller's
-/// transaction decides when it becomes final.
+/// Deletes every saved event, read position, outbox change and timer. The
+/// caller's transaction decides when it becomes final. Repeat days go before
+/// their timers, so this does not rely on the foreign-key pragma.
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
-    for table in ["saved_log_events", "log_read_positions", "outbox_changes"] {
+    for table in [
+        "saved_log_events",
+        "log_read_positions",
+        "outbox_changes",
+        "timer_repeat_days",
+        "timers",
+    ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])
             .map_err(port_error)?;
