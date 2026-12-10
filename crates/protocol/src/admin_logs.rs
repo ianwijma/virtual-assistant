@@ -36,6 +36,18 @@ pub struct LogFilter {
     pub device: Option<DeviceId>,
 }
 
+/// A place in a log, to ask for the page after it. It is the time and the id
+/// of the last entry of the previous page. The id breaks a tie between
+/// entries of the same time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct LogPosition {
+    /// The time of the entry.
+    pub at: Timestamp,
+    /// The id of the entry.
+    #[ts(type = "number")]
+    pub entry_id: i64,
+}
+
 /// One step of a request timeline.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct RequestTimelineStep {
@@ -176,6 +188,11 @@ pub struct AdminAccessEntry {
 pub struct ListRequestTimelines {
     /// Which timelines to return.
     pub filter: LogFilter,
+    /// Only timelines older than this position: the last entry of the
+    /// previous page. Without it the newest page is returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub before: Option<LogPosition>,
 }
 
 impl Message for ListRequestTimelines {
@@ -187,6 +204,8 @@ impl Message for ListRequestTimelines {
 pub struct RequestTimelinesListed {
     /// The timelines.
     pub timelines: Vec<RequestTimelineEntry>,
+    /// Whether older timelines exist than the last one returned.
+    pub older_entries_exist: bool,
 }
 
 impl Message for RequestTimelinesListed {
@@ -202,6 +221,11 @@ impl Message for RequestTimelinesListed {
 pub struct ListSummoningDecisions {
     /// Which decisions to return.
     pub filter: LogFilter,
+    /// Only decisions older than this position: the last entry of the
+    /// previous page. Without it the newest page is returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub before: Option<LogPosition>,
 }
 
 impl Message for ListSummoningDecisions {
@@ -213,6 +237,8 @@ impl Message for ListSummoningDecisions {
 pub struct SummoningDecisionsListed {
     /// The decisions.
     pub decisions: Vec<SummoningDecisionEntry>,
+    /// Whether older decisions exist than the last one returned.
+    pub older_entries_exist: bool,
 }
 
 impl Message for SummoningDecisionsListed {
@@ -233,6 +259,11 @@ pub struct ListSettingChanges {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub setting_key: Option<String>,
+    /// Only changes older than this position: the last entry of the
+    /// previous page. Without it the newest page is returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub before: Option<LogPosition>,
 }
 
 impl Message for ListSettingChanges {
@@ -244,6 +275,8 @@ impl Message for ListSettingChanges {
 pub struct SettingChangesListed {
     /// The changes.
     pub changes: Vec<SettingChangeLogEntry>,
+    /// Whether older changes exist than the last one returned.
+    pub older_entries_exist: bool,
 }
 
 impl Message for SettingChangesListed {
@@ -289,6 +322,11 @@ impl Message for SettingChangeUndone {
 pub struct ListAdminAccess {
     /// Which entries to return.
     pub filter: LogFilter,
+    /// Only entries older than this position: the last entry of the
+    /// previous page. Without it the newest page is returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub before: Option<LogPosition>,
 }
 
 impl Message for ListAdminAccess {
@@ -300,6 +338,8 @@ impl Message for ListAdminAccess {
 pub struct AdminAccessListed {
     /// The entries.
     pub entries: Vec<AdminAccessEntry>,
+    /// Whether older entries exist than the last one returned.
+    pub older_entries_exist: bool,
 }
 
 impl Message for AdminAccessListed {

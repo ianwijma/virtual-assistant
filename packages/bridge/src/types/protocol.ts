@@ -1993,25 +1993,43 @@ export type ListRequestTimelines = {
 /**
  * Which timelines to return.
  */
-filter: LogFilter, };
+filter: LogFilter, 
+/**
+ * Only timelines older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPosition, };
 
 export type RequestTimelinesListed = { 
 /**
  * The timelines.
  */
-timelines: Array<RequestTimelineEntry>, };
+timelines: Array<RequestTimelineEntry>, 
+/**
+ * Whether older timelines exist than the last one returned.
+ */
+older_entries_exist: boolean, };
 
 export type ListSummoningDecisions = { 
 /**
  * Which decisions to return.
  */
-filter: LogFilter, };
+filter: LogFilter, 
+/**
+ * Only decisions older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPosition, };
 
 export type SummoningDecisionsListed = { 
 /**
  * The decisions.
  */
-decisions: Array<SummoningDecisionEntry>, };
+decisions: Array<SummoningDecisionEntry>, 
+/**
+ * Whether older decisions exist than the last one returned.
+ */
+older_entries_exist: boolean, };
 
 export type ListSettingChanges = { 
 /**
@@ -2021,13 +2039,22 @@ filter: LogFilter,
 /**
  * Only changes of the setting with this key.
  */
-setting_key?: string, };
+setting_key?: string, 
+/**
+ * Only changes older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPosition, };
 
 export type SettingChangesListed = { 
 /**
  * The changes.
  */
-changes: Array<SettingChangeLogEntry>, };
+changes: Array<SettingChangeLogEntry>, 
+/**
+ * Whether older changes exist than the last one returned.
+ */
+older_entries_exist: boolean, };
 
 export type UndoSettingChange = { 
 /**
@@ -2049,13 +2076,22 @@ export type ListAdminAccess = {
 /**
  * Which entries to return.
  */
-filter: LogFilter, };
+filter: LogFilter, 
+/**
+ * Only entries older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPosition, };
 
 export type AdminAccessListed = { 
 /**
  * The entries.
  */
-entries: Array<AdminAccessEntry>, };
+entries: Array<AdminAccessEntry>, 
+/**
+ * Whether older entries exist than the last one returned.
+ */
+older_entries_exist: boolean, };
 
 /** The body of every message, by its `type`. */
 export type Messages = {
