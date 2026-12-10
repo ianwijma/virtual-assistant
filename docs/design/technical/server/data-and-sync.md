@@ -53,6 +53,14 @@ each connection: after the welcome it sends `sync.follow` and the outbox
 as one `sync.push`, stores `sync.events`, answers `sync.read_to`, and
 clears the outbox on `sync.push_result`.
 
+**The device store's sync state belongs to one server and one sign-in.**
+The saved events, the read positions and the outbox are emptied when the
+device forgets its sign-in, and when it pairs with a server whose address
+or pinned key differs from the stored one. Otherwise changes made for one
+household would be pushed into another, and the new server's events at or
+below the old read position would be skipped. The same server and key keep
+the state. The package "Device store wired in the client" builds it.
+
 **On a device, each functionality keeps dedicated tables with proper
 columns.** The core's storage ports are five typed stores: the sync
 client's outbox, read positions and saved events, and the bridge's
@@ -242,14 +250,3 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
-- The device store keeps the saved events, the read positions and the
-  outbox for the device, not per server. What happens to them when the
-  device connects to another server (another address or pinned key, for
-  example after the home server is reinstalled) or forgets its sign-in?
-  Left as they are, changes made for one household are pushed into
-  another, and the new server's events at or below the old read position
-  are skipped.
-  Suggested answer: the device store's sync state (saved events, read
-  positions, outbox) is emptied when the device forgets its sign-in or
-  pairs with a server whose address or pinned key differs from the
-  stored one. It is done in "Device store wired in the client".

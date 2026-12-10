@@ -1439,6 +1439,7 @@ A building thread. Follow-up to Device store: the store exists but nothing opens
 - The app hands the store's typed stores to the core.
 - The dead-code allowance in the storage module is removed.
 - The credential leaves `server.json` and is kept only in the device store's sign-in table. `server.json` keeps the server address and the pinned key.
+- The device store's sync state (saved events, read positions, outbox) is emptied when the device forgets its sign-in, and when it pairs with a server whose address or pinned key differs from the stored one.
 
 Owns: the lines in `apps/client/src-tauri` (`src/main.rs` and the app set-up) that build the core with the sync client, open the store and hand it to the core, `apps/client/src-tauri/src/stored_server.rs`, and the dead-code allowance line in `apps/client/src-tauri/src/storage/mod.rs`.
 
