@@ -365,7 +365,11 @@ function AssistantForm(props: {
                   Using the household voice.
                 </span>
               ) : (
-                <Button size="small" onClick={() => change({ voice: null })}>
+                <Button
+                  size="small"
+                  className="self-start"
+                  onClick={() => change({ voice: null })}
+                >
                   Use the household voice
                 </Button>
               )}
