@@ -118,7 +118,11 @@ state of the screen, and every visit loads from the server.
   devices" and "Admin pages: assistants, AI and speech" have merged
   (the features page only as far as a member sees it). The
   panel is built against the real server: there is no mock data for a
-  member, and tests sign in as a member on a test server. The purpose is that a
+  member, and tests sign in as a member on a test server. The role field
+  on a member's own profile page is shown read-only; only changing it is
+  forbidden. A job in CI checks that a member signs in on a real server:
+  an end-to-end job that builds the server and the panel and drives the
+  panel in a browser, added before part 1 merges. The purpose is that a
   member can set up their own things when needed, for example create
   their own assistant, also a second one. The client apps have no such
   pages, because their settings are for the device only and a person's
@@ -348,10 +352,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- The role field on a member's own page (needs preview): a) shown
-  read-only, or b) hidden?
-  Suggested answer: a). The person page holds the role; only changing it
-  is forbidden.
 - Household devices in a member's Devices list (needs preview): a)
   hidden, or b) shown read-only, in their own group?
   Suggested answer: a). The decided example says "only their own
@@ -365,12 +365,3 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
-- How does the check that a member signs in on a test server run in CI?
-  Part 1 was checked by hand with a browser script against the built
-  server (kept outside the repository); CI runs only unit tests of the
-  member pages. a) Commit the browser run as an end-to-end job that
-  builds the server and the panel. b) Add a Rust server test for the
-  member's calls only. c) Keep checking by hand until the minimum viable
-  product is reached.
-  Suggested answer: a), added after the minimum viable product; until
-  then by hand.

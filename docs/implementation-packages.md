@@ -1326,33 +1326,33 @@ A building thread.
   for a member; tests sign in as a member on a test server.
 - The package is built in two parts, each with its own pull request
   (decision 1355, which replaces decision 1345):
-  - Part 1, to start now: the role, the routing of a member into the
-    panel, the removal of the refusal, and showing a member only the
-    destinations they may reach.
-  - Part 2, later: the member's own devices, own profile and own
-    assistants, and the features page only as far as a member sees it.
-    What a member sees is decided in decisions 1361 to 1367 (own
-    profile as the landing page, a "Profile" entry, and the People,
-    AI providers, Speech, AI command-line tool, Feedback, log and
-    household assistant pages hidden; galleries read-only with
-    pictures added). Four questions on a member's own pages are still
-    open (role field, household devices, guest setting, removing an
-    own picture). It waits for "Admin pages: people
-    and devices" and "Admin pages: assistants, AI and speech" to be
-    merged.
-- Two small pull requests come first, both in the folders named here:
-  the role is added to the session welcome message (`session.welcome`)
-  in a small protocol and server pull request, merged first; and the
-  server leaves the devices a member has removed out of what it sends
-  them, a small pull request in Admin backend's folder
-  (`apps/server/src/admin`) made by this thread.
+  - Part 1: the role, the routing of a member into the panel, the
+    removal of the refusal, and showing a member only the destinations
+    they may reach. It is in pull requests 255 (the role in the welcome
+    and the sign-in grant), 256 (a member gets no removed devices), 281
+    (the member pages) and 280 (the wiring), and one more pull request
+    with the end-to-end check below.
+  - Part 2: the member's own devices, own profile and own assistants,
+    and the features page only as far as a member sees it. What a
+    member sees is decided in decisions 1361 to 1367 (own profile as
+    the landing page, a "Profile" entry, and the People, AI providers,
+    Speech, AI command-line tool, Feedback, log and household assistant
+    pages hidden; galleries read-only with pictures added). The role
+    field on the own profile page is read-only. Three questions on a
+    member's own pages are still open (household devices, guest
+    setting, removing an own picture). It waits for "Admin pages:
+    people and devices" and "Admin pages: assistants, AI and speech" to
+    be merged.
+- An end-to-end job in CI checks that a member signs in on a real
+  server: it builds the server and the panel and drives the panel in a
+  browser. It is added before part 1 merges.
 - Pull request 166 holds the decisions and the open questions only.
 
 Owns: `apps/web-admin/src/pages/member`.
 
 Needs: Part 1: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server. Part 2 adds: Admin pages: people and devices, Admin pages: assistants, AI and speech.
 
-Done when: Part 1: against the real server, a person who is not an admin signs in to the panel, is routed in, the refusal is gone, and they see only the destinations a member may reach. Part 2: against the real server, a member who is not an admin sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
+Done when: Part 1: against the real server, a person who is not an admin signs in to the panel, is routed in, the refusal is gone, and they see only the destinations a member may reach; the end-to-end job in CI passes. Part 2: against the real server, a member who is not an admin sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
 

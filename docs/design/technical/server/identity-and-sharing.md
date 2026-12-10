@@ -316,10 +316,6 @@ The settings model is in [settings](settings.md).
 Admin pages: a member's own things. The same questions sit in
 [the admin panel](../clients/web-admin.md#open-questions).
 
-- The role field on a member's own page (needs preview): a) shown
-  read-only, or b) hidden?
-  Suggested answer: a). The person page holds the role; only changing it
-  is forbidden.
 - May a member remove a picture they added themselves to a wallpaper
   gallery? a) Yes, only their own pictures. b) No, a member only adds;
   removing is for an admin.
