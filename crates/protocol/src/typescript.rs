@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, assistants, audio, character, devices, figure, health, ids, layouts, notifications,
-    people, permission, reference, session, setup, signin, sync, voice,
+    admin, assistants, audio, character, devices, figure, figure_files, health, ids, layouts,
+    notifications, people, permission, reference, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -170,6 +170,10 @@ pub fn protocol_ts() -> String {
     o.message::<health::Pong>();
     // Audio.
     o.plain::<audio::AudioFrame>();
+    // Figure files.
+    o.plain::<figure_files::FigurePackageRef>();
+    o.plain::<figure_files::AssistantFigure>();
+    o.message::<figure_files::AssistantFigures>();
     // Figure.
     o.plain::<figure::BonePose>();
     o.plain::<figure::ExpressionWeight>();
