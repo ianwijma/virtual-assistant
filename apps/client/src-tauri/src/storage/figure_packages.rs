@@ -1,9 +1,13 @@
 //! The figure packages of the device store: a row per zip in `figure_packages`,
 //! and the zip as a file in the `figures` folder next to the database.
 
+use std::collections::BTreeMap;
+use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use heem_core::figures::port::{FigurePackageStore, StoredFigurePackage};
+use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+use heem_protocol::ids::AssistantId;
 use rusqlite::{OptionalExtension, params};
 
 use super::DeviceStore;
@@ -65,8 +69,15 @@ impl FigurePackageStore for DeviceStore {
             return;
         }
         let file_name = format!("{package_hash}.zip");
-        let written = std::fs::create_dir_all(&self.figures_folder)
-            .and_then(|()| std::fs::write(self.figures_folder.join(&file_name), &package_bytes));
+        // Written beside the target and renamed, so a crash never leaves a half zip.
+        let written = std::fs::create_dir_all(&self.figures_folder).and_then(|()| {
+            let temp_path = self.figures_folder.join(format!("{file_name}.tmp"));
+            let mut file = std::fs::File::create(&temp_path)?;
+            file.write_all(&package_bytes)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temp_path, self.figures_folder.join(&file_name))
+        });
         if let Err(error) = written {
             eprintln!("heem: figure package {package_hash}: {error}");
             return;
@@ -98,6 +109,105 @@ impl FigurePackageStore for DeviceStore {
             ],
         ) {
             eprintln!("heem: figure package {package_hash}: {error}");
+        }
+    }
+}
+
+impl DeviceStore {
+    fn read_assistant_figures(&self) -> Result<Vec<AssistantFigure>, rusqlite::Error> {
+        let connection = self
+            .lock()
+            .map_err(|error| rusqlite::Error::InvalidParameterName(error.to_string()))?;
+        let mut choices_by_assistant: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        let mut choices = connection.prepare(
+            "SELECT assistant_id, option_name, choice_name FROM assistant_figure_choices",
+        )?;
+        for row in choices.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))? {
+            let (assistant_id, option_name, choice_name): (String, String, String) = row?;
+            choices_by_assistant
+                .entry(assistant_id)
+                .or_default()
+                .insert(option_name, choice_name);
+        }
+        let mut figures = connection.prepare(
+            "SELECT assistant_id, figure_id, figure_version, package_hash \
+             FROM assistant_figures ORDER BY assistant_id",
+        )?;
+        let rows = figures.query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?;
+        let mut assistants = Vec::new();
+        for row in rows {
+            let (assistant_id, figure_id, figure_version, package_hash): (
+                String,
+                String,
+                String,
+                String,
+            ) = row?;
+            let choices = choices_by_assistant
+                .remove(&assistant_id)
+                .unwrap_or_default();
+            assistants.push(AssistantFigure {
+                assistant_id: AssistantId(assistant_id),
+                figure: Some(FigurePackageRef {
+                    figure_id,
+                    figure_version,
+                    package_hash,
+                    choices,
+                }),
+            });
+        }
+        Ok(assistants)
+    }
+
+    fn write_assistant_figures(
+        &self,
+        assistants: &[AssistantFigure],
+    ) -> Result<(), rusqlite::Error> {
+        let mut connection = self
+            .lock()
+            .map_err(|error| rusqlite::Error::InvalidParameterName(error.to_string()))?;
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM assistant_figures", [])?;
+        let now = now_ms();
+        for assistant in assistants {
+            let Some(figure) = &assistant.figure else {
+                continue;
+            };
+            transaction.execute(
+                "INSERT INTO assistant_figures \
+                 (assistant_id, figure_id, figure_version, package_hash, told_at_ms) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    assistant.assistant_id.0,
+                    figure.figure_id,
+                    figure.figure_version,
+                    figure.package_hash,
+                    now
+                ],
+            )?;
+            for (option_name, choice_name) in &figure.choices {
+                transaction.execute(
+                    "INSERT INTO assistant_figure_choices (assistant_id, option_name, choice_name) \
+                     VALUES (?1, ?2, ?3)",
+                    params![assistant.assistant_id.0, option_name, choice_name],
+                )?;
+            }
+        }
+        transaction.commit()
+    }
+}
+
+impl AssistantFigureStore for DeviceStore {
+    fn assistant_figures(&self) -> Vec<AssistantFigure> {
+        self.read_assistant_figures()
+            .inspect_err(|error| eprintln!("heem: assistant figures: {error}"))
+            .unwrap_or_default()
+    }
+
+    fn replace_assistant_figures(&self, assistants: &[AssistantFigure]) {
+        if let Err(error) = self.write_assistant_figures(assistants) {
+            eprintln!("heem: assistant figures: {error}");
         }
     }
 }

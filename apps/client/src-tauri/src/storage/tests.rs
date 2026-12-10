@@ -58,6 +58,72 @@ fn session(log: &Arc<MemoryEventLog>, device: &str) -> SyncSession {
     )
 }
 
+#[test]
+fn figure_files_survive_a_restart_and_a_damaged_zip_is_fetched_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use heem_core::figures::port::{FetchError, FigurePackageFetch};
+    use heem_core::figures::{FigureFiles, PackageSource, ShippedFigures, package_hash};
+    use heem_protocol::figure_files::{AssistantFigure, AssistantFigures, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    struct CountingFetch(Arc<AtomicUsize>);
+
+    #[async_trait::async_trait]
+    impl FigurePackageFetch for CountingFetch {
+        async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(include_bytes!("../../../../../figures/axolotl/package/axolotl.zip").to_vec())
+        }
+    }
+
+    let zip = include_bytes!("../../../../../figures/axolotl/package/axolotl.zip");
+    let wanted = package_hash(zip);
+    let assistant_id = AssistantId("assistant-1".to_string());
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let (dir, path) = store_file();
+    let service = |path: &Path| {
+        FigureFiles::new(
+            CountingFetch(fetches.clone()),
+            DeviceStore::open(path).unwrap(),
+            ShippedFigures::default(),
+        )
+    };
+
+    let mut first = service(&path);
+    first.apply(AssistantFigures {
+        assistants: vec![AssistantFigure {
+            assistant_id: assistant_id.clone(),
+            figure: Some(FigurePackageRef {
+                figure_id: "axolotl".to_string(),
+                figure_version: "1".to_string(),
+                package_hash: wanted.clone(),
+                choices: [("colour".to_string(), "pink".to_string())].into(),
+            }),
+        }],
+    });
+    let loaded = block_on(first.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Fetched);
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    drop(first);
+
+    // A new start, without being told again.
+    let second = service(&path);
+    let figure = second.figure_of(&assistant_id).expect("figure kept");
+    assert_eq!(
+        figure.choices.get("colour").map(String::as_str),
+        Some("pink")
+    );
+    let loaded = block_on(second.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Stored);
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+    std::fs::write(dir.path().join(format!("figures/{wanted}.zip")), b"garbage").unwrap();
+    let loaded = block_on(second.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Fetched);
+    assert_eq!(fetches.load(Ordering::SeqCst), 2);
+}
+
 fn ids(changes: &[Change]) -> Vec<String> {
     changes.iter().map(|c| c.change.0.clone()).collect()
 }
