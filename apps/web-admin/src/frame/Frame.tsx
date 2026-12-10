@@ -2,6 +2,7 @@ import {
   Chat,
   Cpu,
   Desktop,
+  Key,
   Microphone,
   Plus,
   Robot,
@@ -25,6 +26,11 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import {
+  createFakeVaultApi,
+  createServerVaultApi,
+  VaultPage,
+} from "../pages/vault";
+import {
   keepPageLocation,
   listPeopleOnServer,
   type Opened,
@@ -43,6 +49,7 @@ const DESTINATIONS = [
     summary: "What the assistants think with.",
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
+  { name: "Vault", icon: Key, summary: "The secrets the server uses." },
   { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
 ];
 
@@ -70,6 +77,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const onServer = !import.meta.env.DEV;
   const [people, setPeople] = useState<Person[]>(() =>
     import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [],
+  );
+  const [vaultApi] = useState(() =>
+    onServer
+      ? createServerVaultApi(bridge)
+      : createFakeVaultApi(["openrouter_api_key"]),
   );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
@@ -148,13 +160,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [deep, setDeep] = useState(true);
   const rail =
     narrow && deep && destination === "People" && person !== undefined;
-  const showDestinations = phone ? level === "destinations" : true;
-  const showList = phone ? level === "list" : true;
-  const showPage = phone ? level === "page" : !narrow || rail;
+  // The vault has no list column: its page takes the place of the list.
+  const noList = destination === "Vault";
+  const shownLevel = noList && level === "list" ? "page" : level;
+  const showDestinations = phone ? shownLevel === "destinations" : true;
+  const showList = !noList && (phone ? shownLevel === "list" : true);
+  const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
-  else if (narrow) columns = "grid-cols-[15rem_1fr]";
+  else if (narrow || noList) columns = "grid-cols-[15rem_1fr]";
 
   return (
     <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
@@ -265,14 +280,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           <BackLink
             className="self-start"
             onClick={() => {
-              setLevel("list");
+              setLevel(noList ? "destinations" : "list");
               setDeep(false);
             }}
           >
             Back
           </BackLink>
         ) : null}
-        {destination === "People" && person ? (
+        {destination === "Vault" ? (
+          <VaultPage api={vaultApi} />
+        ) : destination === "People" && person ? (
           <>
             <Path parts={["People", person.name]} />
             <h1 className="type-title">{person.name}</h1>
