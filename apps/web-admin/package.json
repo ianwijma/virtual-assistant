@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "vite build && vite build --config vite.worker.config.ts",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:browser": "playwright install --only-shell chromium",
+    "e2e": "playwright test --config src/pages/member/e2e/playwright.config.ts"
   },
   "dependencies": {
     "@heem/assets": "workspace:*",
@@ -19,10 +21,12 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",

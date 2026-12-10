@@ -25,6 +25,8 @@ import {
   Search,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { destinationsFor, landingFor } from "../pages/member/destinations";
+import { MemberPage } from "../pages/member/MemberPage";
 import {
   createFakeVaultApi,
   createServerVaultApi,
@@ -84,17 +86,28 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       : createFakeVaultApi(["openrouter_api_key"]),
   );
   const [signingOut, setSigningOut] = useState(false);
+  const [peopleProblem, setPeopleProblem] = useState("");
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
-  const [destination, setDestination] = useState("People");
+  // A member gets only their own destinations, with no list column; the
+  // server still judges every request.
+  const member = opened.role === "member";
+  const destinations = destinationsFor(
+    member ? "member" : "admin",
+    DESTINATIONS,
+  );
+  const [destination, setDestination] = useState(() =>
+    landingFor(member ? "member" : "admin"),
+  );
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
   // On a phone one level shows at a time. Arrival shows the People list, or
   // the person page that was open before a reload.
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
-    opened.personId === undefined ? "list" : "page",
+    opened.personId === undefined && !member ? "list" : "page",
   );
+  const listLevel = member ? "page" : "list";
   const person = people.find((one) => one.email === chosen);
 
   // Kept for a reload, once the people are known: "people/<person id>" while
@@ -118,7 +131,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // what the set-up learned.
   // A person of the stored page that is gone falls back to the first one.
   useEffect(() => {
-    if (!onServer) return;
+    if (!onServer || member) return;
     let current = true;
     listPeopleOnServer(bridge)
       .then((listed) => {
@@ -131,11 +144,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             listed[0]?.email,
         );
       })
-      .catch(() => {});
+      .catch((error: Error) => current && setPeopleProblem(error.message));
     return () => {
       current = false;
     };
-  }, [bridge, onServer, opened.personId]);
+  }, [bridge, onServer, member, opened.personId]);
 
   // Only a signed-in browser of the real server has a device to remove.
   const signOutControl =
@@ -155,19 +168,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const signOutBanner = signOutProblem ? (
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
-  const shown = DESTINATIONS.find((one) => one.name === destination);
+  const shown = destinations.find((one) => one.name === destination);
   // With two columns the third level (a person) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
     narrow && deep && destination === "People" && person !== undefined;
-  // The vault has no list column: its page takes the place of the list.
-  const noList = destination === "Vault";
+  // A member and the vault have no list column: the page takes its place.
+  const noList = member || destination === "Vault";
   const shownLevel = noList && level === "list" ? "page" : level;
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
   const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
+  else if (member) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
   else if (narrow || noList) columns = "grid-cols-[15rem_1fr]";
 
@@ -175,7 +189,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
       {rail ? (
         <Glass className="flex flex-col items-center gap-3 overflow-y-auto p-3">
-          {DESTINATIONS.map((one) => (
+          {destinations.map((one) => (
             <RoundButton
               key={one.name}
               size="small"
@@ -206,7 +220,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
           <Search aria-label="Search settings" placeholder="Search" />
           <List kind="inset" className="p-0">
-            {DESTINATIONS.map((one) => (
+            {destinations.map((one) => (
               <Row
                 key={one.name}
                 leading={<Icon icon={one.icon} />}
@@ -214,7 +228,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 selected={one.name === destination}
                 onClick={() => {
                   setDestination(one.name);
-                  setLevel("list");
+                  setLevel(listLevel);
                   setDeep(false);
                 }}
               />
@@ -249,6 +263,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         <h2 className="type-heading px-3">{destination}</h2>
         {destination === "People" ? (
           <>
+            {peopleProblem ? (
+              <Banner kind="error">{peopleProblem}</Banner>
+            ) : null}
             <List className="flex-1">
               {people.map((one) => (
                 <Row
@@ -287,7 +304,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             Back
           </BackLink>
         ) : null}
-        {destination === "Vault" ? (
+        {member ? (
+          opened.person ? (
+            <MemberPage
+              bridge={bridge}
+              person={opened.person}
+              destination={destination}
+            />
+          ) : null
+        ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
         ) : destination === "People" && person ? (
           <>

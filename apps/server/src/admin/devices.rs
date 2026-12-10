@@ -1,5 +1,6 @@
 //! The device messages of the admin panel. An admin sees and changes every
-//! device; a member sees and changes their own personal devices. A device's
+//! device; a member sees and changes their own personal devices, without the
+//! removed ones. A device's
 //! kind never changes, so there is no message for it.
 
 use heem_core::ports::PortError;
@@ -13,7 +14,7 @@ use heem_protocol::devices::DeviceDone;
 use heem_protocol::ids::Timestamp;
 
 use super::Admin;
-use super::permit::{admin_only, admin_or_own_device};
+use super::permit::{admin_only, admin_or_active_own_device};
 use crate::identity::DeviceRecord;
 
 impl Admin {
@@ -45,7 +46,9 @@ impl Admin {
                         .iter()
                         .filter(|record| {
                             admin_only(actor)
-                                || (record.person.is_some() && record.person == actor.person)
+                                || (record.person.is_some()
+                                    && record.person == actor.person
+                                    && !record.revoked)
                         })
                         .map(|record| self.listed_device(record))
                         .collect();
@@ -56,7 +59,9 @@ impl Admin {
                 let Some(message) = self.decode::<GetDevice>(envelope) else {
                     return Ok(true);
                 };
-                if !admin_or_own_device(&self.identity, actor, &message.device)? {
+                // A member does not see their removed devices; only an admin
+                // sees, and restores, a removed device.
+                if !admin_or_active_own_device(&self.identity, actor, &message.device)? {
                     self.deny(actor, re, "you may only read your own devices");
                     return Ok(true);
                 }
@@ -85,7 +90,7 @@ impl Admin {
                 let Some(message) = self.decode::<RenameDevice>(envelope) else {
                     return Ok(true);
                 };
-                if !admin_or_own_device(&self.identity, actor, &message.device)? {
+                if !admin_or_active_own_device(&self.identity, actor, &message.device)? {
                     self.deny(actor, re, "you may only change your own devices");
                     return Ok(true);
                 }
@@ -102,7 +107,7 @@ impl Admin {
                 let Some(message) = self.decode::<SetDeviceRoom>(envelope) else {
                     return Ok(true);
                 };
-                if !admin_or_own_device(&self.identity, actor, &message.device)? {
+                if !admin_or_active_own_device(&self.identity, actor, &message.device)? {
                     self.deny(actor, re, "you may only change your own devices");
                     return Ok(true);
                 }
