@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import type { VaultApi } from "./api";
+import { type Draft, emptyDraft, failed, submit } from "./draft";
 
 /** What the open sheet is for: a new secret, a new value for one, or removing one. */
 type Open =
@@ -45,10 +46,9 @@ export function VaultPage(props: { api: VaultApi }) {
   const [loaded, setLoaded] = useState(false);
   const [loadProblem, setLoadProblem] = useState("");
   const [open, setOpen] = useState<Open | undefined>();
-  const [typedName, setTypedName] = useState("");
-  const [typedValue, setTypedValue] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState("");
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const { typedName, typedValue, problem } = draft;
+  const sending = draft.waiting;
   // Which sheet is open now, and which list request is the newest.
   const sheetId = useRef(0);
   const listId = useRef(0);
@@ -78,26 +78,20 @@ export function VaultPage(props: { api: VaultApi }) {
   const close = () => {
     sheetId.current += 1;
     setOpen(undefined);
-    setTypedName("");
-    setTypedValue("");
-    setProblem("");
-    setSending(false);
+    setDraft(emptyDraft);
   };
 
   const begin = (next: Open) => {
     sheetId.current += 1;
-    setTypedName("");
-    setTypedValue("");
-    setProblem("");
-    setSending(false);
+    setDraft(emptyDraft);
     setOpen(next);
   };
 
-  const send = (work: Promise<void>) => {
+  const send = (start: (secretValue: string) => Promise<void>) => {
     const mine = sheetId.current;
-    setSending(true);
-    setProblem("");
-    work.then(
+    const sent = submit(draft);
+    setDraft(sent.draft);
+    start(sent.secretValue).then(
       () => {
         if (mine !== sheetId.current) {
           reload();
@@ -108,8 +102,7 @@ export function VaultPage(props: { api: VaultApi }) {
       },
       (error: unknown) => {
         if (mine !== sheetId.current) return;
-        setSending(false);
-        setProblem(messageOf(error));
+        setDraft((current) => failed(current, messageOf(error)));
       },
     );
   };
@@ -117,15 +110,13 @@ export function VaultPage(props: { api: VaultApi }) {
   const save = () => {
     if (open === undefined || open.kind === "remove") return;
     const secretName = open.kind === "add" ? typedName : open.secretName;
-    // The value leaves the page here: only this local goes to the request.
-    const secretValue = typedValue;
-    setTypedValue("");
-    send(api.setSecret(secretName, secretValue));
+    send((secretValue) => api.setSecret(secretName, secretValue));
   };
 
   const remove = () => {
     if (open?.kind !== "remove") return;
-    send(api.removeSecret(open.secretName));
+    const { secretName } = open;
+    send(() => api.removeSecret(secretName));
   };
 
   const cannotSave =
@@ -208,7 +199,9 @@ export function VaultPage(props: { api: VaultApi }) {
                 type="text"
                 autoComplete="off"
                 value={typedName}
-                onValueChange={setTypedName}
+                onValueChange={(typed) =>
+                  setDraft((current) => ({ ...current, typedName: typed }))
+                }
               />
             ) : null}
             <Field
@@ -216,7 +209,9 @@ export function VaultPage(props: { api: VaultApi }) {
               type="password"
               autoComplete="off"
               value={typedValue}
-              onValueChange={setTypedValue}
+              onValueChange={(typed) =>
+                setDraft((current) => ({ ...current, typedValue: typed }))
+              }
             />
           </Sheet>
         </Layer>
