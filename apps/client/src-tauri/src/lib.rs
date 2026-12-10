@@ -9,6 +9,7 @@ mod storage;
 mod stored_server;
 
 use std::error::Error;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use fake_core::FakeCore;
@@ -19,6 +20,7 @@ use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
 use heem_protocol::ids::Credential;
+use storage::DeviceStore;
 use stored_server::StoredServer;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -90,13 +92,22 @@ fn credential_to_keep(
     }
 }
 
+/// Opens the device store in the app data folder, creating the folder first.
+fn open_device_store(data_dir: &Path) -> Result<Arc<DeviceStore>, Box<dyn Error>> {
+    std::fs::create_dir_all(data_dir)?;
+    let store = DeviceStore::open(data_dir.join("device.sqlite")).map_err(|e| e.to_string())?;
+    Ok(Arc::new(store))
+}
+
 /// The bridge in front of the real relay core. With a `server.json`, it
 /// connects to that server at once, with its pin and credential. Without,
 /// it waits for the page's `session.connect`. It keeps the address and pin
 /// in `server.json` after the first successful connection, and the
 /// credential when the server grants it.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    let file = stored_server::path(&app.path().app_data_dir()?);
+    let data_dir = app.path().app_data_dir()?;
+    let file = stored_server::path(&data_dir);
+    let store = open_device_store(&data_dir)?;
     let stored = stored_server::read(&file);
 
     let pinned = Arc::new(PinnedNetwork::new(
@@ -143,6 +154,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         }
         None => RelayCore::waiting(network.clone()),
     };
+    // The relay keeps the sign-in and the last page in the device store.
+    let core = core.with_stores(store.clone(), store.clone());
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
         let pinned = pinned.clone();
@@ -265,6 +278,50 @@ mod tests {
             None
         );
         assert_eq!(credential_to_keep(&saved, "other:1", Some("old-pin")), None);
+    }
+
+    #[test]
+    fn the_device_store_keeps_the_saved_copy_and_outbox_over_a_restart() {
+        use futures::executor::block_on;
+        use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
+        use heem_protocol::sync::{Change, LogEvent};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_device_store(dir.path()).unwrap();
+        let stores = store.sync_stores();
+        for id in ["c1", "c2"] {
+            block_on(stores.outbox.add(Change {
+                change: ChangeId(id.to_owned()),
+                log: LogId::Household,
+                record_key: None,
+                based_on: None,
+                kind: "list.item_added".to_owned(),
+                data: serde_json::json!({ "id": id }),
+            }))
+            .unwrap();
+        }
+        let event = LogEvent {
+            seq: Seq(1),
+            kind: "list.item_added".to_owned(),
+            record_key: None,
+            by: None,
+            at: Timestamp(1),
+            data: serde_json::json!({}),
+        };
+        block_on(stores.saved_events.save(&LogId::Household, vec![event])).unwrap();
+        block_on(stores.read_positions.set(&LogId::Household, Seq(1))).unwrap();
+        drop(stores);
+        drop(store);
+
+        let store = open_device_store(dir.path()).unwrap();
+        let stores = store.sync_stores();
+        let waiting = block_on(stores.outbox.waiting()).unwrap();
+        let ids: Vec<_> = waiting.iter().map(|c| c.change.0.as_str()).collect();
+        assert_eq!(ids, ["c1", "c2"]);
+        let saved = block_on(stores.saved_events.after(&LogId::Household, Seq(0))).unwrap();
+        assert_eq!(saved.len(), 1);
+        let position = block_on(stores.read_positions.position(&LogId::Household)).unwrap();
+        assert_eq!(position, Some(Seq(1)));
     }
 
     #[test]
