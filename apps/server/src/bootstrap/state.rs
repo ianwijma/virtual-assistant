@@ -10,6 +10,7 @@ use heem_core::ports::permission::PermissionCheck;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::notifications::tools as notification_tools;
+use heem_modules::timers::tools as timer_tools;
 use heem_modules::{Gateway, base_tools};
 use heem_voice::wake::WakeSensitivity;
 
@@ -37,6 +38,7 @@ use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
+use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -72,7 +74,11 @@ pub struct AppState {
     /// The live connections.
     pub connections: Arc<Registry>,
     /// The event logs, as the connections read and write them.
-    pub event_log: Arc<ListsEventLog>,
+    pub event_log: Arc<TimersEventLog>,
+    /// How far each device has read each log.
+    pub positions: Arc<ListsEventLog>,
+    /// Timers, alarms and reminders.
+    pub timers: Arc<TimerService>,
     /// The lists, as the assistant's tools use them.
     pub lists: Arc<ListService>,
     /// The announcement on the home network.
@@ -138,18 +144,31 @@ impl AppState {
         let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
         let lists = Arc::new(ListService::new(list_store.clone()));
         lists.create_household_shopping()?;
-        // Devices push list events through this log, so they reach the lists tables too.
-        let event_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let positions = Arc::new(ListsEventLog::new(sqlite_log, list_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
         let connections = Arc::new(Registry::new());
         let notification_calendar = Arc::new(HouseholdCalendar::new());
+        let directory = Arc::new(TableDirectory::new(database.clone()));
         let notifications = Arc::new(NotificationService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(TableDirectory::new(database.clone())),
+            directory.clone(),
             notification_calendar.clone(),
             Arc::new(RegistryDeviceSender::new(connections.clone())),
         )?);
+        let timers = Arc::new(
+            TimerService::new(
+                database.clone(),
+                clock.clone(),
+                directory,
+                notification_calendar.clone(),
+                notifications.clone(),
+            )?
+            .with_own_copies(Arc::new(TableCopyHolders::new(database.clone())))
+            .with_settler(notifications.clone()),
+        );
+        // Devices push list and timer events through this log, so they reach those tables too.
+        let event_log = Arc::new(TimersEventLog::new(positions.clone(), timers.clone()));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(
@@ -164,6 +183,7 @@ impl AppState {
         for tool in base_tools(lists.clone())
             .into_iter()
             .chain(list_tools(lists.clone()))
+            .chain(timer_tools(timers.clone()))
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
         {
@@ -225,6 +245,7 @@ impl AppState {
             module_names,
             providers,
         ));
+        admin.set_timers(timers.clone());
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
@@ -262,6 +283,8 @@ impl AppState {
             waiting_devices,
             connections,
             event_log,
+            positions,
+            timers,
             lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),

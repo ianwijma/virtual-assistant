@@ -188,6 +188,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     let background_tasks = vec![
         spawn_notification_ticks(state.clone()),
+        spawn_timer_ticks(state.clone()),
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
@@ -249,6 +250,17 @@ pub fn load_voice_settings(state: &AppState) {
         &notifications::TableDirectory::new(state.database.clone()),
         &state.wake_sensitivity,
     );
+}
+
+/// Every second: ring the timers that are due.
+fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            interval.tick().await;
+            state.timers.tick().await;
+        }
+    })
 }
 
 /// Every minute: read the settings again, let time pass for notifications, and

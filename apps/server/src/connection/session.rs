@@ -333,7 +333,9 @@ impl Session {
             if self.answer_approval(&actor, &envelope).await? {
                 return Ok(());
             }
-            if self.state.notifications.handle(&actor, &envelope) {
+            let accepted = self.state.notifications.handle(&actor, &envelope);
+            self.state.timers.handle(&envelope, accepted);
+            if accepted {
                 return Ok(());
             }
             if self.state.admin.handle(&actor, &envelope).await? {
@@ -661,7 +663,7 @@ impl Session {
     /// From now on this connection is that registered device.
     fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
-        let positions: Arc<dyn Positions> = self.state.event_log.clone();
+        let positions: Arc<dyn Positions> = self.state.positions.clone();
         self.sync = Some(SyncSession::new(
             log,
             positions,
@@ -679,6 +681,7 @@ impl Session {
             tracing::warn!("a device's form could not be kept: {error}");
         }
         self.state.notifications.device_connected(&device);
+        self.state.timers.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 
