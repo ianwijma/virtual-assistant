@@ -52,6 +52,10 @@ impl VoiceTimelines {
     }
 
     /// The same store, noting the device and person on every timeline it keeps.
+    ///
+    /// No code outside the tests builds a timeline store yet. The voice path
+    /// that will build the `VoiceParts` must call this with the connection's
+    /// device and person, or the logs show timelines without an origin.
     pub fn with_origin(mut self, device: DeviceId, person: Option<PersonId>) -> Self {
         self.origin = Some(TimelineOrigin { device, person });
         self
