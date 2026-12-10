@@ -132,7 +132,7 @@ export function VaultPage(props: { api: VaultApi }) {
       />
       {loadProblem ? <Banner kind="error">{loadProblem}</Banner> : null}
       <List kind="inset">
-        {!loaded ? (
+        {!loaded || (loadProblem && names.length === 0) ? (
           <EmptyLine>
             {loadProblem
               ? "The secrets could not be loaded."
@@ -198,6 +198,7 @@ export function VaultPage(props: { api: VaultApi }) {
                 label="Name"
                 type="text"
                 autoComplete="off"
+                disabled={sending}
                 value={typedName}
                 onValueChange={(typed) =>
                   setDraft((current) => ({ ...current, typedName: typed }))
@@ -208,6 +209,7 @@ export function VaultPage(props: { api: VaultApi }) {
               label="Value"
               type="password"
               autoComplete="off"
+              disabled={sending}
               value={typedValue}
               onValueChange={(typed) =>
                 setDraft((current) => ({ ...current, typedValue: typed }))
