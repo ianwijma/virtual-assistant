@@ -341,9 +341,11 @@ None at the moment.
    winding down? The design says "shortly before". Until the final time
    is set after it is seen on a device, the server wiring passes 5
    seconds. [summoning]
-45. How long are the rows of the summoning log kept, and is speech
-   without a wake word on an idle device stored at all? Every event is
-   now one row, and nothing is deleted. [summoning]
+45. How long are the rows of the summoning log, the access-log entries
+   and the settings audit entries kept, and is speech without a wake
+   word on an idle device stored at all? Every event is now one row, and
+   nothing is deleted. The access log and the settings audit log are
+   decided together with this. [summoning], [identity], [settings]
 46. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
