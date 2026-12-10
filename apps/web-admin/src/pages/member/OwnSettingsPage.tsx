@@ -16,7 +16,17 @@ import {
   changedSettings,
   type OwnSettings,
   ownSettingsOf,
+  savedAfterWrite,
 } from "./ownSettings";
+
+/** The title each setting has on the page, for the line about a refused save. */
+const TITLES: Record<keyof OwnSettings, string> = {
+  approval_reminder_after_answers: "Remind me at the end of an answer",
+  approval_reminder_on_silence: "Remind me after silence",
+  notification_main_action: "Main action",
+  chat_history_advanced_mode: "Advanced history",
+};
+const titleOf = (key: string) => TITLES[key as keyof OwnSettings] ?? key;
 
 const MAIN_ACTIONS = [
   { value: "open", label: "Open" },
@@ -65,9 +75,15 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
     setSaving(true);
     setProblem("");
     writeOwnSettings(bridge, person, changes).then(
-      () => {
+      (denied) => {
         setSaving(false);
-        setSaved(draft);
+        // Written keys become the saved state; refused ones stay as changes.
+        setSaved(savedAfterWrite(saved, draft, denied));
+        if (denied.length > 0) {
+          setProblem(
+            `The server did not save: ${denied.map(titleOf).join(", ")}.`,
+          );
+        }
       },
       (error: Error) => {
         setSaving(false);
@@ -75,10 +91,14 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
       },
     );
   };
-  const toggle = (key: Switch, title: string, description: string) => (
-    <Setting title={title} description={description} changed={isChanged(key)}>
+  const toggle = (key: Switch, description: string) => (
+    <Setting
+      title={TITLES[key]}
+      description={description}
+      changed={isChanged(key)}
+    >
       <Toggle
-        aria-label={title}
+        aria-label={TITLES[key]}
         checked={draft[key]}
         onCheckedChange={(on) => setDraft({ ...draft, [key]: on })}
       />
@@ -93,19 +113,14 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
       <SettingsGroup heading="Approvals">
         {toggle(
           "approval_reminder_after_answers",
-          "Remind me at the end of an answer",
           "When an approval is waiting.",
         )}
-        {toggle(
-          "approval_reminder_on_silence",
-          "Remind me after silence",
-          "When an approval is waiting.",
-        )}
+        {toggle("approval_reminder_on_silence", "When an approval is waiting.")}
       </SettingsGroup>
       <SettingsGroup heading="Notifications">
         <SettingsLine>
           <Select
-            label="Main action"
+            label={TITLES.notification_main_action}
             changed={isChanged("notification_main_action")}
             options={MAIN_ACTIONS}
             value={draft.notification_main_action}
@@ -121,7 +136,6 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
       <SettingsGroup heading="Chat">
         {toggle(
           "chat_history_advanced_mode",
-          "Advanced history",
           "Shows how a screen was composed and which tools were used.",
         )}
       </SettingsGroup>

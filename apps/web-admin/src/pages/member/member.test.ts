@@ -10,6 +10,7 @@ import {
   changedSettings,
   OWN_SETTING_DEFAULTS,
   ownSettingsOf,
+  savedAfterWrite,
 } from "./ownSettings";
 
 const admin = [
@@ -61,4 +62,19 @@ test("own settings send only what changed, and a refusal reads as an error line"
   expect(
     refusalLine({ type: "settings.written", id: 3, body: {} }),
   ).toBeUndefined();
+});
+
+test("a partial save keeps only the refused keys as changes", () => {
+  const draft = {
+    ...OWN_SETTING_DEFAULTS,
+    chat_history_advanced_mode: true,
+    notification_main_action: "acknowledge" as const,
+  };
+  const saved = savedAfterWrite(OWN_SETTING_DEFAULTS, draft, [
+    "notification_main_action",
+  ]);
+  expect(saved.chat_history_advanced_mode).toBe(true);
+  expect(changedSettings(saved, draft)).toEqual([
+    { setting_key: "notification_main_action", value: "acknowledge" },
+  ]);
 });

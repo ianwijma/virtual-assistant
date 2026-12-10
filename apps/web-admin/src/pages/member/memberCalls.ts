@@ -66,20 +66,53 @@ export async function readOwnSettings(
   return (answer.body as SettingsValues).values;
 }
 
-/** Saves own settings. Rejects with one line when the server refuses a key. */
+/**
+ * Saves own settings. Gives the keys the server did not save; the rest were
+ * written. Rejects with one line when the whole write is refused or no answer
+ * comes, for example when the connection drops.
+ */
 export async function writeOwnSettings(
   bridge: Bridge,
   person: string,
   values: SettingValue[],
-): Promise<void> {
-  const answer = await bridge.request("settings.write", {
-    owner: { type: "person", person },
-    values,
-  });
+): Promise<string[]> {
+  const answer = await answerInTime(
+    bridge,
+    bridge.request("settings.write", {
+      owner: { type: "person", person },
+      values,
+    }),
+  );
   expect(answer, "settings.written");
-  const { denied } = answer.body as SettingsWritten;
-  if (denied.length > 0) {
-    throw new Error(`The server did not save: ${denied.join(", ")}.`);
+  return (answer.body as SettingsWritten).denied;
+}
+
+export const NO_ANSWER = "The server did not answer. Try again.";
+const ANSWER_WAIT_MS = 10_000;
+
+/** The answer, or a rejection with `NO_ANSWER` when the connection is lost or time runs out. */
+async function answerInTime(
+  bridge: Bridge,
+  request: Promise<Envelope>,
+  waitMs = ANSWER_WAIT_MS,
+): Promise<Envelope> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop: (() => void) | undefined;
+  const lost = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(NO_ANSWER)), waitMs);
+    // A message kept from before is handed over inside `on`: not a new loss.
+    let armed = false;
+    stop = bridge.on("session.connect_failed", () => {
+      if (armed) reject(new Error(NO_ANSWER));
+    });
+    armed = true;
+  });
+  lost.catch(() => {});
+  try {
+    return await Promise.race([request, lost]);
+  } finally {
+    clearTimeout(timer);
+    stop?.();
   }
 }
 
