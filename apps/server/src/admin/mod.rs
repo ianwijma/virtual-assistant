@@ -32,6 +32,7 @@ use heem_protocol::admin::{AdminRefused, AdminRefusedReason, ListedVoice};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
+use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::conversation::AiProviders;
@@ -72,6 +73,8 @@ pub struct Admin {
     pub module_names: Vec<String>,
     /// The AI providers the tests call, shared with the conversations.
     pub providers: AiProviders,
+    /// Where an admin's read or change of another person's things is noted.
+    pub access_log: AccessLog,
     /// The providers whose last test failed. Kept in memory and forgotten on
     /// restart.
     failing_providers: Mutex<HashSet<String>>,
@@ -100,6 +103,7 @@ impl Admin {
         data_dir: PathBuf,
         module_names: Vec<String>,
         providers: AiProviders,
+        access_log: AccessLog,
     ) -> Self {
         Self {
             identity,
@@ -107,6 +111,7 @@ impl Admin {
             assistants,
             settings,
             providers,
+            access_log,
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
             voices: Mutex::new(Vec::new()),

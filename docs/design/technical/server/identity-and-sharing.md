@@ -225,7 +225,17 @@ a removed device.
   exception: the admin panel has no screen for other people's. The person who deploys the system
   owns the box and the network.
 - This is a server setting that can be tightened later.
-- Admin access to other people's data is logged.
+- Admin access to other people's data is logged. Every admin read or
+  change of another person's person record, devices, settings,
+  assistants and photo writes an access-log entry. Household things and
+  the admin's own things are not logged. A listing that shows several
+  people's things writes one entry per other person shown, with the
+  listing's message as `request_type`. `people.list` and
+  `devices.revoke` are handled in the connection dispatch, outside the
+  admin handlers, and are not yet logged. The person filter of the log
+  matches the admin who acted and the person whose things were read.
+  Entries are kept with no deletion for now. See
+  [web admin](../clients/web-admin.md#the-access-log).
 - **Only admins open the request timeline,** since it shows the first
   words a person said.
 
@@ -312,6 +322,10 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- How long are the rows of the summoning log, the access-log entries and
+  the settings audit entries kept? Nothing is deleted now. See the
+  summoning-log retention question in
+  [summoning](../voice/summoning.md).
 
 Admin pages: a member's own things. The same questions sit in
 [the admin panel](../clients/web-admin.md#open-questions).
