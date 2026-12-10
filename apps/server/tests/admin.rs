@@ -754,6 +754,35 @@ async fn a_member_does_not_get_their_removed_devices() {
         .await;
     assert_eq!(found.assistant.devices, only_live);
 
+    // A member's save from that view keeps the removed device stored.
+    let mut renamed = draft(
+        "Mine again",
+        AssistantOwner::Person {
+            person: w.member_id.clone(),
+        },
+    );
+    renamed.devices = only_live.clone();
+    let changed: AssistantChanged = w
+        .member
+        .ask(&ChangeAssistant {
+            assistant: assistant.clone(),
+            draft: renamed,
+        })
+        .await;
+    assert_eq!(changed.assistant.devices, only_live);
+    let assign = |devices: Vec<DeviceId>| AssignAssistant {
+        assistant: assistant.clone(),
+        owner: AssistantOwner::Person {
+            person: w.member_id.clone(),
+        },
+        devices: DeviceChoice::Chosen { devices },
+    };
+    let assigned: AssistantChanged = w.member.ask(&assign(vec![live.clone()])).await;
+    assert_eq!(assigned.assistant.devices, only_live);
+    // Assigning to a removed device is refused as to an unknown one.
+    expect_denied(&mut w.member, &assign(vec![removed.clone()])).await;
+    expect_denied(&mut w.member, &assign(vec![DeviceId("unknown".into())])).await;
+
     // An admin still gets the removed device.
     let found: AssistantFound = w.admin.ask(&GetAssistant { assistant }).await;
     let DeviceChoice::Chosen { devices } = found.assistant.devices else {

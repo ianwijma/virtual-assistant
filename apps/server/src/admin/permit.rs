@@ -16,23 +16,6 @@ pub fn admin_or_self(actor: &Actor, person: &PersonId) -> bool {
     admin_only(actor) || actor.person.as_ref() == Some(person)
 }
 
-/// An admin, or the person the device belongs to.
-pub fn admin_or_own_device(
-    identity: &Identity,
-    actor: &Actor,
-    device: &DeviceId,
-) -> Result<bool, PortError> {
-    if admin_only(actor) {
-        return Ok(true);
-    }
-    let Some(person) = &actor.person else {
-        return Ok(false);
-    };
-    Ok(identity
-        .device_record(device)?
-        .is_some_and(|device| device.person.as_ref() == Some(person)))
-}
-
 /// An admin, or the person an active (not removed) device belongs to. A
 /// member is refused for their removed device as for an unknown one.
 pub fn admin_or_active_own_device(
