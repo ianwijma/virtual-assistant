@@ -416,6 +416,12 @@ are not gates.
 
 ## Open questions
 
+- How does a timer that the desktop app rings from its own copy reach the
+  person? The app emits a `heem-timers:ringing` event that nothing shows
+  or plays yet. Options: (a) the page plays the alarm sound on repeat and
+  opens the lists and timers area with the ringing timer first; (b) an OS
+  notification with the alarm sound; (c) both. See
+  [timers](../server/timers.md).
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
