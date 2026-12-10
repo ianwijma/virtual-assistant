@@ -93,40 +93,70 @@ export function AssistantPage({
   const [people, setPeople] = useState<AssistantPerson[]>([]);
   const [devices, setDevices] = useState<AssistantDevice[]>([]);
   const [voices, setVoices] = useState<SpeechVoice[]>([]);
+  const [voicesProblem, setVoicesProblem] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [loadProblem, setLoadProblem] = useState("");
+  // Raised by Try again to load the lists once more.
+  const [attempt, setAttempt] = useState(0);
+  const [voicesAttempt, setVoicesAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
+    setVoicesProblem("");
+    speechApi
+      .voices()
+      .then((listed) => {
+        if (current) setVoices(listed);
+      })
+      .catch((error) => {
+        if (current)
+          setVoicesProblem(
+            error instanceof Error ? error.message : String(error),
+          );
+      });
+    return () => {
+      current = false;
+    };
+  }, [speechApi, voicesAttempt]);
+
+  useEffect(() => {
+    let current = true;
+    setLoadProblem("");
+    // The voice list is not here: a failed one only touches the voice selector.
     Promise.all([
       aiProvidersApi.list(),
       assistantsApi.modules(),
       assistantsApi.people(),
       assistantsApi.devices(),
-      speechApi.voices(),
     ])
-      .then(
-        ([
-          listedProviders,
-          listedModules,
-          listedPeople,
-          listedDevices,
-          listedVoices,
-        ]) => {
-          if (!current) return;
-          setProviders(listedProviders);
-          setModules(listedModules);
-          setPeople(listedPeople);
-          setDevices(listedDevices);
-          setVoices(listedVoices);
-          setLoaded(true);
-        },
-      )
-      .catch(() => {});
+      .then(([listedProviders, listedModules, listedPeople, listedDevices]) => {
+        if (!current) return;
+        setProviders(listedProviders);
+        setModules(listedModules);
+        setPeople(listedPeople);
+        setDevices(listedDevices);
+        setLoaded(true);
+      })
+      .catch((error) => {
+        if (current)
+          setLoadProblem(
+            error instanceof Error ? error.message : String(error),
+          );
+      });
     return () => {
       current = false;
     };
-  }, [aiProvidersApi, assistantsApi, speechApi]);
+  }, [aiProvidersApi, assistantsApi, attempt]);
 
+  if (loadProblem)
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <Banner kind="error">{loadProblem}</Banner>
+        <Button className="self-start" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </Button>
+      </div>
+    );
   // A new draft takes its provider from the usable ones, so it waits for them.
   if (!loaded) return null;
   return (
@@ -141,6 +171,8 @@ export function AssistantPage({
       people={people}
       devices={devices}
       voices={voices}
+      voicesProblem={voicesProblem}
+      onRetryVoices={() => setVoicesAttempt((n) => n + 1)}
       onSaved={onSaved}
       onRemoved={onRemoved}
       onDiscarded={onDiscarded}
@@ -160,6 +192,8 @@ function AssistantForm(props: {
   people: AssistantPerson[];
   devices: AssistantDevice[];
   voices: SpeechVoice[];
+  voicesProblem: string;
+  onRetryVoices: () => void;
   onSaved: (assistant: Assistant) => void;
   onRemoved: (assistantId: string) => void;
   onDiscarded?: () => void;
@@ -186,7 +220,8 @@ function AssistantForm(props: {
   const [problem, setProblem] = useState("");
   const [removeProblem, setRemoveProblem] = useState("");
 
-  const { favourites, setFavourite } = useFavourites(speechApi);
+  const { favourites, setFavourite, favouriteProblem } =
+    useFavourites(speechApi);
   const usable = usableProviders(providers);
   const providerOptions = usable.map((provider) => ({
     value: provider.providerName,
@@ -353,6 +388,8 @@ function AssistantForm(props: {
               <VoiceSelector
                 speechApi={speechApi}
                 voices={voices}
+                listProblem={props.voicesProblem}
+                onRetryList={props.onRetryVoices}
                 voiceId={draft.voice}
                 language={draft.language}
                 favourites={favourites}
@@ -417,10 +454,7 @@ function AssistantForm(props: {
                     if (provider)
                       change({
                         providerName: provider.providerName,
-                        modelName:
-                          provider.providerName === saved.providerName
-                            ? saved.modelName
-                            : "",
+                        modelName: "",
                       });
                   }}
                 />
@@ -568,9 +602,9 @@ function AssistantForm(props: {
         </div>
       </div>
       <SaveDock>
-        {problem ? (
+        {problem || favouriteProblem ? (
           <Banner kind="error" className="mb-2">
-            {problem}
+            {problem || favouriteProblem}
           </Banner>
         ) : null}
         <SaveBar

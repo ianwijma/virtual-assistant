@@ -101,7 +101,8 @@ export function SpeechPage(props: {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const [voices, setVoices] = useState<SpeechVoice[]>([]);
-  const { favourites, setFavourite } = useFavourites(speechApi);
+  const { favourites, setFavourite, favouriteProblem } =
+    useFavourites(speechApi);
 
   useEffect(() => {
     let current = true;
@@ -331,8 +332,10 @@ export function SpeechPage(props: {
         })}
       </SettingsGroup>
 
-      {problem ? (
-        <p className="type-body m-[0] text-danger">{problem}</p>
+      {problem || favouriteProblem ? (
+        <p className="type-body m-[0] text-danger">
+          {problem || favouriteProblem}
+        </p>
       ) : null}
 
       <SaveDock>
