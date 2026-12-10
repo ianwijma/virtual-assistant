@@ -141,3 +141,15 @@ Status: draft. Only the outline is decided.
   always rings from its own copy; the server never sends it a timer ring
   and falls back to other devices only when it is not connected. Written
   into the design above.
+- How does a timer that the desktop app rings from its own copy reach the
+  person? The app emits a `heem-timers:ringing` event that nothing shows
+  or plays yet. Options: (a) the page plays the alarm sound on repeat and
+  opens the lists and timers area with the ringing timer first, built by
+  the lists and timers screens package; (b) an OS notification with the
+  alarm sound; (c) both.
+- The desktop app's `timer.rang_on_device` report waits in the outbox
+  until the next reconnect, since the relay in `crates/bridge` sends the
+  outbox only when it connects. Options: (a) this package changes the
+  relay to send queued changes at once while connected, in a small pull
+  request of its own; (b) the bridge's own package does it; (c) leave it
+  for after the first release.
