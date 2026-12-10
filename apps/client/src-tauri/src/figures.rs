@@ -47,6 +47,17 @@ pub struct ConnectionIdentity {
     pub origin: String,
     /// The fingerprint of the server's key it is pinned to, lower case.
     pub pinned_key: String,
+    /// Which credential the device is signed in with: a hash, so the secret is
+    /// not kept in a queue. A new pairing with the same server is another one.
+    pub credential_id: u64,
+}
+
+/// A stable id of a credential, within one run of the app.
+fn credential_id_of(credential: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    credential.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The origin of an address in either stored form.
@@ -87,7 +98,11 @@ pub fn current_connection(
         return None;
     }
     Some(CurrentConnection {
-        identity: ConnectionIdentity { origin, pinned_key },
+        identity: ConnectionIdentity {
+            origin,
+            pinned_key,
+            credential_id: credential_id_of(&signed_in.credential.0),
+        },
         credential: signed_in.credential.0,
     })
 }
@@ -372,7 +387,32 @@ mod tests {
         ConnectionIdentity {
             origin: "home.local:8443".to_owned(),
             pinned_key: "pin".to_owned(),
+            credential_id: 1,
         }
+    }
+
+    #[test]
+    fn a_new_pairing_with_the_same_server_is_another_identity() {
+        let server = StoredServer {
+            address: "home.local:8443".to_owned(),
+            pin: Some("ab12".to_owned()),
+        };
+        let signed_in = |credential: &str| KeptSignIn {
+            address: "wss://home.local:8443/connection".to_owned(),
+            server_key_fingerprint: Some("ab12".to_owned()),
+            credential: heem_protocol::ids::Credential(credential.to_owned()),
+        };
+        let old = current_connection(&server, Some(signed_in("old"))).unwrap();
+        let again = current_connection(&server, Some(signed_in("old"))).unwrap();
+        let new = current_connection(&server, Some(signed_in("new"))).unwrap();
+        assert_eq!(old.identity, again.identity);
+        assert_ne!(old.identity, new.identity);
+        // Another key under the same address is no connection at all.
+        let other_key = KeptSignIn {
+            server_key_fingerprint: Some("ff".to_owned()),
+            ..signed_in("old")
+        };
+        assert!(current_connection(&server, Some(other_key)).is_none());
     }
 
     /// Wait until the worker has done what the test waits for.
