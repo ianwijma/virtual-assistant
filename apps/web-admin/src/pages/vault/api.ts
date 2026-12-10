@@ -55,20 +55,18 @@ export function createServerVaultApi(bridge: Bridge): VaultApi {
   };
 }
 
-/** A vault in memory, for the mock. It keeps values but never gives them back. */
+/** A vault in memory, for the mock. It keeps the names only, never a value. */
 export function createFakeVaultApi(initialNames: string[] = []): VaultApi {
-  const stored = new Map<string, string>(
-    initialNames.map((name) => [name, ""]),
-  );
+  const stored = new Set<string>(initialNames);
   return {
     async listNames() {
-      return sorted([...stored.keys()]);
+      return sorted([...stored]);
     },
-    async setSecret(secretName, secretValue) {
+    async setSecret(secretName, _secretValue) {
       if (secretName.trim() === "") {
         throw new Error("The name or the value is not valid.");
       }
-      stored.set(secretName, secretValue);
+      stored.add(secretName);
     },
     async removeSecret(secretName) {
       stored.delete(secretName);

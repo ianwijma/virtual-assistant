@@ -1,7 +1,7 @@
 import type { Bridge } from "@heem/bridge";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { createFakeVaultApi, createServerVaultApi, VaultPage } from "./index";
+import { emptyDraft, failed, submit } from "./draft";
+import { createFakeVaultApi, createServerVaultApi } from "./index";
 
 /** A bridge that records the requests and answers each with the next reply. */
 function fakeBridge(replies: { type: string; body: unknown }[]) {
@@ -46,15 +46,24 @@ describe("the server vault api", () => {
   });
 });
 
-describe("the vault page", () => {
-  it("never gives a value back and shows no value", async () => {
+describe("the vault draft", () => {
+  it("holds no value after sending, also after a failure", () => {
+    const typed = { ...emptyDraft, typedName: "k", typedValue: "hunter2" };
+    const sent = submit(typed);
+    expect(sent.secretValue).toBe("hunter2");
+    expect(JSON.stringify(sent.draft)).not.toContain("hunter2");
+    expect(sent.draft.waiting).toBe(true);
+    const after = failed(sent.draft, "The server refused this.");
+    expect(JSON.stringify(after)).not.toContain("hunter2");
+    expect(after.waiting).toBe(false);
+    expect(after.problem).toBe("The server refused this.");
+  });
+
+  it("never gives a value back from the fake vault", async () => {
     const api = createFakeVaultApi(["openrouter_api_key"]);
     await api.setSecret("another_key", "hunter2");
     const names = await api.listNames();
     expect(names).toEqual(["another_key", "openrouter_api_key"]);
     expect(JSON.stringify(names)).not.toContain("hunter2");
-    const markup = renderToStaticMarkup(<VaultPage api={api} />);
-    expect(markup).not.toContain("hunter2");
-    expect(markup).toContain("Vault");
   });
 });
