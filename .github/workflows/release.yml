@@ -212,9 +212,62 @@ jobs:
         # since the run started, so only the commit that was checked is released.
         run: git push --atomic origin "HEAD:refs/heads/${BRANCH}" "refs/tags/${TAG}"
 
+  # The admin panel is the same on every architecture: built once, on x86_64
+  # (binaryen 120 has no aarch64 build). `server` packs it as `admin/`.
+  # Versions mirror scripts/install-tools.sh. Change them together.
+  admin-panel:
+    name: Admin panel
+    needs: [plan, version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # In a dry run the tag was never pushed: build this commit instead.
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: admin-panel
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.45.0,wasm-bindgen@0.2.130
+
+      - name: Install wasm-opt
+        env:
+          BINARYEN_VERSION: "120"
+        run: |
+          dir="$(mktemp -d)"
+          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar -xz -C "$dir"
+          echo "$dir/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Install TypeScript dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the admin panel
+        run: |
+          just wasm-bundle
+          bun run --filter @heem/web-admin build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: admin-panel
+          path: apps/web-admin/dist
+          if-no-files-found: error
+
   server:
     name: Server (${{ matrix.arch }})
-    needs: [plan, version]
+    needs: [plan, version, admin-panel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -251,33 +304,11 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p heem-server
 
-      # The admin panel the server serves from `admin/` next to the program.
-      # Its build needs the browser bundle of the bridge (wasm-bindgen, wasm-opt).
-      # Versions mirror scripts/install-tools.sh. Change them together.
-      - uses: oven-sh/setup-bun@v2
+      # The admin panel, built once by `admin-panel`, goes in as `admin/`.
+      - uses: actions/download-artifact@v8
         with:
-          bun-version: 1.3.9
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just@1.45.0,wasm-bindgen@0.2.130
-
-      - name: Install wasm-opt
-        env:
-          BINARYEN_VERSION: "120"
-          BINARYEN_ARCH: ${{ matrix.arch }}
-        run: |
-          dir="$(mktemp -d)"
-          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-${BINARYEN_ARCH}-linux.tar.gz" | tar -xz -C "$dir"
-          echo "$dir/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
-
-      - name: Install TypeScript dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build the admin panel
-        run: |
-          just wasm-bundle
-          bun run --filter @heem/web-admin build
+          name: admin-panel
+          path: admin-panel
 
       - name: Pack
         env:
@@ -287,7 +318,7 @@ jobs:
           name="heem-server-${TAG}-${ARCH}-linux"
           mkdir -p dist stage
           cp target/release/heem-server LICENSE stage/
-          cp -r apps/web-admin/dist stage/admin
+          cp -r admin-panel stage/admin
           tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE admin
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           ls -l dist
@@ -378,10 +409,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      # By name, not all artifacts: `admin-panel` is an input of `server`, not
+      # a release file.
       - uses: actions/download-artifact@v8
         with:
+          pattern: server-*
           path: dist
           merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: storybook
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: glass-trial
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: dist
 
       - name: Create the release, or add the files to it
         env:

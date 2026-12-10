@@ -14,8 +14,7 @@ use super::state::AppState;
 use crate::admin::photos::{MAX_PHOTO_BYTES, get_photo, put_photo};
 use crate::connection;
 
-/// The page that stands in for the admin panel's build until that exists. A
-/// real build folder replaces it later.
+/// The page for tests, and for a server with no `admin/` folder next to it.
 const TEST_PAGE: &str = include_str!("pages/test-page.html");
 
 /// The plain HTTP page that explains how to trust the certificate. `{{https_url}}`
