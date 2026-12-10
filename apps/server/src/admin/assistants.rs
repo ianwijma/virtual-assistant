@@ -20,7 +20,7 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
 
 use super::Admin;
-use super::permit::{admin_only, admin_or_own_device};
+use super::permit::{admin_only, admin_or_active_own_device};
 use crate::assistants::{
     Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, NewAssistant,
 };
@@ -120,6 +120,14 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
     }
 }
 
+/// The record without the given devices in its chosen devices.
+fn without_devices(mut record: AssistantRecord, hidden: &BTreeSet<DeviceId>) -> AssistantRecord {
+    if let DeviceChoice::Chosen { devices } = &mut record.devices {
+        devices.retain(|device| !hidden.contains(device));
+    }
+    record
+}
+
 fn is_own(actor: &Actor, assistant: &Assistant) -> bool {
     assistant.owner.is_some() && assistant.owner == actor.person
 }
@@ -175,13 +183,66 @@ impl Admin {
         Ok(true)
     }
 
+    /// The removed devices a member's answers leave out; none for an admin.
+    /// The stored assignments keep them.
+    fn hidden_devices(&self, actor: &Actor) -> Result<BTreeSet<DeviceId>, PortError> {
+        if admin_only(actor) {
+            return Ok(BTreeSet::new());
+        }
+        Ok(self
+            .identity
+            .list_devices()?
+            .into_iter()
+            .filter(|device| device.revoked)
+            .map(|device| device.id)
+            .collect())
+    }
+
+    /// The stored devices as the actor sees them: a member without the
+    /// removed ones.
+    fn visible_devices(
+        &self,
+        actor: &Actor,
+        devices: &AssistantDevices,
+    ) -> Result<AssistantDevices, PortError> {
+        Ok(match devices {
+            AssistantDevices::Every => AssistantDevices::Every,
+            AssistantDevices::Named(named) => AssistantDevices::Named(
+                named
+                    .difference(&self.hidden_devices(actor)?)
+                    .cloned()
+                    .collect(),
+            ),
+        })
+    }
+
+    /// The devices to store: the chosen ones, and the removed devices the
+    /// assistant already had and a member does not see, so a member's save
+    /// keeps them.
+    fn with_hidden(
+        &self,
+        actor: &Actor,
+        existing: &AssistantDevices,
+        chosen: AssistantDevices,
+    ) -> Result<AssistantDevices, PortError> {
+        match (existing, chosen) {
+            (AssistantDevices::Named(existing), AssistantDevices::Named(mut chosen)) => {
+                let hidden = self.hidden_devices(actor)?;
+                chosen.extend(existing.intersection(&hidden).cloned());
+                Ok(AssistantDevices::Named(chosen))
+            }
+            (_, chosen) => Ok(chosen),
+        }
+    }
+
     fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
+        let hidden = self.hidden_devices(actor)?;
         let assistants = self
             .assistants
             .list()?
             .into_iter()
             .filter(|assistant| may_see(actor, assistant))
-            .map(record_of)
+            .map(|assistant| without_devices(record_of(assistant), &hidden))
             .collect();
         self.reply(actor, re, &AssistantsListed { assistants });
         Ok(())
@@ -202,7 +263,7 @@ impl Admin {
                 actor,
                 re,
                 &AssistantFound {
-                    assistant: record_of(assistant),
+                    assistant: without_devices(record_of(assistant), &self.hidden_devices(actor)?),
                 },
             ),
         }
@@ -259,10 +320,12 @@ impl Admin {
             self.deny(actor, re, "a member may only change their own assistants");
             return Ok(());
         }
-        let Some(new) = self.checked(actor, re, draft)? else {
-            return Ok(());
-        };
-        if new.devices != existing.devices && !self.may_put_on(actor, &new.devices)? {
+        // Checked before the draft, so a member's removed device is refused
+        // as an unknown one.
+        let chosen = devices_of(&draft.devices);
+        if chosen != self.visible_devices(actor, &existing.devices)?
+            && !self.may_put_on(actor, &chosen)?
+        {
             self.deny(
                 actor,
                 re,
@@ -270,6 +333,10 @@ impl Admin {
             );
             return Ok(());
         }
+        let Some(mut new) = self.checked(actor, re, draft)? else {
+            return Ok(());
+        };
+        new.devices = self.with_hidden(actor, &existing.devices, new.devices)?;
         let Some(changed) = self.assistants.update(id, new)? else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
@@ -278,7 +345,10 @@ impl Admin {
             actor,
             re,
             &AssistantChanged {
-                assistant: record_of(changed.clone()),
+                assistant: without_devices(
+                    record_of(changed.clone()),
+                    &self.hidden_devices(actor)?,
+                ),
             },
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
@@ -343,7 +413,7 @@ impl Admin {
         }
         let mut new = NewAssistant::from(existing.clone());
         new.owner = owner;
-        new.devices = devices;
+        new.devices = self.with_hidden(actor, &existing.devices, devices)?;
         let Some(changed) = self.assistants.update(&message.assistant, new)? else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
@@ -352,7 +422,10 @@ impl Admin {
             actor,
             re,
             &AssistantChanged {
-                assistant: record_of(changed.clone()),
+                assistant: without_devices(
+                    record_of(changed.clone()),
+                    &self.hidden_devices(actor)?,
+                ),
             },
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
@@ -424,7 +497,7 @@ impl Admin {
             AssistantDevices::Every => Ok(false),
             AssistantDevices::Named(devices) => {
                 for device in devices {
-                    if !admin_or_own_device(&self.identity, actor, device)? {
+                    if !admin_or_active_own_device(&self.identity, actor, device)? {
                         return Ok(false);
                     }
                 }

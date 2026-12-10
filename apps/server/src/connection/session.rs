@@ -22,6 +22,7 @@ use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
 };
@@ -396,6 +397,7 @@ impl Session {
                     self.on_sign_in_invite(re, invite)?;
                 }
             }
+            ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
                     self.on_register(re, register).await?;
@@ -1116,6 +1118,31 @@ impl Session {
                     reason: RefusedReason::Wrong,
                 },
             ),
+        }
+        Ok(())
+    }
+
+    /// A device that is not signed in yet may read the rooms once it has a
+    /// confirmed email or an accepted invite, as suggestions for its room. The
+    /// invite and the person are checked again at each ask, so an expired or
+    /// withdrawn invite, or a removed person, is denied. A device that has registered and waits for approval is
+    /// denied: it can do nothing yet.
+    fn on_list_rooms(&mut self, re: MessageId) -> Result<(), PortError> {
+        let allowed = self.waiting_device.is_none()
+            && (match &self.confirmed_email {
+                Some(email) => super::rooms::member_still_exists(&self.state.identity, email)?,
+                None => match &self.invite {
+                    Some(code) => {
+                        super::rooms::invite_still_works(&self.state.device_invites, code)?
+                    }
+                    None => false,
+                },
+            });
+        if allowed {
+            let rooms = super::rooms::rooms_listed(&self.state.identity)?;
+            self.reply(re, &rooms);
+        } else {
+            self.deny(re, NOT_SIGNED_IN);
         }
         Ok(())
     }

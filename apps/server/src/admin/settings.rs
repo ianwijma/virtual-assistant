@@ -15,7 +15,7 @@ use heem_protocol::admin::{
 use heem_protocol::ids::ChangeId;
 
 use super::Admin;
-use super::permit::{admin_only, admin_or_own_device, admin_or_self};
+use super::permit::{admin_only, admin_or_active_own_device, admin_or_self};
 use crate::identity::secrets::new_id;
 use crate::settings::SettingWrite;
 
@@ -101,7 +101,7 @@ impl Admin {
                     SettingOwner::Household => admin_only(actor),
                     SettingOwner::Person { person } => admin_or_self(actor, person),
                     SettingOwner::Device { device } => {
-                        admin_or_own_device(&self.identity, actor, device)?
+                        admin_or_active_own_device(&self.identity, actor, device)?
                     }
                 };
                 if !may_read {
