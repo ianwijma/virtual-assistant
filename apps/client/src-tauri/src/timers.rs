@@ -19,13 +19,14 @@ use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Listener};
 
 use crate::storage::DeviceStore;
+use crate::storage::signed_in_device::SignedInGeneration;
 
 /// The event the webview gets when a timer rings on this device.
 pub const RINGING_EVENT: &str = "heem-timers:ringing";
@@ -141,17 +142,17 @@ impl DesktopTimers {
     /// still signed in as the device read here; when it is not, the step stops
     /// without writing.
     pub async fn step(&self, now: Timestamp, cal: &dyn LocalCalendar) -> Result<(), PortError> {
-        let Some(device) = self.store.signed_in_device()? else {
+        let Some(generation) = self.store.signed_in_generation()? else {
             return Ok(());
         };
 
         for position in ReadPositionStore::all(&*self.store).await? {
-            if !self.apply_log(&device, &position.log, now, cal).await? {
+            if !self.apply_log(&generation, &position.log, now, cal).await? {
                 return Ok(());
             }
         }
 
-        let timers = DeviceTimers::new(self.store.clone(), device.clone());
+        let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
         for timer in timers.due(now)? {
             let Some(due_at) = timer.next_due_at else {
                 continue;
@@ -162,7 +163,7 @@ impl DesktopTimers {
             // The outbox row is the queue: the relay sends it to the server.
             if !self
                 .store
-                .ring_locally(due_at, &ring.timer_after, &ring.change, &device)?
+                .ring_locally(due_at, &ring.timer_after, &ring.change, &generation)?
             {
                 continue;
             }
@@ -177,10 +178,10 @@ impl DesktopTimers {
 
     /// Takes one log's new events into the timer copy: works out the rows in
     /// memory, then writes them and the log's apply position in one
-    /// transaction. False when the store is no longer signed in as `device`.
+    /// transaction. False when the store no longer holds the sign-in `generation`.
     async fn apply_log(
         &self,
-        device: &DeviceId,
+        generation: &SignedInGeneration,
         log: &LogId,
         now: Timestamp,
         cal: &dyn LocalCalendar,
@@ -192,7 +193,7 @@ impl DesktopTimers {
         };
         let batch = Arc::new(BatchTimers::new(&self.store.load_timers()?));
         let before = batch.rows();
-        let timers = DeviceTimers::new(batch.clone(), device.clone());
+        let timers = DeviceTimers::new(batch.clone(), generation.device.clone());
         for event in &events {
             if event.kind.starts_with("timer.") {
                 timers.apply(event, now, cal)?;
@@ -210,7 +211,7 @@ impl DesktopTimers {
             .map(|timer_id| TimerId(timer_id.clone()))
             .collect();
         self.store
-            .apply_timer_batch(device, log, &saved, &removed, last.max(after))
+            .apply_timer_batch(generation, log, &saved, &removed, last.max(after))
     }
 }
 
@@ -387,8 +388,14 @@ mod tests {
         moved.next_due_at = Some(Timestamp(120_000));
         store.save_timer(&moved).unwrap();
 
+        let generation = store.signed_in_generation().unwrap().unwrap();
         let written = store
-            .ring_locally(Timestamp(60_000), &ring.timer_after, &ring.change, &device)
+            .ring_locally(
+                Timestamp(60_000),
+                &ring.timer_after,
+                &ring.change,
+                &generation,
+            )
             .unwrap();
         assert!(!written);
         assert_eq!(store.load_timers().unwrap(), vec![moved]);
@@ -416,6 +423,23 @@ mod tests {
         save_set_event(&runner);
         futures::executor::block_on(runner.step(Timestamp(10_000), &CAL)).unwrap();
         assert_eq!(store.load_timers().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_write_of_an_older_sign_in_with_the_same_device_id_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _sink, _runner) = runner_with_a_timer(&dir);
+        let old = store.signed_in_generation().unwrap().unwrap();
+        futures::executor::block_on(SignInStore::forget(&*store)).unwrap();
+        store.keep_signed_in_device(&old.device, 1).unwrap();
+        let new = store.signed_in_generation().unwrap().unwrap();
+        assert_ne!(old, new);
+
+        let applied = store
+            .apply_timer_batch(&old, &LogId::Household, &[], &[], Seq(1))
+            .unwrap();
+        assert!(!applied);
+        assert_eq!(store.timer_applied_seq(&LogId::Household).unwrap(), None);
     }
 
     #[test]

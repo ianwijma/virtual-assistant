@@ -10,6 +10,7 @@ use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::Change;
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::signed_in_device::SignedInGeneration;
 use super::{
     DeviceStore, from_sql_integer, insert_outbox_change, log_id_text, port_error, to_sql_integer,
 };
@@ -179,10 +180,10 @@ impl DeviceStore {
     /// Writes what a batch of `log`'s events did to the timer copy: saves
     /// `saved`, removes `removed`, and moves the log's apply position to
     /// `applied_seq`, in one transaction. Writes nothing and returns false
-    /// when this store is no longer signed in as `device`.
+    /// when this store no longer holds the sign-in `generation`.
     pub fn apply_timer_batch(
         &self,
-        device: &DeviceId,
+        generation: &SignedInGeneration,
         log: &LogId,
         saved: &[DeviceTimer],
         removed: &[TimerId],
@@ -190,7 +191,7 @@ impl DeviceStore {
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
-        if !still_signed_in_as(&transaction, device)? {
+        if !still_signed_in_as(&transaction, generation)? {
             return Ok(false);
         }
         for timer_id in removed {
@@ -212,18 +213,18 @@ impl DeviceStore {
 
     /// Writes a local ring in one transaction: the timer as it is after the
     /// ring, and its report in the outbox. Writes nothing and returns false
-    /// when this store is no longer signed in as `device`, or when the timer
+    /// when this store no longer holds the sign-in `generation`, or when the timer
     /// no longer waits for the occurrence due at `expected_due_at`.
     pub fn ring_locally(
         &self,
         expected_due_at: Timestamp,
         timer_after: &DeviceTimer,
         change: &Change,
-        device: &DeviceId,
+        generation: &SignedInGeneration,
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
-        if !still_signed_in_as(&transaction, device)? {
+        if !still_signed_in_as(&transaction, generation)? {
             return Ok(false);
         }
         let duration_ms = timer_after.duration_ms.map(to_sql_integer).transpose()?;
@@ -268,12 +269,16 @@ impl DeviceStore {
     }
 }
 
-/// Whether the store is still signed in as `device`, read inside the caller's transaction.
-fn still_signed_in_as(connection: &Connection, device: &DeviceId) -> Result<bool, PortError> {
+/// Whether the store still holds this sign-in (id and time), read inside the caller's transaction.
+fn still_signed_in_as(
+    connection: &Connection,
+    generation: &SignedInGeneration,
+) -> Result<bool, PortError> {
     connection
         .query_row(
-            "SELECT 1 FROM signed_in_device WHERE id = 1 AND device_id = ?1",
-            params![device.0],
+            "SELECT 1 FROM signed_in_device \
+             WHERE id = 1 AND device_id = ?1 AND signed_in_at = ?2",
+            params![generation.device.0, generation.signed_in_at_ms],
             |_| Ok(()),
         )
         .optional()
