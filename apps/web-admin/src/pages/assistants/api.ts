@@ -152,10 +152,18 @@ function toDraft(
   return {
     name: assistant.assistantName,
     language: assistant.language,
-    serves_guests: base?.serves_guests ?? false,
+    // Only a household assistant can be a guest assistant.
+    serves_guests:
+      assistant.owner.kind === "household"
+        ? (base?.serves_guests ?? false)
+        : false,
     owner: ownerToWire(assistant.owner),
+    // A personal assistant answers only its owner until they share it, so a
+    // change of owner kind starts from that kind's own default.
     shared_with_household:
-      base?.shared_with_household ?? assistant.owner.kind === "household",
+      base && base.owner.type === assistant.owner.kind
+        ? base.shared_with_household
+        : assistant.owner.kind === "household",
     ...(assistant.personality === ""
       ? {}
       : { personality: assistant.personality }),
@@ -253,9 +261,10 @@ export function createServerAssistantsApi(bridge: Bridge): AssistantsApi {
         { draft: toDraft(assistant, undefined) },
         "assistants.created",
       );
-      const [added] = await keep([answer.assistant]);
-      if (!added) throw new Error("The server did not return the assistant.");
-      return added;
+      // The assistant exists now. A failed module lookup must not look like a
+      // failed save, or a retry would create it again.
+      lastSeen.set(answer.assistant.assistant, answer.assistant);
+      return fromRecord(answer.assistant, assistant.moduleNames);
     },
     async update(assistant) {
       const before = lastSeen.get(assistant.assistantId);

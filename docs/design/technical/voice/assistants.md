@@ -14,7 +14,7 @@ device. A household can have several, each a distinct character.
 | Identity | Name, wake words, voice, [character](character.md) and personality |
 | Brain | The [AI provider](../server/ai-providers.md) that answers |
 | Abilities | The [modules](../modules/README.md) it has. A module is a set of tools, and the same module can be given to several assistants |
-| Scope | The whole household, or one person |
+| Scope | The whole household, or one person. The admin panel shows it as "Belongs to" in the group "Assigned to" |
 
 - **There is a default household assistant.** First-run setup creates
   it, with the butterfly as its figure and the name "Heem", which an admin

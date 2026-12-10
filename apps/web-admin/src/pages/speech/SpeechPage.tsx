@@ -11,7 +11,7 @@ import {
   Slider,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LANGUAGES,
   SPEECH_TO_TEXT,
@@ -43,7 +43,12 @@ const toOptions = (choices: readonly SpeechChoice[]) =>
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /** A Test button with its result line next to it. */
-function TestLine(props: { onTest: () => Promise<void>; result?: string }) {
+function TestLine(props: {
+  onTest: () => Promise<void>;
+  result?: string;
+  /** A reason the test is off; shown in place of the result. */
+  off?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const run = async () => {
@@ -59,11 +64,16 @@ function TestLine(props: { onTest: () => Promise<void>; result?: string }) {
   };
   return (
     <div className="flex min-w-[0] items-center gap-3">
-      <Button size="small" waiting={busy} onClick={run}>
+      <Button
+        size="small"
+        waiting={busy}
+        disabled={props.off !== undefined}
+        onClick={run}
+      >
         Test
       </Button>
       <span className="type-body min-w-[0] text-text-2">
-        {problem || props.result}
+        {props.off ?? (problem || props.result)}
       </span>
     </div>
   );
@@ -76,8 +86,12 @@ export function SpeechPage(props: {
   initialDraft?: SpeechDraft;
   /** For the preview only: test results already shown. */
   initialResults?: SpeechResults;
+  /** Tells the host whether the page holds unsaved changes. */
+  onChangedChange?: (changed: boolean) => void;
+  /** The host asks for a save by raising this number. */
+  saveRequest?: number;
 }) {
-  const { speechApi } = props;
+  const { speechApi, onChangedChange } = props;
   const [saved, setSaved] = useState<SpeechDraft | undefined>();
   const [draft, setDraft] = useState<SpeechDraft | undefined>();
   const [results, setResults] = useState<SpeechResults>(
@@ -100,6 +114,25 @@ export function SpeechPage(props: {
       current = false;
     };
   }, [speechApi, props.initialDraft]);
+
+  const changed = !!saved && !!draft && speechChangeCount(saved, draft) > 0;
+  useEffect(() => {
+    onChangedChange?.(changed);
+  }, [changed, onChangedChange]);
+  useEffect(
+    () => () => {
+      onChangedChange?.(false);
+    },
+    [onChangedChange],
+  );
+  // The host asks for a save by raising `saveRequest`.
+  const saveNow = useRef<() => Promise<void>>(async () => {});
+  const lastRequest = useRef(props.saveRequest);
+  useEffect(() => {
+    if (props.saveRequest === lastRequest.current) return;
+    lastRequest.current = props.saveRequest;
+    saveNow.current().catch(() => {});
+  }, [props.saveRequest]);
 
   if (!saved || !draft) return null;
   const { settings, devices } = draft;
@@ -124,6 +157,7 @@ export function SpeechPage(props: {
     }
   };
 
+  saveNow.current = save;
   const voices = VOICES[settings.textToSpeech] ?? [];
 
   return (
@@ -145,6 +179,11 @@ export function SpeechPage(props: {
             }
           />
           <TestLine
+            off={
+              settings.speechToText === saved.settings.speechToText
+                ? undefined
+                : "Save to test this provider."
+            }
             onTest={async () => {
               const heardText = await speechApi.testSpeechToText(
                 settings.speechToText,

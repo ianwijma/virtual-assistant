@@ -107,6 +107,14 @@ vault), `ready` (a key is stored, or none is needed) or `failing` (the
 last test failed, kept in memory). A test is a one-token chat call to the
 chosen model.
 
+The server sets Ollama up when it starts, with its default address
+http://localhost:11434, so that a second provider is set up beside
+OpenRouter and an admin can change an assistant's provider on the real
+server. The admin can change the address on the AI providers page, as
+described above. The thread that builds the admin pages for assistants,
+AI and speech makes this change in a small server pull request of its
+own, and meets its "Done when" clause with it.
+
 ## Confirmation
 
 An assistant does not ask for confirmation before it acts, for now, with

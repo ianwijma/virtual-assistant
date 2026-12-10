@@ -464,22 +464,28 @@ function AssistantForm(props: {
               />
             </SettingsLine>
             <SettingsLine>
-              <Segmented
-                aria-label="Devices"
-                options={[
-                  { value: "all", label: "All devices" },
-                  { value: "chosen", label: "Chosen devices" },
-                ]}
-                value={draft.devices.kind}
-                onValueChange={(value) =>
-                  change({
-                    devices:
-                      value === "chosen"
-                        ? { kind: "chosen", deviceIds: chosenDeviceIds }
-                        : { kind: "all" },
-                  })
-                }
-              />
+              <SettingsField
+                label="Devices"
+                changed={draft.devices.kind !== saved.devices.kind}
+              >
+                <Segmented
+                  aria-label="Devices"
+                  block
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "chosen", label: "Chosen" },
+                  ]}
+                  value={draft.devices.kind}
+                  onValueChange={(value) =>
+                    change({
+                      devices:
+                        value === "chosen"
+                          ? { kind: "chosen", deviceIds: chosenDeviceIds }
+                          : { kind: "all" },
+                    })
+                  }
+                />
+              </SettingsField>
             </SettingsLine>
             {draft.devices.kind === "chosen"
               ? devices.map((one) => (
