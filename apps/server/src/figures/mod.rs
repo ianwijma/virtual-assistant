@@ -165,21 +165,23 @@ pub fn send_assistants_and_figures_to_device(
     let _serialised = SNAPSHOT_SEND
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match assistants.assigned_to(device) {
-        Ok(assistants) => {
-            if let Ok(envelope) = Envelope::new(next_id(), &AssistantsAssigned { assistants }) {
-                registry.send_to_device(device, envelope);
-            }
-        }
-        Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
-    }
+    // One read, so the list and the figures describe the same assistants.
     let assistants = match assistants.for_device(device) {
         Ok(assistants) => assistants,
         Err(error) => {
-            tracing::warn!("figure_files.assistant_figures not sent: {error}");
+            tracing::warn!("assistants.assigned and the figures not sent: {error}");
             return;
         }
     };
+    let assigned = AssistantStore::assigned(&assistants);
+    if let Ok(envelope) = Envelope::new(
+        next_id(),
+        &AssistantsAssigned {
+            assistants: assigned,
+        },
+    ) {
+        registry.send_to_device(device, envelope);
+    }
     let figures = assistant_figures(FigureCatalog::shipped_shared(), &assistants);
     match Envelope::new(next_id(), &figures) {
         Ok(envelope) => registry.send_to_device(device, envelope),
