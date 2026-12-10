@@ -259,6 +259,13 @@ the owner.
     now? I'm not planning to release it on the store right now. It will
     be a sideloaded app for now."
 
+31. Does the Android job also run on a pull request that changes the
+    Android project or its workflow, so a broken build is seen before a
+    release?
+    Suggested answer: yes, on those pull requests only; it builds the APK
+    and keeps it as a workflow artifact, and publishes nothing.
+    (from 2. Next) [mobile]
+
 ## 1. Now
 
 None at the moment.

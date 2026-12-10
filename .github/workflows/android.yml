@@ -3,8 +3,10 @@ name: Android
 # Builds the client (apps/client) as a signed universal APK (arm64-v8a and
 # x86_64), for every release candidate.
 #
-# Called by release.yml, which publishes the file with the release. Never
-# started on its own.
+# Called by release.yml, which publishes the file with the release. It also
+# runs on a pull request that changes the Android project or this file, so a
+# broken build is seen before a release. There it builds the same APK and keeps
+# it as a workflow artifact; it publishes nothing.
 #
 # The APK is signed with a throwaway key made during the run. There are no
 # secrets. See the step "Throwaway signing key".
@@ -12,6 +14,10 @@ name: Android
 # The SDK versions mirror scripts/install-tools.sh. Change them together.
 
 on:
+  pull_request:
+    paths:
+      - apps/client/src-tauri/gen/android/**
+      - .github/workflows/android.yml
   workflow_call:
     inputs:
       ref:
@@ -42,13 +48,13 @@ jobs:
     permissions:
       contents: read
     env:
-      ANDROID_PLATFORM: "36"
       ANDROID_TAURI_PLATFORM: "37.0"
       ANDROID_BUILD_TOOLS: 36.0.0
       ANDROID_NDK_VERSION: 28.2.13676358
     steps:
       - uses: actions/checkout@v7
         with:
+          # Empty on a pull request: the default is the pull request's commit.
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
@@ -74,7 +80,6 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$sdkmanager" --licenses < <(yes) > /dev/null || true
           "$sdkmanager" \
-            "platforms;android-${ANDROID_PLATFORM}" \
             "platforms;android-${ANDROID_TAURI_PLATFORM}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" \
             "ndk;${ANDROID_NDK_VERSION}"
@@ -114,14 +119,14 @@ jobs:
       - name: Build
         working-directory: apps/client
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version || '0.0.1-pr' }}
         run: |
           bun run tauri android build --apk --target aarch64 x86_64 --ci \
             --config "{\"version\":\"${VERSION}\"}"
 
       - name: Pack
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || 'pr' }}
         run: |
           mkdir -p dist
           cp apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
