@@ -395,3 +395,36 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
+- Where does the running server find the model files? From the package
+  "Speech engines in the server".
+  Suggested answer: `<data_dir>/models/`, with the layout of
+  `HEEM_VOICE_MODELS` (the Moonshine folder, `silero_vad.onnx`,
+  `piper/<voice>.onnx`, `kokoro-en-v0_19/`). Downloading them stays with
+  set-up, a later package. The other options: a new `models_dir` setting
+  or env var, or both.
+- Which values does `speech_provider` take, and how does `speech_voice`
+  pick a voice? From the package "Speech engines in the server".
+  Suggested answer: `"local"` only for now. The voice is the Piper file
+  name without its extension under `models/piper/` (for example
+  `en_US-ljspeech-medium`), or `kokoro:<speaker>` for Kokoro. Speech to
+  text is always Moonshine with Silero. Cloud names are refused until a
+  cloud engine exists. The other option: a provider name for each side.
+- What happens to the vault key for a cloud speech engine, while no cloud
+  engine is built? From the package "Speech engines in the server".
+  Suggested answer: out of scope for this package. The wiring reads the
+  key only when a cloud engine lands, in its own package. The text of the
+  package is adjusted. The other option: build the cloud engines in this
+  package, outside the folders it owns, with new dependencies.
+- What counts as "the real engine" in the Done-when test of that package?
+  From the package "Speech engines in the server".
+  Suggested answer: the local Piper and Moonshine engines. The test is
+  marked `#[ignore = "needs models"]` and run with `HEEM_VOICE_MODELS`
+  set, like the other model tests, so CI keeps skipping it. The other
+  option: CI downloads the models and runs it, which is a CI change
+  outside the folders of the package.
+- What does the server do when no speech engine can be built (models
+  missing, unknown provider)? From the package "Speech engines in the
+  server".
+  Suggested answer: it still starts, logs a warning, and the admin speech
+  tests refuse with `service_failed`, as now. The other option: start-up
+  fails.
