@@ -258,6 +258,13 @@ the owner.
     and from who sees a reminder. Written into the timers design.
     (from Timer and list messages) [timers], [data]
 
+32. Reading: "the device kind decides" which devices hold their own copy
+    of timers (decision 1348). The stored device kind is only personal or
+    household, so it cannot tell the desktop client from a web client.
+    The reading: a household device, or a personal device whose stated
+    form is `desktop` (the `device_forms` table), holds its own copy.
+    (from Timer and list messages) [timers], [protocol]
+
 ## 1. Now
 
 None at the moment.

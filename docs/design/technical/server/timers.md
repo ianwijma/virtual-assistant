@@ -71,7 +71,9 @@ Status: draft. Only the outline is decided.
   record.
 - **Which devices hold their own copy of timers:** every device with a
   device store, which are the desktop client and the household tablet, not
-  the web clients. The device kind decides.
+  the web clients. The device kind decides. (Reading, to confirm: a
+  household device, or a personal device whose stated form is `desktop`,
+  since the stored kind is only personal or household.)
 - **A device that holds its own copy rings a due timer by itself.** The
   server does not queue a timer ring for it. The ring still falls back to
   the setter's phone. When the device's `timer.rang_on_device` arrives,
@@ -122,3 +124,6 @@ Status: draft. Only the outline is decided.
   in the household log; the events of a reminder go in its setter's log,
   or in the household log when nobody was recognised. Written into the
   design above.
+- Timer and list messages, reading: a device holds its own copy of timers
+  when it is a household device, or a personal device whose stated form
+  is `desktop`. Written into the design above.
