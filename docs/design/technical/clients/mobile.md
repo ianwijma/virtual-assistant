@@ -124,6 +124,37 @@ Tauri offers none of these, and its team does not plan kiosk mode
 The blur is CSS `backdrop-filter` in the system web view. How iOS is
 drawn is not yet looked into.
 
+### The Android build
+
+- **The app identifier is `app.heem.client`** for release candidates, in
+  `tauri.conf.json` and the Android project. It is provisional until the
+  project's name and web address are chosen, and settled before the app
+  is published in a store, since it cannot be changed after that.
+- **One APK holds ARM64 (`arm64-v8a`, phones) and x86-64 (`x86_64`, the
+  emulator on the development machine).** 32-bit ARM is not built.
+- **On the screen,** the background runs behind the status bar and the
+  navigation bar, the content keeps clear of both, and the screen
+  resizes so the keyboard never covers the focused field. The Android
+  project sets the window up for this. It gives the page the bar sizes
+  as four CSS variables on the root element: `--android-inset-top`,
+  `--android-inset-right`, `--android-inset-bottom` and
+  `--android-inset-left`, in CSS pixels. The status bar, the navigation
+  bar and a display cutout count as bars. While the keyboard is open the
+  bottom value is 0, because the screen is resized for the keyboard. The
+  shared UI keeps its content clear of the bars with these variables,
+  which is work for the thread that owns the shared UI.
+- **The app is sideloaded for now and is not in a store.** Every APK,
+  built locally or by CI, is signed with one fixed test key that is kept
+  in the repository, `sideload-test.jks` in the Android project, and is
+  not a secret. A new APK therefore installs over the old one without
+  removing it. The key is not safe for a store, since anyone can sign
+  with it. A lasting, secret release key is chosen before a store
+  release.
+- **The Android job also runs on a pull request that changes the Android
+  project or its workflow,** so a broken build is seen before a release.
+  There it builds the APK, keeps it as a workflow artifact and publishes
+  nothing. A release candidate publishes the APK with the release.
+
 ## Settings
 
 The app has a settings screen for this device, with the Save bar and a

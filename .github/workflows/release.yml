@@ -19,6 +19,7 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    step: starting the workflow is the approval.
 # 4. `server` builds the tag, 2 architectures. `storybook` builds the
 #    Storybook. `glass-trial` builds the glass trial, while it exists.
+#    `android` builds the signed APK.
 # 5. `publish` creates the GitHub release with the files.
 # 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
 #
@@ -280,10 +281,22 @@ jobs:
       ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
       tag: ${{ needs.plan.outputs.tag }}
 
+  # The universal APK, signed with the fixed, public sideload test key.
+  android:
+    name: Android
+    needs: [plan, version]
+    uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+    with:
+      # In a dry run the tag was never pushed: build this commit instead.
+      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      tag: ${{ needs.plan.outputs.tag }}
+      version: ${{ needs.plan.outputs.version }}
+
   # Later packages add their jobs here, next to `server`, and list them in
   # the `needs` of `publish`:
   #   - desktop app (tauri-action)       : S4 Desktop shell
-  #   - Android APK                      : Android shell package
   #   - container image and signing      : Signed packages
 
   # The Storybook of @heem/ui, as a static site in an archive.
@@ -327,7 +340,7 @@ jobs:
 
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server, storybook, glass-trial]
+    needs: [plan, server, storybook, glass-trial, android]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
