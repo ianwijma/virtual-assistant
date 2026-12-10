@@ -185,6 +185,10 @@ are a plain list under the search field.
   [text to speech](../voice/text-to-speech.md).
 - **The model list of the selector shows every model the provider
   reports.** "Use a model by name" takes any model.
+- **After a provider change the model is not chosen.** When an admin
+  changes an assistant's provider, the selector shows "Choose a model"
+  and Save waits until the admin picks one of the new provider's models.
+  See [AI providers](../server/ai-providers.md).
 - **The Speech page** holds the provider, language and voice (chosen with
   that selector), the
   sensitivity of the wake word, and a button to test each. It does not
@@ -375,12 +379,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   voice select on the Speech page. It is designed and approved by the
   owner before it is built. The earlier assistant is a reference only; its
   code is not ported. [The visual design](../../visual/admin-panel.md)
-- After a provider change, what does the selector show for the model:
-  nothing chosen until the admin picks one of the new provider's models?
-  [AI providers](../server/ai-providers.md) only says there is no default
-  model in the code. Kept as it was, the next turn asks the new provider
-  for the old provider's model (for example `openai/gpt-4o-mini` on
-  Ollama) and fails.
-  Feedback: the owner wants a model and voice selector instead of a text
-  field (2026-12-11).
-  (from 2. Next)
