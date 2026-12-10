@@ -412,6 +412,34 @@ async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
     );
 }
 
+#[test]
+fn a_timeline_keeps_its_device_and_person() {
+    use heem_protocol::ids::{DeviceId, PersonId};
+
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(Timestamp(0)));
+    let plain = VoiceTimelines::new(db.clone(), clock.clone());
+    let marked = plain
+        .clone()
+        .with_origin(DeviceId("d1".into()), Some(PersonId("p1".into())));
+    let first = plain.record(&RequestTimeline::new()).unwrap();
+    let second = marked.record(&RequestTimeline::new()).unwrap();
+
+    let origin =
+        |id: i64| {
+            db.with(|connection| {
+                connection.query_row(
+                "SELECT device_id, person_id FROM request_timelines WHERE request_timeline_id = ?1",
+                [id],
+                |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            })
+            .unwrap()
+        };
+    assert_eq!(origin(first), (None, None));
+    assert_eq!(origin(second), (Some("d1".into()), Some("p1".into())));
+}
+
 #[tokio::test]
 async fn timelines_outlive_their_connection() {
     let timelines = timelines();
