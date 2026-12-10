@@ -1610,6 +1610,7 @@ dependencies = [
  "heem-protocol",
  "serde",
  "serde_json",
+ "sha2",
  "toml",
 ]
 
@@ -1657,6 +1658,7 @@ dependencies = [
  "heem-ai",
  "heem-bridge",
  "heem-core",
+ "heem-figure",
  "heem-modules",
  "heem-protocol",
  "heem-voice",

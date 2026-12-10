@@ -1,1 +1,148 @@
-//! Figure files on the server. Empty until the Figure files package fills it.
+//! The figure packages the server hands to devices.
+//!
+//! The shipped figures are zips embedded in the server program. The catalog is built
+//! when the server starts and kept in memory: there is nothing to store. A device is
+//! told each assistant's package by hash and fetches the zip from
+//! `GET /figures/{package_hash}.zip`.
+
+mod route;
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use heem_core::ports::PortError;
+use heem_figure::FigurePackage as ReadFigurePackage;
+use heem_protocol::figure_files::{
+    AssistantFigure, AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, FigurePackageRef,
+};
+use sha2::{Digest, Sha256};
+
+use crate::assistants::Assistant;
+
+pub use route::get_figure_package;
+
+static AXOLOTL_ZIP: &[u8] = include_bytes!("../../../../figures/axolotl/package/axolotl.zip");
+static BEE_ZIP: &[u8] = include_bytes!("../../../../figures/bee/package/bee.zip");
+static BUTTERFLY_ZIP: &[u8] = include_bytes!("../../../../figures/butterfly/package/butterfly.zip");
+
+/// The SHA-256 of a package's zip, as lower-case hex.
+pub fn package_hash(package_bytes: &[u8]) -> String {
+    Sha256::digest(package_bytes)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
+/// One figure package the server can hand out.
+#[derive(Clone, Debug)]
+pub struct FigurePackage {
+    /// The figure, for example `axolotl`.
+    pub figure_id: String,
+    /// The version in the package's manifest.
+    pub figure_version: String,
+    /// The SHA-256 of the zip, as lower-case hex.
+    pub package_hash: String,
+    /// The zip.
+    pub package_bytes: &'static [u8],
+}
+
+/// The figure packages the server holds, by figure id and by hash.
+#[derive(Debug)]
+pub struct FigureCatalog {
+    by_figure_id: BTreeMap<String, FigurePackage>,
+    figure_id_by_hash: BTreeMap<String, String>,
+}
+
+impl FigureCatalog {
+    /// The catalog of the three shipped figures. Fails when a zip has no readable manifest.
+    pub fn shipped() -> Result<Self, PortError> {
+        Self::from_zips(&[AXOLOTL_ZIP, BEE_ZIP, BUTTERFLY_ZIP])
+    }
+
+    fn from_zips(zips: &[&'static [u8]]) -> Result<Self, PortError> {
+        let mut by_figure_id = BTreeMap::new();
+        let mut figure_id_by_hash = BTreeMap::new();
+        for package_bytes in zips {
+            if package_bytes.len() > FIGURE_PACKAGE_MAX_BYTES {
+                return Err(PortError::other("a shipped figure is over the 50 MB limit"));
+            }
+            let manifest = ReadFigurePackage::from_zip(package_bytes)
+                .map_err(|error| PortError::other(format!("a shipped figure: {error}")))?
+                .manifest;
+            let package = FigurePackage {
+                figure_id: manifest.id,
+                figure_version: manifest.version,
+                package_hash: package_hash(package_bytes),
+                package_bytes,
+            };
+            figure_id_by_hash.insert(package.package_hash.clone(), package.figure_id.clone());
+            by_figure_id.insert(package.figure_id.clone(), package);
+        }
+        Ok(Self {
+            by_figure_id,
+            figure_id_by_hash,
+        })
+    }
+
+    /// The package of a figure.
+    pub fn by_figure_id(&self, figure_id: &str) -> Option<&FigurePackage> {
+        self.by_figure_id.get(figure_id)
+    }
+
+    /// The package with this hash.
+    pub fn by_hash(&self, package_hash: &str) -> Option<&FigurePackage> {
+        self.by_figure_id
+            .get(self.figure_id_by_hash.get(package_hash)?)
+    }
+}
+
+/// The figure of each of these assistants, as a device is told. A figure that is not
+/// in the catalog becomes no figure (the sound wave), with a warning.
+pub fn assistant_figures(catalog: &FigureCatalog, assistants: &[Assistant]) -> AssistantFigures {
+    let assistants = assistants
+        .iter()
+        .map(|assistant| {
+            let figure = assistant.figure.as_ref().and_then(|figure| {
+                let package = catalog.by_figure_id(&figure.figure_id);
+                if package.is_none() {
+                    tracing::warn!(
+                        figure = %figure.figure_id,
+                        "an assistant's figure is not in the catalog"
+                    );
+                }
+                package.map(|package| FigurePackageRef {
+                    figure_id: package.figure_id.clone(),
+                    figure_version: package.figure_version.clone(),
+                    package_hash: package.package_hash.clone(),
+                    choices: figure.choices.clone(),
+                })
+            });
+            AssistantFigure {
+                assistant_id: assistant.id.clone(),
+                figure,
+            }
+        })
+        .collect();
+    AssistantFigures { assistants }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_catalog_holds_the_three_shipped_figures() {
+        let catalog = FigureCatalog::shipped().unwrap();
+        assert_eq!(catalog.by_figure_id.len(), 3);
+        let axolotl = catalog.by_figure_id("axolotl").unwrap();
+        assert_eq!(axolotl.package_hash, package_hash(AXOLOTL_ZIP));
+        assert_eq!(
+            catalog.by_hash(&axolotl.package_hash).unwrap().figure_id,
+            "axolotl"
+        );
+        assert!(catalog.by_figure_id("bee").is_some());
+        assert!(catalog.by_figure_id("butterfly").is_some());
+    }
+}

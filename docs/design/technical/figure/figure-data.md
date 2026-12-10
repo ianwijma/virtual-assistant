@@ -271,6 +271,14 @@ compression, since the model and the pictures inside are compressed
 already. It is kept by the hash of that file, as in
 [character control](../voice/character-control.md).
 
+- **The hash is SHA-256** of the zip file, written in lower-case hex.
+- **A package is at most 50 MB.** The device refuses a fetched package
+  over it, and the server does not serve one over it.
+- **The three figures that ship with the project are built into the
+  server program,** and the server keeps their catalog in memory, made
+  again at each start. Imported figures come later, with a table of
+  their own.
+
 **Loading, in order:**
 
 1. The server tells the device which figure the assistant has: its id,
