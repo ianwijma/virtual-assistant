@@ -489,6 +489,7 @@ function Panel({
       <div className={headWrap}>
         <button
           type="button"
+          data-selector-back=""
           aria-label={`Back from ${view.kind === "favourites" ? "Favourites" : (provider?.name ?? "")}`}
           className={cx(backButton, "flex-1 type-body-strong")}
           onClick={() => run({ kind: "back" })}
@@ -510,13 +511,47 @@ function Panel({
   let body: ReactNode;
   if (state.query.trim() !== "") {
     const groups = searchEntries(providers, state.query);
+    const searched = providers.filter((one) => !one.blocked);
+    const loading = searched.some(
+      (one) => !one.entryList || one.entryList.state === "loading",
+    );
+    const failedOnes = searched.flatMap((one) =>
+      one.entryList?.state === "failed"
+        ? [{ provider: one, message: one.entryList.message }]
+        : [],
+    );
     body =
-      groups.length > 0 ? (
-        <EntryRows groups={groups} headed context={context} />
-      ) : (
+      groups.length === 0 && !loading && failedOnes.length === 0 ? (
         <EmptyLine>
           No {entryNoun.other} match “{state.query.trim()}”.
         </EmptyLine>
+      ) : (
+        <>
+          {groups.length > 0 ? (
+            <EntryRows groups={groups} headed context={context} />
+          ) : null}
+          {failedOnes.map(({ provider: one, message }) => (
+            <div key={one.id}>
+              <MenuHeading>{one.name}</MenuHeading>
+              <div className="flex flex-col items-start gap-3 p-pad">
+                <NoteError>{message}</NoteError>
+                {props.onLoadEntries ? (
+                  <Button
+                    size="small"
+                    onClick={() => props.onLoadEntries?.(one.id)}
+                  >
+                    Try again
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+          {loading ? (
+            <div className="flex justify-center p-6">
+              <Loader label={`Loading the ${entryNoun.other}`} />
+            </div>
+          ) : null}
+        </>
       );
   } else if (view.kind === "providers") {
     body = (
@@ -598,7 +633,13 @@ function Panel({
           {props.onLoadEntries ? (
             <Button
               size="small"
-              onClick={() => props.onLoadEntries?.(provider.id)}
+              onClick={() => {
+                // The button goes while the list loads; keep the focus inside.
+                panelRef.current
+                  ?.querySelector<HTMLElement>("[data-selector-back]")
+                  ?.focus();
+                props.onLoadEntries?.(provider.id);
+              }}
             >
               Try again
             </Button>
@@ -711,7 +752,7 @@ function Panel({
 }
 
 /** Where the popup goes: under the button or over it, and from which side. */
-type Placement = { up: boolean; fromRight: boolean };
+type Placement = { up: boolean; fromRight: boolean; room?: number };
 
 /**
  * The selector for a voice, a model or anything else a provider offers. Closed,
@@ -800,7 +841,12 @@ export function Selector(props: SelectorProps) {
     const named = panel.current.querySelector<HTMLElement>(
       `${selector}[data-selector-row] > button:first-child`,
     );
-    (named ?? rows[0])?.focus();
+    // A list still loading has no rows: the way back holds the focus, so it
+    // stays in the popup (and Escape still closes it) when the rows arrive.
+    const back = panel.current.querySelector<HTMLElement>(
+      "[data-selector-back]",
+    );
+    (named ?? rows[0] ?? back)?.focus();
   }, [state.view]);
 
   // The host loads a provider's entries when they are first needed: its panel
@@ -840,9 +886,14 @@ export function Selector(props: SelectorProps) {
     const anchor = button.getBoundingClientRect();
     const below = window.innerHeight - anchor.bottom;
     const above = anchor.top;
+    const up = box.offsetHeight > below && above > below;
+    // The popup may be no taller than the room on its side (less the gap and a
+    // margin); the list scrolls, so the header, search and foot stay in view.
+    const gap = 16;
     setPlacement({
-      up: box.offsetHeight > below && above > below,
+      up,
       fromRight: anchor.left + box.offsetWidth > window.innerWidth,
+      room: Math.max(0, (up ? above : below) - gap),
     });
   }, [state.open, phone]);
 
@@ -961,10 +1012,17 @@ export function Selector(props: SelectorProps) {
                   placement.up ? "bottom-full mb-1" : "top-full mt-1",
                   placement.fromRight ? "right-[0]" : "left-[0]",
                 )}
+                style={
+                  placement.room === undefined
+                    ? undefined
+                    : ({
+                        "--selector-room": `${placement.room}px`,
+                      } as CSSProperties)
+                }
               >
                 <Glass
                   thick
-                  className="flex h-[calc(var(--s-16)*9-var(--s-4))] max-h-[calc(100dvh-var(--s-8))] w-[calc(var(--s-16)*6+var(--s-3))] max-w-[calc(100vw-var(--s-8))] flex-col overflow-hidden"
+                  className="flex h-[calc(var(--s-16)*9-var(--s-4))] max-h-[min(calc(100dvh-var(--s-8)),var(--selector-room,100dvh))] w-[calc(var(--s-16)*6+var(--s-3))] max-w-[calc(100vw-var(--s-8))] flex-col overflow-hidden"
                 >
                   {panelContent}
                 </Glass>
