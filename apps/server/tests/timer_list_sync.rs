@@ -458,7 +458,15 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
     admin.invite_person("q@example.org", Role::Member).await;
     let mut owner = TestClient::connect(&server).await;
     owner.hello(None).await;
-    let granted_owner = owner.sign_in_personal(&sink, "p@example.org").await;
+    // A phone holds no copy of the timers of its own, so the server rings it.
+    let granted_owner = owner
+        .sign_in_personal_as(
+            &sink,
+            "p@example.org",
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
     let mut other = TestClient::connect(&server).await;
     other.hello(None).await;
     other.sign_in_personal(&sink, "q@example.org").await;
