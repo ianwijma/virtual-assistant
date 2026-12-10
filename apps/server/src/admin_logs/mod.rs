@@ -99,7 +99,11 @@ impl AdminLogs {
                 drop(undo_guard);
                 match undone {
                     Ok(outcome) => {
-                        self.note_undo(actor, message.setting_change_id)?;
+                        // The undo is committed: a failed access note must not
+                        // stop the wake or the reply.
+                        if let Err(error) = self.note_undo(actor, message.setting_change_id) {
+                            tracing::warn!(%error, "could not note the undo in the access log");
+                        }
                         // Like a save from the panel: the connections sync the new value.
                         self.registry.wake_all();
                         self.reply(
