@@ -34,11 +34,38 @@ pub struct ViewTimer {
 
 impl ViewTimer {
     fn finish_occurrence(&mut self) {
-        self.state = if self.set.repeat_days.is_empty() {
+        self.state = if self.next_due_at.is_none() {
             TimerState::Done
         } else {
             TimerState::Running
         };
+    }
+
+    /// The server rang the occurrence due at `due_at` and says which one
+    /// follows. The server's value is adopted, not computed. A ring of an
+    /// older occurrence than the latest one leaves the timer alone.
+    ///
+    /// A desktop whose fixed-offset calendar differs from the household's can
+    /// still compute a different repeat while it is offline, until the
+    /// server's event arrives.
+    fn adopt_server_next(
+        &mut self,
+        due_at: Timestamp,
+        next_due_at: Option<Timestamp>,
+        ringing: bool,
+    ) {
+        if self.next_due_at == Some(due_at) {
+            self.next_due_at = next_due_at;
+            self.state = if ringing {
+                TimerState::Ringing
+            } else if next_due_at.is_some() {
+                TimerState::Running
+            } else {
+                TimerState::Done
+            };
+        } else if self.is_latest_ring(due_at) {
+            self.next_due_at = next_due_at;
+        }
     }
 
     /// Whether `due_at` is the latest occurrence that rang.
@@ -134,10 +161,8 @@ impl TimerView {
                     if !timer.rang_due_at.contains(&rang.due_at) {
                         timer.rang_due_at.push(rang.due_at);
                     }
-                    if timer.next_due_at == Some(rang.due_at) {
-                        let ringing = timer.set.kind != TimerKind::Reminder;
-                        timer.move_past(rang.due_at, ringing, cal);
-                    }
+                    let ringing = timer.set.kind != TimerKind::Reminder;
+                    timer.adopt_server_next(rang.due_at, rang.next_due_at, ringing);
                 }
             }
             TIMER_RANG_ON_DEVICE => {
@@ -168,8 +193,11 @@ impl TimerView {
                     if !timer.stopped_due_at.contains(&stopped.due_at) {
                         timer.stopped_due_at.push(stopped.due_at);
                     }
-                    if timer.state == TimerState::Ringing && timer.is_latest_ring(stopped.due_at) {
-                        timer.finish_occurrence();
+                    if timer.is_latest_ring(stopped.due_at) {
+                        timer.next_due_at = stopped.next_due_at;
+                        if timer.state == TimerState::Ringing {
+                            timer.finish_occurrence();
+                        }
                     }
                 }
             }
@@ -347,10 +375,12 @@ mod tests {
             due_at,
             notification_id: heem_protocol::notifications::NotificationId("n".into()),
             rang_at: due_at,
+            next_due_at: Some(Timestamp(due_at.0 + DAY_MS)),
         };
         let stopped = TimerStopped {
             timer_id: heem_protocol::ids::TimerId("a".into()),
             due_at: day_one,
+            next_due_at: Some(day_two),
         };
         let log_event = |seq, kind: &str, data| LogEvent {
             seq: Seq(seq),

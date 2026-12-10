@@ -82,13 +82,16 @@ impl DeviceTimer {
             .unwrap_or(&self.set_on_device_id)
     }
 
-    /// Mark the occurrence due at `due_at` as rung, and move on to the next one:
-    /// the next repeat after that occurrence, as the server works it out.
+    /// Mark the occurrence due at `due_at` as rung on this device or by a
+    /// device's report, and move on to the next repeat, computed locally with
+    /// `cal`.
+    ///
+    /// A desktop whose fixed-offset calendar differs from the household's can
+    /// compute a different repeat than the server while it is offline. The
+    /// server's `timer.rang` or `timer.stopped` for the occurrence then
+    /// replaces it, see [`DeviceTimer::adopt_server_next`].
     fn mark_rung(&mut self, due_at: Timestamp, cal: &dyn LocalCalendar) {
-        self.last_rang_due_at = Some(
-            self.last_rang_due_at
-                .map_or(due_at, |last| last.max(due_at)),
-        );
+        self.note_rung(due_at);
         if self.next_due_at != Some(due_at) {
             return;
         }
@@ -103,6 +106,42 @@ impl DeviceTimer {
             }
         }
     }
+}
+
+impl DeviceTimer {
+    fn note_rung(&mut self, due_at: Timestamp) {
+        self.last_rang_due_at = Some(
+            self.last_rang_due_at
+                .map_or(due_at, |last| last.max(due_at)),
+        );
+    }
+
+    /// The server rang or stopped the occurrence due at `due_at`, and says
+    /// which occurrence follows. The server's value always wins over one this
+    /// device computed itself. An event about an occurrence older than one the
+    /// device already rang is ignored.
+    fn adopt_server_next(&mut self, due_at: Timestamp, next_due_at: Option<Timestamp>) {
+        self.note_rung(due_at);
+        if self.last_rang_due_at != Some(due_at) {
+            return;
+        }
+        self.next_due_at = next_due_at;
+        self.timer_state = if next_due_at.is_some() {
+            TimerState::Running
+        } else {
+            TimerState::Done
+        };
+    }
+}
+
+/// A local ring that is worked out but not yet written: the timer as it must be
+/// saved, and the change that tells the server.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalRing {
+    /// The timer as it must be saved after the ring.
+    pub timer_after: DeviceTimer,
+    /// The `timer.rang_on_device` change for the outbox.
+    pub change: Change,
 }
 
 /// Where a device keeps its timers. The device fills it from its own tables.
@@ -161,13 +200,23 @@ impl DeviceTimers {
                 let Ok(rang) = serde_json::from_value::<TimerRang>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, cal)
+                self.server_occurrence_rung(
+                    &rang.timer_id.0,
+                    rang.due_at,
+                    rang.next_due_at,
+                    version,
+                )
             }
             TIMER_STOPPED => {
                 let Ok(stopped) = serde_json::from_value::<TimerStopped>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.occurrence_rung(&stopped.timer_id.0, stopped.due_at, version, cal)
+                self.server_occurrence_rung(
+                    &stopped.timer_id.0,
+                    stopped.due_at,
+                    stopped.next_due_at,
+                    version,
+                )
             }
             TIMER_RANG_ON_DEVICE => {
                 let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
@@ -196,22 +245,20 @@ impl DeviceTimers {
             .collect())
     }
 
-    /// The device rang this timer. The occurrence is marked rung in the store, so
-    /// it never rings twice, also after a restart. The returned change goes to
-    /// the outbox. It is refused when the timer's current occurrence is not the
-    /// one due at `due_at`, so a stale or concurrent callback cannot advance
-    /// the wrong repeat.
-    ///
-    /// The caller must queue the returned change in the same transaction as the
-    /// store write once a native flow exists.
-    pub fn rang_locally(
+    /// Work out what ringing this timer does, and write nothing. The result
+    /// holds the timer as it must be saved and the change for the outbox, so
+    /// the caller can write both in one transaction. It is refused when the
+    /// timer's current occurrence is not the one due at `expected_due_at`, so a
+    /// stale or concurrent callback cannot advance the wrong repeat.
+    pub fn plan_local_ring(
         &self,
         timer_id: &TimerId,
-        due_at: Timestamp,
+        expected_due_at: Timestamp,
         now: Timestamp,
         change: ChangeId,
         cal: &dyn LocalCalendar,
-    ) -> Result<Change, PortError> {
+    ) -> Result<LocalRing, PortError> {
+        let due_at = expected_due_at;
         let mut timer = self
             .find(timer_id)?
             .ok_or_else(|| PortError::not_found("that timer is not on this device"))?;
@@ -224,14 +271,51 @@ impl DeviceTimers {
             ));
         }
         timer.mark_rung(due_at, cal);
-        self.store.save_timer(&timer)?;
         let rang = TimerRangOnDevice {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
             due_at,
             device: self.device.clone(),
             rang_at: now,
         };
-        Ok(rang_on_device_change(change, LogId::Household, &rang))
+        Ok(LocalRing {
+            timer_after: timer,
+            change: rang_on_device_change(change, LogId::Household, &rang),
+        })
+    }
+
+    /// The device rang this timer. The occurrence is marked rung in the store, so
+    /// it never rings twice, also after a restart. The returned change goes to
+    /// the outbox. A thin wrapper over [`Self::plan_local_ring`] for tests and
+    /// fakes: the store write and the outbox are not atomic here, so a native
+    /// caller saves `timer_after` and the change in one transaction instead.
+    pub fn rang_locally(
+        &self,
+        timer_id: &TimerId,
+        due_at: Timestamp,
+        now: Timestamp,
+        change: ChangeId,
+        cal: &dyn LocalCalendar,
+    ) -> Result<Change, PortError> {
+        let ring = self.plan_local_ring(timer_id, due_at, now, change, cal)?;
+        self.store.save_timer(&ring.timer_after)?;
+        Ok(ring.change)
+    }
+
+    /// A ring or stop the server logged: the device adopts the server's next
+    /// occurrence instead of computing one.
+    fn server_occurrence_rung(
+        &self,
+        timer_id: &str,
+        due_at: Timestamp,
+        next_due_at: Option<Timestamp>,
+        version: Version,
+    ) -> Result<(), PortError> {
+        let Some(mut timer) = self.find(&TimerId(timer_id.to_string()))? else {
+            return Ok(());
+        };
+        timer.adopt_server_next(due_at, next_due_at);
+        timer.version = timer.version.max(version);
+        self.store.save_timer(&timer)
     }
 
     fn occurrence_rung(
@@ -360,6 +444,7 @@ mod tests {
             due_at: Timestamp(DAY_MS + EIGHT_MS),
             notification_id: heem_protocol::notifications::NotificationId("n1".into()),
             rang_at: Timestamp(DAY_MS + EIGHT_MS),
+            next_due_at: Some(Timestamp(2 * DAY_MS + EIGHT_MS)),
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -373,6 +458,70 @@ mod tests {
         timers.apply(&event, Timestamp(4 * DAY_MS), &CAL).unwrap();
         let timer = store.load_timers().unwrap().remove(0);
         assert_eq!(timer.next_due_at, Some(Timestamp(2 * DAY_MS + EIGHT_MS)));
+    }
+
+    #[test]
+    fn a_server_stop_overrides_the_locally_computed_next_occurrence() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let first = Timestamp(DAY_MS + EIGHT_MS);
+        timers
+            .rang_locally(
+                &TimerId("a".into()),
+                first,
+                first,
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+        let local = store.load_timers().unwrap().remove(0);
+        assert_eq!(local.next_due_at, Some(Timestamp(2 * DAY_MS + EIGHT_MS)));
+
+        // The household calendar puts the next occurrence an hour later.
+        let server_next = Timestamp(2 * DAY_MS + EIGHT_MS + 3_600_000);
+        let stopped = TimerStopped {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at: first,
+            next_due_at: Some(server_next),
+        };
+        let event = LogEvent {
+            seq: Seq(2),
+            kind: TIMER_STOPPED.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: first,
+            data: serde_json::to_value(stopped).unwrap(),
+        };
+        timers.apply(&event, Timestamp(first.0 + 1), &CAL).unwrap();
+        let timer = store.load_timers().unwrap().remove(0);
+        assert_eq!(timer.next_due_at, Some(server_next));
+        assert_eq!(timer.last_rang_due_at, Some(first));
+    }
+
+    #[test]
+    fn planning_a_local_ring_writes_nothing() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        let before = store.load_timers().unwrap();
+        let ring = timers
+            .plan_local_ring(
+                &TimerId("a".into()),
+                Timestamp(60_000),
+                Timestamp(60_010),
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+        assert_eq!(store.load_timers().unwrap(), before);
+        assert_eq!(ring.timer_after.timer_state, TimerState::Done);
+        assert_eq!(ring.timer_after.next_due_at, None);
+        assert_eq!(ring.timer_after.last_rang_due_at, Some(Timestamp(60_000)));
+        assert_eq!(ring.change.kind, TIMER_RANG_ON_DEVICE);
+        assert_eq!(ring.change.record_key.as_deref(), Some("timer:a"));
     }
 
     #[test]
@@ -401,6 +550,7 @@ mod tests {
             due_at: Timestamp(60_000),
             notification_id: heem_protocol::notifications::NotificationId("n1".into()),
             rang_at: Timestamp(60_001),
+            next_due_at: None,
         };
         let event = LogEvent {
             seq: Seq(2),
