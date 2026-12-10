@@ -10,6 +10,7 @@ use heem_protocol::{Envelope, Message, MessageId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use super::Admin;
+use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
 use crate::connection::{Command, Registry};
 use crate::conversation::AiProviders;
@@ -92,11 +93,12 @@ impl Harness {
             )),
             Arc::new(SignInCodes::new(database.clone(), clock.clone())),
             DeviceInvites::new(database.clone(), clock.clone()),
-            database,
-            clock,
+            database.clone(),
+            clock.clone(),
             dir.path().to_path_buf(),
             vec!["lists".into(), "timers".into()],
             AiProviders::new(vault_for_providers),
+            AccessLog::new(database, clock),
         );
         let actor = |person: &str, role| Actor {
             device: DeviceId("d1".into()),

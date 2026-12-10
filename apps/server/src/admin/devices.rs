@@ -3,6 +3,8 @@
 //! removed ones. A device's
 //! kind never changes, so there is no message for it.
 
+use std::collections::BTreeSet;
+
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
@@ -10,8 +12,9 @@ use heem_protocol::admin::{
     AdminRefusedReason, DeviceFound, DeviceInvitesListed, DevicesListed, GetDevice,
     ListDeviceInvites, ListDevices, ListedDevice, ListedInvite, RenameDevice, SetDeviceRoom,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::devices::DeviceDone;
-use heem_protocol::ids::Timestamp;
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_active_own_device};
@@ -31,6 +34,21 @@ impl Admin {
         }
     }
 
+    /// Note an admin's read or change of a device, when it belongs to a person.
+    pub(super) fn note_device_access(
+        &self,
+        actor: &Actor,
+        device: &DeviceId,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) {
+        if let Ok(Some(record)) = self.identity.device_record(device)
+            && let Some(person) = record.person
+        {
+            self.access_log.note(actor, &person, kind, request_type);
+        }
+    }
+
     pub(super) fn handle_devices(
         &self,
         actor: &Actor,
@@ -40,16 +58,28 @@ impl Admin {
         match envelope.kind.as_str() {
             "devices.list" => {
                 if self.decode::<ListDevices>(envelope).is_some() {
-                    let devices = self
+                    let shown: Vec<DeviceRecord> = self
                         .identity
                         .list_devices()?
-                        .iter()
+                        .into_iter()
                         .filter(|record| {
                             admin_only(actor)
                                 || (record.person.is_some()
                                     && record.person == actor.person
                                     && !record.revoked)
                         })
+                        .collect();
+                    // One entry per other person whose devices are shown.
+                    let owners: BTreeSet<&PersonId> = shown
+                        .iter()
+                        .filter_map(|record| record.person.as_ref())
+                        .collect();
+                    for owner in owners {
+                        self.access_log
+                            .note(actor, owner, AdminAccessKind::Read, "devices.list");
+                    }
+                    let devices = shown
+                        .iter()
                         .map(|record| self.listed_device(record))
                         .collect();
                     self.reply(actor, re, &DevicesListed { devices });
@@ -67,6 +97,14 @@ impl Admin {
                 }
                 match self.identity.device_record(&message.device)? {
                     Some(record) => {
+                        if let Some(person) = &record.person {
+                            self.access_log.note(
+                                actor,
+                                person,
+                                AdminAccessKind::Read,
+                                "devices.get",
+                            );
+                        }
                         let assistants = self
                             .assistants
                             .assigned_to(&record.id)?
@@ -98,6 +136,12 @@ impl Admin {
                 if name.is_empty() {
                     self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
                 } else if self.identity.rename_device(&message.device, name)? {
+                    self.note_device_access(
+                        actor,
+                        &message.device,
+                        AdminAccessKind::Change,
+                        "devices.rename",
+                    );
                     self.reply(actor, re, &DeviceDone {});
                 } else {
                     self.refuse(actor, re, AdminRefusedReason::NotFound, None);
@@ -115,6 +159,12 @@ impl Admin {
                 if room_name == Some("") {
                     self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
                 } else if self.identity.set_device_room(&message.device, room_name)? {
+                    self.note_device_access(
+                        actor,
+                        &message.device,
+                        AdminAccessKind::Change,
+                        "devices.set_room",
+                    );
                     self.reply(actor, re, &DeviceDone {});
                 } else {
                     self.refuse(actor, re, AdminRefusedReason::NotFound, None);
