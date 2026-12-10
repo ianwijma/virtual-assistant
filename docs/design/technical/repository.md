@@ -355,7 +355,9 @@ publish.
 - The product name is "Heem", and crates and binaries carry it.
 - The web address is postponed, since nothing in the first release needs
   one. App identifiers are provisional until it is chosen. An Android
-  app's identifier cannot be changed once the app is published.
+  app's identifier cannot be changed once the app is published. The
+  Android release candidates use `app.heem.client`; see
+  [the phone and tablet app](clients/mobile.md#the-android-build).
 
 ## Review and testing
 

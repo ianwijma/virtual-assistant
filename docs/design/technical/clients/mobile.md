@@ -124,6 +124,28 @@ Tauri offers none of these, and its team does not plan kiosk mode
 The blur is CSS `backdrop-filter` in the system web view. How iOS is
 drawn is not yet looked into.
 
+### The Android build
+
+- **The app identifier is `app.heem.client`** for release candidates, in
+  `tauri.conf.json` and the Android project. It is provisional until the
+  project's name and web address are chosen, and settled before the app
+  is published in a store, since it cannot be changed after that.
+- **One APK holds ARM64 (`arm64-v8a`, phones) and x86-64 (`x86_64`, the
+  emulator on the development machine).** 32-bit ARM is not built.
+- **On the screen,** the background runs behind the status bar and the
+  navigation bar, the content keeps clear of both, and the screen
+  resizes so the keyboard never covers the focused field. The Android
+  project sets the window up for this. The shared UI keeps its content
+  clear of the bars with the safe-area insets, which is work for the
+  thread that owns the shared UI.
+- **Reading: the app is sideloaded for now and is not released in a
+  store,** so there is no release key and no signing secrets yet.
+  Android refuses to install an APK that has no signature at all, so the
+  release job signs each APK with a throwaway key it makes during the
+  run. Because the key differs per release, an update needs the earlier
+  app removed first. A lasting release key is chosen before a store
+  release. See `docs/open-questions.md`, "To confirm".
+
 ## Settings
 
 The app has a settings screen for this device, with the Save bar and a
@@ -162,32 +184,3 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- What is the Android app's identifier for release candidates? Built for
-  now: `app.heem.client`. It cannot be changed once the app is published
-  in a store.
-  Suggested answer: keep `app.heem.client`. It stays provisional until
-  the project's name and web address are chosen, and is settled before
-  the app is published in a store.
-- Which processor types does a release candidate's APK hold? Built for
-  now: one APK that holds both ARM64 (`arm64-v8a`, phones) and x86-64
-  (`x86_64`, the emulator on the development machine).
-  Suggested answer: keep the one APK for both. 32-bit ARM is not built.
-- How is a release candidate's APK signed? Built for now: with one
-  release key, from a keystore that is not in the repository. The
-  release workflow reads four repository secrets:
-  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. While
-  `ANDROID_KEYSTORE_BASE64` is empty or missing, the Android job stops
-  with an error, so the release run does not publish: `publish` waits
-  for that job, and a dry run fails the same way.
-  Suggested answer: sign with one release key that the owner makes and
-  keeps, in those four repository secrets. Losing the key means the app
-  cannot be updated, so the owner keeps a copy of it outside GitHub.
-- On Android the app's content runs under the status bar, and the
-  on-screen keyboard covers the field being typed in. How should the app
-  sit on the screen?
-  Suggested answer: the background runs behind the status bar and the
-  navigation bar, the content keeps clear of both, and the screen
-  resizes so the keyboard never covers the focused field. The fix sits
-  partly in the Android project and partly in the shared UI, which
-  belongs to another thread.
