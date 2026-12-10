@@ -55,7 +55,7 @@ fn wire_weekday(day: Weekday) -> wire::Weekday {
     }
 }
 
-fn core_weekday(day: wire::Weekday) -> Weekday {
+pub(super) fn core_weekday(day: wire::Weekday) -> Weekday {
     match day {
         wire::Weekday::Monday => Weekday::Monday,
         wire::Weekday::Tuesday => Weekday::Tuesday,

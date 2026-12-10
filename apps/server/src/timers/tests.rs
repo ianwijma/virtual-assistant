@@ -387,6 +387,9 @@ fn a_set_through_the_tool_is_logged_in_the_right_log() {
     assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
 }
 
+const ID1: &str = "00000000-0000-4000-8000-000000000001";
+const ID2: &str = "00000000-0000-4000-8000-000000000002";
+
 /// A device's `timer.set` for a 60 second timer it started at `START`.
 fn pushed_set(id: &str) -> NewEvent {
     let set = TimerSet {
@@ -442,10 +445,10 @@ fn event_log(s: &Setup) -> TimersEventLog {
 fn a_timer_a_device_made_is_accepted_once_and_then_rings() {
     let s = setup();
     let log = event_log(&s);
-    let first = block_on(log.append(&LogId::Household, pushed_set("phone-timer-1"))).unwrap();
+    let first = block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
     assert!(matches!(first, Appended::Stored(_)));
     // A new change for the same id is refused, with the timer that stands.
-    let mut again = pushed_set("phone-timer-1");
+    let mut again = pushed_set(ID1);
     again.change = Some(ChangeId("other".into()));
     let second = block_on(log.append(&LogId::Household, again)).unwrap();
     assert!(matches!(
@@ -456,7 +459,7 @@ fn a_timer_a_device_made_is_accepted_once_and_then_rings() {
         }
     ));
     // The same change again is a resend.
-    let resend = block_on(log.append(&LogId::Household, pushed_set("phone-timer-1"))).unwrap();
+    let resend = block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
     assert!(matches!(resend, Appended::Duplicate(_)));
     // A timer event the device may not push is refused.
     let mut rang = pushed_set("x");
@@ -479,6 +482,7 @@ fn a_timer_a_device_made_is_accepted_once_and_then_rings() {
 #[test]
 fn a_device_ring_settles_the_fallback_ring_of_the_same_occurrence() {
     let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
     let log = event_log(&s);
     set_timer(&s.timers, actor("kitchen", true));
     s.disconnect("kitchen");
@@ -510,6 +514,157 @@ fn a_device_ring_settles_the_fallback_ring_of_the_same_occurrence() {
         settled.section,
         heem_protocol::notifications::Section::Settled
     );
+}
+
+fn is_refused(appended: &Appended) -> bool {
+    matches!(appended, Appended::Refused { .. })
+}
+
+/// A device's reminder for 07:30, in the log of `by`.
+fn pushed_reminder(id: &str, by: Option<PersonId>) -> NewEvent {
+    let mut event = pushed_set(id);
+    let mut set: TimerSet = serde_json::from_value(event.data.clone()).unwrap();
+    set.kind = TimerKind::Reminder;
+    set.set_by = by.clone();
+    set.ring_on = None;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(450);
+    event.by = by;
+    event.data = serde_json::to_value(set).unwrap();
+    event
+}
+
+#[test]
+fn a_set_naming_another_person_or_an_unknown_device_is_refused() {
+    let s = setup();
+    let log = event_log(&s);
+    let mut other_person = pushed_set(ID1);
+    other_person.by = Some(ann());
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, other_person)).unwrap()
+    ));
+    let mut unknown = pushed_set(ID1);
+    let mut set: TimerSet = serde_json::from_value(unknown.data.clone()).unwrap();
+    set.ring_on = Some(device("nowhere"));
+    unknown.data = serde_json::to_value(set).unwrap();
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, unknown)).unwrap()
+    ));
+    // The reminder of a person goes to that person's log only.
+    let reminder = pushed_reminder(ID1, Some(ann()));
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, reminder)).unwrap()
+    ));
+    assert!(log_kinds(&s.db, &LogId::Household).is_empty());
+}
+
+#[test]
+fn a_ring_report_from_the_wrong_device_or_before_it_is_due_is_refused() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    s.copies.0.lock().unwrap().insert(device("hall"));
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let due_at = START + 50_000;
+
+    let mut from_hall = pushed_rang(ID1, due_at);
+    let mut rang: TimerRangOnDevice = serde_json::from_value(from_hall.data.clone()).unwrap();
+    rang.device = device("hall");
+    from_hall.data = serde_json::to_value(rang).unwrap();
+    s.clock.advance(50_000);
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, from_hall)).unwrap()
+    ));
+
+    // Not due yet: the clock is behind the occurrence.
+    let early = pushed_rang(ID1, due_at + 60_000);
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, early)).unwrap()
+    ));
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+
+    // The right device, for the due occurrence, is stored once.
+    let stored = block_on(log.append(&LogId::Household, pushed_rang(ID1, due_at))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    let mut again = pushed_rang(ID1, due_at);
+    again.change = Some(ChangeId("rang-again".into()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Household, again)).unwrap(),
+        Appended::Duplicate(_)
+    ));
+}
+
+#[test]
+fn a_household_set_does_not_disclose_a_private_reminder_with_the_same_id() {
+    let s = setup();
+    let log = event_log(&s);
+    let reminder = pushed_reminder(ID2, Some(ann()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Person(ann()), reminder)).unwrap(),
+        Appended::Stored(_)
+    ));
+    let mut clash = pushed_set(ID2);
+    clash.change = Some(ChangeId("clash".into()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Household, clash)).unwrap(),
+        Appended::Refused { current: None, .. }
+    ));
+    // Her own log may see it.
+    let mut own = pushed_reminder(ID2, Some(ann()));
+    own.change = Some(ChangeId("own".into()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Person(ann()), own)).unwrap(),
+        Appended::Refused {
+            current: Some(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn the_logged_set_carries_the_due_time_the_server_computed() {
+    let s = setup();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let logged: String =
+        s.db.with(|c| {
+            c.query_row(
+                "SELECT event_json FROM events WHERE log = 'household'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    let set: TimerSet = serde_json::from_str(&logged).unwrap();
+    assert_eq!(set.next_due_at, Some(Timestamp(START + 50_000)));
+    assert_eq!(set.started_at, Some(Timestamp(START - 10_000)));
+}
+
+#[test]
+fn a_stale_cancel_is_refused_and_the_timer_stays() {
+    let s = setup();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let mut cancel = pushed_set(ID1);
+    cancel.change = Some(ChangeId("cancel".into()));
+    cancel.kind = "timer.cancelled".to_owned();
+    cancel.based_on = Some(Version(0));
+    cancel.data = json!({ "timer_id": ID1 });
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, cancel)).unwrap()
+    ));
+    let rows: i64 =
+        s.db.with(|c| c.query_row("SELECT COUNT(*) FROM timers", [], |row| row.get(0)))
+            .unwrap();
+    assert_eq!(rows, 1);
+    assert_eq!(
+        block_on(s.timers.list(&actor("kitchen", false)))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
 }
 
 #[test]
