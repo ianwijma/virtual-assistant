@@ -144,3 +144,9 @@ These are targets to tune against, not gates.
   is that match, and which package builds it? The Echo cancelling
   package built only the canceller in `crates/voice/src/echo`; the match
   works on recognised text, which is the voice loop's part.
+- How long are stored request timelines kept? The in-memory list kept
+  the last 50; the tables now keep every request and nothing is
+  deleted. A limit by count, a limit by age, or keep all?
+- Does a stored request timeline record which device and which person
+  the request came from, so the Admin pages: logs can filter on them?
+  The voice session knows neither today.
