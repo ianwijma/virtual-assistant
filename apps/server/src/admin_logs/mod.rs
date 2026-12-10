@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex};
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::permission::Role;
+use heem_core::settings::SettingOwner;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::admin_logs::{
-    AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
+    AdminAccessKind, AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
     ListSummoningDecisions, LogFilter, RequestTimelineEntry, RequestTimelineStep,
     RequestTimelinesListed, SettingChangeLogEntry, SettingChangeUndone, SettingChangesListed,
     SummoningDecisionEntry, SummoningDecisionsListed, UndoSettingChange,
@@ -17,7 +18,7 @@ use heem_protocol::admin_logs::{
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use crate::access_log::AccessLog;
 use crate::audit::{AuditFilter, SqliteAuditLog};
@@ -34,6 +35,9 @@ pub struct AdminLogs {
     registry: Arc<Registry>,
     audit: SqliteAuditLog,
     ids: Mutex<MessageIds>,
+    /// Held around an undo, so the check and the write of two undos of the
+    /// same change cannot interleave.
+    undo_lock: tokio::sync::Mutex<()>,
 }
 
 impl AdminLogs {
@@ -51,6 +55,7 @@ impl AdminLogs {
             access_log,
             registry,
             ids: Mutex::new(MessageIds::new()),
+            undo_lock: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -79,22 +84,33 @@ impl AdminLogs {
                 else {
                     return Ok(true);
                 };
-                let changes = self.setting_changes(&message.filter)?;
+                let changes =
+                    self.setting_changes(&message.filter, message.setting_key.as_deref())?;
                 self.reply(actor, re, &SettingChangesListed { changes });
             }
             "logs.undo_setting_change" => {
                 let Some(message) = self.admin_message::<UndoSettingChange>(actor, envelope) else {
                     return Ok(true);
                 };
-                match self.settings.undo(actor, message.setting_change_id).await {
-                    Ok(outcome) => self.reply(
-                        actor,
-                        re,
-                        &SettingChangeUndone {
-                            setting_change_id: message.setting_change_id,
-                            undo_setting_change_id: outcome.setting_change_id,
-                        },
-                    ),
+                // One undo at a time, so two undos of the same change cannot
+                // both pass the "undone already" check before either writes.
+                let undo_guard = self.undo_lock.lock().await;
+                let undone = self.settings.undo(actor, message.setting_change_id).await;
+                drop(undo_guard);
+                match undone {
+                    Ok(outcome) => {
+                        self.note_undo(actor, message.setting_change_id)?;
+                        // Like a save from the panel: the connections sync the new value.
+                        self.registry.wake_all();
+                        self.reply(
+                            actor,
+                            re,
+                            &SettingChangeUndone {
+                                setting_change_id: message.setting_change_id,
+                                undo_setting_change_id: outcome.setting_change_id,
+                            },
+                        )
+                    }
                     Err(UndoError::NotFound) => self.refuse(
                         actor,
                         re,
@@ -120,6 +136,39 @@ impl AdminLogs {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Note an undo in the access log when the setting belongs to another
+    /// person, or to a device of another person. Household settings belong to
+    /// no person.
+    fn note_undo(&self, actor: &Actor, setting_change_id: i64) -> Result<(), PortError> {
+        let Some(entry) = self.audit.entry(setting_change_id)? else {
+            return Ok(());
+        };
+        let owner_person = match entry.owner {
+            SettingOwner::Household => None,
+            SettingOwner::Person(person) => Some(person),
+            SettingOwner::Device(device) => self.database.with(|connection| {
+                Ok(connection
+                    .query_row(
+                        "SELECT person_id FROM devices WHERE device_id = ?1",
+                        params![device.0],
+                        |row| row.get::<_, Option<String>>(0),
+                    )
+                    .optional()?
+                    .flatten()
+                    .map(PersonId))
+            })?,
+        };
+        if let Some(person) = owner_person {
+            self.access_log.note(
+                actor,
+                &person,
+                AdminAccessKind::Change,
+                "logs.undo_setting_change",
+            );
+        }
+        Ok(())
     }
 
     /// The body of an admin-only message. `None` when the actor is no admin
@@ -214,10 +263,14 @@ impl AdminLogs {
 
     /// The person filter is the person who changed the setting. The device
     /// filter is applied here, on the device the change was made from.
-    fn setting_changes(&self, filter: &LogFilter) -> Result<Vec<SettingChangeLogEntry>, PortError> {
+    fn setting_changes(
+        &self,
+        filter: &LogFilter,
+        setting_key: Option<&str>,
+    ) -> Result<Vec<SettingChangeLogEntry>, PortError> {
         let entries = self.audit.list(&AuditFilter {
             person: filter.person.clone(),
-            setting_key: None,
+            setting_key: setting_key.map(str::to_owned),
             since: filter.since,
             until: filter.until,
         })?;
