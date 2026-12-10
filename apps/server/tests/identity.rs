@@ -280,7 +280,8 @@ async fn a_member_may_not_push_admin_areas_or_list_waiting_devices() {
     assert!(!denied.reason.is_empty());
     let result: PushResult = member.ask(&push_of(&[("c1", "lists.item_added")])).await;
     assert_eq!(result.accepted.len(), 1);
-    assert_eq!(result.accepted[0].seq, Seq(1));
+    // Seq 1 of the household log is the Shopping list, made at first start.
+    assert_eq!(result.accepted[0].seq, Seq(2));
 
     let id = member.send(&ListWaitingDevices {}).await;
     let (_, envelope) = member.expect::<PermissionDenied>().await;
@@ -421,8 +422,10 @@ async fn a_household_device_waits_for_approval_and_can_be_revoked() {
     kitchen.send(&Follow { from: vec![] }).await;
     let (events, _) = kitchen.expect::<Events>().await;
     assert_eq!(events.log, LogId::Household);
-    assert_eq!(events.events.len(), 1);
-    assert_eq!(events.events[0].kind, "note.added");
+    // The first event is the Shopping list, made at first start.
+    assert_eq!(events.events.len(), 2);
+    assert_eq!(events.events[0].kind, "list.created");
+    assert_eq!(events.events[1].kind, "note.added");
 
     // A later change reaches it at once.
     let _: PushResult = admin.ask(&household_change("second")).await;

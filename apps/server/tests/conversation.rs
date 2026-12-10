@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
-use heem_core::fakes::{FakeLists, ScriptedAiProvider};
+use heem_core::fakes::ScriptedAiProvider;
 use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest, ChatRole, StopReason, ToolCall};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::{PortError, Stream, boxed};
@@ -153,7 +153,7 @@ async fn a_typed_message_runs_a_tool_and_the_answer_streams() {
         .identity
         .actor(&setup.granted.device, setup.granted.person.as_ref())
         .unwrap();
-    let lists = FakeLists::new(state.event_log.clone(), state.clock.clone());
+    let lists = state.lists.clone();
     let items = lists
         .items(&device, &ListId("list-shopping".to_string()))
         .await
@@ -399,7 +399,7 @@ async fn live_openrouter_adds_an_item_to_the_list() {
         .identity
         .actor(&setup.granted.device, setup.granted.person.as_ref())
         .unwrap();
-    let lists = FakeLists::new(state.event_log.clone(), state.clock.clone());
+    let lists = state.lists.clone();
     let items = lists
         .items(&device, &ListId("list-shopping".to_string()))
         .await
