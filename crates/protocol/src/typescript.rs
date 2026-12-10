@@ -214,6 +214,12 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ProvidersListed>();
     o.message::<admin::TestProvider>();
     o.message::<admin::ProviderTested>();
+    o.message::<admin::ListModels>();
+    o.plain::<admin::ListedModel>();
+    o.message::<admin::ModelsListed>();
+    o.message::<admin::ListVoices>();
+    o.plain::<admin::ListedVoice>();
+    o.message::<admin::VoicesListed>();
     o.message::<admin::TestVoice>();
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();

@@ -14,7 +14,8 @@ use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{SPEECH_VOICE, SettingOwner};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
-    AdminRefusedReason, TestTranscription, TestVoice, TranscriptionTested, VoiceTested,
+    AdminRefusedReason, ListVoices, ListedVoice, TestTranscription, TestVoice, TranscriptionTested,
+    VoiceTested, VoicesListed,
 };
 use heem_protocol::audio::AudioFrame;
 
@@ -47,16 +48,33 @@ impl Admin {
         *self.speech_engines.lock().unwrap() = Some(engines);
     }
 
+    /// Give the admin handlers the voices an admin can choose. Until then the
+    /// list is empty.
+    pub fn set_voices(&self, voices: Vec<ListedVoice>) {
+        *self.voices.lock().unwrap() = voices;
+    }
+
     pub(super) async fn handle_speech(
         &self,
         actor: &Actor,
         envelope: &Envelope,
     ) -> Result<bool, PortError> {
         if !admin_only(actor) {
-            self.deny(actor, envelope.id, "only an admin may test speech");
+            self.deny(
+                actor,
+                envelope.id,
+                "only an admin may list voices and test speech",
+            );
             return Ok(true);
         }
         let re = envelope.id;
+        if envelope.kind == "speech.list_voices" {
+            if self.decode::<ListVoices>(envelope).is_some() {
+                let voices = self.voices.lock().unwrap().clone();
+                self.reply(actor, re, &VoicesListed { voices });
+            }
+            return Ok(true);
+        }
         let engines = self.speech_engines.lock().unwrap().clone();
         let refuse_no_engines = || {
             self.refuse(
@@ -195,10 +213,44 @@ mod tests {
     use std::sync::Arc;
 
     use heem_core::fakes::{FakeSpeechToText, FakeTextToSpeech};
-    use heem_protocol::admin::{TestTranscription, TestVoice};
+    use heem_protocol::admin::{ListVoices, ListedVoice, TestTranscription, TestVoice};
+    use serde_json::json;
 
     use super::super::testing::Harness;
     use super::SpeechEngines;
+
+    #[tokio::test]
+    async fn the_voices_the_server_has_are_listed() {
+        let harness = Harness::new();
+        harness.send(&harness.as_member, ListVoices {}).await;
+        assert_eq!(harness.next().kind, "permission.denied");
+
+        harness.send(&harness.as_admin, ListVoices {}).await;
+        assert_eq!(harness.next().body, json!({ "voices": [] }));
+
+        harness.admin.set_voices(vec![ListedVoice {
+            voice_id: "ljspeech".into(),
+            name: "LJ Speech".into(),
+            provider_name: "piper".into(),
+            language: "en".into(),
+            installed: false,
+            download_bytes: Some(63_000_000),
+        }]);
+        harness.send(&harness.as_admin, ListVoices {}).await;
+        let listed = harness.next();
+        assert_eq!(listed.kind, "speech.voices_listed");
+        assert_eq!(
+            listed.body["voices"][0],
+            json!({
+                "voice_id": "ljspeech",
+                "name": "LJ Speech",
+                "provider_name": "piper",
+                "language": "en",
+                "installed": false,
+                "download_bytes": 63_000_000,
+            })
+        );
+    }
 
     #[tokio::test]
     async fn the_voice_test_returns_frames_and_the_transcription_test_hears_the_clip() {
