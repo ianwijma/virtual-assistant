@@ -272,6 +272,12 @@ browser](../../../reference/core-in-the-browser.md).
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 
+- **A shipped server finds the panel's build in a folder `admin` next to
+  the server program,** as the release puts `espeak-ng-data` next to it,
+  when it is started without `--admin-dir`. The release archive holds the
+  panel's build as `admin/`. Without that folder the server serves its
+  test page, which is for tests only.
+
 ## The admin backend
 
 - **All the admin messages are in one protocol file,** `admin.rs`, with
@@ -299,9 +305,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Where does a shipped server find the admin panel's build when it is
-  started without `--admin-dir`?
-  Suggested answer: in a folder `admin` next to the server program, as
-  the release already puts `espeak-ng-data` next to it. The release
-  archive then holds the panel's build as `admin/`. Without that folder,
-  the server serves its test page.
+None at the moment.
