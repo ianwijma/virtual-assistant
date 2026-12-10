@@ -8,7 +8,7 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type AiProvider,
   type AiProvidersApi,
@@ -113,10 +113,16 @@ function ProviderOpened(props: {
 export function AiProvidersPage({
   aiProvidersApi,
   initialOpened = null,
+  onChangedChange,
+  saveRequest,
 }: {
   aiProvidersApi: AiProvidersApi;
   /** For the preview only: the provider that starts opened. */
   initialOpened?: ProviderName | null;
+  /** Tells the host whether the page holds unsaved changes. */
+  onChangedChange?: (changed: boolean) => void;
+  /** The host asks for a save by raising this number. */
+  saveRequest?: number;
 }) {
   const [providers, setProviders] = useState<AiProvider[]>([]);
   const [openedName, setOpenedName] = useState<ProviderName | null>(
@@ -181,6 +187,34 @@ export function AiProvidersPage({
       ? 1
       : 0;
 
+  const changed = changeCount > 0;
+  useEffect(() => {
+    onChangedChange?.(changed);
+  }, [changed, onChangedChange]);
+  useEffect(
+    () => () => {
+      onChangedChange?.(false);
+    },
+    [onChangedChange],
+  );
+  const save = () => {
+    if (!openedName || changeCount === 0) return;
+    run(() =>
+      openedName === "ollama"
+        ? aiProvidersApi.saveAddress(openedName, keyDraft)
+        : aiProvidersApi.saveKey(openedName, keyDraft),
+    );
+  };
+  // The host asks for a save by raising `saveRequest`.
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  const lastRequest = useRef(saveRequest);
+  useEffect(() => {
+    if (saveRequest === lastRequest.current) return;
+    lastRequest.current = saveRequest;
+    saveNow.current();
+  }, [saveRequest]);
+
   return (
     <div className="flex flex-col gap-4">
       <PageHead
@@ -231,14 +265,7 @@ export function AiProvidersPage({
         changeCount={changeCount}
         saving={working}
         onDiscard={() => setKeyDraft(startValue)}
-        onSave={() => {
-          if (!openedName) return;
-          run(() =>
-            openedName === "ollama"
-              ? aiProvidersApi.saveAddress(openedName, keyDraft)
-              : aiProvidersApi.saveKey(openedName, keyDraft),
-          );
-        }}
+        onSave={save}
       />
     </div>
   );
