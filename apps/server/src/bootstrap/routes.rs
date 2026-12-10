@@ -1,14 +1,15 @@
 //! The routes of the two listeners.
 
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, HOST};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{Html, IntoResponse};
-use axum::routing::get;
+use axum::routing::{get, put};
 use tower_http::services::{ServeDir, ServeFile};
 
 use super::state::AppState;
+use crate::admin::photos::{MAX_PHOTO_BYTES, get_photo, put_photo};
 use crate::connection;
 
 /// The page that stands in for the admin panel's build until that exists. A
@@ -25,7 +26,13 @@ const INSTALL_PAGE: &str = include_str!("pages/install-page.html");
 /// test page otherwise.
 pub fn https_router(state: AppState) -> Router {
     let admin_dir = state.config.admin_dir.clone();
-    let router = Router::new().route("/connection", get(connection::upgrade));
+    let router = Router::new()
+        .route("/connection", get(connection::upgrade))
+        .route(
+            "/people/{person_id}/photo",
+            put(put_photo).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES)),
+        )
+        .route("/people/{person_id}/photo", get(get_photo));
     let router = match admin_dir {
         Some(dir) => {
             let index = dir.join("index.html");

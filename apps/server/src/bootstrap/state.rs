@@ -165,12 +165,14 @@ impl AppState {
         for tool in &config.extra_tools {
             gateway.register(tool.clone());
         }
+        let module_names = gateway.module_names();
         let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+        let providers = AiProviders::new(vault.clone());
         let conversations = Arc::new(Conversations::new(
             database.clone(),
             clock.clone(),
             assistants.clone(),
-            AiProviders::new(vault.clone()),
+            providers.clone(),
             Arc::new(gateway),
         ));
         let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -213,6 +215,8 @@ impl AppState {
             database.clone(),
             clock.clone(),
             config.data_dir.clone(),
+            module_names,
+            providers,
         ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(

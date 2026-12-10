@@ -21,6 +21,17 @@ pub struct Person {
     pub removed: bool,
 }
 
+/// The result of changing a person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PersonChange {
+    /// The person as they are now.
+    Changed(Person),
+    /// There is no such person.
+    NotFound,
+    /// The change would leave the household without an admin.
+    LastAdmin,
+}
+
 const COLUMNS: &str = "person_id, email, role, removed_at";
 
 fn role_text(role: Role) -> &'static str {
@@ -131,6 +142,91 @@ impl Identity {
             statement
                 .query_map([], person_from_row)?
                 .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
+    /// The people who were removed, oldest first.
+    pub fn list_removed_people(&self) -> Result<Vec<Person>, PortError> {
+        self.db.with(|c| {
+            let mut statement = c.prepare(&format!(
+                "SELECT {COLUMNS} FROM people WHERE removed_at IS NOT NULL ORDER BY invited_at, rowid"
+            ))?;
+            statement
+                .query_map([], person_from_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
+    /// Give a person a role. The last admin who is not removed cannot be made a member.
+    pub fn set_person_role(&self, id: &PersonId, role: Role) -> Result<PersonChange, PortError> {
+        self.change_person(id, role != Role::Admin, |tx| {
+            tx.execute(
+                "UPDATE people SET role = ?2 WHERE person_id = ?1",
+                params![id.0, role_text(role)],
+            )
+        })
+    }
+
+    /// Mark a person as removed. Their devices stay as they are, so a restore
+    /// brings them back. The last admin who is not removed cannot be removed.
+    pub fn remove_person(&self, id: &PersonId) -> Result<PersonChange, PortError> {
+        let now = self.clock.now().0;
+        self.change_person(id, true, |tx| {
+            tx.execute(
+                "UPDATE people SET removed_at = COALESCE(removed_at, ?2) WHERE person_id = ?1",
+                params![id.0, now],
+            )
+        })
+    }
+
+    /// Bring a removed person back.
+    pub fn restore_person(&self, id: &PersonId) -> Result<PersonChange, PortError> {
+        self.change_person(id, false, |tx| {
+            tx.execute(
+                "UPDATE people SET removed_at = NULL WHERE person_id = ?1",
+                [&id.0],
+            )
+        })
+    }
+
+    /// Apply a change to a person in one transaction. `takes_admin_away` says the
+    /// change would leave the person without admin rights.
+    fn change_person(
+        &self,
+        id: &PersonId,
+        takes_admin_away: bool,
+        apply: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<usize>,
+    ) -> Result<PersonChange, PortError> {
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let Some(person) = tx
+                .query_row(
+                    &format!("SELECT {COLUMNS} FROM people WHERE person_id = ?1"),
+                    [&id.0],
+                    person_from_row,
+                )
+                .optional()?
+            else {
+                return Ok(PersonChange::NotFound);
+            };
+            if takes_admin_away && person.role == Role::Admin && !person.removed {
+                let admins: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM people WHERE role = 'admin' AND removed_at IS NULL",
+                    [],
+                    |row| row.get(0),
+                )?;
+                if admins <= 1 {
+                    return Ok(PersonChange::LastAdmin);
+                }
+            }
+            apply(&tx)?;
+            let person = tx.query_row(
+                &format!("SELECT {COLUMNS} FROM people WHERE person_id = ?1"),
+                [&id.0],
+                person_from_row,
+            )?;
+            tx.commit()?;
+            Ok(PersonChange::Changed(person))
         })
     }
 

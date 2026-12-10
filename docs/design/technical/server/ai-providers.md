@@ -100,6 +100,14 @@ on 30 November 2026:
   unmodified Claude Code program with their own subscription, also where a
   platform hosts that program, under stated conditions.
 
+## The provider list in the admin panel
+
+The list holds the supported providers, OpenRouter and Ollama. A
+provider's state is `not_set_up` (it needs a key and none is in the
+vault), `ready` (a key is stored, or none is needed) or `failing` (the
+last test failed, kept in memory). A test is a one-token chat call to the
+chosen model.
+
 ## Confirmation
 
 An assistant does not ask for confirmation before it acts, for now, with

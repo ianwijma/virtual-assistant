@@ -395,6 +395,19 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ]),
     },
     single!(
+        "speech_provider",
+        HOUSEHOLD,
+        "speech_provider",
+        ColumnType::Text
+    ),
+    single!(
+        "speech_language",
+        HOUSEHOLD,
+        "speech_language",
+        ColumnType::Text
+    ),
+    single!("speech_voice", HOUSEHOLD, "speech_voice", ColumnType::Text),
+    single!(
         "interface_language",
         HOUSEHOLD_DEVICE,
         "interface_language",

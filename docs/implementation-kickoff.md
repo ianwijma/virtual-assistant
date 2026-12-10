@@ -755,7 +755,7 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-27 threads. Some start later than this wave; their "Start when" line
+28 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Voice wired in the server
@@ -909,6 +909,15 @@ stage 4.
 
 ```text
 Using $delegate, finish only the work package "Admin backend" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Speech engines in the server
+
+Start when: these are merged: S2 Server, identity and pairing, S8 Speech
+parts, Settings and audit log, Admin backend. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Speech engines in the server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Admin panel on the real server

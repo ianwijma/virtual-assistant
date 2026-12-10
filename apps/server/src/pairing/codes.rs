@@ -23,8 +23,14 @@ const MAX_TRIES: u32 = 5;
 /// The longest address that is stored (the limit of an email address).
 const MAX_ADDRESS_LEN: usize = 254;
 
-/// The source of every code today. Admin-issued codes add their own source later.
-const EMAILED: &str = "emailed";
+/// The source of a code that was sent by mail.
+pub const EMAILED: &str = "emailed";
+
+/// The source of a code an admin made for an address, without a mail.
+pub const ADMIN_ISSUED: &str = "admin_issued";
+
+/// The source of a code a signed-in device made for its own person.
+pub const FROM_DEVICE: &str = "from_device";
 
 /// The sign-in codes that were sent and not used yet. The addresses must
 /// already be normalized (see [`crate::identity::normalize_email`]).
@@ -42,14 +48,13 @@ impl SignInCodes {
     /// [`Self::issue_numbered`] without the issuance number, for tests.
     #[cfg(test)]
     pub fn issue(&self, email: &str) -> Option<String> {
-        self.issue_numbered(email).map(|(code, _)| code)
+        self.issue_numbered(email, EMAILED).map(|(code, _)| code)
     }
 
-    /// Make a new code for an address. It replaces an earlier one. Every expired
-    /// entry (locked ones too) is dropped first. `None` when the table is still
-    /// full after that, or the address is too long: no code is made. The number
-    /// names this issuance, for [`Self::forget_code`].
-    pub fn issue_numbered(&self, email: &str) -> Option<(String, u64)> {
+    /// Make a new code for an address. It replaces a pending one of any source. Every expired entry (locked ones too) is dropped first. `None`
+    /// when the table is still full after that, or the address is too long: no
+    /// code is made. The number names this issuance, for [`Self::forget_code`].
+    pub fn issue_numbered(&self, email: &str, source: &str) -> Option<(String, u64)> {
         if email.len() > MAX_ADDRESS_LEN {
             return None;
         }
@@ -70,16 +75,13 @@ impl SignInCodes {
             if addresses as usize >= MAX_ENTRIES && !has_row {
                 return Ok(None);
             }
-            tx.execute(
-                "DELETE FROM sign_in_codes WHERE email = ?1 AND sign_in_code_source = ?2",
-                params![email, EMAILED],
-            )?;
+            tx.execute("DELETE FROM sign_in_codes WHERE email = ?1", [email])?;
             let code = six_digits();
             tx.execute(
                 "INSERT INTO sign_in_codes
                      (email, sign_in_code, sign_in_code_source, wrong_tries, issued_at, valid_until)
                  VALUES (?1, ?2, ?3, 0, ?4, ?5)",
-                params![email, code, EMAILED, now, now + VALID_MS],
+                params![email, code, source, now, now + VALID_MS],
             )?;
             let number = tx.last_insert_rowid() as u64;
             tx.commit()?;
@@ -271,14 +273,26 @@ mod tests {
     #[test]
     fn forget_code_keeps_a_newer_issuance() {
         let (_, codes) = codes();
-        let (_, first) = codes.issue_numbered("a@example.org").unwrap();
-        let (newer, second) = codes.issue_numbered("a@example.org").unwrap();
+        let (_, first) = codes.issue_numbered("a@example.org", EMAILED).unwrap();
+        let (newer, second) = codes.issue_numbered("a@example.org", EMAILED).unwrap();
         codes.forget_code("a@example.org", first);
         assert!(codes.check("a@example.org", &newer));
-        let (_, third) = codes.issue_numbered("a@example.org").unwrap();
+        let (_, third) = codes.issue_numbered("a@example.org", EMAILED).unwrap();
         assert_ne!(second, third);
         codes.forget_code("a@example.org", third);
         assert_eq!(rows(&codes, None), 0);
+    }
+
+    #[test]
+    fn a_new_code_replaces_a_pending_one_of_another_source() {
+        let (_, codes) = codes();
+        let (old, _) = codes.issue_numbered("a@example.org", EMAILED).unwrap();
+        let (new, _) = codes.issue_numbered("a@example.org", ADMIN_ISSUED).unwrap();
+        assert_eq!(rows(&codes, None), 1);
+        if old != new {
+            assert!(!codes.check("a@example.org", &old));
+        }
+        assert!(codes.check("a@example.org", &new));
     }
 
     #[test]

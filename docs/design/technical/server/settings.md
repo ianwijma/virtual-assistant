@@ -155,6 +155,18 @@ The Speech page of the admin panel sets the provider and the household's
 default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
 
+The speech settings have these keys, each value JSON:
+`speech_provider`, `speech_language` and `speech_voice` (household; text
+columns of `household_settings`); `wake_word_threshold` (household and
+device; a number from 0 to 1); and `interruption_numbers` (household;
+`{interruption_pause_after_ms, interruption_silence_reset_ms,
+interruption_resume_after_ms}`).
+
+The voice test speaks a fixed sentence and returns the audio. The
+transcription test stores no clip. It speaks a fixed sentence with the
+household's voice and transcribes that audio.
+Wake sensitivity has no server test, as it needs the device's microphone.
+
 Household-level retention is a household setting too. The kinds that
 exist so far:
 
@@ -242,6 +254,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
 | How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |
 | The feedback repository | household | `feedback_repository` | `TEXT`. See [feedback](feedback.md) |
+| The speech provider, language and voice | household (migration `21-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
 
 ## The four pinned areas
 
@@ -260,7 +273,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 
 | Setting of | Who may change it |
 |---|---|
-| The household | An admin |
+| The household | An admin, who is also the only one who may read household-scope settings through the admin settings messages |
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
@@ -282,6 +295,12 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   that name, and `night_starts_at` and `night_ends_at` belong to the same
   setting: the hours of the night screen. See
   [the columns](#the-columns).
+- **Through the admin settings messages a member reads and writes only
+  their own person scope and their own devices.** The household scope is
+  read and written by an admin only.
+- **The speech engines are built in the running server** by the package
+  Speech engines in the server, so that the speech tests of the admin
+  panel work outside tests.
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
 - **One exception:** any recognised household member, not a guest, may
@@ -307,6 +326,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   change with an error that says so, and what the value is now. The
   other changes of the batch are applied and the refused one is
   reported, since settings are separate.
+- **The admin panel's save is last write wins.** `settings.write`
+  carries no version. When the value changed since the panel read it, the
+  server tries once more on the newer value. A device's save through sync
+  is still refused when it is based on an old version.
 - **A change that cannot be sent yet waits, in the desktop client and the
   phone and tablet app.** It is kept on the device,
   marked "Waiting to send", and counted in the top bar. When the server

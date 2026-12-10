@@ -129,7 +129,9 @@ drawn is not yet looked into.
 The app has a settings screen for this device, with the Save bar and a
 section for dangerous actions such as a reset. At first, a person's own
 settings live in the [admin panel](web-admin.md). The app has a quick link
-that opens it already signed in, using the app's own sign-in. A household
+that opens it already signed in, using the app's own sign-in. The link is
+used once and is valid for 2 minutes; the browser then registers as a
+personal device. See [the admin panel](web-admin.md#the-admin-backend). A household
 device announces itself or uses an admin's invite, and waits for an
 admin's approval. See [pairing](../server/pairing.md).
 

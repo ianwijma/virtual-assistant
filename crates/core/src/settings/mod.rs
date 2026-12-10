@@ -48,6 +48,15 @@ pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
 /// The household's feedback repository, as `owner/name`.
 pub const FEEDBACK_REPOSITORY: &str = "feedback_repository";
 
+/// The household's speech provider, kept as a name.
+pub const SPEECH_PROVIDER: &str = "speech_provider";
+
+/// The household's speech language, a BCP 47 tag.
+pub const SPEECH_LANGUAGE: &str = "speech_language";
+
+/// The household's speech voice, a voice id.
+pub const SPEECH_VOICE: &str = "speech_voice";
+
 /// The three scopes a setting can be kept at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

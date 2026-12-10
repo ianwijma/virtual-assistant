@@ -60,6 +60,8 @@ release.
 - **The feedback reports' admin messages** (list, preview, send) are
   built by the "Admin backend" work package, since the admin features
   page needs them and the Feedback package added none (decision 1209).
+  It also builds `feedback.remove_attachment` and `feedback.remove_logs`,
+  and their undo, since the service has them.
 
 ## What exists to draw on
 

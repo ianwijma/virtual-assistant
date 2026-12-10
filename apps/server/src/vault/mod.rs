@@ -92,6 +92,11 @@ impl Vault {
         self.lock().get(name).cloned()
     }
 
+    /// The names of the stored secrets, sorted. Never the values.
+    pub fn names(&self) -> Vec<String> {
+        self.lock().keys().cloned().collect()
+    }
+
     /// Store a secret under a name, replacing any earlier one.
     pub fn set(&self, name: &str, value: &str) -> Result<(), VaultError> {
         let mut secrets = self.lock();

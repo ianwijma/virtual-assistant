@@ -83,7 +83,8 @@ On the desktop:
 
 Steps 2 and 3 can be replaced by a code or QR code from a device where the
 person is already signed in, or by a code an admin issues. Both also work
-without internet.
+without internet. Like an emailed code, each is accepted only after
+`signin.email` on the same connection.
 
 ## A household device
 
@@ -185,10 +186,19 @@ Signing in a device uses these messages, in the envelope of
   of its own. Until then the desktop client waits one second for a
   refusal before it moves on.
 - For the room's suggestions the device sends `rooms.list`, and the
-  server answers `rooms.listed` with the names of the household's rooms.
-  The message is added to the protocol in a small pull request of its
-  own. A device whose code or invite was accepted may ask before it
-  registers, and so may any signed-in device (reading, to confirm).
+  server answers `rooms.listed` with the household's rooms, each with
+  its key and its name. The household's rooms are rows of a `rooms`
+  table, so a room can exist with no device, and the link from a device
+  to its room is a row of `device_rooms`. `rooms.list` answers
+  `rooms.listed` with `rooms: [{room, room_name}]`. `signin.register`
+  finds or makes the room by its name. An admin or the owner of a
+  personal device sets a device's room with `devices.set_room {device,
+  room_name?}` (a missing name clears it), answered by `devices.done`.
+  An admin alone renames a room with `rooms.rename` and removes one with
+  `rooms.remove`. The message is added to the protocol in a small pull
+  request of its own. A device whose code or invite was accepted may ask
+  before it registers, and so may any signed-in device (reading, to
+  confirm).
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device, with
@@ -234,3 +244,5 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
+- Reading: removing a room clears the room of the devices in it;
+  renaming to a name another room has is refused.
