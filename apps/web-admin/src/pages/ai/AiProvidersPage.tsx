@@ -21,13 +21,23 @@ const SHARED_USE_RISK =
 const CLAUDE_TERMS_RISK =
   "Anthropic's terms do not allow another application to offer the sign-in of a Claude plan or to send requests through it.";
 
-/** The risks shown before the Sign in button. Claude has a second one. */
+const CODEX_COMMERCIAL_RISK =
+  "Codex's sign-in is not meant for commercial services.";
+
+/** What the Address field shows when it opens: the kept address, else the default. */
+const addressShown = (provider: AiProvider) =>
+  provider.address ?? DEFAULT_OLLAMA_ADDRESS;
+
+/** The risks shown before the Sign in button. Claude and Codex have a second one. */
 function SignInRisks({ providerName }: { providerName: ProviderName }) {
   return (
     <div className="flex flex-col gap-2">
       <Banner kind="warning">{SHARED_USE_RISK}</Banner>
       {providerName === "claude_code" ? (
         <Banner kind="warning">{CLAUDE_TERMS_RISK}</Banner>
+      ) : null}
+      {providerName === "codex" ? (
+        <Banner kind="warning">{CODEX_COMMERCIAL_RISK}</Banner>
       ) : null}
     </div>
   );
@@ -92,11 +102,7 @@ function ProviderOpened(props: {
       <Field
         label="Address"
         value={keyDraft}
-        placeholder={
-          provider.setUp
-            ? "An address is kept. Type to replace it."
-            : DEFAULT_OLLAMA_ADDRESS
-        }
+        placeholder={DEFAULT_OLLAMA_ADDRESS}
         onValueChange={onKeyDraft}
       />
     </SettingsLine>
@@ -141,10 +147,10 @@ export function AiProvidersPage({
     const closing = provider.providerName === openedName;
     setOpenedName(closing ? null : provider.providerName);
     setProblem("");
-    // The default address is offered only where none is kept yet.
+    // An address is not secret: the kept one (or the default) fills the field.
     setKeyDraft(
-      !closing && provider.providerName === "ollama" && !provider.setUp
-        ? DEFAULT_OLLAMA_ADDRESS
+      !closing && provider.providerName === "ollama"
+        ? addressShown(provider)
         : "",
     );
   };
@@ -153,8 +159,9 @@ export function AiProvidersPage({
     setWorking(true);
     setProblem("");
     try {
-      replace(await action());
-      setKeyDraft("");
+      const kept = await action();
+      replace(kept);
+      setKeyDraft(kept.providerName === "ollama" ? addressShown(kept) : "");
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
     } finally {
@@ -162,7 +169,17 @@ export function AiProvidersPage({
     }
   };
 
-  const changeCount = openedName && keyDraft.trim() !== "" ? 1 : 0;
+  const opened = providers.find((one) => one.providerName === openedName);
+  // An address kept as shown is no change; the default of a provider not set up is one.
+  const startValue =
+    opened?.providerName === "ollama" ? addressShown(opened) : "";
+  const changeCount =
+    opened &&
+    keyDraft.trim() !== "" &&
+    (keyDraft !== startValue ||
+      (opened.providerName === "ollama" && !opened.setUp))
+      ? 1
+      : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -213,7 +230,7 @@ export function AiProvidersPage({
       <SaveBar
         changeCount={changeCount}
         saving={working}
-        onDiscard={() => setKeyDraft("")}
+        onDiscard={() => setKeyDraft(startValue)}
         onSave={() => {
           if (!openedName) return;
           run(() =>

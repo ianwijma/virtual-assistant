@@ -1,5 +1,8 @@
-// The AI providers interface is not in the protocol yet. The pages are built
-// against this fake until the server part and its messages exist.
+// The AI providers interface of the pages. `createServerAiProvidersApi` speaks
+// to the real server; the fake serves previews and tests.
+
+import type { Bridge } from "@heem/bridge";
+import { ask } from "../assistants/ask";
 
 /** The four providers, named as `setup.ai_provider` names them. */
 export type ProviderName = "claude_code" | "codex" | "openrouter" | "ollama";
@@ -13,6 +16,8 @@ export type AiProvider = {
   setUp: boolean;
   /** How it is set up: a key in the vault, a vendor sign-in, or an address. */
   setUpWith: "key" | "sign_in" | "address";
+  /** The address kept for Ollama. An address is not secret; absent shows the default. */
+  address?: string;
 };
 
 /** The address Ollama listens on by default. */
@@ -32,6 +37,83 @@ export interface AiProvidersApi {
 /** Providers an assistant can be given: those set up on the server. */
 export function usableProviders(providers: readonly AiProvider[]) {
   return providers.filter((provider) => provider.setUp);
+}
+
+/** The name and words the admin reads for each provider the server lists. */
+const PROVIDER_TEXTS: Record<
+  ProviderName,
+  { title: string; description: string }
+> = {
+  claude_code: {
+    title: "Claude",
+    description: "A Claude subscription, through Claude Code.",
+  },
+  codex: {
+    title: "Codex",
+    description: "A ChatGPT subscription, through Codex.",
+  },
+  openrouter: {
+    title: "OpenRouter",
+    description: "Many models, paid per use with a key.",
+  },
+  ollama: {
+    title: "Ollama",
+    description: "Local and private, on the home network.",
+  },
+};
+
+const NOT_ON_THE_SERVER = "Not on the server yet.";
+
+/** The AI providers on the real server, through the bridge. */
+export function createServerAiProvidersApi(bridge: Bridge): AiProvidersApi {
+  const list = async (): Promise<AiProvider[]> => {
+    const answer = await ask(
+      bridge,
+      "ai_providers.list",
+      {},
+      "ai_providers.listed",
+    );
+    return answer.providers.map((one) => {
+      const name = one.provider_name as ProviderName;
+      const texts = PROVIDER_TEXTS[name];
+      return {
+        providerName: name,
+        title: texts?.title ?? one.provider_name,
+        description: texts?.description ?? "",
+        setUp: one.state === "ready",
+        setUpWith: one.needs_key ? "key" : "address",
+      };
+    });
+  };
+  const found = async (providerName: ProviderName) => {
+    const provider = (await list()).find(
+      (one) => one.providerName === providerName,
+    );
+    if (!provider) throw new Error(`No provider ${providerName}`);
+    return provider;
+  };
+  return {
+    list,
+    async saveKey(providerName, key) {
+      await ask(
+        bridge,
+        "vault.set",
+        { secret_name: "openrouter_api_key", secret_value: key },
+        "vault.saved",
+      );
+      return found(providerName);
+    },
+    // Gaps: the server has no message for an address or a vendor sign-in yet.
+    saveAddress: async () => {
+      throw new Error(NOT_ON_THE_SERVER);
+    },
+    signIn: async () => {
+      throw new Error(NOT_ON_THE_SERVER);
+    },
+    signOut: async () => {
+      throw new Error(NOT_ON_THE_SERVER);
+    },
+  };
 }
 
 /** A fake that keeps the providers in memory. OpenRouter is set up, as after the set-up. */
@@ -81,6 +163,7 @@ export function createFakeAiProvidersApi(): AiProvidersApi {
     async saveAddress(providerName, address) {
       const provider = find(providerName);
       provider.setUp = address.trim() !== "";
+      provider.address = address.trim() === "" ? undefined : address.trim();
       return { ...provider };
     },
     async signIn(providerName) {

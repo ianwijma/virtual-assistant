@@ -20,7 +20,7 @@ import {
   saveRoom,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type AiProvider,
   type AiProvidersApi,
@@ -34,10 +34,13 @@ import {
 } from "../speech/api";
 import type {
   Assistant,
+  AssistantDevice,
   AssistantModule,
+  AssistantPerson,
   AssistantsApi,
   NewAssistant,
 } from "./api";
+import { sameOwner } from "./api";
 import {
   draftProblem,
   isDraftChanged,
@@ -58,9 +61,15 @@ export type AssistantPageProps = {
   onRemoved: (assistantId: string) => void;
   /** Called when Discard is pressed on a new draft: the draft is left. */
   onDiscarded?: () => void;
+  /** Called whenever the page has unsaved changes (true) or none (false). */
+  onChangedChange?: (changed: boolean) => void;
+  /** Raise this number to ask the page to save, as if Save was pressed. */
+  saveRequest?: number;
 };
 
 const HOUSEHOLD_VOICE = "";
+// The "Belongs to" select needs a value for the household.
+const HOUSEHOLD_OWNER = "";
 
 const toOptions = (choices: readonly SpeechChoice[]) =>
   choices.map((choice) => ({ value: choice.value, label: choice.title }));
@@ -74,9 +83,13 @@ export function AssistantPage({
   onSaved,
   onRemoved,
   onDiscarded,
+  onChangedChange,
+  saveRequest = 0,
 }: AssistantPageProps) {
   const [providers, setProviders] = useState<AiProvider[]>([]);
   const [modules, setModules] = useState<AssistantModule[]>([]);
+  const [people, setPeople] = useState<AssistantPerson[]>([]);
+  const [devices, setDevices] = useState<AssistantDevice[]>([]);
   const [textToSpeech, setTextToSpeech] = useState<string | undefined>();
   const [loaded, setLoaded] = useState(false);
 
@@ -85,15 +98,27 @@ export function AssistantPage({
     Promise.all([
       aiProvidersApi.list(),
       assistantsApi.modules(),
+      assistantsApi.people(),
+      assistantsApi.devices(),
       speechApi.settings(),
     ])
-      .then(([listedProviders, listedModules, speechSettings]) => {
-        if (!current) return;
-        setProviders(listedProviders);
-        setModules(listedModules);
-        setTextToSpeech(speechSettings.textToSpeech);
-        setLoaded(true);
-      })
+      .then(
+        ([
+          listedProviders,
+          listedModules,
+          listedPeople,
+          listedDevices,
+          speechSettings,
+        ]) => {
+          if (!current) return;
+          setProviders(listedProviders);
+          setModules(listedModules);
+          setPeople(listedPeople);
+          setDevices(listedDevices);
+          setTextToSpeech(speechSettings.textToSpeech);
+          setLoaded(true);
+        },
+      )
       .catch(() => {});
     return () => {
       current = false;
@@ -109,10 +134,14 @@ export function AssistantPage({
       assistant={assistant}
       providers={providers}
       modules={modules}
+      people={people}
+      devices={devices}
       textToSpeech={textToSpeech}
       onSaved={onSaved}
       onRemoved={onRemoved}
       onDiscarded={onDiscarded}
+      onChangedChange={onChangedChange}
+      saveRequest={saveRequest}
     />
   );
 }
@@ -122,12 +151,24 @@ function AssistantForm(props: {
   assistant: Assistant | null;
   providers: AiProvider[];
   modules: AssistantModule[];
+  people: AssistantPerson[];
+  devices: AssistantDevice[];
   textToSpeech: string | undefined;
   onSaved: (assistant: Assistant) => void;
   onRemoved: (assistantId: string) => void;
   onDiscarded?: () => void;
+  onChangedChange?: (changed: boolean) => void;
+  saveRequest: number;
 }) {
-  const { assistantsApi, assistant, providers, modules, textToSpeech } = props;
+  const {
+    assistantsApi,
+    assistant,
+    providers,
+    modules,
+    people,
+    devices,
+    textToSpeech,
+  } = props;
   const [saved, setSaved] = useState<NewAssistant>(
     () => assistant ?? newAssistantDraft(providers),
   );
@@ -164,7 +205,32 @@ function AssistantForm(props: {
       label: stored?.title ?? draft.providerName,
     });
   }
+  const ownerOptions = [
+    { value: HOUSEHOLD_OWNER, label: "Household" },
+    ...people.map((one) => ({ value: one.personId, label: one.email })),
+  ];
+  // A stored owner who is no longer listed stays visible, as it is.
+  const owner = draft.owner;
+  if (
+    owner.kind === "person" &&
+    !people.some((one) => one.personId === owner.personId)
+  ) {
+    ownerOptions.push({ value: owner.personId, label: owner.personId });
+  }
+  const chosenDeviceIds =
+    draft.devices.kind === "chosen" ? draft.devices.deviceIds : [];
   const changed = isDraftChanged(saved, draft);
+  const { onChangedChange } = props;
+  useEffect(() => {
+    onChangedChange?.(changed);
+  }, [changed, onChangedChange]);
+  // Leaving the page while it shows changes is the parent's to ask about.
+  useEffect(
+    () => () => {
+      onChangedChange?.(false);
+    },
+    [onChangedChange],
+  );
   // A new assistant is not stored until Save, so the bar shows from the start.
   const changeCount = assistant === null ? 1 : changed ? 1 : 0;
   const change = (patch: Partial<NewAssistant>) => {
@@ -202,6 +268,16 @@ function AssistantForm(props: {
     }
   };
 
+  // The parent asks for a save by raising `saveRequest`.
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  const lastRequest = useRef(props.saveRequest);
+  useEffect(() => {
+    if (props.saveRequest === lastRequest.current) return;
+    lastRequest.current = props.saveRequest;
+    saveNow.current().catch(() => {});
+  }, [props.saveRequest]);
+
   const remove = async () => {
     if (assistant === null) return;
     setRemoveProblem("");
@@ -227,7 +303,7 @@ function AssistantForm(props: {
           figure={<Character size={72} />}
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
-          kind={draft.scope}
+          kind={draft.owner.kind === "household" ? "household" : "personal"}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <SettingsGroup heading="Identity">
@@ -366,22 +442,75 @@ function AssistantForm(props: {
             ))}
           </SettingsGroup>
 
-          <SettingsGroup heading="Scope">
+          <SettingsGroup heading="Assigned to">
             <SettingsLine>
-              <Segmented
-                aria-label="Scope"
-                options={[
-                  { value: "household", label: "Household" },
-                  { value: "personal", label: "Personal" },
-                ]}
-                value={draft.scope}
-                onValueChange={(scope) =>
+              <Select
+                label="Belongs to"
+                options={ownerOptions}
+                value={
+                  draft.owner.kind === "person"
+                    ? draft.owner.personId
+                    : HOUSEHOLD_OWNER
+                }
+                changed={!sameOwner(draft.owner, saved.owner)}
+                onValueChange={(value) =>
                   change({
-                    scope: scope === "personal" ? "personal" : "household",
+                    owner:
+                      value === HOUSEHOLD_OWNER
+                        ? { kind: "household" }
+                        : { kind: "person", personId: value },
                   })
                 }
               />
             </SettingsLine>
+            <SettingsLine>
+              <Segmented
+                aria-label="Devices"
+                options={[
+                  { value: "all", label: "All devices" },
+                  { value: "chosen", label: "Chosen devices" },
+                ]}
+                value={draft.devices.kind}
+                onValueChange={(value) =>
+                  change({
+                    devices:
+                      value === "chosen"
+                        ? { kind: "chosen", deviceIds: chosenDeviceIds }
+                        : { kind: "all" },
+                  })
+                }
+              />
+            </SettingsLine>
+            {draft.devices.kind === "chosen"
+              ? devices.map((one) => (
+                  <Setting
+                    key={one.deviceId}
+                    title={one.deviceName}
+                    changed={
+                      chosenDeviceIds.includes(one.deviceId) !==
+                      (saved.devices.kind === "chosen" &&
+                        saved.devices.deviceIds.includes(one.deviceId))
+                    }
+                  >
+                    <Toggle
+                      aria-label={one.deviceName}
+                      checked={chosenDeviceIds.includes(one.deviceId)}
+                      onCheckedChange={(on) =>
+                        change({
+                          devices: {
+                            kind: "chosen",
+                            deviceIds: on
+                              ? [...chosenDeviceIds, one.deviceId]
+                              : chosenDeviceIds.filter(
+                                  (id) => id !== one.deviceId,
+                                ),
+                          },
+                        })
+                      }
+                    />
+                  </Setting>
+                ))
+              : null}
           </SettingsGroup>
 
           {assistant === null ? null : (

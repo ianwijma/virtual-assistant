@@ -18,8 +18,16 @@ const changedDraft = {
     wakeSensitivity: 0.65,
   },
   devices: [
-    { deviceName: "Kitchen tablet", wakeSensitivity: 0.4 },
-    { deviceName: "Living room speaker", wakeSensitivity: 0.7 },
+    {
+      deviceId: "device-1",
+      deviceName: "Kitchen tablet",
+      wakeSensitivity: 0.4,
+    },
+    {
+      deviceId: "device-2",
+      deviceName: "Living room speaker",
+      wakeSensitivity: 0.7,
+    },
   ],
 };
 
