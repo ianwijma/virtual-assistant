@@ -49,10 +49,11 @@ export function useFavourites(speechApi: SpeechApi) {
   const setFavourite = useCallback(
     (favourite: Favourite, on: boolean) => {
       setProblem("");
-      // The star shows at once; a refused save puts the list back as it was.
-      let before: Favourite[] = [];
+      // The star shows at once; a refused save puts back only this favourite,
+      // so another star saved in the meantime stays.
+      let had = false;
       setFavourites((now) => {
-        before = now;
+        had = now.some((one) => sameFavourite(one, favourite));
         return on
           ? [...now.filter((one) => !sameFavourite(one, favourite)), favourite]
           : now.filter((one) => !sameFavourite(one, favourite));
@@ -63,7 +64,10 @@ export function useFavourites(speechApi: SpeechApi) {
       )
         .then(setFavourites)
         .catch((error) => {
-          setFavourites(before);
+          setFavourites((now) => {
+            const others = now.filter((one) => !sameFavourite(one, favourite));
+            return had ? [...others, favourite] : others;
+          });
           setProblem(error instanceof Error ? error.message : String(error));
         });
     },

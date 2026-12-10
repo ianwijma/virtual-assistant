@@ -83,10 +83,12 @@ export function draftProblem(
   saved?: NewAssistant,
 ): string | undefined {
   if (draft.assistantName.trim() === "") return "Give the assistant a name.";
+  // A provider change clears the model, also when the provider ends back on
+  // the saved one (A to B to A): an empty model waits for a pick either way.
   if (
     saved &&
-    draft.providerName !== saved.providerName &&
-    draft.modelName.trim() === ""
+    draft.modelName.trim() === "" &&
+    (draft.providerName !== saved.providerName || saved.modelName.trim() !== "")
   ) {
     return "Choose a model of the new provider.";
   }

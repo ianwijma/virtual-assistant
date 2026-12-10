@@ -544,7 +544,14 @@ function Panel({
                 {props.onLoadEntries ? (
                   <Button
                     size="small"
-                    onClick={() => props.onLoadEntries?.(one.id)}
+                    onClick={() => {
+                      props.onLoadEntries?.(one.id);
+                      // The button goes away while it retries: keep the focus
+                      // in the popup so Escape still closes it.
+                      panelRef.current
+                        ?.querySelector<HTMLElement>("[data-selector-search]")
+                        ?.focus();
+                    }}
                   >
                     Try again
                   </Button>
@@ -889,6 +896,8 @@ export function Selector(props: SelectorProps) {
     const button = trigger.current;
     const box = popup.current;
     if (!button || !box) return;
+    // Measure fresh: drop the cap of the last open before reading the height.
+    box.style.removeProperty("--selector-room");
     const anchor = button.getBoundingClientRect();
     const below = window.innerHeight - anchor.bottom;
     const above = anchor.top;
@@ -896,10 +905,13 @@ export function Selector(props: SelectorProps) {
     // The popup may be no taller than the room on its side (less the gap and a
     // margin); the list scrolls, so the header, search and foot stay in view.
     const gap = 16;
+    const room = Math.max(0, (up ? above : below) - gap);
+    // React skips a style it thinks is unchanged, so set the new cap here too.
+    box.style.setProperty("--selector-room", `${room}px`);
     setPlacement({
       up,
       fromRight: anchor.left + box.offsetWidth > window.innerWidth,
-      room: Math.max(0, (up ? above : below) - gap),
+      room,
     });
   }, [state.open, phone]);
 
