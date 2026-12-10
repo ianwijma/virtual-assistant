@@ -441,3 +441,23 @@ fn survives_a_restart_and_catches_up() {
         assert!(client.waiting().await.unwrap().is_empty());
     });
 }
+
+#[test]
+fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
+    use heem_core::figures::{FigurePackageStore, StoredFigurePackage};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let package_hash = "ab".repeat(32);
+    FigurePackageStore::keep(
+        &*store,
+        StoredFigurePackage {
+            package_hash: package_hash.clone(),
+            figure_id: "axolotl".to_string(),
+            figure_version: "1".to_string(),
+        },
+        vec![1, 2, 3],
+    );
+    assert_eq!(store.stored(&package_hash), Some(vec![1, 2, 3]));
+    assert_eq!(store.stored(&"cd".repeat(32)), None);
+}

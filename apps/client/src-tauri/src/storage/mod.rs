@@ -1,12 +1,13 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+mod figure_packages;
 pub mod lists;
 
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -94,6 +95,8 @@ fn make_private(_path: &Path) -> std::io::Result<()> {
 #[derive(Clone)]
 pub struct DeviceStore {
     connection: Arc<Mutex<Connection>>,
+    /// Where the zips of figure packages are kept: `figures`, next to the file.
+    figures_folder: PathBuf,
 }
 
 impl DeviceStore {
@@ -119,6 +122,7 @@ impl DeviceStore {
             .map_err(|e| PortError::other(format!("device store migration: {e}")))?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            figures_folder: path.with_file_name("figures"),
         })
     }
 
