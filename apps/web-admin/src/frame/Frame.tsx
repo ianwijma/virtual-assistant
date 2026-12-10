@@ -74,6 +74,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [],
   );
   const [signingOut, setSigningOut] = useState(false);
+  const [peopleProblem, setPeopleProblem] = useState("");
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
@@ -131,7 +132,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             listed[0]?.email,
         );
       })
-      .catch(() => {});
+      .catch((error: Error) => current && setPeopleProblem(error.message));
     return () => {
       current = false;
     };
@@ -247,6 +248,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         <h2 className="type-heading px-3">{destination}</h2>
         {destination === "People" ? (
           <>
+            {peopleProblem ? (
+              <Banner kind="error">{peopleProblem}</Banner>
+            ) : null}
             <List className="flex-1">
               {people.map((one) => (
                 <Row

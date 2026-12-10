@@ -11,6 +11,7 @@ const signed: StartInput = {
   ...base,
   signedIn: true,
   role: "admin",
+  person: "p1",
   defaultAssistantExists: true,
 };
 
@@ -56,6 +57,27 @@ const cases: [string, StartInput, Route][] = [
     "signed in member, set-up unfinished",
     { ...signed, role: "member", setupNeeded: true },
     { screen: "member" },
+  ],
+  [
+    "member signed in through a stale set-up wizard",
+    {
+      ...signed,
+      role: "member",
+      setupNeeded: true,
+      defaultAssistantExists: false,
+      location: "setup/email",
+    },
+    { screen: "member" },
+  ],
+  [
+    "household device: no person, no role",
+    { ...signed, role: undefined, person: undefined },
+    { screen: "no_person" },
+  ],
+  [
+    "member role without a person",
+    { ...signed, role: "member", person: undefined },
+    { screen: "no_person" },
   ],
   [
     "returning admin, set-up unfinished, nothing stored",

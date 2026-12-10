@@ -1,15 +1,21 @@
+import { SignOut as SignOutIcon } from "@heem/assets/icons";
 import type { Bridge, Role, SetupNeeded, Welcome } from "@heem/bridge";
+import { Banner, Button } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
 import { createAssistantInterface } from "./setup/assistants";
 import {
   type Opened,
+  signOut,
   trackAssignedAssistants,
   trackGrant,
 } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
 import { type Route, startRoute } from "./startRoute";
+
+/** How long the start-up waits for the welcome and the pong. */
+const START_WAIT_MS = 15_000;
 
 /** Where the panel starts: the route, with what the screens need besides it. */
 export type Start = {
@@ -56,6 +62,7 @@ export async function chooseStart(
     location,
     signedIn,
     role,
+    person,
     setupNeeded: needed !== undefined || (signedIn && !defaultAssistantExists),
     mailAccountSet: needed?.mail_account_set ?? false,
     defaultAssistantExists,
@@ -83,6 +90,35 @@ export function App(props: { bridge: Bridge }) {
   const assigned = useMemo(() => trackAssignedAssistants(bridge), [bridge]);
   // The same for `signin.granted`: it carries the role of a fresh sign-in.
   const grant = useMemo(() => trackGrant(bridge), [bridge]);
+  const [offline, setOffline] = useState(false);
+
+  // A sign-in through the set-up wizard continues the set-up only for an
+  // admin: a tab that kept the wizard open after another browser finished the
+  // set-up must not lead a member into it. Anyone else leaves the wizard.
+  useEffect(
+    () =>
+      bridge.on("signin.granted", (body) => {
+        if (body.role === "admin") return;
+        setStart(
+          (now) =>
+            now && {
+              ...now,
+              device: body.device,
+              person: body.person,
+              role: body.role,
+              route: startRoute({
+                signedIn: true,
+                role: body.role,
+                person: body.person,
+                setupNeeded: false,
+                mailAccountSet: now.mailAccountSet,
+                defaultAssistantExists: false,
+              }),
+            },
+        );
+      }),
+    [bridge],
+  );
 
   // The kept location comes before the welcome, and `setup.needed` right after
   // it. A ping goes after both, and its answer comes after both: then it is
@@ -91,6 +127,11 @@ export function App(props: { bridge: Bridge }) {
     let kept: string | undefined;
     let needed: SetupNeeded | undefined;
     let decided = false;
+    let started = false;
+    // No welcome or no pong in time: say so, instead of a blank page.
+    const timer = setTimeout(() => {
+      if (!started) setOffline(true);
+    }, START_WAIT_MS);
     const stopLocation = bridge.on("session.page_location", (body) => {
       if (!decided) kept = body.location;
       // A location kept after this point is the page's own: not for the start.
@@ -106,12 +147,14 @@ export function App(props: { bridge: Bridge }) {
         .request("health.ping", {})
         .then(() => chooseStart(bridge, body, kept, needed, assigned.count))
         .then((chosen) => {
+          started = true;
           setLocation(kept);
           setStart(chosen);
         })
-        .catch(() => {});
+        .catch(() => setOffline(true));
     });
     return () => {
+      clearTimeout(timer);
       stopLocation();
       stopNeeded();
       stopWelcome();
@@ -119,9 +162,22 @@ export function App(props: { bridge: Bridge }) {
   }, [bridge, assigned]);
 
   if (opened) return <Frame bridge={bridge} opened={opened} />;
-  if (!start) return null;
+  if (!start) {
+    return offline ? (
+      <div className="flex flex-col items-start gap-3 p-6">
+        <Banner kind="error">
+          Cannot reach the server. Reload to try again.
+        </Banner>
+        <Button kind="quiet" onClick={() => window.location.reload()}>
+          Reload
+        </Button>
+      </div>
+    ) : null;
+  }
   const { route, householdName, device, person, role, mailAccountSet } = start;
   switch (route.screen) {
+    case "no_person":
+      return <NoPerson bridge={bridge} device={device} />;
     case "member":
       return (
         <Frame
@@ -182,4 +238,39 @@ export function App(props: { bridge: Bridge }) {
         />
       );
   }
+}
+
+/** A sign-in that is not a person's, such as a household device: sign out to sign in as one. */
+function NoPerson(props: { bridge: Bridge; device?: string }) {
+  const { bridge, device } = props;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  return (
+    <div className="flex flex-col items-start gap-3 p-6">
+      <Banner kind="error">
+        {problem ||
+          "This browser is signed in as a household device, not as a person. Sign out, then sign in with your email."}
+      </Banner>
+      {device !== undefined ? (
+        <Button
+          kind="quiet"
+          icon={<SignOutIcon />}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setProblem("");
+            signOut(bridge, device).then(
+              () => window.location.reload(),
+              (error: Error) => {
+                setBusy(false);
+                setProblem(error.message);
+              },
+            );
+          }}
+        >
+          Sign out
+        </Button>
+      ) : null}
+    </div>
+  );
 }

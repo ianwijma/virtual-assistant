@@ -16,6 +16,8 @@ export type StartInput = {
   signedIn: boolean;
   /** The role the welcome or the sign-in grant carried. */
   role?: Role;
+  /** The person the welcome or the grant carried; absent on a household device. */
+  person?: string;
   /** The server says the set-up is not finished. */
   setupNeeded: boolean;
   mailAccountSet: boolean;
@@ -27,12 +29,16 @@ export type StartInput = {
   defaultAssistantExists: boolean;
 };
 
-/** The screen to show. `member` is the frame on the member's own page. */
+/**
+ * The screen to show. `member` is the frame on the member's own page;
+ * `no_person` is a sign-in that is not a person's, such as a household device.
+ */
 export type Route =
   | { screen: "welcome" }
   | { screen: "setup"; step: number }
   | { screen: "signin" }
   | { screen: "member" }
+  | { screen: "no_person" }
   | { screen: "people" }
   | { screen: "person"; id: string };
 
@@ -42,7 +48,9 @@ export type Route =
  * - Not signed in, set-up offered: the mail or email step the location names,
  *   else the welcome. With a saved mail account the email step comes first.
  * - Not signed in, no set-up offered: the sign-in form.
- * - Signed in, not an admin: the member's own page in the frame.
+ * - Signed in without a person or a role (a household device): `no_person`.
+ * - Signed in member: the member's own page in the frame, also while the
+ *   set-up is offered; only an admin continues the set-up.
  * - Signed in admin, set-up unfinished: the household step or a later stored
  *   one, never past the AI provider while no default assistant exists.
  * - Signed in admin, set-up done: the Speech step when it is stored, else
@@ -62,7 +70,10 @@ export function startRoute(input: StartInput): Route {
     }
     return { screen: "welcome" };
   }
-  if (input.role !== "admin") return { screen: "member" };
+  if (input.person === undefined || input.role === undefined) {
+    return { screen: "no_person" };
+  }
+  if (input.role === "member") return { screen: "member" };
   if (input.setupNeeded || !input.defaultAssistantExists) {
     const later = Math.max(HOUSEHOLD_STEP, step ?? HOUSEHOLD_STEP);
     return { screen: "setup", step: Math.min(later, AI_PROVIDER_STEP) };
