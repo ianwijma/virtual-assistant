@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { createFakeSpeechApi } from "./api";
+import { createPreviewPlayer } from "./previewPlayer";
 import { changedDevices, withVoice } from "./speechDraft";
 
 test("choosing a voice takes its provider with it", async () => {
@@ -10,6 +11,28 @@ test("choosing a voice takes its provider with it", async () => {
   const changed = withVoice(settings, heart);
   expect(changed.textToSpeech).toBe("kokoro");
   expect(changed.voice).toBe("heart");
+});
+
+test("a second preview stops the first, and the late audio of the first is dropped", async () => {
+  const player = createPreviewPlayer();
+  const played: string[] = [];
+  let release: () => void = () => {};
+  const late = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let firstSignal: AbortSignal | undefined;
+  const first = player.start(async (signal) => {
+    firstSignal = signal;
+    await late; // the first request's audio arrives late
+    if (!signal.aborted) played.push("first");
+  });
+  const second = player.start(async (signal) => {
+    if (!signal.aborted) played.push("second");
+  });
+  expect(firstSignal?.aborted).toBe(true);
+  release();
+  await Promise.all([first, second]);
+  expect(played).toEqual(["second"]);
 });
 
 test("saved settings and devices come back from the fake", async () => {

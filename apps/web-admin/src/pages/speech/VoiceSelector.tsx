@@ -5,7 +5,7 @@ import {
   type SelectorEntryKey,
   type SelectorProvider,
 } from "@heem/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   LANGUAGES,
   type SpeechApi,
@@ -13,6 +13,7 @@ import {
   TEXT_TO_SPEECH,
 } from "./api";
 import { sameFavourite, voiceFavourite } from "./favourites";
+import { createPreviewPlayer } from "./previewPlayer";
 
 /** What the preview says until the admin writes another sentence. */
 export const PREVIEW_SENTENCE = "Hello, this is how I sound.";
@@ -64,14 +65,37 @@ export type VoiceSelectorProps = {
   onFavouriteChange: (favourite: Favourite, on: boolean) => void;
   onChoose: (voice: SpeechVoice) => void;
   label?: string;
+  /** Set when the voice list failed to load: the selector shows it with Try again. */
+  listProblem?: string;
+  onRetryList?: () => void;
 };
 
-/** The voice selector of the assistant's page and the Speech page. No download control until the server offers one (decision 1356). */
+/** The voice selector of the assistant's page and the Speech page. No download control until the server offers one (decision 1391). */
 export function VoiceSelector(props: VoiceSelectorProps) {
   const { speechApi, voices, voiceId, language, favourites } = props;
   const [sentence, setSentence] = useState(PREVIEW_SENTENCE);
   const [problem, setProblem] = useState("");
-  const providers = voiceProviders(voices);
+  const [previewing, setPreviewing] = useState<SelectorEntryKey | undefined>();
+  const [player] = useState(createPreviewPlayer);
+  // Leaving the page stops the preview; a stopped one shows no problem.
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => {
+      current.current = false;
+      player.stop();
+    };
+  }, [player]);
+  const providers: SelectorProvider[] = props.listProblem
+    ? [
+        {
+          id: "voices",
+          name: "Voices",
+          mark: <Waveform />,
+          entryList: { state: "failed", message: props.listProblem },
+        },
+      ]
+    : voiceProviders(voices);
   const chosenVoice = voices.find((one) => one.voiceId === voiceId);
   // A stored voice the server does not list stays visible, as it is.
   const chosen: SelectorEntryKey | undefined = voiceId
@@ -95,6 +119,9 @@ export function VoiceSelector(props: VoiceSelectorProps) {
         title="Choose a voice"
         entryNoun={{ one: "voice", other: "voices" }}
         providers={providers}
+        onLoadEntries={
+          props.onRetryList ? () => props.onRetryList?.() : undefined
+        }
         chosen={chosen}
         favourites={starred}
         previewSentence={sentence}
@@ -102,26 +129,38 @@ export function VoiceSelector(props: VoiceSelectorProps) {
         onPreviewSentenceChange={setSentence}
         onChoose={(entry) => {
           const voice = voices.find((one) => one.voiceId === entry.entryId);
+          player.stop();
           if (voice) props.onChoose(voice);
         }}
         onFavouriteToggle={(entry, on) =>
           props.onFavouriteChange(voiceFavourite(entry.entryId), on)
         }
+        previewing={previewing}
+        onPreviewStop={() => player.stop()}
+        onClose={() => player.stop()}
         onPreviewStart={(entry) => {
           setProblem("");
-          speechApi
-            .testVoice(
-              {
-                textToSpeech: entry.providerId,
-                voice: entry.entryId,
-                language,
-              },
-              sentence,
+          setPreviewing(entry);
+          player
+            .start((signal) =>
+              speechApi.testVoice(
+                {
+                  textToSpeech: entry.providerId,
+                  voice: entry.entryId,
+                  language,
+                },
+                sentence,
+                signal,
+              ),
             )
-            .catch((error) =>
+            .catch((error) => {
+              if (!current.current) return;
               setProblem(
                 error instanceof Error ? error.message : String(error),
-              ),
+              );
+            })
+            .finally(() =>
+              setPreviewing((now) => (now === entry ? undefined : now)),
             );
         }}
       />

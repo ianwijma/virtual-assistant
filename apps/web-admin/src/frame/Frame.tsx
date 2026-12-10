@@ -38,6 +38,8 @@ import {
   createFakeAssistantsApi,
   createServerAssistantsApi,
 } from "../pages/assistants/api";
+import { destinationsFor, landingFor } from "../pages/member/destinations";
+import { MemberPage } from "../pages/member/MemberPage";
 import { SpeechPage } from "../pages/speech";
 import {
   createFakeSpeechApi,
@@ -150,17 +152,28 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       : createFakeVaultApi(["openrouter_api_key"]),
   );
   const [signingOut, setSigningOut] = useState(false);
+  const [peopleProblem, setPeopleProblem] = useState("");
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
-  const [destination, setDestination] = useState("People");
+  // A member gets only their own destinations, with no list column; the
+  // server still judges every request.
+  const member = opened.role === "member";
+  const destinations = destinationsFor(
+    member ? "member" : "admin",
+    DESTINATIONS,
+  );
+  const [destination, setDestination] = useState(() =>
+    landingFor(member ? "member" : "admin"),
+  );
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
   // On a phone one level shows at a time. Arrival shows the People list, or
   // the person page that was open before a reload.
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
-    opened.personId === undefined ? "list" : "page",
+    opened.personId === undefined && !member ? "list" : "page",
   );
+  const listLevel = member ? "page" : "list";
   const person = people.find((one) => one.email === chosen);
 
   // Kept for a reload, once the people are known: "people/<person id>" while
@@ -184,7 +197,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // what the set-up learned.
   // A person of the stored page that is gone falls back to the first one.
   useEffect(() => {
-    if (!onServer) return;
+    if (!onServer || member) return;
     let current = true;
     listPeopleOnServer(bridge)
       .then((listed) => {
@@ -197,11 +210,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             listed[0]?.email,
         );
       })
-      .catch(() => {});
+      .catch((error: Error) => current && setPeopleProblem(error.message));
     return () => {
       current = false;
     };
-  }, [bridge, onServer, opened.personId]);
+  }, [bridge, onServer, member, opened.personId]);
 
   // Only a signed-in browser of the real server has a device to remove.
   const signOutControl =
@@ -221,7 +234,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const signOutBanner = signOutProblem ? (
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
-  const shown = DESTINATIONS.find((one) => one.name === destination);
+  const shown = destinations.find((one) => one.name === destination);
   const assistants = useAssistants(
     destination === "Assistants",
     bridge,
@@ -253,8 +266,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     }
   }, [afterSave, pageChanged, destination]);
   const assistantOpen = assistants.adding || assistants.chosen !== undefined;
-  // A destination without a list of items has two columns.
+  // A member and a destination without a list of items have two columns.
   const noList =
+    member ||
     destination === "AI providers" ||
     destination === "Speech" ||
     destination === "Vault";
@@ -280,7 +294,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
       {rail ? (
         <Glass className="flex flex-col items-center gap-3 overflow-y-auto p-3">
-          {DESTINATIONS.map((one) => (
+          {destinations.map((one) => (
             <RoundButton
               key={one.name}
               size="small"
@@ -313,7 +327,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
           <Search aria-label="Search settings" placeholder="Search" />
           <List kind="inset" className="p-0">
-            {DESTINATIONS.map((one) => (
+            {destinations.map((one) => (
               <Row
                 key={one.name}
                 leading={<Icon icon={one.icon} />}
@@ -322,7 +336,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 onClick={() =>
                   leave(() => {
                     setDestination(one.name);
-                    setLevel("list");
+                    setLevel(listLevel);
                     setDeep(false);
                   })
                 }
@@ -358,6 +372,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         <h2 className="type-heading px-3">{destination}</h2>
         {destination === "People" ? (
           <>
+            {peopleProblem ? (
+              <Banner kind="error">{peopleProblem}</Banner>
+            ) : null}
             <List className="flex-1">
               {people.map((one) => (
                 <Row
@@ -421,7 +438,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             Back
           </BackLink>
         ) : null}
-        {destination === "Vault" ? (
+        {member ? (
+          opened.person ? (
+            <MemberPage
+              bridge={bridge}
+              person={opened.person}
+              destination={destination}
+            />
+          ) : null
+        ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
         ) : destination === "AI providers" ? (
           <AiProvidersPage

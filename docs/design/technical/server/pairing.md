@@ -206,7 +206,9 @@ Signing in a device uses these messages, in the envelope of
   `permission.denied`. A one-time code is not checked again, as it is
   used up when accepted.
 - The server answers `signin.register` with one of:
-  - `signin.granted`, with the credential, the device and the person;
+  - `signin.granted`, with the credential, the device, the person and
+    the person's `role` (`admin` or `member`), as on the welcome. A
+    household device has no person, so its grant carries no role;
   - `signin.waiting`, while an admin has not approved the device, with
     the waiting token;
   - `signin.refused`, with the reason: wrong, expired, too many tries

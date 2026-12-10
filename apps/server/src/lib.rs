@@ -1,6 +1,8 @@
 //! The Heem server.
 
+pub mod access_log;
 pub mod admin;
+pub mod admin_logs;
 pub mod approvals;
 pub mod assistants;
 pub mod audit;

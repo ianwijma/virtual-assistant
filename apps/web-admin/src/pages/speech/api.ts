@@ -79,10 +79,11 @@ export interface SpeechApi {
   saveDevice(device: DeviceSensitivity): Promise<DeviceSensitivity>;
   /** Listens once with the chosen provider (saved or not) and returns what was heard. */
   testSpeechToText(speechToText: string): Promise<string>;
-  /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. */
+  /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. Aborting the signal stops the sound, or keeps it from starting. */
   testVoice(
     voice: { textToSpeech: string; voice: string; language: string },
     text: string,
+    signal?: AbortSignal,
   ): Promise<void>;
   /** Waits for the wake word once; true when it woke. */
   testWakeWord(wakeSensitivity: number): Promise<boolean>;
@@ -137,7 +138,11 @@ export function providerOfVoice(
 }
 
 /** Plays the frames and resolves when the sound has ended. Resolves at once without Web Audio. */
-async function playFrames(frames: AudioFrame[]): Promise<void> {
+async function playFrames(
+  frames: AudioFrame[],
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) return;
   const total = frames.reduce((sum, frame) => sum + frame.samples.length, 0);
   const Context =
     typeof window === "undefined" ? undefined : window.AudioContext;
@@ -157,6 +162,7 @@ async function playFrames(frames: AudioFrame[]): Promise<void> {
   source.connect(context.destination);
   await new Promise<void>((resolve) => {
     source.onended = () => resolve();
+    signal?.addEventListener("abort", () => source.stop(), { once: true });
     source.start();
   });
   await context.close();
@@ -288,14 +294,15 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       if (!answer.works) throw new Error("The provider could not transcribe.");
       return answer.transcript;
     },
-    async testVoice(voice, text) {
+    async testVoice(voice, text, signal) {
       const answer = await ask(
         bridge,
         "speech.test_voice",
         { voice_id: voice.voice, language: voice.language, sentence: text },
         "speech.voice_tested",
       );
-      await playFrames(answer.frames);
+      // Audio of an older request that arrives after a newer one began is dropped.
+      await playFrames(answer.frames, signal);
     },
     // Gap: no message tests the wake word yet.
     testWakeWord: async () => {

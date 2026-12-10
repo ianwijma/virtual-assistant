@@ -45,16 +45,29 @@ export function useFavourites(speechApi: SpeechApi) {
       current = false;
     };
   }, [speechApi]);
+  const [problem, setProblem] = useState("");
   const setFavourite = useCallback(
     (favourite: Favourite, on: boolean) => {
+      setProblem("");
+      // The star shows at once; a refused save puts the list back as it was.
+      let before: Favourite[] = [];
+      setFavourites((now) => {
+        before = now;
+        return on
+          ? [...now.filter((one) => !sameFavourite(one, favourite)), favourite]
+          : now.filter((one) => !sameFavourite(one, favourite));
+      });
       (on
         ? speechApi.addFavourite(favourite)
         : speechApi.removeFavourite(favourite)
       )
         .then(setFavourites)
-        .catch(() => {});
+        .catch((error) => {
+          setFavourites(before);
+          setProblem(error instanceof Error ? error.message : String(error));
+        });
     },
     [speechApi],
   );
-  return { favourites, setFavourite };
+  return { favourites, setFavourite, favouriteProblem: problem };
 }
