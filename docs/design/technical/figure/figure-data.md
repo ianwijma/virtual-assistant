@@ -278,6 +278,12 @@ already. It is kept by the hash of that file, as in
   server program,** and the server keeps their catalog in memory, made
   again at each start. Imported figures come later, with a table of
   their own.
+- **Every device is told its assistants' figures,** whatever its
+  capabilities, whether or not it shows the character.
+- **When an admin changes or removes an assistant's figure, or the
+  assistant, connected devices it touches are told again at once,** each
+  with its full list. The device replaces what it kept: an assistant
+  missing from the message loses its row.
 
 **Loading, in order:**
 
@@ -443,9 +449,4 @@ Assumed:
 
 ## Open questions
 
-- When an admin changes or removes an assistant's figure while a device
-  stays connected, is the device told at once, or at its next connect? The
-  figure files package tells a device only on connect.
-  Suggested answer: the server sends the assistant_figures message again
-  to connected devices when an assistant's figure changes or the assistant
-  is removed; built in a later package.
+None at the moment.

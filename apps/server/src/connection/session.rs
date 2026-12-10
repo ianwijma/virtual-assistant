@@ -659,12 +659,9 @@ impl Session {
         self.send_assistant_figures()
     }
 
-    /// Tell a device the figure package of each of its assistants. A device that
-    /// does not show the character (no `character` capability) is told nothing.
+    /// Tell a device the figure package of each of its assistants, whatever its
+    /// capabilities.
     fn send_assistant_figures(&mut self) -> Result<(), PortError> {
-        if self.capabilities.character.is_none() {
-            return Ok(());
-        }
         let Some(principal) = &self.principal else {
             return Ok(());
         };
