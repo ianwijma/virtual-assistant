@@ -98,9 +98,19 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// `session.connect`. It keeps the address and pin in `server.json` after
 /// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    let data_dir = app.path().app_data_dir()?;
-    let file = stored_server::path(&data_dir);
-    let (store, sync) = device_sync(&data_dir)?;
+    let (core, _store) = relay_core(&app.path().app_data_dir()?)?;
+    let core = Arc::new(core);
+    let bridge = Bridge::new(core.clone());
+    let ui = bridge.ui();
+    tauri::async_runtime::spawn(async move { core.run(ui).await });
+    Ok(bridge)
+}
+
+/// The relay core as the app sets it up from its data folder, with the device
+/// store it keeps its sign-in, last page and sync state in.
+fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn Error>> {
+    let file = stored_server::path(data_dir);
+    let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);
 
     let pinned = Arc::new(PinnedNetwork::new(
@@ -164,11 +174,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         }
     });
 
-    let core = Arc::new(core);
-    let bridge = Bridge::new(core.clone());
-    let ui = bridge.ui();
-    tauri::async_runtime::spawn(async move { core.run(ui).await });
-    Ok(bridge)
+    Ok((core, store))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -232,7 +238,9 @@ mod tests {
         use heem_protocol::sync::{Change, Events, LogEvent};
 
         let dir = tempfile::tempdir().unwrap();
-        let (store, sync) = device_sync(dir.path()).unwrap();
+        // The app's own set-up opens the store; the sync client works on it.
+        let (_core, store) = relay_core(dir.path()).unwrap();
+        let sync = SyncClient::new(store.sync_stores());
         for id in ["c1", "c2"] {
             block_on(sync.change(Change {
                 change: ChangeId(id.to_owned()),
@@ -259,7 +267,9 @@ mod tests {
         .unwrap();
         drop(sync);
         drop(store);
+        drop(_core);
 
+        let (_core, _store) = relay_core(dir.path()).unwrap();
         let (_store, sync) = device_sync(dir.path()).unwrap();
         let waiting = block_on(sync.waiting()).unwrap();
         let ids: Vec<_> = waiting.iter().map(|c| c.change.0.as_str()).collect();

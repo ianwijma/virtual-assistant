@@ -375,8 +375,26 @@ impl SignInStore for DeviceStore {
             .map_err(port_error)
     }
 
+    /// Replaces the sign-in. Pairing with a server whose address or pinned key
+    /// differs from the kept one empties the sync state, in the same transaction.
+    /// With no kept sign-in, or the same server and key, the state stays.
     async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
-        self.lock()?
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        let previous: Option<(String, Option<String>)> = transaction
+            .query_row(
+                "SELECT server_address, server_key_fingerprint FROM kept_sign_in WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(port_error)?;
+        if previous.is_some_and(|(address, fingerprint)| {
+            address != sign_in.address || fingerprint != sign_in.server_key_fingerprint
+        }) {
+            empty_sync_state(&transaction)?;
+        }
+        transaction
             .execute(
                 "INSERT OR REPLACE INTO kept_sign_in \
                  (id, server_address, server_key_fingerprint, credential) VALUES (1, ?1, ?2, ?3)",
@@ -387,15 +405,30 @@ impl SignInStore for DeviceStore {
                 ],
             )
             .map_err(port_error)?;
-        Ok(())
+        transaction.commit().map_err(port_error)
     }
 
+    /// Forgets the sign-in and empties the sync state, in one transaction.
     async fn forget(&self) -> Result<(), PortError> {
-        self.lock()?
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        transaction
             .execute("DELETE FROM kept_sign_in", [])
             .map_err(port_error)?;
-        Ok(())
+        empty_sync_state(&transaction)?;
+        transaction.commit().map_err(port_error)
     }
+}
+
+/// Deletes every saved event, read position and outbox change. The caller's
+/// transaction decides when it becomes final.
+fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
+    for table in ["saved_log_events", "log_read_positions", "outbox_changes"] {
+        transaction
+            .execute(&format!("DELETE FROM {table}"), [])
+            .map_err(port_error)?;
+    }
+    Ok(())
 }
 
 #[async_trait::async_trait]
