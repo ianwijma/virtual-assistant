@@ -223,10 +223,23 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
   const [saveRequest, setSaveRequest] = useState(0);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
+  // The same holds for Speech and AI providers.
   const leave = (go: () => void) => {
-    if (destination === "Assistants" && pageChanged) setAsking({ go });
+    const hasSave =
+      destination === "Assistants" ||
+      destination === "Speech" ||
+      destination === "AI providers";
+    if (hasSave && pageChanged) setAsking({ go });
     else go();
   };
+  // Speech and AI providers report no "saved": their page is clean again when
+  // the Save pressed on the leave sheet has finished.
+  useEffect(() => {
+    if (afterSave && !pageChanged && destination !== "Assistants") {
+      afterSave.go();
+      setAfterSave(null);
+    }
+  }, [afterSave, pageChanged, destination]);
   const assistantOpen = assistants.adding || assistants.chosen !== undefined;
   // A destination without a list of items has two columns.
   const noList = destination === "AI providers" || destination === "Speech";
@@ -320,7 +333,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         {phone ? (
           <BackLink
             className="self-start px-3"
-            onClick={() => setLevel("destinations")}
+            onClick={() => leave(() => setLevel("destinations"))}
           >
             Back
           </BackLink>
@@ -382,18 +395,28 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         {phone ? (
           <BackLink
             className="self-start"
-            onClick={() => {
-              setLevel(noList ? "destinations" : "list");
-              setDeep(false);
-            }}
+            onClick={() =>
+              leave(() => {
+                setLevel(noList ? "destinations" : "list");
+                setDeep(false);
+              })
+            }
           >
             Back
           </BackLink>
         ) : null}
         {destination === "AI providers" ? (
-          <AiProvidersPage aiProvidersApi={assistants.apis.aiProvidersApi} />
+          <AiProvidersPage
+            aiProvidersApi={assistants.apis.aiProvidersApi}
+            onChangedChange={setPageChanged}
+            saveRequest={saveRequest}
+          />
         ) : destination === "Speech" ? (
-          <SpeechPage speechApi={assistants.apis.speechApi} />
+          <SpeechPage
+            speechApi={assistants.apis.speechApi}
+            onChangedChange={setPageChanged}
+            saveRequest={saveRequest}
+          />
         ) : destination === "Assistants" && assistantOpen ? (
           <AssistantPage
             {...assistants.apis}
@@ -443,7 +466,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         )}
         {asking ? (
           <LeaveSheetLayer
-            changes={["This assistant"]}
+            changes={[
+              destination === "Speech"
+                ? "Speech settings"
+                : destination === "AI providers"
+                  ? "This provider"
+                  : "This assistant",
+            ]}
             onSave={() => {
               setAfterSave(asking);
               setAsking(null);
