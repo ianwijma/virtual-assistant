@@ -299,4 +299,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- Where does a shipped server find the admin panel's build when it is
+  started without `--admin-dir`?
+  Suggested answer: in a folder `admin` next to the server program, as
+  the release already puts `espeak-ng-data` next to it. The release
+  archive then holds the panel's build as `admin/`. Without that folder,
+  the server serves its test page.

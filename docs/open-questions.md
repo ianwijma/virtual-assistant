@@ -248,6 +248,14 @@ the owner.
     wake. A wake at 23:59:58 that is classified at 00:00:04 counts for the
     next day. [wake word]
 
+30. Where does a shipped server find the admin panel's build when it is
+    started without `--admin-dir`?
+    Suggested answer: in a folder `admin` next to the server program,
+    as the release already puts `espeak-ng-data` next to it. The release
+    archive then holds the panel's build as `admin/`. Without that
+    folder, the server serves its test page.
+    (from Admin panel on the real server) [web admin]
+
 ## 1. Now
 
 None at the moment.
