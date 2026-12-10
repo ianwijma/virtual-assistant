@@ -271,6 +271,28 @@ The first rules of the permission check:
 - **A member may do everything with their own things,** and may read and
   change the household's things, except the household's settings,
   people, roles, devices and galleries, which only an admin changes.
+  The household's assistants are the exception to the reading: a member
+  does not see them, only their own (see the admin panel,
+  [web admin](../clients/web-admin.md#signing-in-and-out)). The server
+  also refuses a member the People list, the AI providers, Speech and AI
+  command-line tool pages, Feedback and all logs. A member sees the
+  galleries read-only and may add pictures, and changes no gallery and
+  no one else's picture.
+  A member creates only their own assistants and their own settings,
+  with no cap on their own assistants, and no people, household devices,
+  invites, galleries or household assistants. A member may delete their
+  own assistants and remove their own devices, and not themselves, other
+  people or household things. Removed things of their own are not shown
+  to a member and only an admin restores them. A member may turn on any
+  module for their own assistant. A member gets no code for a new device
+  in the admin panel; that comes only from the client apps. The server
+  sends a member only what they may see, and leaves out the devices they
+  have removed. The role comes from the server when the session starts,
+  as a `role` in the session welcome message (`session.welcome`), added
+  in a small protocol and server pull request that is merged first. A
+  client may know it and shape what it shows from it, while the server
+  stays the judge and refuses an action a person may not do, which the
+  client shows as an error.
 - **A guest,** who is no known person, may read and change the
   household's things that a member may, and nothing of a person's.
 - **The area of a change comes from its kind.** The key of a record
@@ -290,3 +312,12 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+
+Admin pages: a member's own things. The same questions sit in
+[the admin panel](../clients/web-admin.md#open-questions).
+
+- May a member remove a picture they added themselves to a wallpaper
+  gallery? a) Yes, only their own pictures. b) No, a member only adds;
+  removing is for an admin.
+  Suggested answer: a). It matches "a member may delete their own
+  things"; others' pictures and the galleries stay the admin's.

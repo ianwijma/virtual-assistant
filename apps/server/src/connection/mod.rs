@@ -1,6 +1,7 @@
 //! The WebSocket every device talks to the server over, at `/connection`.
 
 mod registry;
+mod rooms;
 mod session;
 
 use std::time::Duration;

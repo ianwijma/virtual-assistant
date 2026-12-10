@@ -102,6 +102,15 @@ Status: agreed.
 - **The Speech page holds** provider, language and voice, the sensitivity
   of the wake word, and a button to test each. Small changes may follow
   from the earlier voice assistant.
+- **The Vault is a side-bar destination after Speech, with a key icon,
+  and has two columns, with no list column.** Its page lists the names of
+  the stored secrets in one inset list, each with "Replace" and "Remove",
+  and "Add a secret" below. A name is shown as stored, for example
+  `openrouter_api_key`; friendlier labels for known names can come
+  later. "Remove" asks first, in a sheet "Remove <name>?" that says
+  "Anything that uses this secret stops working until it is set again.",
+  with Cancel and Remove. "Add a secret" with a name that is already
+  stored replaces the value without a warning.
 - **Undo is offered for a changed setting, accent, pinned areas and a
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
