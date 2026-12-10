@@ -338,7 +338,8 @@ figure: CSS `backdrop-filter`, and one canvas. The canvas is the one
 used; see [Glass over the desktop](#glass-over-the-desktop).
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
-client. See [the figure framework](../figure/README.md).
+client. See [the figure framework](../figure/README.md). The app bundles
+no figures: each is fetched once from the server and kept (decision 1351).
 
 The list's size, 100,000 items, is an example and not a requirement. It
 may be lowered now that the UI is a web UI.
@@ -428,8 +429,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- How does the client app ship the three figures that are used without a
-  fetch? The figure files service on the device starts with no shipped
-  figures until this is answered, so it fetches all three once.
-  Suggested answer: built into the app program, as the server does
-  (decision 1347).

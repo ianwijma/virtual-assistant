@@ -278,6 +278,9 @@ already. It is kept by the hash of that file, as in
   server program,** and the server keeps their catalog in memory, made
   again at each start. Imported figures come later, with a table of
   their own.
+- **The client app ships no figures.** It fetches each figure once from
+  the server, by its hash, and keeps it. The core keeps a path for
+  shipped figures, and the app passes none (decision 1351).
 - **Every device is told its assistants' figures,** whatever its
   capabilities, whether or not it shows the character.
 - **When an admin creates, changes or removes an assistant, or changes
@@ -292,7 +295,7 @@ already. It is kept by the hash of that file, as in
    version, hash and the person's choices.
 2. The device looks for that hash in its store. If it is missing, it
    fetches the package from the server and checks the hash. Meanwhile it
-   shows the figure kept before, or the copy that comes with the app.
+   shows the figure kept before, or its still picture or the plain ring.
 3. It reads the manifest. A manifest format newer than the device knows
    is refused, and the kept figure stays.
 4. It reads the VRM file and checks it against this device's budget.
@@ -305,8 +308,7 @@ already. It is kept by the hash of that file, as in
 
 **What a device keeps:**
 
-- The packages of the assistants it shows, and the three that come with
-  the app.
+- The packages of the assistants it shows.
 - One earlier version of each, so that a failed new version falls back.
 - Anything else is removed after 30 days without use, and the store is
   kept under 100 MB.
@@ -450,8 +452,4 @@ Assumed:
 
 ## Open questions
 
-- How does the client app ship the three figures that are used without a
-  fetch? The figure files service on the device starts with no shipped
-  figures until this is answered, so it fetches all three once.
-  Suggested answer: built into the app program, as the server does
-  (decision 1347).
+None at the moment.

@@ -252,12 +252,12 @@ the owner.
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
-31. How does the client app ship the three figures that are used without a
-    fetch? The figure files service on the device starts with no shipped
-    figures until this is answered, so it fetches all three once.
-    Suggested answer: built into the app program, as the server does
-    (decision 1347).
-    (from 1. Now) [figure data], [desktop]
+31. Reading: the package's "a shipped figure is used without a fetch"
+    (Figure files to devices) is held by the core's shipped-figure path,
+    which the server live test covers; the client app passes no shipped
+    figures (decision 1351), and a first start or a device that cannot
+    reach home shows the figure's still picture or the plain ring until the
+    figure is fetched. [figure data], [packages]
 
 ## 1. Now
 
