@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { Favourite } from "@heem/bridge";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { createFakeSpeechApi } from "./api";
@@ -10,18 +11,18 @@ test("a refused star is taken back alone: a star saved in the meantime stays", a
   const a = voiceFavourite("a");
   const b = voiceFavourite("b");
   let refuseA: (error: Error) => void = () => {};
-  const base = { ...api, favourites: async () => [] };
-  const { result } = renderHook(() =>
-    useFavourites({
-      ...base,
-      addFavourite: (favourite) =>
-        favourite === a
-          ? new Promise((_, reject) => {
-              refuseA = reject;
-            })
-          : Promise.resolve([b]),
-    }),
-  );
+  // One object for every render: the hook reloads when the api changes.
+  const scripted = {
+    ...api,
+    favourites: async () => [],
+    addFavourite: (favourite: Favourite) =>
+      favourite === a
+        ? new Promise<Favourite[]>((_, reject) => {
+            refuseA = reject;
+          })
+        : Promise.resolve([b]),
+  };
+  const { result } = renderHook(() => useFavourites(scripted));
   await act(async () => {});
   act(() => result.current.setFavourite(a, true)); // pending
   await act(async () => result.current.setFavourite(b, true)); // succeeds

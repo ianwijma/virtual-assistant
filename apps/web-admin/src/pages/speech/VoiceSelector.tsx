@@ -79,6 +79,9 @@ export function VoiceSelector(props: VoiceSelectorProps) {
   const [player] = useState(createPreviewPlayer);
   // Leaving the page stops the preview; a stopped one shows no problem.
   const current = useRef(true);
+  // The number of the newest preview request; a stopped or replaced request
+  // is forgotten: its late answer or error is ignored.
+  const latest = useRef(0);
   useEffect(() => {
     current.current = true;
     return () => {
@@ -86,6 +89,11 @@ export function VoiceSelector(props: VoiceSelectorProps) {
       player.stop();
     };
   }, [player]);
+  const stopPreview = () => {
+    latest.current += 1;
+    player.stop();
+    setPreviewing(undefined);
+  };
   const providers: SelectorProvider[] = props.listProblem
     ? [
         {
@@ -115,6 +123,9 @@ export function VoiceSelector(props: VoiceSelectorProps) {
   return (
     <div className="flex min-w-[0] flex-col gap-1">
       <Selector
+        // The failed panel's stand-in provider goes away on a good answer; a new
+        // selector starts on the first panel with the real providers.
+        key={props.listProblem ? "failed" : "ready"}
         label={props.label ?? "Voice"}
         title="Choose a voice"
         entryNoun={{ one: "voice", other: "voices" }}
@@ -129,18 +140,20 @@ export function VoiceSelector(props: VoiceSelectorProps) {
         onPreviewSentenceChange={setSentence}
         onChoose={(entry) => {
           const voice = voices.find((one) => one.voiceId === entry.entryId);
-          player.stop();
+          stopPreview();
           if (voice) props.onChoose(voice);
         }}
         onFavouriteToggle={(entry, on) =>
           props.onFavouriteChange(voiceFavourite(entry.entryId), on)
         }
         previewing={previewing}
-        onPreviewStop={() => player.stop()}
-        onClose={() => player.stop()}
+        onPreviewStop={stopPreview}
+        onClose={stopPreview}
         onPreviewStart={(entry) => {
           setProblem("");
           setPreviewing(entry);
+          latest.current += 1;
+          const mine = latest.current;
           player
             .start((signal) =>
               speechApi.testVoice(
@@ -154,14 +167,14 @@ export function VoiceSelector(props: VoiceSelectorProps) {
               ),
             )
             .catch((error) => {
-              if (!current.current) return;
+              if (!current.current || latest.current !== mine) return;
               setProblem(
                 error instanceof Error ? error.message : String(error),
               );
             })
-            .finally(() =>
-              setPreviewing((now) => (now === entry ? undefined : now)),
-            );
+            .finally(() => {
+              if (latest.current === mine) setPreviewing(undefined);
+            });
         }}
       />
       {problem ? (

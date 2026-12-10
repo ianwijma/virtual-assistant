@@ -281,11 +281,13 @@ test("a provider changed and changed back still waits for a model", () => {
   const saved = {
     ...newAssistantDraft([]),
     assistantName: "Juno",
-    providerName: "a",
+    providerName: "ollama" as const,
     modelName: "m1",
   };
   // A to B to A: the model was cleared on the way and the provider is the saved one.
   const draft = { ...saved, modelName: "" };
-  expect(draftProblem(draft, saved)).toBe("Choose a model of the new provider.");
+  expect(draftProblem(draft, saved)).toBe(
+    "Choose a model of the new provider.",
+  );
   expect(draftProblem({ ...draft, modelName: "m2" }, saved)).toBeUndefined();
 });

@@ -88,8 +88,7 @@ export function draftProblem(
   if (
     saved &&
     draft.modelName.trim() === "" &&
-    (draft.providerName !== saved.providerName ||
-      saved.modelName.trim() !== "")
+    (draft.providerName !== saved.providerName || saved.modelName.trim() !== "")
   ) {
     return "Choose a model of the new provider.";
   }
