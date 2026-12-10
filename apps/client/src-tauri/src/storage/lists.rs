@@ -1,0 +1,169 @@
+//! The lists of the device store: one table for the lists and one for their lines.
+
+use heem_core::ports::PortError;
+use heem_protocol::ids::{ListId, PersonId, Timestamp, Version};
+use rusqlite::params;
+
+use super::{DeviceStore, from_sql_integer, port_error, to_sql_integer};
+
+/// A list as the device keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredList {
+    /// The list's id.
+    pub list_id: ListId,
+    /// The person who owns a private list. `None`: the household.
+    pub owner_person_id: Option<PersonId>,
+    /// What the list is called.
+    pub list_name: String,
+    /// `checklist` or `note`.
+    pub list_kind: String,
+    /// The position in the log of the last event about the list.
+    pub list_version: Version,
+}
+
+/// One line of a list as the device keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredListItem {
+    /// The line's id.
+    pub item_id: String,
+    /// The text of the line.
+    pub item_text: String,
+    /// The line is ticked. Kept while the list is a note.
+    pub ticked: bool,
+    /// The order in the list.
+    pub position: u32,
+    /// The person who added it.
+    pub added_by_person_id: Option<PersonId>,
+    /// When it was added.
+    pub added_at: Timestamp,
+    /// The position in the log of the last event about the line.
+    pub item_version: Version,
+}
+
+impl DeviceStore {
+    /// Save a list, or replace the one with the same id. Its lines stay.
+    pub fn upsert_list(&self, list: &StoredList) -> Result<(), PortError> {
+        let version = to_sql_integer(list.list_version.0)?;
+        self.lock()?
+            .execute(
+                "INSERT INTO lists (list_id, owner_person_id, list_name, list_kind, list_version)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (list_id) DO UPDATE SET
+                    owner_person_id = excluded.owner_person_id,
+                    list_name = excluded.list_name,
+                    list_kind = excluded.list_kind,
+                    list_version = excluded.list_version",
+                params![
+                    list.list_id.0,
+                    list.owner_person_id.as_ref().map(|person| &person.0),
+                    list.list_name,
+                    list.list_kind,
+                    version
+                ],
+            )
+            .map(|_| ())
+            .map_err(port_error)
+    }
+
+    /// Save a line of a list, or replace the one with the same id.
+    pub fn upsert_list_item(&self, list: &ListId, item: &StoredListItem) -> Result<(), PortError> {
+        let version = to_sql_integer(item.item_version.0)?;
+        self.lock()?
+            .execute(
+                "INSERT INTO list_items (list_id, item_id, item_text, ticked, position,
+                                         added_by_person_id, added_at_ms, item_version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (list_id, item_id) DO UPDATE SET
+                    item_text = excluded.item_text,
+                    ticked = excluded.ticked,
+                    position = excluded.position,
+                    item_version = excluded.item_version",
+                params![
+                    list.0,
+                    item.item_id,
+                    item.item_text,
+                    item.ticked,
+                    item.position,
+                    item.added_by_person_id.as_ref().map(|person| &person.0),
+                    item.added_at.0,
+                    version
+                ],
+            )
+            .map(|_| ())
+            .map_err(port_error)
+    }
+
+    /// Every list, in the order of their ids.
+    pub fn stored_lists(&self) -> Result<Vec<StoredList>, PortError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT list_id, owner_person_id, list_name, list_kind, list_version
+                 FROM lists ORDER BY list_id",
+            )
+            .map_err(port_error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(port_error)?;
+        let mut lists = Vec::new();
+        for row in rows {
+            let (list_id, owner, list_name, list_kind, version) = row.map_err(port_error)?;
+            lists.push(StoredList {
+                list_id: ListId(list_id),
+                owner_person_id: owner.map(PersonId),
+                list_name,
+                list_kind,
+                list_version: Version(from_sql_integer(version)?),
+            });
+        }
+        Ok(lists)
+    }
+
+    /// The lines of one list, in order.
+    pub fn stored_list_items(&self, list: &ListId) -> Result<Vec<StoredListItem>, PortError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT item_id, item_text, ticked, position, added_by_person_id, added_at_ms,
+                        item_version
+                 FROM list_items WHERE list_id = ?1 ORDER BY position",
+            )
+            .map_err(port_error)?;
+        let rows = statement
+            .query_map(params![list.0], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, bool>(2)?,
+                    row.get::<_, u32>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(port_error)?;
+        let mut items = Vec::new();
+        for row in rows {
+            let (item_id, item_text, ticked, position, added_by, added_at, version) =
+                row.map_err(port_error)?;
+            items.push(StoredListItem {
+                item_id,
+                item_text,
+                ticked,
+                position,
+                added_by_person_id: added_by.map(PersonId),
+                added_at: Timestamp(added_at),
+                item_version: Version(from_sql_integer(version)?),
+            });
+        }
+        Ok(items)
+    }
+}
