@@ -48,6 +48,10 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- What does the read-only view of people's content on a feature page
+  leave out? The owner's example: a birthday gift list that the admin
+  should not see. See
+  [web-admin](../clients/web-admin.md#open-questions).
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a placeholder: household lists only (private
   lists are not shown); an admin renames a list and removes an entry.

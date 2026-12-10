@@ -155,6 +155,9 @@ Status: agreed.
   off. Removing one copy by hand is a dangerous action: it acts at once,
   after the word is typed, and never goes through the save bar. See
   [the server](../technical/server/README.md#installing-and-updating).
+- **A features page hides the frame's middle list column and uses one
+  wide column,** because it brings its own inner list. Feedback moves
+  from the frame's fixed list into the features entry.
 - **Signing in to a vendor's subscription, Claude or Codex, warns** that
   shared household use can lead to the vendor closing the account.
 - **The Claude sign-in also states Anthropic's own rule:** its terms do
@@ -177,11 +180,3 @@ Status: agreed.
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- How does the admin frame lay out a features page? Built on this
-  reading: a features page hides the frame's middle list column and uses
-  one wide column, since it brings its own inner list. Feedback moved from
-  the frame's fixed list into the features entry.
-  Feedback (owner, 2026-12-09): the feature pages in the admin panel were
-  meant as the configuration of a feature, not as access to the feature
-  itself. Do feature configurations or settings live elsewhere now? See
-  the reading in [web-admin](../technical/clients/web-admin.md#open-questions).

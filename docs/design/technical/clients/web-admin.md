@@ -163,6 +163,9 @@ are a plain list under the search field.
   messages of a feature, its page runs on a typed in-memory fake
   (`FeaturesInterface`). The thread that adds the protocol file of a
   feature replaces the fake of its page with the real messages.
+- **The feedback reports with the issue preview, the wallpaper
+  galleries and the list of backup copies stay on the admin feature
+  pages.** They are admin work.
 
 ## The request timeline
 
@@ -273,9 +276,21 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Reading: the feature pages in the admin panel hold the configuration of
-  a feature; they do not give access to the feature itself (its timers,
-  list entries, emails or clipboard history).
+- Reading: a feature page in the admin panel is mainly for configuration
+  and for admin tasks, such as creating and managing wallpaper galleries.
+  Content that belongs to people is not managed there; that happens
+  through the clients. A feature page may show such content read-only, so
+  an admin can see what people are doing.
+- What does the read-only view of people's content on a feature page
+  leave out? The owner's example: a birthday gift list that the admin
+  should not see. It belongs to the design of the timers, lists, email
+  and clipboard pages. See also [lists](../server/lists.md#open-questions).
+- Which thread replaces the in-memory fake of the routing, feedback and
+  timers admin pages with the real messages? Their feature packages
+  (Notifications and routing, Feedback, Timers and reminders) are already
+  merged, so the bullet could not go there.
+  Suggested answer: a new small package "Admin pages: features on the
+  real messages" in the plan and the kick-off, for these three pages.
 - The Timers admin page is not designed. A page built on this reading
   stays in pull request #168 as a placeholder: household alarms (rename,
   switch on or off), and running timers shown read-only.

@@ -255,6 +255,11 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
+- Does an admin change another person's notification routing, or only
+  view it? The work package "Admin pages: features" says view and change,
+  and the Routing page is built that way. The owner later said that
+  notifications for other people should not be configured in the admin
+  panel. Until answered, the page stays as built.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
