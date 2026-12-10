@@ -11,6 +11,7 @@ use heem_protocol::admin::{
     AdminRefusedReason, GetPerson, ListRemovedPeople, PersonChanged, PersonFound, PersonRecord,
     RemovePerson, RemovedPeopleListed, RestorePerson, SetPersonRole,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::PersonId;
 
 use super::Admin;
@@ -38,7 +39,14 @@ impl Admin {
     ) -> Result<(), PortError> {
         match change {
             PersonChange::Changed(person) => {
+                let changed_person = person.id.clone();
                 let person = self.person_record(person)?;
+                self.access_log.note(
+                    actor,
+                    &changed_person,
+                    AdminAccessKind::Change,
+                    &envelope.kind,
+                );
                 self.reply(actor, envelope.id, &PersonChanged { person });
             }
             PersonChange::NotFound => {
@@ -68,6 +76,12 @@ impl Admin {
                 }
                 match self.identity.person_by_id(&message.person)? {
                     Some(person) => {
+                        self.access_log.note(
+                            actor,
+                            &person.id,
+                            AdminAccessKind::Read,
+                            "people.get",
+                        );
                         let person = self.person_record(person)?;
                         self.reply(actor, re, &PersonFound { person });
                     }
@@ -80,9 +94,17 @@ impl Admin {
                     return Ok(true);
                 }
                 if self.decode::<ListRemovedPeople>(envelope).is_some() {
-                    let people = self
-                        .identity
-                        .list_removed_people()?
+                    let removed = self.identity.list_removed_people()?;
+                    // One entry per other person shown.
+                    for person in &removed {
+                        self.access_log.note(
+                            actor,
+                            &person.id,
+                            AdminAccessKind::Read,
+                            "people.list_removed",
+                        );
+                    }
+                    let people = removed
                         .into_iter()
                         .map(|person| self.person_record(person))
                         .collect::<Result<Vec<_>, _>>()?;

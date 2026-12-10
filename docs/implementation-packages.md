@@ -748,7 +748,7 @@ A building thread. The backend that the lists and timers screens and the four ca
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
 - An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
 
-Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only), `apps/client/src-tauri` (the desktop app's timers: the device tables, the event apply, the due runner and the `timer.rang_on_device` report only, decision 1356).
+Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only), `apps/client/src-tauri` (the desktop app's timers: the device tables, the event apply, the due runner and the `timer.rang_on_device` report only, decision 1391), `crates/bridge` (the relay's live sending of the outbox only, decision 1392).
 
 This thread may also write in the server folders of Timers, Admin and S2 (`apps/server/src/timers`, `apps/server/src/admin`, `apps/server/src/connection`, a new migration folder) and in the device store folder, in small pull requests named per folder. The device store gets the tables `timers` and `timer_repeat_days` in a small pull request of its own.
 
@@ -1309,9 +1309,10 @@ A building thread.
   see or do left out: pages, list entries, fields and actions. There is
   no separate design for a member's pages.
 - The pages are filtered to the member's own things: the devices list,
-  for example, shows only their own devices. Some actions are not offered
-  to a member, among them creating and deleting certain things. Which
-  ones is decided when the package is built.
+  for example, shows only their own devices. What a member may create and
+  delete is in [web-admin](design/technical/clients/web-admin.md)
+  (decisions 1356 and 1357), and the server does the leaving-out
+  (decision 1355).
 - The purpose is that a member can set up their own things when needed,
   for example create their own assistant, also a second one. The client
   apps have no such pages (decision 69), which is why the panel offers
@@ -1321,15 +1322,39 @@ A building thread.
   panel.") is removed.
 - The server filters what a member gets: Admin backend checks the
   permission in each handler.
-- Held: pull request 166 was built on the mock. It waits until Admin
-  backend is merged; then this thread wires the pages to the real server
-  and finishes.
+- A member's own settings page (the person scope of settings) is built
+  by this package, in `pages/member`.
+- The package is built against the real server. There is no mock data
+  for a member; tests sign in as a member on a test server.
+- The package is built in two parts, each with its own pull request
+  (decision 1361, which replaces decision 1351):
+  - Part 1: the role, the routing of a member into the panel, the
+    removal of the refusal, and showing a member only the destinations
+    they may reach. It is in pull requests 255 (the role in the welcome
+    and the sign-in grant), 256 (a member gets no removed devices), 281
+    (the member pages) and 280 (the wiring), and one more pull request
+    with the end-to-end check below.
+  - Part 2: the member's own devices, own profile and own assistants,
+    and the features page only as far as a member sees it. What a
+    member sees is decided in decisions 1367 to 1373 (own profile as
+    the landing page, a "Profile" entry, and the People, AI providers,
+    Speech, AI command-line tool, Feedback, log and household assistant
+    pages hidden; galleries read-only with pictures added). The role
+    field on the own profile page is read-only. Three questions on a
+    member's own pages are still open (household devices, guest
+    setting, removing an own picture). It waits for "Admin pages:
+    people and devices" and "Admin pages: assistants, AI and speech" to
+    be merged.
+- An end-to-end job in CI checks that a member signs in on a real
+  server: it builds the server and the panel and drives the panel in a
+  browser. It is added before part 1 merges.
+- Pull request 166 holds the decisions and the open questions only.
 
 Owns: `apps/web-admin/src/pages/member`.
 
-Needs: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server.
+Needs: Part 1: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server. Part 2 adds: Admin pages: people and devices, Admin pages: assistants, AI and speech.
 
-Done when: Against the real server, a member who is not an admin signs in to the panel, sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
+Done when: Part 1: against the real server, a person who is not an admin signs in to the panel, is routed in, the refusal is gone, and they see only the destinations a member may reach; the end-to-end job in CI passes. Part 2: against the real server, a member who is not an admin sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
 
