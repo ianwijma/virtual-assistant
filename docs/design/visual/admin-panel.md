@@ -120,6 +120,11 @@ Status: agreed.
   dangerous actions at the end of its page.
 - **The page of an assistant has the character card beside its
   settings,** which stays in view while they scroll.
+- **The page of an assistant has a group "Assigned to"** in place of a
+  "Scope" group. It holds a "Belongs to" select (Household, or one
+  person, shown by email address) and a "Devices" choice with the
+  labels "All" and "Chosen", with a toggle for each device when Chosen is
+  picked. It is saved with the Save bar, like the other fields.
 - **The list of assistants may show a still picture of each figure.**
   The rule of one character on a screen is about live characters.
 - **At the width of a phone the destinations are a plain list under the
@@ -183,11 +188,3 @@ Status: agreed.
   is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- How does assigning an assistant to a person or to devices look on the
-  Assistants page? Nothing draws or describes it.
-  Suggested answer: the assistant's page replaces its "Scope" group
-  (Household / Personal) with a group "Assigned to": a "Belongs to"
-  select (Household, or one person, shown by email address) and a
-  "Devices" choice (All devices / Chosen devices), with a toggle for each
-  device when chosen. It is saved with the Save bar, like the other
-  fields. A preview picture is made before this is asked.
