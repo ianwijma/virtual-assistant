@@ -1,0 +1,103 @@
+use std::sync::Arc;
+
+use heem_core::fakes::FakeClock;
+use heem_core::ports::clock::Clock;
+use heem_core::ports::permission::{Actor, Role};
+use heem_protocol::admin_logs::{AdminAccessKind, ListAdminAccess, LogFilter};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::{Envelope, Message, MessageId};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+
+use super::AdminLogs;
+use crate::access_log::AccessLog;
+use crate::connection::{Command, Registry};
+use crate::db::Database;
+use crate::db::event_log::SqliteEventLog;
+use crate::identity::Identity;
+use crate::settings::{DeviceAccessOwners, SettingsService};
+
+fn actor(person: &str, role: Role) -> Actor {
+    Actor {
+        device: DeviceId("d1".into()),
+        person: Some(PersonId(person.into())),
+        role: Some(role),
+    }
+}
+
+fn logs() -> (AdminLogs, AccessLog, UnboundedReceiver<Command>) {
+    let database = Database::open_in_memory().unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1000)));
+    let identity = Identity::new(database.clone(), clock.clone());
+    let event_log = Arc::new(SqliteEventLog::new(
+        database.clone(),
+        Arc::new(identity.clone()),
+        clock.clone(),
+    ));
+    let settings = Arc::new(SettingsService::new(
+        database.clone(),
+        event_log,
+        clock.clone(),
+        Arc::new(DeviceAccessOwners::new(Arc::new(identity))),
+    ));
+    let registry = Arc::new(Registry::new());
+    let (commands, replies) = unbounded_channel();
+    let connection = registry.register(commands);
+    registry.set_device(connection, DeviceId("d1".into()));
+    let access_log = AccessLog::new(database.clone(), clock);
+    let logs = AdminLogs::new(database, settings, access_log.clone(), registry);
+    (logs, access_log, replies)
+}
+
+fn next_reply(replies: &mut UnboundedReceiver<Command>) -> Envelope {
+    match replies.try_recv().unwrap() {
+        Command::Send(envelope) => envelope,
+        other => panic!("not a reply: {other:?}"),
+    }
+}
+
+fn list_admin_access() -> Envelope {
+    Envelope::new(
+        MessageId(1),
+        &ListAdminAccess {
+            filter: LogFilter::default(),
+        },
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_admin_reads_the_log_and_a_member_is_refused() {
+    let (logs, access_log, mut replies) = logs();
+    access_log.note(
+        &actor("ann", Role::Admin),
+        &PersonId("bob".into()),
+        AdminAccessKind::Read,
+        "people.get",
+    );
+
+    let envelope = list_admin_access();
+    assert!(
+        logs.handle(&actor("ann", Role::Admin), &envelope)
+            .await
+            .unwrap()
+    );
+    let reply = next_reply(&mut replies);
+    assert_eq!(reply.kind, "logs.admin_access");
+    assert_eq!(reply.body["entries"][0]["request_type"], "people.get");
+
+    assert!(
+        logs.handle(&actor("bob", Role::Member), &envelope)
+            .await
+            .unwrap()
+    );
+    assert_eq!(next_reply(&mut replies).kind, "permission.denied");
+
+    let other = Envelope::new(MessageId(2), &heem_protocol::admin::ListRooms {}).unwrap();
+    assert!(
+        !logs
+            .handle(&actor("ann", Role::Admin), &other)
+            .await
+            .unwrap()
+    );
+    assert_eq!(ListAdminAccess::TYPE, "logs.list_admin_access");
+}
