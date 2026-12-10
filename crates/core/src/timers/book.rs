@@ -1,6 +1,7 @@
 //! The timers that are set, and what happens to them. No input or output.
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::NotificationId;
@@ -40,10 +41,13 @@ fn can_see(timer: &Timer, person: Option<&PersonId>) -> bool {
     }
 }
 
-/// Makes a fresh id.
-type IdSource = Box<dyn FnMut() -> String + Send>;
+/// Makes a fresh id. Shared by the copies of a book.
+type IdSource = Arc<Mutex<Box<dyn FnMut() -> String + Send>>>;
 
 /// Every timer, alarm and reminder. The server feeds it what happens and saves it.
+///
+/// A clone is a draft: change it, and keep it only when the change was saved.
+#[derive(Clone)]
 pub struct TimerBook {
     next_id: IdSource,
     timers: Vec<Timer>,
@@ -61,16 +65,27 @@ pub struct DeviceRang {
     pub stopped: bool,
 }
 
+/// What the book did when a ring notification was acknowledged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Acknowledged {
+    /// The timer the notification rang for.
+    pub timer_id: TimerId,
+    /// The occurrence that was stopped.
+    pub due_at: Timestamp,
+    /// The ring of a timer or alarm, which a `timer.stopped` event records. A reminder's does not.
+    pub stops: bool,
+}
+
 impl TimerBook {
     /// An empty book.
-    pub fn new(next_id: IdSource) -> Self {
+    pub fn new(next_id: Box<dyn FnMut() -> String + Send>) -> Self {
         Self::restore(next_id, TimerRecords::default())
     }
 
     /// A book with what was saved.
-    pub fn restore(next_id: IdSource, records: TimerRecords) -> Self {
+    pub fn restore(next_id: Box<dyn FnMut() -> String + Send>, records: TimerRecords) -> Self {
         Self {
-            next_id,
+            next_id: Arc::new(Mutex::new(next_id)),
             timers: records.timers,
             rings: records.rings,
             device_rings: records.device_rings,
@@ -120,24 +135,31 @@ impl TimerBook {
             .any(|ring| &ring.timer_id == id && ring.due_at == due_at && &ring.device == device)
     }
 
-    /// The occurrence a ring notification was sent for.
-    pub fn ring_due_at(&self, notification: &NotificationId) -> Option<Timestamp> {
+    /// Whether any device reported ringing this occurrence.
+    pub fn device_ring_reported(&self, id: &TimerId, due_at: Timestamp) -> bool {
+        self.device_rings
+            .iter()
+            .any(|ring| &ring.timer_id == id && ring.due_at == due_at)
+    }
+
+    /// Whether a ring of a later occurrence than `due_at` is still unsettled.
+    fn later_ring_waits(&self, id: &TimerId, due_at: Timestamp) -> bool {
         self.rings
             .iter()
-            .find(|ring| &ring.notification_id == notification)
-            .map(|ring| ring.due_at)
+            .any(|ring| &ring.timer_id == id && ring.due_at > due_at)
     }
 
     /// A device rang an occurrence from its own copy. Remembers it, and settles
     /// the occurrence: a timer the server had not rung yet moves on as if it
-    /// had (done, or its next time), and a timer or alarm the server had rung
-    /// stops. None when there is no such timer.
+    /// had (done, or its next time after the occurrence), and a timer or alarm
+    /// the server had rung stops, unless a later occurrence rang since. None
+    /// when there is no such timer.
     pub fn device_rang(
         &mut self,
         record: DeviceRingRecord,
-        now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Option<DeviceRang> {
+        let later_waits = self.later_ring_waits(&record.timer_id, record.due_at);
         let timer = self
             .timers
             .iter_mut()
@@ -153,7 +175,8 @@ impl TimerBook {
             match (timer.repeat_days.is_empty(), timer.minute_of_day) {
                 (false, Some(minute)) => {
                     timer.state = TimerState::Running;
-                    timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, now, cal));
+                    timer.next_due_at =
+                        Some(next_repeat(minute, &timer.repeat_days, record.due_at, cal));
                 }
                 _ => {
                     timer.state = TimerState::Done;
@@ -163,6 +186,7 @@ impl TimerBook {
         } else if !notifications.is_empty()
             && timer.state == TimerState::Ringing
             && timer.kind != TimerKind::Reminder
+            && !later_waits
         {
             timer.state = if timer.repeat_days.is_empty() {
                 TimerState::Done
@@ -171,6 +195,9 @@ impl TimerBook {
             };
             stopped = true;
         }
+        // The occurrence is settled: its ring records are done with.
+        self.rings
+            .retain(|ring| !(ring.timer_id == record.timer_id && ring.due_at == record.due_at));
         let known = self.device_rings.iter().any(|ring| {
             ring.timer_id == record.timer_id
                 && ring.due_at == record.due_at
@@ -213,7 +240,7 @@ impl TimerBook {
             _ => Some(new.ring_on.unwrap_or_else(|| actor.device.clone())),
         };
         let timer = Timer {
-            id: TimerId((self.next_id)()),
+            id: TimerId((self.next_id.lock().unwrap())()),
             kind: new.kind,
             label: new.label,
             set_by: actor.person.clone(),
@@ -275,17 +302,27 @@ impl TimerBook {
             .collect()
     }
 
-    /// Record that a timer rang, and work out what comes next.
+    /// Record that a timer rang the occurrence due at `due_at`, and work out
+    /// what comes next, counting from that occurrence.
+    ///
+    /// The schedule moves only when `due_at` is still the one the timer waits
+    /// for; the ring records are kept either way, so each can be settled later.
+    /// Records of earlier occurrences stay until their own occurrence is settled.
+    /// Returns whether the schedule moved. False too when there is no such timer.
     pub fn rang(
         &mut self,
         id: &TimerId,
+        due_at: Timestamp,
         rings: Vec<RingRecord>,
-        now: Timestamp,
         cal: &dyn LocalCalendar,
-    ) {
+    ) -> bool {
         let Some(timer) = self.timers.iter_mut().find(|timer| &timer.id == id) else {
-            return;
+            return false;
         };
+        self.rings.extend(rings);
+        if timer.next_due_at != Some(due_at) {
+            return false;
+        }
         let repeats = !timer.repeat_days.is_empty();
         let is_reminder = timer.kind == TimerKind::Reminder;
         match (repeats, timer.minute_of_day) {
@@ -295,7 +332,9 @@ impl TimerBook {
                 } else {
                     TimerState::Ringing
                 };
-                timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, now, cal));
+                // The next repeat after this occurrence. When that is already in
+                // the past it is simply due, and rings once.
+                timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, due_at, cal));
             }
             _ => {
                 timer.state = if is_reminder {
@@ -306,32 +345,46 @@ impl TimerBook {
                 timer.next_due_at = None;
             }
         }
-        // Only the latest ring of a timer can be stopped.
-        self.rings.retain(|ring| &ring.timer_id != id);
-        self.rings.extend(rings);
+        true
     }
 
-    /// A ring notification was acknowledged. Stops the timer or alarm it
-    /// belongs to and returns its id.
+    /// A ring notification was acknowledged. Settles the occurrence it rang
+    /// for: its ring records go. The timer or alarm stops only when that is its
+    /// latest ring. None when the notification is not a ring of the book.
     /// Anyone may stop a household timer; the caller has already checked
     /// that the notification hub accepted the acknowledge.
-    pub fn acknowledged(&mut self, notification: &NotificationId) -> Option<TimerId> {
-        let timer_id = self
+    pub fn acknowledged(&mut self, notification: &NotificationId) -> Option<Acknowledged> {
+        let ring = self
             .rings
             .iter()
             .find(|ring| &ring.notification_id == notification)?
-            .timer_id
             .clone();
-        let timer = self.timers.iter_mut().find(|timer| timer.id == timer_id)?;
-        if timer.state != TimerState::Ringing || timer.kind == TimerKind::Reminder {
-            return None;
+        let later_waits = self.later_ring_waits(&ring.timer_id, ring.due_at);
+        self.rings
+            .retain(|other| !(other.timer_id == ring.timer_id && other.due_at == ring.due_at));
+        let timer = self
+            .timers
+            .iter_mut()
+            .find(|timer| timer.id == ring.timer_id)?;
+        if timer.kind == TimerKind::Reminder {
+            return Some(Acknowledged {
+                timer_id: ring.timer_id,
+                due_at: ring.due_at,
+                stops: false,
+            });
         }
-        timer.state = if timer.repeat_days.is_empty() {
-            TimerState::Done
-        } else {
-            TimerState::Running
-        };
-        Some(timer_id)
+        if timer.state == TimerState::Ringing && !later_waits {
+            timer.state = if timer.repeat_days.is_empty() {
+                TimerState::Done
+            } else {
+                TimerState::Running
+            };
+        }
+        Some(Acknowledged {
+            timer_id: ring.timer_id,
+            due_at: ring.due_at,
+            stops: true,
+        })
     }
 
     /// A device connected.
@@ -394,14 +447,72 @@ mod tests {
             due_at: Timestamp(60_000),
             rang_at: Timestamp(60_000),
         };
-        book.rang(&timer.id, vec![ring], Timestamp(60_000), &cal);
+        assert!(book.rang(&timer.id, Timestamp(60_000), vec![ring], &cal));
         assert!(book.due(Timestamp(120_000)).is_empty());
         // Any device may stop it, not only the one it rang on.
-        assert_eq!(
-            book.acknowledged(&NotificationId("n1".into())),
-            Some(timer.id)
-        );
+        let stopped = book.acknowledged(&NotificationId("n1".into())).unwrap();
+        assert_eq!(stopped.timer_id, timer.id);
         assert_eq!(book.timers[0].state, TimerState::Done);
         assert!(book.list(None).is_empty());
+    }
+
+    #[test]
+    fn a_repeat_counts_from_its_occurrence_and_keeps_the_rings_of_earlier_ones() {
+        const DAY: i64 = 86_400_000;
+        const SEVEN: i64 = 7 * 3_600_000;
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let new = NewTimer {
+            kind: TimerKind::Alarm,
+            label: String::new(),
+            duration_ms: None,
+            minute_of_day: Some(7 * 60),
+            repeat_days: vec![
+                crate::notifications::schedule::Weekday::Monday,
+                crate::notifications::schedule::Weekday::Tuesday,
+                crate::notifications::schedule::Weekday::Wednesday,
+                crate::notifications::schedule::Weekday::Thursday,
+                crate::notifications::schedule::Weekday::Friday,
+                crate::notifications::schedule::Weekday::Saturday,
+                crate::notifications::schedule::Weekday::Sunday,
+            ],
+            ring_on: None,
+        };
+        let timer = book.set(&actor(), new, Timestamp(0), &cal).unwrap();
+        let ring = |notification: &str, due_at: i64| RingRecord {
+            timer_id: timer.id.clone(),
+            notification_id: NotificationId(notification.into()),
+            device: None,
+            due_at: Timestamp(due_at),
+            rang_at: Timestamp(due_at),
+        };
+        // The first occurrence rings, and the next one is a day on from it.
+        let first = SEVEN;
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(first)));
+        assert!(book.rang(&timer.id, Timestamp(first), vec![ring("n1", first)], &cal));
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(first + DAY)));
+        // The second rings; the first one's record stays.
+        assert!(book.rang(
+            &timer.id,
+            Timestamp(first + DAY),
+            vec![ring("n2", first + DAY)],
+            &cal
+        ));
+        // A ring for an occurrence that is no longer the next one leaves the schedule alone.
+        assert!(!book.rang(&timer.id, Timestamp(first), vec![], &cal));
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(first + 2 * DAY)));
+        // A device reporting the first occurrence settles its notification only.
+        let report = DeviceRingRecord {
+            timer_id: timer.id.clone(),
+            due_at: Timestamp(first),
+            device: DeviceId("kitchen".into()),
+            rang_at: Timestamp(first),
+        };
+        let outcome = book.device_rang(report, &cal).unwrap();
+        assert_eq!(outcome.notifications, vec![NotificationId("n1".into())]);
+        assert!(!outcome.stopped);
+        assert_eq!(book.timers[0].state, TimerState::Ringing);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(first + 2 * DAY)));
+        assert_eq!(book.rings.len(), 1);
     }
 }

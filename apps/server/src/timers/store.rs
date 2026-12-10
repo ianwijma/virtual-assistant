@@ -120,6 +120,9 @@ impl SqliteTimerStore {
 
     /// Replace what is saved with `records`, and add `events` to their logs, in
     /// one transaction.
+    ///
+    /// When the log does not store every event (a refusal or a resend), nothing
+    /// is written, rows included, and the answers say so.
     pub fn save(
         &self,
         records: &TimerRecords,
@@ -131,6 +134,13 @@ impl SqliteTimerStore {
             let mut appended = Vec::new();
             for (log, event) in events {
                 appended.push(append_in(&transaction, log, at, event)?);
+            }
+            if appended
+                .iter()
+                .any(|appended| !matches!(appended, Appended::Stored(_)))
+            {
+                // Dropped without a commit: the transaction rolls back.
+                return Ok(appended);
             }
             // The repeat days and rings go with the timers (cascade; foreign keys are on).
             transaction.execute("DELETE FROM timers", [])?;

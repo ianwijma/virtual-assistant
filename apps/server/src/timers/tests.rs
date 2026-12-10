@@ -619,6 +619,32 @@ fn the_logged_set_carries_the_due_time_the_server_computed() {
 }
 
 #[test]
+fn a_stale_cancel_is_refused_and_the_timer_stays() {
+    let s = setup();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let mut cancel = pushed_set(ID1);
+    cancel.change = Some(ChangeId("cancel".into()));
+    cancel.kind = "timer.cancelled".to_owned();
+    cancel.based_on = Some(Version(0));
+    cancel.data = json!({ "timer_id": ID1 });
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, cancel)).unwrap()
+    ));
+    let rows: i64 =
+        s.db.with(|c| c.query_row("SELECT COUNT(*) FROM timers", [], |row| row.get(0)))
+            .unwrap();
+    assert_eq!(rows, 1);
+    assert_eq!(
+        block_on(s.timers.list(&actor("kitchen", false)))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+}
+
+#[test]
 fn no_ring_is_queued_for_a_device_with_its_own_copy() {
     let s = setup();
     s.copies.0.lock().unwrap().insert(device("kitchen"));

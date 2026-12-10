@@ -132,13 +132,29 @@ impl TimerService {
         self
     }
 
-    /// Save the book and its events. Called with the book locked, after a change.
-    fn save(&self, book: &TimerBook, events: &Events) -> Result<Vec<Appended>, PortError> {
-        self.store
-            .save(&book.export(), events)
+    /// Save a changed copy of the book and its events in one transaction, and
+    /// make the copy the live book only when the log stored every event and the
+    /// commit succeeded. On a database error the live book stays as it was.
+    /// Called with the live book locked.
+    fn commit(
+        &self,
+        live: &mut TimerBook,
+        changed: TimerBook,
+        events: &Events,
+    ) -> Result<Vec<Appended>, PortError> {
+        let appended = self
+            .store
+            .save(&changed.export(), events)
             .inspect_err(|error| {
                 tracing::error!("cannot save the timers: {error}");
-            })
+            })?;
+        if appended
+            .iter()
+            .all(|appended| matches!(appended, Appended::Stored(_)))
+        {
+            *live = changed;
+        }
+        Ok(appended)
     }
 
     /// A device connected.
@@ -164,19 +180,22 @@ impl TimerService {
         if !matches!(acted.action, NotificationAction::Acknowledge) {
             return;
         }
-        let mut book = self.book.lock().unwrap();
-        let due_at = book.ring_due_at(&acted.notification_id);
-        if let Some(id) = book.acknowledged(&acted.notification_id) {
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
+        if let Some(acknowledged) = book.acknowledged(&acted.notification_id) {
             let mut events = Events::new();
-            if let (Some(due_at), Some(timer)) = (due_at, book.get(&id)) {
+            if let (true, Some(timer)) = (acknowledged.stops, book.get(&acknowledged.timer_id)) {
                 let stopped = TimerStopped {
-                    timer_id: wire_id(&id),
-                    due_at,
+                    timer_id: wire_id(&acknowledged.timer_id),
+                    due_at: acknowledged.due_at,
                 };
-                events.push((timer.log(), event(TIMER_STOPPED, &id, None, &stopped)));
+                events.push((
+                    timer.log(),
+                    event(TIMER_STOPPED, &acknowledged.timer_id, None, &stopped),
+                ));
             }
-            // A failure is logged: the server goes on with what it has in memory.
-            let _ = self.save(&book, &events);
+            // A failure is logged by `commit`, and the book stays as it was.
+            let _ = self.commit(&mut live, book, &events);
         }
     }
 
@@ -194,6 +213,9 @@ impl TimerService {
         let Some(record_key) = event.record_key.clone() else {
             return Ok(invalid());
         };
+        // The version is read under the book lock, and the log checks it again
+        // in the transaction that writes the change.
+        let mut live = self.book.lock().unwrap();
         let state = self
             .store
             .record_state(log, event.change.as_ref(), &record_key)?;
@@ -201,7 +223,7 @@ impl TimerService {
             return Ok(Appended::Duplicate(seq));
         }
         let now = self.clock.now();
-        let mut book = self.book.lock().unwrap();
+        let mut book = live.clone();
         let mut settle = Vec::new();
         let mut events = vec![];
         match event.kind.as_str() {
@@ -337,7 +359,7 @@ impl TimerService {
                     device: rang.device,
                     rang_at: rang.rang_at,
                 };
-                let Some(outcome) = book.device_rang(record, now, self.calendar.as_ref()) else {
+                let Some(outcome) = book.device_rang(record, self.calendar.as_ref()) else {
                     return Ok(invalid());
                 };
                 events.push((log.clone(), event));
@@ -352,10 +374,13 @@ impl TimerService {
             }
             _ => return Ok(invalid()),
         }
-        let appended = self.save(&book, &events)?;
-        drop(book);
-        self.settle(&settle);
-        Ok(appended.into_iter().next().unwrap_or_else(invalid))
+        let appended = self.commit(&mut live, book, &events)?;
+        drop(live);
+        let answer = appended.into_iter().next().unwrap_or_else(invalid);
+        if matches!(answer, Appended::Stored(_)) {
+            self.settle(&settle);
+        }
+        Ok(answer)
     }
 
     /// Acknowledge the notifications of rings a device already rang itself.
@@ -402,12 +427,25 @@ impl TimerService {
                 .collect()
         };
         for (timer, plan) in plans {
+            let Some(due_at) = timer.next_due_at else {
+                continue;
+            };
+            // The plan is a moment old: a cancel, a stop or a device's report may
+            // have settled this occurrence since.
+            let still_due = {
+                let book = self.book.lock().unwrap();
+                book.get(&timer.id)
+                    .is_some_and(|current| current.next_due_at == Some(due_at))
+                    && !book.device_ring_reported(&timer.id, due_at)
+            };
+            if !still_due {
+                continue;
+            }
             let actor = Actor {
                 device: timer.set_on.clone(),
                 person: timer.set_by.clone(),
                 role: None,
             };
-            let due_at = timer.next_due_at.unwrap_or(now);
             let (title, body, kind) = words(&timer);
             let targets: Vec<(SendTarget, Option<DeviceId>)> = match plan {
                 RingPlan::Devices(devices) => devices
@@ -452,9 +490,17 @@ impl TimerService {
                     (timer.log(), event(TIMER_RANG, &timer.id, None, &rang))
                 })
                 .collect();
-            let mut book = self.book.lock().unwrap();
-            book.rang(&timer.id, rings, now, self.calendar.as_ref());
-            let _ = self.save(&book, &events);
+            let mut live = self.book.lock().unwrap();
+            let mut book = live.clone();
+            // Only the planned occurrence moves on. When it was settled while the
+            // notifications went out, only their records are kept, with no event.
+            let events = if book.rang(&timer.id, due_at, rings, self.calendar.as_ref()) {
+                events
+            } else {
+                Events::new()
+            };
+            // A failure is logged by `commit`, and the book stays as it was.
+            let _ = self.commit(&mut live, book, &events);
         }
     }
 }
@@ -488,6 +534,18 @@ fn words(timer: &Timer) -> (String, String, NotificationKind) {
     (title, body, kind)
 }
 
+/// An error unless the log stored every event: the change was not made.
+fn stored(appended: &[Appended]) -> Result<(), PortError> {
+    if appended
+        .iter()
+        .all(|appended| matches!(appended, Appended::Stored(_)))
+    {
+        Ok(())
+    } else {
+        Err(PortError::other("the timer change was not recorded"))
+    }
+}
+
 fn port_error(error: TimerError) -> PortError {
     match error {
         TimerError::NotFound => PortError::not_found(error.to_string()),
@@ -505,7 +563,8 @@ impl Timers for TimerService {
             new.ring_on = Some(device);
         }
         let now = self.clock.now();
-        let mut book = self.book.lock().unwrap();
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
         let timer = book
             .set(actor, new, now, self.calendar.as_ref())
             .map_err(port_error)?;
@@ -518,8 +577,8 @@ impl Timers for TimerService {
                 &timer_set_payload(&timer),
             ),
         )];
-        // A failure is logged: the server goes on with what it has in memory.
-        let _ = self.save(&book, &events);
+        let appended = self.commit(&mut live, book, &events)?;
+        stored(&appended)?;
         Ok(timer)
     }
 
@@ -528,7 +587,8 @@ impl Timers for TimerService {
     }
 
     async fn cancel(&self, actor: &Actor, id: &TimerId) -> Result<(), PortError> {
-        let mut book = self.book.lock().unwrap();
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
         let log = book.get(id).map(Timer::log);
         book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
         let events: Events = log
@@ -543,7 +603,7 @@ impl Timers for TimerService {
             })
             .into_iter()
             .collect();
-        let _ = self.save(&book, &events);
-        Ok(())
+        let appended = self.commit(&mut live, book, &events)?;
+        stored(&appended)
     }
 }
