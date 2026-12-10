@@ -30,6 +30,7 @@ use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog};
 use crate::feedback::{FeedbackService, GitHubIssues};
+use crate::figures::FigureCatalog;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
@@ -84,6 +85,8 @@ pub struct AppState {
     pub write_lock: Arc<tokio::sync::Mutex<()>>,
     /// The assistants.
     pub assistants: Arc<AssistantStore>,
+    /// The figure packages devices fetch.
+    pub figures: Arc<FigureCatalog>,
     /// The typed conversations.
     pub conversations: Arc<Conversations>,
     /// Saves settings and undoes changes.
@@ -246,6 +249,7 @@ impl AppState {
             approval_items,
             approval_turn_inbox: Arc::new(Mutex::new(Some(settled_receiver))),
             assistants,
+            figures: Arc::new(FigureCatalog::shipped()?),
             conversations,
             config: Arc::new(config),
             device_invites,
