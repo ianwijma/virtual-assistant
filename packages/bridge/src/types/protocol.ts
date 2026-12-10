@@ -1999,7 +1999,12 @@ notification_id: NotificationId,
 /**
  * When it rang.
  */
-rang_at: Timestamp, };
+rang_at: Timestamp, 
+/**
+ * The timer's next occurrence after this one, as the server reckons it with
+ * the household's calendar. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
 
 export type TimerStopped = { 
 /**
@@ -2009,7 +2014,12 @@ timer_id: TimerId,
 /**
  * The occurrence that is stopped: the time it was due.
  */
-due_at: Timestamp, };
+due_at: Timestamp, 
+/**
+ * The timer's next occurrence after this one, as the server reckons it with
+ * the household's calendar. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
 
 export type TimerRangOnDevice = { 
 /**
