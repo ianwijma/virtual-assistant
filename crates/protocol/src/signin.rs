@@ -17,6 +17,18 @@ pub enum DeviceKind {
     Household,
 }
 
+/// What a device is: the form it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceForm {
+    /// A phone.
+    Phone,
+    /// A tablet.
+    Tablet,
+    /// A desktop or laptop.
+    Desktop,
+}
+
 /// Device to server: start a personal sign-in with an email address.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SignInEmail {
@@ -75,6 +87,8 @@ impl Message for SignInInvite {
 pub struct Register {
     /// Whether the device is personal or household.
     pub kind: DeviceKind,
+    /// What the device is: a phone, a tablet or a desktop.
+    pub form: DeviceForm,
     /// The name of the device.
     pub name: String,
     /// The room the device is in.

@@ -153,6 +153,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
             "signin.register",
             json!({
                 "kind": "personal",
+                "form": "desktop",
                 "name": "Browser",
                 "capabilities": { "screen": true, "text_input": true },
             }),
@@ -265,6 +266,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
             "signin.register",
             json!({
                 "kind": "personal",
+                "form": "desktop",
                 "name": "Desktop",
                 "capabilities": {
                     "screen": true,
@@ -347,6 +349,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
             "signin.register",
             json!({
                 "kind": "personal",
+                "form": "desktop",
                 "name": "Browser",
                 "capabilities": { "screen": true, "text_input": true },
             }),

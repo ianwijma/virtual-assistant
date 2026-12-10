@@ -196,3 +196,8 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- How does the app decide its form at sign-in (phone, tablet or desktop)?
+  Suggested answer: the desktop build says desktop; the phone and tablet
+  app says phone when the shorter side of the screen is under 600, and
+  tablet from 600 (the layout's first step). Until it is approved, the
+  client uses the user agent and the screen size for the same split.

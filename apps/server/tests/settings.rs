@@ -8,7 +8,7 @@ use heem_core::settings::{SETTING_CHANGED, SettingOwner};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::ids::{ChangeId, LogId, Version};
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
 use heem_server::audit::AuditFilter;
 use serde_json::{Value, json};
@@ -57,6 +57,7 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
     let _: WaitingForApproval = kitchen
         .ask(&Register {
             kind: DeviceKind::Household,
+            form: DeviceForm::Desktop,
             name: "Kitchen tablet".to_string(),
             room: None,
             capabilities: Capabilities::default(),

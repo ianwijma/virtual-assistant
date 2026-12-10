@@ -5,7 +5,9 @@ use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, ChangeId, Credential, LogId, PersonId, Seq, Timestamp};
 use heem_protocol::reference::Step;
 use heem_protocol::session::{Capabilities, CharacterView, Hello, PROTOCOL_VERSION, Welcome};
-use heem_protocol::signin::{CodeSent, DeviceKind, Granted, Register, SignInCode, SignInEmail};
+use heem_protocol::signin::{
+    CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInCode, SignInEmail,
+};
 use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push, PushResult, ReadTo};
 use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -224,6 +226,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     device
         .send(&Register {
             kind: DeviceKind::Personal,
+            form: DeviceForm::Desktop,
             name: "Desk".to_string(),
             room: None,
             capabilities: capabilities(),

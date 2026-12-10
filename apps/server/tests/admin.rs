@@ -33,7 +33,8 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::setup::SetupSaved;
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, Register, SignInAccepted, SignInCode, SignInEmail,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, Register, SignInAccepted, SignInCode,
+    SignInEmail,
 };
 use heem_server::RunningServer;
 use serde_json::json;
@@ -576,6 +577,7 @@ async fn an_admin_manages_people_devices_codes_photos_and_the_quick_link() {
 fn register() -> Register {
     Register {
         kind: DeviceKind::Personal,
+        form: DeviceForm::Desktop,
         name: "browser".to_string(),
         room: None,
         capabilities: Capabilities::default(),

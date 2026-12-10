@@ -81,6 +81,7 @@ pub fn protocol_ts() -> String {
     o.message::<session::ForgetSignIn>();
     // Sign-in.
     o.plain::<signin::DeviceKind>();
+    o.plain::<signin::DeviceForm>();
     o.message::<signin::SignInEmail>();
     o.message::<signin::CodeSent>();
     o.message::<signin::SignInCode>();

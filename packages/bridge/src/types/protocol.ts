@@ -201,6 +201,8 @@ export type ForgetSignIn = Record<string, never>;
 
 export type DeviceKind = "personal" | "household";
 
+export type DeviceForm = "phone" | "tablet" | "desktop";
+
 export type SignInEmail = { 
 /**
  * The email address.
@@ -232,6 +234,10 @@ export type Register = {
  * Whether the device is personal or household.
  */
 kind: DeviceKind, 
+/**
+ * What the device is: a phone, a tablet or a desktop.
+ */
+form: DeviceForm, 
 /**
  * The name of the device.
  */

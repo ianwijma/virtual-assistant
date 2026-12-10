@@ -96,6 +96,7 @@ export async function registerBrowser(
 ): Promise<string> {
   const answer = await bridge.request("signin.register", {
     kind: "personal",
+    form: "desktop",
     name: browserName(userAgent),
     capabilities: { screen: true, text_input: true },
   });
