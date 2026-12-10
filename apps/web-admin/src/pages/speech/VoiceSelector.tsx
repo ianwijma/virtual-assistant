@@ -137,6 +137,7 @@ export function VoiceSelector(props: VoiceSelectorProps) {
         }
         previewing={previewing}
         onPreviewStop={() => player.stop()}
+        onClose={() => player.stop()}
         onPreviewStart={(entry) => {
           setProblem("");
           setPreviewing(entry);
