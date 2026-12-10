@@ -1,5 +1,6 @@
 //! The Heem server.
 
+pub mod admin;
 pub mod approvals;
 pub mod assistants;
 pub mod audit;
