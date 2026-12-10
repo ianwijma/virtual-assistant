@@ -1915,12 +1915,12 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 |---|---|---|
 | `FakeLists` in every server | `apps/server/src/bootstrap/state.rs` | Timer and list messages |
 | Timers service not hooked up | `apps/server/src/timers/mod.rs` | Timer and list messages |
+| Test page served in place of the admin build | `apps/server/src/bootstrap/routes.rs` | Ends with the small release pull request that adds `admin/` to the release archive (decision 1325) |
 | Notifications service not hooked up | `apps/server/src/notifications/mod.rs` | Notifications wired in the server |
 | Approvals service not hooked up, with unused re-exported fakes | `apps/server/src/approvals/mod.rs`, `approvals/fakes.rs` | Notifications wired in the server |
 | Feedback service not hooked up | `apps/server/src/feedback/mod.rs` | Notifications wired in the server |
 | No speech engine (text to speech, speech to text) built in the running server | `apps/server/src/bootstrap/state.rs` | Speech engines in the server |
 | Summoner not built in the running server | `apps/server/src/summoning` | Voice parts wired with their stores |
-| Test page served in place of the admin build | `apps/server/src/bootstrap/routes.rs` | Admin panel on the real server |
 | Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions |
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
@@ -1932,9 +1932,6 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app |
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message |
-| Mock server transport as the panel's default | `apps/web-admin/src/frame/bridge.ts`, `setup/fakeServer.ts` | Admin panel on the real server |
-| Fake assistant maker of the set-up | `apps/web-admin/src/setup/assistants.ts` | Admin panel on the real server |
-| People from set-up data in the frame | `apps/web-admin/src/frame/Frame.tsx` | Admin panel on the real server |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app |
 | Glass trial app with generated rows | `apps/glass-trial` | Not part of the release; issue 30 tracks its removal |
 

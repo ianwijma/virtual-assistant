@@ -191,7 +191,7 @@ export function SetupScreen(props: {
           // The real server makes the default assistant when it saves the
           // AI provider. The mock stands in for it with the fake interface.
           setHousehold(
-            import.meta.env.VITE_HEEM_SERVER === "1"
+            !import.meta.env.DEV
               ? await saveAiProviderOnServer(bridge, learned, key)
               : await saveAiProvider(assistants, learned),
           );

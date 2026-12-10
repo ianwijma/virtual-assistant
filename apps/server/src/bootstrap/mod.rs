@@ -44,7 +44,9 @@ pub struct ServerConfig {
     /// Whether the server announces itself on the home network (mDNS).
     pub announce_on_mdns: bool,
     /// The folder with the admin panel's build. When set, the HTTPS listener
-    /// serves it; otherwise it serves the test page.
+    /// serves it. Otherwise it serves the installed build, the `admin` folder
+    /// next to the server program, when that holds an `index.html`, and the
+    /// test page when neither exists.
     pub admin_dir: Option<PathBuf>,
     /// Tools added at start-up, besides the modules' tools. Used by tests.
     pub extra_tools: Vec<Arc<dyn Tool>>,
@@ -65,7 +67,7 @@ impl fmt::Debug for ServerConfig {
 
 impl ServerConfig {
     /// A configuration with the usual ports (443 and 80), mDNS on and no admin
-    /// panel folder.
+    /// panel folder set (the installed build next to the program is used).
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
             data_dir: data_dir.into(),
