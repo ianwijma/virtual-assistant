@@ -450,4 +450,8 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- How does the client app ship the three figures that are used without a
+  fetch? The figure files service on the device starts with no shipped
+  figures until this is answered, so it fetches all three once.
+  Suggested answer: built into the app program, as the server does
+  (decision 1347).

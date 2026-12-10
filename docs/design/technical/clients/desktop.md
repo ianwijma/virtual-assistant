@@ -428,3 +428,8 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- How does the client app ship the three figures that are used without a
+  fetch? The figure files service on the device starts with no shipped
+  figures until this is answered, so it fetches all three once.
+  Suggested answer: built into the app program, as the server does
+  (decision 1347).
