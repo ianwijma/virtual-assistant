@@ -4,6 +4,7 @@
 mod assistants;
 mod codes;
 mod devices;
+mod favourites;
 mod feedback;
 mod models;
 mod modules;
@@ -131,6 +132,9 @@ impl Admin {
             }
             "speech.list_voices" | "speech.test_voice" | "speech.test_transcription" => {
                 self.handle_speech(actor, envelope).await
+            }
+            "favourites.list" | "favourites.add" | "favourites.remove" => {
+                self.handle_favourites(actor, envelope)
             }
             "setup.speech" => self.handle_setup_speech(actor, envelope).await,
             "modules.list" => self.handle_modules(actor, envelope),

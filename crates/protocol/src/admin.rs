@@ -574,6 +574,8 @@ pub struct ListedModel {
     /// The name to show. The same as `model_name` when the provider gives no
     /// other.
     pub display_name: String,
+    /// The person who asked starred it.
+    pub favourite: bool,
 }
 
 /// Server to device: the models. Answers `ai_providers.list_models`.
@@ -619,6 +621,8 @@ pub struct ListedVoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub download_bytes: Option<u64>,
+    /// The person who asked starred it.
+    pub favourite: bool,
 }
 
 /// Server to device: the voices. Answers `speech.list_voices`.

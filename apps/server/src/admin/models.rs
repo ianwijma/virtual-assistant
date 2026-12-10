@@ -1,11 +1,14 @@
 //! The models of an AI provider, for the admin panel's selector.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use heem_ai::ollama::DEFAULT_BASE_URL as OLLAMA_BASE_URL;
+use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::MessageId;
 use heem_protocol::admin::{AdminRefusedReason, ListedModel, ModelsListed};
+use heem_protocol::favourites::Favourite;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -44,13 +47,18 @@ struct OllamaModel {
 
 impl Admin {
     /// Answer with the models of one provider, or refuse.
-    pub(super) async fn list_models(&self, actor: &Actor, re: MessageId, provider_name: String) {
+    pub(super) async fn list_models(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        provider_name: String,
+    ) -> Result<(), PortError> {
         let Some((_, needs_key)) = LISTED_PROVIDERS
             .iter()
             .find(|(name, _)| *name == provider_name)
         else {
             self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
-            return;
+            return Ok(());
         };
         let set_up = self.providers.is_supported(&provider_name)
             && (!needs_key || self.providers.has_key(&provider_name));
@@ -66,16 +74,44 @@ impl Admin {
             ollama_models(OLLAMA_BASE_URL).await
         };
         match outcome {
-            Ok(models) => self.reply(
-                actor,
-                re,
-                &ModelsListed {
-                    provider_name,
-                    models,
-                },
-            ),
+            Ok(mut models) => {
+                self.mark_favourite_models(actor, &provider_name, &mut models)?;
+                self.reply(
+                    actor,
+                    re,
+                    &ModelsListed {
+                        provider_name,
+                        models,
+                    },
+                );
+            }
             Err(detail) => self.refuse(actor, re, AdminRefusedReason::ServiceFailed, Some(detail)),
         }
+        Ok(())
+    }
+
+    /// Set the star on the models the actor's person starred.
+    pub(super) fn mark_favourite_models(
+        &self,
+        actor: &Actor,
+        provider_name: &str,
+        models: &mut [ListedModel],
+    ) -> Result<(), PortError> {
+        let starred: HashSet<String> = self
+            .favourites_of_actor(actor)?
+            .into_iter()
+            .filter_map(|favourite| match favourite {
+                Favourite::Model {
+                    provider_name: starred_at,
+                    model_name,
+                } if starred_at == provider_name => Some(model_name),
+                _ => None,
+            })
+            .collect();
+        for model in models {
+            model.favourite = starred.contains(&model.model_name);
+        }
+        Ok(())
     }
 }
 
@@ -88,6 +124,7 @@ async fn openrouter_models(base_url: &str, api_key: &str) -> Result<Vec<ListedMo
         .map(|model| ListedModel {
             display_name: model.name.unwrap_or_else(|| model.id.clone()),
             model_name: model.id,
+            favourite: false,
         })
         .collect())
 }
@@ -101,6 +138,7 @@ async fn ollama_models(base_url: &str) -> Result<Vec<ListedModel>, String> {
         .map(|model| ListedModel {
             display_name: model.name.clone(),
             model_name: model.name,
+            favourite: false,
         })
         .collect())
 }
@@ -139,6 +177,7 @@ mod tests {
         ListedModel {
             model_name: model_name.into(),
             display_name: display_name.into(),
+            favourite: false,
         }
     }
 

@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, assistants, audio, character, devices, figure, health, ids, layouts, notifications,
-    people, permission, reference, session, setup, signin, sync, voice,
+    admin, assistants, audio, character, devices, favourites, figure, health, ids, layouts,
+    notifications, people, permission, reference, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -220,6 +220,11 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ListVoices>();
     o.plain::<admin::ListedVoice>();
     o.message::<admin::VoicesListed>();
+    o.plain::<favourites::Favourite>();
+    o.message::<favourites::ListFavourites>();
+    o.message::<favourites::AddFavourite>();
+    o.message::<favourites::RemoveFavourite>();
+    o.message::<favourites::FavouritesListed>();
     o.message::<admin::TestVoice>();
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();

@@ -6,6 +6,7 @@ pub mod audio;
 pub mod character;
 pub mod devices;
 mod envelope;
+pub mod favourites;
 pub mod figure;
 pub mod health;
 pub mod ids;

@@ -18,6 +18,7 @@ use heem_protocol::admin::{
     VoiceTested, VoicesListed,
 };
 use heem_protocol::audio::AudioFrame;
+use heem_protocol::favourites::Favourite;
 
 use super::Admin;
 use super::permit::admin_only;
@@ -49,7 +50,7 @@ impl Admin {
     }
 
     /// Give the admin handlers the voices an admin can choose. Until then the
-    /// list is empty.
+    /// list is empty. `favourite` is filled in for the person who asks.
     pub fn set_voices(&self, voices: Vec<ListedVoice>) {
         *self.voices.lock().unwrap() = voices;
     }
@@ -70,7 +71,13 @@ impl Admin {
         let re = envelope.id;
         if envelope.kind == "speech.list_voices" {
             if self.decode::<ListVoices>(envelope).is_some() {
-                let voices = self.voices.lock().unwrap().clone();
+                let mut voices = self.voices.lock().unwrap().clone();
+                let favourites = self.favourites_of_actor(actor)?;
+                for voice in &mut voices {
+                    voice.favourite = favourites.contains(&Favourite::Voice {
+                        voice_id: voice.voice_id.clone(),
+                    });
+                }
                 self.reply(actor, re, &VoicesListed { voices });
             }
             return Ok(true);
@@ -235,6 +242,7 @@ mod tests {
             language: "en".into(),
             installed: false,
             download_bytes: Some(63_000_000),
+            favourite: false,
         }]);
         harness.send(&harness.as_admin, ListVoices {}).await;
         let listed = harness.next();
@@ -248,6 +256,7 @@ mod tests {
                 "language": "en",
                 "installed": false,
                 "download_bytes": 63_000_000,
+                "favourite": false,
             })
         );
     }

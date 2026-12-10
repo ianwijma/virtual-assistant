@@ -79,7 +79,7 @@ impl Admin {
             }
             "ai_providers.list_models" => {
                 if let Some(message) = self.decode::<ListModels>(envelope) {
-                    self.list_models(actor, re, message.provider_name).await;
+                    self.list_models(actor, re, message.provider_name).await?;
                 }
             }
             _ => return Ok(false),
