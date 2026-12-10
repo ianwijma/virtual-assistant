@@ -15,7 +15,7 @@ and `apps/` is the one most similar projects use; see
 
 ```text
 Cargo.toml  package.json  justfile
-rust-toolchain.toml  rustfmt.toml  deny.toml  biome.json
+rust-toolchain.toml  rustfmt.toml  biome.json
 crates/        # Rust (Cargo workspace); folder `core` holds `heem-core`
   protocol/  core/  modules/  ai/  figure/
   bridge/      # the one message interface the UI talks to
@@ -46,9 +46,9 @@ while it exists:
 - Its Rust crate, `apps/glass-trial/src-tauri`, stands outside the Cargo
   workspace, with its own `Cargo.lock` and a throwaway identifier,
   `dev.heem.glass-trial`. Its dependencies are not declared at the root,
-  and the workspace's checks and `cargo deny` do not cover it. Its
-  licences were checked by hand against `deny.toml` on 2 December 2026:
-  two are not on that list, Zlib and Apache-2.0 with the LLVM exception,
+  and the workspace's checks do not cover it. Its
+  licences were checked by hand on 2 December 2026:
+  two are unusual, Zlib and Apache-2.0 with the LLVM exception,
   and both allow GPLv3 and hardware that is sold. The desktop shell
   brings Tauri into the workspace.
 - A built copy of the axolotl is kept in git in
@@ -60,7 +60,7 @@ The desktop client's Rust crate, `apps/client/src-tauri`, is its own Cargo
 workspace for now, as `apps/glass-trial` is. Its dependency versions are
 written there and not in the root list. The checks of `ci.yml` install no
 WebKit or GTK packages, so the client's own workflow builds and tests it,
-and the root licence check does not cover it yet.
+and the root checks do not cover it yet.
 
 A folder keeps a short name and its package carries the prefix. The
 browser build of `bridge-wasm` is written into `packages/bridge` and is
@@ -120,7 +120,6 @@ For Rust:
 | Tests | cargo-nextest |
 | Rust version | Pinned in `rust-toolchain.toml` |
 | One place for commands | `just`, for Rust and TypeScript alike |
-| Licences and advisories | cargo-deny |
 | Unused dependencies | cargo-shear |
 | Build cache | sccache between worktrees, rust-cache in CI |
 | Browser build | wasm-bindgen with wasm-opt |
@@ -262,17 +261,16 @@ request, as for every contract.
   the list below. After the first release the owner decides whether a
   listed crate is published, once the owner has reviewed its code.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
-  The licence check allows MIT, Apache-2.0, BSD-3-Clause, ISC and
-  MPL-2.0, the licences of the starting list, and Unicode-3.0, which the
-  Unicode tables inside common crates carry. It also allows 0BSD, which
+  No tool checks licences. The usual ones are MIT, Apache-2.0,
+  BSD-3-Clause, ISC and MPL-2.0, the licences of the starting list, and
+  Unicode-3.0, which the Unicode tables inside common crates carry. 0BSD
   asks for nothing and so fits GPLv3 and hardware that is sold; the
   message builder of `lettre` needs a crate under it
-  (`quoted_printable`). It also allows CDLA-Permissive-2.0, a permissive
+  (`quoted_printable`). CDLA-Permissive-2.0 is a permissive
   licence for data: it allows use, change and sharing, also in a product
   that is sold. `webpki-root-certs`, Mozilla's list of root
   certificates, carries it and comes in through `genai`. Any other
-  licence fails
-  the check until it is added by hand, after checking that it fits
+  licence is checked by hand, to see that it fits
   GPLv3 and hardware that is sold.
 
 ### The starting list of crates

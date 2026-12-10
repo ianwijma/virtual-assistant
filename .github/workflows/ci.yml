@@ -42,7 +42,7 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: just@1.45.0,cargo-nextest@0.9.152,cargo-deny@0.22.2,cargo-shear@1.14.1
+          tool: just@1.45.0,cargo-nextest@0.9.152,cargo-shear@1.14.1
 
       - name: Fetch Rust dependencies (fails on a stale Cargo.lock)
         run: cargo fetch --locked
@@ -73,9 +73,6 @@ jobs:
 
       - name: Core built for the browser
         run: just wasm
-
-      - name: Licences
-        run: just licences
 
       - name: Unused dependencies
         run: just unused

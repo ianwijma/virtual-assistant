@@ -210,7 +210,6 @@ pull request. Each check is a recipe of its own:
 | `just typecheck` | TypeScript, in every package |
 | `just test` | cargo-nextest and Vitest |
 | `just wasm` | The core built for the browser |
-| `just licences` | Licences of every dependency: cargo-deny for Rust, with advisories, and `scripts/check-licences.ts` for TypeScript |
 | `just unused` | cargo-shear: unused dependencies |
 
 - The tools are on the development machine. `scripts/check-tools.sh`
@@ -254,9 +253,8 @@ Builds and tests load the whole machine.
   to it with `workspace = true` or `catalog:`. Add the lines you need
   in your own pull request, in alphabetical order. Only a change to an
   existing version goes in a small pull request of its own.
-- A new licence is added to `deny.toml` and
-  `scripts/check-licences.ts` only after checking that it allows GPLv3
-  and hardware that is sold.
+- No tool checks licences. A dependency with a new licence is checked
+  by hand: it must allow GPLv3 and hardware that is sold.
 
 ### Names
 

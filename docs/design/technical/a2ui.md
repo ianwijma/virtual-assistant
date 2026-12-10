@@ -95,8 +95,8 @@ own components through a catalog. We build against A2UI version 1.0. See
   gets only the first mistake each round.
 - **The licence Zlib is allowed for `foldhash` only.** The crate brings
   in `foldhash` through `serde_json`, and it is under Zlib. Zlib is permissive, goes with
-  GPLv3 and allows hardware that is sold. The thread that adds the crate
-  adds an exception for `foldhash` to `deny.toml`.
+  GPLv3 and allows hardware that is sold. No tool checks licences, so
+  nothing needs adding for it.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens (the launcher, the

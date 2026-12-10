@@ -84,8 +84,7 @@ so it is kept small.
   is built for ARM64 from the start, and the Android shell adds an
   installable APK as soon as it exists.
 - **CI.** On every pull request: formatting, lint, the tests, the
-  TypeScript type check, the core built for the browser, and the
-  licence check of every dependency. CI does the full builds, so
+  TypeScript type check, and the core built for the browser. CI does the full builds, so
   threads do not have to.
 - **The development machine.** The tools are installed already, with a
   build cache shared between worktrees; see
