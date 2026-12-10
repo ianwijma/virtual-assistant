@@ -327,3 +327,23 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   "Devices" choice (All devices / Chosen devices), with a toggle for each
   device when chosen. It is saved with the Save bar, like the other
   fields. A preview picture is made before this is asked.
+- What does the first-run set-up's speech step send in `setup.speech`?
+  The pane shows one fixed line (Moonshine, Piper voice ljspeech) and has
+  no pickers, and no document records the provider name to send.
+  Suggested answer: the pane stays as it is, without pickers ([the visual
+  design](../../visual/admin-panel.md): "Set-up starts with the default
+  speech to text and voice and recommends others"). On Continue it sends
+  provider `moonshine` (decision 722; `speech_provider` holds the
+  speech-to-text provider, see [settings](../server/settings.md)), voice
+  `ljspeech` (decision 722), and the language chosen on the welcome step.
+- The package "Admin pages: assistants, AI and speech" is done when an
+  admin changes an assistant's provider against the real server. The
+  server marks only OpenRouter as set up: Ollama is listed but nothing
+  sets it up when the server starts
+  (`apps/server/src/conversation/providers.rs`, `is_supported`), Claude
+  and Codex are not on the server, and no message stores an Ollama address
+  or signs a provider in. The Assistants page offers only providers that
+  are set up, so on the real server there is no second provider to change
+  to. How is this clause met: does a server change come first (in which
+  package), or does the package's "Done when" count the change as shown by
+  the page sending `assistants.change` with the new provider?
