@@ -19,12 +19,15 @@ use futures::future::{Either, select};
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
+use heem_core::sync::SyncClient;
 use heem_protocol::ids::Credential;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
+    Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
-use heem_protocol::{Envelope, MessageId, MessageIds};
+use heem_protocol::sync::{Events, PushResult};
+use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
 
@@ -90,6 +93,8 @@ pub struct RelayCore {
     sign_in_store: Option<Arc<dyn SignInStore>>,
     /// Where the page location is kept, when the host gives a store.
     last_page_store: Option<Arc<dyn LastPageStore>>,
+    /// The device's side of sync, when the host gives one.
+    sync: Option<Arc<SyncClient>>,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
@@ -124,6 +129,7 @@ impl RelayCore {
             }),
             sign_in_store: None,
             last_page_store: None,
+            sync: None,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
         }
@@ -138,6 +144,15 @@ impl RelayCore {
     ) -> Self {
         self.sign_in_store = Some(sign_in);
         self.last_page_store = Some(last_page);
+        self
+    }
+
+    /// Run the device's side of sync on every connection: after the welcome
+    /// send the follow and the push, save the server's events and answer them
+    /// with a read-to, and settle the outbox on a push result. The sync
+    /// messages still reach the UI. Without it the relay does no sync.
+    pub fn with_sync(mut self, sync: SyncClient) -> Self {
+        self.sync = Some(Arc::new(sync));
         self
     }
 
@@ -440,6 +455,7 @@ impl RelayCore {
                 };
             }
             let _ = ui.forward(&envelope);
+            self.sync_step(&*connection, &envelope).await;
         }
         connection.close().await;
         self.connect_failed(
@@ -449,6 +465,39 @@ impl RelayCore {
             "the connection was lost".to_owned(),
         );
         None
+    }
+
+    /// The device's side of sync, for one envelope from the server: after the
+    /// welcome send the follow and the push, save new events and answer with
+    /// the read-to, and settle the outbox on a push result. Errors are ignored.
+    /// Does nothing without a sync client.
+    async fn sync_step(&self, connection: &dyn Connection, envelope: &Envelope) {
+        let Some(sync) = &self.sync else { return };
+        if envelope.is::<Welcome>() {
+            if let Ok((follow, push)) = sync.on_connected().await {
+                self.send_new(connection, &follow).await;
+                if let Some(push) = push {
+                    self.send_new(connection, &push).await;
+                }
+            }
+        } else if let Some(Ok(events)) = envelope.decode::<Events>() {
+            if let Ok(Some(read_to)) = sync.on_events(events).await {
+                self.send_new(connection, &read_to).await;
+            }
+        } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
+            let _ = sync.on_push_result(result).await;
+        }
+    }
+
+    /// Send a message the relay made itself, with a new wire id.
+    async fn send_new<M: Message>(&self, connection: &dyn Connection, message: &M) {
+        let id = lock(&self.state).wire_ids.next();
+        if let Some(text) = Envelope::new(id, message)
+            .ok()
+            .and_then(|envelope| envelope.to_json().ok())
+        {
+            let _ = connection.send(Frame::Text(text)).await;
+        }
     }
 
     /// Give a UI envelope its wire id and note the UI's id. Gives the JSON text.
@@ -1113,6 +1162,92 @@ mod tests {
             got[0].decode::<PageLocation>().unwrap().unwrap().location,
             "setup/ai"
         );
+    }
+
+    #[test]
+    fn the_sync_client_follows_pushes_reads_and_settles_the_outbox() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
+        use heem_protocol::sync::{
+            Accepted, Change, Events, Follow, LogEvent, Push, PushResult, ReadTo,
+        };
+
+        let stores = memory_sync_stores();
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_sync(SyncClient::new(stores.clone())),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let change = Change {
+            change: ChangeId("c1".to_owned()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: "list.item_added".to_owned(),
+            data: serde_json::json!({}),
+        };
+
+        block_on(async {
+            stores.outbox.add(change.clone()).await.unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                let send = |id: u64, kind: &str, body: String| {
+                    Frame::Text(format!(r#"{{"type":"{kind}","id":{id},"body":{body}}}"#))
+                };
+                server
+                    .send(send(
+                        1,
+                        "session.welcome",
+                        r#"{"version":1,"server_version":"x","household_name":"h"}"#.to_owned(),
+                    ))
+                    .unwrap();
+                let follow = text(server.recv().await);
+                assert!(follow.is::<Follow>());
+                let push = text(server.recv().await);
+                assert_eq!(
+                    push.decode::<Push>().unwrap().unwrap().changes,
+                    std::slice::from_ref(&change)
+                );
+
+                let events = Events {
+                    log: LogId::Household,
+                    events: vec![LogEvent {
+                        seq: Seq(1),
+                        kind: "list.item_added".to_owned(),
+                        record_key: None,
+                        by: None,
+                        at: Timestamp(1),
+                        data: serde_json::json!({}),
+                    }],
+                };
+                let body = serde_json::to_string(&events).unwrap();
+                server.send(send(2, "sync.events", body)).unwrap();
+                let read_to = text(server.recv().await)
+                    .decode::<ReadTo>()
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(read_to.seq, Seq(1));
+
+                let result = PushResult {
+                    accepted: vec![Accepted {
+                        change: change.change.clone(),
+                        seq: Seq(2),
+                    }],
+                    refused: Vec::new(),
+                };
+                let body = serde_json::to_string(&result).unwrap();
+                server.send(send(3, "sync.push_result", body)).unwrap();
+                // Frames are handled in order: once the pong after it reaches
+                // the UI, the push result has been settled.
+                server.send(send(4, Pong::TYPE, "{}".to_owned())).unwrap();
+                wait_until(|| got.lock().unwrap().iter().any(|e| e.is::<Pong>())).await;
+                assert!(stores.outbox.waiting().await.unwrap().is_empty());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     #[test]
