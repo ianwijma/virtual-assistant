@@ -3,7 +3,7 @@ use std::sync::Arc;
 use heem_core::fakes::FakeClock;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_protocol::admin_logs::{AdminAccessKind, ListAdminAccess, LogFilter, LogPosition};
+use heem_protocol::admin_logs::{AdminAccessKind, ListAdminAccess, LogFilter, LogPagePosition};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::{Envelope, Message, MessageId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -92,7 +92,7 @@ async fn the_second_page_has_the_older_entries_and_nothing_twice() {
     assert_eq!(first_ids, vec![3, 2]);
     assert_eq!(first.body["older_entries_exist"], true);
 
-    let before = LogPosition {
+    let before = LogPagePosition {
         at: Timestamp(first.body["entries"][1]["accessed_at"].as_i64().unwrap()),
         entry_id: first_ids[1],
     };

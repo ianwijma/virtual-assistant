@@ -6,7 +6,7 @@ use std::sync::Arc;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_protocol::admin_logs::{AdminAccessEntry, AdminAccessKind, LogFilter, LogPosition};
+use heem_protocol::admin_logs::{AdminAccessEntry, AdminAccessKind, LogFilter, LogPagePosition};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use rusqlite::params;
 
@@ -89,7 +89,7 @@ impl AccessLog {
     pub fn list(
         &self,
         filter: &LogFilter,
-        before: Option<&LogPosition>,
+        before: Option<&LogPagePosition>,
         page_size: usize,
     ) -> Result<(Vec<AdminAccessEntry>, bool), PortError> {
         self.db.with(|connection| {

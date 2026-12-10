@@ -11,7 +11,7 @@ use heem_core::settings::SettingOwner;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::admin_logs::{
     AdminAccessKind, AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
-    ListSummoningDecisions, LogFilter, LogPosition, RequestTimelineEntry, RequestTimelineStep,
+    ListSummoningDecisions, LogFilter, LogPagePosition, RequestTimelineEntry, RequestTimelineStep,
     RequestTimelinesListed, SettingChangeLogEntry, SettingChangeUndone, SettingChangesListed,
     SummoningDecisionEntry, SummoningDecisionsListed, UndoSettingChange,
 };
@@ -261,7 +261,7 @@ impl AdminLogs {
     fn timelines(
         &self,
         filter: &LogFilter,
-        before: Option<&LogPosition>,
+        before: Option<&LogPagePosition>,
     ) -> Result<(Vec<RequestTimelineEntry>, bool), PortError> {
         let page_size = self.page_size;
         self.database.with(|connection| {
@@ -311,7 +311,7 @@ impl AdminLogs {
     fn summoning_decisions(
         &self,
         filter: &LogFilter,
-        before: Option<&LogPosition>,
+        before: Option<&LogPagePosition>,
     ) -> Result<(Vec<SummoningDecisionEntry>, bool), PortError> {
         let page_size = self.page_size;
         self.database.with(|connection| {
@@ -354,7 +354,7 @@ impl AdminLogs {
         &self,
         filter: &LogFilter,
         setting_key: Option<&str>,
-        before: Option<&LogPosition>,
+        before: Option<&LogPagePosition>,
     ) -> Result<(Vec<SettingChangeLogEntry>, bool), PortError> {
         let page_size = self.page_size;
         self.database.with(|connection| {
@@ -477,7 +477,7 @@ pub(crate) type PageParams<'a> = (
 /// more than the page size, so that an extra row shows older entries exist.
 pub(crate) fn page_params<'a>(
     filter: &'a LogFilter,
-    before: Option<&LogPosition>,
+    before: Option<&LogPagePosition>,
     page_size: usize,
 ) -> PageParams<'a> {
     (
