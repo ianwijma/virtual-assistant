@@ -18,6 +18,17 @@ pub enum RoomChange {
     NameTaken,
 }
 
+/// What removing a room did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomRemoval {
+    /// The room is gone.
+    Done,
+    /// There is no such room.
+    NotFound,
+    /// A device is still in the room.
+    InUse,
+}
+
 /// The id of the room with this name, made when there is none yet.
 fn find_or_make_room(c: &Connection, name: &str, now: i64) -> rusqlite::Result<String> {
     let found: Option<String> = c
@@ -104,15 +115,25 @@ impl Identity {
         })
     }
 
-    /// Remove a room and take the devices out of it. `false` when there is no
-    /// such room.
-    pub fn remove_room(&self, room: &str) -> Result<bool, PortError> {
+    /// Remove a room. `NotFound` when there is no such room, `InUse` when a
+    /// device is still in it.
+    pub fn remove_room(&self, room: &str) -> Result<RoomRemoval, PortError> {
         self.db.with(|c| {
             let tx = c.transaction()?;
-            tx.execute("DELETE FROM device_rooms WHERE room_id = ?1", [room])?;
-            let removed = tx.execute("DELETE FROM rooms WHERE room_id = ?1", [room])?;
+            let in_use: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM device_rooms WHERE room_id = ?1)",
+                [room],
+                |row| row.get(0),
+            )?;
+            let outcome = if in_use {
+                RoomRemoval::InUse
+            } else if tx.execute("DELETE FROM rooms WHERE room_id = ?1", [room])? > 0 {
+                RoomRemoval::Done
+            } else {
+                RoomRemoval::NotFound
+            };
             tx.commit()?;
-            Ok(removed > 0)
+            Ok(outcome)
         })
     }
 

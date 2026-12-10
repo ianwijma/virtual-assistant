@@ -12,7 +12,7 @@ use heem_protocol::devices::DeviceDone;
 
 use super::Admin;
 use super::permit::admin_only;
-use crate::identity::RoomChange;
+use crate::identity::{RoomChange, RoomRemoval};
 
 impl Admin {
     pub(super) fn handle_rooms(
@@ -67,10 +67,14 @@ impl Admin {
                 let Some(message) = self.decode::<RemoveRoom>(envelope) else {
                     return Ok(true);
                 };
-                if self.identity.remove_room(&message.room.0)? {
-                    self.reply(actor, re, &DeviceDone {});
-                } else {
-                    self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+                match self.identity.remove_room(&message.room.0)? {
+                    RoomRemoval::Done => self.reply(actor, re, &DeviceDone {}),
+                    RoomRemoval::NotFound => {
+                        self.refuse(actor, re, AdminRefusedReason::NotFound, None)
+                    }
+                    RoomRemoval::InUse => {
+                        self.refuse(actor, re, AdminRefusedReason::InvalidValue, None)
+                    }
                 }
             }
             _ => return Ok(false),
@@ -195,19 +199,22 @@ mod tests {
             .await;
         let _: DeviceDone = harness.next().decode().unwrap().unwrap();
 
-        // Removing the room clears it from the device.
+        // A room with a device in it cannot be removed.
+        harness
+            .send(&admin, RemoveRoom { room: hall.clone() })
+            .await;
+        let refused: AdminRefused = harness.next().decode().unwrap().unwrap();
+        assert_eq!(refused.reason, AdminRefusedReason::InvalidValue);
+        // Once the device's room is cleared, it can.
+        assert!(
+            identity
+                .set_device_room(&DeviceId("d1".into()), None)
+                .unwrap()
+        );
         harness
             .send(&admin, RemoveRoom { room: hall.clone() })
             .await;
         let _: DeviceDone = harness.next().decode().unwrap().unwrap();
-        assert_eq!(
-            identity
-                .device_record(&DeviceId("d1".into()))
-                .unwrap()
-                .unwrap()
-                .room_name,
-            None
-        );
         harness.send(&admin, RemoveRoom { room: hall }).await;
         let _: AdminRefused = harness.next().decode().unwrap().unwrap();
         harness.send(&admin, ListRooms {}).await;
