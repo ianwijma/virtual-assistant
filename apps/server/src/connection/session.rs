@@ -16,6 +16,7 @@ use heem_protocol::devices::{
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
+use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::notifications::{NotificationActed, NotificationAction};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
@@ -344,6 +345,15 @@ impl Session {
                         self.state
                             .identity
                             .set_capabilities(&principal.device, &self.capabilities)?;
+                    }
+                }
+            }
+            // Answered from the message alone, signed in or not.
+            LayoutsHeld::TYPE => {
+                if let Some(Ok(held)) = envelope.decode::<LayoutsHeld>() {
+                    let updates = self.state.layouts.held(held.a2ui_catalog, held.layouts);
+                    for update in &updates {
+                        self.send(update);
                     }
                 }
             }

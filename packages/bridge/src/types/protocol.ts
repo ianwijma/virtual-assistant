@@ -862,6 +862,44 @@ source_key: string,
  */
 request: SourceRequest, };
 
+export type ScreenLayoutVersion = { 
+/**
+ * Our screen's name, for example `timers` or `lists`.
+ */
+screen: string, 
+/**
+ * The version of the layout. It rises by one with each change.
+ */
+layout_version: number, };
+
+export type LayoutsHeld = { 
+/**
+ * The A2UI catalog version of the device. `None`: it did not say.
+ */
+a2ui_catalog: number | null, 
+/**
+ * One entry for each of our screens the device has a layout of.
+ */
+layouts: Array<ScreenLayoutVersion>, };
+
+export type LayoutUpdate = { 
+/**
+ * Our screen's name.
+ */
+screen: string, 
+/**
+ * The version of this layout.
+ */
+layout_version: number, 
+/**
+ * The lowest A2UI catalog version the layout needs.
+ */
+min_a2ui_catalog: number, 
+/**
+ * The layout, as A2UI 1.0 JSON.
+ */
+a2ui_layout: unknown, };
+
 export type TagEvent = { 
 /**
  * The tag's name, such as `smile`, `listen` or `pause`.
@@ -1797,6 +1835,8 @@ export type Messages = {
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
   "notifications.source_action": SourceActionRequested,
+  "layouts.held": LayoutsHeld,
+  "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
   "health.ping": Ping,
   "health.pong": Pong,

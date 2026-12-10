@@ -840,7 +840,7 @@ Design: [desktop](design/technical/clients/desktop.md), [desktop](design/visual/
 A building thread. The backend of a layout the server sends: the protocol names only the catalog a device has (`a2ui_catalog` in `crates/protocol/src/session.rs`), and no package sends a newer layout.
 
 - The message that sends a device a newer layout of one of our own screens, with its name and version, in a file of its own (`crates/protocol/src/layouts.rs`).
-- The server keeps the newest layout of each screen and sends it to a device that has an older one, on connecting and when it changes, from `apps/server/src/layouts`.
+- The server keeps the newest layout of each screen and sends it to a device that has an older one, on connecting, from `apps/server/src/layouts`.
 
 - Sending the layouts on connect needs a hook in the connection, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
