@@ -17,6 +17,24 @@ pub enum RingPlan {
     Person(PersonId),
 }
 
+/// Which devices keep their own copy of the timers, and ring them without the server.
+///
+/// The server does not queue a ring for such a device: it rings the timer
+/// itself when it is back, and reports it.
+pub trait TimerCopyHolders: Send + Sync {
+    /// Whether this device holds its own copy.
+    fn holds_own_copy(&self, device: &DeviceId) -> bool;
+}
+
+/// No device holds its own copy.
+pub struct NoOwnCopies;
+
+impl TimerCopyHolders for NoOwnCopies {
+    fn holds_own_copy(&self, _device: &DeviceId) -> bool {
+        false
+    }
+}
+
 /// The connected household devices, sorted, leaving out `except`.
 fn household_devices(
     connected: &HashSet<DeviceId>,
@@ -35,19 +53,28 @@ fn household_devices(
 /// Decide where a timer that is due rings.
 ///
 /// Household devices are the connected ones: the directory cannot list the rest.
-/// When there is none, the ring goes to the device it was set for, where it queues.
+/// When there is none, the ring goes to the device it was set for, where it queues,
+/// unless that device holds its own copy: then nothing is sent, and the device rings it.
 pub fn plan_ring(
     timer: &Timer,
     connected: &HashSet<DeviceId>,
     directory: &dyn Directory,
+    copies: &dyn TimerCopyHolders,
 ) -> RingPlan {
+    let queue_on = |device: DeviceId| {
+        if copies.holds_own_copy(&device) {
+            Vec::new()
+        } else {
+            vec![device]
+        }
+    };
     if timer.kind == TimerKind::Reminder {
         if let Some(person) = &timer.set_by {
             return RingPlan::Person(person.clone());
         }
         let devices = household_devices(connected, directory, None);
         return RingPlan::Devices(if devices.is_empty() {
-            vec![timer.set_on.clone()]
+            queue_on(timer.set_on.clone())
         } else {
             devices
         });
@@ -68,7 +95,7 @@ pub fn plan_ring(
     }
     let devices = household_devices(connected, directory, Some(&ring_on));
     RingPlan::Devices(if devices.is_empty() {
-        vec![ring_on]
+        queue_on(ring_on)
     } else {
         devices
     })
@@ -120,23 +147,58 @@ mod tests {
         names.iter().map(|n| device(n)).collect()
     }
 
+    struct Holds(&'static str);
+
+    impl TimerCopyHolders for Holds {
+        fn holds_own_copy(&self, device: &DeviceId) -> bool {
+            device.0 == self.0
+        }
+    }
+
     #[test]
     fn rings_where_it_was_set_when_connected() {
-        let plan = plan_ring(&timer(Some("ann")), &connected(&["kitchen"]), &directory());
+        let plan = plan_ring(
+            &timer(Some("ann")),
+            &connected(&["kitchen"]),
+            &directory(),
+            &NoOwnCopies,
+        );
         assert_eq!(plan, RingPlan::Devices(vec![device("kitchen")]));
     }
 
     #[test]
     fn away_goes_to_the_phone_of_the_person() {
-        let plan = plan_ring(&timer(Some("ann")), &connected(&["hall"]), &directory());
+        let plan = plan_ring(
+            &timer(Some("ann")),
+            &connected(&["hall"]),
+            &directory(),
+            &NoOwnCopies,
+        );
         assert_eq!(plan, RingPlan::Devices(vec![device("ann-phone")]));
     }
 
     #[test]
     fn away_with_nobody_goes_to_the_other_household_devices() {
-        let plan = plan_ring(&timer(None), &connected(&["hall"]), &directory());
+        let plan = plan_ring(
+            &timer(None),
+            &connected(&["hall"]),
+            &directory(),
+            &NoOwnCopies,
+        );
         assert_eq!(plan, RingPlan::Devices(vec![device("hall")]));
-        let plan = plan_ring(&timer(None), &connected(&[]), &directory());
+        let plan = plan_ring(&timer(None), &connected(&[]), &directory(), &NoOwnCopies);
         assert_eq!(plan, RingPlan::Devices(vec![device("kitchen")]));
+    }
+
+    #[test]
+    fn a_device_with_its_own_copy_gets_no_queued_ring() {
+        let copies = Holds("kitchen");
+        let plan = plan_ring(&timer(None), &connected(&[]), &directory(), &copies);
+        assert_eq!(plan, RingPlan::Devices(Vec::new()));
+        // The fallbacks still work.
+        let plan = plan_ring(&timer(Some("ann")), &connected(&[]), &directory(), &copies);
+        assert_eq!(plan, RingPlan::Devices(vec![device("ann-phone")]));
+        let plan = plan_ring(&timer(None), &connected(&["hall"]), &directory(), &copies);
+        assert_eq!(plan, RingPlan::Devices(vec![device("hall")]));
     }
 }

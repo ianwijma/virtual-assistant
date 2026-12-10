@@ -8,18 +8,39 @@ use heem_core::notifications::{
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
+use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::{
-    NewTimer, RingPlan, RingRecord, Timer, TimerBook, TimerError, TimerId, TimerKind, Timers,
-    plan_ring,
+    DeviceRingRecord, NewTimer, NoOwnCopies, RingPlan, RingRecord, Timer, TimerBook,
+    TimerCopyHolders, TimerError, TimerId, TimerKind, Timers, plan_ring, timer_from_set, timer_key,
+    timer_set_payload,
 };
 use heem_protocol::Envelope;
-use heem_protocol::ids::DeviceId;
-use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationKind};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationId, NotificationKind,
+};
+use heem_protocol::timers::{
+    TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED, TimerCancelled,
+    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+};
+use serde::Serialize;
 
+use super::copies::RingSettler;
 use super::store::SqliteTimerStore;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
+
+/// How long after a start the server holds back the occurrences that fell due
+/// while it was down, in milliseconds.
+///
+/// A device that rang one from its own copy reports it when it reconnects, and
+/// the server then does not ring it again. Open question 33 (the restart wait);
+/// the value is its suggested answer, 30 seconds, and is not decided yet.
+pub const RESTART_WAIT_MS: i64 = 30_000;
+
+/// The events of one change, each with the log it belongs to.
+type Events = Vec<(LogId, NewEvent)>;
 
 /// Timers for the server: one book, and the glue around it.
 ///
@@ -31,13 +52,42 @@ pub struct TimerService {
     directory: Arc<dyn Directory>,
     calendar: Arc<dyn LocalCalendar>,
     notifications: Arc<dyn NotificationSender>,
+    copies: Arc<dyn TimerCopyHolders>,
+    settler: Option<Arc<dyn RingSettler>>,
+    started_at: Timestamp,
     ticking: AtomicBool,
+}
+
+/// A `timer.*` event of the server's own, on the timer's record.
+fn event(kind: &str, timer: &TimerId, by: Option<PersonId>, payload: &impl Serialize) -> NewEvent {
+    NewEvent {
+        change: None,
+        kind: kind.to_owned(),
+        record_key: Some(timer_key(timer)),
+        based_on: None,
+        by,
+        data: serde_json::to_value(payload).expect("a timer payload is JSON"),
+    }
+}
+
+fn wire_id(id: &TimerId) -> heem_protocol::ids::TimerId {
+    heem_protocol::ids::TimerId(id.0.clone())
+}
+
+/// A change that does not fit the timers: nothing is written.
+fn invalid() -> Appended {
+    Appended::Refused {
+        current: None,
+        version: Version(0),
+    }
 }
 
 impl TimerService {
     /// A service with the timers saved in the database.
     ///
     /// Nobody is connected yet: call `device_connected` for each device that is.
+    /// No device holds its own copy and no ring is settled on a device's report
+    /// until `with_own_copies` and `with_settler` say so.
     pub fn new(
         db: Database,
         clock: Arc<dyn Clock>,
@@ -45,25 +95,41 @@ impl TimerService {
         calendar: Arc<dyn LocalCalendar>,
         notifications: Arc<dyn NotificationSender>,
     ) -> Result<Self, PortError> {
-        let store = SqliteTimerStore::new(db);
+        let store = SqliteTimerStore::new(db, clock.clone());
         let records = store.load()?;
         Ok(Self {
             book: Mutex::new(TimerBook::restore(Box::new(new_id), records)),
             store,
+            started_at: clock.now(),
             clock,
             directory,
             calendar,
             notifications,
+            copies: Arc::new(NoOwnCopies),
+            settler: None,
             ticking: AtomicBool::new(false),
         })
     }
 
-    /// Save the book. Called with the book locked, after a change. A failure is
-    /// logged: the server goes on with what it has in memory.
-    fn save(&self, book: &TimerBook) {
-        if let Err(error) = self.store.save(&book.export()) {
-            tracing::error!("cannot save the timers: {error}");
-        }
+    /// Say which devices hold their own copy: no ring is queued for them.
+    pub fn with_own_copies(mut self, copies: Arc<dyn TimerCopyHolders>) -> Self {
+        self.copies = copies;
+        self
+    }
+
+    /// Say how to settle a ring a device already rang itself.
+    pub fn with_settler(mut self, settler: Arc<dyn RingSettler>) -> Self {
+        self.settler = Some(settler);
+        self
+    }
+
+    /// Save the book and its events. Called with the book locked, after a change.
+    fn save(&self, book: &TimerBook, events: &Events) -> Result<Vec<Appended>, PortError> {
+        self.store
+            .save(&book.export(), events)
+            .inspect_err(|error| {
+                tracing::error!("cannot save the timers: {error}");
+            })
     }
 
     /// A device connected.
@@ -90,12 +156,156 @@ impl TimerService {
             return;
         }
         let mut book = self.book.lock().unwrap();
-        if book.acknowledged(&acted.notification_id).is_some() {
-            self.save(&book);
+        let due_at = book.ring_due_at(&acted.notification_id);
+        if let Some(id) = book.acknowledged(&acted.notification_id) {
+            let mut events = Events::new();
+            if let (Some(due_at), Some(timer)) = (due_at, book.get(&id)) {
+                let stopped = TimerStopped {
+                    timer_id: wire_id(&id),
+                    due_at,
+                };
+                events.push((timer.log(), event(TIMER_STOPPED, &id, None, &stopped)));
+            }
+            // A failure is logged: the server goes on with what it has in memory.
+            let _ = self.save(&book, &events);
+        }
+    }
+
+    /// A change a device pushed for a timer: `timer.set`, `timer.cancelled` or
+    /// `timer.rang_on_device`. It is applied to the book and written to the log
+    /// in one transaction.
+    ///
+    /// A resend is answered as a duplicate. A stale, unknown or unfitting change
+    /// is refused, with the timer as it stands, and nothing is written.
+    pub(super) fn device_change(
+        &self,
+        log: &LogId,
+        mut event: NewEvent,
+    ) -> Result<Appended, PortError> {
+        let Some(record_key) = event.record_key.clone() else {
+            return Ok(invalid());
+        };
+        let state = self
+            .store
+            .record_state(log, event.change.as_ref(), &record_key)?;
+        if let Some(seq) = state.resend {
+            return Ok(Appended::Duplicate(seq));
+        }
+        let now = self.clock.now();
+        let mut book = self.book.lock().unwrap();
+        let mut settle = Vec::new();
+        let mut events = vec![];
+        match event.kind.as_str() {
+            TIMER_SET => {
+                let Ok(set) = serde_json::from_value::<TimerSet>(event.data.clone()) else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(set.timer_id.0.clone());
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                if let Some(existing) = book.get(&id) {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(existing)).ok(),
+                        version: state.version,
+                    });
+                }
+                let Ok(timer) = timer_from_set(&set, now, self.calendar.as_ref()) else {
+                    return Ok(invalid());
+                };
+                if timer.log() != *log || book.add(timer).is_err() {
+                    return Ok(invalid());
+                }
+                events.push((log.clone(), event));
+            }
+            TIMER_CANCELLED => {
+                let Ok(cancelled) = serde_json::from_value::<TimerCancelled>(event.data.clone())
+                else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(cancelled.timer_id.0);
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).cloned() else {
+                    return Ok(Appended::Refused {
+                        current: None,
+                        version: state.version,
+                    });
+                };
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // The change must be based on exactly the version the record has now.
+                if event.based_on != Some(state.version) {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(&timer)).ok(),
+                        version: state.version,
+                    });
+                }
+                let person = match log {
+                    LogId::Household => None,
+                    LogId::Person(person) => Some(person.clone()),
+                };
+                if book.cancel(&id, person.as_ref()).is_err() {
+                    return Ok(invalid());
+                }
+                events.push((log.clone(), event));
+            }
+            TIMER_RANG_ON_DEVICE => {
+                let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
+                else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(rang.timer_id.0.clone());
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                if book.get(&id).is_none_or(|timer| timer.log() != *log) {
+                    return Ok(invalid());
+                }
+                // A ring is a fact, not an edit of a version.
+                event.based_on = None;
+                let record = DeviceRingRecord {
+                    timer_id: id.clone(),
+                    due_at: rang.due_at,
+                    device: rang.device,
+                    rang_at: rang.rang_at,
+                };
+                let Some(outcome) = book.device_rang(record, now, self.calendar.as_ref()) else {
+                    return Ok(invalid());
+                };
+                events.push((log.clone(), event));
+                if outcome.stopped {
+                    let stopped = TimerStopped {
+                        timer_id: wire_id(&id),
+                        due_at: rang.due_at,
+                    };
+                    events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
+                }
+                settle = outcome.notifications;
+            }
+            _ => return Ok(invalid()),
+        }
+        let appended = self.save(&book, &events)?;
+        drop(book);
+        self.settle(&settle);
+        Ok(appended.into_iter().next().unwrap_or_else(invalid))
+    }
+
+    /// Acknowledge the notifications of rings a device already rang itself.
+    fn settle(&self, notifications: &[NotificationId]) {
+        if let Some(settler) = &self.settler {
+            for notification in notifications {
+                settler.acknowledge(notification);
+            }
         }
     }
 
     /// Let time pass: ring what is due. The server calls this about once a second.
+    ///
+    /// For [`RESTART_WAIT_MS`] after the start, an occurrence that fell due
+    /// before the start is held back, so a device can report that it rang it.
     pub async fn tick(&self) {
         // A tick that overlaps another would ring the same timers twice.
         if self
@@ -107,12 +317,21 @@ impl TimerService {
         }
         let _guard = TickGuard(&self.ticking);
         let now = self.clock.now();
+        let waiting = now.0 < self.started_at.0.saturating_add(RESTART_WAIT_MS);
         let plans: Vec<(Timer, RingPlan)> = {
             let book = self.book.lock().unwrap();
             book.due(now)
                 .into_iter()
+                .filter(|timer| {
+                    !(waiting && timer.next_due_at.is_some_and(|due| due < self.started_at))
+                })
                 .map(|timer| {
-                    let plan = plan_ring(&timer, book.connected(), self.directory.as_ref());
+                    let plan = plan_ring(
+                        &timer,
+                        book.connected(),
+                        self.directory.as_ref(),
+                        self.copies.as_ref(),
+                    );
                     (timer, plan)
                 })
                 .collect()
@@ -123,6 +342,7 @@ impl TimerService {
                 person: timer.set_by.clone(),
                 role: None,
             };
+            let due_at = timer.next_due_at.unwrap_or(now);
             let (title, body, kind) = words(&timer);
             let targets: Vec<(SendTarget, Option<DeviceId>)> = match plan {
                 RingPlan::Devices(devices) => devices
@@ -145,6 +365,7 @@ impl TimerService {
                         timer_id: timer.id.clone(),
                         notification_id,
                         device,
+                        due_at,
                         rang_at: now,
                     }),
                     Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
@@ -154,9 +375,21 @@ impl TimerService {
                 // Nothing was sent: it stays due and the next tick tries again.
                 continue;
             }
+            let events: Events = rings
+                .iter()
+                .map(|ring| {
+                    let rang = TimerRang {
+                        timer_id: wire_id(&timer.id),
+                        due_at,
+                        notification_id: ring.notification_id.clone(),
+                        rang_at: now,
+                    };
+                    (timer.log(), event(TIMER_RANG, &timer.id, None, &rang))
+                })
+                .collect();
             let mut book = self.book.lock().unwrap();
             book.rang(&timer.id, rings, now, self.calendar.as_ref());
-            self.save(&book);
+            let _ = self.save(&book, &events);
         }
     }
 }
@@ -211,7 +444,17 @@ impl Timers for TimerService {
         let timer = book
             .set(actor, new, now, self.calendar.as_ref())
             .map_err(port_error)?;
-        self.save(&book);
+        let events = vec![(
+            timer.log(),
+            event(
+                TIMER_SET,
+                &timer.id,
+                actor.person.clone(),
+                &timer_set_payload(&timer),
+            ),
+        )];
+        // A failure is logged: the server goes on with what it has in memory.
+        let _ = self.save(&book, &events);
         Ok(timer)
     }
 
@@ -221,8 +464,21 @@ impl Timers for TimerService {
 
     async fn cancel(&self, actor: &Actor, id: &TimerId) -> Result<(), PortError> {
         let mut book = self.book.lock().unwrap();
+        let log = book.get(id).map(Timer::log);
         book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
-        self.save(&book);
+        let events: Events = log
+            .map(|log| {
+                let cancelled = TimerCancelled {
+                    timer_id: wire_id(id),
+                };
+                (
+                    log,
+                    event(TIMER_CANCELLED, id, actor.person.clone(), &cancelled),
+                )
+            })
+            .into_iter()
+            .collect();
+        let _ = self.save(&book, &events);
         Ok(())
     }
 }

@@ -1,23 +1,29 @@
 //! The timer service against fake devices and the real notification service.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
+use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
-use heem_core::timers::{TimerState, Timers};
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use heem_core::timers::{TimerCopyHolders, TimerState, Timers};
+use heem_protocol::ids::{
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, TimerId, Timestamp, Version,
+};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
 };
+use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
-use super::TimerService;
-use crate::db::Database;
+use super::{RESTART_WAIT_MS, TimerService, TimersEventLog};
+use crate::db::devices::MemoryDevices;
+use crate::db::event_log::SqliteEventLog;
+use crate::db::{Database, log_key};
 use crate::notifications::{DeviceSender, NotificationService};
 
 const START: i64 = 1_000_000;
@@ -72,18 +78,34 @@ fn actor(device_name: &str, recognised: bool) -> Actor {
     }
 }
 
+/// The devices that hold their own copy, set by the test.
+#[derive(Default)]
+struct OwnCopies(Mutex<HashSet<DeviceId>>);
+
+impl TimerCopyHolders for OwnCopies {
+    fn holds_own_copy(&self, device: &DeviceId) -> bool {
+        self.0.lock().unwrap().contains(device)
+    }
+}
+
 struct Setup {
     timers: Arc<TimerService>,
     notifications: Arc<NotificationService>,
     inboxes: Arc<Inboxes>,
     clock: Arc<FakeClock>,
     db: Database,
+    copies: Arc<OwnCopies>,
 }
 
 impl Setup {
     /// A timer service on the same database and notifications, as after a restart.
     fn restart(&self) -> Arc<TimerService> {
-        let timers = Arc::new(timer_service(&self.db, &self.clock, &self.notifications));
+        let timers = Arc::new(timer_service(
+            &self.db,
+            &self.clock,
+            &self.notifications,
+            &self.copies,
+        ));
         for name in DEVICES {
             timers.device_connected(&device(name));
         }
@@ -100,6 +122,7 @@ fn timer_service(
     db: &Database,
     clock: &Arc<FakeClock>,
     notifications: &Arc<NotificationService>,
+    copies: &Arc<OwnCopies>,
 ) -> TimerService {
     TimerService::new(
         db.clone(),
@@ -109,6 +132,8 @@ fn timer_service(
         notifications.clone(),
     )
     .unwrap()
+    .with_own_copies(copies.clone())
+    .with_settler(notifications.clone())
 }
 
 fn directory() -> MemoryDirectory {
@@ -137,7 +162,8 @@ fn setup() -> Setup {
     for name in DEVICES {
         notifications.device_connected(&device(name));
     }
-    let timers = Arc::new(timer_service(&db, &clock, &notifications));
+    let copies = Arc::new(OwnCopies::default());
+    let timers = Arc::new(timer_service(&db, &clock, &notifications, &copies));
     for name in DEVICES {
         timers.device_connected(&device(name));
     }
@@ -147,6 +173,7 @@ fn setup() -> Setup {
         inboxes,
         clock,
         db,
+        copies,
     }
 }
 
@@ -289,10 +316,197 @@ fn a_timer_that_fell_due_while_the_server_was_down_rings_once() {
 
     s.clock.advance(600_000);
     let restarted = s.restart();
+    // It waits for the devices to reconnect first.
+    block_on(restarted.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    s.clock.advance(RESTART_WAIT_MS as u64);
     block_on(restarted.tick());
     block_on(restarted.tick());
     assert_eq!(
         s.inboxes.take_of::<NotificationDelivered>("kitchen").len(),
         1
     );
+}
+
+/// The kinds of the events in a log, in order.
+fn log_kinds(db: &Database, log: &LogId) -> Vec<String> {
+    db.with(|c| {
+        let mut statement = c.prepare("SELECT kind FROM events WHERE log = ?1 ORDER BY seq")?;
+        statement
+            .query_map([log_key(log)], |row| row.get(0))?
+            .collect()
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_set_through_the_tool_is_logged_in_the_right_log() {
+    let s = setup();
+    set_timer(&s.timers, actor("kitchen", true));
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+
+    let tools = heem_modules::timers::tools(s.timers.clone());
+    let tool = tools
+        .iter()
+        .find(|tool| tool.spec().name == "timers.set_reminder")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: actor("kitchen", true),
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    };
+    block_on(tool.call(&ctx, json!({ "time": "07:30", "text": "pills" }))).unwrap();
+    assert_eq!(log_kinds(&s.db, &LogId::Person(ann())), ["timer.set"]);
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+}
+
+/// A device's `timer.set` for a 60 second timer it started at `START`.
+fn pushed_set(id: &str) -> NewEvent {
+    let set = TimerSet {
+        timer_id: TimerId(id.to_owned()),
+        kind: TimerKind::Timer,
+        label: String::new(),
+        set_by: None,
+        set_on: device("kitchen"),
+        ring_on: Some(device("kitchen")),
+        duration_ms: Some(60_000),
+        minute_of_day: None,
+        repeat_days: Vec::new(),
+        started_at: Some(Timestamp(START - 10_000)),
+        next_due_at: None,
+    };
+    NewEvent {
+        change: Some(ChangeId(format!("change-{id}"))),
+        kind: "timer.set".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        by: None,
+        data: serde_json::to_value(set).unwrap(),
+    }
+}
+
+fn pushed_rang(id: &str, due_at: i64) -> NewEvent {
+    let rang = TimerRangOnDevice {
+        timer_id: TimerId(id.to_owned()),
+        due_at: Timestamp(due_at),
+        device: device("kitchen"),
+        rang_at: Timestamp(due_at + 500),
+    };
+    NewEvent {
+        change: Some(ChangeId(format!("rang-{id}"))),
+        kind: "timer.rang_on_device".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        by: None,
+        data: serde_json::to_value(rang).unwrap(),
+    }
+}
+
+fn event_log(s: &Setup) -> TimersEventLog {
+    let inner = SqliteEventLog::new(
+        s.db.clone(),
+        Arc::new(MemoryDevices::new()),
+        s.clock.clone(),
+    );
+    TimersEventLog::new(Arc::new(inner), s.timers.clone())
+}
+
+#[test]
+fn a_timer_a_device_made_is_accepted_once_and_then_rings() {
+    let s = setup();
+    let log = event_log(&s);
+    let first = block_on(log.append(&LogId::Household, pushed_set("phone-timer-1"))).unwrap();
+    assert!(matches!(first, Appended::Stored(_)));
+    // A new change for the same id is refused, with the timer that stands.
+    let mut again = pushed_set("phone-timer-1");
+    again.change = Some(ChangeId("other".into()));
+    let second = block_on(log.append(&LogId::Household, again)).unwrap();
+    assert!(matches!(
+        second,
+        Appended::Refused {
+            current: Some(_),
+            version: Version(1)
+        }
+    ));
+    // The same change again is a resend.
+    let resend = block_on(log.append(&LogId::Household, pushed_set("phone-timer-1"))).unwrap();
+    assert!(matches!(resend, Appended::Duplicate(_)));
+    // A timer event the device may not push is refused.
+    let mut rang = pushed_set("x");
+    rang.kind = "timer.rang".to_owned();
+    assert!(matches!(
+        block_on(log.append(&LogId::Household, rang)).unwrap(),
+        Appended::Refused { .. }
+    ));
+
+    // Due at its start plus its duration, 50 seconds from now, and it rings on
+    // the device it was set for.
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    assert_eq!(
+        s.inboxes.take_of::<NotificationDelivered>("kitchen").len(),
+        1
+    );
+}
+
+#[test]
+fn a_device_ring_settles_the_fallback_ring_of_the_same_occurrence() {
+    let s = setup();
+    let log = event_log(&s);
+    set_timer(&s.timers, actor("kitchen", true));
+    s.disconnect("kitchen");
+    s.clock.advance(60_000);
+    block_on(s.timers.tick());
+    let delivered = s.inboxes.take_of::<NotificationDelivered>("ann-phone");
+    assert_eq!(delivered.len(), 1);
+    let notification = delivered[0].notification.notification_id.clone();
+    let id = block_on(s.timers.list(&actor("kitchen", true))).unwrap()[0]
+        .id
+        .0
+        .clone();
+    assert_eq!(
+        block_on(s.timers.list(&actor("kitchen", true))).unwrap()[0].state,
+        TimerState::Ringing
+    );
+
+    let due_at = START + 60_000;
+    let stored = block_on(log.append(&LogId::Household, pushed_rang(&id, due_at))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    // The timer is done and the phone's notification is settled.
+    assert!(
+        block_on(s.timers.list(&actor("kitchen", true)))
+            .unwrap()
+            .is_empty()
+    );
+    let settled = s.notifications.notification(&notification).unwrap();
+    assert_eq!(
+        settled.section,
+        heem_protocol::notifications::Section::Settled
+    );
+}
+
+#[test]
+fn no_ring_is_queued_for_a_device_with_its_own_copy() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    set_timer(&s.timers, actor("kitchen", false));
+    s.disconnect("kitchen");
+    s.disconnect("hall");
+    s.disconnect("ann-phone");
+    s.clock.advance(60_000);
+    block_on(s.timers.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    // It stays due, and rings when a household device is there.
+    s.timers.device_connected(&device("hall"));
+    s.notifications.device_connected(&device("hall"));
+    block_on(s.timers.tick());
+    assert_eq!(s.inboxes.take_of::<NotificationDelivered>("hall").len(), 1);
 }
