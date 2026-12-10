@@ -62,7 +62,7 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
     (lastLine === undefined || lastLine.from === "typed");
 
   return (
-    <div className="mx-auto flex h-screen w-full max-w-2xl flex-col gap-4 p-6">
+    <div className="mx-auto flex h-screen w-full max-w-2xl flex-col gap-4 p-6 pt-[calc(1.5rem+var(--safe-top))] pr-[calc(1.5rem+var(--safe-right))] pb-[calc(1.5rem+var(--safe-bottom))] pl-[calc(1.5rem+var(--safe-left))]">
       <Chat className="min-h-0 flex-1 overflow-y-auto">
         {lines.map((line) => (
           <Bubble

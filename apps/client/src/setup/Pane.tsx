@@ -52,7 +52,7 @@ export function SetupPane(props: {
 }) {
   return (
     <Backdrop className="flex min-h-screen flex-col">
-      <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center px-2 pt-3">
+      <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center pt-[calc(0.75rem+var(--safe-top))] pr-[calc(0.5rem+var(--safe-right))] pl-[calc(0.5rem+var(--safe-left))]">
         <div className="justify-self-start">
           {props.onBack ? (
             <BackLink onClick={props.onBack}>Back</BackLink>
@@ -61,7 +61,7 @@ export function SetupPane(props: {
         <StepDots count={props.steps} current={props.step} />
         <span />
       </div>
-      <div className="flex flex-1 items-center justify-center p-6">
+      <div className="flex flex-1 items-center justify-center p-6 pr-[calc(1.5rem+var(--safe-right))] pb-[calc(1.5rem+var(--safe-bottom))] pl-[calc(1.5rem+var(--safe-left))]">
         <Glass thick className="flex w-96 max-w-full flex-col gap-4 p-6">
           <span className="flex size-12 items-center justify-center self-center rounded-full bg-accent-soft text-accent">
             <Icon icon={props.symbol} />
