@@ -251,14 +251,44 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p heem-server
 
+      # The admin panel the server serves from `admin/` next to the program.
+      # Its build needs the browser bundle of the bridge (wasm-bindgen, wasm-opt).
+      # Versions mirror scripts/install-tools.sh. Change them together.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.45.0,wasm-bindgen@0.2.130
+
+      - name: Install wasm-opt
+        env:
+          BINARYEN_VERSION: "120"
+          BINARYEN_ARCH: ${{ matrix.arch }}
+        run: |
+          dir="$(mktemp -d)"
+          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-${BINARYEN_ARCH}-linux.tar.gz" | tar -xz -C "$dir"
+          echo "$dir/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Install TypeScript dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the admin panel
+        run: |
+          just wasm-bundle
+          bun run --filter @heem/web-admin build
+
       - name: Pack
         env:
           TAG: ${{ needs.plan.outputs.tag }}
           ARCH: ${{ matrix.arch }}
         run: |
           name="heem-server-${TAG}-${ARCH}-linux"
-          mkdir -p dist
-          tar -czf "dist/${name}.tar.gz" -C target/release heem-server -C "$PWD" LICENSE
+          mkdir -p dist stage
+          cp target/release/heem-server LICENSE stage/
+          cp -r apps/web-admin/dist stage/admin
+          tar -czf "dist/${name}.tar.gz" -C stage heem-server LICENSE admin
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           ls -l dist
 
