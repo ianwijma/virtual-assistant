@@ -12,22 +12,22 @@ use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::permission::{Actor, Role as CoreRole};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKind};
 use heem_protocol::admin::{
-    AdminLinkCreated, AdminRefused, AdminRefusedReason, AssignAssistant, AssistantChanged,
-    AssistantCreated, AssistantDraft, AssistantFound, AssistantOwner, AssistantRemoved,
-    AssistantsListed, ChangeAssistant, CreateAdminLink, CreateAssistant, DeviceChoice, DeviceFound,
-    DeviceInvitesListed, DevicesListed, GetAssistant, GetDevice, GetPerson, IssueSignInCode,
-    ListAssistants, ListDeviceInvites, ListDevices, ListModules, ListProviders, ListRemovedPeople,
-    ListReports, ListRooms, ListSecretNames, ModuleChoice, ModulesListed, PersonChanged,
-    PersonFound, PreviewReport, ProviderState, ProviderTested, ProvidersListed, ReadSettings,
-    RemoveAssistant, RemovePerson, RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed,
-    RestorePerson, RoomsListed, SecretNames, SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret,
-    SettingOwner, SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued,
-    SignInLink, TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested,
-    WakePhrase, WriteSettings,
+    AdminLinkCreated, AssignAssistant, AssistantChanged, AssistantCreated, AssistantDraft,
+    AssistantFound, AssistantOwner, AssistantRemoved, AssistantsListed, ChangeAssistant,
+    CreateAdminLink, CreateAssistant, DeviceChoice, DeviceFound, DeviceInvitesListed,
+    DevicesListed, GetAssistant, GetDevice, GetPerson, IssueSignInCode, ListAssistants,
+    ListDeviceInvites, ListDevices, ListModules, ListProviders, ListRemovedPeople, ListReports,
+    ListRooms, ListSecretNames, ModuleChoice, ModulesListed, PersonChanged, PersonFound,
+    PreviewReport, ProviderState, ProviderTested, ProvidersListed, ReadSettings, RemoveAssistant,
+    RemovePerson, RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed, RestorePerson,
+    RoomsListed, SecretNames, SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret, SettingOwner,
+    SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink,
+    TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
+    WriteSettings,
 };
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::PersonId;
+use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
@@ -674,6 +674,18 @@ async fn a_member_does_not_get_their_removed_devices() {
         .sign_in_personal(&w.sink, MEMBER_EMAIL)
         .await
         .device;
+    let live = w.member_granted.device.clone();
+    let mut mine = draft(
+        "Mine",
+        AssistantOwner::Person {
+            person: w.member_id.clone(),
+        },
+    );
+    mine.devices = DeviceChoice::Chosen {
+        devices: vec![live.clone(), removed.clone()],
+    };
+    let created: AssistantCreated = w.member.ask(&CreateAssistant { draft: mine }).await;
+    let assistant = created.assistant.assistant;
     let _: DeviceDone = w
         .admin
         .ask(&RevokeDevice {
@@ -683,18 +695,71 @@ async fn a_member_does_not_get_their_removed_devices() {
 
     let devices: DevicesListed = w.member.ask(&ListDevices {}).await;
     assert_eq!(devices.devices.len(), 1);
-    assert_eq!(devices.devices[0].device, w.member_granted.device);
-    let id = w
-        .member
-        .send(&GetDevice {
+    assert_eq!(devices.devices[0].device, live);
+
+    // A removed device is refused as an unknown one: read, change, settings.
+    let unknown = DeviceId("unknown".to_string());
+    for device in [removed.clone(), unknown] {
+        expect_denied(
+            &mut w.member,
+            &GetDevice {
+                device: device.clone(),
+            },
+        )
+        .await;
+    }
+    expect_denied(
+        &mut w.member,
+        &RenameDevice {
             device: removed.clone(),
+            name: "new name".to_string(),
+        },
+    )
+    .await;
+    expect_denied(
+        &mut w.member,
+        &SetDeviceRoom {
+            device: removed.clone(),
+            room_name: Some("Kitchen".to_string()),
+        },
+    )
+    .await;
+    expect_denied(
+        &mut w.member,
+        &ReadSettings {
+            owner: SettingOwner::Device {
+                device: removed.clone(),
+            },
+            setting_keys: None,
+        },
+    )
+    .await;
+
+    // The member's assistant answers leave the removed device out.
+    let only_live = DeviceChoice::Chosen {
+        devices: vec![live.clone()],
+    };
+    let listed: AssistantsListed = w.member.ask(&ListAssistants {}).await;
+    let listed_mine = listed
+        .assistants
+        .iter()
+        .find(|record| record.assistant == assistant)
+        .unwrap();
+    assert_eq!(listed_mine.devices, only_live);
+    let found: AssistantFound = w
+        .member
+        .ask(&GetAssistant {
+            assistant: assistant.clone(),
         })
         .await;
-    let (refused, envelope) = w.member.expect::<AdminRefused>().await;
-    assert_eq!(refused.reason, AdminRefusedReason::NotFound);
-    assert_eq!(envelope.re, Some(id));
+    assert_eq!(found.assistant.devices, only_live);
 
     // An admin still gets the removed device.
+    let found: AssistantFound = w.admin.ask(&GetAssistant { assistant }).await;
+    let DeviceChoice::Chosen { devices } = found.assistant.devices else {
+        panic!("the assistant has chosen devices");
+    };
+    assert_eq!(devices.len(), 2);
     let devices: DevicesListed = w.admin.ask(&ListDevices {}).await;
     assert_eq!(devices.devices.len(), 3);
     assert!(

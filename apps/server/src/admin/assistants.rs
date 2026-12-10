@@ -120,6 +120,14 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
     }
 }
 
+/// The record without the given devices in its chosen devices.
+fn without_devices(mut record: AssistantRecord, hidden: &BTreeSet<DeviceId>) -> AssistantRecord {
+    if let DeviceChoice::Chosen { devices } = &mut record.devices {
+        devices.retain(|device| !hidden.contains(device));
+    }
+    record
+}
+
 fn is_own(actor: &Actor, assistant: &Assistant) -> bool {
     assistant.owner.is_some() && assistant.owner == actor.person
 }
@@ -175,13 +183,29 @@ impl Admin {
         Ok(true)
     }
 
+    /// The removed devices a member's answers leave out; none for an admin.
+    /// The stored assignments keep them.
+    fn hidden_devices(&self, actor: &Actor) -> Result<BTreeSet<DeviceId>, PortError> {
+        if admin_only(actor) {
+            return Ok(BTreeSet::new());
+        }
+        Ok(self
+            .identity
+            .list_devices()?
+            .into_iter()
+            .filter(|device| device.revoked)
+            .map(|device| device.id)
+            .collect())
+    }
+
     fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
+        let hidden = self.hidden_devices(actor)?;
         let assistants = self
             .assistants
             .list()?
             .into_iter()
             .filter(|assistant| may_see(actor, assistant))
-            .map(record_of)
+            .map(|assistant| without_devices(record_of(assistant), &hidden))
             .collect();
         self.reply(actor, re, &AssistantsListed { assistants });
         Ok(())
@@ -202,7 +226,7 @@ impl Admin {
                 actor,
                 re,
                 &AssistantFound {
-                    assistant: record_of(assistant),
+                    assistant: without_devices(record_of(assistant), &self.hidden_devices(actor)?),
                 },
             ),
         }
