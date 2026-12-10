@@ -88,7 +88,9 @@ sold. See [speech to text](voice/speech-to-text.md) and
 - **The espeak-ng sources ship with each release.** The release holds the
   espeak-ng 1.52.0 source archive and the built `espeak-ng-data` next to
   the server, as GPLv3 asks. See
-  [text to speech](voice/text-to-speech.md#local-voices).
+  [text to speech](voice/text-to-speech.md#local-voices). The admin
+  panel's build is in the archive too, as `admin/` next to the server. See
+  [web admin](clients/web-admin.md#how-it-is-built).
 - **The default model and voice are downloaded, not bundled.** The
   server downloads them when it is first set up, with their attribution
   shown. This keeps the package small and lets the set-up suggest or

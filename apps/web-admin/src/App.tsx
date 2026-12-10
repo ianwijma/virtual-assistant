@@ -2,7 +2,7 @@ import type { Bridge, SetupNeeded, Welcome } from "@heem/bridge";
 import { Banner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
-import { createFakeAssistantInterface } from "./setup/assistants";
+import { createAssistantInterface } from "./setup/assistants";
 import {
   checkAdmin,
   NOT_AN_ADMIN,
@@ -76,7 +76,7 @@ export function App(props: { bridge: Bridge }) {
   const [opened, setOpened] = useState<Opened>();
   // The kept place of the start-up, for a sign-in that comes later.
   const [location, setLocation] = useState<string>();
-  const assistants = useMemo(() => createFakeAssistantInterface(), []);
+  const assistants = useMemo(() => createAssistantInterface(), []);
   // Listens from the start, for as long as the connection lives, so
   // `assistants.assigned` is never missed.
   const assigned = useMemo(() => trackAssignedAssistants(bridge), [bridge]);

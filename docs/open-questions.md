@@ -249,7 +249,7 @@ the owner.
     next day. [wake word]
 
 30. Reading: stored request timelines are deleted after 30 days. The
-    owner chose a limit by age (decision 1324) and did not name the
+    owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
 ## 1. Now
