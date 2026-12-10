@@ -12,7 +12,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::Owner;
-use heem_protocol::ids::{ListId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Timestamp, Version};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::db::event_log::append_in;
@@ -56,8 +56,14 @@ impl SqliteListStore {
     /// change accepted now and needs none.
     ///
     /// A device edit of an item that says `Version(0)` was made on the item as the
-    /// device added it, which the device never saw from the server. It stands when the
-    /// item has not changed since its add, and is refused like any stale edit when it has.
+    /// device added it, which the device never saw from the server. It stands only when
+    /// the add the edit names (`added_by_change`) is the add the server accepted, and the
+    /// item has not changed since. Otherwise it is refused like any stale edit.
+    ///
+    /// A device edit of an item or a list must be based on exactly the version the
+    /// record has now. A claimed future version is as stale as an old one.
+    ///
+    /// A `list.created` for a list that exists is refused with that list as it stands.
     pub fn record(&self, log: &LogId, mut event: NewEvent) -> Result<Appended, PortError> {
         if event.kind == LIST_ITEM_CHANGED
             && serde_json::from_value::<ListItemChanged>(event.data.clone())
@@ -73,9 +79,40 @@ impl SqliteListStore {
                 && event.kind == LIST_ITEM_CHANGED
                 && event.based_on == Some(Version(0))
                 && let Some(record_key) = event.record_key.as_deref()
-                && let Some(added_at) = unchanged_since_add(&transaction, log, record_key)?
+                && let Some(added_by) =
+                    serde_json::from_value::<ListItemChanged>(event.data.clone())
+                        .ok()
+                        .and_then(|changed| changed.added_by_change)
+                && let Some(added_at) =
+                    unchanged_since_add(&transaction, log, record_key, &added_by)?
             {
                 event.based_on = Some(added_at);
+            }
+            // A resend is answered by the event log as a duplicate, before any of this.
+            if !is_resend(&transaction, log, &event)? {
+                if event.change.is_some()
+                    && matches!(event.kind.as_str(), LIST_ITEM_CHANGED | LIST_KIND_CHANGED)
+                    && let Some(based_on) = event.based_on
+                    && let Some(record_key) = event.record_key.as_deref()
+                {
+                    let current = current_version(&transaction, log, record_key)?;
+                    if current != based_on {
+                        return Ok(Appended::Refused {
+                            current: current_row(&transaction, record_key)?,
+                            version: current,
+                        });
+                    }
+                }
+                if event.kind == LIST_CREATED
+                    && let Ok(created) = serde_json::from_value::<ListCreated>(event.data.clone())
+                    && list_exists(&transaction, &created.list_id)?
+                {
+                    let key = list_key(&created.list_id);
+                    return Ok(Appended::Refused {
+                        current: current_row(&transaction, &key)?,
+                        version: current_version(&transaction, log, &key)?,
+                    });
+                }
             }
             let mut appended = append_in(&transaction, log, at, &event)?;
             if let Appended::Refused { current, .. } = &mut appended
@@ -148,25 +185,58 @@ impl SqliteListStore {
     }
 }
 
+/// The version of a record in a log now, `Version(0)` when it has none.
+fn current_version(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    record_key: &str,
+) -> rusqlite::Result<Version> {
+    let current: Option<i64> = transaction
+        .query_row(
+            "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
+            params![log_key(log), record_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(Version(current.unwrap_or(0) as u64))
+}
+
+/// Whether the log already holds an event with this event's change id.
+fn is_resend(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    event: &NewEvent,
+) -> rusqlite::Result<bool> {
+    let Some(change) = &event.change else {
+        return Ok(false);
+    };
+    let found: Option<i64> = transaction
+        .query_row(
+            "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2",
+            params![log_key(log), change.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.is_some())
+}
+
 /// The version an item has right after its add, when nothing changed it since: the
-/// position of its `list.item_added` event, if that is also its current version.
+/// position of the `list.item_added` event that came with the change id `added_by`, if
+/// that is also the item's current version.
 fn unchanged_since_add(
     transaction: &Transaction<'_>,
     log: &LogId,
     record_key: &str,
+    added_by: &ChangeId,
 ) -> rusqlite::Result<Option<Version>> {
     let key = log_key(log);
-    let current: Option<i64> = transaction
-        .query_row(
-            "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
-            params![key, record_key],
-            |row| row.get(0),
-        )
-        .optional()?;
+    let current = current_version(transaction, log, record_key)?.0 as i64;
+    let current = Some(current);
     let added: Option<i64> = transaction
         .query_row(
-            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND kind = ?3",
-            params![key, record_key, LIST_ITEM_ADDED],
+            "SELECT seq FROM events
+             WHERE log = ?1 AND record_key = ?2 AND kind = ?3 AND change_id = ?4",
+            params![key, record_key, LIST_ITEM_ADDED, added_by.0],
             |row| row.get(0),
         )
         .optional()?;

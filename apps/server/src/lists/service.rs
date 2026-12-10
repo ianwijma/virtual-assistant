@@ -193,6 +193,7 @@ impl ListEditor for ListService {
                 item_id: item.to_string(),
                 item_text: text.map(str::to_string),
                 ticked,
+                added_by_change: None,
             }),
         )?;
         self.item(list, item)

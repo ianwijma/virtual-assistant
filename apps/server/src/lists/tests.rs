@@ -152,6 +152,7 @@ fn an_item_added_by_the_tool_shows_on_a_second_device_and_an_offline_change_is_k
             None,
             Some(true),
             seen.version,
+            None,
         ))
         .await
         .unwrap();
@@ -239,6 +240,7 @@ fn a_device_edit_that_does_not_say_what_it_saw_is_refused() {
             None,
             Some(true),
             Version(0),
+            None,
         );
         blind.based_on = None;
         b.change(blind).await.unwrap();
@@ -295,6 +297,7 @@ fn the_first_change_to_an_item_stands() {
             None,
             Some(true),
             seen,
+            None,
         ))
         .await
         .unwrap();
@@ -335,6 +338,127 @@ fn the_first_change_to_an_item_stands() {
 }
 
 #[test]
+fn a_zero_base_edit_stands_only_with_the_add_that_was_accepted() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        let list = w.list_id().await;
+        let b = SyncClient::new(memory_sync_stores());
+        let c = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+        connect(&c, &mut w.session()).await;
+
+        // Both are offline and add the same item id with different texts. c also ticks
+        // its own add.
+        b.change(add_item_change(
+            ChangeId("b-add".to_string()),
+            LogId::Household,
+            &list,
+            "item-same",
+            "milk",
+        ))
+        .await
+        .unwrap();
+        c.change(add_item_change(
+            ChangeId("c-add".to_string()),
+            LogId::Household,
+            &list,
+            "item-same",
+            "oat milk",
+        ))
+        .await
+        .unwrap();
+        c.change(change_item_change(
+            ChangeId("c-tick".to_string()),
+            LogId::Household,
+            &list,
+            "item-same",
+            None,
+            Some(true),
+            Version(0),
+            Some(ChangeId("c-add".to_string())),
+        ))
+        .await
+        .unwrap();
+
+        // b reconnects first, so its add is accepted; then c.
+        connect(&b, &mut w.session()).await;
+        connect(&c, &mut w.session()).await;
+
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(texts(&on_server), vec![("milk".to_string(), false)]);
+    });
+}
+
+#[test]
+fn an_edit_based_on_a_future_version_is_refused() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        let milk = w
+            .tool(
+                "lists.add_item",
+                json!({ "list": "Shopping", "text": "milk" }),
+            )
+            .await["item"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let list = w.list_id().await;
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+        let seen = view_of(&b).await.item(&list, &milk).unwrap().version;
+        b.change(change_item_change(
+            ChangeId("b-future".to_string()),
+            LogId::Household,
+            &list,
+            &milk,
+            None,
+            Some(true),
+            Version(seen.0 + 50),
+            None,
+        ))
+        .await
+        .unwrap();
+        connect(&b, &mut w.session()).await;
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(texts(&on_server), vec![("milk".to_string(), false)]);
+    });
+}
+
+#[test]
+fn a_second_create_of_a_list_shows_what_stands() {
+    block_on(async {
+        let w = world();
+        w.service.create_household_shopping().unwrap();
+        let again = NewEvent {
+            change: Some(ChangeId("b-create".to_string())),
+            kind: "list.created".to_string(),
+            record_key: Some("list:list-shopping".to_string()),
+            based_on: None,
+            by: None,
+            data: json!({
+                "list_id": "list-shopping", "list_name": "Other", "list_kind": "note"
+            }),
+        };
+        let Appended::Refused { current, version } =
+            w.log.append(&LogId::Household, again).await.unwrap()
+        else {
+            panic!("a second create must be refused");
+        };
+        assert_eq!(version, Version(1));
+        assert_eq!(
+            current,
+            Some(json!({
+                "list_id": "list-shopping", "list_name": "Shopping", "list_kind": "checklist"
+            }))
+        );
+    });
+}
+
+#[test]
 fn an_item_added_and_ticked_offline_keeps_both() {
     block_on(async {
         let w = world();
@@ -363,6 +487,7 @@ fn an_item_added_and_ticked_offline_keeps_both() {
             None,
             Some(true),
             view.base_for(&list, "item-b-eggs"),
+            Some(ChangeId("b-eggs".to_string())),
         ))
         .await
         .unwrap();

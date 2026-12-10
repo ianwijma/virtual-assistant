@@ -196,7 +196,9 @@ pub fn add_item_change(
 /// The change a device queues to change the text or the tick of an item.
 /// `based_on` is the version of the item the device saw. A device that edits an item it
 /// has not seen from the server, its own pending add, passes `Version(0)` (see
-/// [`ListView::base_for`]).
+/// [`ListView::base_for`]) and the change id of that add as `added_by_change`. It is
+/// `None` when the edit is based on a real version.
+#[allow(clippy::too_many_arguments)]
 pub fn change_item_change(
     change: ChangeId,
     log: LogId,
@@ -205,12 +207,14 @@ pub fn change_item_change(
     text: Option<&str>,
     ticked: Option<bool>,
     based_on: Version,
+    added_by_change: Option<ChangeId>,
 ) -> Change {
     let payload = ListItemChanged {
         list_id: list.clone(),
         item_id: item_id.to_string(),
         item_text: text.map(str::to_string),
         ticked,
+        added_by_change,
     };
     Change {
         change,

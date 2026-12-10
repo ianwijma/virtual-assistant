@@ -1,6 +1,6 @@
 //! The events of lists: their kinds, record keys and payloads.
 
-use heem_protocol::ids::ListId;
+use heem_protocol::ids::{ChangeId, ListId};
 use serde::{Deserialize, Serialize};
 
 use crate::ports::lists::ListKind;
@@ -52,6 +52,11 @@ pub struct ListItemChanged {
     /// The new tick, when it changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticked: Option<bool>,
+    /// For an edit of an item the device added itself and has not yet seen from the
+    /// server: the change id of that add. The server accepts such an edit (based on
+    /// `Version(0)`) only when this add is the one it accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by_change: Option<ChangeId>,
 }
 
 /// Payload of `list.kind_changed`.
