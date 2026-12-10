@@ -118,6 +118,28 @@ impl SqliteTimerStore {
         })
     }
 
+    /// Where the log holds a `timer.stopped` for this occurrence.
+    pub fn stopped_seq(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        due_at: Timestamp,
+    ) -> Result<Option<Seq>, PortError> {
+        self.db.with(|connection| {
+            let seq: Option<i64> = connection
+                .query_row(
+                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 \
+                     AND kind = 'timer.stopped' \
+                     AND json_extract(event_json, '$.due_at') = ?3 \
+                     ORDER BY seq LIMIT 1",
+                    params![log_key(log), record_key, due_at.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(seq.map(|seq| Seq(seq as u64)))
+        })
+    }
+
     /// Replace what is saved with `records`, and add `events` to their logs, in
     /// one transaction.
     ///

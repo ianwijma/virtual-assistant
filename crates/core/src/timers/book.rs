@@ -76,6 +76,21 @@ pub struct Acknowledged {
     pub stops: bool,
 }
 
+/// Move a timer past the occurrence due at `due_at`, which was settled without
+/// the server ringing it: done, or waiting for its next repeat.
+fn move_on(timer: &mut Timer, due_at: Timestamp, cal: &dyn LocalCalendar) {
+    match (timer.repeat_days.is_empty(), timer.minute_of_day) {
+        (false, Some(minute)) => {
+            timer.state = TimerState::Running;
+            timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, due_at, cal));
+        }
+        _ => {
+            timer.state = TimerState::Done;
+            timer.next_due_at = None;
+        }
+    }
+}
+
 impl TimerBook {
     /// An empty book.
     pub fn new(next_id: Box<dyn FnMut() -> String + Send>) -> Self {
@@ -172,17 +187,7 @@ impl TimerBook {
             .collect();
         let mut stopped = false;
         if timer.next_due_at == Some(record.due_at) {
-            match (timer.repeat_days.is_empty(), timer.minute_of_day) {
-                (false, Some(minute)) => {
-                    timer.state = TimerState::Running;
-                    timer.next_due_at =
-                        Some(next_repeat(minute, &timer.repeat_days, record.due_at, cal));
-                }
-                _ => {
-                    timer.state = TimerState::Done;
-                    timer.next_due_at = None;
-                }
-            }
+            move_on(timer, record.due_at, cal);
         } else if !notifications.is_empty()
             && timer.state == TimerState::Ringing
             && timer.kind != TimerKind::Reminder
@@ -385,6 +390,48 @@ impl TimerBook {
             due_at: ring.due_at,
             stops: true,
         })
+    }
+
+    /// Someone stopped one occurrence of a timer, alarm or reminder. The
+    /// occurrence is one the server rang (it has ring records), or the one that
+    /// is due now and not rung yet. A ring is settled as an acknowledgment
+    /// settles it; an occurrence not rung yet moves on as if it had rung.
+    /// Returns the notifications of the occurrence that are to be settled. None
+    /// when there is no such timer or the server knows no such occurrence.
+    pub fn stop_occurrence(
+        &mut self,
+        id: &TimerId,
+        due_at: Timestamp,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Option<Vec<NotificationId>> {
+        let later_waits = self.later_ring_waits(id, due_at);
+        let timer = self.timers.iter_mut().find(|timer| &timer.id == id)?;
+        let notifications: Vec<NotificationId> = self
+            .rings
+            .iter()
+            .filter(|ring| &ring.timer_id == id && ring.due_at == due_at)
+            .map(|ring| ring.notification_id.clone())
+            .collect();
+        if !notifications.is_empty() {
+            self.rings
+                .retain(|ring| !(&ring.timer_id == id && ring.due_at == due_at));
+            if timer.kind != TimerKind::Reminder
+                && timer.state == TimerState::Ringing
+                && !later_waits
+            {
+                timer.state = if timer.repeat_days.is_empty() {
+                    TimerState::Done
+                } else {
+                    TimerState::Running
+                };
+            }
+        } else if timer.next_due_at == Some(due_at) && due_at <= now {
+            move_on(timer, due_at, cal);
+        } else {
+            return None;
+        }
+        Some(notifications)
     }
 
     /// A device connected.

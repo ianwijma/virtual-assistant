@@ -58,6 +58,7 @@ fn household_devices(
 /// Household devices are the connected ones: the directory cannot list the rest.
 /// When there is none, the ring goes to the device it was set for, where it queues,
 /// unless that device holds its own copy: then nothing is sent, and the device rings it.
+/// A reminder is not rung from a copy, so it queues on its device regardless.
 /// A connected ring device that holds its own copy is [`RingPlan::OwnCopy`]: it
 /// rings from its copy, and the server falls back only when it is not connected.
 pub fn plan_ring(
@@ -78,8 +79,9 @@ pub fn plan_ring(
             return RingPlan::Person(person.clone());
         }
         let devices = household_devices(connected, directory, None);
+        // A device's own copy does not ring reminders, so one queues there too.
         return RingPlan::Devices(if devices.is_empty() {
-            queue_on(timer.set_on.clone())
+            vec![timer.set_on.clone()]
         } else {
             devices
         });
@@ -208,6 +210,14 @@ mod tests {
         assert_eq!(plan, RingPlan::Devices(vec![device("ann-phone")]));
         let plan = plan_ring(&timer(None), &connected(&["hall"]), &directory(), &copies);
         assert_eq!(plan, RingPlan::Devices(vec![device("hall")]));
+    }
+
+    #[test]
+    fn an_anonymous_reminder_queues_on_a_device_with_its_own_copy() {
+        let mut reminder = timer(None);
+        reminder.kind = TimerKind::Reminder;
+        let plan = plan_ring(&reminder, &connected(&[]), &directory(), &Holds("kitchen"));
+        assert_eq!(plan, RingPlan::Devices(vec![device("kitchen")]));
     }
 
     #[test]
