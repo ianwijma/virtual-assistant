@@ -244,6 +244,38 @@ or not, and carries the reason when it cannot.
   approval, for anything that was sent, or for deleted data. The entry
   says why.
 
+## The access log
+
+Every admin read or change of another person's data is in the access log.
+
+- **These admin actions write an entry:** every read or change of another
+  person's person record, devices, settings, assistants and photo (the
+  people, devices, settings, assistants and photo handlers). Household
+  things and the admin's own things are not logged. A listing that shows
+  several people's things (devices, removed people, assistants) writes
+  one entry per other person shown, with the listing's message as
+  `request_type`. `people.list` and `devices.revoke` are handled in the
+  connection dispatch (`apps/server/src/connection/session.rs`), outside
+  the admin handlers, and are not yet logged.
+- **The person filter matches both sides** in the access log: the admin
+  who acted and the person whose things were read. In the settings audit
+  log it matches who made the change, not whose setting it is. An owner
+  filter can follow.
+- **Entries are kept with no deletion for now,** in the access log and
+  the settings audit log, like the summoning log. Their retention is
+  decided together with the summoning log's, see the open question
+  below.
+
+## How a log is read
+
+- **Every log read returns at most 200 entries, newest first.** This holds
+  for the request timelines, the summoning decisions, the settings audit
+  log and the access log.
+- **The next page is asked with `before`.** The request can carry an
+  optional `before` position: the time and the entry id (as tie-break) of
+  the last entry of the previous page. The reply says whether older
+  entries exist.
+
 ## First-run setup
 
 A new server is set up here. Opening the server's address in a browser
@@ -357,6 +389,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   stays fixed, and the device page only shows it.
 
 ## Open questions
+
+- How long are the rows of the summoning log, the access-log entries and
+  the settings audit entries kept? Nothing is deleted now. See the
+  summoning-log retention question in
+  [summoning](../voice/summoning.md).
 
 Admin pages: a member's own things.
 
