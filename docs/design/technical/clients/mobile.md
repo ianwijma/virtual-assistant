@@ -143,13 +143,17 @@ drawn is not yet looked into.
   bottom value is 0, because the screen is resized for the keyboard. The
   shared UI keeps its content clear of the bars with these variables,
   which is work for the thread that owns the shared UI.
-- **Reading: the app is sideloaded for now and is not released in a
-  store,** so there is no release key and no signing secrets yet.
-  Android refuses to install an APK that has no signature at all, so the
-  release job signs each APK with a throwaway key it makes during the
-  run. Because the key differs per release, an update needs the earlier
-  app removed first. A lasting release key is chosen before a store
-  release. See `docs/open-questions.md`, "To confirm".
+- **The app is sideloaded for now and is not in a store.** Every APK,
+  built locally or by CI, is signed with one fixed test key that is kept
+  in the repository, `sideload-test.jks` in the Android project, and is
+  not a secret. A new APK therefore installs over the old one without
+  removing it. The key is not safe for a store, since anyone can sign
+  with it. A lasting, secret release key is chosen before a store
+  release.
+- **The Android job also runs on a pull request that changes the Android
+  project or its workflow,** so a broken build is seen before a release.
+  There it builds the APK, keeps it as a workflow artifact and publishes
+  nothing. A release candidate publishes the APK with the release.
 
 ## Settings
 
@@ -189,19 +193,3 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- Reading: the Android app is sideloaded for now and is not released in
-  a store, so there is no release key and no signing secrets yet.
-  Android refuses to install an APK that has no signature at all, so
-  the release job signs each APK with a throwaway key it makes during
-  the run. Because the key differs per release, an update needs the
-  earlier app removed first. A lasting release key is chosen before a
-  store release.
-  Owner's words (2026-12-10): "Can we leave the [APKs unsigned] right
-  now? I'm not planning to release it on the store right now. It will
-  be a sideloaded app for now."
-- Does the Android job also run on a pull request that changes the
-  Android project or its workflow, so a broken build is seen before a
-  release?
-  Suggested answer: yes, on those pull requests only; it builds the APK
-  and keeps it as a workflow artifact, and publishes nothing.
-  (from 2. Next)
