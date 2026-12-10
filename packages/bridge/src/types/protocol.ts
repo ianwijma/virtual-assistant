@@ -948,6 +948,801 @@ envelope: Envelope, } | { "step": "server",
  */
 envelope: Envelope, } | { "step": "disconnected" } | { "step": "reconnected" };
 
+export type RoomId = string;
+
+export type AssistantOwner = { "type": "household" } | { "type": "person", 
+/**
+ * The person.
+ */
+person: PersonId, };
+
+export type DeviceChoice = { "type": "all" } | { "type": "chosen", 
+/**
+ * The devices.
+ */
+devices: Array<DeviceId>, };
+
+export type ModuleChoice = { "type": "all" } | { "type": "named", 
+/**
+ * The names of the modules.
+ */
+module_names: Array<string>, };
+
+export type WakePhrase = { 
+/**
+ * The ways to spell the phrase: the phrase as the household typed it
+ * first, then its other spellings.
+ */
+spellings: Array<string>, };
+
+export type FigureChoice = { 
+/**
+ * The figure, for example `axolotl`.
+ */
+figure_id: string, 
+/**
+ * The choice made for each option: option name to choice name.
+ */
+choices: { [key in string]: string }, };
+
+export type AssistantDraft = { 
+/**
+ * The name of the assistant.
+ */
+name: string, 
+/**
+ * The language it speaks, for example `en`.
+ */
+language: string, 
+/**
+ * It serves guests.
+ */
+serves_guests: boolean, 
+/**
+ * Whose it is.
+ */
+owner: AssistantOwner, 
+/**
+ * A person's own assistant also answers the rest of the household.
+ */
+shared_with_household: boolean, 
+/**
+ * The assistant's personality and purpose, part of its instructions.
+ */
+personality?: string, 
+/**
+ * The AI provider, for example `openrouter`.
+ */
+provider_name: string, 
+/**
+ * The model at that provider.
+ */
+model_name: string, 
+/**
+ * The modules it has.
+ */
+modules: ModuleChoice, 
+/**
+ * The phrases that wake it, in order.
+ */
+wake_phrases: Array<WakePhrase>, 
+/**
+ * The text-to-speech voice. Absent means the household's default voice.
+ */
+voice_id?: string, 
+/**
+ * The figure. Absent means no figure: a sound wave is shown.
+ */
+figure?: FigureChoice, 
+/**
+ * The devices it is on.
+ */
+devices: DeviceChoice, };
+
+export type AssistantRecord = { 
+/**
+ * The assistant's id.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the assistant.
+ */
+name: string, 
+/**
+ * The language it speaks, for example `en`.
+ */
+language: string, 
+/**
+ * It serves guests.
+ */
+serves_guests: boolean, 
+/**
+ * Whose it is.
+ */
+owner: AssistantOwner, 
+/**
+ * A person's own assistant also answers the rest of the household.
+ */
+shared_with_household: boolean, 
+/**
+ * The assistant's personality and purpose, part of its instructions.
+ */
+personality?: string, 
+/**
+ * The AI provider, for example `openrouter`.
+ */
+provider_name: string, 
+/**
+ * The model at that provider.
+ */
+model_name: string, 
+/**
+ * The modules it has.
+ */
+modules: ModuleChoice, 
+/**
+ * The phrases that wake it, in order.
+ */
+wake_phrases: Array<WakePhrase>, 
+/**
+ * The text-to-speech voice. Absent means the household's default voice.
+ */
+voice_id?: string, 
+/**
+ * The figure. Absent means no figure: a sound wave is shown.
+ */
+figure?: FigureChoice, 
+/**
+ * The devices it is on.
+ */
+devices: DeviceChoice, };
+
+export type SettingOwner = { "type": "household" } | { "type": "person", 
+/**
+ * The person.
+ */
+person: PersonId, } | { "type": "device", 
+/**
+ * The device.
+ */
+device: DeviceId, };
+
+export type SettingValue = { 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The value, as JSON.
+ */
+value: unknown, };
+
+export type ListedDevice = { 
+/**
+ * The id of the device.
+ */
+device: DeviceId, 
+/**
+ * The name of the device.
+ */
+name: string, 
+/**
+ * Whether the device is a person's or the household's.
+ */
+kind: DeviceKind, 
+/**
+ * The person the device belongs to. Absent for a household device.
+ */
+person?: PersonId, 
+/**
+ * The name of the room the device is in.
+ */
+room_name?: string, 
+/**
+ * When the device was registered.
+ */
+registered_at: Timestamp, 
+/**
+ * The device was removed and its credential cancelled.
+ */
+revoked: boolean, 
+/**
+ * The device is connected now.
+ */
+connected: boolean, };
+
+export type PersonRecord = { 
+/**
+ * The id of the person.
+ */
+person: PersonId, 
+/**
+ * The email address of the person.
+ */
+email: string, 
+/**
+ * What the person may do.
+ */
+role: Role, 
+/**
+ * The person is removed.
+ */
+removed: boolean, 
+/**
+ * The person has a photo. Clients fetch it with `GET /people/{person_id}/photo`.
+ */
+has_photo: boolean, 
+/**
+ * The devices of the person.
+ */
+devices: Array<DeviceId>, };
+
+export type ListedInvite = { 
+/**
+ * The invite code.
+ */
+code: string, 
+/**
+ * How many devices may use the invite. Unlimited when absent.
+ */
+max_devices?: number, 
+/**
+ * How many devices were added with it.
+ */
+devices_added: number, 
+/**
+ * Until when the invite works. Unlimited when absent.
+ */
+valid_until?: Timestamp, 
+/**
+ * The person who made the invite.
+ */
+created_by: PersonId, };
+
+export type ListedRoom = { 
+/**
+ * The id of the room.
+ */
+room: RoomId, 
+/**
+ * The name of the room.
+ */
+room_name: string, };
+
+export type ListedModule = { 
+/**
+ * The name of the module.
+ */
+module_name: string, };
+
+export type ProviderState = "not_set_up" | "ready" | "failing";
+
+export type ListedProvider = { 
+/**
+ * The name of the provider, for example `openrouter`.
+ */
+provider_name: string, 
+/**
+ * The provider needs an API key.
+ */
+needs_key: boolean, 
+/**
+ * Where the provider stands.
+ */
+state: ProviderState, };
+
+export type FeedbackKind = "bug_report" | "suggestion";
+
+export type FeedbackStatus = "waiting_for_review" | "sending" | "sent";
+
+export type ListedReport = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * What kind of report it is.
+ */
+kind: FeedbackKind, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * The name shown in the issue.
+ */
+filed_by_name: string, 
+/**
+ * When it was filed.
+ */
+filed_at: Timestamp, 
+/**
+ * Where it is in its life.
+ */
+status: FeedbackStatus, };
+
+export type AdminRefusedReason = "not_found" | "last_admin" | "last_assistant" | "not_to_yourself" | "invalid_value" | "already_sent" | "report_changed" | "no_git_hub_token" | "service_failed" | "link_not_valid";
+
+export type AdminRefused = { 
+/**
+ * Why it was refused.
+ */
+reason: AdminRefusedReason, 
+/**
+ * More about the failure, when there is something to say.
+ */
+detail?: string, };
+
+export type ListAssistants = Record<string, never>;
+
+export type AssistantsListed = { 
+/**
+ * The assistants.
+ */
+assistants: Array<AssistantRecord>, };
+
+export type GetAssistant = { 
+/**
+ * The assistant.
+ */
+assistant: AssistantId, };
+
+export type AssistantFound = { 
+/**
+ * The assistant.
+ */
+assistant: AssistantRecord, };
+
+export type CreateAssistant = { 
+/**
+ * What the assistant is like.
+ */
+draft: AssistantDraft, };
+
+export type AssistantCreated = { 
+/**
+ * The new assistant.
+ */
+assistant: AssistantRecord, };
+
+export type ChangeAssistant = { 
+/**
+ * The assistant to change.
+ */
+assistant: AssistantId, 
+/**
+ * What it is like from now on.
+ */
+draft: AssistantDraft, };
+
+export type AssistantChanged = { 
+/**
+ * The assistant as it is now.
+ */
+assistant: AssistantRecord, };
+
+export type RemoveAssistant = { 
+/**
+ * The assistant to remove.
+ */
+assistant: AssistantId, };
+
+export type AssistantRemoved = Record<string, never>;
+
+export type AssignAssistant = { 
+/**
+ * The assistant.
+ */
+assistant: AssistantId, 
+/**
+ * Whose it is from now on.
+ */
+owner: AssistantOwner, 
+/**
+ * The devices it is on from now on.
+ */
+devices: DeviceChoice, };
+
+export type ListProviders = Record<string, never>;
+
+export type ProvidersListed = { 
+/**
+ * The providers.
+ */
+providers: Array<ListedProvider>, };
+
+export type TestProvider = { 
+/**
+ * The provider to try.
+ */
+provider_name: string, 
+/**
+ * The model to try.
+ */
+model_name: string, };
+
+export type ProviderTested = { 
+/**
+ * The model answered.
+ */
+works: boolean, 
+/**
+ * What went wrong, when it did not work.
+ */
+detail?: string, };
+
+export type TestVoice = { 
+/**
+ * The voice.
+ */
+voice_id: string, 
+/**
+ * The language of the sentence, for example `en`.
+ */
+language: string, 
+/**
+ * The sentence. A fixed sentence when absent.
+ */
+sentence?: string, };
+
+export type VoiceTested = { 
+/**
+ * The sound, in order.
+ */
+frames: Array<AudioFrame>, };
+
+export type TestTranscription = { 
+/**
+ * The speech-to-text provider. The household's choice when absent.
+ */
+provider_name?: string, 
+/**
+ * The language of the clip, for example `en`.
+ */
+language: string, };
+
+export type TranscriptionTested = { 
+/**
+ * The provider transcribed the clip.
+ */
+works: boolean, 
+/**
+ * What the provider heard. Empty when it did not work.
+ */
+transcript: string, };
+
+export type SetupSpeech = { 
+/**
+ * The speech provider.
+ */
+provider: string, 
+/**
+ * The language, for example `en`.
+ */
+language: string, 
+/**
+ * The voice.
+ */
+voice: string, };
+
+export type ListModules = Record<string, never>;
+
+export type ModulesListed = { 
+/**
+ * The modules.
+ */
+modules: Array<ListedModule>, };
+
+export type ListSecretNames = Record<string, never>;
+
+export type SecretNames = { 
+/**
+ * The names, never the values.
+ */
+secret_names: Array<string>, };
+
+export type SetSecret = { 
+/**
+ * The name of the secret.
+ */
+secret_name: string, 
+/**
+ * The value of the secret.
+ */
+secret_value: string, };
+
+export type SecretSaved = Record<string, never>;
+
+export type RemoveSecret = { 
+/**
+ * The name of the secret.
+ */
+secret_name: string, };
+
+export type SecretRemoved = { 
+/**
+ * There was such a secret.
+ */
+was_stored: boolean, };
+
+export type ReadSettings = { 
+/**
+ * Whose settings.
+ */
+owner: SettingOwner, 
+/**
+ * Only these keys. Every setting when absent.
+ */
+setting_keys?: Array<string>, };
+
+export type SettingsValues = { 
+/**
+ * Whose settings.
+ */
+owner: SettingOwner, 
+/**
+ * The values.
+ */
+values: Array<SettingValue>, };
+
+export type WriteSettings = { 
+/**
+ * Whose settings.
+ */
+owner: SettingOwner, 
+/**
+ * The values to write.
+ */
+values: Array<SettingValue>, };
+
+export type SettingsWritten = { 
+/**
+ * The keys the sender may not write. The rest were written.
+ */
+denied: Array<string>, };
+
+export type ListReports = Record<string, never>;
+
+export type ReportsListed = { 
+/**
+ * The reports.
+ */
+reports: Array<ListedReport>, };
+
+export type PreviewReport = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
+export type ReportPreviewed = { 
+/**
+ * The repository, as `owner/name`.
+ */
+repository: string, 
+/**
+ * The issue title.
+ */
+title: string, 
+/**
+ * The issue text, in Markdown.
+ */
+body: string, 
+/**
+ * The revision of the report the preview was built from. Sending needs it.
+ */
+review_revision: bigint, };
+
+export type SendReport = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision from the preview.
+ */
+review_revision: bigint, 
+/**
+ * The repository from the preview.
+ */
+previewed_repository: string, };
+
+export type ReportSent = { 
+/**
+ * The address of the issue.
+ */
+issue_url: string, };
+
+export type SetGithubToken = { 
+/**
+ * The token.
+ */
+github_token: string, };
+
+export type GithubTokenSaved = Record<string, never>;
+
+export type RemoveReportAttachment = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The place of the attachment in the report, from 0.
+ */
+position: number, };
+
+export type RestoreReportAttachment = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The place of the attachment in the report, from 0.
+ */
+position: number, };
+
+export type RemoveReportLogs = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
+export type RestoreReportLogs = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
+export type ReportEdited = Record<string, never>;
+
+export type GetPerson = { 
+/**
+ * The person.
+ */
+person: PersonId, };
+
+export type PersonFound = { 
+/**
+ * The person.
+ */
+person: PersonRecord, };
+
+export type ListRemovedPeople = Record<string, never>;
+
+export type RemovedPeopleListed = { 
+/**
+ * The removed people.
+ */
+people: Array<PersonRecord>, };
+
+export type SetPersonRole = { 
+/**
+ * The person.
+ */
+person: PersonId, 
+/**
+ * The new role.
+ */
+role: Role, };
+
+export type RemovePerson = { 
+/**
+ * The person.
+ */
+person: PersonId, };
+
+export type RestorePerson = { 
+/**
+ * The person.
+ */
+person: PersonId, };
+
+export type PersonChanged = { 
+/**
+ * The person as they are now.
+ */
+person: PersonRecord, };
+
+export type ListDevices = Record<string, never>;
+
+export type DevicesListed = { 
+/**
+ * The devices.
+ */
+devices: Array<ListedDevice>, };
+
+export type GetDevice = { 
+/**
+ * The device.
+ */
+device: DeviceId, };
+
+export type DeviceFound = { 
+/**
+ * The device.
+ */
+device: ListedDevice, 
+/**
+ * What the device can do.
+ */
+capabilities: Capabilities, 
+/**
+ * The assistants on the device.
+ */
+assistants: Array<AssistantId>, };
+
+export type RenameDevice = { 
+/**
+ * The device.
+ */
+device: DeviceId, 
+/**
+ * The new name.
+ */
+name: string, };
+
+export type SetDeviceRoom = { 
+/**
+ * The device.
+ */
+device: DeviceId, 
+/**
+ * The name of the room. Absent takes the device out of its room.
+ */
+room_name?: string, };
+
+export type ListDeviceInvites = Record<string, never>;
+
+export type DeviceInvitesListed = { 
+/**
+ * The invites.
+ */
+invites: Array<ListedInvite>, };
+
+export type ListRooms = Record<string, never>;
+
+export type RoomsListed = { 
+/**
+ * The rooms.
+ */
+rooms: Array<ListedRoom>, };
+
+export type IssueSignInCode = { 
+/**
+ * The email address of the person.
+ */
+email: string, };
+
+export type IssueSignInCodeForDevice = Record<string, never>;
+
+export type SignInCodeIssued = { 
+/**
+ * The code.
+ */
+code: string, 
+/**
+ * Until when the code works.
+ */
+valid_until: Timestamp, };
+
+export type CreateAdminLink = Record<string, never>;
+
+export type AdminLinkCreated = { 
+/**
+ * The address of the admin panel with the link's token.
+ */
+url: string, 
+/**
+ * Until when the link works. It works once.
+ */
+valid_until: Timestamp, };
+
+export type SignInLink = { 
+/**
+ * The token from the link.
+ */
+link_token: string, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -1005,4 +1800,74 @@ export type Messages = {
   "character.tag": TagEvent,
   "health.ping": Ping,
   "health.pong": Pong,
+  "admin.refused": AdminRefused,
+  "assistants.list": ListAssistants,
+  "assistants.listed": AssistantsListed,
+  "assistants.get": GetAssistant,
+  "assistants.record": AssistantFound,
+  "assistants.create": CreateAssistant,
+  "assistants.created": AssistantCreated,
+  "assistants.change": ChangeAssistant,
+  "assistants.changed": AssistantChanged,
+  "assistants.remove": RemoveAssistant,
+  "assistants.removed": AssistantRemoved,
+  "assistants.assign": AssignAssistant,
+  "ai_providers.list": ListProviders,
+  "ai_providers.listed": ProvidersListed,
+  "ai_providers.test": TestProvider,
+  "ai_providers.tested": ProviderTested,
+  "speech.test_voice": TestVoice,
+  "speech.voice_tested": VoiceTested,
+  "speech.test_transcription": TestTranscription,
+  "speech.transcription_tested": TranscriptionTested,
+  "setup.speech": SetupSpeech,
+  "modules.list": ListModules,
+  "modules.listed": ModulesListed,
+  "vault.list_names": ListSecretNames,
+  "vault.names": SecretNames,
+  "vault.set": SetSecret,
+  "vault.saved": SecretSaved,
+  "vault.remove": RemoveSecret,
+  "vault.removed": SecretRemoved,
+  "settings.read": ReadSettings,
+  "settings.values": SettingsValues,
+  "settings.write": WriteSettings,
+  "settings.written": SettingsWritten,
+  "feedback.list": ListReports,
+  "feedback.reports": ReportsListed,
+  "feedback.preview": PreviewReport,
+  "feedback.previewed": ReportPreviewed,
+  "feedback.send": SendReport,
+  "feedback.sent": ReportSent,
+  "feedback.set_token": SetGithubToken,
+  "feedback.token_saved": GithubTokenSaved,
+  "feedback.remove_attachment": RemoveReportAttachment,
+  "feedback.restore_attachment": RestoreReportAttachment,
+  "feedback.remove_logs": RemoveReportLogs,
+  "feedback.restore_logs": RestoreReportLogs,
+  "feedback.edited": ReportEdited,
+  "people.get": GetPerson,
+  "people.record": PersonFound,
+  "people.list_removed": ListRemovedPeople,
+  "people.removed_list": RemovedPeopleListed,
+  "people.set_role": SetPersonRole,
+  "people.remove": RemovePerson,
+  "people.restore": RestorePerson,
+  "people.changed": PersonChanged,
+  "devices.list": ListDevices,
+  "devices.listed": DevicesListed,
+  "devices.get": GetDevice,
+  "devices.record": DeviceFound,
+  "devices.rename": RenameDevice,
+  "devices.set_room": SetDeviceRoom,
+  "devices.invite_list": ListDeviceInvites,
+  "devices.invites": DeviceInvitesListed,
+  "rooms.list": ListRooms,
+  "rooms.listed": RoomsListed,
+  "signin.code_issue": IssueSignInCode,
+  "signin.code_for_device": IssueSignInCodeForDevice,
+  "signin.code_issued": SignInCodeIssued,
+  "admin_link.create": CreateAdminLink,
+  "admin_link.created": AdminLinkCreated,
+  "signin.link": SignInLink,
 };

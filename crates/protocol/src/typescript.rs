@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    assistants, audio, character, devices, figure, health, ids, notifications, people, permission,
-    reference, session, setup, signin, sync, voice,
+    admin, assistants, audio, character, devices, figure, health, ids, notifications, people,
+    permission, reference, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -171,6 +171,98 @@ pub fn protocol_ts() -> String {
     o.plain::<figure::Pose>();
     // Reference conversation.
     o.plain::<reference::Step>();
+    // Admin.
+    o.plain::<admin::RoomId>();
+    o.plain::<admin::AssistantOwner>();
+    o.plain::<admin::DeviceChoice>();
+    o.plain::<admin::ModuleChoice>();
+    o.plain::<admin::WakePhrase>();
+    o.plain::<admin::FigureChoice>();
+    o.plain::<admin::AssistantDraft>();
+    o.plain::<admin::AssistantRecord>();
+    o.plain::<admin::SettingOwner>();
+    o.plain::<admin::SettingValue>();
+    o.plain::<admin::ListedDevice>();
+    o.plain::<admin::PersonRecord>();
+    o.plain::<admin::ListedInvite>();
+    o.plain::<admin::ListedRoom>();
+    o.plain::<admin::ListedModule>();
+    o.plain::<admin::ProviderState>();
+    o.plain::<admin::ListedProvider>();
+    o.plain::<admin::FeedbackKind>();
+    o.plain::<admin::FeedbackStatus>();
+    o.plain::<admin::ListedReport>();
+    o.plain::<admin::AdminRefusedReason>();
+    o.message::<admin::AdminRefused>();
+    o.message::<admin::ListAssistants>();
+    o.message::<admin::AssistantsListed>();
+    o.message::<admin::GetAssistant>();
+    o.message::<admin::AssistantFound>();
+    o.message::<admin::CreateAssistant>();
+    o.message::<admin::AssistantCreated>();
+    o.message::<admin::ChangeAssistant>();
+    o.message::<admin::AssistantChanged>();
+    o.message::<admin::RemoveAssistant>();
+    o.message::<admin::AssistantRemoved>();
+    o.message::<admin::AssignAssistant>();
+    o.message::<admin::ListProviders>();
+    o.message::<admin::ProvidersListed>();
+    o.message::<admin::TestProvider>();
+    o.message::<admin::ProviderTested>();
+    o.message::<admin::TestVoice>();
+    o.message::<admin::VoiceTested>();
+    o.message::<admin::TestTranscription>();
+    o.message::<admin::TranscriptionTested>();
+    o.message::<admin::SetupSpeech>();
+    o.message::<admin::ListModules>();
+    o.message::<admin::ModulesListed>();
+    o.message::<admin::ListSecretNames>();
+    o.message::<admin::SecretNames>();
+    o.message::<admin::SetSecret>();
+    o.message::<admin::SecretSaved>();
+    o.message::<admin::RemoveSecret>();
+    o.message::<admin::SecretRemoved>();
+    o.message::<admin::ReadSettings>();
+    o.message::<admin::SettingsValues>();
+    o.message::<admin::WriteSettings>();
+    o.message::<admin::SettingsWritten>();
+    o.message::<admin::ListReports>();
+    o.message::<admin::ReportsListed>();
+    o.message::<admin::PreviewReport>();
+    o.message::<admin::ReportPreviewed>();
+    o.message::<admin::SendReport>();
+    o.message::<admin::ReportSent>();
+    o.message::<admin::SetGithubToken>();
+    o.message::<admin::GithubTokenSaved>();
+    o.message::<admin::RemoveReportAttachment>();
+    o.message::<admin::RestoreReportAttachment>();
+    o.message::<admin::RemoveReportLogs>();
+    o.message::<admin::RestoreReportLogs>();
+    o.message::<admin::ReportEdited>();
+    o.message::<admin::GetPerson>();
+    o.message::<admin::PersonFound>();
+    o.message::<admin::ListRemovedPeople>();
+    o.message::<admin::RemovedPeopleListed>();
+    o.message::<admin::SetPersonRole>();
+    o.message::<admin::RemovePerson>();
+    o.message::<admin::RestorePerson>();
+    o.message::<admin::PersonChanged>();
+    o.message::<admin::ListDevices>();
+    o.message::<admin::DevicesListed>();
+    o.message::<admin::GetDevice>();
+    o.message::<admin::DeviceFound>();
+    o.message::<admin::RenameDevice>();
+    o.message::<admin::SetDeviceRoom>();
+    o.message::<admin::ListDeviceInvites>();
+    o.message::<admin::DeviceInvitesListed>();
+    o.message::<admin::ListRooms>();
+    o.message::<admin::RoomsListed>();
+    o.message::<admin::IssueSignInCode>();
+    o.message::<admin::IssueSignInCodeForDevice>();
+    o.message::<admin::SignInCodeIssued>();
+    o.message::<admin::CreateAdminLink>();
+    o.message::<admin::AdminLinkCreated>();
+    o.message::<admin::SignInLink>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
