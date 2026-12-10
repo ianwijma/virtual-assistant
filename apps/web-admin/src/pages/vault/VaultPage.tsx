@@ -10,7 +10,13 @@ import {
   Sheet,
   SheetLayer,
 } from "@heem/ui";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { VaultApi } from "./api";
 
 /** What the open sheet is for: a new secret, a new value for one, or removing one. */
@@ -36,20 +42,31 @@ function messageOf(error: unknown): string {
 export function VaultPage(props: { api: VaultApi }) {
   const { api } = props;
   const [names, setNames] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [loadProblem, setLoadProblem] = useState("");
   const [open, setOpen] = useState<Open | undefined>();
   const [typedName, setTypedName] = useState("");
   const [typedValue, setTypedValue] = useState("");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
+  // Which sheet is open now, and which list request is the newest.
+  const sheetId = useRef(0);
+  const listId = useRef(0);
 
   const reload = useCallback(() => {
+    listId.current += 1;
+    const mine = listId.current;
     api.listNames().then(
       (listed) => {
+        if (mine !== listId.current) return;
         setNames(listed);
+        setLoaded(true);
         setLoadProblem("");
       },
-      (error: unknown) => setLoadProblem(messageOf(error)),
+      (error: unknown) => {
+        if (mine !== listId.current) return;
+        setLoadProblem(messageOf(error));
+      },
     );
   }, [api]);
 
@@ -59,29 +76,38 @@ export function VaultPage(props: { api: VaultApi }) {
 
   // Closing always clears what was typed, the value above all.
   const close = () => {
+    sheetId.current += 1;
     setOpen(undefined);
     setTypedName("");
     setTypedValue("");
     setProblem("");
+    setSending(false);
   };
 
   const begin = (next: Open) => {
+    sheetId.current += 1;
     setTypedName("");
     setTypedValue("");
     setProblem("");
+    setSending(false);
     setOpen(next);
   };
 
   const send = (work: Promise<void>) => {
+    const mine = sheetId.current;
     setSending(true);
     setProblem("");
     work.then(
       () => {
-        setSending(false);
+        if (mine !== sheetId.current) {
+          reload();
+          return;
+        }
         close();
         reload();
       },
       (error: unknown) => {
+        if (mine !== sheetId.current) return;
         setSending(false);
         setProblem(messageOf(error));
       },
@@ -91,7 +117,10 @@ export function VaultPage(props: { api: VaultApi }) {
   const save = () => {
     if (open === undefined || open.kind === "remove") return;
     const secretName = open.kind === "add" ? typedName : open.secretName;
-    send(api.setSecret(secretName, typedValue));
+    // The value leaves the page here: only this local goes to the request.
+    const secretValue = typedValue;
+    setTypedValue("");
+    send(api.setSecret(secretName, secretValue));
   };
 
   const remove = () => {
@@ -112,7 +141,13 @@ export function VaultPage(props: { api: VaultApi }) {
       />
       {loadProblem ? <Banner kind="error">{loadProblem}</Banner> : null}
       <List kind="inset">
-        {names.length === 0 ? (
+        {!loaded ? (
+          <EmptyLine>
+            {loadProblem
+              ? "The secrets could not be loaded."
+              : "Loading the secrets."}
+          </EmptyLine>
+        ) : names.length === 0 ? (
           <EmptyLine>No secrets are stored.</EmptyLine>
         ) : (
           names.map((secretName) => (
