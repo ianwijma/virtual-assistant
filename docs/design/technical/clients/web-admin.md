@@ -224,7 +224,13 @@ are a plain list under the search field.
   package "Speech engines in the server".** The catalogue starts with the
   Piper voice ljspeech and the Kokoro voices. Until that package is
   merged, the selector shows the voices the server reports, which is an
-  empty list on a real server, and the download control stays hidden. See
+  empty list on a real server, and the download control stays hidden. Nothing
+  is added to the server's voice list in the meantime, so an assistant's
+  voice cannot be changed on a real server until that package is merged.
+  The pull requests of the package "Admin pages: assistants, AI and speech"
+  go to the owner's review with the voice clause of their "Done when" shown
+  by the pages' test only; the clause is proven against the real server
+  after the package "Speech engines in the server". See
   [text to speech](../voice/text-to-speech.md).
 - **The model list of the selector shows every model the provider
   reports.** "Use a model by name" takes any model.

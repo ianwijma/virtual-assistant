@@ -154,7 +154,10 @@ server". The voice and model selector of the admin panel shows what the
 server reports. Until that package is merged, the server's list message
 `speech.list_voices` answers with an empty list, a preview is refused
 because no speech engine is loaded, and the selector's download control
-stays hidden. See [the admin panel](../clients/web-admin.md).
+stays hidden. Nothing is added to the server's voice list in the
+meantime: on a real server the selector shows no voices, and an
+assistant's voice cannot be changed there until that package is merged. See
+[the admin panel](../clients/web-admin.md).
 
 ## Verified and assumed
 
@@ -221,3 +224,7 @@ Assumed, needing a build to confirm:
   checked. See [Local voices](#local-voices).
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
+
+## Open questions
+
+None at the moment.
