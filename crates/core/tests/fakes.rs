@@ -14,7 +14,7 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, PermissionChe
 use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_core::ports::storage::Storage;
+use heem_core::ports::storage::{OutboxStore, ReadPositionStore, SavedEventStore};
 use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use heem_core::ports::wake_word::{WakePhrase, WakeWord};
@@ -51,20 +51,103 @@ fn new_event(change: &str, record_key: &str, based_on: Option<u64>) -> NewEvent 
     }
 }
 
+fn change(id: &str) -> heem_protocol::sync::Change {
+    heem_protocol::sync::Change {
+        change: ChangeId(id.into()),
+        log: LogId::Household,
+        record_key: None,
+        based_on: None,
+        kind: "list.item_added".into(),
+        data: json!({}),
+    }
+}
+
+fn log_event(seq: u64, kind: &str) -> heem_protocol::sync::LogEvent {
+    heem_protocol::sync::LogEvent {
+        seq: Seq(seq),
+        kind: kind.into(),
+        record_key: None,
+        by: None,
+        at: Timestamp(1),
+        data: json!({}),
+    }
+}
+
 #[test]
-fn storage_put_get_scan() {
+fn outbox_add_waiting_remove() {
     block_on(async {
-        let store = MemoryStorage::new();
-        let writes = vec![
-            ("a/1".to_string(), Some(vec![1])),
-            ("a/2".to_string(), Some(vec![2])),
-            ("b/1".to_string(), Some(vec![3])),
-        ];
-        store.put(writes).await.unwrap();
-        assert_eq!(store.get("a/1").await.unwrap(), Some(vec![1]));
-        assert_eq!(store.scan("a/").await.unwrap().len(), 2);
-        store.put(vec![("a/1".to_string(), None)]).await.unwrap();
-        assert_eq!(store.get("a/1").await.unwrap(), None);
+        let outbox = MemoryOutbox::new();
+        outbox.add(change("a")).await.unwrap();
+        outbox.add(change("b")).await.unwrap();
+        outbox.add(change("c")).await.unwrap();
+        outbox
+            .remove(vec![ChangeId("b".into()), ChangeId("zzz".into())])
+            .await
+            .unwrap();
+        let ids: Vec<_> = outbox
+            .waiting()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|change| change.change.0)
+            .collect();
+        assert_eq!(ids, ["a", "c"]);
+    });
+}
+
+#[test]
+fn read_positions_set_position_all() {
+    block_on(async {
+        let positions = MemoryReadPositions::new();
+        assert_eq!(positions.position(&LogId::Household).await.unwrap(), None);
+        positions.set(&LogId::Household, Seq(2)).await.unwrap();
+        positions.set(&LogId::Household, Seq(5)).await.unwrap();
+        assert_eq!(
+            positions.position(&LogId::Household).await.unwrap(),
+            Some(Seq(5))
+        );
+        assert_eq!(positions.all().await.unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn saved_events_save_after_replaces() {
+    block_on(async {
+        let events = MemorySavedEvents::new();
+        let log = LogId::Household;
+        events
+            .save(&log, vec![log_event(2, "x"), log_event(1, "x")])
+            .await
+            .unwrap();
+        events.save(&log, vec![log_event(2, "y")]).await.unwrap();
+        let after = events.after(&log, Seq(0)).await.unwrap();
+        let kinds: Vec<_> = after.iter().map(|event| event.kind.as_str()).collect();
+        assert_eq!(kinds, ["x", "y"]);
+        assert_eq!(events.after(&log, Seq(1)).await.unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn sign_in_and_last_page_keep_kept_forget() {
+    use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
+    block_on(async {
+        let sign_in = MemorySignIn::new();
+        assert_eq!(sign_in.kept().await.unwrap(), None);
+        let kept = KeptSignIn {
+            address: "wss://home".into(),
+            server_key_fingerprint: None,
+            credential: Credential("secret".into()),
+        };
+        sign_in.keep(kept.clone()).await.unwrap();
+        assert_eq!(sign_in.kept().await.unwrap(), Some(kept));
+        sign_in.forget().await.unwrap();
+        assert_eq!(sign_in.kept().await.unwrap(), None);
+
+        let page = MemoryLastPage::new();
+        page.keep("/lists".into()).await.unwrap();
+        assert_eq!(page.kept().await.unwrap().as_deref(), Some("/lists"));
+        page.forget().await.unwrap();
+        assert_eq!(page.kept().await.unwrap(), None);
     });
 }
 

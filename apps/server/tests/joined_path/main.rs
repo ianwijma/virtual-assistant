@@ -13,7 +13,7 @@ use std::time::Duration;
 use common::client::code_sent_to;
 use common::{SmtpSink, https_get};
 use heem_bridge::native_network::PinnedNetwork;
-use heem_core::fakes::{MemoryStorage, ScriptedAiProvider};
+use heem_core::fakes::{MemoryLastPage, MemorySignIn, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
 use heem_core::ports::network::Network;
 use heem_protocol::assistants::AssistantsAssigned;
@@ -96,8 +96,14 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
 
     // 2. The panel: firstRun.ts, in its order.
     // The tab's temporary storage, which a reload of the page keeps.
-    let tab_storage = Arc::new(MemoryStorage::new());
-    let mut panel = Ui::start_with_storage(panel_network.clone(), &address, tab_storage.clone());
+    let tab_sign_in = Arc::new(MemorySignIn::new());
+    let tab_last_page = Arc::new(MemoryLastPage::new());
+    let mut panel = Ui::start_with_stores(
+        panel_network.clone(),
+        &address,
+        tab_sign_in.clone(),
+        tab_last_page.clone(),
+    );
     let (needed, _) = panel.expect::<SetupNeeded>().await;
     assert!(!needed.mail_account_set);
     let _: SetupSaved = panel
@@ -192,7 +198,8 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     // with the kept credential, with no new code, and the set-up goes on.
     drop(panel);
     let mails_before_reload = mails_to(&sink, email);
-    let mut panel = Ui::start_with_storage(panel_network.clone(), &address, tab_storage);
+    let mut panel =
+        Ui::start_with_stores(panel_network.clone(), &address, tab_sign_in, tab_last_page);
     let (kept, _) = panel.expect::<PageLocation>().await;
     assert_eq!(kept.location, "setup/ai_provider");
     let (needed, _) = panel.expect::<SetupNeeded>().await;
@@ -319,7 +326,12 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     // 6. A returning admin in a new tab (empty storage), the server set up:
     // the welcome has no device and no set-up is offered (the pong comes after
     // anything the server sends first). The sign-in form signs in again.
-    let mut tab = Ui::start_with_storage(panel_network, &address, Arc::new(MemoryStorage::new()));
+    let mut tab = Ui::start_with_stores(
+        panel_network,
+        &address,
+        Arc::new(MemorySignIn::new()),
+        Arc::new(MemoryLastPage::new()),
+    );
     let (welcome, _) = tab.expect::<Welcome>().await;
     assert_eq!(welcome.device, None);
     let _: Pong = tab.ask("health.ping", json!({})).await;

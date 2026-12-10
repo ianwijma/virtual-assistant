@@ -130,7 +130,11 @@ mod tests {
     /// Compile-time check: every port can be used as a trait object.
     #[allow(dead_code, clippy::too_many_arguments)]
     fn ports_are_dyn_compatible(
-        _: Arc<dyn storage::Storage>,
+        _: Arc<dyn storage::OutboxStore>,
+        _: Arc<dyn storage::ReadPositionStore>,
+        _: Arc<dyn storage::SavedEventStore>,
+        _: Arc<dyn storage::SignInStore>,
+        _: Arc<dyn storage::LastPageStore>,
         _: Arc<dyn network::Network>,
         _: Box<dyn network::Connection>,
         _: Arc<dyn clock::Clock>,
