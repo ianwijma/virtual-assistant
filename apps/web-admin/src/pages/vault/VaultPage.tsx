@@ -22,7 +22,7 @@ type Open =
 /** A sheet over the whole panel: the dimmed layer fills the window. */
 function Layer(props: { onDismiss: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-10">
+    <div className="fixed inset-[0px] z-[10]">
       <SheetLayer onDismiss={props.onDismiss}>{props.children}</SheetLayer>
     </div>
   );
