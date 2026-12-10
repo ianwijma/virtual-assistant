@@ -44,6 +44,14 @@ pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 
 impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
 
 #[derive(Default)]
+struct SyncRun {
+    /// Sync has started on this connection (it is signed in).
+    started: bool,
+    /// Saving events failed: sync handles nothing more on this connection.
+    stopped: bool,
+}
+
+#[derive(Default)]
 struct State {
     /// The open connection, once the hello is sent and the queue is flushed.
     ready: Option<Arc<dyn Connection>>,
@@ -401,6 +409,7 @@ impl RelayCore {
             }
         }
 
+        let mut sync_run = SyncRun::default();
         loop {
             let frame = match select(incoming.next(), inbox.next()).await {
                 Either::Left((Some(frame), _)) => frame,
@@ -455,7 +464,7 @@ impl RelayCore {
                 };
             }
             let _ = ui.forward(&envelope);
-            self.sync_step(&*connection, &envelope).await;
+            self.sync_step(&*connection, &envelope, &mut sync_run).await;
         }
         connection.close().await;
         self.connect_failed(
@@ -467,22 +476,40 @@ impl RelayCore {
         None
     }
 
-    /// The device's side of sync, for one envelope from the server: after the
-    /// welcome send the follow and the push, save new events and answer with
-    /// the read-to, and settle the outbox on a push result. Errors are ignored.
-    /// Does nothing without a sync client.
-    async fn sync_step(&self, connection: &dyn Connection, envelope: &Envelope) {
+    /// The device's side of sync, for one envelope from the server. It starts
+    /// once the connection is signed in: on a welcome that names the device,
+    /// or on the sign-in grant. Then it sends the follow and the push, saves
+    /// new events and answers with the read-to, and settles the outbox on a
+    /// push result. If saving events fails, the step stops for this
+    /// connection, so no later page moves the position past unsaved events.
+    /// Errors are otherwise ignored. Does nothing without a sync client.
+    async fn sync_step(&self, connection: &dyn Connection, envelope: &Envelope, run: &mut SyncRun) {
         let Some(sync) = &self.sync else { return };
-        if envelope.is::<Welcome>() {
+        if run.stopped {
+            return;
+        }
+        let signed_in = match envelope.decode::<Welcome>() {
+            Some(Ok(welcome)) => welcome.device.is_some(),
+            _ => envelope.is::<Granted>(),
+        };
+        if signed_in {
+            if run.started {
+                return;
+            }
+            run.started = true;
             if let Ok((follow, push)) = sync.on_connected().await {
                 self.send_new(connection, &follow).await;
                 if let Some(push) = push {
                     self.send_new(connection, &push).await;
                 }
             }
+        } else if !run.started {
+            // Not signed in: nothing of sync is sent or handled.
         } else if let Some(Ok(events)) = envelope.decode::<Events>() {
-            if let Ok(Some(read_to)) = sync.on_events(events).await {
-                self.send_new(connection, &read_to).await;
+            match sync.on_events(events).await {
+                Ok(Some(read_to)) => self.send_new(connection, &read_to).await,
+                Ok(None) => {}
+                Err(_) => run.stopped = true,
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
             let _ = sync.on_push_result(result).await;
@@ -1201,7 +1228,8 @@ mod tests {
                     .send(send(
                         1,
                         "session.welcome",
-                        r#"{"version":1,"server_version":"x","household_name":"h"}"#.to_owned(),
+                        r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#
+                            .to_owned(),
                     ))
                     .unwrap();
                 let follow = text(server.recv().await);
@@ -1245,6 +1273,53 @@ mod tests {
                 server.send(send(4, Pong::TYPE, "{}".to_owned())).unwrap();
                 wait_until(|| got.lock().unwrap().iter().any(|e| e.is::<Pong>())).await;
                 assert!(stores.outbox.waiting().await.unwrap().is_empty());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn sync_starts_only_after_the_sign_in_is_granted() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_protocol::sync::Follow;
+
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_sync(SyncClient::new(memory_sync_stores())),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // A welcome without a device: not signed in, so no follow.
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#
+                            .to_owned(),
+                    ))
+                    .unwrap();
+                server
+                    .send(Frame::Text(format!(
+                        r#"{{"type":"{}","id":2,"body":{{}}}}"#,
+                        Pong::TYPE
+                    )))
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().iter().any(|e| e.is::<Pong>())).await;
+                let granted = Granted {
+                    credential: Credential("new".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                };
+                let granted = Envelope::new(MessageId(3), &granted).unwrap();
+                server
+                    .send(Frame::Text(granted.to_json().unwrap()))
+                    .unwrap();
+                // The first frame after the hello is the follow, sent only now.
+                assert!(text(server.recv().await).is::<Follow>());
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
