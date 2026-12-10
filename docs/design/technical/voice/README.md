@@ -154,3 +154,23 @@ These are targets to tune against, not gates.
   is that match, and which package builds it? The Echo cancelling
   package built only the canceller in `crates/voice/src/echo`; the match
   works on recognised text, which is the voice loop's part.
+- Where does the wake word check happen? The voice loop turns speech into
+  text, and the summoner decides whether a wake word was said, but no
+  code joins the two.
+  Suggested answer: a small wrapper in the server start-up code checks
+  each heard text for the device's wake phrases before the loop passes it
+  to the assistant. If there is no wake word and no conversation is open,
+  the text is dropped. Side effect: speech that is only overheard still
+  shows "thinking" for a moment.
+- How does a spoken turn reach the conversation? The voice loop needs an
+  assistant that answers with text pieces as they come, but the
+  conversations part only has the typed turn.
+  Suggested answer: the conversations part gets a spoken turn that streams
+  the answer in text pieces, added in a small pull request of its own to
+  the folder of the Conversations package. The voice adapter that calls it
+  is written in the server start-up code.
+- Who builds the real speaker matcher (CAM++) and the real speech gate for
+  the running server? Until then the server runs only with fakes.
+  Suggested answer: the package "Speech engines in the server" builds them
+  and hands them to the voice start-up code, next to the speech to text
+  and text to speech engines.

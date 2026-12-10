@@ -256,3 +256,11 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- Which messages does a device send to enrol a person's voice? The design
+  names no enrolment messages yet.
+  Suggested answer: `enrolment.submit` carries a list of recordings; each
+  recording is either a wake word (with its phrase) or a sentence (with
+  its number), and holds its audio frames as JSON, like
+  `speech.voice_tested`. The server answers `enrolment.done`, or
+  `enrolment.refused` with a short reason. `enrolment.delete` removes the
+  person's voiceprint. Only a signed-in person may use them.
