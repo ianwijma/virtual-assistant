@@ -97,8 +97,8 @@ OpenRouter and Ollama speak, and Anthropic's.
 
 Both are called by our own clients behind `AiProvider` (decision 1189).
 `genai` cannot set Ollama's window size or keep the model loaded per
-request. The Ollama client speaks Ollama's own chat interface; OpenRouter
-runs through `genai` until its own client is built. rig was the other
+request. The Ollama client speaks Ollama's own chat interface; the
+OpenRouter client speaks OpenRouter's. rig was the other
 candidate; it changed its main interface in a recent version.
 
 What each provider needs, as found in the code of others:

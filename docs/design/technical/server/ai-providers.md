@@ -27,10 +27,10 @@ the `AiProvider` interface. The agent runtime is the server's own
 [harness](../harness/README.md). Both providers are called by our own
 clients, not by `genai`: `genai` cannot set Ollama's window size or keep
 the model loaded per request. The Ollama client speaks Ollama's own chat
-interface and lives in `crates/ai/src/ollama`. OpenRouter runs through
-`genai` until its own client is built. That client is built by the package
-"OpenRouter without genai", which also removes `genai` from the workspace
-(decision 1190). Claude Code and Codex run behind
+interface and lives in `crates/ai/src/ollama`. The OpenRouter client
+speaks OpenRouter's chat interface and lives in `crates/ai/src/openrouter`;
+it was built by the package "OpenRouter without genai", which also removed
+`genai` from the workspace (decision 1190). Claude Code and Codex run behind
 their own interface, beside `AiProvider`, see
 [harness backends](../harness/backends.md).
 
