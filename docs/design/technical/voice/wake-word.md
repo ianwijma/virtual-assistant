@@ -64,7 +64,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - **How sensitive detection is, is set on the Speech page** of the admin
   panel, with the provider, language and voice and a test of each. It is
   set for each device, since rooms differ, with a household default.
-  See
+  The household default is 0.8 until a test in a real room: the stored
+  value is the lowest match score that wakes, from 0 to 1. See
   [speech to text](speech-to-text.md) and
   [text to speech](text-to-speech.md).
 - **A household device shows no hint of the wake word** on its idle
@@ -128,21 +129,26 @@ The keyword detector planned for later does not use this training.
 ## Measuring wakes
 
 - A false wake is a wake after which nothing was said, or which the
-  person cancelled. [Summoning](summoning.md) reports each one to the
-  wake word's false wake log, which counts them per device, with the
-  causes "nothing said" and "cancelled". The summoning log stays the
-  stored record: the count is worked out from it (reason `false_wake`),
-  and the false wake log keeps nothing of its own.
+  person cancelled. [Summoning](summoning.md) logs each one in the
+  summoning log with the reason `false_wake`. The count per device is
+  worked out from that log by a query in the summoning module. Nothing
+  else keeps a count. A false wake counts at the time it is logged, a few
+  seconds after the wake itself.
 - A follow-up window that ends with nothing said, after a request that
   succeeded, in silence or after sound that held no words, is not a false
   wake. The summoning log gives it the reason "follow_up_timed_out", and
-  the false wake log does not count it.
+  it is not counted.
 - A missed wake cannot be seen by the system. A person reports one with
   "that should have woken you" in [feedback](../server/feedback.md).
 - The target is less than one false wake per device per day.
 
 ## Open questions
 
+- Which day does a false wake count for?
+  Reading: a false wake counts at the time the summoner logs it (the
+  `decided_at` of the summoning log row, a few seconds after the wake
+  itself), not at the time of the wake. A wake at 23:59:58 that is
+  classified at 00:00:04 counts for the next day.
 - Which small model finds the wake word in a stream, after the first
   release, and is its licence fit for hardware that is sold? The first
   release finds the wake word in a transcript, so this is not needed
@@ -161,6 +167,9 @@ The keyword detector planned for later does not use this training.
   easily, and the stored threshold is one minus the slider value.
 - The design counts a wake that the person cancelled as a false wake.
   [Summoning](summoning.md) has no cancel path yet, so that kind is never
-  reported to the false wake log. When is it added?
+  recorded as a false wake in the summoning log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
-  false wake log already takes the "cancelled" cause.
+  summoning log then records it as a false wake.
+- Which default wake word sensitivity replaces the interim one after a
+  test in a real room? Until then it is 0.8. Set during the build, after
+  that test.
