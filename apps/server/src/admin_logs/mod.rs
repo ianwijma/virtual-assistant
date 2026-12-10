@@ -11,7 +11,7 @@ use heem_core::settings::SettingOwner;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::admin_logs::{
     AdminAccessKind, AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
-    ListSummoningDecisions, LogFilter, RequestTimelineEntry, RequestTimelineStep,
+    ListSummoningDecisions, LogFilter, LogPosition, RequestTimelineEntry, RequestTimelineStep,
     RequestTimelinesListed, SettingChangeLogEntry, SettingChangeUndone, SettingChangesListed,
     SummoningDecisionEntry, SummoningDecisionsListed, UndoSettingChange,
 };
@@ -21,11 +21,13 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use rusqlite::{OptionalExtension, params};
 
 use crate::access_log::AccessLog;
-use crate::audit::{AuditFilter, SqliteAuditLog};
+use crate::audit::SqliteAuditLog;
 use crate::connection::Registry;
 use crate::db::Database;
-use crate::settings::store::owner_columns;
 use crate::settings::{SettingsService, UndoError};
+
+/// The most entries one log read returns, newest first.
+pub const LOG_PAGE_SIZE: usize = 200;
 
 /// The handlers of the `logs.*` messages.
 pub struct AdminLogs {
@@ -38,6 +40,8 @@ pub struct AdminLogs {
     /// Held around an undo, so the check and the write of two undos of the
     /// same change cannot interleave.
     undo_lock: tokio::sync::Mutex<()>,
+    /// How many entries one read returns at most. A test sets a small one.
+    page_size: usize,
 }
 
 impl AdminLogs {
@@ -56,6 +60,7 @@ impl AdminLogs {
             registry,
             ids: Mutex::new(MessageIds::new()),
             undo_lock: tokio::sync::Mutex::new(()),
+            page_size: LOG_PAGE_SIZE,
         }
     }
 
@@ -68,25 +73,51 @@ impl AdminLogs {
                 else {
                     return Ok(true);
                 };
-                let timelines = self.timelines(&message.filter)?;
-                self.reply(actor, re, &RequestTimelinesListed { timelines });
+                let (timelines, older_entries_exist) =
+                    self.timelines(&message.filter, message.before.as_ref())?;
+                self.reply(
+                    actor,
+                    re,
+                    &RequestTimelinesListed {
+                        timelines,
+                        older_entries_exist,
+                    },
+                );
             }
             "logs.list_summoning" => {
                 let Some(message) = self.admin_message::<ListSummoningDecisions>(actor, envelope)
                 else {
                     return Ok(true);
                 };
-                let decisions = self.summoning_decisions(&message.filter)?;
-                self.reply(actor, re, &SummoningDecisionsListed { decisions });
+                let (decisions, older_entries_exist) =
+                    self.summoning_decisions(&message.filter, message.before.as_ref())?;
+                self.reply(
+                    actor,
+                    re,
+                    &SummoningDecisionsListed {
+                        decisions,
+                        older_entries_exist,
+                    },
+                );
             }
             "logs.list_setting_changes" => {
                 let Some(message) = self.admin_message::<ListSettingChanges>(actor, envelope)
                 else {
                     return Ok(true);
                 };
-                let changes =
-                    self.setting_changes(&message.filter, message.setting_key.as_deref())?;
-                self.reply(actor, re, &SettingChangesListed { changes });
+                let (changes, older_entries_exist) = self.setting_changes(
+                    &message.filter,
+                    message.setting_key.as_deref(),
+                    message.before.as_ref(),
+                )?;
+                self.reply(
+                    actor,
+                    re,
+                    &SettingChangesListed {
+                        changes,
+                        older_entries_exist,
+                    },
+                );
             }
             "logs.undo_setting_change" => {
                 let Some(message) = self.admin_message::<UndoSettingChange>(actor, envelope) else {
@@ -141,8 +172,19 @@ impl AdminLogs {
                 let Some(message) = self.admin_message::<ListAdminAccess>(actor, envelope) else {
                     return Ok(true);
                 };
-                let entries = self.access_log.list(&message.filter)?;
-                self.reply(actor, re, &AdminAccessListed { entries });
+                let (entries, older_entries_exist) = self.access_log.list(
+                    &message.filter,
+                    message.before.as_ref(),
+                    self.page_size,
+                )?;
+                self.reply(
+                    actor,
+                    re,
+                    &AdminAccessListed {
+                        entries,
+                        older_entries_exist,
+                    },
+                );
             }
             _ => return Ok(false),
         }
@@ -216,9 +258,14 @@ impl AdminLogs {
         }
     }
 
-    fn timelines(&self, filter: &LogFilter) -> Result<Vec<RequestTimelineEntry>, PortError> {
+    fn timelines(
+        &self,
+        filter: &LogFilter,
+        before: Option<&LogPosition>,
+    ) -> Result<(Vec<RequestTimelineEntry>, bool), PortError> {
+        let page_size = self.page_size;
         self.database.with(|connection| {
-            let mut entries: Vec<RequestTimelineEntry> = {
+            let entries: Vec<RequestTimelineEntry> = {
                 let mut select = connection.prepare(
                     "SELECT request_timeline_id, finished_at, device_id, person_id \
                      FROM request_timelines \
@@ -226,9 +273,12 @@ impl AdminLogs {
                      AND (?2 IS NULL OR finished_at <= ?2) \
                      AND (?3 IS NULL OR person_id = ?3) \
                      AND (?4 IS NULL OR device_id = ?4) \
-                     ORDER BY request_timeline_id DESC",
+                     AND (?5 IS NULL OR finished_at < ?5 \
+                          OR (finished_at = ?5 AND request_timeline_id < ?6)) \
+                     ORDER BY finished_at DESC, request_timeline_id DESC \
+                     LIMIT ?7",
                 )?;
-                let rows = select.query_map(filter_params(filter), |row| {
+                let rows = select.query_map(page_params(filter, before, page_size), |row| {
                     Ok(RequestTimelineEntry {
                         request_timeline_id: row.get(0)?,
                         finished_at: Timestamp(row.get(1)?),
@@ -239,6 +289,7 @@ impl AdminLogs {
                 })?;
                 rows.collect::<rusqlite::Result<_>>()?
             };
+            let (mut entries, older_entries_exist) = split_page(entries, page_size);
             let mut steps = connection.prepare(
                 "SELECT step_kind, at_ms FROM request_timeline_steps \
                  WHERE request_timeline_id = ?1 ORDER BY step_position",
@@ -253,14 +304,16 @@ impl AdminLogs {
                     })?
                     .collect::<rusqlite::Result<_>>()?;
             }
-            Ok(entries)
+            Ok((entries, older_entries_exist))
         })
     }
 
     fn summoning_decisions(
         &self,
         filter: &LogFilter,
-    ) -> Result<Vec<SummoningDecisionEntry>, PortError> {
+        before: Option<&LogPosition>,
+    ) -> Result<(Vec<SummoningDecisionEntry>, bool), PortError> {
+        let page_size = self.page_size;
         self.database.with(|connection| {
             let mut select = connection.prepare(
                 "SELECT decision_id, decided_at, device_id, assistant_id, person_id, \
@@ -270,10 +323,13 @@ impl AdminLogs {
                  AND (?2 IS NULL OR decided_at <= ?2) \
                  AND (?3 IS NULL OR person_id = ?3) \
                  AND (?4 IS NULL OR device_id = ?4) \
-                 ORDER BY decision_id DESC",
+                 AND (?5 IS NULL OR decided_at < ?5 \
+                      OR (decided_at = ?5 AND decision_id < ?6)) \
+                 ORDER BY decided_at DESC, decision_id DESC \
+                 LIMIT ?7",
             )?;
-            select
-                .query_map(filter_params(filter), |row| {
+            let decisions = select
+                .query_map(page_params(filter, before, page_size), |row| {
                     Ok(SummoningDecisionEntry {
                         decision_id: row.get(0)?,
                         decided_at: Timestamp(row.get(1)?),
@@ -286,50 +342,76 @@ impl AdminLogs {
                         reason_text: row.get(8)?,
                     })
                 })?
-                .collect()
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(split_page(decisions, page_size))
         })
     }
 
     /// The person filter is the person who changed the setting. The device
-    /// filter is applied here, on the device the change was made from.
+    /// filter is the device the change was made from. Read-only over
+    /// `setting_changes`, with every filter in SQL so a page is exact.
     fn setting_changes(
         &self,
         filter: &LogFilter,
         setting_key: Option<&str>,
-    ) -> Result<Vec<SettingChangeLogEntry>, PortError> {
-        let entries = self.audit.list(&AuditFilter {
-            person: filter.person.clone(),
-            setting_key: setting_key.map(str::to_owned),
-            since: filter.since,
-            until: filter.until,
-        })?;
-        let mut changes = Vec::new();
-        for entry in entries {
-            if filter
-                .device
-                .as_ref()
-                .is_some_and(|device| entry.changed_from_device.as_ref() != Some(device))
-            {
-                continue;
-            }
-            let (setting_scope, owner_key) = owner_columns(&entry.owner);
-            changes.push(SettingChangeLogEntry {
-                setting_change_id: entry.setting_change_id,
-                changed_at: entry.changed_at,
-                changed_by: entry.changed_by,
-                changed_from_device: entry.changed_from_device,
-                setting_scope: setting_scope.to_owned(),
-                owner_key,
-                setting_key: entry.setting_key,
-                old_value: entry.old_value,
-                new_value: entry.new_value,
-                undoable: entry.undoable,
-                not_undoable_reason: entry.not_undoable_reason,
-                undoes_setting_change_id: entry.undoes,
-                undone: self.audit.is_undone(entry.setting_change_id)?,
-            });
-        }
-        Ok(changes)
+        before: Option<&LogPosition>,
+    ) -> Result<(Vec<SettingChangeLogEntry>, bool), PortError> {
+        let page_size = self.page_size;
+        self.database.with(|connection| {
+            let mut select = connection.prepare(
+                "SELECT setting_change_id, changed_at, changed_by_person_id, \
+                        changed_from_device_id, setting_scope, owner_key, setting_key, \
+                        old_value_json, new_value_json, undoable, not_undoable_reason, \
+                        undoes_setting_change_id, \
+                        EXISTS (SELECT 1 FROM setting_changes later \
+                                WHERE later.undoes_setting_change_id = \
+                                      setting_changes.setting_change_id) \
+                 FROM setting_changes \
+                 WHERE (?1 IS NULL OR changed_at >= ?1) \
+                 AND (?2 IS NULL OR changed_at <= ?2) \
+                 AND (?3 IS NULL OR changed_by_person_id = ?3) \
+                 AND (?4 IS NULL OR changed_from_device_id = ?4) \
+                 AND (?5 IS NULL OR changed_at < ?5 \
+                      OR (changed_at = ?5 AND setting_change_id < ?6)) \
+                 AND (?8 IS NULL OR setting_key = ?8) \
+                 ORDER BY changed_at DESC, setting_change_id DESC \
+                 LIMIT ?7",
+            )?;
+            let (since, until, person, device, before_at, before_id, limit) =
+                page_params(filter, before, page_size);
+            let changes = select
+                .query_map(
+                    params![
+                        since,
+                        until,
+                        person,
+                        device,
+                        before_at,
+                        before_id,
+                        limit,
+                        setting_key
+                    ],
+                    |row| {
+                        Ok(SettingChangeLogEntry {
+                            setting_change_id: row.get(0)?,
+                            changed_at: Timestamp(row.get(1)?),
+                            changed_by: row.get::<_, Option<String>>(2)?.map(PersonId),
+                            changed_from_device: row.get::<_, Option<String>>(3)?.map(DeviceId),
+                            setting_scope: row.get(4)?,
+                            owner_key: row.get(5)?,
+                            setting_key: row.get(6)?,
+                            old_value: json_column(row, 7)?,
+                            new_value: json_column(row, 8)?.unwrap_or(serde_json::Value::Null),
+                            undoable: row.get(9)?,
+                            not_undoable_reason: row.get(10)?,
+                            undoes_setting_change_id: row.get(11)?,
+                            undone: row.get(12)?,
+                        })
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(split_page(changes, page_size))
+        })
     }
 
     /// Send a reply to the device that asked.
@@ -361,16 +443,57 @@ impl AdminLogs {
     }
 }
 
-/// The four values of a filter, in the order the queries bind them.
-fn filter_params(
-    filter: &LogFilter,
-) -> (Option<i64>, Option<i64>, Option<&String>, Option<&String>) {
+/// A column that holds JSON text, or nothing.
+fn json_column(
+    row: &rusqlite::Row<'_>,
+    column: usize,
+) -> rusqlite::Result<Option<serde_json::Value>> {
+    let text: Option<String> = row.get(column)?;
+    text.map(|text| {
+        serde_json::from_str(&text).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                column,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })
+    })
+    .transpose()
+}
+
+/// The values of a filter and a page, in the order the queries bind them: the
+/// four filter values, the time and the id of the `before` position, and one
+/// more than the page size, so that an extra row shows older entries exist.
+pub(crate) fn page_params<'a>(
+    filter: &'a LogFilter,
+    before: Option<&LogPosition>,
+    page_size: usize,
+) -> (
+    Option<i64>,
+    Option<i64>,
+    Option<&'a String>,
+    Option<&'a String>,
+    Option<i64>,
+    Option<i64>,
+    i64,
+) {
     (
         filter.since.map(|time| time.0),
         filter.until.map(|time| time.0),
         filter.person.as_ref().map(|person| &person.0),
         filter.device.as_ref().map(|device| &device.0),
+        before.map(|position| position.at.0),
+        before.map(|position| position.entry_id),
+        page_size as i64 + 1,
     )
+}
+
+/// Cut the extra row a page was fetched with. The flag says whether older
+/// entries exist.
+pub(crate) fn split_page<T>(mut rows: Vec<T>, page_size: usize) -> (Vec<T>, bool) {
+    let older_entries_exist = rows.len() > page_size;
+    rows.truncate(page_size);
+    (rows, older_entries_exist)
 }
 
 #[cfg(test)]

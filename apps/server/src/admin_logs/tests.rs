@@ -3,7 +3,7 @@ use std::sync::Arc;
 use heem_core::fakes::FakeClock;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_protocol::admin_logs::{AdminAccessKind, ListAdminAccess, LogFilter};
+use heem_protocol::admin_logs::{AdminAccessKind, ListAdminAccess, LogFilter, LogPosition};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::{Envelope, Message, MessageId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -60,9 +60,55 @@ fn list_admin_access() -> Envelope {
         MessageId(1),
         &ListAdminAccess {
             filter: LogFilter::default(),
+            before: None,
         },
     )
     .unwrap()
+}
+
+#[tokio::test]
+async fn the_second_page_has_the_older_entries_and_nothing_twice() {
+    let (mut logs, access_log, mut replies) = logs();
+    logs.page_size = 2;
+    // All three entries have the same time, so the entry id breaks the tie.
+    for person in ["bob", "cat", "dan"] {
+        access_log.note(
+            &actor("ann", Role::Admin),
+            &PersonId(person.into()),
+            AdminAccessKind::Read,
+            "people.get",
+        );
+    }
+    let ann = actor("ann", Role::Admin);
+
+    assert!(logs.handle(&ann, &list_admin_access()).await.unwrap());
+    let first = next_reply(&mut replies);
+    let first_ids: Vec<i64> = first.body["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["admin_access_entry_id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(first_ids, vec![3, 2]);
+    assert_eq!(first.body["older_entries_exist"], true);
+
+    let before = LogPosition {
+        at: Timestamp(first.body["entries"][1]["accessed_at"].as_i64().unwrap()),
+        entry_id: first_ids[1],
+    };
+    let next_page = Envelope::new(
+        MessageId(3),
+        &ListAdminAccess {
+            filter: LogFilter::default(),
+            before: Some(before),
+        },
+    )
+    .unwrap();
+    assert!(logs.handle(&ann, &next_page).await.unwrap());
+    let second = next_reply(&mut replies);
+    assert_eq!(second.body["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(second.body["entries"][0]["admin_access_entry_id"], 1);
+    assert_eq!(second.body["older_entries_exist"], false);
 }
 
 #[tokio::test]

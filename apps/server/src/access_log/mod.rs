@@ -6,10 +6,11 @@ use std::sync::Arc;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_protocol::admin_logs::{AdminAccessEntry, AdminAccessKind, LogFilter};
+use heem_protocol::admin_logs::{AdminAccessEntry, AdminAccessKind, LogFilter, LogPosition};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use rusqlite::params;
 
+use crate::admin_logs::{page_params, split_page};
 use crate::db::Database;
 
 /// The admin access log. Cloning gives another handle to the same table.
@@ -81,9 +82,16 @@ impl AccessLog {
         })
     }
 
-    /// The entries that match the filter, newest first. The person filter
-    /// matches the admin who acted and the person whose things were read.
-    pub fn list(&self, filter: &LogFilter) -> Result<Vec<AdminAccessEntry>, PortError> {
+    /// One page of the entries that match the filter, newest first, and
+    /// whether older entries exist. The person filter matches the admin who
+    /// acted and the person whose things were read. `before` is the last
+    /// entry of the previous page.
+    pub fn list(
+        &self,
+        filter: &LogFilter,
+        before: Option<&LogPosition>,
+        page_size: usize,
+    ) -> Result<(Vec<AdminAccessEntry>, bool), PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
                 "SELECT admin_access_entry_id, accessed_at, admin_person_id, admin_device_id, \
@@ -93,34 +101,30 @@ impl AccessLog {
                  AND (?2 IS NULL OR accessed_at <= ?2) \
                  AND (?3 IS NULL OR admin_person_id = ?3 OR accessed_person_id = ?3) \
                  AND (?4 IS NULL OR admin_device_id = ?4) \
-                 ORDER BY admin_access_entry_id DESC",
+                 AND (?5 IS NULL OR accessed_at < ?5 \
+                      OR (accessed_at = ?5 AND admin_access_entry_id < ?6)) \
+                 ORDER BY accessed_at DESC, admin_access_entry_id DESC \
+                 LIMIT ?7",
             )?;
-            statement
-                .query_map(
-                    params![
-                        filter.since.map(|time| time.0),
-                        filter.until.map(|time| time.0),
-                        filter.person.as_ref().map(|person| &person.0),
-                        filter.device.as_ref().map(|device| &device.0),
-                    ],
-                    |row| {
-                        let kind: String = row.get(5)?;
-                        Ok(AdminAccessEntry {
-                            admin_access_entry_id: row.get(0)?,
-                            accessed_at: Timestamp(row.get(1)?),
-                            admin_person: PersonId(row.get(2)?),
-                            admin_device: DeviceId(row.get(3)?),
-                            accessed_person: PersonId(row.get(4)?),
-                            access_kind: if kind == "change" {
-                                AdminAccessKind::Change
-                            } else {
-                                AdminAccessKind::Read
-                            },
-                            request_type: row.get(6)?,
-                        })
-                    },
-                )?
-                .collect()
+            let entries = statement
+                .query_map(page_params(filter, before, page_size), |row| {
+                    let kind: String = row.get(5)?;
+                    Ok(AdminAccessEntry {
+                        admin_access_entry_id: row.get(0)?,
+                        accessed_at: Timestamp(row.get(1)?),
+                        admin_person: PersonId(row.get(2)?),
+                        admin_device: DeviceId(row.get(3)?),
+                        accessed_person: PersonId(row.get(4)?),
+                        access_kind: if kind == "change" {
+                            AdminAccessKind::Change
+                        } else {
+                            AdminAccessKind::Read
+                        },
+                        request_type: row.get(6)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(split_page(entries, page_size))
         })
     }
 }
@@ -164,7 +168,8 @@ mod tests {
             AdminAccessKind::Read,
             "people.get",
         );
-        let all = log.list(&LogFilter::default()).unwrap();
+        let page = |filter: &LogFilter| log.list(filter, None, 200).unwrap().0;
+        let all = page(&LogFilter::default());
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].accessed_person, member);
         assert_eq!(all[0].admin_device, DeviceId("a-device".into()));
@@ -172,11 +177,11 @@ mod tests {
             person: Some(member),
             ..LogFilter::default()
         };
-        assert_eq!(log.list(&by_person).unwrap().len(), 1);
+        assert_eq!(page(&by_person).len(), 1);
         let too_late = LogFilter {
             since: Some(Timestamp(6)),
             ..LogFilter::default()
         };
-        assert!(log.list(&too_late).unwrap().is_empty());
+        assert!(page(&too_late).is_empty());
     }
 }
