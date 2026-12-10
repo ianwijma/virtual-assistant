@@ -151,7 +151,8 @@ stored, at which scope and what it starts as.
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
-The Speech page of the admin panel sets the provider and the household's
+The Speech page of the admin panel sets the provider of each side, one
+for speech to text and one for text to speech, and the household's
 default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
 
@@ -161,6 +162,23 @@ columns of `household_settings`); `wake_word_threshold` (household and
 device; a number from 0 to 1); and `interruption_numbers` (household;
 `{interruption_pause_after_ms, interruption_silence_reset_ms,
 interruption_resume_after_ms}`).
+
+The running server builds its speech engines from these settings, local
+engines only for now:
+
+- **The model files are in `<data_dir>/models/`,** with the layout of
+  `HEEM_VOICE_MODELS`. Downloading them stays with set-up, a later
+  package.
+- **The provider is chosen per side:** one for speech to text and one for
+  text to speech.
+- **No vault key is read for speech.** A cloud engine comes with a
+  package of its own, with its key.
+- **When no engine can be built** (models missing, unknown provider), the
+  server still starts and logs a warning. The voice test and the
+  transcription test refuse with `service_failed`.
+- **The test of the real engines** uses the local Piper and Moonshine
+  engines. It is marked ignored, needs the models on the machine, and is
+  run by hand. CI skips it like the other model tests.
 
 The voice test speaks a fixed sentence and returns the audio. The
 transcription test stores no clip. It speaks a fixed sentence with the
@@ -395,36 +413,25 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-- Where does the running server find the model files? From the package
-  "Speech engines in the server".
-  Suggested answer: `<data_dir>/models/`, with the layout of
-  `HEEM_VOICE_MODELS` (the Moonshine folder, `silero_vad.onnx`,
-  `piper/<voice>.onnx`, `kokoro-en-v0_19/`). Downloading them stays with
-  set-up, a later package. The other options: a new `models_dir` setting
-  or env var, or both.
-- Which values does `speech_provider` take, and how does `speech_voice`
-  pick a voice? From the package "Speech engines in the server".
-  Suggested answer: `"local"` only for now. The voice is the Piper file
-  name without its extension under `models/piper/` (for example
-  `en_US-ljspeech-medium`), or `kokoro:<speaker>` for Kokoro. Speech to
-  text is always Moonshine with Silero. Cloud names are refused until a
-  cloud engine exists. The other option: a provider name for each side.
-- What happens to the vault key for a cloud speech engine, while no cloud
-  engine is built? From the package "Speech engines in the server".
-  Suggested answer: out of scope for this package. The wiring reads the
-  key only when a cloud engine lands, in its own package. The text of the
-  package is adjusted. The other option: build the cloud engines in this
-  package, outside the folders it owns, with new dependencies.
-- What counts as "the real engine" in the Done-when test of that package?
-  From the package "Speech engines in the server".
-  Suggested answer: the local Piper and Moonshine engines. The test is
-  marked `#[ignore = "needs models"]` and run with `HEEM_VOICE_MODELS`
-  set, like the other model tests, so CI keeps skipping it. The other
-  option: CI downloads the models and runs it, which is a CI change
-  outside the folders of the package.
-- What does the server do when no speech engine can be built (models
-  missing, unknown provider)? From the package "Speech engines in the
-  server".
-  Suggested answer: it still starts, logs a warning, and the admin speech
-  tests refuse with `service_failed`, as now. The other option: start-up
-  fails.
+- What are the two provider settings called, and which values do they
+  take? From the package "Speech engines in the server", after the
+  decision that the provider is chosen per side. Today one household
+  setting `speech_provider` exists, a `TEXT` column of
+  `household_settings` (`apps/server/migrations/21-speech-settings/up.sql:2`,
+  `crates/core/src/settings/catalogue.rs:398`), with no value check.
+  Suggested answer: `speech_to_text_provider` and
+  `text_to_speech_provider` replace `speech_provider` (household scope, a
+  column each). Each takes `local` only for now. With `local`, speech to
+  text is Moonshine, and `speech_voice` is a Piper voice file name or
+  `kokoro:<speaker>`. `speech_voice` belongs to text to speech, and
+  `speech_language` stays shared. Other provider names are refused until
+  a cloud engine exists.
+- Where does the split of the setting land? It touches folders the
+  package "Speech engines in the server" does not own
+  (`crates/core/src/settings`, `apps/server/migrations`, the set-up
+  handler in `apps/server/src/admin`). a) A small pull request of its own
+  for the shared interface, merged before the pull request of the
+  package, as the rule "How a contract changes" asks. b) Inside the
+  package's pull request, widening its Owns line. c) The package builds
+  on `speech_provider` as it is, and the split becomes a later package.
+  Suggested answer: a).

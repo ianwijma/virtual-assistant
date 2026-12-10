@@ -1528,7 +1528,7 @@ Design: [voice](design/technical/voice/README.md), [reply-tags](design/technical
 
 A building thread. A backend package: the running server builds no speech engine (text to speech or speech to text), so the voice test and the transcription test of Admin backend fail outside tests (`apps/server/src/bootstrap/state.rs`).
 
-- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_provider`, `speech_language`, `speech_voice`), with the provider's key read from the vault.
+- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_provider`, `speech_language`, `speech_voice`), local engines only. No vault key is read here; a cloud engine comes with a package of its own. The model files are in `<data_dir>/models/`. When no engine can be built, the server still starts and logs a warning.
 - The engines are handed to the admin handlers of Admin backend, so its voice test and transcription test run on the real engines.
 - A change to a speech setting takes effect on the engines without a restart.
 - A small wiring pull request for the server's start-up, which S2 owns; it rebases on whichever dispatch change landed first.
@@ -1537,7 +1537,7 @@ Owns: `apps/server/src/bootstrap` (the speech engines wiring only), `apps/server
 
 Needs: S2 Server, identity and pairing, S8 Speech parts, Settings and audit log, Admin backend.
 
-Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test of recorded speech returns its text; neither fails for want of an engine.
+Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test of recorded speech returns its text; neither fails for want of an engine. That test uses the local Piper and Moonshine engines, is marked ignored, and is run by hand where the models are.
 
 Design: [settings](design/technical/server/settings.md), [voice](design/technical/voice/README.md), [ai-providers](design/technical/server/ai-providers.md).
 

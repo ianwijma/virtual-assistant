@@ -203,7 +203,7 @@ are a plain list under the search field.
   the size of the chat's text, and what it is signed in as. For a
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
-- **The Speech page** holds the provider, language and voice, the
+- **The Speech page** holds the provider of each side, language and voice, the
   sensitivity of the wake word, and a button to test each. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
