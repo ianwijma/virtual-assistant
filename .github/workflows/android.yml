@@ -8,8 +8,9 @@ name: Android
 # broken build is seen before a release. There it builds the same APK and keeps
 # it as a workflow artifact; it publishes nothing.
 #
-# The APK is signed with a throwaway key made during the run. There are no
-# secrets. See the step "Throwaway signing key".
+# The APK is signed with the fixed, public sideload test key kept in the
+# repository (gen/android/sideload-test.jks, see the README next to it). There
+# are no secrets.
 #
 # The SDK versions mirror scripts/install-tools.sh. Change them together.
 
@@ -94,27 +95,6 @@ jobs:
 
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile
-
-      # keystore.properties is gitignored; app/build.gradle.kts reads it.
-      # The key is throwaway: made fresh in every run and never stored. Android
-      # refuses an unsigned APK, so it signs with this one. An update therefore
-      # needs the old app removed first, because the signature differs each
-      # time. A lasting key (kept as a secret) comes before a store release.
-      - name: Throwaway signing key
-        run: |
-          jks="$RUNNER_TEMP/heem-throwaway.jks"
-          password="$(openssl rand -hex 16)"
-          echo "::add-mask::${password}"
-          keytool -genkeypair -keystore "$jks" -storetype PKCS12 \
-            -alias heem -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Heem throwaway" \
-            -storepass "$password" -keypass "$password"
-          {
-            echo "storeFile=${jks}"
-            echo "storePassword=${password}"
-            echo "keyAlias=heem"
-            echo "keyPassword=${password}"
-          } > apps/client/src-tauri/gen/android/keystore.properties
 
       - name: Build
         working-directory: apps/client

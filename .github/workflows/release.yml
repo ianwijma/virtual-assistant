@@ -281,7 +281,7 @@ jobs:
       ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
       tag: ${{ needs.plan.outputs.tag }}
 
-  # The universal APK, signed with a throwaway key made in the job.
+  # The universal APK, signed with the fixed, public sideload test key.
   android:
     name: Android
     needs: [plan, version]
