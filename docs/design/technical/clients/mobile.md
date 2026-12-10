@@ -140,8 +140,7 @@ drawn is not yet looked into.
   `--android-inset-right`, `--android-inset-bottom` and
   `--android-inset-left`, in CSS pixels. The status bar, the navigation
   bar and a display cutout count as bars. While the keyboard is open the
-  bottom value is 0, because the screen is resized for the keyboard. The
-  shared UI keeps its content clear of the bars with these variables.
+  bottom value is 0, because the screen is resized for the keyboard.
   The client's screens pad their content with the larger of
   `env(safe-area-inset-*)` and `--android-inset-*`, defined once in
   `apps/client/src/safe-area.css`, and the page asks for the full screen
