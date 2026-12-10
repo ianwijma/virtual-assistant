@@ -252,3 +252,10 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
+- On a device, are the saved sync events, which the device store already
+  keeps, enough to hold the lists offline, or do lists need tables of
+  their own in the device store?
+  Suggested answer: the saved events are enough for now. The core's list
+  view folds them into the lists. Tables of their own are only needed if
+  folding gets slow. They would sit in the device store, which the
+  Lists package does not own.

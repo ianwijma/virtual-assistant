@@ -45,3 +45,29 @@ Status: draft. Only the outline is decided.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
+
+## Open questions
+
+- Does a household "Shopping" checklist exist from the start, or does
+  someone have to create it?
+  Suggested answer: it exists from the start. The server creates one
+  household checklist "Shopping" at first setup, written as a
+  `list.created` event so devices see it. The conversation tests of the
+  server already expect a list "list-shopping".
+- Is a list one entry, like a Google Keep note (a checklist or plain
+  text, with lines as items), or does a list hold several entries?
+  Suggested answer: one list is one entry, which is how the lists
+  interface already works, with the kind on the list. The tables are
+  `lists` and `list_items`, not `list_entries`.
+- On a device, are the saved sync events, which the device store already
+  keeps, enough to hold the lists offline, or do lists need tables of
+  their own in the device store?
+  Suggested answer: the saved events are enough for now. The core's list
+  view folds them into the lists. Tables of their own are only needed if
+  folding gets slow. They would sit in the device store, which the
+  Lists package does not own.
+- Where does "remember this" go: one private note list for each
+  remembered thing, or lines in a single "Remembered" list?
+  Suggested answer: one private note list for each remembered thing,
+  owned by the person speaking, or by the household when no person is
+  known, with one item for each line.
