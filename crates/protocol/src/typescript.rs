@@ -8,8 +8,8 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, character, devices, favourites, figure, health, ids,
-    layouts,
-    notifications, people, permission, reference, rooms, session, setup, signin, sync, voice,
+    layouts, notifications, people, permission, reference, rooms, session, setup, signin, sync,
+    voice,
 };
 
 const HEADER: &str = "\
