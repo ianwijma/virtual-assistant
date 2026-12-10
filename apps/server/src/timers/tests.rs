@@ -668,6 +668,29 @@ fn a_stale_cancel_is_refused_and_the_timer_stays() {
 }
 
 #[test]
+fn a_connected_device_with_its_own_copy_rings_itself_and_the_server_sends_nothing() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    block_on(s.timers.tick());
+    for name in DEVICES {
+        assert!(
+            s.inboxes.take_of::<NotificationDelivered>(name).is_empty(),
+            "{name} was sent a ring"
+        );
+    }
+    let actor = actor("kitchen", false);
+    assert_eq!(block_on(s.timers.list(&actor)).unwrap().len(), 1);
+    // The device's report finishes the timer.
+    let stored = block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    assert!(block_on(s.timers.list(&actor)).unwrap().is_empty());
+}
+
+#[test]
 fn no_ring_is_queued_for_a_device_with_its_own_copy() {
     let s = setup();
     s.copies.0.lock().unwrap().insert(device("kitchen"));
