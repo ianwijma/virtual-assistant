@@ -1,0 +1,339 @@
+//! A device's own copy of the timers, and what it rings by itself.
+//!
+//! The device keeps one row per timer, with its repeat days, in its own tables
+//! (`timers` and `timer_repeat_days`). It fills them from the events it is sent
+//! and rings what is due, also when the server cannot be reached.
+
+use std::sync::Arc;
+
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::sync::{Change, LogEvent};
+use heem_protocol::timers::{
+    TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED, TimerCancelled,
+    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+};
+
+use crate::notifications::schedule::{LocalCalendar, Weekday};
+use crate::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
+
+use super::events::timer_from_set;
+use super::model::{Timer, TimerId, TimerKind, TimerState};
+use super::schedule::next_repeat;
+use super::sync::rang_on_device_change;
+
+/// One timer, alarm or reminder as the device holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceTimer {
+    /// The timer's id.
+    pub timer_id: TimerId,
+    /// Timer, alarm or reminder.
+    pub timer_kind: TimerKind,
+    /// What the person called it.
+    pub label: String,
+    /// Who set it, when someone was recognised.
+    pub set_by_person_id: Option<PersonId>,
+    /// The device it was set on.
+    pub set_on_device_id: DeviceId,
+    /// The device that rings it. A reminder has none.
+    pub ring_on_device_id: Option<DeviceId>,
+    /// How long a timer runs.
+    pub duration_ms: Option<u64>,
+    /// The wall-clock minute an alarm or reminder is due.
+    pub minute_of_day: Option<u16>,
+    /// The weekdays it repeats on. Empty when it does not repeat.
+    pub repeat_days: Vec<Weekday>,
+    /// When a timer was started.
+    pub started_at: Option<Timestamp>,
+    /// The next occurrence. None when it is finished.
+    pub next_due_at: Option<Timestamp>,
+    /// Where the timer is.
+    pub timer_state: TimerState,
+    /// The occurrence this device last rang, or saw rung or stopped, by the
+    /// moment it was due.
+    pub last_rang_due_at: Option<Timestamp>,
+    /// The version of the record: the position of the last event about it.
+    pub version: Version,
+}
+
+impl DeviceTimer {
+    fn from_timer(timer: Timer, started_at: Option<Timestamp>, version: Version) -> Self {
+        Self {
+            timer_id: timer.id,
+            timer_kind: timer.kind,
+            label: timer.label,
+            set_by_person_id: timer.set_by,
+            set_on_device_id: timer.set_on,
+            ring_on_device_id: timer.ring_on,
+            duration_ms: timer.duration_ms,
+            minute_of_day: timer.minute_of_day,
+            repeat_days: timer.repeat_days,
+            started_at,
+            next_due_at: timer.next_due_at,
+            timer_state: timer.state,
+            last_rang_due_at: None,
+            version,
+        }
+    }
+
+    /// The device that rings this timer.
+    fn rings_on(&self) -> &DeviceId {
+        self.ring_on_device_id
+            .as_ref()
+            .unwrap_or(&self.set_on_device_id)
+    }
+
+    /// Mark the occurrence due at `due_at` as rung, and move on to the next one.
+    fn mark_rung(&mut self, due_at: Timestamp, now: Timestamp, cal: &dyn LocalCalendar) {
+        self.last_rang_due_at = Some(
+            self.last_rang_due_at
+                .map_or(due_at, |last| last.max(due_at)),
+        );
+        if self.next_due_at != Some(due_at) {
+            return;
+        }
+        match (self.repeat_days.is_empty(), self.minute_of_day) {
+            (false, Some(minute)) => {
+                self.timer_state = TimerState::Running;
+                self.next_due_at = Some(next_repeat(minute, &self.repeat_days, now, cal));
+            }
+            _ => {
+                self.timer_state = TimerState::Done;
+                self.next_due_at = None;
+            }
+        }
+    }
+}
+
+/// Where a device keeps its timers. The device fills it from its own tables.
+pub trait DeviceTimerStore: SendOutsideWasm + SyncOutsideWasm {
+    /// Every timer the device holds.
+    fn load_timers(&self) -> Result<Vec<DeviceTimer>, PortError>;
+    /// Add a timer, or replace the one with the same id, with its repeat days.
+    fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError>;
+    /// Remove a timer and its repeat days.
+    fn remove_timer(&self, timer_id: &TimerId) -> Result<(), PortError>;
+}
+
+/// The timers of one device: kept up to date from events, and fired locally.
+pub struct DeviceTimers {
+    store: Arc<dyn DeviceTimerStore>,
+    device: DeviceId,
+}
+
+impl DeviceTimers {
+    /// The timers of `device`, kept in `store`.
+    pub fn new(store: Arc<dyn DeviceTimerStore>, device: DeviceId) -> Self {
+        Self { store, device }
+    }
+
+    /// Take one event of a log into the device's copy. Other kinds and broken
+    /// payloads are ignored.
+    pub fn apply(
+        &self,
+        event: &LogEvent,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<(), PortError> {
+        let version = Version(event.seq.0);
+        match event.kind.as_str() {
+            TIMER_SET => {
+                let Ok(set) = serde_json::from_value::<TimerSet>(event.data.clone()) else {
+                    return Ok(());
+                };
+                let Ok(timer) = timer_from_set(&set, now, cal) else {
+                    return Ok(());
+                };
+                if self.find(&timer.id)?.is_some() {
+                    return Ok(());
+                }
+                self.store
+                    .save_timer(&DeviceTimer::from_timer(timer, set.started_at, version))
+            }
+            TIMER_CANCELLED => {
+                let Ok(cancelled) = serde_json::from_value::<TimerCancelled>(event.data.clone())
+                else {
+                    return Ok(());
+                };
+                self.store.remove_timer(&TimerId(cancelled.timer_id.0))
+            }
+            TIMER_RANG => {
+                let Ok(rang) = serde_json::from_value::<TimerRang>(event.data.clone()) else {
+                    return Ok(());
+                };
+                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, now, cal)
+            }
+            TIMER_STOPPED => {
+                let Ok(stopped) = serde_json::from_value::<TimerStopped>(event.data.clone()) else {
+                    return Ok(());
+                };
+                self.occurrence_rung(&stopped.timer_id.0, stopped.due_at, version, now, cal)
+            }
+            TIMER_RANG_ON_DEVICE => {
+                let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
+                else {
+                    return Ok(());
+                };
+                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, now, cal)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The timers this device must ring now, and has not rung yet.
+    pub fn due(&self, now: Timestamp) -> Result<Vec<DeviceTimer>, PortError> {
+        Ok(self
+            .store
+            .load_timers()?
+            .into_iter()
+            .filter(|timer| {
+                timer.timer_kind != TimerKind::Reminder
+                    && timer.timer_state != TimerState::Done
+                    && timer.rings_on() == &self.device
+                    && timer.next_due_at.is_some_and(|due| due <= now)
+                    && timer.last_rang_due_at != timer.next_due_at
+            })
+            .collect())
+    }
+
+    /// The device rang this timer. The occurrence is marked rung in the store, so
+    /// it never rings twice, also after a restart. The returned change goes to
+    /// the outbox.
+    pub fn rang_locally(
+        &self,
+        timer_id: &TimerId,
+        now: Timestamp,
+        change: ChangeId,
+        cal: &dyn LocalCalendar,
+    ) -> Result<Change, PortError> {
+        let mut timer = self
+            .find(timer_id)?
+            .ok_or_else(|| PortError::not_found("that timer is not on this device"))?;
+        if timer.timer_kind == TimerKind::Reminder {
+            return Err(PortError::refused("a reminder is not rung by a device"));
+        }
+        let due_at = timer
+            .next_due_at
+            .ok_or_else(|| PortError::refused("that timer has nothing left to ring"))?;
+        timer.mark_rung(due_at, now, cal);
+        self.store.save_timer(&timer)?;
+        let rang = TimerRangOnDevice {
+            timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
+            due_at,
+            device: self.device.clone(),
+            rang_at: now,
+        };
+        Ok(rang_on_device_change(change, LogId::Household, &rang))
+    }
+
+    fn occurrence_rung(
+        &self,
+        timer_id: &str,
+        due_at: Timestamp,
+        version: Version,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<(), PortError> {
+        let Some(mut timer) = self.find(&TimerId(timer_id.to_string()))? else {
+            return Ok(());
+        };
+        timer.mark_rung(due_at, now, cal);
+        timer.version = timer.version.max(version);
+        self.store.save_timer(&timer)
+    }
+
+    fn find(&self, timer_id: &TimerId) -> Result<Option<DeviceTimer>, PortError> {
+        Ok(self
+            .store
+            .load_timers()?
+            .into_iter()
+            .find(|timer| &timer.timer_id == timer_id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_protocol::ids::Seq;
+    use heem_protocol::timers::TimerKind as WireKind;
+
+    use super::*;
+    use crate::fakes::MemoryDeviceTimerStore;
+    use crate::notifications::schedule::FixedOffsetCalendar;
+
+    const CAL: FixedOffsetCalendar = FixedOffsetCalendar { offset_minutes: 0 };
+
+    fn device() -> DeviceId {
+        DeviceId("d1".into())
+    }
+
+    fn set_event(id: &str) -> LogEvent {
+        let set = TimerSet {
+            timer_id: heem_protocol::ids::TimerId(id.into()),
+            kind: WireKind::Timer,
+            label: "eggs".into(),
+            set_by: None,
+            set_on: device(),
+            ring_on: None,
+            duration_ms: Some(60_000),
+            minute_of_day: None,
+            repeat_days: Vec::new(),
+            started_at: Some(Timestamp(0)),
+            next_due_at: None,
+        };
+        LogEvent {
+            seq: Seq(1),
+            kind: TIMER_SET.into(),
+            record_key: Some(format!("timer:{id}")),
+            by: None,
+            at: Timestamp(0),
+            data: serde_json::to_value(set).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_due_timer_rings_once_also_after_a_restart() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        assert!(timers.due(Timestamp(59_999)).unwrap().is_empty());
+        assert_eq!(timers.due(Timestamp(60_000)).unwrap().len(), 1);
+
+        let change = timers
+            .rang_locally(
+                &TimerId("a".into()),
+                Timestamp(60_010),
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+        assert_eq!(change.kind, TIMER_RANG_ON_DEVICE);
+        assert_eq!(change.record_key.as_deref(), Some("timer:a"));
+        assert_eq!(change.based_on, None);
+        assert!(timers.due(Timestamp(70_000)).unwrap().is_empty());
+
+        let rebuilt = DeviceTimers::new(store, device());
+        assert!(rebuilt.due(Timestamp(70_000)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_incoming_ring_of_the_same_occurrence_makes_it_not_due() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store, device());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        let rang = TimerRang {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at: Timestamp(60_000),
+            notification_id: heem_protocol::notifications::NotificationId("n1".into()),
+            rang_at: Timestamp(60_001),
+        };
+        let event = LogEvent {
+            seq: Seq(2),
+            kind: TIMER_RANG.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: Timestamp(60_001),
+            data: serde_json::to_value(rang).unwrap(),
+        };
+        timers.apply(&event, Timestamp(60_002), &CAL).unwrap();
+        assert!(timers.due(Timestamp(70_000)).unwrap().is_empty());
+    }
+}
