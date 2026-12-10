@@ -154,7 +154,10 @@ server". The voice and model selector of the admin panel shows what the
 server reports. Until that package is merged, the server's list message
 `speech.list_voices` answers with an empty list, a preview is refused
 because no speech engine is loaded, and the selector's download control
-stays hidden. See [the admin panel](../clients/web-admin.md).
+stays hidden. Nothing is added to the server's voice list in the
+meantime: on a real server the selector shows no voices, and an
+assistant's voice cannot be changed there until that package is merged. See
+[the admin panel](../clients/web-admin.md).
 
 ## Verified and assumed
 
@@ -224,15 +227,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- The package "Admin pages: assistants, AI and speech" is done when an
-  admin changes an assistant's voice against the real server. The voice
-  is now chosen with the selector, and the real server reports no voices:
-  it has no voice catalogue until the package "Speech engines in the
-  server" builds one. So on a real server the voice of an assistant cannot
-  be changed. How is this clause met until then?
-  Suggested answer: until the catalogue exists, the server's voice list
-  reports the voices the design already names as the defaults: the Piper
-  voice `ljspeech` (decision 722), marked as not installed when its file
-  is not there. The selector then offers it, and the admin can change an
-  assistant from the household voice to it and back. Nothing else is
-  listed.
+None at the moment.
