@@ -15,8 +15,8 @@ use heem_core::ports::permission::Owner;
 use heem_protocol::ids::{ListId, LogId, PersonId, Timestamp, Version};
 use rusqlite::{OptionalExtension, Transaction, params};
 
-use crate::db::Database;
 use crate::db::event_log::append_in;
+use crate::db::{Database, log_key};
 
 /// The lists tables of the database.
 pub struct SqliteListStore {
@@ -54,11 +54,36 @@ impl SqliteListStore {
     /// An edit from a device (`change` set) must say which version it saw
     /// (`based_on`). An edit made on the server (`change: None`, a tool) is a fresh
     /// change accepted now and needs none.
-    pub fn record(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
+    ///
+    /// A device edit of an item that says `Version(0)` was made on the item as the
+    /// device added it, which the device never saw from the server. It stands when the
+    /// item has not changed since its add, and is refused like any stale edit when it has.
+    pub fn record(&self, log: &LogId, mut event: NewEvent) -> Result<Appended, PortError> {
+        if event.kind == LIST_ITEM_CHANGED
+            && serde_json::from_value::<ListItemChanged>(event.data.clone())
+                .is_ok_and(|changed| changed.item_text.is_none() && changed.ticked.is_none())
+        {
+            // An edit that changes nothing leaves no event and no version.
+            return Ok(invalid());
+        }
         let at = self.clock.now();
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            let appended = append_in(&transaction, log, at, &event)?;
+            if event.change.is_some()
+                && event.kind == LIST_ITEM_CHANGED
+                && event.based_on == Some(Version(0))
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(added_at) = unchanged_since_add(&transaction, log, record_key)?
+            {
+                event.based_on = Some(added_at);
+            }
+            let mut appended = append_in(&transaction, log, at, &event)?;
+            if let Appended::Refused { current, .. } = &mut appended
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(row) = current_row(&transaction, record_key)?
+            {
+                *current = Some(row);
+            }
             if matches!(appended, Appended::Stored(_)) {
                 let blind_edit = event.change.is_some()
                     && event.based_on.is_none()
@@ -121,6 +146,74 @@ impl SqliteListStore {
                 .collect()
         })
     }
+}
+
+/// The version an item has right after its add, when nothing changed it since: the
+/// position of its `list.item_added` event, if that is also its current version.
+fn unchanged_since_add(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    record_key: &str,
+) -> rusqlite::Result<Option<Version>> {
+    let key = log_key(log);
+    let current: Option<i64> = transaction
+        .query_row(
+            "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
+            params![key, record_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let added: Option<i64> = transaction
+        .query_row(
+            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND kind = ?3",
+            params![key, record_key, LIST_ITEM_ADDED],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(match (current, added) {
+        (Some(current), Some(added)) if current == added => Some(Version(added as u64)),
+        _ => None,
+    })
+}
+
+/// The row the tables hold now for a list or item record key, as the refusal's current
+/// value. `None` when the key is not a list key or the row is gone.
+fn current_row(
+    transaction: &Transaction<'_>,
+    record_key: &str,
+) -> rusqlite::Result<Option<serde_json::Value>> {
+    let Some(rest) = record_key.strip_prefix("list:") else {
+        return Ok(None);
+    };
+    if let Some((list, item)) = rest.split_once("/item:") {
+        return transaction
+            .query_row(
+                "SELECT item_text, ticked FROM list_items WHERE list_id = ?1 AND item_id = ?2",
+                params![list, item],
+                |row| {
+                    Ok(serde_json::json!({
+                        "list_id": list,
+                        "item_id": item,
+                        "item_text": row.get::<_, String>(0)?,
+                        "ticked": row.get::<_, i64>(1)? != 0,
+                    }))
+                },
+            )
+            .optional();
+    }
+    transaction
+        .query_row(
+            "SELECT list_name, list_kind FROM lists WHERE list_id = ?1",
+            params![rest],
+            |row| {
+                Ok(serde_json::json!({
+                    "list_id": rest,
+                    "list_name": row.get::<_, String>(0)?,
+                    "list_kind": row.get::<_, String>(1)?,
+                }))
+            },
+        )
+        .optional()
 }
 
 fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ListSummary> {

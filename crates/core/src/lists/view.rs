@@ -160,6 +160,14 @@ impl ListView {
             .find(|candidate| candidate.id == item)
     }
 
+    /// The version to base an edit of this item on. An item the view has not got from
+    /// the server (a device's own pending add) gives `Version(0)`, which the server
+    /// reads as "the item as it was added".
+    pub fn base_for(&self, list: &ListId, item_id: &str) -> Version {
+        self.item(list, item_id)
+            .map_or(Version(0), |item| item.version)
+    }
+
     fn list_mut(&mut self, list: &ListId) -> Option<&mut ViewList> {
         self.lists
             .iter_mut()
@@ -186,7 +194,9 @@ pub fn add_item_change(
 }
 
 /// The change a device queues to change the text or the tick of an item.
-/// `based_on` is the version of the item the device saw.
+/// `based_on` is the version of the item the device saw. A device that edits an item it
+/// has not seen from the server, its own pending add, passes `Version(0)` (see
+/// [`ListView::base_for`]).
 pub fn change_item_change(
     change: ChangeId,
     log: LogId,

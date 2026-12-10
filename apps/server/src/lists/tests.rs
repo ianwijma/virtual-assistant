@@ -310,5 +310,100 @@ fn the_first_change_to_an_item_stands() {
         let view = view_of(&b).await;
         assert_eq!(view.item(&list, &milk).unwrap().text, "oat milk");
         assert!(!view.item(&list, &milk).unwrap().ticked);
+
+        // A refusal carries the item as it is now.
+        let stale = NewEvent {
+            change: Some(ChangeId("b-late".to_string())),
+            kind: "list.item_changed".to_string(),
+            record_key: Some(format!("list:{}/item:{milk}", list.0)),
+            based_on: Some(seen),
+            by: None,
+            data: json!({ "list_id": list.0, "item_id": milk, "ticked": true }),
+        };
+        let Appended::Refused { current, .. } =
+            w.log.append(&LogId::Household, stale).await.unwrap()
+        else {
+            panic!("a stale edit must be refused");
+        };
+        assert_eq!(
+            current,
+            Some(json!({
+                "list_id": list.0, "item_id": milk, "item_text": "oat milk", "ticked": false
+            }))
+        );
+    });
+}
+
+#[test]
+fn an_item_added_and_ticked_offline_keeps_both() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        let list = w.list_id().await;
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+
+        // Offline, b adds eggs and ticks them. It never saw eggs from the server.
+        let view = view_of(&b).await;
+        b.change(add_item_change(
+            ChangeId("b-eggs".to_string()),
+            LogId::Household,
+            &list,
+            "item-b-eggs",
+            "eggs",
+        ))
+        .await
+        .unwrap();
+        b.change(change_item_change(
+            ChangeId("b-eggs-tick".to_string()),
+            LogId::Household,
+            &list,
+            "item-b-eggs",
+            None,
+            Some(true),
+            view.base_for(&list, "item-b-eggs"),
+        ))
+        .await
+        .unwrap();
+        connect(&b, &mut w.session()).await;
+
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(texts(&on_server), vec![("eggs".to_string(), true)]);
+        let shown = view_of(&b).await;
+        assert!(shown.item(&list, "item-b-eggs").unwrap().ticked);
+        assert!(b.waiting().await.unwrap().is_empty());
+
+        // A `Version(0)` edit after someone else changed the item is refused.
+        let edit = |change: &str, based_on: Option<Version>, text: Option<&str>, ticked| NewEvent {
+            change: Some(ChangeId(change.to_string())),
+            kind: "list.item_changed".to_string(),
+            record_key: Some(format!("list:{}/item:item-x", list.0)),
+            based_on,
+            by: None,
+            data: json!({ "list_id": list.0, "item_id": "item-x", "item_text": text, "ticked": ticked }),
+        };
+        let added = NewEvent {
+            change: Some(ChangeId("x-add".to_string())),
+            kind: "list.item_added".to_string(),
+            record_key: Some(format!("list:{}/item:item-x", list.0)),
+            based_on: None,
+            by: None,
+            data: json!({ "list_id": list.0, "item_id": "item-x", "item_text": "jam" }),
+        };
+        let Appended::Stored(added_at) = w.log.append(&LogId::Household, added).await.unwrap()
+        else {
+            panic!("the add must be stored");
+        };
+        let reworded = edit("x-reword", Some(Version(added_at.0)), Some("jelly"), None);
+        assert!(matches!(
+            w.log.append(&LogId::Household, reworded).await.unwrap(),
+            Appended::Stored(_)
+        ));
+        let late = edit("x-tick", Some(Version(0)), None, Some(true));
+        assert!(matches!(
+            w.log.append(&LogId::Household, late).await.unwrap(),
+            Appended::Refused { .. }
+        ));
     });
 }
