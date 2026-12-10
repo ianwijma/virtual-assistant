@@ -671,13 +671,14 @@ impl Session {
         self.state
             .connections
             .set_device(self.connection, device.clone());
-        self.state.notifications.device_connected(&device);
-        // The form the device said at sign-in. A failure does not stop the sign-in.
+        // The form the device said at sign-in, kept before notifications learn the
+        // device is here, so routing already knows it. A failure does not stop the sign-in.
         if let Some(form) = self.device_form
             && let Err(error) = self.state.identity.set_device_form(&device, form)
         {
             tracing::warn!("a device's form could not be kept: {error}");
         }
+        self.state.notifications.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 
