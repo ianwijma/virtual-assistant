@@ -9,7 +9,7 @@ use common::start_server;
 use heem_core::ports::speaker_match::Voiceprint;
 use heem_core::ports::wake_word::WakeDetection;
 use heem_core::settings::SettingOwner;
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp, Version};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceKind;
 use heem_server::bootstrap::{WAKE_WORD_SENSITIVITY_SETTING, load_voice_settings};
@@ -115,19 +115,17 @@ async fn wake_sensitivity_comes_from_settings() {
 
     let settings = SqliteSettingStore::new(state.database.clone());
     settings
-        .put(
+        .put_value(
             &SettingOwner::Household,
             WAKE_WORD_SENSITIVITY_SETTING,
             &json!(0.6),
-            Version(1),
         )
         .unwrap();
     settings
-        .put(
+        .put_value(
             &SettingOwner::Device(kitchen.clone()),
             WAKE_WORD_SENSITIVITY_SETTING,
             &json!(0.9),
-            Version(1),
         )
         .unwrap();
     load_voice_settings(state);

@@ -59,17 +59,45 @@ Status: draft.
 - **An approval is not turned into No by time.** It stays until it is
   answered, except as the two rules above and below say. While the person
   keeps talking with the assistant that asked, the assistant reminds
-  them. There are two kinds of reminder, each its own option that can be
-  switched off, and both set for each person:
-  1. at the end of an answer, every so often and not with every message,
-     such as "Hey, I'm still waiting for approval or denial of this
-     request". It starts from the end of every third answer;
+  them. There are two kinds of reminder, each its own setting of the
+  person, true or false and on by default: `approval_reminder_after_answers`
+  and `approval_reminder_on_silence`.
+  1. at the end of an answer, every so often and not with every message.
+     It comes at the end of the third answer after the turn that asked,
+     and then after every third answer;
   2. by itself, when there has been silence for a while or no reply. It
-     starts from 30 seconds of silence.
+     starts from 30 seconds of silence, counted from the end of the
+     turn that asked.
 
-  When either reminder is given, both counters start again. The numbers
-  are settled while building. Reminding stops when the conversation
-  stops.
+  The turn that asked is not counted as an answer. When either reminder
+  is given, both counters start again. The numbers are settled while
+  building. Reminding stops when the conversation stops.
+
+  - **The words are fixed.** A reminder for an approval says "Hey, I'm
+    still waiting for approval or denial of this request." and one for a
+    question says "Hey, I'm still waiting for your answer to my
+    question." The model does not write it.
+  - **A reminder is saved in the conversation's history** as an assistant
+    line, without moving the conversation's last-active time, so it does
+    not keep the conversation alive.
+  - **The reminder at the end of every third answer is its own new
+    assistant line,** saved as its own entry in the history, the same as
+    the silence reminder.
+  - **Every turn that asks restarts the counting.** When an approval or
+    question is asked while another is still waiting, the reminder
+    counting starts again after that turn, for the count of answers and
+    for the 30 seconds of silence. An approval asked in a turn that then
+    fails is reminded about as well.
+  - **The reminder after silence shows as a new assistant line** on the
+    device, with the next line number, and is not added to the last line.
+  - **It goes to the device of the person's latest turn** in that
+    conversation.
+  - **A person is reminded only about what they may answer,** among the
+    approvals and questions asked in this conversation: personal and
+    household ones always, admin ones only when the person is an admin.
+  - **The counts are stored** in the table `approval_reminder_counters`
+    (`conversation_id`, `answers_since_reminder`, `last_activity_at`), in
+    the approvals part's own migrations. They survive a restart.
 - **A personal approval asked in a conversation that is ignored counts
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or

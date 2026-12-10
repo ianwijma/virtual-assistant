@@ -16,7 +16,7 @@ use heem_voice::wake::WakeSensitivity;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::ServerConfig;
-use super::approvals::{ConversationApprovalTurns, NotificationApprovalItems};
+use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
 use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
@@ -178,6 +178,12 @@ impl AppState {
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
         conversations.set_approval_asker(approvals.clone());
+        conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
+            database.clone(),
+            approvals.clone(),
+            identity.clone(),
+            clock.clone(),
+        )));
         let settings = Arc::new(SettingsService::new(
             database.clone(),
             event_log.clone(),

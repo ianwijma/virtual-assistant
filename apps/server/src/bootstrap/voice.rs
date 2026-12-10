@@ -14,15 +14,15 @@ use crate::settings::SqliteSettingStore;
 use crate::summoning::{HeardBest, SqliteSummoningLog, Summoner, SummoningSettings};
 
 /// The household and device setting that holds the wake word sensitivity, as a
-/// JSON number from 0 to 1: the lowest match score that wakes (the value the
-/// `WakeWord` port takes).
-pub const WAKE_WORD_SENSITIVITY_SETTING: &str = "wake_word_sensitivity";
+/// number from 0 to 1: the lowest match score that wakes (the value the
+/// `WakeWord` port takes). It is saved under its column's name.
+pub const WAKE_WORD_SENSITIVITY_SETTING: &str = "wake_word_threshold";
 
-// Interim value (decision 1234 in docs/decisions.md), used when the household
+// Interim value (decision 1279 in docs/decisions.md), used when the household
 // has no stored value. 0.8 holds until a test in a real room.
 const WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT: f32 = 0.8;
 
-// Interim value (decision 1235 in docs/decisions.md): how long before the
+// Interim value (decision 1280 in docs/decisions.md): how long before the
 // close the character winds down. 5 seconds holds until it is seen on a device.
 const WINDING_DOWN_BEFORE_MS: u64 = 5_000;
 
@@ -67,7 +67,7 @@ pub fn load_wake_sensitivity(
 /// The wake sensitivity stored for one owner. A missing or unreadable value is `None`.
 fn stored_wake_sensitivity(settings: &SqliteSettingStore, owner: &SettingOwner) -> Option<f32> {
     match settings.value(owner, WAKE_WORD_SENSITIVITY_SETTING) {
-        Ok(Some((value, _))) => match serde_json::from_value(value) {
+        Ok(Some(value)) => match serde_json::from_value(value) {
             Ok(decoded) => Some(decoded),
             Err(error) => {
                 tracing::warn!("cannot read the setting {WAKE_WORD_SENSITIVITY_SETTING}: {error}");
