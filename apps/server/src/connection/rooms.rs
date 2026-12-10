@@ -9,14 +9,12 @@ use crate::pairing::DeviceInvites;
 
 /// Whether the invite a device entered still works: not expired, withdrawn or
 /// used up. Checked at each `rooms.list`, so a withdrawn invite stops the list.
-#[allow(dead_code)] // Called from the session in the wiring pull request.
 pub(super) fn invite_still_works(invites: &DeviceInvites, code: &str) -> Result<bool, PortError> {
     Ok(invites.check(code)?.is_ok())
 }
 
 /// Whether the person of a confirmed code is still a member of the household,
 /// as `signin.register` checks. Checked at each `rooms.list`.
-#[allow(dead_code)] // Called from the session in the wiring pull request.
 pub(super) fn member_still_exists(identity: &Identity, email: &str) -> Result<bool, PortError> {
     Ok(identity
         .person_by_email(email)?
@@ -24,7 +22,6 @@ pub(super) fn member_still_exists(identity: &Identity, email: &str) -> Result<bo
 }
 
 /// The rooms of the household, as the `rooms.listed` reply.
-#[allow(dead_code)] // Called from the session in the wiring pull request.
 pub(super) fn rooms_listed(identity: &Identity) -> Result<RoomsListed, PortError> {
     let rooms = identity
         .list_rooms()?
