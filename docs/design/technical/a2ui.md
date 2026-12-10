@@ -116,6 +116,37 @@ own components through a catalog. We build against A2UI version 1.0. See
   source and loads rows as needed, because A2UI's basic list draws every
   child.
 
+## Newer layouts from the server
+
+How the server sends a newer layout of one of our feature screens.
+
+- **A device reports the layouts it has** with the message
+  `layouts.held`: the screen name and layout version of each, and its
+  A2UI catalog version (`a2ui_catalog`). It sends it after connecting,
+  after `session.welcome`. The server answers it also for a device that
+  is connected but not signed in yet.
+- **The server answers from that message alone** and keeps nothing about
+  a device: no stored catalog and no stored list of held layouts. A
+  device never tells the server that its catalog changed.
+- **The server keeps the newest layout of each screen** in the table
+  `screen_layouts`, one row per screen. The layouts module has its own
+  migration folder. The table and column names are approved.
+- **The server sends a newer layout on connecting**, in answer to
+  `layouts.held`. There is no live push: a changed layout reaches a
+  device the next time it connects and sends `layouts.held`.
+- **The server build publishes the layouts.** Layouts ship in the server
+  build. At start the server stores each built-in layout that is newer
+  than the row in `screen_layouts`.
+- **A layout version is a whole number per screen** (u32) that rises
+  by one with each new layout.
+- **Each layout names the lowest A2UI catalog version it needs**
+  (`min_a2ui_catalog`). A device whose catalog is lower does not get it
+  and keeps its bundled layout.
+- **A layout is sent as A2UI 1.0 JSON**, not Express.
+- **Only for screens the device reported.** A screen the device does not
+  report is not sent.
+- **The built-in set is empty for now.** Tests bring their own.
+
 ## Requirements from the desktop brief
 
 - Screens we define ourselves must still meet the desktop's speed and
