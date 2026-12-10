@@ -1,6 +1,6 @@
 //! The live connections, so that other parts can reach them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -49,6 +49,8 @@ pub type ConnectionId = u64;
 
 struct Entry {
     device: Option<DeviceId>,
+    /// The `Host` the connection was opened to, such as `heem.local` or `192.168.1.5:8443`.
+    host: Option<String>,
     commands: UnboundedSender<Command>,
 }
 
@@ -72,10 +74,28 @@ impl Registry {
             id,
             Entry {
                 device: None,
+                host: None,
                 commands,
             },
         );
         id
+    }
+
+    /// Say which host the connection was opened to.
+    pub fn set_host(&self, connection: ConnectionId, host: String) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.host = Some(host);
+        }
+    }
+
+    /// The host a live connection of this device was opened to.
+    pub fn host_of_device(&self, device: &DeviceId) -> Option<String> {
+        self.entries
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|entry| entry.device.as_ref() == Some(device))
+            .find_map(|entry| entry.host.clone())
     }
 
     /// Say which device a connection is.
@@ -85,9 +105,40 @@ impl Registry {
         }
     }
 
-    /// Forget a connection that ended.
-    pub fn remove(&self, connection: ConnectionId) {
-        self.entries.lock().unwrap().remove(&connection);
+    /// Forget a connection that ended. When it was the last connection of its
+    /// device, `on_last` is called with that device while the registry is still
+    /// locked, so a reconnect cannot slip in between. `on_last` must not call the
+    /// registry.
+    pub fn remove(&self, connection: ConnectionId, on_last: impl FnOnce(&DeviceId)) {
+        let mut entries = self.entries.lock().unwrap();
+        let Some(device) = entries.remove(&connection).and_then(|entry| entry.device) else {
+            return;
+        };
+        let still_connected = entries
+            .values()
+            .any(|entry| entry.device.as_ref() == Some(&device));
+        if !still_connected {
+            on_last(&device);
+        }
+    }
+
+    /// Send an envelope to every live connection of a device.
+    pub fn send_to_device(&self, device: &DeviceId, envelope: Envelope) {
+        for entry in self.entries.lock().unwrap().values() {
+            if entry.device.as_ref() == Some(device) {
+                let _ = entry.commands.send(Command::Send(envelope.clone()));
+            }
+        }
+    }
+
+    /// The devices that have a live connection.
+    pub fn connected_devices(&self) -> BTreeSet<DeviceId> {
+        self.entries
+            .lock()
+            .unwrap()
+            .values()
+            .filter_map(|entry| entry.device.clone())
+            .collect()
     }
 
     /// End every live connection of a device.

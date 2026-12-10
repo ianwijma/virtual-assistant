@@ -113,6 +113,41 @@ mod migration_tests {
     }
 
     #[test]
+    fn rooms_migration_copies_the_rooms_devices_were_in() {
+        let mut c = Connection::open_in_memory().unwrap();
+        MIGRATIONS.to_version(&mut c, 14).unwrap();
+        for (id, room) in [
+            ("d1", Some("Kitchen")),
+            ("d2", Some("Kitchen")),
+            ("d3", None),
+        ] {
+            c.execute(
+                "INSERT INTO devices (device_id, device_kind, device_name, room,
+                     capabilities_json, credential_hash, registered_at)
+                 VALUES (?1, 'household', 'x', ?2, '{}', ?1, 1)",
+                rusqlite::params![id, room],
+            )
+            .unwrap();
+        }
+        MIGRATIONS.to_latest(&mut c).unwrap();
+        let rooms: i64 = c
+            .query_row("SELECT count(*) FROM rooms", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rooms, 1);
+        let in_kitchen: i64 = c
+            .query_row(
+                "SELECT count(*) FROM device_rooms dr JOIN rooms r ON r.room_id = dr.room_id
+                 WHERE r.room_name = 'Kitchen'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(in_kitchen, 2);
+        // The old column is gone.
+        assert!(c.prepare("SELECT room FROM devices").is_err());
+    }
+
+    #[test]
     fn migrations_validate() {
         MIGRATIONS.validate().unwrap();
     }

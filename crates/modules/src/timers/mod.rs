@@ -94,6 +94,8 @@ impl Tool for SetTool {
             description: description.to_string(),
             parameters,
             risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
         }
     }
 
@@ -160,6 +162,8 @@ impl Tool for ListTool {
             description: "List the timers, alarms and reminders that are set.".to_string(),
             parameters: json!({ "type": "object", "properties": {} }),
             risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
         }
     }
 
@@ -190,6 +194,8 @@ impl Tool for CancelTool {
                 "required": ["id"]
             }),
             risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
         }
     }
 

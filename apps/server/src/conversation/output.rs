@@ -20,6 +20,8 @@ pub(super) struct Output {
     said: String,
     /// The words of the current step only. Earlier steps are saved already.
     step_said: String,
+    /// The turn asked an approval or a question.
+    pub(super) asked_approval: bool,
 }
 
 impl Output {
@@ -32,6 +34,7 @@ impl Output {
             held: None,
             said: String::new(),
             step_said: String::new(),
+            asked_approval: false,
         }
     }
 
@@ -66,6 +69,19 @@ impl Output {
             append: text.to_string(),
             done: true,
         });
+    }
+
+    /// Put the assistant's words on this line, for a turn with no typed line.
+    pub(super) fn assistant_on_line(&mut self, line: u32) {
+        self.assistant_line = line;
+    }
+
+    /// A reminder by itself, after silence: speaking, one complete new assistant
+    /// line, then idle.
+    pub(super) fn reminder_line(&self, line: u32, text: &str) {
+        self.state(DeviceState::Speaking);
+        self.reminder_text(line, text);
+        self.state(DeviceState::Idle);
     }
 
     fn assistant_text(&self, append: String, done: bool) {
@@ -125,6 +141,17 @@ impl Output {
         self.piece(piece);
         self.finish();
         shown
+    }
+
+    /// A reminder as a new assistant line, complete, at the end of a turn. The
+    /// device is speaking already; the turn's last state follows.
+    pub(super) fn reminder_text(&self, line: u32, text: &str) {
+        self.send(&VoiceText {
+            line,
+            from: Speaker::Assistant,
+            append: text.to_string(),
+            done: true,
+        });
     }
 
     /// Refuse: the refusing state and one short line.

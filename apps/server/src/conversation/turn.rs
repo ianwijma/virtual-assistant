@@ -1,41 +1,30 @@
-//! One typed turn: the model loop, the tool calls and the saving.
+//! One turn: the model loop, the tool calls and the saving. A turn starts from
+//! a typed message, or from an approval that was settled.
 
 use std::sync::Arc;
 
 use std::panic::AssertUnwindSafe;
 
 use futures::{FutureExt, StreamExt};
+use heem_core::approvals::{
+    ApprovalForm, ApprovalKind, ApprovalOrigin, ApprovalRequest, SettledApproval, Settlement,
+    WaitingToolCall,
+};
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
 use heem_modules::{Caller, ToolOutcome};
 use heem_protocol::voice::{DeviceState, Typed};
+use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
-    CONVERSATION_MEMORY, Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE,
-    NOT_SHARED_SENTENCE, ReplySink, STEP_LIMIT, TurnOrigin,
+    Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, ReplySink,
+    STEP_LIMIT, TurnOrigin,
 };
 use crate::assistants::Assistant;
-
-// The instructions text is a stand-in until the harness package writes the real
-// one (decisions 1017 and 1021). The fixed sentences are decisions 1015 and 1022.
-/// The start of the system prompt. It is the same every turn, so the model's
-/// provider can cache it. What differs comes after it.
-fn system_prompt(assistant: &Assistant, from: &TurnOrigin) -> Result<String, PortError> {
-    let capabilities = serde_json::to_string(&from.capabilities)
-        .map_err(|error| PortError::other(format!("capabilities: {error}")))?;
-    let personality = assistant
-        .personality
-        .as_ref()
-        .map(|text| format!(" {text}"))
-        .unwrap_or_default();
-    Ok(format!(
-        "You are {}, a home assistant. Answer briefly.{personality} Device capabilities: {capabilities}",
-        assistant.name
-    ))
-}
+use crate::harness::instructions::instructions;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
     ChatMessage {
@@ -43,6 +32,38 @@ fn chat(role: ChatRole, text: &str) -> ChatMessage {
         text: text.to_string(),
         tool_calls: Vec::new(),
         tool_call_id: None,
+    }
+}
+
+/// An entry to save for this turn.
+fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry {
+    NewEntry {
+        role,
+        text,
+        tool_calls: Vec::new(),
+        tool_call_id: None,
+        device: from.actor.device.clone(),
+        was_typed: true,
+    }
+}
+
+/// What the model is told when an approval ended, as a system message.
+fn settlement_note(settled: &SettledApproval) -> String {
+    let what = match &settled.request.waiting_tool_call {
+        Some(waiting) => format!("the request to use {}", waiting.tool_name),
+        None => format!("the question \"{}\"", settled.request.prompt_text),
+    };
+    match &settled.settlement {
+        Settlement::Approved => format!("The person approved {what}."),
+        Settlement::Refused => format!("The person refused {what}."),
+        Settlement::Dismissed => format!("The person dismissed {what}."),
+        Settlement::Expired => {
+            format!("The person did not answer {what} in time (it expired).")
+        }
+        Settlement::CountedAsNo => format!(
+            "The person did not answer {what} before the conversation stopped, which counts as no."
+        ),
+        Settlement::Answered(text) => format!("The person answered {what}: {text}"),
     }
 }
 
@@ -67,14 +88,48 @@ impl Conversations {
         let outcome = AssertUnwindSafe(self.converse(from, typed, &mut out, &mut conversation))
             .catch_unwind()
             .await;
+        self.end_turn(from, out, conversation, outcome, "a typed turn");
+    }
+
+    /// Run the turn that follows a settled approval, in the conversation it was asked in.
+    pub(super) async fn run_approval_turn(
+        &self,
+        from: &TurnOrigin,
+        settled: &SettledApproval,
+        conversation: &str,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let mut out = Output::new(sink);
+        let mut saved_in = None;
+        let outcome = AssertUnwindSafe(self.converse_after_approval(
+            from,
+            settled,
+            conversation,
+            &mut out,
+            &mut saved_in,
+        ))
+        .catch_unwind()
+        .await;
+        self.end_turn(from, out, saved_in, outcome, "an approval turn");
+    }
+
+    /// The end of every turn: a failure is shown and saved, and the device goes idle.
+    fn end_turn(
+        &self,
+        from: &TurnOrigin,
+        mut out: Output,
+        conversation: Option<String>,
+        outcome: std::thread::Result<Result<(), PortError>>,
+        what: &str,
+    ) {
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
-                tracing::warn!("a typed turn failed: {error}");
+                tracing::warn!("{what} failed: {error}");
                 true
             }
             Err(_) => {
-                tracing::warn!("a typed turn panicked");
+                tracing::warn!("{what} panicked");
                 true
             }
         };
@@ -82,7 +137,20 @@ impl Conversations {
             let shown = out.fail(FAILED_SENTENCE);
             if let Some(conversation) = conversation {
                 self.save_said(from, &conversation, &shown);
+                // An approval stored before the failure still waits: count from here.
+                if out.asked_approval
+                    && let Some(hook) = self.reminder_hook.get()
+                {
+                    let _ = hook.turn_ended(&conversation, from.actor.person.as_ref(), true);
+                }
             }
+        } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
+            && let Some(sentence) =
+                hook.turn_ended(conversation, from.actor.person.as_ref(), out.asked_approval)
+            && let Some(line) = self.save_reminder(conversation, &from.actor.device, sentence)
+        {
+            // Its own new line, right after the answer.
+            out.reminder_text(line, sentence);
         }
         out.state(DeviceState::Idle);
     }
@@ -92,21 +160,14 @@ impl Conversations {
     fn save_said(&self, from: &TurnOrigin, conversation: &str, sentence: &str) {
         let saved = self.store.append(
             conversation,
-            NewEntry {
-                role: ChatRole::Assistant,
-                text: sentence.to_string(),
-                tool_calls: Vec::new(),
-                tool_call_id: None,
-                device: from.actor.device.clone(),
-                was_typed: true,
-            },
+            entry(from, ChatRole::Assistant, sentence.to_string()),
         );
         if let Err(error) = saved {
             tracing::warn!("the answer of a failed turn was not saved: {error}");
         }
     }
 
-    /// The turn itself. `saved_in` is set to the conversation once the typed entry is saved.
+    /// The typed turn. `saved_in` is set to the conversation once the typed entry is saved.
     async fn converse(
         &self,
         from: &TurnOrigin,
@@ -146,25 +207,114 @@ impl Conversations {
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            CONVERSATION_MEMORY,
+            self.memory_for(from.actor.person.as_ref())?,
         )?;
-        let line = self.store.turns(&conversation)? * 2 + 1;
+        if let Some(hook) = self.reminder_hook.get() {
+            hook.person_spoke(&conversation);
+        }
+        let line = self.store.lines_used(&conversation)? + 1;
         out.typed_line(line, &typed.text);
         out.state(DeviceState::Thinking);
 
         let remembered = self.store.messages(&conversation)?;
-        let entry = |role, text: String| NewEntry {
-            role,
-            text,
-            tool_calls: Vec::new(),
-            tool_call_id: None,
-            device: from.actor.device.clone(),
-            was_typed: true,
-        };
-        self.store
-            .append(&conversation, entry(ChatRole::User, typed.text.clone()))?;
+        self.store.append(
+            &conversation,
+            entry(from, ChatRole::User, typed.text.clone()),
+        )?;
         *saved_in = Some(conversation.clone());
 
+        let mut messages = vec![chat(
+            ChatRole::System,
+            &instructions(&assistant, &from.capabilities),
+        )];
+        messages.extend(remembered);
+        messages.push(chat(ChatRole::User, &typed.text));
+        self.run_steps(from, &assistant, &conversation, messages, out)
+            .await
+    }
+
+    /// The turn after a settled approval: the model is told how it ended, the
+    /// waiting tool runs when it was approved, and the assistant answers.
+    async fn converse_after_approval(
+        &self,
+        from: &TurnOrigin,
+        settled: &SettledApproval,
+        conversation: &str,
+        out: &mut Output,
+        saved_in: &mut Option<String>,
+    ) -> Result<(), PortError> {
+        let Some(assistant) = self.assistants.get(&settled.request.asked_by_assistant)? else {
+            return Err(PortError::not_found("the assistant does not exist"));
+        };
+        // There is no typed line: the assistant's words go on the next free line.
+        out.assistant_on_line(self.store.lines_used(conversation)? + 1);
+        out.state(DeviceState::Thinking);
+        *saved_in = Some(conversation.to_string());
+
+        let remembered = self.store.messages(conversation)?;
+        let mut messages = vec![chat(
+            ChatRole::System,
+            &instructions(&assistant, &from.capabilities),
+        )];
+        messages.extend(remembered);
+        // The note is not kept in the conversation: only this turn tells the model.
+        messages.push(chat(ChatRole::System, &settlement_note(settled)));
+
+        if settled.settlement.runs_tool()
+            && let Some(waiting) = &settled.request.waiting_tool_call
+        {
+            let call = ToolCall {
+                id: format!("{}-approved", waiting.call_id),
+                name: waiting.tool_name.clone(),
+                args: waiting.arguments.clone(),
+            };
+            let outcome = self
+                .gateway
+                .call_approved(&caller_for(from, &assistant), &call)
+                .await;
+            let result = outcome.for_model().to_string();
+            messages.push(ChatMessage {
+                role: ChatRole::Assistant,
+                text: String::new(),
+                tool_calls: vec![call.clone()],
+                tool_call_id: None,
+            });
+            messages.push(ChatMessage {
+                role: ChatRole::Tool,
+                text: result.clone(),
+                tool_calls: Vec::new(),
+                tool_call_id: Some(call.id.clone()),
+            });
+            self.store.append_all(
+                conversation,
+                vec![
+                    NewEntry {
+                        tool_calls: vec![call.clone()],
+                        ..entry(from, ChatRole::Assistant, String::new())
+                    },
+                    NewEntry {
+                        tool_call_id: Some(call.id),
+                        ..entry(from, ChatRole::Tool, result)
+                    },
+                ],
+            )?;
+            // The tool may have stored events, such as a new list item.
+            out.events_changed();
+        }
+        self.run_steps(from, &assistant, conversation, messages, out)
+            .await
+    }
+
+    /// The model loop that typed turns and approval turns share. `messages` holds
+    /// the system prompt, what is remembered and what this turn adds.
+    async fn run_steps(
+        &self,
+        from: &TurnOrigin,
+        assistant: &Assistant,
+        conversation: &str,
+        mut messages: Vec<ChatMessage>,
+        out: &mut Output,
+    ) -> Result<(), PortError> {
         let provider = self
             .providers
             .get(&assistant.provider_name)
@@ -174,21 +324,15 @@ impl Conversations {
                     assistant.provider_name
                 ))
             })?;
-        let caller = Caller {
-            actor: from.actor.clone(),
-            assistant: assistant.id.clone(),
-            assistant_modules: assistant.modules.clone(),
-            guest_assistant: assistant.serves_guests,
-            capabilities: from.capabilities.clone(),
-        };
+        let caller = caller_for(from, assistant);
         let tools = self.gateway.tools_for(&caller).await;
-        let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
-        messages.extend(remembered);
-        messages.push(chat(ChatRole::User, &typed.text));
+        // Set once a call asked for an approval: the next request has no tools, so
+        // the assistant says that it asked, and the turn ends (decision 970).
+        let mut tools_off = false;
 
         for step in 1..=STEP_LIMIT {
             // The last request gets no tools, so the model must answer in words.
-            let last = step == STEP_LIMIT;
+            let last = step == STEP_LIMIT || tools_off;
             out.begin_step();
             let mut stream = provider
                 .stream(AiRequest {
@@ -244,7 +388,7 @@ impl Conversations {
                 }
                 if !reply.is_empty() {
                     self.store
-                        .append(&conversation, entry(ChatRole::Assistant, reply))?;
+                        .append(conversation, entry(from, ChatRole::Assistant, reply))?;
                 }
                 out.finish();
                 return Ok(());
@@ -262,7 +406,7 @@ impl Conversations {
             // never leaves calls without results.
             let mut entries = vec![NewEntry {
                 tool_calls: calls,
-                ..entry(ChatRole::Assistant, reply)
+                ..entry(from, ChatRole::Assistant, reply)
             }];
             for running_call in running {
                 let outcome =
@@ -272,7 +416,33 @@ impl Conversations {
                         .unwrap_or_else(|error| ToolOutcome::Failed {
                             reason: format!("the tool did not finish: {error}"),
                         });
-                let result = outcome.for_model().to_string();
+                let result = match &outcome {
+                    ToolOutcome::NeedsApproval {
+                        kind,
+                        touches_admin_matters,
+                    } => {
+                        let asked = self
+                            .ask_approval(
+                                from,
+                                assistant,
+                                conversation,
+                                &running_call.call,
+                                *kind,
+                                *touches_admin_matters,
+                            )
+                            .await;
+                        match asked {
+                            Ok(()) => {
+                                tools_off = true;
+                                out.asked_approval = true;
+                                outcome.for_model()
+                            }
+                            Err(reason) => json!({ "error": reason }),
+                        }
+                    }
+                    other => other.for_model(),
+                }
+                .to_string();
                 messages.push(ChatMessage {
                     role: ChatRole::Tool,
                     text: result.clone(),
@@ -281,16 +451,68 @@ impl Conversations {
                 });
                 entries.push(NewEntry {
                     tool_call_id: Some(running_call.call.id),
-                    ..entry(ChatRole::Tool, result)
+                    ..entry(from, ChatRole::Tool, result)
                 });
             }
-            self.store.append_all(&conversation, entries)?;
+            self.store.append_all(conversation, entries)?;
             // A tool may have stored events, such as a new list item.
             out.events_changed();
         }
         // Not reached: the last request has no tools, so it ends the turn above.
         out.finish();
         Ok(())
+    }
+
+    /// Ask for the approval a call needs. The error is the reason, for the model.
+    async fn ask_approval(
+        &self,
+        from: &TurnOrigin,
+        assistant: &Assistant,
+        conversation: &str,
+        call: &ToolCall,
+        kind: ApprovalKind,
+        touches_admin_matters: bool,
+    ) -> Result<(), String> {
+        let Some(asker) = self.approval_asker.get() else {
+            return Err("approvals are not available".to_string());
+        };
+        let Some(person) = from.actor.person.clone() else {
+            return Err("a guest cannot ask for an approval".to_string());
+        };
+        let request = ApprovalRequest {
+            kind,
+            touches_admin_matters,
+            form: ApprovalForm::Approval,
+            for_person: person,
+            asked_by_assistant: assistant.id.clone(),
+            origin: ApprovalOrigin::Conversation {
+                conversation_id: conversation.to_string(),
+                device: from.actor.device.clone(),
+            },
+            prompt_text: format!("{} asks to use {}", assistant.name, call.name),
+            answer_needed_by: None,
+            waiting_tool_call: Some(WaitingToolCall {
+                call_id: call.id.clone(),
+                tool_name: call.name.clone(),
+                arguments: call.args.clone(),
+            }),
+        };
+        asker
+            .ask(request)
+            .await
+            .map(|_| ())
+            .map_err(|error| format!("the approval could not be asked: {}", error.message))
+    }
+}
+
+/// Who calls the tools of this turn.
+fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
+    Caller {
+        actor: from.actor.clone(),
+        assistant: assistant.id.clone(),
+        assistant_modules: assistant.modules.clone(),
+        guest_assistant: assistant.serves_guests,
+        capabilities: from.capabilities.clone(),
     }
 }
 

@@ -46,6 +46,13 @@ impl Gateway {
         self.tools.insert(name, tool);
     }
 
+    /// The names of the modules the registered tools belong to, sorted, each once.
+    pub fn module_names(&self) -> Vec<String> {
+        let names: std::collections::BTreeSet<String> =
+            self.tools.values().map(|tool| tool.spec().module).collect();
+        names.into_iter().collect()
+    }
+
     /// The tools the model sees this turn: the ones that pass the checks, sorted by name.
     pub async fn tools_for(&self, caller: &Caller) -> Vec<ToolSpec> {
         let mut specs = Vec::new();
@@ -60,7 +67,19 @@ impl Gateway {
     }
 
     /// Run one tool call. The checks run again here: showing a tool is not allowing it.
+    ///
+    /// A tool that needs an approval does not run: the outcome is `NeedsApproval`.
     pub async fn call(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
+        self.run(caller, call, false).await
+    }
+
+    /// Run one tool call whose approval was given. Checks 2, 3 and 4 run again,
+    /// and the tool runs even when it needs an approval.
+    pub async fn call_approved(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
+        self.run(caller, call, true).await
+    }
+
+    async fn run(&self, caller: &Caller, call: &ToolCall, approved: bool) -> ToolOutcome {
         let Some(tool) = self.tools.get(&call.name) else {
             return ToolOutcome::Failed {
                 reason: format!("there is no tool {}", call.name),
@@ -70,7 +89,14 @@ impl Gateway {
         if let Err(reason) = self.check(caller, &spec).await {
             return ToolOutcome::Refused { reason };
         }
-        // Later checks go here: approval (6), time limit (7).
+        // Check 6: the approval.
+        if let (Some(kind), false) = (spec.approval, approved) {
+            return ToolOutcome::NeedsApproval {
+                kind,
+                touches_admin_matters: spec.touches_admin_matters,
+            };
+        }
+        // The time limit (7) comes later.
         let ctx = ToolContext {
             actor: caller.actor.clone(),
             assistant: caller.assistant.clone(),

@@ -17,6 +17,18 @@ pub enum DeviceKind {
     Household,
 }
 
+/// What a device is: the form it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceForm {
+    /// A phone.
+    Phone,
+    /// A tablet.
+    Tablet,
+    /// A desktop or laptop.
+    Desktop,
+}
+
 /// Device to server: start a personal sign-in with an email address.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SignInEmail {
@@ -75,6 +87,8 @@ impl Message for SignInInvite {
 pub struct Register {
     /// Whether the device is personal or household.
     pub kind: DeviceKind,
+    /// What the device is: a phone, a tablet or a desktop.
+    pub form: DeviceForm,
     /// The name of the device.
     pub name: String,
     /// The room the device is in.
@@ -83,6 +97,11 @@ pub struct Register {
     pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// The waiting token of an earlier `signin.waiting`, when a household device announces
+    /// itself again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_token: Option<String>,
 }
 
 impl Message for Register {
@@ -91,8 +110,12 @@ impl Message for Register {
 
 /// Server to device: waiting for an admin to approve the device.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct WaitingForApproval {}
+pub struct WaitingForApproval {
+    /// The secret the device keeps and sends with `signin.register` when it announces itself
+    /// again, to take over its own request. A device that takes over its request gets the
+    /// same token back.
+    pub waiting_token: String,
+}
 
 impl Message for WaitingForApproval {
     const TYPE: &'static str = "signin.waiting";

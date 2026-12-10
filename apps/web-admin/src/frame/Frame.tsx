@@ -116,9 +116,9 @@ function useAssistants(shown: boolean) {
 /** The admin panel: three columns, "Three columns, calmer". */
 export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const { bridge, opened } = props;
-  const onServer = import.meta.env.VITE_HEEM_SERVER === "1";
+  const onServer = !import.meta.env.DEV;
   const [people, setPeople] = useState<Person[]>(() =>
-    opened.household ? peopleOf(opened.household) : [],
+    import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [],
   );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
@@ -151,7 +151,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     );
   }, [bridge, destination, known, personId, detailVisible]);
 
-  // The real server lists the people; the mock keeps what the set-up learned.
+  // The built panel asks the real server for the people; the dev mock keeps
+  // what the set-up learned.
   // A person of the stored page that is gone falls back to the first one.
   useEffect(() => {
     if (!onServer) return;

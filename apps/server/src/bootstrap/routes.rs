@@ -1,31 +1,62 @@
 //! The routes of the two listeners.
 
+use std::path::{Path, PathBuf};
+
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, HOST};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{Html, IntoResponse};
-use axum::routing::get;
+use axum::routing::{get, put};
 use tower_http::services::{ServeDir, ServeFile};
 
 use super::state::AppState;
+use crate::admin::photos::{MAX_PHOTO_BYTES, get_photo, put_photo};
 use crate::connection;
 
-/// The page that stands in for the admin panel's build until that exists. A
-/// real build folder replaces it later.
+/// The page for tests, and for a server with no `admin/` folder next to it.
 const TEST_PAGE: &str = include_str!("pages/test-page.html");
 
 /// The plain HTTP page that explains how to trust the certificate. `{{https_url}}`
 /// is replaced by the secure address.
 const INSTALL_PAGE: &str = include_str!("pages/install-page.html");
 
+/// The folder next to the server program that holds the installed admin build.
+const INSTALLED_ADMIN_DIR_NAME: &str = "admin";
+
+/// The admin build folder to serve: the configured one, else the installed
+/// folder next to the program when it holds an `index.html`, else none.
+fn admin_build_dir(configured: Option<PathBuf>, program_dir: Option<&Path>) -> Option<PathBuf> {
+    if configured.is_some() {
+        return configured;
+    }
+    let installed = program_dir?.join(INSTALLED_ADMIN_DIR_NAME);
+    installed.join("index.html").is_file().then_some(installed)
+}
+
 /// The routes of the HTTPS listener: the `/connection` WebSocket and the page.
-/// The page is the admin panel's build folder when the config names one (an
-/// unknown path gets its `index.html`, so the panel's own routes work), and the
-/// test page otherwise.
+/// The page is the admin panel's build folder (an unknown path gets its
+/// `index.html`, so the panel's own routes work). That is the folder the config
+/// names, else the `admin` folder next to the server program when it holds an
+/// `index.html`. With neither, it is the test page.
 pub fn https_router(state: AppState) -> Router {
-    let admin_dir = state.config.admin_dir.clone();
-    let router = Router::new().route("/connection", get(connection::upgrade));
+    // Follow symlinks, so a server started through one still finds its install folder.
+    let program_dir = std::env::current_exe().ok().and_then(|program| {
+        let program = program.canonicalize().unwrap_or(program);
+        program.parent().map(Path::to_path_buf)
+    });
+    let admin_dir = admin_build_dir(state.config.admin_dir.clone(), program_dir.as_deref());
+    match &admin_dir {
+        Some(dir) => tracing::info!(folder = %dir.display(), "serving the admin panel build"),
+        None => tracing::warn!("no admin panel build found, serving the test page"),
+    }
+    let router = Router::new()
+        .route("/connection", get(connection::upgrade))
+        .route(
+            "/people/{person_id}/photo",
+            put(put_photo).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES)),
+        )
+        .route("/people/{person_id}/photo", get(get_photo));
     let router = match admin_dir {
         Some(dir) => {
             let index = dir.join("index.html");
@@ -100,6 +131,36 @@ fn escape_html(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configured_admin_folder_wins() {
+        let program = tempfile::tempdir().unwrap();
+        let installed = program.path().join(INSTALLED_ADMIN_DIR_NAME);
+        std::fs::create_dir(&installed).unwrap();
+        std::fs::write(installed.join("index.html"), "x").unwrap();
+        let configured = PathBuf::from("/somewhere/else");
+        assert_eq!(
+            admin_build_dir(Some(configured.clone()), Some(program.path())),
+            Some(configured)
+        );
+    }
+
+    #[test]
+    fn installed_admin_folder_with_index_is_used() {
+        let program = tempfile::tempdir().unwrap();
+        let installed = program.path().join(INSTALLED_ADMIN_DIR_NAME);
+        std::fs::create_dir(&installed).unwrap();
+        std::fs::write(installed.join("index.html"), "x").unwrap();
+        assert_eq!(admin_build_dir(None, Some(program.path())), Some(installed));
+    }
+
+    #[test]
+    fn admin_folder_without_index_is_not_used() {
+        let program = tempfile::tempdir().unwrap();
+        std::fs::create_dir(program.path().join(INSTALLED_ADMIN_DIR_NAME)).unwrap();
+        assert_eq!(admin_build_dir(None, Some(program.path())), None);
+        assert_eq!(admin_build_dir(None, None), None);
+    }
 
     #[test]
     fn host_header_loses_its_port() {

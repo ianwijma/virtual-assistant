@@ -32,7 +32,7 @@ Status: agreed.
   one wide list.
 - **A destination without a list of items has two columns.** For
   Speech or Feedback, the second column is left out and the page takes
-  the room.
+  the room. The AI providers page is one of them.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in.
 - **The audit log offers Undo for every change that can be undone,** also
@@ -164,7 +164,22 @@ Status: agreed.
   set-up pane and the accent picker** are in
   [components](components.md#the-composed-components).
 
+- **The field for "How long a conversation is remembered"** (issue #198) is
+  built later, after the Admin backend package and the Speech page pull
+  requests #175 and #177. The server part of the setting goes in first.
+
 ## Open questions
 
+- Reading: the AI providers page has no list column, like Speech and
+  Feedback. This page and [the admin panel](../technical/clients/web-admin.md)
+  name pages without a list column with "such as Speech or Feedback", and
+  AI providers is read as one of them.
+- Which admin page holds the field for "How long a conversation is
+  remembered" (issue #198)?
+  Suggested answer: the Speech page, in a new group "Conversation".
+- What are the label and unit of that field?
+  Suggested answer: the label "How long a conversation is remembered", a
+  number in minutes, from 1 to 60. A preview picture is made before this
+  is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.

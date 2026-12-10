@@ -90,6 +90,7 @@ export const referenceConversation: Step[] = [
       "id": 4,
       "body": {
         "kind": "personal",
+        "form": "desktop",
         "name": "Desk",
         "capabilities": {
           "screen": true,

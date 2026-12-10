@@ -1,0 +1,725 @@
+//! The assistant messages of the admin panel.
+//!
+//! An admin may do everything. A member sees their own assistants and the
+//! household's, and makes, changes, removes and assigns only their own, and
+//! puts them only on their own personal devices.
+
+use std::collections::BTreeSet;
+
+use heem_core::ports::permission::Actor;
+use heem_core::ports::{PortError, PortErrorKind};
+use heem_modules::AssistantModules;
+use heem_protocol::admin::{
+    AdminRefusedReason, AssignAssistant, AssistantChanged, AssistantCreated, AssistantDraft,
+    AssistantFound, AssistantOwner, AssistantRecord, AssistantRemoved, AssistantsListed,
+    ChangeAssistant, CreateAssistant, DeviceChoice, FigureChoice, GetAssistant, ListAssistants,
+    ModuleChoice, RemoveAssistant, WakePhrase,
+};
+use heem_protocol::assistants::AssistantsAssigned;
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::{Envelope, MessageId};
+
+use super::Admin;
+use super::permit::{admin_only, admin_or_own_device};
+use crate::assistants::{
+    Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, NewAssistant,
+};
+
+fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
+    match owner {
+        AssistantOwner::Household => None,
+        AssistantOwner::Person { person } => Some(person.clone()),
+    }
+}
+
+fn devices_of(choice: &DeviceChoice) -> AssistantDevices {
+    match choice {
+        DeviceChoice::All => AssistantDevices::Every,
+        DeviceChoice::Chosen { devices } => {
+            AssistantDevices::Named(devices.iter().cloned().collect())
+        }
+    }
+}
+
+fn new_assistant(draft: AssistantDraft) -> Result<NewAssistant, ()> {
+    let mut wake_phrases = Vec::new();
+    for phrase in draft.wake_phrases {
+        let mut spellings = phrase.spellings.into_iter();
+        let first = spellings.next().filter(|first| !first.trim().is_empty());
+        let Some(phrase) = first else {
+            return Err(());
+        };
+        wake_phrases.push(AssistantWakePhrase {
+            phrase,
+            other_spellings: spellings.collect(),
+        });
+    }
+    Ok(NewAssistant {
+        name: draft.name,
+        language: draft.language,
+        serves_guests: draft.serves_guests,
+        owner: owner_of(&draft.owner),
+        shared_with_household: draft.shared_with_household,
+        personality: draft.personality,
+        provider_name: draft.provider_name,
+        model_name: draft.model_name,
+        devices: devices_of(&draft.devices),
+        modules: match draft.modules {
+            ModuleChoice::All => AssistantModules::All,
+            ModuleChoice::Named { module_names } => {
+                AssistantModules::Named(module_names.into_iter().collect())
+            }
+        },
+        wake_phrases,
+        voice_id: draft.voice_id,
+        figure: draft.figure.map(|figure| AssistantFigure {
+            figure_id: figure.figure_id,
+            choices: figure.choices,
+        }),
+    })
+}
+
+fn record_of(assistant: Assistant) -> AssistantRecord {
+    AssistantRecord {
+        assistant: assistant.id,
+        name: assistant.name,
+        language: assistant.language,
+        serves_guests: assistant.serves_guests,
+        owner: match assistant.owner {
+            None => AssistantOwner::Household,
+            Some(person) => AssistantOwner::Person { person },
+        },
+        shared_with_household: assistant.shared_with_household,
+        personality: assistant.personality,
+        provider_name: assistant.provider_name,
+        model_name: assistant.model_name,
+        modules: match assistant.modules {
+            AssistantModules::All => ModuleChoice::All,
+            AssistantModules::Named(names) => ModuleChoice::Named {
+                module_names: names.into_iter().collect(),
+            },
+        },
+        wake_phrases: assistant
+            .wake_phrases
+            .iter()
+            .map(|phrase| WakePhrase {
+                spellings: phrase.spellings(),
+            })
+            .collect(),
+        voice_id: assistant.voice_id,
+        figure: assistant.figure.map(|figure| FigureChoice {
+            figure_id: figure.figure_id,
+            choices: figure.choices,
+        }),
+        devices: match assistant.devices {
+            AssistantDevices::Every => DeviceChoice::All,
+            AssistantDevices::Named(devices) => DeviceChoice::Chosen {
+                devices: devices.into_iter().collect(),
+            },
+        },
+    }
+}
+
+fn is_own(actor: &Actor, assistant: &Assistant) -> bool {
+    assistant.owner.is_some() && assistant.owner == actor.person
+}
+
+fn may_see(actor: &Actor, assistant: &Assistant) -> bool {
+    admin_only(actor)
+        || assistant.owner.is_none()
+        || assistant.shared_with_household
+        || is_own(actor, assistant)
+}
+
+/// The owner a member may give an assistant: themselves.
+fn is_self(actor: &Actor, owner: &Option<PersonId>) -> bool {
+    owner.is_some() && *owner == actor.person
+}
+
+impl Admin {
+    pub(super) fn handle_assistants(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        let re = envelope.id;
+        let result = match envelope.kind.as_str() {
+            "assistants.list" => self
+                .decode::<ListAssistants>(envelope)
+                .map(|_| self.list_assistants(actor, re)),
+            "assistants.get" => self
+                .decode::<GetAssistant>(envelope)
+                .map(|message| self.get_assistant(actor, re, &message.assistant)),
+            "assistants.create" => self
+                .decode::<CreateAssistant>(envelope)
+                .map(|message| self.create_assistant(actor, re, message.draft)),
+            "assistants.change" => self
+                .decode::<ChangeAssistant>(envelope)
+                .map(|message| self.change_assistant(actor, re, &message.assistant, message.draft)),
+            "assistants.remove" => self
+                .decode::<RemoveAssistant>(envelope)
+                .map(|message| self.remove_assistant(actor, re, &message.assistant)),
+            "assistants.assign" => self
+                .decode::<AssignAssistant>(envelope)
+                .map(|message| self.assign_assistant(actor, re, message)),
+            _ => return Ok(false),
+        };
+        if let Some(Err(error)) = result {
+            self.refuse(
+                actor,
+                re,
+                AdminRefusedReason::ServiceFailed,
+                Some(error.to_string()),
+            );
+        }
+        Ok(true)
+    }
+
+    fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
+        let assistants = self
+            .assistants
+            .list()?
+            .into_iter()
+            .filter(|assistant| may_see(actor, assistant))
+            .map(record_of)
+            .collect();
+        self.reply(actor, re, &AssistantsListed { assistants });
+        Ok(())
+    }
+
+    fn get_assistant(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        id: &AssistantId,
+    ) -> Result<(), PortError> {
+        match self.assistants.get(id)? {
+            None => self.refuse(actor, re, AdminRefusedReason::NotFound, None),
+            Some(assistant) if !may_see(actor, &assistant) => {
+                self.deny(actor, re, "this assistant is not yours or shared with you");
+            }
+            Some(assistant) => self.reply(
+                actor,
+                re,
+                &AssistantFound {
+                    assistant: record_of(assistant),
+                },
+            ),
+        }
+        Ok(())
+    }
+
+    fn create_assistant(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        draft: AssistantDraft,
+    ) -> Result<(), PortError> {
+        if !admin_only(actor) && !is_self(actor, &owner_of(&draft.owner)) {
+            self.deny(actor, re, "a member may only make their own assistants");
+            return Ok(());
+        }
+        let Some(new) = self.checked(actor, re, draft)? else {
+            return Ok(());
+        };
+        if !self.may_put_on(actor, &new.devices)? {
+            self.deny(
+                actor,
+                re,
+                "a member may only use their own personal devices",
+            );
+            return Ok(());
+        }
+        let created = self.assistants.create(new)?;
+        self.reply(
+            actor,
+            re,
+            &AssistantCreated {
+                assistant: record_of(created.clone()),
+            },
+        );
+        self.push_assigned(None, Some(&created.devices));
+        Ok(())
+    }
+
+    fn change_assistant(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        id: &AssistantId,
+        draft: AssistantDraft,
+    ) -> Result<(), PortError> {
+        let Some(existing) = self.assistants.get(id)? else {
+            self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+            return Ok(());
+        };
+        if !admin_only(actor)
+            && !(is_own(actor, &existing) && is_self(actor, &owner_of(&draft.owner)))
+        {
+            self.deny(actor, re, "a member may only change their own assistants");
+            return Ok(());
+        }
+        let Some(new) = self.checked(actor, re, draft)? else {
+            return Ok(());
+        };
+        if new.devices != existing.devices && !self.may_put_on(actor, &new.devices)? {
+            self.deny(
+                actor,
+                re,
+                "a member may only use their own personal devices",
+            );
+            return Ok(());
+        }
+        let Some(changed) = self.assistants.update(id, new)? else {
+            self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+            return Ok(());
+        };
+        self.reply(
+            actor,
+            re,
+            &AssistantChanged {
+                assistant: record_of(changed.clone()),
+            },
+        );
+        self.push_assigned(Some(&existing.devices), Some(&changed.devices));
+        Ok(())
+    }
+
+    fn remove_assistant(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        id: &AssistantId,
+    ) -> Result<(), PortError> {
+        let Some(existing) = self.assistants.get(id)? else {
+            self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+            return Ok(());
+        };
+        if !admin_only(actor) && !is_own(actor, &existing) {
+            self.deny(actor, re, "a member may only remove their own assistants");
+            return Ok(());
+        }
+        match self.assistants.remove(id) {
+            Ok(_) => {
+                self.reply(actor, re, &AssistantRemoved {});
+                self.push_assigned(Some(&existing.devices), None);
+                Ok(())
+            }
+            Err(error) if error.kind == PortErrorKind::Refused => {
+                self.refuse(actor, re, AdminRefusedReason::LastAssistant, None);
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn assign_assistant(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        message: AssignAssistant,
+    ) -> Result<(), PortError> {
+        let Some(existing) = self.assistants.get(&message.assistant)? else {
+            self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+            return Ok(());
+        };
+        let owner = owner_of(&message.owner);
+        let devices = devices_of(&message.devices);
+        if !admin_only(actor)
+            && !(is_own(actor, &existing)
+                && is_self(actor, &owner)
+                && self.may_put_on(actor, &devices)?)
+        {
+            self.deny(
+                actor,
+                re,
+                "a member may only put their own assistant on their own personal devices",
+            );
+            return Ok(());
+        }
+        if !self.owner_and_devices_exist(&owner, &devices)? {
+            self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
+            return Ok(());
+        }
+        let mut new = NewAssistant::from(existing.clone());
+        new.owner = owner;
+        new.devices = devices;
+        let Some(changed) = self.assistants.update(&message.assistant, new)? else {
+            self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+            return Ok(());
+        };
+        self.reply(
+            actor,
+            re,
+            &AssistantChanged {
+                assistant: record_of(changed.clone()),
+            },
+        );
+        self.push_assigned(Some(&existing.devices), Some(&changed.devices));
+        Ok(())
+    }
+
+    /// Turn a draft into what is stored. A draft that is not valid is refused
+    /// and `None`.
+    fn checked(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        draft: AssistantDraft,
+    ) -> Result<Option<NewAssistant>, PortError> {
+        let modules_known = match &draft.modules {
+            ModuleChoice::All => true,
+            ModuleChoice::Named { module_names } => module_names
+                .iter()
+                .all(|name| self.module_names.contains(name)),
+        };
+        let name_given = !draft.name.trim().is_empty();
+        let new = if modules_known && name_given {
+            new_assistant(draft).ok()
+        } else {
+            None
+        };
+        let Some(new) = new else {
+            self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
+            return Ok(None);
+        };
+        if !self.owner_and_devices_exist(&new.owner, &new.devices)? {
+            self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
+            return Ok(None);
+        }
+        Ok(Some(new))
+    }
+
+    /// The owner is a person who is here, and the devices are devices that work.
+    fn owner_and_devices_exist(
+        &self,
+        owner: &Option<PersonId>,
+        devices: &AssistantDevices,
+    ) -> Result<bool, PortError> {
+        if let Some(person) = owner
+            && !self
+                .identity
+                .person_by_id(person)?
+                .is_some_and(|person| !person.removed)
+        {
+            return Ok(false);
+        }
+        if let AssistantDevices::Named(devices) = devices {
+            for device in devices {
+                if self.identity.device_by_id(device)?.is_none() {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// The actor may put an assistant on these devices: an admin anywhere, a
+    /// member only on their own personal devices.
+    fn may_put_on(&self, actor: &Actor, devices: &AssistantDevices) -> Result<bool, PortError> {
+        if admin_only(actor) {
+            return Ok(true);
+        }
+        match devices {
+            AssistantDevices::Every => Ok(false),
+            AssistantDevices::Named(devices) => {
+                for device in devices {
+                    if !admin_or_own_device(&self.identity, actor, device)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+        }
+    }
+
+    /// Tell every connected device the assistant was on or is on now what its
+    /// assistants are, with the full list each.
+    fn push_assigned(&self, before: Option<&AssistantDevices>, after: Option<&AssistantDevices>) {
+        let targets: BTreeSet<DeviceId> = self
+            .registry
+            .connected_devices()
+            .into_iter()
+            .filter(|device| {
+                before.is_some_and(|devices| devices.contains(device))
+                    || after.is_some_and(|devices| devices.contains(device))
+            })
+            .collect();
+        for device in targets {
+            match self.assistants.assigned_to(&device) {
+                Ok(assistants) => {
+                    let id = self.next_id();
+                    if let Ok(envelope) = Envelope::new(id, &AssistantsAssigned { assistants }) {
+                        self.registry.send_to_device(&device, envelope);
+                    }
+                }
+                Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_core::ports::permission::{Actor, Role as ActorRole};
+    use heem_protocol::admin::{
+        AssignAssistant, AssistantDraft, AssistantOwner, ChangeAssistant, CreateAssistant,
+        DeviceChoice, ModuleChoice, RemoveAssistant, WakePhrase,
+    };
+    use heem_protocol::ids::{AssistantId, DeviceId};
+    use heem_protocol::people::Role;
+    use heem_protocol::session::Capabilities;
+    use heem_protocol::signin::DeviceKind;
+
+    use super::super::testing::Harness;
+    use crate::identity::NewDevice;
+
+    struct Setup {
+        harness: Harness,
+        admin: Actor,
+        member: Actor,
+        other: Actor,
+    }
+
+    fn setup() -> Setup {
+        let harness = Harness::new();
+        let identity = &harness.admin.identity;
+        let actor = |email: &str, role: Role, actor_role| {
+            let person = identity.invite_person(email, role).unwrap();
+            Actor {
+                device: DeviceId("d1".into()),
+                person: Some(person.id),
+                role: Some(actor_role),
+            }
+        };
+        let admin = actor("ann@example.org", Role::Admin, ActorRole::Admin);
+        let member = actor("bob@example.org", Role::Member, ActorRole::Member);
+        let other = actor("cat@example.org", Role::Member, ActorRole::Member);
+        Setup {
+            harness,
+            admin,
+            member,
+            other,
+        }
+    }
+
+    fn register(setup: &Setup, id: &str, kind: DeviceKind, owner: Option<&Actor>) -> DeviceId {
+        let id = DeviceId(id.into());
+        setup
+            .harness
+            .admin
+            .identity
+            .register_device(NewDevice {
+                id: id.clone(),
+                kind,
+                person: owner.and_then(|actor| actor.person.clone()),
+                name: id.0.clone(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+        id
+    }
+
+    fn draft(owner: &Actor, devices: DeviceChoice) -> AssistantDraft {
+        AssistantDraft {
+            name: "Jeff".into(),
+            language: "en".into(),
+            serves_guests: false,
+            owner: AssistantOwner::Person {
+                person: owner.person.clone().unwrap(),
+            },
+            shared_with_household: false,
+            personality: None,
+            provider_name: "openrouter".into(),
+            model_name: "model".into(),
+            modules: ModuleChoice::Named {
+                module_names: vec!["lists".into()],
+            },
+            wake_phrases: vec![WakePhrase {
+                spellings: vec!["hey jeff".into(), "hay jeff".into()],
+            }],
+            voice_id: None,
+            figure: None,
+            devices,
+        }
+    }
+
+    async fn create(setup: &Setup, actor: &Actor, draft: AssistantDraft) -> AssistantId {
+        setup.harness.send(actor, CreateAssistant { draft }).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.created", "{:?}", reply.body);
+        AssistantId(
+            reply.body["assistant"]["assistant"]
+                .as_str()
+                .unwrap()
+                .into(),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_member_cannot_change_another_persons_assistant() {
+        let setup = setup();
+        let id = create(
+            &setup,
+            &setup.admin,
+            draft(&setup.other, DeviceChoice::Chosen { devices: vec![] }),
+        )
+        .await;
+        let mut changed = draft(&setup.other, DeviceChoice::Chosen { devices: vec![] });
+        changed.name = "Renamed".into();
+        setup
+            .harness
+            .send(
+                &setup.member,
+                ChangeAssistant {
+                    assistant: id.clone(),
+                    draft: changed.clone(),
+                },
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "permission.denied");
+        setup
+            .harness
+            .send(
+                &setup.member,
+                RemoveAssistant {
+                    assistant: id.clone(),
+                },
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "permission.denied");
+        // The owner may.
+        setup
+            .harness
+            .send(
+                &setup.other,
+                ChangeAssistant {
+                    assistant: id,
+                    draft: changed,
+                },
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+    }
+
+    #[tokio::test]
+    async fn a_member_cannot_assign_to_a_household_device_or_make_a_household_assistant() {
+        let setup = setup();
+        let own_device = register(&setup, "own", DeviceKind::Personal, Some(&setup.member));
+        let kitchen = register(&setup, "kitchen", DeviceKind::Household, None);
+        let id = create(
+            &setup,
+            &setup.member,
+            draft(
+                &setup.member,
+                DeviceChoice::Chosen {
+                    devices: vec![own_device.clone()],
+                },
+            ),
+        )
+        .await;
+        let assign = |owner: AssistantOwner, devices| AssignAssistant {
+            assistant: id.clone(),
+            owner,
+            devices,
+        };
+        let mine = AssistantOwner::Person {
+            person: setup.member.person.clone().unwrap(),
+        };
+        setup
+            .harness
+            .send(
+                &setup.member,
+                assign(
+                    mine.clone(),
+                    DeviceChoice::Chosen {
+                        devices: vec![kitchen.clone()],
+                    },
+                ),
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "permission.denied");
+        setup
+            .harness
+            .send(
+                &setup.member,
+                assign(
+                    AssistantOwner::Household,
+                    DeviceChoice::Chosen {
+                        devices: vec![own_device.clone()],
+                    },
+                ),
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "permission.denied");
+        setup
+            .harness
+            .send(&setup.member, assign(mine.clone(), DeviceChoice::All))
+            .await;
+        assert_eq!(setup.harness.next().kind, "permission.denied");
+        // Their own device is fine, and an admin may use the household device.
+        setup
+            .harness
+            .send(
+                &setup.member,
+                assign(
+                    mine.clone(),
+                    DeviceChoice::Chosen {
+                        devices: vec![own_device],
+                    },
+                ),
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        setup
+            .harness
+            .send(
+                &setup.admin,
+                assign(
+                    mine,
+                    DeviceChoice::Chosen {
+                        devices: vec![kitchen],
+                    },
+                ),
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+    }
+
+    #[tokio::test]
+    async fn the_last_assistant_is_refused_and_a_change_resends_the_assigned_list() {
+        let setup = setup();
+        let id = create(&setup, &setup.admin, draft(&setup.admin, DeviceChoice::All)).await;
+        assert_eq!(setup.harness.next().kind, "assistants.assigned");
+        // The connected device d1 hears of the rename.
+        let mut renamed = draft(&setup.admin, DeviceChoice::All);
+        renamed.name = "Renamed".into();
+        setup
+            .harness
+            .send(
+                &setup.admin,
+                ChangeAssistant {
+                    assistant: id.clone(),
+                    draft: renamed,
+                },
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        let assigned = setup.harness.next();
+        assert_eq!(assigned.kind, "assistants.assigned");
+        assert_eq!(assigned.body["assistants"][0]["name"], "Renamed");
+        assert_eq!(
+            assigned.body["assistants"][0]["wake_phrases"][0]["spellings"][1],
+            "hay jeff"
+        );
+
+        setup
+            .harness
+            .send(&setup.admin, RemoveAssistant { assistant: id })
+            .await;
+        let refused = setup.harness.next();
+        assert_eq!(refused.kind, "admin.refused");
+        assert_eq!(refused.body["reason"], "last_assistant");
+    }
+}

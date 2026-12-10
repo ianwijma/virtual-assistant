@@ -9,4 +9,4 @@ pub mod waiting;
 pub use announcer::Announcer;
 pub use codes::SignInCodes;
 pub use invites::DeviceInvites;
-pub use waiting::{WaitingDevices, WaitingRequest};
+pub use waiting::{LiveConnection, WaitingDevices, WaitingRequest};

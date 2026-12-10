@@ -3,9 +3,12 @@
 use std::sync::Arc;
 
 use futures::executor::block_on;
-use heem_core::fakes::{FakeClock, MemoryStorage};
+use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::ports::permission::{Actor, Role};
-use heem_core::settings::{SETTING_CHANGED, SettingOwner};
+use heem_core::settings::{
+    ColumnType, SETTING_CHANGED, SETTINGS, SettingDefinition, SettingOwner, SettingScope,
+    SettingShape, definition,
+};
 use heem_core::sync::{SyncClient, SyncSession};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::{Events, Follow, LogPosition};
@@ -24,6 +27,76 @@ fn write(change: &str, key: &str, value: Value, based_on: Option<u64>) -> Settin
         setting_key: key.to_string(),
         value,
         based_on: based_on.map(Version),
+    }
+}
+
+/// A household device in the `devices` table, which the settings tables refer to.
+fn add_device(db: &Database, id: &str) {
+    db.with(|connection| {
+        connection
+            .execute(
+                "INSERT INTO devices (device_id, device_kind, person_id, device_name, \
+                 capabilities_json, credential_hash, registered_at) \
+                 VALUES (?1, 'household', NULL, ?1, '{}', ?1, 0)",
+                [id],
+            )
+            .map(|_| ())
+    })
+    .unwrap();
+}
+
+/// A member in the `people` table, which the settings tables refer to.
+fn add_person(db: &Database, id: &str) {
+    db.with(|connection| {
+        connection
+            .execute(
+                "INSERT INTO people (person_id, email, role, invited_at) \
+                 VALUES (?1, ?1 || '@example.org', 'member', 0)",
+                [id],
+            )
+            .map(|_| ())
+    })
+    .unwrap();
+}
+
+/// An accent value with a built-in name.
+fn accent(name: &str) -> Value {
+    json!({ "accent_name": name })
+}
+
+/// A valid value for a column type.
+fn sample(column_type: ColumnType) -> Value {
+    match column_type {
+        ColumnType::Switch => json!(true),
+        ColumnType::Choice(names) => json!(names[0]),
+        ColumnType::Text => json!("sample"),
+        ColumnType::TimeOfDay => json!("12:30"),
+        ColumnType::Colour => json!("#112233"),
+        ColumnType::Integer { min, .. } => json!(min + 1),
+        ColumnType::Real { min, max } => json!((min + max) / 2.0),
+    }
+}
+
+/// A valid value for a whole setting.
+fn sample_setting(setting: &SettingDefinition, scope: SettingScope) -> Value {
+    let schedule = json!({"windows": [
+        {"weekdays": ["monday", "tuesday"], "start_minute": 1320, "end_minute": 420}
+    ]});
+    match setting.shape {
+        SettingShape::Columns([only]) => sample(only.column_type),
+        SettingShape::Columns(_) => Value::Object(
+            setting
+                .columns_at(scope)
+                .iter()
+                .map(|column| (column.name.to_string(), sample(column.column_type)))
+                .collect(),
+        ),
+        SettingShape::List { value_type, .. } => json!([sample(value_type)]),
+        SettingShape::RoutingRules => json!([{
+            "rule_id": "r1", "owner": {"type": "household"}, "what": {"source": {"source_name": "mail"}},
+            "when": {"schedule": schedule}, "targets": [{"device": "a"}], "arrival": "sound"
+        }]),
+        SettingShape::QuietHours => schedule,
     }
 }
 
@@ -56,6 +129,8 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         let (a, b) = (DeviceId("a".to_string()), DeviceId("b".to_string()));
         devices.set(a.clone(), Some(DeviceAccess::Household));
         devices.set(b.clone(), Some(DeviceAccess::Household));
+        add_device(&db, "a");
+        add_device(&db, "b");
         let clock = Arc::new(FakeClock::new(Timestamp(1000)));
         let log = Arc::new(SqliteEventLog::new(
             db.clone(),
@@ -80,8 +155,8 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .save(
                 &actor,
                 vec![
-                    write("c1", "accent", json!("tide"), None),
-                    write("c2", "chat_text_size", json!("medium"), None),
+                    write("c1", "accent", accent("tide"), None),
+                    write("c2", "interface_language", json!("en"), None),
                 ],
             )
             .await
@@ -90,7 +165,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         assert!(first.refused.is_empty() && first.denied.is_empty());
 
         // 2. Device B catches up and gets the change.
-        let client = SyncClient::new(Arc::new(MemoryStorage::new()));
+        let client = SyncClient::new(memory_sync_stores());
         let mut session = SyncSession::new(log.clone(), log.clone(), b, None);
         let follow = Follow {
             from: vec![LogPosition {
@@ -102,7 +177,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         receive(&client, &mut session, backlog).await;
         assert_eq!(
             received_values(&client, "accent").await,
-            vec![json!("tide")]
+            vec![accent("tide")]
         );
 
         // 3. A change based on the current version is applied; a stale one is
@@ -111,7 +186,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         let second = service
             .save(
                 &actor,
-                vec![write("c3", "accent", json!("ember"), Some(tide_version))],
+                vec![write("c3", "accent", accent("ember"), Some(tide_version))],
             )
             .await
             .unwrap();
@@ -120,8 +195,8 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .save(
                 &actor,
                 vec![
-                    write("c4", "accent", json!("moss"), Some(tide_version)),
-                    write("c5", "density", json!("roomy"), None),
+                    write("c4", "accent", accent("moss"), Some(tide_version)),
+                    write("c5", "card_large_seconds", json!(10), None),
                 ],
             )
             .await
@@ -130,7 +205,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         assert_eq!(third.refused[0].change, ChangeId("c4".to_string()));
         assert_eq!(
             third.refused[0].current.as_ref().unwrap()["value"],
-            json!("ember")
+            accent("ember")
         );
         assert_eq!(third.applied.len(), 1);
         let ember = service
@@ -138,11 +213,11 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .value(&SettingOwner::Household, "accent")
             .unwrap()
             .unwrap();
-        assert_eq!(ember.0, json!("ember"));
+        assert_eq!(ember, accent("ember"));
 
         // A write from a client that saw no value is refused when one exists.
         let blind = service
-            .save(&actor, vec![write("c6", "accent", json!("moss"), None)])
+            .save(&actor, vec![write("c6", "accent", accent("moss"), None)])
             .await
             .unwrap();
         assert_eq!(blind.refused.len(), 1);
@@ -157,9 +232,9 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .unwrap();
         let ember_entry = entries
             .iter()
-            .find(|entry| entry.new_value == json!("ember"))
+            .find(|entry| entry.new_value == accent("ember"))
             .unwrap();
-        assert_eq!(ember_entry.old_value, Some(json!("tide")));
+        assert_eq!(ember_entry.old_value, Some(accent("tide")));
         let undone = service
             .undo(&actor, ember_entry.setting_change_id)
             .await
@@ -169,7 +244,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .value(&SettingOwner::Household, "accent")
             .unwrap()
             .unwrap();
-        assert_eq!(now.0, json!("tide"));
+        assert_eq!(now, accent("tide"));
         let undo_entry = service
             .audit()
             .entry(undone.setting_change_id)
@@ -179,7 +254,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         // A first save has no earlier value: not undoable, with the reason.
         let first_entry = entries
             .iter()
-            .find(|entry| entry.new_value == json!("tide"))
+            .find(|entry| entry.new_value == accent("tide"))
             .unwrap();
         assert!(!first_entry.undoable);
         assert!(first_entry.not_undoable_reason.is_some());
@@ -197,7 +272,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
         receive(&client, &mut session, new).await;
         assert_eq!(
             received_values(&client, "accent").await,
-            vec![json!("tide"), json!("ember"), json!("tide")]
+            vec![accent("tide"), accent("ember"), accent("tide")]
         );
 
         // 5. An undo is itself a change, and can be undone.
@@ -210,7 +285,7 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .value(&SettingOwner::Household, "accent")
             .unwrap()
             .unwrap();
-        assert_eq!(back.0, json!("ember"));
+        assert_eq!(back, accent("ember"));
     });
 }
 
@@ -225,6 +300,8 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
         );
         devices.set(tablet.clone(), Some(DeviceAccess::Household));
         devices.set(other.clone(), Some(DeviceAccess::Household));
+        add_device(&db, "tablet");
+        add_device(&db, "other");
         let clock = Arc::new(FakeClock::new(Timestamp(1000)));
         let log = Arc::new(SqliteEventLog::new(
             db.clone(),
@@ -235,7 +312,12 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             SettingsService::new(db, log, clock, Arc::new(DeviceAccessOwners::new(devices)));
         let on_tablet = |key: &str, id: &str| SettingWrite {
             owner: SettingOwner::Device(tablet.clone()),
-            ..write(id, key, json!(5), None)
+            ..write(
+                id,
+                key,
+                sample_setting(definition(key).unwrap(), SettingScope::Device),
+                None,
+            )
         };
         let guest_at_tablet = Actor {
             device: tablet.clone(),
@@ -295,6 +377,8 @@ fn an_admin_may_change_and_undo_a_members_personal_setting_another_member_may_no
         let devices = Arc::new(MemoryDevices::new());
         let device = DeviceId("tablet".to_string());
         devices.set(device.clone(), Some(DeviceAccess::Household));
+        add_device(&db, "tablet");
+        add_person(&db, "member");
         let clock = Arc::new(FakeClock::new(Timestamp(1000)));
         let log = Arc::new(SqliteEventLog::new(
             db.clone(),
@@ -314,24 +398,24 @@ fn an_admin_may_change_and_undo_a_members_personal_setting_another_member_may_no
             as_person("member", Role::Member),
             as_person("other", Role::Member),
         );
-        let personal = |id: &str, value: i64, based_on: Option<u64>| SettingWrite {
+        let personal = |id: &str, name: &str, based_on: Option<u64>| SettingWrite {
             owner: SettingOwner::Person(member.clone()),
-            ..write(id, "accent", json!(value), based_on)
+            ..write(id, "accent", accent(name), based_on)
         };
 
         let first = service
-            .save(&owner, vec![personal("c1", 1, None)])
+            .save(&owner, vec![personal("c1", "tide", None)])
             .await
             .unwrap();
         let version = first.applied[0].1.0;
         // Another member is denied; an admin is allowed.
         let denied = service
-            .save(&stranger, vec![personal("c2", 2, Some(version))])
+            .save(&stranger, vec![personal("c2", "ember", Some(version))])
             .await
             .unwrap();
         assert_eq!(denied.denied.len(), 1);
         let allowed = service
-            .save(&admin, vec![personal("c3", 3, Some(version))])
+            .save(&admin, vec![personal("c3", "moss", Some(version))])
             .await
             .unwrap();
         assert_eq!(allowed.applied.len(), 1);
@@ -339,7 +423,7 @@ fn an_admin_may_change_and_undo_a_members_personal_setting_another_member_may_no
         let entries = service.audit().list(&AuditFilter::default()).unwrap();
         let admin_entry = entries
             .iter()
-            .find(|entry| entry.new_value == json!(3))
+            .find(|entry| entry.new_value == accent("moss"))
             .unwrap();
         assert!(matches!(
             service.undo(&stranger, admin_entry.setting_change_id).await,
@@ -349,12 +433,215 @@ fn an_admin_may_change_and_undo_a_members_personal_setting_another_member_may_no
         // undone by the admin, back to the member's value.
         let member_entry = entries
             .iter()
-            .find(|entry| entry.new_value == json!(1))
+            .find(|entry| entry.new_value == accent("tide"))
             .unwrap();
         assert!(!member_entry.undoable);
         service
             .undo(&admin, admin_entry.setting_change_id)
             .await
             .unwrap();
+    });
+}
+
+/// A service over a database with household device `a`, person `p` and an admin at `a`.
+fn admin_service() -> (SettingsService, Database, Actor) {
+    let db = Database::open_in_memory().unwrap();
+    let devices = Arc::new(MemoryDevices::new());
+    let a = DeviceId("a".to_string());
+    devices.set(a.clone(), Some(DeviceAccess::Household));
+    add_device(&db, "a");
+    add_person(&db, "p");
+    let clock = Arc::new(FakeClock::new(Timestamp(1000)));
+    let log = Arc::new(SqliteEventLog::new(
+        db.clone(),
+        devices.clone(),
+        clock.clone(),
+    ));
+    let service = SettingsService::new(
+        db.clone(),
+        log,
+        clock,
+        Arc::new(DeviceAccessOwners::new(devices)),
+    );
+    let actor = Actor {
+        device: a,
+        person: Some(PersonId("admin".to_string())),
+        role: Some(Role::Admin),
+    };
+    (service, db, actor)
+}
+
+fn event_count(db: &Database) -> i64 {
+    db.with(|c| c.query_row("SELECT count(*) FROM events", [], |row| row.get(0)))
+        .unwrap()
+}
+
+#[test]
+fn an_unknown_setting_or_a_wrong_value_is_invalid_and_stores_nothing() {
+    block_on(async {
+        let (service, db, actor) = admin_service();
+        let outcome = service
+            .save(
+                &actor,
+                vec![
+                    write("c1", "no_such_setting", json!(1), None),
+                    SettingWrite {
+                        owner: SettingOwner::Device(DeviceId("a".to_string())),
+                        ..write("c2", "volume", json!("loud"), None)
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert!(outcome.applied.is_empty() && outcome.refused.is_empty());
+        assert_eq!(outcome.invalid.len(), 2);
+        assert_eq!(outcome.invalid[0].reason, "unknown setting no_such_setting");
+        assert_eq!(
+            outcome.invalid[1].reason,
+            "volume must be a whole number from 0 to 100"
+        );
+        assert_eq!(event_count(&db), 0);
+        let device = SettingOwner::Device(DeviceId("a".to_string()));
+        assert_eq!(service.values().value(&device, "volume").unwrap(), None);
+    });
+}
+
+#[test]
+fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
+    block_on(async {
+        let (service, _db, actor) = admin_service();
+        for setting in SETTINGS {
+            for scope in setting.scopes {
+                let owner = match scope {
+                    SettingScope::Household => SettingOwner::Household,
+                    SettingScope::Person => SettingOwner::Person(PersonId("p".to_string())),
+                    SettingScope::Device => SettingOwner::Device(DeviceId("a".to_string())),
+                };
+                let value = sample_setting(setting, *scope);
+                let change = format!("{}-{scope:?}", setting.key);
+                let outcome = service
+                    .save(
+                        &actor,
+                        vec![SettingWrite {
+                            owner: owner.clone(),
+                            ..write(&change, setting.key, value.clone(), None)
+                        }],
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(outcome.applied.len(), 1, "{change}: {outcome:?}");
+                assert_eq!(
+                    service.values().value(&owner, setting.key).unwrap(),
+                    Some(value),
+                    "{change}"
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn an_own_accent_is_refused_for_the_household_and_kept_for_a_person() {
+    block_on(async {
+        let (service, _db, actor) = admin_service();
+        let refused = service
+            .save(
+                &actor,
+                vec![write("h1", "accent", json!({"accent_name": "own"}), None)],
+            )
+            .await
+            .unwrap();
+        assert!(refused.applied.is_empty() && refused.invalid.len() == 1);
+        let person = SettingOwner::Person(PersonId("p".to_string()));
+        let own = json!({
+            "accent_name": "own",
+            "accent_own_first_colour": "#112233",
+            "accent_own_second_colour": "#445566"
+        });
+        let saved = service
+            .save(
+                &actor,
+                vec![SettingWrite {
+                    owner: person.clone(),
+                    ..write("p1", "accent", own.clone(), None)
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(saved.applied.len(), 1);
+        assert_eq!(
+            service.values().value(&person, "accent").unwrap(),
+            Some(own)
+        );
+    });
+}
+
+#[test]
+fn a_reference_to_a_missing_device_or_person_is_invalid_and_stores_nothing() {
+    block_on(async {
+        let (service, db, actor) = admin_service();
+        let rule = json!([{
+            "rule_id": "r1", "owner": {"type": "household"}, "what": "everything",
+            "when": "always", "targets": [{"device": "gone"}], "arrival": "sound"
+        }]);
+        let outcome = service
+            .save(
+                &actor,
+                vec![
+                    write("c1", "notification_routing_rules", rule, None),
+                    SettingWrite {
+                        owner: SettingOwner::Person(PersonId("gone".to_string())),
+                        ..write("c2", "accent", accent("tide"), None)
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert!(outcome.applied.is_empty());
+        assert_eq!(outcome.invalid.len(), 2);
+        assert_eq!(
+            outcome.invalid[0].reason,
+            "notification_routing_rules: there is no device gone"
+        );
+        assert_eq!(outcome.invalid[1].reason, "accent: there is no person gone");
+        assert_eq!(event_count(&db), 0);
+        assert_eq!(
+            service
+                .values()
+                .value(&SettingOwner::Household, "notification_routing_rules")
+                .unwrap(),
+            None
+        );
+    });
+}
+
+#[test]
+fn glance_bar_lists_round_trip_and_are_replaced() {
+    block_on(async {
+        let (service, _db, actor) = admin_service();
+        let owner = SettingOwner::Device(DeviceId("a".to_string()));
+        let on_device = |change: &str, value: Value, based_on: Option<u64>| SettingWrite {
+            owner: owner.clone(),
+            ..write(change, "glance_bar_lists", value, based_on)
+        };
+        let first = service
+            .save(&actor, vec![on_device("l1", json!(["a", "b"]), None)])
+            .await
+            .unwrap();
+        assert_eq!(
+            service.values().value(&owner, "glance_bar_lists").unwrap(),
+            Some(json!(["a", "b"]))
+        );
+        service
+            .save(
+                &actor,
+                vec![on_device("l2", json!(["c"]), Some(first.applied[0].1.0))],
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            service.values().value(&owner, "glance_bar_lists").unwrap(),
+            Some(json!(["c"]))
+        );
     });
 }

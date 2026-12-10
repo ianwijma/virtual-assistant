@@ -3,6 +3,7 @@ import { ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import "./safe-area.css";
 
 // No StrictMode: the walk through the screens runs its steps once.
 const walk = new URLSearchParams(location.search).has("walk");

@@ -93,10 +93,10 @@ own components through a catalog. We build against A2UI version 1.0. See
 - **The crate reports one mistake at a time,** and a checking mistake
   comes with the type of the component and no line number. The model
   gets only the first mistake each round.
-- **The licence Zlib is allowed for `foldhash` only.** The crate brings
-  in `foldhash` through `serde_json`, and it is under Zlib. Zlib is permissive, goes with
-  GPLv3 and allows hardware that is sold. The thread that adds the crate
-  adds an exception for `foldhash` to `deny.toml`.
+- **The crate brings in `foldhash`, which is under the Zlib licence.**
+  It comes in through `serde_json`. Zlib is permissive, goes with GPLv3
+  and allows hardware that is sold. No tool checks licences, so nothing
+  needs adding for it.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens (the launcher, the
@@ -115,6 +115,37 @@ own components through a catalog. We build against A2UI version 1.0. See
 - **A very long list is its own catalog component** that takes a data
   source and loads rows as needed, because A2UI's basic list draws every
   child.
+
+## Newer layouts from the server
+
+How the server sends a newer layout of one of our feature screens.
+
+- **A device reports the layouts it has** with the message
+  `layouts.held`: the screen name and layout version of each, and its
+  A2UI catalog version (`a2ui_catalog`). It sends it after connecting,
+  after `session.welcome`. The server answers it also for a device that
+  is connected but not signed in yet.
+- **The server answers from that message alone** and keeps nothing about
+  a device: no stored catalog and no stored list of held layouts. A
+  device never tells the server that its catalog changed.
+- **The server keeps the newest layout of each screen** in the table
+  `screen_layouts`, one row per screen. The layouts module has its own
+  migration folder. The table and column names are approved.
+- **The server sends a newer layout on connecting**, in answer to
+  `layouts.held`. There is no live push: a changed layout reaches a
+  device the next time it connects and sends `layouts.held`.
+- **The server build publishes the layouts.** Layouts ship in the server
+  build. At start the server stores each built-in layout that is newer
+  than the row in `screen_layouts`.
+- **A layout version is a whole number per screen** (u32) that rises
+  by one with each new layout.
+- **Each layout names the lowest A2UI catalog version it needs**
+  (`min_a2ui_catalog`). A device whose catalog is lower does not get it
+  and keeps its bundled layout.
+- **A layout is sent as A2UI 1.0 JSON**, not Express.
+- **Only for screens the device reported.** A screen the device does not
+  report is not sent.
+- **The built-in set is empty for now.** Tests bring their own.
 
 ## Requirements from the desktop brief
 
@@ -264,6 +295,17 @@ first release. Each has a spoken form.
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
   Next move between them.
+- **The media player's music comes from self-hosted media servers, YouTube
+  and Spotify** (decisions 1207 and 1208). The player's front end is
+  built in the package Cards an assistant composes. "Research: media
+  sources" comes first: it looks at Plex, Jellyfin, open-source
+  self-hostable music servers, YouTube and Spotify, with how music
+  reaches the player from each and whether each one's terms and licence
+  allow GPLv3 and hardware that is sold. A platform whose terms forbid
+  it goes to the owner as a finding. The backend package "Media sources"
+  builds the integrations the research recommends, in the first release,
+  and the player waits for it. Other platforms come after the first
+  release (reading, to confirm).
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -294,6 +336,11 @@ first release. Each has a spoken form.
   inside them. See [components](../visual/components.md).
 
 ## Open questions
+
+- Reading: platforms other than the self-hosted servers, YouTube and
+  Spotify come to the media player after the first release, not in it.
+- To research: how music reaches the player from those servers, and
+  whether their terms and licences fit (in "Research: media sources").
 
 - Reading: lists and timers work in full while the server cannot be
   reached, in the clients that store data: the desktop client and the

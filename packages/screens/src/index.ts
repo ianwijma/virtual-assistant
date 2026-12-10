@@ -1,4 +1,7 @@
-// The shared screens: the Overview, the Timeline, the bar and the layout by width.
+// The shared screens: the Overview, the Timeline, the assistant, the call, the chat, the bar and the layout by width.
+export * from "./assistant";
+export * from "./call";
+export * from "./chat";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
 export {
   defaultBarKeys,

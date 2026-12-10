@@ -38,6 +38,10 @@ Status: agreed.
   and a touch on an area puts it there. This is "A sheet that grows from
   the button" on
   [the second phone bar board](examples/phone-bar-board-2.html).
+- **On Android the background runs behind the status bar and the
+  navigation bar, and the content keeps clear of both.** The screen
+  resizes so the keyboard never covers the focused field. Carried from
+  [the Android build](../technical/clients/mobile.md#the-android-build).
 - **The Overview has no greeting.** Under the top bar is the card of the
   assistant and then the list, which scrolls.
 - **"Settled" is open,** as at every width, with a label for each day.

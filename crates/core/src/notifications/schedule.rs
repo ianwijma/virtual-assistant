@@ -5,11 +5,13 @@
 //! [`LocalCalendar`] where it also needs calendar days.
 
 use heem_protocol::ids::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::ports::{SendOutsideWasm, SyncOutsideWasm};
 
 /// A day of the week.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Weekday {
     /// Monday.
     Monday,
@@ -108,7 +110,7 @@ impl LocalCalendar for FixedOffsetCalendar {
 }
 
 /// A span of the day, on some days of the week.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeeklyWindow {
     /// The days the window starts on.
     pub weekdays: Vec<Weekday>,
@@ -134,7 +136,7 @@ impl WeeklyWindow {
 }
 
 /// A set of windows in the week.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeeklySchedule {
     /// The windows. The schedule holds when any one of them does.
     pub windows: Vec<WeeklyWindow>,

@@ -9,6 +9,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use heem_core::ports::tool::Tool;
 use heem_server::{RunningServer, ServerConfig, start};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
@@ -17,10 +18,19 @@ use tokio::net::{TcpListener, TcpStream};
 
 /// Start a server on a folder with free ports and without the mDNS announcement.
 pub async fn start_server(data_dir: &Path) -> RunningServer {
+    start_server_with_tools(data_dir, Vec::new()).await
+}
+
+/// Like [`start_server`], with tools added besides the modules' tools.
+pub async fn start_server_with_tools(
+    data_dir: &Path,
+    extra_tools: Vec<Arc<dyn Tool>>,
+) -> RunningServer {
     let mut config = ServerConfig::new(data_dir);
     config.https_port = 0;
     config.http_port = 0;
     config.announce_on_mdns = false;
+    config.extra_tools = extra_tools;
     start(config).await.expect("the server starts")
 }
 
@@ -32,6 +42,8 @@ pub struct Response {
     pub headers: String,
     /// The body, as text.
     pub body: String,
+    /// The body, as bytes.
+    pub body_bytes: Vec<u8>,
 }
 
 /// Ask the server's plain HTTP listener for a path.
@@ -39,11 +51,23 @@ pub async fn http_get(server: &RunningServer, path: &str) -> Response {
     let stream = TcpStream::connect(("127.0.0.1", server.http_addr.port()))
         .await
         .expect("connect to HTTP");
-    request(stream, path).await
+    request(stream, "GET", path, &[], &[]).await
 }
 
 /// Ask the server's HTTPS listener for a path, trusting only the given certificate authority.
 pub async fn https_get(server: &RunningServer, ca_pem: &str, path: &str) -> Response {
+    https_request(server, ca_pem, "GET", path, &[], &[]).await
+}
+
+/// Send any request to the server's HTTPS listener, with header lines and a body.
+pub async fn https_request(
+    server: &RunningServer,
+    ca_pem: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Response {
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(CertificateDer::from_pem_slice(ca_pem.as_bytes()).expect("a certificate"))
@@ -62,17 +86,37 @@ pub async fn https_get(server: &RunningServer, ca_pem: &str, path: &str) -> Resp
         .connect(ServerName::try_from("localhost").unwrap(), tcp)
         .await
         .expect("the server's certificate is trusted");
-    request(stream, path).await
+    request(stream, method, path, headers, body).await
 }
 
-async fn request<S: AsyncReadExt + AsyncWriteExt + Unpin>(mut stream: S, path: &str) -> Response {
-    let text = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+async fn request<S: AsyncReadExt + AsyncWriteExt + Unpin>(
+    mut stream: S,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Response {
+    let mut text = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        text.push_str(&format!("{name}: {value}\r\n"));
+    }
+    if !body.is_empty() {
+        text.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    text.push_str("\r\n");
     stream.write_all(text.as_bytes()).await.unwrap();
+    stream.write_all(body).await.unwrap();
     let mut raw = Vec::new();
     // The server closes the connection, sometimes without a TLS close notice.
     let _ = stream.read_to_end(&mut raw).await;
-    let raw = String::from_utf8_lossy(&raw).to_string();
-    let (head, body) = raw.split_once("\r\n\r\n").expect("a complete answer");
+    let split = raw
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("a complete answer");
+    let body_bytes = raw[split + 4..].to_vec();
+    let head = String::from_utf8_lossy(&raw[..split]).to_string();
+    let body = String::from_utf8_lossy(&body_bytes).to_string();
+    let (head, body) = (head.as_str(), body);
     let (status_line, headers) = head.split_once("\r\n").unwrap_or((head, ""));
     let status = status_line
         .split_whitespace()
@@ -82,7 +126,8 @@ async fn request<S: AsyncReadExt + AsyncWriteExt + Unpin>(mut stream: S, path: &
     Response {
         status,
         headers: headers.to_string(),
-        body: body.to_string(),
+        body,
+        body_bytes,
     }
 }
 

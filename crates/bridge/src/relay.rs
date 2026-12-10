@@ -17,21 +17,19 @@ use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::future::{Either, select};
 use heem_core::ports::network::{Connection, Frame, Network};
-use heem_core::ports::storage::Storage;
+use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
+use heem_core::sync::SyncClient;
 use heem_protocol::ids::Credential;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
+    Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
-use heem_protocol::{Envelope, MessageId, MessageIds};
+use heem_protocol::sync::{Events, PushResult};
+use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
-
-/// Storage key of the kept sign-in: JSON `{address, pin, credential}`.
-const SIGN_IN_KEY: &str = "sign_in";
-/// Storage key of the kept page location: plain text.
-const PAGE_LOCATION_KEY: &str = "page_location";
 
 /// Told which server the UI asked for, before the relay connects.
 pub trait ConnectHook: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static {}
@@ -46,7 +44,20 @@ pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 
 impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
 
 #[derive(Default)]
+struct SyncRun {
+    /// Sync has started on this connection (it is signed in).
+    started: bool,
+    /// Saving events failed: sync handles nothing more on this connection.
+    stopped: bool,
+    /// The sign-in generation when the connection began. A later
+    /// `ForgetSignIn` changes it, and sync then handles nothing more.
+    generation: u64,
+}
+
+#[derive(Default)]
 struct State {
+    /// Goes up on every `ForgetSignIn`, so a running sync can see it.
+    sign_in_generation: u64,
     /// The open connection, once the hello is sent and the queue is flushed.
     ready: Option<Arc<dyn Connection>>,
     /// Envelopes from the UI that wait for the connection of the newest
@@ -91,8 +102,12 @@ pub struct RelayCore {
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
     state: Mutex<State>,
-    /// Where the sign-in and page location are kept, when the host gives one.
-    storage: Option<Arc<dyn Storage>>,
+    /// Where the sign-in is kept, when the host gives a store.
+    sign_in_store: Option<Arc<dyn SignInStore>>,
+    /// Where the page location is kept, when the host gives a store.
+    last_page_store: Option<Arc<dyn LastPageStore>>,
+    /// The device's side of sync, when the host gives one.
+    sync: Option<Arc<SyncClient>>,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
@@ -125,40 +140,45 @@ impl RelayCore {
                 connecting: true,
                 ..State::default()
             }),
-            storage: None,
+            sign_in_store: None,
+            last_page_store: None,
+            sync: None,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
         }
     }
 
-    /// Keep the sign-in and the UI's page location in `storage`. `run` loads
-    /// them at its start, and sends the page location to the UI first.
-    pub fn with_storage(mut self, storage: Arc<dyn Storage>) -> Self {
-        self.storage = Some(storage);
+    /// Keep the sign-in and the UI's page location in these stores. `run`
+    /// loads them at its start, and sends the page location to the UI first.
+    pub fn with_stores(
+        mut self,
+        sign_in: Arc<dyn SignInStore>,
+        last_page: Arc<dyn LastPageStore>,
+    ) -> Self {
+        self.sign_in_store = Some(sign_in);
+        self.last_page_store = Some(last_page);
         self
     }
 
-    async fn store(&self, key: &str, value: Option<Vec<u8>>) {
-        if let Some(storage) = &self.storage {
-            let _ = storage.put(vec![(key.to_owned(), value)]).await;
-        }
+    /// Run the device's side of sync on every connection: after the welcome
+    /// send the follow and the push, save the server's events and answer them
+    /// with a read-to, and settle the outbox on a push result. The sync
+    /// messages still reach the UI. Without it the relay does no sync.
+    pub fn with_sync(mut self, sync: SyncClient) -> Self {
+        self.sync = Some(Arc::new(sync));
+        self
     }
 
     /// Load the kept sign-in into the credentials, and give the kept page location.
     async fn load_kept(&self) -> Option<String> {
-        let storage = self.storage.as_ref()?;
-        if let Ok(Some(bytes)) = storage.get(SIGN_IN_KEY).await
-            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
-            && let (Some(address), Some(credential)) =
-                (value["address"].as_str(), value["credential"].as_str())
+        if let Some(store) = &self.sign_in_store
+            && let Ok(Some(kept)) = store.kept().await
         {
-            let pin = value["pin"].as_str().map(str::to_owned);
             lock(&self.state)
                 .credentials
-                .insert(address.to_owned(), (pin, Credential(credential.to_owned())));
+                .insert(kept.address, (kept.server_key_fingerprint, kept.credential));
         }
-        let bytes = storage.get(PAGE_LOCATION_KEY).await.ok()??;
-        String::from_utf8(bytes).ok()
+        self.last_page_store.as_ref()?.kept().await.ok()?
     }
 
     /// Start with a credential the host kept for the server at `address` (a
@@ -394,6 +414,10 @@ impl RelayCore {
             }
         }
 
+        let mut sync_run = SyncRun {
+            generation: lock(&self.state).sign_in_generation,
+            ..SyncRun::default()
+        };
         loop {
             let frame = match select(incoming.next(), inbox.next()).await {
                 Either::Left((Some(frame), _)) => frame,
@@ -415,10 +439,14 @@ impl RelayCore {
             let Ok(mut envelope) = Envelope::from_json(&text) else {
                 continue;
             };
+            let mut kept = true;
             if let Some(Ok(granted)) = envelope.decode::<Granted>() {
                 let key = self.verified_key();
                 let hook = {
                     let mut state = lock(&self.state);
+                    // Only the newest sign-in is kept, so an older server
+                    // gets no credential on a later connect.
+                    state.credentials.clear();
                     state
                         .credentials
                         .insert(url.to_owned(), (key.clone(), granted.credential.clone()));
@@ -427,13 +455,16 @@ impl RelayCore {
                 if let Some(hook) = hook {
                     hook(&granted.credential);
                 }
-                let kept = serde_json::json!({
-                    "address": url,
-                    "pin": key,
-                    "credential": granted.credential.0,
-                });
-                self.store(SIGN_IN_KEY, serde_json::to_vec(&kept).ok())
-                    .await;
+                if let Some(store) = &self.sign_in_store {
+                    kept = store
+                        .keep(KeptSignIn {
+                            address: url.to_owned(),
+                            server_key_fingerprint: key,
+                            credential: granted.credential.clone(),
+                        })
+                        .await
+                        .is_ok();
+                }
             }
             if let Some(wire) = envelope.re {
                 // `signin.waiting` is not the last answer to a `signin.register`:
@@ -446,6 +477,10 @@ impl RelayCore {
                 };
             }
             let _ = ui.forward(&envelope);
+            // A grant that could not be kept starts no sync.
+            if kept {
+                self.sync_step(&*connection, &envelope, &mut sync_run).await;
+            }
         }
         connection.close().await;
         self.connect_failed(
@@ -455,6 +490,62 @@ impl RelayCore {
             "the connection was lost".to_owned(),
         );
         None
+    }
+
+    /// The device's side of sync, for one envelope from the server. It starts
+    /// once the connection is signed in: on a welcome that names the device,
+    /// or on the sign-in grant. Then it sends the follow and the push, saves
+    /// new events and answers with the read-to, and settles the outbox on a
+    /// push result. If saving events fails, the step stops for this
+    /// connection, so no later page moves the position past unsaved events.
+    /// Errors are otherwise ignored. Does nothing without a sync client.
+    async fn sync_step(&self, connection: &dyn Connection, envelope: &Envelope, run: &mut SyncRun) {
+        let Some(sync) = &self.sync else { return };
+        if run.stopped {
+            return;
+        }
+        if lock(&self.state).sign_in_generation != run.generation {
+            // The sign-in was forgotten: sync handles nothing more here.
+            run.stopped = true;
+            return;
+        }
+        let signed_in = match envelope.decode::<Welcome>() {
+            Some(Ok(welcome)) => welcome.device.is_some(),
+            _ => envelope.is::<Granted>(),
+        };
+        if signed_in {
+            if run.started {
+                return;
+            }
+            run.started = true;
+            if let Ok((follow, push)) = sync.on_connected().await {
+                self.send_new(connection, &follow).await;
+                if let Some(push) = push {
+                    self.send_new(connection, &push).await;
+                }
+            }
+        } else if !run.started {
+            // Not signed in: nothing of sync is sent or handled.
+        } else if let Some(Ok(events)) = envelope.decode::<Events>() {
+            match sync.on_events(events).await {
+                Ok(Some(read_to)) => self.send_new(connection, &read_to).await,
+                Ok(None) => {}
+                Err(_) => run.stopped = true,
+            }
+        } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
+            let _ = sync.on_push_result(result).await;
+        }
+    }
+
+    /// Send a message the relay made itself, with a new wire id.
+    async fn send_new<M: Message>(&self, connection: &dyn Connection, message: &M) {
+        let id = lock(&self.state).wire_ids.next();
+        if let Some(text) = Envelope::new(id, message)
+            .ok()
+            .and_then(|envelope| envelope.to_json().ok())
+        {
+            let _ = connection.send(Frame::Text(text)).await;
+        }
     }
 
     /// Give a UI envelope its wire id and note the UI's id. Gives the JSON text.
@@ -473,19 +564,22 @@ impl Core for RelayCore {
     async fn handle(&self, envelope: Envelope, ui: &Ui) {
         // These two are between the UI and its own core and never go to the server.
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
-            self.store(PAGE_LOCATION_KEY, Some(page.location.into_bytes()))
-                .await;
+            if let Some(store) = &self.last_page_store {
+                let _ = store.keep(page.location).await;
+            }
             return;
         }
         if envelope.is::<ForgetSignIn>() {
-            lock(&self.state).credentials.clear();
-            if let Some(storage) = &self.storage {
-                let _ = storage
-                    .put(vec![
-                        (SIGN_IN_KEY.to_owned(), None),
-                        (PAGE_LOCATION_KEY.to_owned(), None),
-                    ])
-                    .await;
+            {
+                let mut state = lock(&self.state);
+                state.credentials.clear();
+                state.sign_in_generation += 1;
+            }
+            if let Some(store) = &self.sign_in_store {
+                let _ = store.forget().await;
+            }
+            if let Some(store) = &self.last_page_store {
+                let _ = store.forget().await;
             }
             // The UI waits for this answer: the storage is cleared by now.
             let id = lock(&self.state).wire_ids.next();
@@ -746,6 +840,45 @@ mod tests {
                 network.cut();
             };
             join!(relay.run(bridge.ui()), script);
+        });
+    }
+
+    #[test]
+    fn a_new_grant_drops_the_credentials_of_other_servers() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                for (id, address) in [(1, "one:1"), (2, "two:2")] {
+                    bridge.send(&connect_json(id, address)).await.unwrap();
+                    let mut server = loop {
+                        if let Some(server) = network.take_server_end() {
+                            break server;
+                        }
+                        let polled = std::cell::Cell::new(false);
+                        wait_until(|| polled.replace(true)).await;
+                    };
+                    text(server.recv().await);
+                    let granted = Granted {
+                        credential: Credential(address.into()),
+                        device: DeviceId("device-1".into()),
+                        person: None,
+                    };
+                    let envelope = Envelope::new(MessageId(1), &granted).unwrap();
+                    server
+                        .send(Frame::Text(envelope.to_json().unwrap()))
+                        .unwrap();
+                    let url = connection_url(address);
+                    wait_until(|| lock(&relay.state).credentials.contains_key(&url)).await;
+                }
+                let state = lock(&relay.state);
+                assert_eq!(state.credentials.len(), 1);
+                assert!(state.credentials.contains_key(&connection_url("two:2")));
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
     }
 
@@ -1019,7 +1152,13 @@ mod tests {
                     .await
                     .unwrap();
                 let request = text(server.recv().await);
-                let mut waiting = Envelope::new(MessageId(1), &WaitingForApproval {}).unwrap();
+                let mut waiting = Envelope::new(
+                    MessageId(1),
+                    &WaitingForApproval {
+                        waiting_token: "token".into(),
+                    },
+                )
+                .unwrap();
                 waiting.re = Some(request.id);
                 let granted = Granted {
                     credential: Credential("new".into()),
@@ -1054,14 +1193,15 @@ mod tests {
 
     #[test]
     fn a_reload_keeps_the_sign_in_and_the_page_location() {
-        use heem_core::fakes::MemoryStorage;
-        let storage = Arc::new(MemoryStorage::new());
+        use heem_core::fakes::{MemoryLastPage, MemorySignIn};
+        let sign_in = Arc::new(MemorySignIn::new());
+        let last_page = Arc::new(MemoryLastPage::new());
         let network = Arc::new(FakeNetwork::new());
 
         block_on(async {
             let relay = Arc::new(
                 RelayCore::new(network.clone(), "wss://example/connection")
-                    .with_storage(storage.clone()),
+                    .with_stores(sign_in.clone(), last_page.clone()),
             );
             let bridge = Bridge::new(relay.clone());
             // The page location is kept and never goes to the server.
@@ -1086,10 +1226,10 @@ mod tests {
             join!(relay.run(bridge.ui()), script);
         });
 
-        // A reload: a new relay with the same storage, no new sign-in.
+        // A reload: a new relay with the same stores, no new sign-in.
         let relay = Arc::new(
             RelayCore::new(network.clone(), "wss://example/connection")
-                .with_storage(storage.clone()),
+                .with_stores(sign_in.clone(), last_page.clone()),
         );
         let bridge = Bridge::new(relay.clone());
         let got = collect(&bridge);
@@ -1116,33 +1256,169 @@ mod tests {
     }
 
     #[test]
-    fn forget_sign_in_clears_both_and_goes_nowhere() {
-        use heem_core::fakes::MemoryStorage;
-        let storage = Arc::new(MemoryStorage::new());
+    fn the_sync_client_follows_pushes_reads_and_settles_the_outbox() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
+        use heem_protocol::sync::{
+            Accepted, Change, Events, Follow, LogEvent, Push, PushResult, ReadTo,
+        };
+
+        let stores = memory_sync_stores();
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(
             RelayCore::new(network.clone(), "wss://example/connection")
-                .with_storage(storage.clone()),
+                .with_sync(SyncClient::new(stores.clone())),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let change = Change {
+            change: ChangeId("c1".to_owned()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: "list.item_added".to_owned(),
+            data: serde_json::json!({}),
+        };
+
+        block_on(async {
+            stores.outbox.add(change.clone()).await.unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                let send = |id: u64, kind: &str, body: String| {
+                    Frame::Text(format!(r#"{{"type":"{kind}","id":{id},"body":{body}}}"#))
+                };
+                server
+                    .send(send(
+                        1,
+                        "session.welcome",
+                        r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#
+                            .to_owned(),
+                    ))
+                    .unwrap();
+                let follow = text(server.recv().await);
+                assert!(follow.is::<Follow>());
+                let push = text(server.recv().await);
+                assert_eq!(
+                    push.decode::<Push>().unwrap().unwrap().changes,
+                    std::slice::from_ref(&change)
+                );
+
+                let events = Events {
+                    log: LogId::Household,
+                    events: vec![LogEvent {
+                        seq: Seq(1),
+                        kind: "list.item_added".to_owned(),
+                        record_key: None,
+                        by: None,
+                        at: Timestamp(1),
+                        data: serde_json::json!({}),
+                    }],
+                };
+                let body = serde_json::to_string(&events).unwrap();
+                server.send(send(2, "sync.events", body)).unwrap();
+                let read_to = text(server.recv().await)
+                    .decode::<ReadTo>()
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(read_to.seq, Seq(1));
+
+                let result = PushResult {
+                    accepted: vec![Accepted {
+                        change: change.change.clone(),
+                        seq: Seq(2),
+                    }],
+                    refused: Vec::new(),
+                };
+                let body = serde_json::to_string(&result).unwrap();
+                server.send(send(3, "sync.push_result", body)).unwrap();
+                // Frames are handled in order: once the pong after it reaches
+                // the UI, the push result has been settled.
+                server.send(send(4, Pong::TYPE, "{}".to_owned())).unwrap();
+                wait_until(|| got.lock().unwrap().iter().any(|e| e.is::<Pong>())).await;
+                assert!(stores.outbox.waiting().await.unwrap().is_empty());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn sync_starts_only_after_the_sign_in_is_granted() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_protocol::sync::Follow;
+
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_sync(SyncClient::new(memory_sync_stores())),
         );
         let bridge = Bridge::new(relay.clone());
         let got = collect(&bridge);
 
         block_on(async {
-            storage
-                .put(vec![(
-                    SIGN_IN_KEY.to_owned(),
-                    Some(br#"{"address":"a","pin":null,"credential":"c"}"#.to_vec()),
-                )])
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // A welcome without a device: not signed in, so no follow.
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#
+                            .to_owned(),
+                    ))
+                    .unwrap();
+                server
+                    .send(Frame::Text(format!(
+                        r#"{{"type":"{}","id":2,"body":{{}}}}"#,
+                        Pong::TYPE
+                    )))
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().iter().any(|e| e.is::<Pong>())).await;
+                let granted = Granted {
+                    credential: Credential("new".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                };
+                let granted = Envelope::new(MessageId(3), &granted).unwrap();
+                server
+                    .send(Frame::Text(granted.to_json().unwrap()))
+                    .unwrap();
+                // The first frame after the hello is the follow, sent only now.
+                assert!(text(server.recv().await).is::<Follow>());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn forget_sign_in_clears_both_and_goes_nowhere() {
+        use heem_core::fakes::{MemoryLastPage, MemorySignIn};
+        let sign_in = Arc::new(MemorySignIn::new());
+        let last_page = Arc::new(MemoryLastPage::new());
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_stores(sign_in.clone(), last_page.clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            sign_in
+                .keep(KeptSignIn {
+                    address: "a".to_owned(),
+                    server_key_fingerprint: None,
+                    credential: Credential("c".to_owned()),
+                })
                 .await
                 .unwrap();
             bridge.send(&page_location_json(1, "home")).await.unwrap();
-            assert!(storage.get(PAGE_LOCATION_KEY).await.unwrap().is_some());
+            assert!(last_page.kept().await.unwrap().is_some());
             bridge
                 .send(r#"{"type":"session.forget_sign_in","id":2,"body":{}}"#)
                 .await
                 .unwrap();
-            assert!(storage.get(SIGN_IN_KEY).await.unwrap().is_none());
-            assert!(storage.get(PAGE_LOCATION_KEY).await.unwrap().is_none());
+            assert!(sign_in.kept().await.unwrap().is_none());
+            assert!(last_page.kept().await.unwrap().is_none());
             assert!(lock(&relay.state).credentials.is_empty());
             // Nothing was queued for the server.
             assert!(lock(&relay.state).waiting.is_empty());

@@ -27,6 +27,13 @@ fulfils "a screen for every setting".
 - The household device invites, and the devices waiting for approval.
 - The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
+- The [vault](../server/vault.md): the names of the stored secrets, and
+  setting, replacing or removing a secret. A stored secret is never
+  shown back.
+
+The feature pages land in two steps (decision 1202): routing, feedback,
+timers and lists in milestone 2; wallpapers, the backup overview, email
+and clipboard in milestone 3, once their backends are merged.
 
 ## What it keeps in the browser
 
@@ -54,6 +61,8 @@ state of the screen, and every visit loads from the server.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
+- **The web admin always says desktop at sign-in,** so it is never picked
+  as a person's phone. See [phone and tablet app](mobile.md#personal-use).
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel
@@ -113,7 +122,7 @@ The layout follows the width of the screen, like every client. See
 [the clients](README.md). On a wide screen it has three columns: a side
 bar of destinations with a search field, a plain list of what the chosen
 destination holds, and the page of the chosen item. A destination with no
-list of items, such as Speech or Feedback, has two. On a narrower screen
+list of items, such as Speech, Feedback or AI providers, has two. On a narrower screen
 fewer columns are in view, and at the width of a phone the destinations
 are a plain list under the search field.
 
@@ -266,8 +275,43 @@ browser](../../../reference/core-in-the-browser.md).
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 
+- **A shipped server finds the panel's build in a folder `admin` next to
+  the server program,** as the release puts `espeak-ng-data` next to it,
+  when it is started without `--admin-dir`. The release archive holds the
+  panel's build as `admin/`. Without that folder the server serves its
+  test page, which is for tests only.
+
+## The admin backend
+
+- **All the admin messages are in one protocol file,** `admin.rs`, with
+  their dotted names by area (`assistants.*`, `devices.*`, `modules.*`
+  and so on). That includes `setup.speech`, `signin.link` and the
+  `signin.code_*` messages. The protocol files of the set-up and the
+  sign-in are not changed.
+- **The handlers may add small functions to the modules they need**
+  (assistants, identity, pairing, vault, the settings keys in
+  `crates/core`, the modules gateway, providers). Each addition is made
+  in the pull request that needs it, and the wiring lines (`lib.rs`,
+  bootstrap) are in the wiring pull request. The handlers write no SQL
+  against another module's tables.
+- **The quick link is used once and is valid for 2 minutes.** Redeeming
+  it acts like an accepted code, and then the browser registers as a
+  personal device, as on a normal sign-in. The address in the link is
+  the server's own address that the device connected to.
+- **The provider list holds the supported providers,** OpenRouter and
+  Ollama. A provider's state is `not_set_up` (it needs a key and none is
+  in the vault), `ready` (a key is stored, or none is needed) or
+  `failing` (the last test failed, kept in memory). A test is a
+  one-token chat call to the chosen model.
+- **An admin sets a device's name and room, not its kind.** The kind
+  stays fixed, and the device page only shows it.
+
 ## Open questions
 
+- Reading: the AI providers page has no list column, like Speech and
+  Feedback. [The visual design](../../visual/admin-panel.md) and this
+  file name pages without a list column with "such as Speech or Feedback",
+  and AI providers is read as one of them.
 - Where do the interruption numbers that
   [settings](../server/settings.md) says only an admin changes (2000 ms,
   500 ms and 4000 ms) go later, and how do they relate to the silence

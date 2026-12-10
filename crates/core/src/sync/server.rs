@@ -123,6 +123,7 @@ impl SyncSession {
                     change: change.change,
                     current: serde_json::Value::Null,
                     version: Version(0),
+                    reason: None,
                 });
                 continue;
             }
@@ -151,6 +152,7 @@ impl SyncSession {
                     change: change.change,
                     current: current.unwrap_or(serde_json::Value::Null),
                     version,
+                    reason: None,
                 }),
             }
         }
