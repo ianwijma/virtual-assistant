@@ -1,0 +1,91 @@
+//! The events of lists: their kinds, record keys and payloads.
+
+use heem_protocol::ids::ListId;
+use serde::{Deserialize, Serialize};
+
+use crate::ports::lists::ListKind;
+
+/// A list was made.
+pub const LIST_CREATED: &str = "list.created";
+/// An item was added to a list.
+pub const LIST_ITEM_ADDED: &str = "list.item_added";
+/// The text or the tick of an item changed.
+pub const LIST_ITEM_CHANGED: &str = "list.item_changed";
+/// A list changed between a checklist and a note.
+pub const LIST_KIND_CHANGED: &str = "list.kind_changed";
+
+/// The prefix of every list event kind.
+pub const LIST_EVENT_PREFIX: &str = "list.";
+
+/// Payload of `list.created`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListCreated {
+    /// The new list.
+    pub list: ListId,
+    /// Its name.
+    pub list_name: String,
+    /// `checklist` or `note`.
+    pub list_kind: String,
+}
+
+/// Payload of `list.item_added`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListItemAdded {
+    /// The list the item is added to.
+    pub list: ListId,
+    /// The new item's id.
+    pub item: String,
+    /// The text.
+    pub text: String,
+}
+
+/// Payload of `list.item_changed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListItemChanged {
+    /// The list of the item.
+    pub list: ListId,
+    /// The item.
+    pub item: String,
+    /// The new text, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The new tick, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticked: Option<bool>,
+}
+
+/// Payload of `list.kind_changed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListKindChanged {
+    /// The list.
+    pub list: ListId,
+    /// `checklist` or `note`.
+    pub list_kind: String,
+}
+
+/// The record key of a list.
+pub fn list_key(list: &ListId) -> String {
+    format!("list:{}", list.0)
+}
+
+/// The record key of one item of a list.
+pub fn item_key(list: &ListId, item: &str) -> String {
+    format!("list:{}/item:{item}", list.0)
+}
+
+/// The stored name of a list kind.
+pub fn kind_name(kind: ListKind) -> &'static str {
+    match kind {
+        ListKind::Checklist => "checklist",
+        ListKind::Note => "note",
+    }
+}
+
+/// The list kind with this stored name.
+pub fn parse_kind(name: &str) -> Option<ListKind> {
+    match name {
+        "checklist" => Some(ListKind::Checklist),
+        "note" => Some(ListKind::Note),
+        _ => None,
+    }
+}
