@@ -15,6 +15,7 @@ use heem_protocol::admin::{
     ChangeAssistant, CreateAssistant, DeviceChoice, FigureChoice, GetAssistant, ListAssistants,
     ModuleChoice, RemoveAssistant, WakePhrase,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
@@ -30,6 +31,20 @@ fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
         AssistantOwner::Household => None,
         AssistantOwner::Person { person } => Some(person.clone()),
     }
+}
+
+/// The people whose devices gain or lose the assistant: the devices in only
+/// one of the two sets, `Every` expanded to `all_devices`.
+fn owners_of_changed_devices(
+    before: &AssistantDevices,
+    after: &AssistantDevices,
+    all_devices: &[(DeviceId, Option<PersonId>)],
+) -> BTreeSet<PersonId> {
+    all_devices
+        .iter()
+        .filter(|(device, _)| before.contains(device) != after.contains(device))
+        .filter_map(|(_, owner)| owner.clone())
+        .collect()
 }
 
 fn devices_of(choice: &DeviceChoice) -> AssistantDevices {
@@ -237,11 +252,23 @@ impl Admin {
 
     fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
         let hidden = self.hidden_devices(actor)?;
-        let assistants = self
+        let shown: Vec<Assistant> = self
             .assistants
             .list()?
             .into_iter()
             .filter(|assistant| may_see(actor, assistant))
+            .collect();
+        // One entry per other person whose assistants are shown.
+        let owners: BTreeSet<&PersonId> = shown
+            .iter()
+            .filter_map(|assistant| assistant.owner.as_ref())
+            .collect();
+        for owner in owners {
+            self.access_log
+                .note(actor, owner, AdminAccessKind::Read, "assistants.list");
+        }
+        let assistants = shown
+            .into_iter()
             .map(|assistant| without_devices(record_of(assistant), &hidden))
             .collect();
         self.reply(actor, re, &AssistantsListed { assistants });
@@ -259,13 +286,24 @@ impl Admin {
             Some(assistant) if !may_see(actor, &assistant) => {
                 self.deny(actor, re, "this assistant is not yours or shared with you");
             }
-            Some(assistant) => self.reply(
-                actor,
-                re,
-                &AssistantFound {
-                    assistant: without_devices(record_of(assistant), &self.hidden_devices(actor)?),
-                },
-            ),
+            Some(assistant) => {
+                self.note_assistant_access(
+                    actor,
+                    &assistant,
+                    AdminAccessKind::Read,
+                    "assistants.get",
+                );
+                self.reply(
+                    actor,
+                    re,
+                    &AssistantFound {
+                        assistant: without_devices(
+                            record_of(assistant),
+                            &self.hidden_devices(actor)?,
+                        ),
+                    },
+                )
+            }
         }
         Ok(())
     }
@@ -292,6 +330,12 @@ impl Admin {
             return Ok(());
         }
         let created = self.assistants.create(new)?;
+        self.note_assistant_access(
+            actor,
+            &created,
+            AdminAccessKind::Change,
+            "assistants.create",
+        );
         self.reply(
             actor,
             re,
@@ -341,6 +385,19 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
+        // The previous and the new owner, and the owners of the devices that
+        // lose or gain the assistant, once each.
+        let mut owners: BTreeSet<PersonId> = existing
+            .owner
+            .iter()
+            .chain(changed.owner.iter())
+            .cloned()
+            .collect();
+        owners.extend(self.owners_of_changed_devices(&existing.devices, &changed.devices)?);
+        for owner in &owners {
+            self.access_log
+                .note(actor, owner, AdminAccessKind::Change, "assistants.change");
+        }
         self.reply(
             actor,
             re,
@@ -353,6 +410,35 @@ impl Admin {
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
         Ok(())
+    }
+
+    /// The people whose working devices gain or lose the assistant.
+    fn owners_of_changed_devices(
+        &self,
+        before: &AssistantDevices,
+        after: &AssistantDevices,
+    ) -> Result<BTreeSet<PersonId>, PortError> {
+        let all_devices: Vec<(DeviceId, Option<PersonId>)> = self
+            .identity
+            .list_devices()?
+            .into_iter()
+            .filter(|record| !record.revoked)
+            .map(|record| (record.id, record.person))
+            .collect();
+        Ok(owners_of_changed_devices(before, after, &all_devices))
+    }
+
+    /// Note an admin's read or change of an assistant that belongs to a person.
+    fn note_assistant_access(
+        &self,
+        actor: &Actor,
+        assistant: &Assistant,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) {
+        if let Some(person) = &assistant.owner {
+            self.access_log.note(actor, person, kind, request_type);
+        }
     }
 
     fn remove_assistant(
@@ -371,6 +457,12 @@ impl Admin {
         }
         match self.assistants.remove(id) {
             Ok(_) => {
+                self.note_assistant_access(
+                    actor,
+                    &existing,
+                    AdminAccessKind::Change,
+                    "assistants.remove",
+                );
                 self.reply(actor, re, &AssistantRemoved {});
                 self.push_assigned(Some(&existing.devices), None);
                 Ok(())
@@ -418,6 +510,19 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
+        // The person it is given to or taken from, and the people whose
+        // devices gain or lose it.
+        let mut people: BTreeSet<PersonId> = changed
+            .owner
+            .iter()
+            .chain(existing.owner.iter())
+            .cloned()
+            .collect();
+        people.extend(self.owners_of_changed_devices(&existing.devices, &changed.devices)?);
+        for person in &people {
+            self.access_log
+                .note(actor, person, AdminAccessKind::Change, "assistants.assign");
+        }
         self.reply(
             actor,
             re,
@@ -545,7 +650,26 @@ mod tests {
     use heem_protocol::signin::DeviceKind;
 
     use super::super::testing::Harness;
+    use super::{AssistantDevices, owners_of_changed_devices};
     use crate::identity::NewDevice;
+    use heem_protocol::ids::PersonId;
+
+    #[test]
+    fn only_devices_that_lose_or_gain_the_assistant_count() {
+        let alice_tablet = DeviceId("alice-tablet".into());
+        let bob_phone = DeviceId("bob-phone".into());
+        let all = [
+            (alice_tablet.clone(), Some(PersonId("alice".into()))),
+            (bob_phone, Some(PersonId("bob".into()))),
+        ];
+        // From every device to Alice's tablet: Bob's device loses it.
+        let noted = owners_of_changed_devices(
+            &AssistantDevices::Every,
+            &AssistantDevices::Named([alice_tablet].into()),
+            &all,
+        );
+        assert_eq!(noted, [PersonId("bob".into())].into());
+    }
 
     struct Setup {
         harness: Harness,

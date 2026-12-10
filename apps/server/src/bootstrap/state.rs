@@ -216,6 +216,7 @@ impl AppState {
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
         let device_invites = DeviceInvites::new(database.clone(), clock.clone());
+        let access_log = AccessLog::new(database.clone(), clock.clone());
         let admin = Arc::new(Admin::new(
             identity.clone(),
             connections.clone(),
@@ -230,8 +231,8 @@ impl AppState {
             config.data_dir.clone(),
             module_names,
             providers,
+            access_log.clone(),
         ));
-        let access_log = AccessLog::new(database.clone(), clock.clone());
         let admin_logs = Arc::new(AdminLogs::new(
             database.clone(),
             settings.clone(),
