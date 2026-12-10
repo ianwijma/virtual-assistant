@@ -50,13 +50,15 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         match events.recv_timeout(left) {
             Ok(ServiceEvent::ServiceResolved(info)) => {
-                // The server listens on IPv4 only. A network address before
-                // the loopback one, which only works on the server's own machine.
+                // An IPv4 address is used, so `host:port` needs no brackets or
+                // scope id. A LAN address first: loopback and link-local
+                // addresses rarely reach the server from another machine.
                 let addresses = info.get_addresses_v4();
                 let Some(address) = addresses
                     .iter()
-                    .filter(|address| !address.is_loopback())
+                    .filter(|address| !address.is_loopback() && !address.is_link_local())
                     .min()
+                    .or_else(|| addresses.iter().filter(|a| !a.is_loopback()).min())
                     .or_else(|| addresses.iter().min())
                     .copied()
                 else {
