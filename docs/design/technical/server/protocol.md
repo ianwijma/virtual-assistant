@@ -333,3 +333,10 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
+- What goes into the new protocol files `timers.rs` and `lists.rs`? a) The
+  event payload types and the admin read messages, with the list payloads
+  moved from core. b) The admin read messages only.
+  Suggested answer: a), so the screens get TypeScript types.
+- What are the admin read messages for timers and lists called?
+  Suggested answer: `timers.list` / `timers.listed` and `lists.list` /
+  `lists.listed`, like `rooms.list` / `rooms.listed` (decision 1206).

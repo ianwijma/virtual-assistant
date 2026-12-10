@@ -92,3 +92,37 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others. The sync itself is Timer and list messages'.
+- A timer is due on a device while the server cannot be reached, and the
+  device rings it itself. The server then queues a ring for that device
+  (decision 1182), so it would ring again on reconnect. How is that
+  stopped? A) The device pushes a `timer.rang` event. The server records
+  it or settles its own rings. The ring notification names
+  `(timer_id, due_at)`, so the device drops a duplicate. This needs one
+  small change to the notifications contract. B) Only the device compares
+  kind and time to drop a duplicate. No contract change, but fragile. C)
+  The server never queues a ring for a device that holds its own copy of
+  the timer, and only falls back to the phone or other devices. This
+  narrows decision 1182.
+  Suggested answer: A.
+- A device sets a timer while home is out of reach. Which id does it get?
+  a) The device makes a UUID and uses it as `timer_id`; the server
+  refuses it if it exists (decision 993). b) A temporary id that the
+  server remaps later.
+  Suggested answer: a).
+- The admin panel reads the household's timers and lists. Who may read?
+  a) Admin only. b) Any member (decision 1093). What is returned? c)
+  Household things only. d) Also people's private reminders and lists;
+  that would need access log entries (decision 1376). The same question
+  sits in [lists](lists.md).
+  Suggested answer: a) and c), no access log.
+- Pause, resume, "+1 minute", restart and editing a timer by hand
+  (decision 619; a timer has no paused state): in the Timer and list
+  messages package, or later? a) Later, in the Timers follow-up or the
+  screens package; that package syncs set, rang, stopped and cancelled.
+  b) In that package.
+  Suggested answer: a).
+- How does a device hold its copy of timers? a) Folded from the saved
+  events and the outbox, with no device table. b) In a device table, as
+  for lists (decision 1339).
+  Suggested answer: a) in the Timer and list messages package; the table
+  comes with the client screens thread, as decision 1344 does for lists.

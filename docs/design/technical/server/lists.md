@@ -67,3 +67,12 @@ Status: draft. Only the outline is decided.
 - **The thread that builds the lists screen in the client** copies
   synced list changes into the device's list tables, as its first step.
   That code sits in the client's sync path, outside the lists folders.
+
+## Open questions
+
+- The admin panel reads the household's timers and lists. Who may read?
+  a) Admin only. b) Any member (decision 1093). What is returned? c)
+  Household things only. d) Also people's private reminders and lists;
+  that would need access log entries (decision 1376). The same question
+  sits in [timers](timers.md).
+  Suggested answer: a) and c), no access log.
