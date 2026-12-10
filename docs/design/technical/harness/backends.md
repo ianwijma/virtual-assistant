@@ -109,6 +109,18 @@ What each provider needs, as found in the code of others:
 | OpenRouter | Usage must be asked for. A model's thinking must be sent back as it came. Markers for keeping a prompt ready work for some models only. Which company serves a model can be steered |
 | Every provider | A tool call arrives in pieces and may be broken: missing parts are repaired, and what cannot be repaired is given back to the model as an error. Some models call one tool at a time. A model without tool calls needs a different way, or is refused |
 
+For OpenRouter:
+
+- **Markers for keeping a prompt ready** go on models whose name starts
+  with `anthropic/` or `google/gemini`: on the last system message, and
+  on the last message when it is a user or tool message.
+- **Usage** is asked for and written to the debug log only. Passing it
+  on to the harness is a later change to `AiProvider`, in a small pull
+  request of its own, when a part needs the numbers.
+- **Which company serves a model** is left to OpenRouter. The client
+  keeps a routing setting ready; the server sets none until there is a
+  need.
+
 A list of models and what each can do is taken from models.dev, as
 OpenCode and Goose do, with a copy shipped in the server.
 
@@ -176,24 +188,6 @@ stable enough to follow.
 
 ## Open questions
 
-- Which models get the markers for keeping a prompt ready on
-  OpenRouter, and where in the request do they go? Built for now:
-  models whose name starts with `anthropic/` or `google/gemini`, with a
-  marker on the last system message and on the last message when that
-  is a user or tool message.
-  Suggested answer: as built.
-- Where do the usage numbers that OpenRouter returns go? Built for now:
-  they are asked for and written to the debug log only. Passing them on
-  to the harness needs a change to the shared `AiProvider` interface,
-  which is a small pull request of its own.
-  Suggested answer: the debug log for now; passing usage on is its own
-  later change, when a part needs the numbers.
-- Who steers which company serves a model on OpenRouter, and with what
-  setting? The client can take a routing setting, but the server sets
-  none yet. Options: (a) nothing is set, OpenRouter chooses; (b) the
-  server asks only for companies that support every parameter sent
-  (`require_parameters`) when tools are sent; (c) a field on the
-  assistant record.
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
