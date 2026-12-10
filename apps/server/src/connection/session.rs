@@ -30,8 +30,8 @@ use heem_protocol::setup::{
     SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
 };
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted, SignInCode,
-    SignInEmail, SignInInvite, WaitingForApproval,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
+    SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::Typed;
@@ -90,6 +90,9 @@ pub struct Session {
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
     waiting_device: Option<DeviceId>,
+    /// The form the device said it has in `signin.register`. Kept when the connection
+    /// becomes that device. A connection that resumes with a credential has none.
+    device_form: Option<DeviceForm>,
     /// A grant answered but not yet confirmed written: the device and its invite.
     pending_grant: Option<(DeviceId, Option<String>)>,
     sync: Option<SyncSession>,
@@ -145,6 +148,7 @@ impl Session {
             wrong_invites: 0,
             sign_in_attempt: None,
             waiting_device: None,
+            device_form: None,
             pending_grant: None,
             sync: None,
             turns: None,
@@ -667,6 +671,13 @@ impl Session {
         self.state
             .connections
             .set_device(self.connection, device.clone());
+        // The form the device said at sign-in, kept before notifications learn the
+        // device is here, so routing already knows it. A failure does not stop the sign-in.
+        if let Some(form) = self.device_form
+            && let Err(error) = self.state.identity.set_device_form(&device, form)
+        {
+            tracing::warn!("a device's form could not be kept: {error}");
+        }
         self.state.notifications.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
@@ -1135,6 +1146,7 @@ impl Session {
         // this connection to it, or removing it.
         let _held = self.state.write_lock.clone().lock_owned().await;
         self.capabilities = register.capabilities.clone();
+        self.device_form = Some(register.form);
         // A new announcement replaces an earlier one of this connection.
         let earlier = self.waiting_device.clone();
         self.cancel_waiting();

@@ -1,6 +1,7 @@
 //! Who is who: people, their roles, their devices, and what each may do.
 
 mod clock;
+mod device_forms;
 mod devices;
 mod household;
 mod people;
