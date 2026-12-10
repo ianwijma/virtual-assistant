@@ -148,7 +148,7 @@ impl RelayCore {
         {
             lock(&self.state)
                 .credentials
-                .insert(kept.address, (kept.pin, kept.credential));
+                .insert(kept.address, (kept.server_key_fingerprint, kept.credential));
         }
         self.last_page_store.as_ref()?.kept().await.ok()?
     }
@@ -423,7 +423,7 @@ impl RelayCore {
                     let _ = store
                         .keep(KeptSignIn {
                             address: url.to_owned(),
-                            pin: key,
+                            server_key_fingerprint: key,
                             credential: granted.credential.clone(),
                         })
                         .await;
@@ -1132,7 +1132,7 @@ mod tests {
             sign_in
                 .keep(KeptSignIn {
                     address: "a".to_owned(),
-                    pin: None,
+                    server_key_fingerprint: None,
                     credential: Credential("c".to_owned()),
                 })
                 .await

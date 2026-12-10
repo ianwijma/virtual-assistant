@@ -6,7 +6,6 @@ use heem_protocol::ids::{AssistantId, ChangeId, Credential, LogId, PersonId, Seq
 use heem_protocol::reference::Step;
 use heem_protocol::session::{Capabilities, CharacterView, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{CodeSent, DeviceKind, Granted, Register, SignInCode, SignInEmail};
-use heem_protocol::sync::RefusedChange;
 use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push, PushResult, ReadTo};
 use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -26,14 +25,12 @@ fn other(error: impl std::fmt::Display) -> PortError {
 
 /// The device side of the conversation. It is a test harness: the outbox, the
 /// read positions and the saved events are the memory stores, and the rest
-/// (credential, person, refused changes) are plain fields.
+/// (credential, person) are plain fields.
 struct Device {
     network: Arc<FakeNetwork>,
     stores: SyncStores,
     credential: Option<Credential>,
     person: Option<PersonId>,
-    /// Refused changes, each kept with the refusal.
-    refused: Vec<(Change, RefusedChange)>,
     connection: Box<dyn Connection>,
     incoming: Stream<'static, Frame>,
     ids: MessageIds,
@@ -49,7 +46,6 @@ impl Device {
             stores,
             credential: None,
             person: None,
-            refused: Vec::new(),
             connection,
             incoming,
             ids: MessageIds::new(),
@@ -99,16 +95,11 @@ impl Device {
                     .iter()
                     .map(|accepted| accepted.change.clone())
                     .collect();
-                // A refused change leaves the outbox. It is kept with the refusal:
-                // what the record is now, and its version. A refusal that comes
-                // twice finds the outbox empty and keeps nothing a second time.
+                // A refused change leaves the outbox. A refusal that comes
+                // twice finds the outbox empty and does nothing a second time.
                 for refused in &result.refused {
-                    if let Some(original) = waiting
-                        .iter()
-                        .find(|change| change.change == refused.change)
-                    {
+                    if waiting.iter().any(|change| change.change == refused.change) {
                         gone.push(refused.change.clone());
-                        self.refused.push((original.clone(), refused.clone()));
                     }
                 }
                 self.stores.outbox.remove(gone).await?;

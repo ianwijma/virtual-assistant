@@ -68,6 +68,7 @@ mod browser {
             // The browser has no threads, so `Send` and `Sync` do not matter.
             #[allow(clippy::arc_with_non_send_sync)]
             let tab = Arc::new(TabStorage::new(tab_text, save_tab));
+            #[allow(clippy::arc_with_non_send_sync)]
             let relay = Arc::new(
                 RelayCore::new(Arc::new(BrowserNetwork), format!("wss://{host}/connection"))
                     .with_stores(tab.clone(), tab),
