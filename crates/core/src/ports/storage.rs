@@ -13,12 +13,13 @@ use super::{PortError, SendOutsideWasm, SyncOutsideWasm};
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait OutboxStore: SendOutsideWasm + SyncOutsideWasm {
-    /// Add a change at the end of the outbox.
+    /// Add a change at the end of the outbox. Adding a change id that already
+    /// waits adds a second entry; nothing is replaced or merged.
     async fn add(&self, change: Change) -> Result<(), PortError>;
     /// Every waiting change, oldest first.
     async fn waiting(&self) -> Result<Vec<Change>, PortError>;
-    /// Take these changes out (by their ids). Ids not in the outbox are ignored.
-    async fn remove(&self, changes: Vec<ChangeId>) -> Result<(), PortError>;
+    /// Take the changes with these ids out. Ids not in the outbox are ignored.
+    async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError>;
 }
 
 /// How far the device has stored each log.
@@ -49,7 +50,7 @@ pub struct KeptSignIn {
     /// The server's address.
     pub address: String,
     /// The fingerprint of the server's key, when it was pinned.
-    pub pin: Option<String>,
+    pub server_key_fingerprint: Option<String>,
     /// The credential the server granted.
     pub credential: Credential,
 }

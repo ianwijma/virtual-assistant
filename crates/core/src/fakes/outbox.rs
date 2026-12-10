@@ -31,11 +31,11 @@ impl OutboxStore for MemoryOutbox {
         Ok(self.waiting.lock().unwrap().clone())
     }
 
-    async fn remove(&self, changes: Vec<ChangeId>) -> Result<(), PortError> {
+    async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError> {
         self.waiting
             .lock()
             .unwrap()
-            .retain(|change| !changes.contains(&change.change));
+            .retain(|change| !change_ids.contains(&change.change));
         Ok(())
     }
 }

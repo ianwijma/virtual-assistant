@@ -152,7 +152,7 @@ fn sign_in_and_last_page_keep_kept_forget() {
         assert_eq!(sign_in.kept().await.unwrap(), None);
         let kept = KeptSignIn {
             address: "wss://home".into(),
-            pin: None,
+            server_key_fingerprint: None,
             credential: Credential("secret".into()),
         };
         sign_in.keep(kept.clone()).await.unwrap();
