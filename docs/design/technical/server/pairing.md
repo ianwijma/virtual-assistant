@@ -201,7 +201,10 @@ Signing in a device uses these messages, in the envelope of
   is refused the same way. The message is added to the protocol in a small pull
   request of its own. A device whose code or invite was accepted may ask
   before it registers, and so may any signed-in device (reading, to
-  confirm).
+  confirm). The server checks an invite again at each `rooms.list`: when
+  it has expired or an admin has withdrawn it, the answer is
+  `permission.denied`. A one-time code is not checked again, as it is
+  used up when accepted.
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device, with

@@ -14,12 +14,9 @@ use crate::audio::AudioFrame;
 use crate::envelope::Message;
 use crate::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use crate::people::Role;
+use crate::rooms::RoomId;
 use crate::session::Capabilities;
 use crate::signin::DeviceKind;
-
-/// A room's id. An opaque string.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
-pub struct RoomId(pub String);
 
 // ---------------------------------------------------------------------------
 // Shared types.
@@ -248,15 +245,6 @@ pub struct ListedInvite {
     pub valid_until: Option<Timestamp>,
     /// The person who made the invite.
     pub created_by: PersonId,
-}
-
-/// One room.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct ListedRoom {
-    /// The id of the room.
-    pub room: RoomId,
-    /// The name of the room.
-    pub room_name: String,
 }
 
 /// One module the server knows.
@@ -1228,26 +1216,6 @@ impl Message for DeviceInvitesListed {
 // ---------------------------------------------------------------------------
 // Rooms.
 // ---------------------------------------------------------------------------
-
-/// Device to server: the rooms.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct ListRooms {}
-
-impl Message for ListRooms {
-    const TYPE: &'static str = "rooms.list";
-}
-
-/// Server to device: the rooms. Answers `rooms.list`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct RoomsListed {
-    /// The rooms.
-    pub rooms: Vec<ListedRoom>,
-}
-
-impl Message for RoomsListed {
-    const TYPE: &'static str = "rooms.listed";
-}
 
 /// Device to server: rename a room. An admin only. Answered with
 /// `devices.done`, or refused with `invalid_value` when another room has the
