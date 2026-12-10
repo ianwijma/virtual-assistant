@@ -9,7 +9,7 @@ mod route;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use heem_core::ports::PortError;
 use heem_figure::FigurePackage as ReadFigurePackage;
@@ -140,14 +140,27 @@ pub fn assistant_figures(catalog: &FigureCatalog, assistants: &[Assistant]) -> A
     AssistantFigures { assistants }
 }
 
+/// Serialises the read and send of a device's figure snapshot.
+static SNAPSHOT_SEND: Mutex<()> = Mutex::new(());
+
 /// Tell a connected device the figure of each of its assistants, with its full list.
 /// A failure is logged and nothing more.
+///
+/// Each message is a full snapshot, so a later snapshot must never be sent before an
+/// earlier one. Concurrent admin edits could read and send out of order, so reading the
+/// device's list and queueing the message is one step under `SNAPSHOT_SEND`. Callers call
+/// this after their change is committed, so the read sees it.
 pub fn send_assistant_figures_to_device(
     registry: &Registry,
     assistants: &AssistantStore,
     device: &DeviceId,
     envelope_id: MessageId,
 ) {
+    // Held across the read and the enqueue only. `send_to_device` queues on an unbounded
+    // channel and does not wait, and nothing here awaits.
+    let _serialised = SNAPSHOT_SEND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let assistants = match assistants.for_device(device) {
         Ok(assistants) => assistants,
         Err(error) => {
