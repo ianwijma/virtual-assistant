@@ -72,6 +72,7 @@ async fn counts(admin: &mut TestClient, filter: &LogFilter) -> [usize; 4] {
     let changes: SettingChangesListed = admin
         .ask(&ListSettingChanges {
             filter: filter.clone(),
+            setting_key: None,
         })
         .await;
     let access: AdminAccessListed = admin
@@ -168,10 +169,8 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
 
     let changes: SettingChangesListed = admin
         .ask(&ListSettingChanges {
-            filter: LogFilter {
-                device: None,
-                ..matching.clone()
-            },
+            filter: matching.clone(),
+            setting_key: Some("speech_language".to_owned()),
         })
         .await;
     let languages: Vec<_> = changes
@@ -242,6 +241,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     let changes: SettingChangesListed = admin
         .ask(&ListSettingChanges {
             filter: LogFilter::default(),
+            setting_key: None,
         })
         .await;
     let original = changes
@@ -276,6 +276,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         &mut member,
         &ListSettingChanges {
             filter: LogFilter::default(),
+            setting_key: None,
         },
     )
     .await;
