@@ -1815,6 +1815,244 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type LogFilter = { 
+/**
+ * Only entries at or after this time.
+ */
+since?: Timestamp, 
+/**
+ * Only entries at or before this time.
+ */
+until?: Timestamp, 
+/**
+ * Only entries of this person.
+ */
+person?: PersonId, 
+/**
+ * Only entries of this device.
+ */
+device?: DeviceId, };
+
+export type RequestTimelineStep = { 
+/**
+ * What the step was, for example `speech_ended`.
+ */
+step_kind: string, 
+/**
+ * When the step happened, in milliseconds from the start of the request.
+ */
+at_ms: bigint, };
+
+export type RequestTimelineEntry = { 
+/**
+ * The id of the timeline.
+ */
+request_timeline_id: bigint, 
+/**
+ * When the request finished.
+ */
+finished_at: Timestamp, 
+/**
+ * The device the request came from.
+ */
+device?: DeviceId, 
+/**
+ * The person who made the request, when it is known.
+ */
+person?: PersonId, 
+/**
+ * The steps, in the order they happened.
+ */
+steps: Array<RequestTimelineStep>, };
+
+export type SummoningDecisionEntry = { 
+/**
+ * The id of the decision.
+ */
+decision_id: bigint, 
+/**
+ * When it was decided.
+ */
+decided_at: Timestamp, 
+/**
+ * The device that was asked.
+ */
+device: DeviceId, 
+/**
+ * The assistant that was summoned, when there is one.
+ */
+assistant?: AssistantId, 
+/**
+ * The person who was recognised, when there is one.
+ */
+person?: PersonId, 
+/**
+ * The state before the decision.
+ */
+from_state: string, 
+/**
+ * The state after the decision.
+ */
+to_state: string, 
+/**
+ * The reason, as a code.
+ */
+reason_code: string, 
+/**
+ * The reason, as text an admin can read.
+ */
+reason_text: string, };
+
+export type SettingChangeLogEntry = { 
+/**
+ * The id of the change.
+ */
+setting_change_id: bigint, 
+/**
+ * When the setting changed.
+ */
+changed_at: Timestamp, 
+/**
+ * The person who changed it, when it was a person.
+ */
+changed_by?: PersonId, 
+/**
+ * The device the change was made from.
+ */
+changed_from_device?: DeviceId, 
+/**
+ * Whose setting it is: `household`, `person` or `device`.
+ */
+setting_scope: string, 
+/**
+ * The person or device the setting belongs to. Empty for the household.
+ */
+owner_key: string, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The value before the change. Absent when the setting was not set.
+ */
+old_value?: unknown, 
+/**
+ * The value after the change, as JSON.
+ */
+new_value: unknown, 
+/**
+ * Whether the change can be undone.
+ */
+undoable: boolean, 
+/**
+ * Why it cannot be undone, when it cannot.
+ */
+not_undoable_reason?: string, 
+/**
+ * The change this one undoes, when it is an undo.
+ */
+undoes_setting_change_id?: bigint, 
+/**
+ * Whether a later change undid this one.
+ */
+undone: boolean, };
+
+export type AdminAccessKind = "read" | "change";
+
+export type AdminAccessEntry = { 
+/**
+ * The id of the entry.
+ */
+admin_access_entry_id: bigint, 
+/**
+ * When it happened.
+ */
+accessed_at: Timestamp, 
+/**
+ * The admin who acted.
+ */
+admin_person: PersonId, 
+/**
+ * The device the admin acted from.
+ */
+admin_device: DeviceId, 
+/**
+ * The person whose things were read or changed.
+ */
+accessed_person: PersonId, 
+/**
+ * Whether the admin read or changed.
+ */
+access_kind: AdminAccessKind, 
+/**
+ * The message the admin sent, for example `people.get`.
+ */
+request_type: string, };
+
+export type ListRequestTimelines = { 
+/**
+ * Which timelines to return.
+ */
+filter: LogFilter, };
+
+export type RequestTimelinesListed = { 
+/**
+ * The timelines.
+ */
+timelines: Array<RequestTimelineEntry>, };
+
+export type ListSummoningDecisions = { 
+/**
+ * Which decisions to return.
+ */
+filter: LogFilter, };
+
+export type SummoningDecisionsListed = { 
+/**
+ * The decisions.
+ */
+decisions: Array<SummoningDecisionEntry>, };
+
+export type ListSettingChanges = { 
+/**
+ * Which changes to return.
+ */
+filter: LogFilter, };
+
+export type SettingChangesListed = { 
+/**
+ * The changes.
+ */
+changes: Array<SettingChangeLogEntry>, };
+
+export type UndoSettingChange = { 
+/**
+ * The change to undo.
+ */
+setting_change_id: bigint, };
+
+export type SettingChangeUndone = { 
+/**
+ * The change that was undone.
+ */
+setting_change_id: bigint, 
+/**
+ * The new change that holds the undo.
+ */
+undo_setting_change_id: bigint, };
+
+export type ListAdminAccess = { 
+/**
+ * Which entries to return.
+ */
+filter: LogFilter, };
+
+export type AdminAccessListed = { 
+/**
+ * The entries.
+ */
+entries: Array<AdminAccessEntry>, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -1946,4 +2184,14 @@ export type Messages = {
   "admin_link.create": CreateAdminLink,
   "admin_link.created": AdminLinkCreated,
   "signin.link": SignInLink,
+  "logs.list_timelines": ListRequestTimelines,
+  "logs.timelines": RequestTimelinesListed,
+  "logs.list_summoning": ListSummoningDecisions,
+  "logs.summoning": SummoningDecisionsListed,
+  "logs.list_setting_changes": ListSettingChanges,
+  "logs.setting_changes": SettingChangesListed,
+  "logs.undo_setting_change": UndoSettingChange,
+  "logs.setting_change_undone": SettingChangeUndone,
+  "logs.list_admin_access": ListAdminAccess,
+  "logs.admin_access": AdminAccessListed,
 };
