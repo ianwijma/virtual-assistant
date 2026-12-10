@@ -1,11 +1,6 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
-#![cfg_attr(
-    not(test),
-    allow(dead_code, reason = "wired into main.rs in its own pull request")
-)]
-
 #[cfg(test)]
 mod tests;
 
