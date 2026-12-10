@@ -49,6 +49,7 @@ pub struct RequestTimelineStep {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct RequestTimelineEntry {
     /// The id of the timeline.
+    #[ts(type = "number")]
     pub request_timeline_id: i64,
     /// When the request finished.
     pub finished_at: Timestamp,
@@ -68,6 +69,7 @@ pub struct RequestTimelineEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SummoningDecisionEntry {
     /// The id of the decision.
+    #[ts(type = "number")]
     pub decision_id: i64,
     /// When it was decided.
     pub decided_at: Timestamp,
@@ -95,6 +97,7 @@ pub struct SummoningDecisionEntry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SettingChangeLogEntry {
     /// The id of the change.
+    #[ts(type = "number")]
     pub setting_change_id: i64,
     /// When the setting changed.
     pub changed_at: Timestamp,
@@ -127,7 +130,7 @@ pub struct SettingChangeLogEntry {
     pub not_undoable_reason: Option<String>,
     /// The change this one undoes, when it is an undo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
+    #[ts(optional, type = "number")]
     pub undoes_setting_change_id: Option<i64>,
     /// Whether a later change undid this one.
     pub undone: bool,
@@ -147,6 +150,7 @@ pub enum AdminAccessKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AdminAccessEntry {
     /// The id of the entry.
+    #[ts(type = "number")]
     pub admin_access_entry_id: i64,
     /// When it happened.
     pub accessed_at: Timestamp,
@@ -224,6 +228,10 @@ impl Message for SummoningDecisionsListed {
 pub struct ListSettingChanges {
     /// Which changes to return.
     pub filter: LogFilter,
+    /// Only changes of the setting with this key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub setting_key: Option<String>,
 }
 
 impl Message for ListSettingChanges {
@@ -246,6 +254,7 @@ impl Message for SettingChangesListed {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct UndoSettingChange {
     /// The change to undo.
+    #[ts(type = "number")]
     pub setting_change_id: i64,
 }
 
@@ -257,8 +266,10 @@ impl Message for UndoSettingChange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SettingChangeUndone {
     /// The change that was undone.
+    #[ts(type = "number")]
     pub setting_change_id: i64,
     /// The new change that holds the undo.
+    #[ts(type = "number")]
     pub undo_setting_change_id: i64,
 }
 

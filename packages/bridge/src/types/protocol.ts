@@ -1847,7 +1847,7 @@ export type RequestTimelineEntry = {
 /**
  * The id of the timeline.
  */
-request_timeline_id: bigint, 
+request_timeline_id: number, 
 /**
  * When the request finished.
  */
@@ -1869,7 +1869,7 @@ export type SummoningDecisionEntry = {
 /**
  * The id of the decision.
  */
-decision_id: bigint, 
+decision_id: number, 
 /**
  * When it was decided.
  */
@@ -1907,7 +1907,7 @@ export type SettingChangeLogEntry = {
 /**
  * The id of the change.
  */
-setting_change_id: bigint, 
+setting_change_id: number, 
 /**
  * When the setting changed.
  */
@@ -1951,7 +1951,7 @@ not_undoable_reason?: string,
 /**
  * The change this one undoes, when it is an undo.
  */
-undoes_setting_change_id?: bigint, 
+undoes_setting_change_id?: number, 
 /**
  * Whether a later change undid this one.
  */
@@ -1963,7 +1963,7 @@ export type AdminAccessEntry = {
 /**
  * The id of the entry.
  */
-admin_access_entry_id: bigint, 
+admin_access_entry_id: number, 
 /**
  * When it happened.
  */
@@ -2017,7 +2017,11 @@ export type ListSettingChanges = {
 /**
  * Which changes to return.
  */
-filter: LogFilter, };
+filter: LogFilter, 
+/**
+ * Only changes of the setting with this key.
+ */
+setting_key?: string, };
 
 export type SettingChangesListed = { 
 /**
@@ -2029,17 +2033,17 @@ export type UndoSettingChange = {
 /**
  * The change to undo.
  */
-setting_change_id: bigint, };
+setting_change_id: number, };
 
 export type SettingChangeUndone = { 
 /**
  * The change that was undone.
  */
-setting_change_id: bigint, 
+setting_change_id: number, 
 /**
  * The new change that holds the undo.
  */
-undo_setting_change_id: bigint, };
+undo_setting_change_id: number, };
 
 export type ListAdminAccess = { 
 /**
