@@ -279,10 +279,13 @@ The first rules of the permission check:
   to a member and only an admin restores them. A member may turn on any
   module for their own assistant. A member gets no code for a new device
   in the admin panel; that comes only from the client apps. The server
-  sends a member only what they may see. The role comes from the server
-  when the session starts; a client may know it and shape what it shows
-  from it, while the server stays the judge and refuses an action a
-  person may not do, which the client shows as an error.
+  sends a member only what they may see, and leaves out the devices they
+  have removed. The role comes from the server when the session starts,
+  as a `role` in the session welcome message (`session.welcome`), added
+  in a small protocol and server pull request that is merged first. A
+  client may know it and shape what it shows from it, while the server
+  stays the judge and refuses an action a person may not do, which the
+  client shows as an error.
 - **A guest,** who is no known person, may read and change the
   household's things that a member may, and nothing of a person's.
 - **The area of a change comes from its kind.** The key of a record
@@ -328,15 +331,3 @@ Admin pages: a member's own things. The same questions sit in
   data.
 - Wallpaper galleries for a member (needs preview): a) hidden, b)
   read-only, or c) read-only, and the member may add pictures?
-- Where does the role come from at session start (decision 1354)? a)
-  `role` is added to `session.welcome`, in a small protocol pull request
-  first. b) The panel asks `people.get` for `welcome.person` right after
-  the welcome, with no protocol change.
-  Suggested answer: a). It is the literal reading of decision 1354, and
-  the client apps can use it too.
-- The server still sends a member their revoked devices, against
-  decisions 1346 and 1349. a) A small pull request to
-  `apps/server/src/admin`, Admin backend's folder. b) A GitHub issue for
-  a later backend fix, and the panel hides them meanwhile. c) The panel
-  hides them for good.
-  Suggested answer: a). Decision 1349 puts the leaving-out on the server.

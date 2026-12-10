@@ -1320,15 +1320,33 @@ A building thread.
   panel.") is removed.
 - The server filters what a member gets: Admin backend checks the
   permission in each handler.
-- Held: pull request 166 was built on the mock. It waits until Admin
-  backend is merged; then this thread wires the pages to the real server
-  and finishes.
+- A member's own settings page (the person scope of settings) is built
+  by this package, in `pages/member`.
+- The package is built against the real server. There is no mock data
+  for a member; tests sign in as a member on a test server.
+- The package is built in two parts, each with its own pull request
+  (decision 1355, which replaces decision 1345):
+  - Part 1, to start now: the role, the routing of a member into the
+    panel, the removal of the refusal, and showing a member only the
+    destinations they may reach.
+  - Part 2, later: the member's own devices, own profile and own
+    assistants, and the features and logs pages only as far as a member
+    sees them (still an open question). It waits for "Admin pages: people
+    and devices" and "Admin pages: assistants, AI and speech" to be
+    merged.
+- Two small pull requests come first, both in the folders named here:
+  the role is added to the session welcome message (`session.welcome`)
+  in a small protocol and server pull request, merged first; and the
+  server leaves the devices a member has removed out of what it sends
+  them, a small pull request in Admin backend's folder
+  (`apps/server/src/admin`) made by this thread.
+- Pull request 166 holds the decisions and the open questions only.
 
 Owns: `apps/web-admin/src/pages/member`.
 
-Needs: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server.
+Needs: Part 1: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server. Part 2 adds: Admin pages: people and devices, Admin pages: assistants, AI and speech.
 
-Done when: Against the real server, a member who is not an admin signs in to the panel, sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
+Done when: Part 1: against the real server, a person who is not an admin signs in to the panel, is routed in, the refusal is gone, and they see only the destinations a member may reach. Part 2: against the real server, a member who is not an admin sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
 

@@ -90,10 +90,25 @@ state of the screen, and every visit loads from the server.
   new device; that comes only from the client apps. A member may turn on
   any module for their own assistant. The backup overview is hidden from
   a member. The settings search finds only the settings that the member
-  can reach. The role comes from the server when the session starts. The
+  can reach. The role comes from the server when the session starts, as
+  a `role` in the session welcome message (`session.welcome`), added in a
+  small protocol and server pull request that is merged first. The
+  server leaves the devices a member has removed out of what it sends
+  them (decisions 1346 and 1349), fixed in a small pull request in
+  Admin backend's folder. The
   panel may know the role and shapes what it shows from it, while the
   server stays the judge: an action that a person may not do is refused
-  by the server and shown as an error. The purpose is that a
+  by the server and shown as an error. A member's own settings page (the
+  person scope of settings) is built by the package of a member's own
+  things, in `apps/web-admin/src/pages/member`. The package is built in
+  two parts. The first part is the role, the routing of a member into
+  the panel, the removal of the refusal above, and showing a member only
+  the destinations they may reach. The second part is the member's own
+  devices, profile and assistants, built after "Admin pages: people and
+  devices" and "Admin pages: assistants, AI and speech" have merged
+  (the features and logs pages only as far as a member sees them). The
+  panel is built against the real server: there is no mock data for a
+  member, and tests sign in as a member on a test server. The purpose is that a
   member can set up their own things when needed, for example create
   their own assistant, also a second one. The client apps have no such
   pages, because their settings are for the device only and a person's
@@ -323,15 +338,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- Where do the member's fake fixtures live? a) In
-  `pages/member/fakeMember.ts`, plugged into `setup/fakeServer.ts` by the
-  wiring pull request. b) In `setup/fakeServer.ts`, by the owner of that
-  package.
-  Owner's feedback: stop building this feature for now. The back end must
-  be in place first, before the front end; the owner does not want mock
-  data everywhere. The plan is to be revisited.
-  Status on 2026-12-11: the package is now built against the real server,
-  so this may no longer be needed.
 - Where does a member land after sign-in? (needs preview) a) Their own
   person page. b) Their Assistants list. c) Their Devices list.
   Suggested answer: a). An admin lands on People; the member's equivalent
@@ -368,41 +374,3 @@ Admin pages: a member's own things.
   data.
 - Wallpaper galleries for a member (needs preview): a) hidden, b)
   read-only, or c) read-only, and the member may add pictures?
-- Reading: the package "Admin pages: a member's own things" is paused
-  until the server side for a member (the role with the session, and the
-  server leaving out what a member may not see) is built, and the
-  implementation plan is revisited for building the back end before the
-  front end instead of against mock data. Whether this holds for other
-  admin pages packages too is not said.
-  Status on 2026-12-11: Admin backend and Admin panel on the real server
-  are merged.
-- Needs and start condition of the package. Decision 1345 says the
-  package is built after the four packages "Admin pages: people and
-  devices", "Admin pages: assistants, AI and speech", "Admin pages: logs"
-  and "Admin pages: features" have merged. The package text on develop
-  (changed in pull request 178) lists only Admin backend and Admin panel
-  on the real server, and nothing on develop records a change to decision
-  1345. a) Keep decision 1345: add people and devices, assistants/AI/speech
-  and features to Needs, and logs only if a member sees logs. b)
-  Develop's text: start now and build only what has a page. c) Split: a
-  first pull request now (role source, routing, refusal removed,
-  destinations by role), and the pages part after people and devices and
-  assistants/AI/speech have merged.
-  Suggested answer: c), which keeps the intent of decision 1345 and
-  unblocks the routing.
-- Where does the role come from at session start (decision 1354)? a)
-  `role` is added to `session.welcome`, in a small protocol pull request
-  first. b) The panel asks `people.get` for `welcome.person` right after
-  the welcome, with no protocol change.
-  Suggested answer: a). It is the literal reading of decision 1354, and
-  the client apps can use it too.
-- The server still sends a member their revoked devices, against
-  decisions 1346 and 1349. a) This thread makes a small pull request to
-  `apps/server/src/admin`, Admin backend's folder, as Admin logs backend
-  does for its calls. b) A GitHub issue for a later backend fix, and the
-  panel hides them meanwhile. c) The panel hides them for good.
-  Suggested answer: a). Decision 1349 puts the leaving-out on the server.
-- A member's own settings page (the person scope of settings): no package
-  owns it in the panel. a) Admin pages: people and devices, on the
-  person's page. b) This package, in `pages/member`. c) Later, outside
-  this package. No suggested answer yet.
