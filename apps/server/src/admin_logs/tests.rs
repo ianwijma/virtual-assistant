@@ -138,7 +138,7 @@ async fn an_admin_reads_the_log_and_a_member_is_refused() {
     );
     assert_eq!(next_reply(&mut replies).kind, "permission.denied");
 
-    let other = Envelope::new(MessageId(2), &heem_protocol::admin::ListRooms {}).unwrap();
+    let other = Envelope::new(MessageId(2), &heem_protocol::rooms::ListRooms {}).unwrap();
     assert!(
         !logs
             .handle(&actor("ann", Role::Admin), &other)
