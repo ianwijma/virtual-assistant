@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use crate::envelope::Message;
 use crate::ids::{Credential, DeviceId, PersonId};
+use crate::people::Role;
 use crate::session::Capabilities;
 
 /// Whether a device belongs to one person or to the household.
@@ -132,6 +133,12 @@ pub struct Granted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub person: Option<PersonId>,
+    /// What that person may do, read when the device is granted. Absent when
+    /// there is no person. A client may shape what it shows by it; the
+    /// server still checks every request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub role: Option<Role>,
 }
 
 impl Message for Granted {
