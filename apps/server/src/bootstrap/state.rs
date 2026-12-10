@@ -86,7 +86,7 @@ pub struct AppState {
     /// The assistants.
     pub assistants: Arc<AssistantStore>,
     /// The figure packages devices fetch.
-    pub figures: Arc<FigureCatalog>,
+    pub figures: &'static FigureCatalog,
     /// The typed conversations.
     pub conversations: Arc<Conversations>,
     /// Saves settings and undoes changes.
@@ -249,7 +249,7 @@ impl AppState {
             approval_items,
             approval_turn_inbox: Arc::new(Mutex::new(Some(settled_receiver))),
             assistants,
-            figures: Arc::new(FigureCatalog::shipped()?),
+            figures: FigureCatalog::shipped_shared(),
             conversations,
             config: Arc::new(config),
             device_invites,

@@ -9,15 +9,19 @@ mod route;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 use heem_core::ports::PortError;
 use heem_figure::FigurePackage as ReadFigurePackage;
 use heem_protocol::figure_files::{
     AssistantFigure, AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, FigurePackageRef,
 };
+use heem_protocol::ids::DeviceId;
+use heem_protocol::{Envelope, MessageId};
 use sha2::{Digest, Sha256};
 
-use crate::assistants::Assistant;
+use crate::assistants::{Assistant, AssistantStore};
+use crate::connection::Registry;
 
 pub use route::get_figure_package;
 
@@ -59,6 +63,14 @@ impl FigureCatalog {
     /// The catalog of the three shipped figures. Fails when a zip has no readable manifest.
     pub fn shipped() -> Result<Self, PortError> {
         Self::from_zips(&[AXOLOTL_ZIP, BEE_ZIP, BUTTERFLY_ZIP])
+    }
+
+    /// The one catalog of the shipped figures, built on first use and shared by the
+    /// whole process. Panics only when an embedded zip is broken, which `shipped()`
+    /// reports as a failed start.
+    pub fn shipped_shared() -> &'static Self {
+        static SHIPPED: OnceLock<FigureCatalog> = OnceLock::new();
+        SHIPPED.get_or_init(|| Self::shipped().expect("the shipped figures are readable"))
     }
 
     fn from_zips(zips: &[&'static [u8]]) -> Result<Self, PortError> {
@@ -126,6 +138,28 @@ pub fn assistant_figures(catalog: &FigureCatalog, assistants: &[Assistant]) -> A
         })
         .collect();
     AssistantFigures { assistants }
+}
+
+/// Tell a connected device the figure of each of its assistants, with its full list.
+/// A failure is logged and nothing more.
+pub fn send_assistant_figures_to_device(
+    registry: &Registry,
+    assistants: &AssistantStore,
+    device: &DeviceId,
+    envelope_id: MessageId,
+) {
+    let assistants = match assistants.for_device(device) {
+        Ok(assistants) => assistants,
+        Err(error) => {
+            tracing::warn!("figure_files.assistant_figures not sent: {error}");
+            return;
+        }
+    };
+    let figures = assistant_figures(FigureCatalog::shipped_shared(), &assistants);
+    match Envelope::new(envelope_id, &figures) {
+        Ok(envelope) => registry.send_to_device(device, envelope),
+        Err(error) => tracing::warn!("figure_files.assistant_figures not sent: {error}"),
+    }
 }
 
 #[cfg(test)]
