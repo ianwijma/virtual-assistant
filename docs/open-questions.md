@@ -252,6 +252,11 @@ the owner.
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
+31. Reading: a device whose capability record has no `character` (decision
+    880) is not sent the figure of each assistant
+    (`figure_files.assistant_figures`), since the server uses the record to
+    decide what it may send. [protocol], [figure data]
+
 ## 1. Now
 
 None at the moment.
