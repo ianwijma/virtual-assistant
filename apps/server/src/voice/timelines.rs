@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
-use heem_protocol::ids::Timestamp;
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_voice::stream::{RequestTimeline, TimelineMark, TimelineStep};
 use rusqlite::params;
 use rusqlite::types::Type;
@@ -29,12 +29,32 @@ pub struct KeptTimeline {
 pub struct VoiceTimelines {
     db: Database,
     clock: Arc<dyn Clock>,
+    origin: Option<TimelineOrigin>,
+}
+
+/// Where the timelines a handle keeps came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TimelineOrigin {
+    /// The device the requests came from.
+    pub device: DeviceId,
+    /// The person who made them, when one was recognised.
+    pub person: Option<PersonId>,
 }
 
 impl VoiceTimelines {
     /// A store over the database. The clock gives the finish time.
     pub fn new(db: Database, clock: Arc<dyn Clock>) -> Self {
-        Self { db, clock }
+        Self {
+            db,
+            clock,
+            origin: None,
+        }
+    }
+
+    /// The same store, noting the device and person on every timeline it keeps.
+    pub fn with_origin(mut self, device: DeviceId, person: Option<PersonId>) -> Self {
+        self.origin = Some(TimelineOrigin { device, person });
+        self
     }
 
     /// Keep a finished request's timeline. A failure is logged and the request goes on.
@@ -47,11 +67,18 @@ impl VoiceTimelines {
     /// Store a timeline with its steps. Returns its id.
     pub fn record(&self, timeline: &RequestTimeline) -> Result<i64, PortError> {
         let finished_at = self.clock.now().0;
+        let device_id = self.origin.as_ref().map(|origin| origin.device.0.as_str());
+        let person_id = self
+            .origin
+            .as_ref()
+            .and_then(|origin| origin.person.as_ref())
+            .map(|person| person.0.as_str());
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
-                "INSERT INTO request_timelines (finished_at) VALUES (?1)",
-                params![finished_at],
+                "INSERT INTO request_timelines (finished_at, device_id, person_id) \
+                 VALUES (?1, ?2, ?3)",
+                params![finished_at, device_id, person_id],
             )?;
             let id = transaction.last_insert_rowid();
             {
