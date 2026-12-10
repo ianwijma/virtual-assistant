@@ -31,7 +31,7 @@ if-addrs = "0.15.0"
 include_dir = "0.7.4"
 jiff = "0.2.46"
 js-sys = "0.3.107"
-lettre = { version = "0.11.25", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
+lettre = { version = "0.11.26", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
 mdns-sd = { version = "0.22.1", default-features = false }
 # `ort` runs on the ONNX Runtime that sherpa-onnx links, so nothing is downloaded
 # or linked by ort itself: `api-28` is the newest API that runtime offers, and

@@ -24,6 +24,23 @@ export interface AssistantInterface {
   makeDefaultAssistant(choice: DefaultAssistantChoice): Promise<MadeAssistant>;
 }
 
+/**
+ * The interface the panel uses: the fake in the dev server and tests. The
+ * built panel saves with `setup.ai_provider`, and the server makes the
+ * default assistant then, so this one is never called.
+ */
+export function createAssistantInterface(): AssistantInterface {
+  if (import.meta.env.DEV) return createFakeAssistantInterface();
+  return {
+    makeDefaultAssistant: () =>
+      Promise.reject(
+        new Error(
+          "The server makes the default assistant when it saves the AI provider.",
+        ),
+      ),
+  };
+}
+
 /** A fake that makes the assistant in memory, and lets a test read what it made. */
 export function createFakeAssistantInterface(): AssistantInterface & {
   made(): readonly MadeAssistant[];
