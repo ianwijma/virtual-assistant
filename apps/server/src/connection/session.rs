@@ -340,6 +340,9 @@ impl Session {
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());
             }
+            if self.state.admin_logs.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
