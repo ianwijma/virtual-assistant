@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, assistants, audio, character, devices, figure, health, ids, layouts, notifications,
-    people, permission, reference, rooms, session, setup, signin, sync, voice,
+    admin, admin_logs, assistants, audio, character, devices, figure, health, ids, layouts,
+    notifications, people, permission, reference, rooms, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -270,6 +270,25 @@ pub fn protocol_ts() -> String {
     o.message::<admin::CreateAdminLink>();
     o.message::<admin::AdminLinkCreated>();
     o.message::<admin::SignInLink>();
+    // Admin logs.
+    o.plain::<admin_logs::LogFilter>();
+    o.plain::<admin_logs::LogPagePosition>();
+    o.plain::<admin_logs::RequestTimelineStep>();
+    o.plain::<admin_logs::RequestTimelineEntry>();
+    o.plain::<admin_logs::SummoningDecisionEntry>();
+    o.plain::<admin_logs::SettingChangeLogEntry>();
+    o.plain::<admin_logs::AdminAccessKind>();
+    o.plain::<admin_logs::AdminAccessEntry>();
+    o.message::<admin_logs::ListRequestTimelines>();
+    o.message::<admin_logs::RequestTimelinesListed>();
+    o.message::<admin_logs::ListSummoningDecisions>();
+    o.message::<admin_logs::SummoningDecisionsListed>();
+    o.message::<admin_logs::ListSettingChanges>();
+    o.message::<admin_logs::SettingChangesListed>();
+    o.message::<admin_logs::UndoSettingChange>();
+    o.message::<admin_logs::SettingChangeUndone>();
+    o.message::<admin_logs::ListAdminAccess>();
+    o.message::<admin_logs::AdminAccessListed>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
