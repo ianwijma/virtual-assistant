@@ -281,8 +281,7 @@ jobs:
       ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
       tag: ${{ needs.plan.outputs.tag }}
 
-  # The signed universal APK. The keystore and its passwords are repository
-  # secrets, passed on explicitly.
+  # The universal APK, signed with a throwaway key made in the job.
   android:
     name: Android
     needs: [plan, version]
@@ -294,11 +293,6 @@ jobs:
       ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
       tag: ${{ needs.plan.outputs.tag }}
       version: ${{ needs.plan.outputs.version }}
-    secrets:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   # Later packages add their jobs here, next to `server`, and list them in
   # the `needs` of `publish`:

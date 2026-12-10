@@ -6,9 +6,8 @@ name: Android
 # Called by release.yml, which publishes the file with the release. Never
 # started on its own.
 #
-# The four secrets are repository secrets of this repository: the release
-# keystore (base64) and its passwords. The owner creates them by hand; the
-# keystore is not in the repository. release.yml passes them in.
+# The APK is signed with a throwaway key made during the run. There are no
+# secrets. See the step "Throwaway signing key".
 #
 # The SDK versions mirror scripts/install-tools.sh. Change them together.
 
@@ -26,19 +25,6 @@ on:
       version:
         description: The app version, for example 0.0.2-rc.1
         type: string
-        required: true
-    secrets:
-      ANDROID_KEYSTORE_BASE64:
-        description: The release keystore, base64 encoded
-        required: true
-      ANDROID_KEYSTORE_PASSWORD:
-        description: The password of the keystore
-        required: true
-      ANDROID_KEY_ALIAS:
-        description: The alias of the signing key in the keystore
-        required: true
-      ANDROID_KEY_PASSWORD:
-        description: The password of the signing key
         required: true
 
 permissions:
@@ -105,24 +91,24 @@ jobs:
         run: bun install --frozen-lockfile
 
       # keystore.properties is gitignored; app/build.gradle.kts reads it.
-      - name: Signing keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # The key is throwaway: made fresh in every run and never stored. Android
+      # refuses an unsigned APK, so it signs with this one. An update therefore
+      # needs the old app removed first, because the signature differs each
+      # time. A lasting key (kept as a secret) comes before a store release.
+      - name: Throwaway signing key
         run: |
-          if [[ -z "$KEYSTORE_BASE64" ]]; then
-            echo "::error::The secret ANDROID_KEYSTORE_BASE64 is empty: the APK cannot be signed."
-            exit 1
-          fi
-          jks="$RUNNER_TEMP/heem-release.jks"
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$jks"
+          jks="$RUNNER_TEMP/heem-throwaway.jks"
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::${password}"
+          keytool -genkeypair -keystore "$jks" -storetype PKCS12 \
+            -alias heem -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Heem throwaway" \
+            -storepass "$password" -keypass "$password"
           {
             echo "storeFile=${jks}"
-            echo "storePassword=${KEYSTORE_PASSWORD}"
-            echo "keyAlias=${KEY_ALIAS}"
-            echo "keyPassword=${KEY_PASSWORD}"
+            echo "storePassword=${password}"
+            echo "keyAlias=heem"
+            echo "keyPassword=${password}"
           } > apps/client/src-tauri/gen/android/keystore.properties
 
       - name: Build
