@@ -108,9 +108,10 @@ const STOP_CHUNK: &str = r#"data: {"choices":[{"delta":{"content":"ok"},"finish_
 fn tool_call_chunks() -> Vec<&'static str> {
     vec![
         ": OPENROUTER PROCESSING",
-        r#"data: {"choices":[{"delta":{"role":"assistant","content":"","reasoning_details":[{"type":"reasoning.encrypted","data":"abc","index":0}],"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lists__add_item","arguments":""}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"role":"assistant","content":"","reasoning_details":[{"type":"reasoning.text","text":"hm","format":"anthropic-claude-v1","index":0}],"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lists__add_item","arguments":""}}]}}]}"#,
         ": OPENROUTER PROCESSING",
-        r#"data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"hm","index":1}],"tool_calls":[{"index":0,"function":{"arguments":"{\"list\":\"shop"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":", eggs","format":"anthropic-claude-v1","index":0}],"tool_calls":[{"index":0,"function":{"arguments":"{\"list\":\"shop"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","signature":"sig","format":"anthropic-claude-v1","index":0},{"type":"reasoning.encrypted","data":"abc","index":1}]}}]}"#,
         r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ping\",\"text\":\"eggs\"}"}}]},"finish_reason":"tool_calls"}]}"#,
         r#"data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":4},"cost":0.001}}"#,
         DONE,
@@ -207,8 +208,8 @@ async fn thinking_is_sent_back_with_the_tool_call() {
     assert_eq!(
         body["messages"][1]["reasoning_details"],
         json!([
-            {"type":"reasoning.encrypted","data":"abc","index":0},
-            {"type":"reasoning.text","text":"hm","index":1}
+            {"type":"reasoning.text","text":"hm, eggs","format":"anthropic-claude-v1","index":0,"signature":"sig"},
+            {"type":"reasoning.encrypted","data":"abc","index":1}
         ])
     );
     assert_eq!(body["messages"][1]["content"], Value::Null);

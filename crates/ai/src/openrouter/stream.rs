@@ -11,9 +11,6 @@ use serde_json::{Value, json};
 
 use super::wire::{ReasoningStore, decode_tool_name};
 
-/// The store forgets everything when it grows past this many entries.
-const REASONING_LIMIT: usize = 256;
-
 static CALL_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Deserialize)]
@@ -86,6 +83,38 @@ struct Usage {
 struct PromptTokensDetails {
     #[serde(default)]
     cached_tokens: Option<u64>,
+}
+
+/// Join a streamed piece of thinking into the block of the same `index` and
+/// `type`, so the blocks go back as the model produced them: the text pieces
+/// are joined, and the fields that come once (such as `signature`) are kept.
+/// A piece without an index is a block of its own.
+fn join_reasoning(blocks: &mut Vec<Value>, piece: Value) {
+    let index = piece.get("index").and_then(Value::as_u64);
+    let kind = piece.get("type").cloned();
+    let block = index.and_then(|index| {
+        blocks.iter_mut().find(|block| {
+            block.get("index").and_then(Value::as_u64) == Some(index)
+                && block.get("type").cloned() == kind
+        })
+    });
+    let (Some(Value::Object(block)), Value::Object(piece)) = (block, &piece) else {
+        blocks.push(piece);
+        return;
+    };
+    for (key, value) in piece {
+        match (block.get_mut(key), value) {
+            (Some(Value::String(joined)), Value::String(more))
+                if matches!(key.as_str(), "text" | "summary" | "data") =>
+            {
+                joined.push_str(more);
+            }
+            (_, Value::Null) => {}
+            _ => {
+                block.insert(key.clone(), value.clone());
+            }
+        }
+    }
 }
 
 /// A tool call that arrives in pieces.
@@ -168,8 +197,8 @@ impl State {
                 }
             }
         }
-        if let Some(details) = choice.delta.reasoning_details {
-            self.reasoning_details.extend(details);
+        for piece in choice.delta.reasoning_details.unwrap_or_default() {
+            join_reasoning(&mut self.reasoning_details, piece);
         }
         if let Some(reason) = choice.finish_reason {
             self.finish_reason = Some(reason);
@@ -207,7 +236,9 @@ impl State {
         } else {
             match self.finish_reason.as_deref() {
                 Some("stop") | None => StopReason::Finished,
-                Some("tool_calls") => StopReason::ToolCalls,
+                Some("tool_calls") => {
+                    StopReason::Error("the model stopped for tool calls but sent none".to_owned())
+                }
                 Some("length") => StopReason::Length,
                 Some("error") => StopReason::Error("the model stopped with an error".to_owned()),
                 Some(other) => StopReason::Error(format!("the model stopped: {other}")),
@@ -218,9 +249,6 @@ impl State {
                 .store
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if store.len() > REASONING_LIMIT {
-                store.clear();
-            }
             for call in &calls {
                 store.insert(call.id.clone(), self.reasoning_details.clone());
             }

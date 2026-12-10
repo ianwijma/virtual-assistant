@@ -1,7 +1,7 @@
 //! The request body OpenRouter's `chat/completions` takes, and our request
 //! mapped to it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiRequest, ChatMessage, ChatRole};
@@ -43,8 +43,34 @@ pub struct ProviderRouting {
     pub data_collection: Option<String>,
 }
 
+/// The store forgets its oldest entries past this many.
+const REASONING_LIMIT: usize = 256;
+
 /// The thinking of earlier replies, by the id of each tool call in them.
-pub(super) type ReasoningStore = HashMap<String, Vec<Value>>;
+/// Past [`REASONING_LIMIT`] entries the oldest are forgotten first, so a
+/// running tool loop keeps its newest thinking.
+#[derive(Debug, Default)]
+pub(super) struct ReasoningStore {
+    by_call: HashMap<String, Vec<Value>>,
+    oldest_first: VecDeque<String>,
+}
+
+impl ReasoningStore {
+    pub(super) fn get(&self, call_id: &str) -> Option<&Vec<Value>> {
+        self.by_call.get(call_id)
+    }
+
+    pub(super) fn insert(&mut self, call_id: String, details: Vec<Value>) {
+        if self.by_call.insert(call_id.clone(), details).is_none() {
+            self.oldest_first.push_back(call_id);
+        }
+        while self.oldest_first.len() > REASONING_LIMIT {
+            if let Some(oldest) = self.oldest_first.pop_front() {
+                self.by_call.remove(&oldest);
+            }
+        }
+    }
+}
 
 /// The body of one chat request.
 #[derive(Debug, Serialize)]
