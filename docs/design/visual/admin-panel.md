@@ -179,3 +179,9 @@ Status: agreed.
   is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- Where does the vault sit in the admin panel and how is it laid out?
+  Built for now: "Vault" is a side-bar destination after Speech, with a
+  key icon, and has no list column (two columns, like Speech). Its page
+  lists the stored names in one inset list, each with "Replace" and
+  "Remove", and "Add a secret" below.
+  Suggested answer: as built.

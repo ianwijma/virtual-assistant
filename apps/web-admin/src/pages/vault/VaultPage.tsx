@@ -8,8 +8,9 @@ import {
   PageHead,
   Row,
   Sheet,
+  SheetLayer,
 } from "@heem/ui";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { VaultApi } from "./api";
 
 /** What the open sheet is for: a new secret, a new value for one, or removing one. */
@@ -17,6 +18,15 @@ type Open =
   | { kind: "add" }
   | { kind: "replace"; secretName: string }
   | { kind: "remove"; secretName: string };
+
+/** A sheet over the whole panel: the dimmed layer fills the window. */
+function Layer(props: { onDismiss: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-10">
+      <SheetLayer onDismiss={props.onDismiss}>{props.children}</SheetLayer>
+    </div>
+  );
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -138,59 +148,66 @@ export function VaultPage(props: { api: VaultApi }) {
         Add a secret
       </Button>
       {open?.kind === "add" || open?.kind === "replace" ? (
-        <Sheet
-          kind="form"
-          title={
-            open.kind === "add" ? "Add a secret" : `Replace ${open.secretName}`
-          }
-          onClose={close}
-          actions={
-            <>
-              <Button onClick={close}>Cancel</Button>
-              <Button kind="primary" disabled={cannotSave} onClick={save}>
-                Save
-              </Button>
-            </>
-          }
-        >
-          {problem ? <Banner kind="error">{problem}</Banner> : null}
-          {open.kind === "add" ? (
+        <Layer onDismiss={close}>
+          <Sheet
+            kind="form"
+            title={
+              open.kind === "add"
+                ? "Add a secret"
+                : `Replace ${open.secretName}`
+            }
+            onClose={close}
+            actions={
+              <>
+                <Button onClick={close}>Cancel</Button>
+                <Button kind="primary" disabled={cannotSave} onClick={save}>
+                  Save
+                </Button>
+              </>
+            }
+          >
+            {problem ? <Banner kind="error">{problem}</Banner> : null}
+            {open.kind === "add" ? (
+              <Field
+                label="Name"
+                type="text"
+                autoComplete="off"
+                value={typedName}
+                onValueChange={setTypedName}
+              />
+            ) : null}
             <Field
-              label="Name"
-              type="text"
+              label="Value"
+              type="password"
               autoComplete="off"
-              value={typedName}
-              onValueChange={setTypedName}
+              value={typedValue}
+              onValueChange={setTypedValue}
             />
-          ) : null}
-          <Field
-            label="Value"
-            type="password"
-            autoComplete="off"
-            value={typedValue}
-            onValueChange={setTypedValue}
-          />
-        </Sheet>
+          </Sheet>
+        </Layer>
       ) : null}
       {open?.kind === "remove" ? (
-        <Sheet
-          kind="form"
-          title={`Remove ${open.secretName}?`}
-          onClose={close}
-          actions={
-            <>
-              <Button onClick={close}>Cancel</Button>
-              <Button kind="danger" disabled={sending} onClick={remove}>
-                Remove
-              </Button>
-            </>
-          }
-        >
-          {problem ? <Banner kind="error">{problem}</Banner> : null}
-          <p className="type-body m-[0]">
-            Anything that uses this secret stops working until it is set again.
-          </p>
-        </Sheet>
+        <Layer onDismiss={close}>
+          <Sheet
+            kind="form"
+            title={`Remove ${open.secretName}?`}
+            onClose={close}
+            actions={
+              <>
+                <Button onClick={close}>Cancel</Button>
+                <Button kind="danger" disabled={sending} onClick={remove}>
+                  Remove
+                </Button>
+              </>
+            }
+          >
+            {problem ? <Banner kind="error">{problem}</Banner> : null}
+            <p className="type-body m-[0]">
+              Anything that uses this secret stops working until it is set
+              again.
+            </p>
+          </Sheet>
+        </Layer>
       ) : null}
     </>
   );
