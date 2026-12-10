@@ -141,6 +141,12 @@ server compiles it into A2UI JSON, checks it against our catalog, and
 sends it back to the model to fix when it is wrong. This is one path for
 every provider, command-line tools included. See [A2UI](../a2ui.md).
 
+The messages that list the models of an AI provider (and the voices) are
+added by the thread of the admin pages for assistants, AI and speech, in
+a small protocol and server pull request of its own, merged before the
+selector is used in the pages. See
+[the admin panel](../clients/web-admin.md).
+
 ## Open questions
 
 - After a provider change, what does the selector show for the model:
@@ -151,8 +157,3 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
   Feedback: the owner wants a model and voice selector instead of a text
   field (2026-12-11).
   (from 2. Next)
-- The server has no message that lists the models of an AI provider (or
-  the voices); the model is typed in the admin panel. Which package adds
-  these messages: Admin backend, or the protocol and server in a small
-  pull request of its own? See
-  [the admin panel](../clients/web-admin.md).

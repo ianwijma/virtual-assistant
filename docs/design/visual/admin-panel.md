@@ -112,6 +112,13 @@ Status: agreed.
   text field on the assistant's page and the voice select on the Speech
   page. It is designed and approved by the owner before it is built. The
   earlier assistant is a reference only; its code is not ported.
+- **The selector is a drill-in.** The popup first shows the providers,
+  with Favourites on top and a search box that searches all of them.
+  Choosing a provider shows that provider's voices or models in a second
+  panel, with a way back. It is the same on a desktop and on a phone,
+  where the popup is a sheet. The first version holds favourites, the
+  download of a local voice with progress, an editable preview sentence
+  and "Use a model by name".
 - **Undo is offered for a changed setting, accent, pinned areas and a
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
@@ -195,11 +202,10 @@ Status: agreed.
   voice select on the Speech page. It is designed and approved by the
   owner before it is built. The earlier assistant is a reference only; its
   code is not ported.
-- Which design does the selector get? Three designs are drawn and put to
-  the owner with pictures.
-- What does the first version of the selector hold, of what the earlier
-  picker had: favourites, the download of a local voice with progress, an
-  editable preview sentence, "Use a model by name"?
+- How are the controls of the selector's second panel (favourite, play,
+  chosen mark, download, and the provider's name in the header) lined up
+  with each other and with the first panel? Several solutions are drawn
+  and put to the owner with pictures.
 - Reading: the AI providers page has no list column, like Speech and
   Feedback. This page and [the admin panel](../technical/clients/web-admin.md)
   name pages without a list column with "such as Speech or Feedback", and

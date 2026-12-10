@@ -160,7 +160,13 @@ are a plain list under the search field.
   preview without choosing it. It replaces the Voice select and the Model
   text field on the assistant's page and the voice select on the Speech
   page. It is designed and approved by the owner before it is built. The
-  earlier assistant is a reference only; its code is not ported.
+  earlier assistant is a reference only; its code is not ported. Its
+  design is in [the visual design](../../visual/admin-panel.md).
+- **The messages that list the voices (with provider, language and
+  whether installed) and the models of an AI provider** are added by the
+  thread of the admin pages for assistants, AI and speech, in a small
+  protocol and server pull request of its own, merged before the selector
+  is used in the pages.
 - **The Speech page** holds the provider, language and voice (chosen with
   that selector), the
   sensitivity of the wake word, and a button to test each. It does not
@@ -360,9 +366,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   Feedback: the owner wants a model and voice selector instead of a text
   field (2026-12-11).
   (from 2. Next)
-- The server has no message that lists the voices (with provider,
-  language, installed) or the models of an AI provider; the admin panel's
-  voice list is fixed in the page and the model is typed. Which package
-  adds these messages: Admin backend, or this package in a small protocol
-  and server pull request of its own? See also
-  [AI providers](../server/ai-providers.md).
