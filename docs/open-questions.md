@@ -265,6 +265,14 @@ the owner.
     form is `desktop` (the `device_forms` table), holds its own copy.
     (from Timer and list messages) [timers], [protocol]
 
+33. After a restart the server "waits a short while for devices to
+    reconnect" before it rings the occurrences that fell due while it was
+    down (decision 1353). How long is that wait?
+    Suggested answer: 30 seconds, a constant in the timers service. Long
+    enough for a device on the home network to reconnect, short enough
+    that a missed alarm is not late by much.
+    (from 1. Now) [timers]
+
 ## 1. Now
 
 None at the moment.

@@ -127,3 +127,8 @@ Status: draft. Only the outline is decided.
 - Timer and list messages, reading: a device holds its own copy of timers
   when it is a household device, or a personal device whose stated form
   is `desktop`. Written into the design above.
+- After a restart, how long does the server wait for devices to reconnect
+  before it rings the occurrences that fell due while it was down?
+  Suggested answer: 30 seconds, a constant in the timers service. Long
+  enough for a device on the home network to reconnect, short enough that
+  a missed alarm is not late by much.
