@@ -1,6 +1,8 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+pub mod lists;
+
 #[cfg(test)]
 mod tests;
 
@@ -107,6 +109,10 @@ impl DeviceStore {
         // `journal_mode` returns a row, so it is read as a query.
         connection
             .query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
+            .map_err(port_error)?;
+        // The lines of a list go with their list.
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
             .map_err(port_error)?;
         MIGRATIONS
             .to_latest(&mut connection)

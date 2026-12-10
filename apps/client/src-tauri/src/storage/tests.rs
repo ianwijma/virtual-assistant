@@ -8,12 +8,13 @@ use heem_core::ports::storage::{
 };
 use heem_core::sync::{MemoryPositions, SyncClient, SyncSession};
 use heem_protocol::ids::{
-    ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Timestamp, Version,
+    ChangeId, Credential, DeviceId, ListId, LogId, PersonId, Seq, Timestamp, Version,
 };
 use heem_protocol::sync::{Change, Follow, LogEvent, LogPosition, Push};
 use serde_json::json;
 use tempfile::TempDir;
 
+use super::lists::{StoredList, StoredListItem};
 use super::{DeviceStore, MIGRATIONS};
 
 fn change(id: &str) -> Change {
@@ -85,6 +86,55 @@ fn the_store_file_is_private() {
 #[test]
 fn migrations_validate() {
     MIGRATIONS.validate().unwrap();
+}
+
+#[test]
+fn a_list_with_its_lines_comes_back_after_a_restart() {
+    let (_dir, path) = store_file();
+    let list = ListId("list-shopping".to_string());
+    let line = |id: &str, text: &str, ticked: bool, position: u32| StoredListItem {
+        item_id: id.to_string(),
+        item_text: text.to_string(),
+        ticked,
+        position,
+        added_by_person_id: Some(person()),
+        added_at: Timestamp(5),
+        item_version: Version(position as u64 + 1),
+    };
+    {
+        let store = open(&path);
+        store
+            .upsert_list(&StoredList {
+                list_id: list.clone(),
+                owner_person_id: None,
+                list_name: "Shopping".to_string(),
+                list_kind: "checklist".to_string(),
+                list_version: Version(1),
+            })
+            .unwrap();
+        store
+            .upsert_list_item(&list, &line("i2", "bread", false, 2))
+            .unwrap();
+        store
+            .upsert_list_item(&list, &line("i1", "milk", false, 1))
+            .unwrap();
+        // A later change replaces the line.
+        store
+            .upsert_list_item(&list, &line("i1", "oat milk", true, 1))
+            .unwrap();
+    }
+    let store = open(&path);
+    let lists = store.stored_lists().unwrap();
+    assert_eq!(lists.len(), 1);
+    assert_eq!(lists[0].list_name, "Shopping");
+    assert_eq!(lists[0].owner_person_id, None);
+    assert_eq!(
+        store.stored_list_items(&list).unwrap(),
+        vec![
+            line("i1", "oat milk", true, 1),
+            line("i2", "bread", false, 2)
+        ]
+    );
 }
 
 #[test]
