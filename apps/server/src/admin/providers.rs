@@ -162,7 +162,8 @@ mod tests {
         assert_eq!(harness.next().kind, "permission.denied");
 
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["not_set_up", "not_set_up"]));
+        // Ollama needs no key: it is set up from the start, at its default address.
+        assert_eq!(states(&harness.next()), json!(["not_set_up", "ready"]));
 
         harness
             .send(
@@ -175,7 +176,7 @@ mod tests {
             .await;
         harness.next();
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["ready", "not_set_up"]));
+        assert_eq!(states(&harness.next()), json!(["ready", "ready"]));
 
         harness.admin.providers.insert(
             "openrouter",
@@ -192,7 +193,7 @@ mod tests {
         assert_eq!(tested.body["works"], false);
         assert_eq!(tested.body["detail"], "bad model");
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["failing", "not_set_up"]));
+        assert_eq!(states(&harness.next()), json!(["failing", "ready"]));
 
         harness.admin.providers.insert(
             "openrouter",
@@ -206,6 +207,6 @@ mod tests {
         harness.send(&harness.as_admin, test()).await;
         assert_eq!(harness.next().body["works"], true);
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["ready", "not_set_up"]));
+        assert_eq!(states(&harness.next()), json!(["ready", "ready"]));
     }
 }
