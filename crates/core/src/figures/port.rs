@@ -1,5 +1,7 @@
 //! The ports of figure files: fetching a package from the server and keeping it.
 
+use heem_protocol::figure_files::AssistantFigure;
+
 use crate::ports::PortError;
 
 /// A fetch that failed.
@@ -23,6 +25,14 @@ pub struct StoredFigurePackage {
     pub figure_id: String,
     /// The version of the figure.
     pub figure_version: String,
+}
+
+/// The figure of each assistant, kept so it survives a restart.
+pub trait AssistantFigureStore {
+    /// The figure of each assistant, as last told.
+    fn assistant_figures(&self) -> Vec<AssistantFigure>;
+    /// Replace them all with what the server last told.
+    fn replace_assistant_figures(&self, assistants: &[AssistantFigure]);
 }
 
 /// The device's own copies of figure packages.

@@ -12,11 +12,14 @@ use common::client::TestClient;
 use common::{SmtpSink, https_request, start_server};
 use heem_core::figures::port::{FetchError, FigurePackageFetch};
 use heem_core::figures::{
-    FigureFiles, FigurePackageStore, PackageSource, ShippedFigures, StoredFigurePackage,
-    package_hash,
+    AssistantFigureStore, FigureFiles, FigurePackageStore, PackageSource, ShippedFigures,
+    StoredFigurePackage, package_hash,
 };
 use heem_core::ports::PortError;
-use heem_protocol::figure_files::{AssistantFigures, figure_package_path};
+use heem_protocol::figure_files::{
+    AssistantFigure as ToldAssistantFigure, AssistantFigures, figure_package_path,
+};
+use heem_protocol::session::{Capabilities, CharacterView};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, NewAssistant};
 
@@ -50,17 +53,29 @@ impl FigurePackageFetch for HttpsFetch<'_> {
 }
 
 #[derive(Default)]
-struct MemoryStore(Mutex<BTreeMap<String, Vec<u8>>>);
+struct MemoryStore {
+    packages: Mutex<BTreeMap<String, Vec<u8>>>,
+    assistants: Mutex<Vec<ToldAssistantFigure>>,
+}
 
 impl FigurePackageStore for MemoryStore {
     fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
-        self.0.lock().unwrap().get(package_hash).cloned()
+        self.packages.lock().unwrap().get(package_hash).cloned()
     }
     fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
-        self.0
+        self.packages
             .lock()
             .unwrap()
             .insert(record.package_hash, package_bytes);
+    }
+}
+
+impl AssistantFigureStore for MemoryStore {
+    fn assistant_figures(&self) -> Vec<ToldAssistantFigure> {
+        self.assistants.lock().unwrap().clone()
+    }
+    fn replace_assistant_figures(&self, assistants: &[ToldAssistantFigure]) {
+        *self.assistants.lock().unwrap() = assistants.to_vec();
     }
 }
 
@@ -94,7 +109,15 @@ async fn a_device_is_told_its_figures_fetches_once_and_uses_a_shipped_figure_wit
         .unwrap();
 
     let mut device = TestClient::connect(&server).await;
-    device.hello(Some(&granted.credential)).await;
+    device
+        .hello_with(
+            Some(&granted.credential),
+            Capabilities {
+                character: Some(CharacterView::Live),
+                ..Capabilities::default()
+            },
+        )
+        .await;
     let (told, _) = device.expect::<AssistantFigures>().await;
 
     let axolotl_zip = include_bytes!("../../../figures/axolotl/package/axolotl.zip");
