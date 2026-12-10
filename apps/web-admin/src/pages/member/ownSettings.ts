@@ -35,6 +35,22 @@ export function ownSettingsOf(values: SettingValue[]): OwnSettings {
   return settings;
 }
 
+/**
+ * What is saved after a write: the draft's values for the keys the server
+ * wrote, the old values for the keys it refused, so those stay as changes.
+ */
+export function savedAfterWrite(
+  saved: OwnSettings,
+  draft: OwnSettings,
+  denied: string[],
+): OwnSettings {
+  const next = { ...saved };
+  for (const key of KEYS) {
+    if (!denied.includes(key)) Object.assign(next, { [key]: draft[key] });
+  }
+  return next;
+}
+
 /** The values that differ from what is saved, to send with `settings.write`. */
 export function changedSettings(
   saved: OwnSettings,
