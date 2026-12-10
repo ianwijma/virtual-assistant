@@ -22,7 +22,9 @@ use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
 use super::voice::{build_summoner, default_wake_sensitivity};
+use crate::access_log::AccessLog;
 use crate::admin::Admin;
+use crate::admin_logs::AdminLogs;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
@@ -96,6 +98,10 @@ pub struct AppState {
     pub settings: Arc<SettingsService>,
     /// The admin panel's messages.
     pub admin: Arc<Admin>,
+    /// The admin access log: what admins read or changed of other people's things.
+    pub access_log: AccessLog,
+    /// The admin logs' messages.
+    pub admin_logs: Arc<AdminLogs>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -230,6 +236,7 @@ impl AppState {
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
         let device_invites = DeviceInvites::new(database.clone(), clock.clone());
+        let access_log = AccessLog::new(database.clone(), clock.clone());
         let admin = Arc::new(Admin::new(
             identity.clone(),
             connections.clone(),
@@ -244,6 +251,13 @@ impl AppState {
             config.data_dir.clone(),
             module_names,
             providers,
+            access_log.clone(),
+        ));
+        let admin_logs = Arc::new(AdminLogs::new(
+            database.clone(),
+            settings.clone(),
+            access_log.clone(),
+            connections.clone(),
         ));
         admin.set_timers(timers.clone());
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
@@ -253,6 +267,8 @@ impl AppState {
         )));
         Ok(Self {
             admin,
+            access_log,
+            admin_logs,
             voice_store: Arc::new(DatabaseVoiceStore::new(database.clone())),
             wrong_match_log: Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone())),
             summoning_log,

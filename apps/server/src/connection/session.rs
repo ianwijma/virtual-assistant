@@ -22,6 +22,7 @@ use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
 };
@@ -364,6 +365,9 @@ impl Session {
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());
             }
+            if self.state.admin_logs.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
@@ -421,6 +425,7 @@ impl Session {
                     self.on_sign_in_invite(re, invite)?;
                 }
             }
+            ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
                     self.on_register(re, register).await?;
@@ -616,6 +621,19 @@ impl Session {
             self.become_device(device.id.clone(), device.person.clone());
             self.still_active()?;
         }
+        let person = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.clone());
+        let role = match &person {
+            Some(id) => self
+                .state
+                .identity
+                .person_by_id(id)?
+                .filter(|person| !person.removed)
+                .map(|person| person.role),
+            None => None,
+        };
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -624,10 +642,8 @@ impl Session {
                 .principal
                 .as_ref()
                 .map(|principal| principal.device.clone()),
-            person: self
-                .principal
-                .as_ref()
-                .and_then(|principal| principal.person.clone()),
+            person,
+            role,
         };
         self.reply(re, &welcome);
         // Set-up is offered to a household without an admin, and again to a
@@ -1135,6 +1151,31 @@ impl Session {
         Ok(())
     }
 
+    /// A device that is not signed in yet may read the rooms once it has a
+    /// confirmed email or an accepted invite, as suggestions for its room. The
+    /// invite and the person are checked again at each ask, so an expired or
+    /// withdrawn invite, or a removed person, is denied. A device that has registered and waits for approval is
+    /// denied: it can do nothing yet.
+    fn on_list_rooms(&mut self, re: MessageId) -> Result<(), PortError> {
+        let allowed = self.waiting_device.is_none()
+            && (match &self.confirmed_email {
+                Some(email) => super::rooms::member_still_exists(&self.state.identity, email)?,
+                None => match &self.invite {
+                    Some(code) => {
+                        super::rooms::invite_still_works(&self.state.device_invites, code)?
+                    }
+                    None => false,
+                },
+            });
+        if allowed {
+            let rooms = super::rooms::rooms_listed(&self.state.identity)?;
+            self.reply(re, &rooms);
+        } else {
+            self.deny(re, NOT_SIGNED_IN);
+        }
+        Ok(())
+    }
+
     fn on_sign_in_invite(&mut self, re: MessageId, invite: SignInInvite) -> Result<(), PortError> {
         self.cancel_waiting();
         self.confirmed_email = None;
@@ -1239,6 +1280,7 @@ impl Session {
                     credential,
                     device: request.device,
                     person: None,
+                    role: None,
                 },
             );
             return self.send_assistants();
@@ -1294,6 +1336,7 @@ impl Session {
                 credential,
                 device,
                 person: Some(person.id),
+                role: Some(person.role),
             },
         );
         self.send_assistants()
@@ -1413,6 +1456,7 @@ impl Session {
                     credential,
                     device: request.device.clone(),
                     person: None,
+                    role: None,
                 },
                 invite: request.invite.clone(),
                 re: live.register_message,

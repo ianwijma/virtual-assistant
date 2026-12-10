@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use crate::envelope::Message;
 use crate::ids::{Credential, DeviceId, PersonId};
+use crate::people::Role;
 
 /// A protocol version. A breaking change raises `major`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -117,6 +118,12 @@ pub struct Welcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub person: Option<PersonId>,
+    /// What that person may do, read when the session starts. Absent when
+    /// there is no person. A client may shape what it shows by it; the
+    /// server still checks every request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub role: Option<Role>,
 }
 
 impl Message for Welcome {

@@ -15,7 +15,7 @@ pub mod schedule;
 pub mod sync;
 
 pub use book::{Acknowledged, DeviceRang, TimerBook, TimerError};
-pub use device::{DeviceTimer, DeviceTimerStore, DeviceTimers};
+pub use device::{DeviceTimer, DeviceTimerStore, DeviceTimers, LocalRing};
 pub use events::{timer_from_set, timer_key, timer_set_payload};
 pub use model::{DeviceRingRecord, NewTimer, RingRecord, Timer, TimerId, TimerKind, TimerState};
 pub use port::Timers;

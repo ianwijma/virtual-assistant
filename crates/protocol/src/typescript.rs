@@ -7,8 +7,9 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, assistants, audio, character, devices, figure, health, ids, layouts, lists,
-    notifications, people, permission, reference, session, setup, signin, sync, timers, voice,
+    admin, admin_logs, assistants, audio, character, devices, figure, health, ids, layouts, lists,
+    notifications, people, permission, reference, rooms, session, setup, signin, sync, timers,
+    voice,
 };
 
 const HEADER: &str = "\
@@ -178,7 +179,7 @@ pub fn protocol_ts() -> String {
     // Reference conversation.
     o.plain::<reference::Step>();
     // Admin.
-    o.plain::<admin::RoomId>();
+    o.plain::<rooms::RoomId>();
     o.plain::<admin::AssistantOwner>();
     o.plain::<admin::DeviceChoice>();
     o.plain::<admin::ModuleChoice>();
@@ -191,7 +192,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedDevice>();
     o.plain::<admin::PersonRecord>();
     o.plain::<admin::ListedInvite>();
-    o.plain::<admin::ListedRoom>();
+    o.plain::<rooms::ListedRoom>();
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
@@ -261,8 +262,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SetDeviceRoom>();
     o.message::<admin::ListDeviceInvites>();
     o.message::<admin::DeviceInvitesListed>();
-    o.message::<admin::ListRooms>();
-    o.message::<admin::RoomsListed>();
+    o.message::<rooms::ListRooms>();
+    o.message::<rooms::RoomsListed>();
     o.message::<admin::RenameRoom>();
     o.message::<admin::RemoveRoom>();
     o.message::<admin::IssueSignInCode>();
@@ -292,6 +293,25 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::HouseholdTimer>();
     o.message::<timers::HouseholdTimers>();
     o.message::<admin::SignInLink>();
+    // Admin logs.
+    o.plain::<admin_logs::LogFilter>();
+    o.plain::<admin_logs::LogPagePosition>();
+    o.plain::<admin_logs::RequestTimelineStep>();
+    o.plain::<admin_logs::RequestTimelineEntry>();
+    o.plain::<admin_logs::SummoningDecisionEntry>();
+    o.plain::<admin_logs::SettingChangeLogEntry>();
+    o.plain::<admin_logs::AdminAccessKind>();
+    o.plain::<admin_logs::AdminAccessEntry>();
+    o.message::<admin_logs::ListRequestTimelines>();
+    o.message::<admin_logs::RequestTimelinesListed>();
+    o.message::<admin_logs::ListSummoningDecisions>();
+    o.message::<admin_logs::SummoningDecisionsListed>();
+    o.message::<admin_logs::ListSettingChanges>();
+    o.message::<admin_logs::SettingChangesListed>();
+    o.message::<admin_logs::UndoSettingChange>();
+    o.message::<admin_logs::SettingChangeUndone>();
+    o.message::<admin_logs::ListAdminAccess>();
+    o.message::<admin_logs::AdminAccessListed>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
