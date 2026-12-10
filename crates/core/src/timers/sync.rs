@@ -8,8 +8,11 @@ use heem_protocol::timers::{
     TimerKind, TimerRang, TimerRangOnDevice, TimerSet, TimerState, TimerStopped,
 };
 
-use super::events::timer_key;
+use crate::notifications::schedule::{LocalCalendar, Weekday};
+
+use super::events::{core_weekday, timer_key};
 use super::model::TimerId;
+use super::schedule::next_repeat;
 
 /// One timer, as a client shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +23,9 @@ pub struct ViewTimer {
     pub version: Version,
     /// Where the timer is now.
     pub state: TimerState,
+    /// The occurrence the timer waits for, as the server counts it: it moves
+    /// on to the next repeat when an occurrence rings. None when there is none.
+    pub next_due_at: Option<Timestamp>,
     /// The occurrences that rang, by the moment they were due.
     pub rang_due_at: Vec<Timestamp>,
     /// The occurrences that were stopped, by the moment they were due.
@@ -34,6 +40,41 @@ impl ViewTimer {
             TimerState::Running
         };
     }
+
+    /// Whether `due_at` is the latest occurrence that rang.
+    fn is_latest_ring(&self, due_at: Timestamp) -> bool {
+        self.rang_due_at.iter().max() == Some(&due_at)
+    }
+
+    /// The occurrence due at `due_at` rang, which the timer was waiting for.
+    /// Moves on to the next repeat after it, counted as the server does.
+    /// `ringing` is false when the occurrence needs no stopping.
+    fn move_past(&mut self, due_at: Timestamp, ringing: bool, cal: &dyn LocalCalendar) {
+        let repeat_days: Vec<Weekday> = self
+            .set
+            .repeat_days
+            .iter()
+            .map(|day| core_weekday(*day))
+            .collect();
+        match self.set.minute_of_day {
+            Some(minute) if !repeat_days.is_empty() => {
+                self.next_due_at = Some(next_repeat(minute, &repeat_days, due_at, cal));
+                self.state = if ringing {
+                    TimerState::Ringing
+                } else {
+                    TimerState::Running
+                };
+            }
+            _ => {
+                self.next_due_at = None;
+                self.state = if ringing {
+                    TimerState::Ringing
+                } else {
+                    TimerState::Done
+                };
+            }
+        }
+    }
 }
 
 /// The timers of the logs, folded from their events.
@@ -44,16 +85,20 @@ pub struct TimerView {
 
 impl TimerView {
     /// The view of these events, which are in log order.
-    pub fn from_events(events: impl IntoIterator<Item = LogEvent>) -> Self {
+    pub fn from_events(
+        events: impl IntoIterator<Item = LogEvent>,
+        cal: &dyn LocalCalendar,
+    ) -> Self {
         let mut view = Self::default();
         for event in events {
-            view.apply(&event);
+            view.apply(&event, cal);
         }
         view
     }
 
-    /// Take one more event into the view. Unknown kinds and broken payloads are ignored.
-    pub fn apply(&mut self, event: &LogEvent) {
+    /// Take one more event into the view. Unknown kinds and broken payloads are
+    /// ignored. A report about an older occurrence changes no state.
+    pub fn apply(&mut self, event: &LogEvent, cal: &dyn LocalCalendar) {
         let version = Version(event.seq.0);
         match event.kind.as_str() {
             TIMER_SET => {
@@ -64,6 +109,7 @@ impl TimerView {
                     return;
                 }
                 self.timers.push(ViewTimer {
+                    next_due_at: set.next_due_at,
                     set,
                     version,
                     state: TimerState::Running,
@@ -88,10 +134,9 @@ impl TimerView {
                     if !timer.rang_due_at.contains(&rang.due_at) {
                         timer.rang_due_at.push(rang.due_at);
                     }
-                    if timer.set.kind == TimerKind::Reminder {
-                        timer.finish_occurrence();
-                    } else {
-                        timer.state = TimerState::Ringing;
+                    if timer.next_due_at == Some(rang.due_at) {
+                        let ringing = timer.set.kind != TimerKind::Reminder;
+                        timer.move_past(rang.due_at, ringing, cal);
                     }
                 }
             }
@@ -105,7 +150,13 @@ impl TimerView {
                     if !timer.rang_due_at.contains(&rang.due_at) {
                         timer.rang_due_at.push(rang.due_at);
                     }
-                    timer.finish_occurrence();
+                    if timer.next_due_at == Some(rang.due_at) {
+                        timer.move_past(rang.due_at, false, cal);
+                    } else if timer.state == TimerState::Ringing
+                        && timer.is_latest_ring(rang.due_at)
+                    {
+                        timer.finish_occurrence();
+                    }
                 }
             }
             TIMER_STOPPED => {
@@ -117,7 +168,9 @@ impl TimerView {
                     if !timer.stopped_due_at.contains(&stopped.due_at) {
                         timer.stopped_due_at.push(stopped.due_at);
                     }
-                    timer.finish_occurrence();
+                    if timer.state == TimerState::Ringing && timer.is_latest_ring(stopped.due_at) {
+                        timer.finish_occurrence();
+                    }
                 }
             }
             _ => {}
@@ -191,8 +244,12 @@ pub fn rang_on_device_change(change: ChangeId, log: LogId, rang: &TimerRangOnDev
 #[cfg(test)]
 mod tests {
     use heem_protocol::ids::{DeviceId, Seq};
+    use heem_protocol::timers::Weekday;
 
     use super::*;
+    use crate::notifications::schedule::FixedOffsetCalendar;
+
+    const CAL: FixedOffsetCalendar = FixedOffsetCalendar { offset_minutes: 0 };
 
     fn set(id: &str) -> TimerSet {
         TimerSet {
@@ -231,7 +288,8 @@ mod tests {
             &TimerId("a".into()),
             Version(1),
         );
-        let view = TimerView::from_events([event(1, set_a), event(2, set_b), event(3, cancel_a)]);
+        let view =
+            TimerView::from_events([event(1, set_a), event(2, set_b), event(3, cancel_a)], &CAL);
         assert_eq!(view.timers().len(), 1);
         let timer = view.timer(&TimerId("b".into())).unwrap();
         assert_eq!(timer.version, Version(2));
@@ -246,18 +304,77 @@ mod tests {
             device: DeviceId("d1".into()),
             rang_at: Timestamp(60_100),
         };
-        let view = TimerView::from_events([
-            event(
-                1,
-                set_timer_change(ChangeId("c1".into()), LogId::Household, &set("a")),
-            ),
-            event(
-                2,
-                rang_on_device_change(ChangeId("c2".into()), LogId::Household, &rang),
-            ),
-        ]);
+        let view = TimerView::from_events(
+            [
+                event(
+                    1,
+                    set_timer_change(ChangeId("c1".into()), LogId::Household, &set("a")),
+                ),
+                event(
+                    2,
+                    rang_on_device_change(ChangeId("c2".into()), LogId::Household, &rang),
+                ),
+            ],
+            &CAL,
+        );
         let timer = view.timer(&TimerId("a".into())).unwrap();
         assert_eq!(timer.rang_due_at, vec![Timestamp(60_000)]);
         assert_eq!(timer.state, TimerState::Done);
+    }
+
+    #[test]
+    fn view_ignores_a_late_report_for_an_older_occurrence() {
+        const DAY_MS: i64 = 86_400_000;
+        const EIGHT_MS: i64 = 8 * 3_600_000;
+        let mut daily = set("a");
+        daily.kind = TimerKind::Alarm;
+        daily.duration_ms = None;
+        daily.minute_of_day = Some(480);
+        daily.repeat_days = vec![
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
+        ];
+        let day_one = Timestamp(DAY_MS + EIGHT_MS);
+        let day_two = Timestamp(2 * DAY_MS + EIGHT_MS);
+        daily.next_due_at = Some(day_one);
+        let rang = |due_at| TimerRang {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at,
+            notification_id: heem_protocol::notifications::NotificationId("n".into()),
+            rang_at: due_at,
+        };
+        let stopped = TimerStopped {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at: day_one,
+        };
+        let log_event = |seq, kind: &str, data| LogEvent {
+            seq: Seq(seq),
+            kind: kind.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: Timestamp(0),
+            data,
+        };
+        let view = TimerView::from_events(
+            [
+                event(
+                    1,
+                    set_timer_change(ChangeId("c1".into()), LogId::Household, &daily),
+                ),
+                log_event(2, TIMER_RANG, serde_json::to_value(rang(day_one)).unwrap()),
+                log_event(3, TIMER_RANG, serde_json::to_value(rang(day_two)).unwrap()),
+                // Day one's stop arrives late, while day two rings.
+                log_event(4, TIMER_STOPPED, serde_json::to_value(stopped).unwrap()),
+            ],
+            &CAL,
+        );
+        let timer = view.timer(&TimerId("a".into())).unwrap();
+        assert_eq!(timer.state, TimerState::Ringing);
+        assert_eq!(timer.next_due_at, Some(Timestamp(3 * DAY_MS + EIGHT_MS)));
     }
 }

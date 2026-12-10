@@ -94,8 +94,35 @@ impl SqliteTimerStore {
         })
     }
 
+    /// Where the log holds the report of `device` for this occurrence.
+    pub fn device_ring_seq(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        due_at: Timestamp,
+        device: &DeviceId,
+    ) -> Result<Option<Seq>, PortError> {
+        self.db.with(|connection| {
+            let seq: Option<i64> = connection
+                .query_row(
+                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 \
+                     AND kind = 'timer.rang_on_device' \
+                     AND json_extract(event_json, '$.due_at') = ?3 \
+                     AND json_extract(event_json, '$.device') = ?4 \
+                     ORDER BY seq LIMIT 1",
+                    params![log_key(log), record_key, due_at.0, device.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(seq.map(|seq| Seq(seq as u64)))
+        })
+    }
+
     /// Replace what is saved with `records`, and add `events` to their logs, in
     /// one transaction.
+    ///
+    /// When the log does not store every event (a refusal or a resend), nothing
+    /// is written, rows included, and the answers say so.
     pub fn save(
         &self,
         records: &TimerRecords,
@@ -107,6 +134,13 @@ impl SqliteTimerStore {
             let mut appended = Vec::new();
             for (log, event) in events {
                 appended.push(append_in(&transaction, log, at, event)?);
+            }
+            if appended
+                .iter()
+                .any(|appended| !matches!(appended, Appended::Stored(_)))
+            {
+                // Dropped without a commit: the transaction rolls back.
+                return Ok(appended);
             }
             // The repeat days and rings go with the timers (cascade; foreign keys are on).
             transaction.execute("DELETE FROM timers", [])?;

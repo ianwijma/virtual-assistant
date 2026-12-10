@@ -52,6 +52,35 @@ fn a_timer_round_trips_with_its_repeat_days() {
     assert!(store.load_timers().unwrap().is_empty());
 }
 
+#[test]
+fn forgetting_the_sign_in_removes_saved_timers() {
+    use heem_core::notifications::schedule::Weekday;
+    use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+    use heem_core::timers::{TimerId, TimerKind, TimerState};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let alarm = DeviceTimer {
+        timer_id: TimerId("t1".to_string()),
+        timer_kind: TimerKind::Alarm,
+        label: "Private".to_string(),
+        set_by_person_id: Some(person()),
+        set_on_device_id: DeviceId("d1".to_string()),
+        ring_on_device_id: None,
+        duration_ms: None,
+        minute_of_day: Some(7 * 60),
+        repeat_days: vec![Weekday::Monday],
+        started_at: None,
+        next_due_at: Some(Timestamp(1_700_000_000_000)),
+        timer_state: TimerState::Running,
+        last_rang_due_at: None,
+        version: Version(1),
+    };
+    store.save_timer(&alarm).unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.load_timers().unwrap().is_empty());
+}
+
 fn change(id: &str) -> Change {
     Change {
         change: ChangeId(id.to_string()),
