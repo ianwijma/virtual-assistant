@@ -313,9 +313,10 @@ core.
   and kept.
 - **The core sends `session.hello`,** with the stored credential. The UI
   does not.
-- **The desktop keeps the server address, the pinned key and its
-  credential** in a private file `server.json` (mode 0600) in the app's
-  data folder. The operating system's secure storage comes later.
+- **The desktop keeps the server address and the pinned key** in a
+  private file `server.json` (mode 0600) in the app's data folder. The
+  credential is not in that file: it lives only in the device store's
+  sign-in table. The operating system's secure storage comes later.
 - **The core tells the host the pinned key at connect time,** and the host
   sets the pin on the network.
 
@@ -427,8 +428,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- Once the device store is wired, the desktop's credential is kept twice:
-  in `server.json` (decision 1077) and in the device store's sign-in
-  table (decision 1246). Does `server.json` drop the credential?
-  Suggested answer: yes, in a later part of its own. "Device store wired
-  in the client" leaves `server.json` as it is.

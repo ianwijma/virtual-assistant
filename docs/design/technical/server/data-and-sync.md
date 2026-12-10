@@ -46,7 +46,12 @@ home cannot be reached.
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
 which the app opens in its data folder at start. The app builds its core
-with the sync client and hands it the device store's typed stores.
+with the sync client and hands it the device store's typed stores. A
+small change in `crates/bridge` lets `RelayCore` take the sync client
+(`RelayCore::with_sync`). The relay then runs the device's side of sync on
+each connection: after the welcome it sends `sync.follow` and the outbox
+as one `sync.push`, stores `sync.events`, answers `sync.read_to`, and
+clears the outbox on `sync.push_result`.
 
 **On a device, each functionality keeps dedicated tables with proper
 columns.** The core's storage ports are five typed stores: the sync
@@ -237,15 +242,3 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
-- How does the sync client join the Tauri app's core? `RelayCore` in
-  `crates/bridge` cannot take one today, and `crates/bridge` is outside
-  the folders of the part "Device store wired in the client".
-  Suggested answer: a small pull request of its own adds a way to give
-  `RelayCore` the sync client (for example `RelayCore::with_sync`) in
-  `crates/bridge`. The thread of "Device store wired in the client"
-  makes it, and it is merged before the wiring.
-- Once the device store is wired, the desktop's credential is kept twice:
-  in `server.json` (decision 1077) and in the device store's sign-in
-  table (decision 1246). Does `server.json` drop the credential?
-  Suggested answer: yes, in a later part of its own. "Device store wired
-  in the client" leaves `server.json` as it is.

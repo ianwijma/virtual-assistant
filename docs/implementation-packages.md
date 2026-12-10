@@ -1438,10 +1438,11 @@ A building thread. Follow-up to Device store: the store exists but nothing opens
 - The app builds its core with the sync client, which it does not have today (it builds only `FakeCore` or `RelayCore`).
 - The app hands the store's typed stores to the core.
 - The dead-code allowance in the storage module is removed.
+- The credential leaves `server.json` and is kept only in the device store's sign-in table. `server.json` keeps the server address and the pinned key.
 
-Owns: the lines in `apps/client/src-tauri` (`src/main.rs` and the app set-up) that build the core with the sync client, open the store and hand it to the core, and the dead-code allowance line in `apps/client/src-tauri/src/storage/mod.rs`.
+Owns: the lines in `apps/client/src-tauri` (`src/main.rs` and the app set-up) that build the core with the sync client, open the store and hand it to the core, `apps/client/src-tauri/src/stored_server.rs`, and the dead-code allowance line in `apps/client/src-tauri/src/storage/mod.rs`.
 
-Needs: Device store, S4 Desktop shell.
+Needs: Device store, S4 Desktop shell, and the bridge pull request "RelayCore takes the sync client" (`crates/bridge`, `RelayCore::with_sync`).
 
 Done when: The desktop app is closed and started again, and its saved copy and outbox are still there, checked in a test against the real store.
 
