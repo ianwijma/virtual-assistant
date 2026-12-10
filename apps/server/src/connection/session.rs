@@ -591,6 +591,19 @@ impl Session {
             self.become_device(device.id.clone(), device.person.clone());
             self.still_active()?;
         }
+        let person = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.clone());
+        let role = match &person {
+            Some(id) => self
+                .state
+                .identity
+                .person_by_id(id)?
+                .filter(|person| !person.removed)
+                .map(|person| person.role),
+            None => None,
+        };
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -599,10 +612,8 @@ impl Session {
                 .principal
                 .as_ref()
                 .map(|principal| principal.device.clone()),
-            person: self
-                .principal
-                .as_ref()
-                .and_then(|principal| principal.person.clone()),
+            person,
+            role,
         };
         self.reply(re, &welcome);
         // Set-up is offered to a household without an admin, and again to a

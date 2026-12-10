@@ -229,7 +229,8 @@ export const referenceConversation: Step[] = [
         "server_version": "0.1.0",
         "household_name": "Home",
         "device": "device-1",
-        "person": "person-1"
+        "person": "person-1",
+        "role": "member"
       }
     }
   },

@@ -124,6 +124,7 @@ async fn the_first_admin_sets_up_the_server() {
     let welcome: Welcome = again.hello(Some(&granted.credential)).await;
     assert_eq!(welcome.device, Some(granted.device.clone()));
     assert_eq!(welcome.person, Some(person));
+    assert_eq!(welcome.role, Some(Role::Admin));
     assert_eq!(welcome.household_name, "Casa Test");
     let (assigned, envelope) = again.expect::<AssistantsAssigned>().await;
     assert_eq!(envelope.re, None);
@@ -174,8 +175,14 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
     assert_eq!(sink.messages().len(), before);
 
     let granted = device.sign_in_personal(&sink, "member@example.org").await;
-    assert_eq!(granted.person, Some(member));
+    assert_eq!(granted.person, Some(member.clone()));
     assert!(!device.has_seen::<SetupNeeded>());
+
+    // The member's next session is welcomed with the member role.
+    let mut again = TestClient::connect(&server).await;
+    let welcome: Welcome = again.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.person, Some(member));
+    assert_eq!(welcome.role, Some(Role::Member));
 
     let id = device
         .send(&ApproveDevice {
