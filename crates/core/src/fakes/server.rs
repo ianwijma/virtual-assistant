@@ -229,6 +229,7 @@ impl FakeServer {
                 server_version: "0.1.0".to_string(),
                 household_name: "Home".to_string(),
                 device,
+                role: person.as_ref().map(|_| heem_protocol::people::Role::Member),
                 person,
             },
             Some(id),
@@ -245,6 +246,7 @@ impl FakeServer {
                     credential: Credential("credential-1".to_string()),
                     device: DeviceId("device-1".to_string()),
                     person: Some(PersonId("person-1".to_string())),
+                    role: Some(heem_protocol::people::Role::Member),
                 },
                 Some(id),
             )
