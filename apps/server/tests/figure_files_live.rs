@@ -19,7 +19,6 @@ use heem_core::ports::PortError;
 use heem_protocol::figure_files::{
     AssistantFigure as ToldAssistantFigure, AssistantFigures, figure_package_path,
 };
-use heem_protocol::session::{Capabilities, CharacterView};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, NewAssistant};
 
@@ -109,15 +108,7 @@ async fn a_device_is_told_its_figures_fetches_once_and_uses_a_shipped_figure_wit
         .unwrap();
 
     let mut device = TestClient::connect(&server).await;
-    device
-        .hello_with(
-            Some(&granted.credential),
-            Capabilities {
-                character: Some(CharacterView::Live),
-                ..Capabilities::default()
-            },
-        )
-        .await;
+    device.hello(Some(&granted.credential)).await;
     let (told, _) = device.expect::<AssistantFigures>().await;
 
     let axolotl_zip = include_bytes!("../../../figures/axolotl/package/axolotl.zip");

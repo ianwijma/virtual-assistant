@@ -47,10 +47,9 @@ The server keeps a record of what each device can do.
   an [A2UI](../a2ui.md) screen only when the device can draw one, and
   otherwise answers in words to be spoken.
 - The server uses the same record to decide what it may send to a device,
-  such as a command or a notification with actions. For example, a
-  device whose record has no `character` (see decision 880) does not show the
-  character, so it is not sent the figure of each assistant
-  (`figure_files.assistant_figures`).
+  such as a command or a notification with actions. The figure of each
+  assistant (`figure_files.assistant_figures`) is the exception: it is
+  sent to every device, whether or not it shows the character.
 - A device needs a screen or voice to be used with an assistant. One with
   neither cannot be interacted with.
 

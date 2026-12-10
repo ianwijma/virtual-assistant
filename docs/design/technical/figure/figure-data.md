@@ -278,6 +278,12 @@ already. It is kept by the hash of that file, as in
   server program,** and the server keeps their catalog in memory, made
   again at each start. Imported figures come later, with a table of
   their own.
+- **Every device is told its assistants' figures,** whatever its
+  capabilities, whether or not it shows the character.
+- **When an admin changes or removes an assistant's figure, or the
+  assistant, connected devices it touches are told again at once,** each
+  with its full list. The device replaces what it kept: an assistant
+  missing from the message loses its row.
 
 **Loading, in order:**
 

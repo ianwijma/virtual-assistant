@@ -153,20 +153,11 @@ impl TestClient {
 
     /// Say hello, with a credential or without, and wait for the welcome.
     pub async fn hello(&mut self, credential: Option<&Credential>) -> Welcome {
-        self.hello_with(credential, Capabilities::default()).await
-    }
-
-    /// Say hello with the given capabilities.
-    pub async fn hello_with(
-        &mut self,
-        credential: Option<&Credential>,
-        capabilities: Capabilities,
-    ) -> Welcome {
         self.ask(&Hello {
             version: PROTOCOL_VERSION,
             app_version: "test".to_string(),
             credential: credential.cloned(),
-            capabilities,
+            capabilities: Capabilities::default(),
         })
         .await
     }
