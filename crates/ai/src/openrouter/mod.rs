@@ -6,7 +6,7 @@ mod stream;
 mod tests;
 mod wire;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest};
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
@@ -16,6 +16,11 @@ pub use wire::{ProviderRouting, decode_tool_name, encode_tool_name};
 /// The address of OpenRouter's API.
 const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1/";
 
+/// The thinking of replies that had tool calls, sent back with them. One
+/// store for the whole process, so a later turn finds the thinking of an
+/// earlier provider. It is lost on a restart.
+static REASONING: LazyLock<Arc<Mutex<wire::ReasoningStore>>> = LazyLock::new(Arc::default);
+
 /// A language model served through OpenRouter.
 #[derive(Clone)]
 pub struct OpenRouterProvider {
@@ -23,7 +28,7 @@ pub struct OpenRouterProvider {
     api_key: String,
     base_url: String,
     routing: Option<ProviderRouting>,
-    /// The thinking of replies that had tool calls, sent back with them.
+    /// The process-wide [`REASONING`] store.
     reasoning: Arc<Mutex<wire::ReasoningStore>>,
 }
 
@@ -48,7 +53,7 @@ impl OpenRouterProvider {
             api_key,
             base_url,
             routing: None,
-            reasoning: Arc::default(),
+            reasoning: Arc::clone(&REASONING),
         }
     }
 

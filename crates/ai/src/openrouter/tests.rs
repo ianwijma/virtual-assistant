@@ -221,6 +221,48 @@ async fn thinking_is_sent_back_with_the_tool_call() {
 }
 
 #[tokio::test]
+async fn thinking_is_found_by_another_provider_instance() {
+    let first_chunks = vec![
+        r#"data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"shared","index":0}],"tool_calls":[{"index":0,"id":"call_shared_store","type":"function","function":{"name":"lists__add_item","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}"#,
+        DONE,
+    ];
+    let (base_url, server) = fake_openrouter(vec![first_chunks, vec![STOP_CHUNK, DONE]]).await;
+    let first = OpenRouterProvider::with_base_url("k".to_string(), base_url.clone());
+    let events = collect(
+        &first,
+        request("openai/o3", vec![message(ChatRole::User, "Add eggs")]),
+    )
+    .await;
+    let call: ToolCall = events
+        .iter()
+        .find_map(|event| match event {
+            AiEvent::ToolCall(call) => Some(call.clone()),
+            _ => None,
+        })
+        .expect("a tool call");
+    assert_eq!(call.id, "call_shared_store");
+
+    let second = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let messages = vec![
+        message(ChatRole::User, "Add eggs"),
+        ChatMessage {
+            role: ChatRole::Assistant,
+            text: String::new(),
+            tool_calls: vec![call],
+            tool_call_id: None,
+        },
+    ];
+    collect(&second, request("openai/o3", messages)).await;
+    let received = server.await.unwrap();
+
+    let body: Value = serde_json::from_str(&received[1].1).unwrap();
+    assert_eq!(
+        body["messages"][1]["reasoning_details"],
+        json!([{"type":"reasoning.text","text":"shared","index":0}])
+    );
+}
+
+#[tokio::test]
 async fn cache_markers_only_for_models_that_take_them() {
     let (base_url, server) =
         fake_openrouter(vec![vec![STOP_CHUNK, DONE], vec![STOP_CHUNK, DONE]]).await;
