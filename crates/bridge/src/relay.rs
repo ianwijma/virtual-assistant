@@ -49,10 +49,15 @@ struct SyncRun {
     started: bool,
     /// Saving events failed: sync handles nothing more on this connection.
     stopped: bool,
+    /// The sign-in generation when the connection began. A later
+    /// `ForgetSignIn` changes it, and sync then handles nothing more.
+    generation: u64,
 }
 
 #[derive(Default)]
 struct State {
+    /// Goes up on every `ForgetSignIn`, so a running sync can see it.
+    sign_in_generation: u64,
     /// The open connection, once the hello is sent and the queue is flushed.
     ready: Option<Arc<dyn Connection>>,
     /// Envelopes from the UI that wait for the connection of the newest
@@ -409,7 +414,10 @@ impl RelayCore {
             }
         }
 
-        let mut sync_run = SyncRun::default();
+        let mut sync_run = SyncRun {
+            generation: lock(&self.state).sign_in_generation,
+            ..SyncRun::default()
+        };
         loop {
             let frame = match select(incoming.next(), inbox.next()).await {
                 Either::Left((Some(frame), _)) => frame,
@@ -431,10 +439,14 @@ impl RelayCore {
             let Ok(mut envelope) = Envelope::from_json(&text) else {
                 continue;
             };
+            let mut kept = true;
             if let Some(Ok(granted)) = envelope.decode::<Granted>() {
                 let key = self.verified_key();
                 let hook = {
                     let mut state = lock(&self.state);
+                    // Only the newest sign-in is kept, so an older server
+                    // gets no credential on a later connect.
+                    state.credentials.clear();
                     state
                         .credentials
                         .insert(url.to_owned(), (key.clone(), granted.credential.clone()));
@@ -444,13 +456,14 @@ impl RelayCore {
                     hook(&granted.credential);
                 }
                 if let Some(store) = &self.sign_in_store {
-                    let _ = store
+                    kept = store
                         .keep(KeptSignIn {
                             address: url.to_owned(),
                             server_key_fingerprint: key,
                             credential: granted.credential.clone(),
                         })
-                        .await;
+                        .await
+                        .is_ok();
                 }
             }
             if let Some(wire) = envelope.re {
@@ -464,7 +477,10 @@ impl RelayCore {
                 };
             }
             let _ = ui.forward(&envelope);
-            self.sync_step(&*connection, &envelope, &mut sync_run).await;
+            // A grant that could not be kept starts no sync.
+            if kept {
+                self.sync_step(&*connection, &envelope, &mut sync_run).await;
+            }
         }
         connection.close().await;
         self.connect_failed(
@@ -486,6 +502,11 @@ impl RelayCore {
     async fn sync_step(&self, connection: &dyn Connection, envelope: &Envelope, run: &mut SyncRun) {
         let Some(sync) = &self.sync else { return };
         if run.stopped {
+            return;
+        }
+        if lock(&self.state).sign_in_generation != run.generation {
+            // The sign-in was forgotten: sync handles nothing more here.
+            run.stopped = true;
             return;
         }
         let signed_in = match envelope.decode::<Welcome>() {
@@ -549,7 +570,11 @@ impl Core for RelayCore {
             return;
         }
         if envelope.is::<ForgetSignIn>() {
-            lock(&self.state).credentials.clear();
+            {
+                let mut state = lock(&self.state);
+                state.credentials.clear();
+                state.sign_in_generation += 1;
+            }
             if let Some(store) = &self.sign_in_store {
                 let _ = store.forget().await;
             }
@@ -815,6 +840,45 @@ mod tests {
                 network.cut();
             };
             join!(relay.run(bridge.ui()), script);
+        });
+    }
+
+    #[test]
+    fn a_new_grant_drops_the_credentials_of_other_servers() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                for (id, address) in [(1, "one:1"), (2, "two:2")] {
+                    bridge.send(&connect_json(id, address)).await.unwrap();
+                    let mut server = loop {
+                        if let Some(server) = network.take_server_end() {
+                            break server;
+                        }
+                        let polled = std::cell::Cell::new(false);
+                        wait_until(|| polled.replace(true)).await;
+                    };
+                    text(server.recv().await);
+                    let granted = Granted {
+                        credential: Credential(address.into()),
+                        device: DeviceId("device-1".into()),
+                        person: None,
+                    };
+                    let envelope = Envelope::new(MessageId(1), &granted).unwrap();
+                    server
+                        .send(Frame::Text(envelope.to_json().unwrap()))
+                        .unwrap();
+                    let url = connection_url(address);
+                    wait_until(|| lock(&relay.state).credentials.contains_key(&url)).await;
+                }
+                let state = lock(&relay.state);
+                assert_eq!(state.credentials.len(), 1);
+                assert!(state.credentials.contains_key(&connection_url("two:2")));
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
     }
 
