@@ -1,7 +1,7 @@
 //! What every request handler can reach.
 
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use heem_core::approvals::SettledApproval;
 use heem_core::fakes::FakeLists;
@@ -11,6 +11,7 @@ use heem_core::ports::permission::PermissionCheck;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::notifications::tools as notification_tools;
 use heem_modules::{Gateway, base_tools};
+use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -19,6 +20,7 @@ use super::approvals::{ApprovalReminders, ConversationApprovalTurns, Notificatio
 use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
+use super::voice::{build_summoner, default_wake_sensitivity};
 use crate::admin::Admin;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
@@ -26,11 +28,13 @@ use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
+use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog};
 use crate::feedback::{FeedbackService, GitHubIssues};
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
+use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -95,6 +99,16 @@ pub struct AppState {
     /// The settled approvals that wait for their turn to start. Taken once by the
     /// task that starts them.
     pub approval_turn_inbox: Arc<Mutex<Option<UnboundedReceiver<SettledApproval>>>>,
+    /// The kept voice recordings and voiceprints.
+    pub voice_store: Arc<DatabaseVoiceStore>,
+    /// The reports that someone was taken for another person.
+    pub wrong_match_log: Arc<DatabaseWrongMatchLog>,
+    /// The summoning decisions, in the `summoning_decisions` table.
+    pub summoning_log: Arc<SqliteSummoningLog>,
+    /// Decides whether and where an assistant answers. Time passes for it every 50 ms.
+    pub summoner: Arc<Mutex<Summoner>>,
+    /// How easily each device wakes. Read from the settings at start and every minute.
+    pub wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
 }
 
 impl AppState {
@@ -199,8 +213,18 @@ impl AppState {
             module_names,
             providers,
         ));
+        let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
+        let summoner = Arc::new(Mutex::new(build_summoner(
+            clock.clone(),
+            summoning_log.clone(),
+        )));
         Ok(Self {
             admin,
+            voice_store: Arc::new(DatabaseVoiceStore::new(database.clone())),
+            wrong_match_log: Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone())),
+            summoning_log,
+            summoner,
+            wake_sensitivity: Arc::new(RwLock::new(default_wake_sensitivity())),
             settings,
             notifications,
             notification_calendar,

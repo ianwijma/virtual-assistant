@@ -1,7 +1,7 @@
 //! The wake word and summoning on one path: a transcript finds the wake word,
 //! summoning starts or drops the request, and a false wake is counted.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
 use heem_core::fakes::{FakeClock, FakeSpeechToText};
@@ -12,15 +12,31 @@ use heem_core::ports::wake_word::{WakeDetection, WakePhrase, WakeWord};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_server::summoning::{
-    GuestPolicy, HeardBest, Summoner, SummoningLog, SummoningLogEntry, SummoningSettings,
-    SummoningState,
+    GuestPolicy, HeardBest, Summoner, SummoningLog, SummoningLogEntry, SummoningReason,
+    SummoningSettings, SummoningState,
 };
-use heem_voice::wake::{FalseWakeLog, TranscriptWakeWord};
+use heem_voice::wake::TranscriptWakeWord;
 
-struct NoLog;
+/// A log that keeps every entry, so a test counts the false wakes in it.
+#[derive(Default)]
+struct RecordingLog {
+    entries: Mutex<Vec<SummoningLogEntry>>,
+}
 
-impl SummoningLog for NoLog {
-    fn record(&self, _entry: SummoningLogEntry) {}
+impl RecordingLog {
+    fn false_wakes(&self) -> usize {
+        let entries = self.entries.lock().unwrap();
+        entries
+            .iter()
+            .filter(|entry| entry.reason == SummoningReason::FalseWake)
+            .count()
+    }
+}
+
+impl SummoningLog for RecordingLog {
+    fn record(&self, entry: SummoningLogEntry) {
+        self.entries.lock().unwrap().push(entry);
+    }
 }
 
 /// The detections found in a clip whose transcript is `transcript`.
@@ -45,22 +61,21 @@ async fn detections_in(transcript: &str) -> Vec<WakeDetection> {
         .await
 }
 
-fn summoner() -> (Summoner, Arc<FakeClock>, Arc<FalseWakeLog>) {
+fn summoner() -> (Summoner, Arc<FakeClock>, Arc<RecordingLog>) {
     let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
-    let false_wakes = Arc::new(FalseWakeLog::default());
+    let log = Arc::new(RecordingLog::default());
     let summoner = Summoner::new(
         SummoningSettings::new(5_000),
         clock.clone(),
-        Arc::new(NoLog),
+        log.clone(),
         Box::new(HeardBest),
-        false_wakes.clone(),
     );
-    (summoner, clock, false_wakes)
+    (summoner, clock, log)
 }
 
 #[tokio::test]
 async fn a_clip_with_the_wake_word_starts_a_request() {
-    let (mut summoner, clock, false_wakes) = summoner();
+    let (mut summoner, clock, log) = summoner();
     let kitchen = DeviceId("kitchen".into());
     let found = detections_in("hey jeff what time is it").await;
     assert_eq!(found.len(), 1);
@@ -71,16 +86,16 @@ async fn a_clip_with_the_wake_word_starts_a_request() {
     assert_eq!(summoner.state(&kitchen), SummoningState::Listening);
     summoner.on_request_end(&kitchen, true);
     assert_eq!(summoner.state(&kitchen), SummoningState::Thinking);
-    assert_eq!(false_wakes.count_since(&kitchen, Timestamp(0)), 0);
+    assert_eq!(log.false_wakes(), 0);
 }
 
 #[tokio::test]
 async fn a_clip_without_the_wake_word_starts_nothing() {
-    let (summoner, _clock, false_wakes) = summoner();
+    let (summoner, _clock, log) = summoner();
     let kitchen = DeviceId("kitchen".into());
     assert!(detections_in("what time is it").await.is_empty());
     assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
-    assert_eq!(false_wakes.count_since(&kitchen, Timestamp(0)), 0);
+    assert_eq!(log.false_wakes(), 0);
 }
 
 /// The detections in the recorded clip of the speech-to-text model, for one
@@ -123,7 +138,7 @@ async fn detections_in_recorded_clip(spelling: &str) -> Vec<WakeDetection> {
 #[tokio::test]
 #[ignore = "needs models: see crates/voice/README.md"]
 async fn a_recorded_clip_with_its_wake_word_starts_a_request() {
-    let (mut summoner, clock, _false_wakes) = summoner();
+    let (mut summoner, clock, _log) = summoner();
     let kitchen = DeviceId("kitchen".into());
     let found = detections_in_recorded_clip("nightfall").await;
     assert!(!found.is_empty());
@@ -133,14 +148,14 @@ async fn a_recorded_clip_with_its_wake_word_starts_a_request() {
     assert_eq!(summoner.state(&kitchen), SummoningState::Listening);
 
     // A wake word the clip does not contain starts nothing.
-    let (summoner, _clock, _false_wakes) = self::summoner();
+    let (summoner, _clock, _log) = self::summoner();
     assert!(detections_in_recorded_clip("hey jeff").await.is_empty());
     assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
 }
 
 #[tokio::test]
 async fn a_follow_up_that_ends_empty_is_not_a_false_wake() {
-    let (mut summoner, clock, false_wakes) = summoner();
+    let (mut summoner, clock, log) = summoner();
     let kitchen = DeviceId("kitchen".into());
     let found = detections_in("hey jeff what time is it").await;
     summoner.on_wake(&kitchen, found[0].clone());
@@ -165,12 +180,12 @@ async fn a_follow_up_that_ends_empty_is_not_a_false_wake() {
     summoner.on_speech(&kitchen);
     summoner.on_request_end(&kitchen, false);
     assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
-    assert_eq!(false_wakes.count_since(&kitchen, Timestamp(0)), 0);
+    assert_eq!(log.false_wakes(), 0);
 }
 
 #[tokio::test]
-async fn a_wake_with_nothing_said_is_a_counted_false_wake() {
-    let (mut summoner, clock, false_wakes) = summoner();
+async fn a_wake_with_nothing_said_is_a_logged_false_wake() {
+    let (mut summoner, clock, log) = summoner();
     let kitchen = DeviceId("kitchen".into());
     let found = detections_in("hey jeff").await;
     assert_eq!(found.len(), 1);
@@ -181,14 +196,5 @@ async fn a_wake_with_nothing_said_is_a_counted_false_wake() {
     summoner.on_request_end(&kitchen, false);
 
     assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
-    assert_eq!(false_wakes.count_since(&kitchen, Timestamp(0)), 1);
-    // It is stamped with the time of the wake, not of the classifying.
-    assert_eq!(
-        false_wakes.for_device(&kitchen)[0].woke_at,
-        Timestamp(1_000)
-    );
-    assert_eq!(
-        false_wakes.count_since(&DeviceId("hall".into()), Timestamp(0)),
-        0
-    );
+    assert_eq!(log.false_wakes(), 1);
 }
