@@ -59,30 +59,93 @@ Status: draft.
 - **An approval is not turned into No by time.** It stays until it is
   answered, except as the two rules above and below say. While the person
   keeps talking with the assistant that asked, the assistant reminds
-  them. There are two kinds of reminder, each its own option that can be
-  switched off, and both set for each person:
-  1. at the end of an answer, every so often and not with every message,
-     such as "Hey, I'm still waiting for approval or denial of this
-     request". It starts from the end of every third answer;
+  them. There are two kinds of reminder, each its own setting of the
+  person, true or false and on by default: `approval_reminder_after_answers`
+  and `approval_reminder_on_silence`.
+  1. at the end of an answer, every so often and not with every message.
+     It comes at the end of the third answer after the turn that asked,
+     and then after every third answer;
   2. by itself, when there has been silence for a while or no reply. It
-     starts from 30 seconds of silence.
+     starts from 30 seconds of silence, counted from the end of the
+     turn that asked.
 
-  When either reminder is given, both counters start again. The numbers
-  are settled while building. Reminding stops when the conversation
-  stops.
+  The turn that asked is not counted as an answer. When either reminder
+  is given, both counters start again. The numbers are settled while
+  building. Reminding stops when the conversation stops.
+
+  - **The words are fixed.** A reminder for an approval says "Hey, I'm
+    still waiting for approval or denial of this request." and one for a
+    question says "Hey, I'm still waiting for your answer to my
+    question." The model does not write it.
+  - **A reminder is saved in the conversation's history** as an assistant
+    line, without moving the conversation's last-active time, so it does
+    not keep the conversation alive.
+  - **The reminder at the end of every third answer is its own new
+    assistant line,** saved as its own entry in the history, the same as
+    the silence reminder.
+  - **Every turn that asks restarts the counting.** When an approval or
+    question is asked while another is still waiting, the reminder
+    counting starts again after that turn, for the count of answers and
+    for the 30 seconds of silence. An approval asked in a turn that then
+    fails is reminded about as well.
+  - **The reminder after silence shows as a new assistant line** on the
+    device, with the next line number, and is not added to the last line.
+  - **It goes to the device of the person's latest turn** in that
+    conversation.
+  - **A person is reminded only about what they may answer,** among the
+    approvals and questions asked in this conversation: personal and
+    household ones always, admin ones only when the person is an admin.
+  - **The counts are stored** in the table `approval_reminder_counters`
+    (`conversation_id`, `answers_since_reminder`, `last_activity_at`), in
+    the approvals part's own migrations. They survive a restart.
 - **A personal approval asked in a conversation that is ignored counts
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or
   admin approval, and a personal approval from background work, stays.
+- **A conversation counts as stopped when the assistant's memory of it
+  runs out.** That is two minutes after its last entry by default (the
+  setting "How long a conversation is remembered"). From then on the
+  next request starts a new conversation. This is the moment an ignored
+  personal approval counts as No and the reminders stop.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
+- **A tool says that it needs an approval.** Its description states
+  that, and of which kind. The gateway does not run such a call: it asks,
+  and the turn ends. The device answers through Notifications with an
+  approve or refuse action on the item. A question is answered with a
+  reply. See [the tool gateway](../harness/tools.md).
 - **A tool that needs an approval ends the turn.** The assistant says
   that it has asked, and the turn ends. The answer starts a new turn.
   When the approval is given, the assistant runs the tool in that turn.
   When it is refused or expires, the tool is not run. A turn does not
   stay open for an approval. See
   [the harness core](../harness/core.md).
+- **How the turn says it has asked.** When a tool needs an approval,
+  the assistant says that it has asked in its own words, in one more
+  request to the model without tools, and then the turn ends. The turn
+  that the answer starts tells the model the outcome (approved,
+  refused, dismissed, expired or counted as no) in a note that is not
+  kept in the conversation. When it was approved, the server runs the
+  waiting tool first and the assistant answers with its result.
+- **An approved step survives a restart.** The step that starts the turn
+  after an answer is kept until the tool has finished, and it runs again
+  after a restart. Nothing approved is lost; a tool that was halfway may
+  run twice.
+- **An approval whose turn can never start is settled as not run.** When
+  the turn of an approved tool cannot start any more, because the device
+  it was asked on was revoked or the assistant or the person was removed,
+  the kept step is closed and nothing runs. The person gets a
+  notification that the approved action did not happen, unless the person
+  was removed: then it is only closed.
+- **An admin approval asked in a member's conversation goes to every
+  admin** as a notification. The first answer settles it. It expires
+  like the other kinds. The person who asked only sees that it is
+  waiting. It is never shown on a household device.
+- **A tool says that it touches admin matters** in its own description,
+  next to "needs an approval": devices, people, roles or server
+  settings. The gateway reads it, and the server then makes the approval
+  an admin matter.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).

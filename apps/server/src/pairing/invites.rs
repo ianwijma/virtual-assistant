@@ -19,6 +19,21 @@ struct StoredInvite {
     withdrawn: bool,
 }
 
+/// An invite that still works.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenInvite {
+    /// The six digit code.
+    pub code: String,
+    /// How many devices may use it. Unlimited when absent.
+    pub max_devices: Option<u32>,
+    /// How many devices were added with it.
+    pub devices_added: u32,
+    /// Until when it works. Unlimited when absent.
+    pub valid_until: Option<Timestamp>,
+    /// The person who made it.
+    pub created_by: PersonId,
+}
+
 /// The invite codes, kept in the database.
 #[derive(Clone)]
 pub struct DeviceInvites {
@@ -98,6 +113,32 @@ impl DeviceInvites {
                 Err(RefusedReason::Wrong)
             }
             Some(_) => Ok(()),
+        })
+    }
+
+    /// Every invite that still works, oldest first.
+    pub fn list(&self) -> Result<Vec<OpenInvite>, PortError> {
+        let now = self.clock.now().0;
+        self.db.with(|c| {
+            let mut statement = c.prepare(
+                "SELECT invite_code, max_devices, devices_added, valid_until, created_by_person
+                 FROM device_invites
+                 WHERE withdrawn_at IS NULL
+                   AND (valid_until IS NULL OR valid_until >= ?1)
+                   AND (max_devices IS NULL OR devices_added < max_devices)
+                 ORDER BY created_at, rowid",
+            )?;
+            statement
+                .query_map([now], |row| {
+                    Ok(OpenInvite {
+                        code: row.get(0)?,
+                        max_devices: row.get(1)?,
+                        devices_added: row.get(2)?,
+                        valid_until: row.get::<_, Option<i64>>(3)?.map(Timestamp),
+                        created_by: PersonId(row.get(4)?),
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 

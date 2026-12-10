@@ -20,6 +20,7 @@ heem-voice = { workspace = true }
 hostname = { workspace = true }
 if-addrs = { workspace = true }
 include_dir = { workspace = true }
+jiff = { workspace = true }
 lettre = { workspace = true }
 mdns-sd = { workspace = true }
 rcgen = { workspace = true }

@@ -16,7 +16,6 @@ set -euo pipefail
 
 # ---- Versions (the table in docs/development-machine.md) -------------------
 NEXTEST_VERSION=0.9.152
-DENY_VERSION=0.22.2
 SHEAR_VERSION=1.14.1
 SCCACHE_VERSION=0.20.1
 TAURI_CLI_VERSION=2.13.0
@@ -165,7 +164,6 @@ install_cargo_tools() {
       || cargo install --locked cargo-binstall
   fi
   cargo_tool cargo-nextest "$NEXTEST_VERSION" cargo-nextest nextest --version
-  cargo_tool cargo-deny "$DENY_VERSION" cargo-deny --version
   cargo_tool cargo-shear "$SHEAR_VERSION" cargo-shear --version
   cargo_tool sccache "$SCCACHE_VERSION" sccache --version
   cargo_tool tauri-cli "$TAURI_CLI_VERSION" cargo-tauri tauri --version
@@ -308,7 +306,6 @@ verify() {
   done
   if [ -z "$missing" ]; then row "rust targets (6)" "" "all"; else row "rust targets" "" ""; echo "  missing:$missing"; fi
   row cargo-nextest "$NEXTEST_VERSION" "$(ver cargo-nextest nextest --version)"
-  row cargo-deny "$DENY_VERSION" "$(ver cargo-deny --version)"
   row cargo-shear "$SHEAR_VERSION" "$(ver cargo-shear --version)"
   row sccache "$SCCACHE_VERSION" "$(ver sccache --version)"
   row "tauri-cli" "$TAURI_CLI_VERSION" "$(ver cargo-tauri tauri --version)"

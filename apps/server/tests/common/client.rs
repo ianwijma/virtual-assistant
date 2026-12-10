@@ -12,7 +12,7 @@ use heem_protocol::people::{InvitePerson, PersonInvited, Role};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{MailSecurity, SetupMailAccount, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
+    CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
 };
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use heem_server::RunningServer;
@@ -178,14 +178,39 @@ impl TestClient {
 
     /// Sign this connection in as a personal device with an emailed code.
     pub async fn sign_in_personal(&mut self, sink: &SmtpSink, email: &str) -> Granted {
+        self.sign_in_personal_with(sink, email, Capabilities::default())
+            .await
+    }
+
+    /// Like `sign_in_personal`, with the capabilities the device registers.
+    pub async fn sign_in_personal_with(
+        &mut self,
+        sink: &SmtpSink,
+        email: &str,
+        capabilities: Capabilities,
+    ) -> Granted {
+        self.sign_in_personal_as(sink, email, DeviceForm::Desktop, capabilities)
+            .await
+    }
+
+    /// Like `sign_in_personal_with`, with the form the device says it has.
+    pub async fn sign_in_personal_as(
+        &mut self,
+        sink: &SmtpSink,
+        email: &str,
+        form: DeviceForm,
+        capabilities: Capabilities,
+    ) -> Granted {
+        let mails_before = mail_count_to(sink, email);
         let _: CodeSent = self
             .ask(&SignInEmail {
                 email: email.to_string(),
             })
             .await;
-        // Once there is an admin the mail is sent after the answer.
+        // Once there is an admin the mail is sent after the answer. A person who signs in
+        // a second device waits for the new mail, not the first.
         for _ in 0..100 {
-            if mail_count_to(sink, email) > 0 {
+            if mail_count_to(sink, email) > mails_before {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -199,9 +224,11 @@ impl TestClient {
             .await;
         self.ask(&Register {
             kind: DeviceKind::Personal,
+            form,
             name: format!("{email} laptop"),
             room: None,
-            capabilities: Capabilities::default(),
+            capabilities,
+            waiting_token: None,
         })
         .await
     }

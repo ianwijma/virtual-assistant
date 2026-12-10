@@ -1,29 +1,39 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
+mod approvals;
+mod notifications;
 mod routes;
 mod state;
+mod voice;
 
 use std::fmt;
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
+use heem_core::approvals::ApprovalOrigin;
+use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
 
+pub use approvals::send_due_approval_reminders;
+pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
+pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
 
 use crate::db::Database;
+use crate::settings::SqliteSettingStore;
 use crate::tls::{self, TlsError};
 use crate::vault::{Vault, VaultError};
 
 /// How the server is started.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServerConfig {
     /// The folder that holds the database, the vault and the certificates.
     pub data_dir: PathBuf,
@@ -34,13 +44,30 @@ pub struct ServerConfig {
     /// Whether the server announces itself on the home network (mDNS).
     pub announce_on_mdns: bool,
     /// The folder with the admin panel's build. When set, the HTTPS listener
-    /// serves it; otherwise it serves the test page.
+    /// serves it. Otherwise it serves the installed build, the `admin` folder
+    /// next to the server program, when that holds an `index.html`, and the
+    /// test page when neither exists.
     pub admin_dir: Option<PathBuf>,
+    /// Tools added at start-up, besides the modules' tools. Used by tests.
+    pub extra_tools: Vec<Arc<dyn Tool>>,
+}
+
+impl fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("data_dir", &self.data_dir)
+            .field("https_port", &self.https_port)
+            .field("http_port", &self.http_port)
+            .field("announce_on_mdns", &self.announce_on_mdns)
+            .field("admin_dir", &self.admin_dir)
+            .field("extra_tools", &self.extra_tools.len())
+            .finish()
+    }
 }
 
 impl ServerConfig {
     /// A configuration with the usual ports (443 and 80), mDNS on and no admin
-    /// panel folder.
+    /// panel folder set (the installed build next to the program is used).
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
             data_dir: data_dir.into(),
@@ -48,6 +75,7 @@ impl ServerConfig {
             http_port: 80,
             announce_on_mdns: true,
             admin_dir: None,
+            extra_tools: Vec::new(),
         }
     }
 }
@@ -95,12 +123,17 @@ pub struct RunningServer {
     https_handle: Handle<SocketAddr>,
     http_handle: Handle<SocketAddr>,
     tasks: Vec<JoinHandle<()>>,
+    // Loops that never end by themselves: stopped at shutdown.
+    background_tasks: Vec<JoinHandle<()>>,
 }
 
 impl RunningServer {
     /// Stop the listeners and the announcement, and wait until they are done.
     pub async fn shutdown(self) {
         self.state.announcer.stop();
+        for task in &self.background_tasks {
+            task.abort();
+        }
         self.https_handle
             .graceful_shutdown(Some(Duration::from_secs(2)));
         self.http_handle
@@ -135,7 +168,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         &identity.ca_certificate_pem,
         &identity.ca_certificate_fingerprint,
         https_addr,
-    );
+    )
+    .map_err(|e| StartError::Database(e.to_string()))?;
+
+    load_notification_settings(&state);
+    load_voice_settings(&state);
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
@@ -149,6 +186,13 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         .map_err(|e| StartError::Io("HTTP listener".to_string(), e))?
         .handle(http_handle.clone());
 
+    let background_tasks = vec![
+        spawn_notification_ticks(state.clone()),
+        spawn_approval_turns(state.clone()),
+        voice::spawn_summoning_ticks(state.clone()),
+        spawn_approval_reminder_ticks(state.clone()),
+    ];
+    complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
         spawn_listener(
             "HTTPS",
@@ -179,6 +223,133 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         https_handle,
         http_handle,
         tasks,
+        background_tasks,
+    })
+}
+
+/// How often the notification settings are read again and time passes for notifications.
+const NOTIFICATION_TICK: Duration = Duration::from_secs(60);
+
+/// Read the notification settings into the running server. Done at start and
+/// every minute; public so a test can store a setting and load it at once.
+pub fn load_notification_settings(state: &AppState) {
+    notifications::load_notification_settings(
+        &SqliteSettingStore::new(state.database.clone()),
+        &state.notifications,
+        &state.notification_calendar,
+        &notifications::TableDirectory::new(state.database.clone()),
+    );
+}
+
+/// Read the wake sensitivity into the running server. Done at start and every
+/// minute; public so a test can store a setting and load it at once.
+pub fn load_voice_settings(state: &AppState) {
+    voice::load_wake_sensitivity(
+        &SqliteSettingStore::new(state.database.clone()),
+        &notifications::TableDirectory::new(state.database.clone()),
+        &state.wake_sensitivity,
+    );
+}
+
+/// Every minute: read the settings again, let time pass for notifications, and
+/// settle the approvals that ran out of time.
+fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(NOTIFICATION_TICK);
+        // The first tick is at once, and the settings were just loaded.
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            load_notification_settings(&state);
+            load_voice_settings(&state);
+            state.notifications.tick();
+            if let Err(error) = state.approvals.settle_expired().await {
+                tracing::error!("cannot settle the expired approvals: {error}");
+            }
+            settle_ignored_approvals_of_stopped_conversations(&state).await;
+            complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// How often the approval reminders look at the silence.
+const APPROVAL_REMINDER_TICK: Duration = Duration::from_secs(5);
+
+/// Every few seconds, and at once at start: remind the conversations that are
+/// silent, and forget the ones that stopped or have nothing left to answer.
+fn spawn_approval_reminder_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(APPROVAL_REMINDER_TICK);
+        loop {
+            interval.tick().await;
+            send_due_approval_reminders(&state);
+        }
+    })
+}
+
+/// A conversation that has stopped counts its ignored personal approvals as No.
+/// Public so a test can run the step at once.
+pub async fn settle_ignored_approvals_of_stopped_conversations(state: &AppState) {
+    let pending = match state.approvals.pending() {
+        Ok(pending) => pending,
+        Err(error) => {
+            tracing::error!("cannot read the pending approvals: {error}");
+            return;
+        }
+    };
+    let mut conversations: Vec<String> = pending
+        .into_iter()
+        .filter_map(|approval| match approval.request.origin {
+            ApprovalOrigin::Conversation {
+                conversation_id, ..
+            } => Some(conversation_id),
+            ApprovalOrigin::Background => None,
+        })
+        .collect();
+    conversations.sort();
+    conversations.dedup();
+    for conversation_id in conversations {
+        match state.conversations.has_stopped(&conversation_id) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(error) => {
+                tracing::error!("cannot tell if conversation {conversation_id} stopped: {error}");
+                continue;
+            }
+        }
+        match state.approvals.conversation_stopped(&conversation_id).await {
+            Ok(report) => {
+                for (approval_id, error) in report.failed {
+                    tracing::error!("approval {approval_id} cannot count as no: {error}");
+                }
+            }
+            Err(error) => tracing::error!("cannot settle the ignored approvals: {error}"),
+        }
+    }
+}
+
+/// Do the steps after asking or settling an approval that are still owed.
+async fn complete_owed_approval_follow_ups(state: &AppState) {
+    match state.approvals.complete_owed_follow_ups().await {
+        Ok(report) => {
+            for (approval_id, follow_up, error) in report.failed {
+                tracing::error!("approval {approval_id} step {follow_up:?} failed: {error}");
+            }
+        }
+        Err(error) => tracing::error!("cannot read the owed approval steps: {error}"),
+    }
+}
+
+/// Start the turn of each approval that gets settled, one task for each.
+fn spawn_approval_turns(state: AppState) -> JoinHandle<()> {
+    let inbox = state.approval_turn_inbox.lock().unwrap().take();
+    tokio::spawn(async move {
+        let Some(mut inbox) = inbox else {
+            return;
+        };
+        while let Some(settled) = inbox.recv().await {
+            tokio::spawn(approvals::run_approval_turn(state.clone(), settled));
+        }
     })
 }
 

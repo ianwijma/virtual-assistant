@@ -17,7 +17,7 @@ versions are those of 1 December 2026.
 |---|---|---|
 | Rust, with `rustfmt`, Clippy and `rust-src` | 1.100.1 | All Rust |
 | Rust targets | | The browser (`wasm32-unknown-unknown`), Android (four), ARM64 Linux |
-| `cargo-nextest`, `cargo-deny`, `cargo-shear` | 0.9.152, 0.22.2, 1.14.1 | Tests, licences, unused dependencies |
+| `cargo-nextest`, `cargo-shear` | 0.9.152, 1.14.1 | Tests, unused dependencies |
 | `sccache` | 0.20.1 | One compile cache for every worktree |
 | `wasm-bindgen`, `wasm-opt` | 0.2.130, 120 | The core in the browser |
 | Tauri CLI (`cargo tauri`) | 2.13.0 | The apps |

@@ -181,21 +181,27 @@ Members missed in noise:
   saying that the match is wrong. A report does not choose another
   person: nobody is given someone else's permissions by a touch or a
   word. The conversation carries on as a guest, under the rules for
-  guests, and the report is logged with the [summoning](summoning.md)
-  decisions.
+  guests, and the report is logged. It has no link to a
+  [summoning](summoning.md) decision for now. A report is found by its
+  device, assistant and time.
 - **A report starts a separate flow.** Every report sends a notice to
   the admins only, as an item in
   [Notifications](../server/notifications-and-routing.md). The person the
   voice was matched to is not told. A short voice snippet of the wake
-  word, from the utterance that was wrongly matched, is kept with the
-  notice, so that an admin can listen and tell who it was.
+  word, from the utterance that was wrongly matched, is stored with the
+  report, so that an admin can listen and tell who it was. The notice
+  holds only the key of the report. The snippet is read from the stored
+  report when an admin listens.
 - **An admin can forward the notice to a person** as a request to train
   their voice again, or to train their voice for that specific device
   when it keeps happening there. Nothing in the report changes the
   voiceprint.
-- **The snippet is kept by default, only with its notice.** It is
-  removed with the notice, or after 30 days at the latest. Only admins
-  can listen to it. An admin can switch the keeping of snippets off for
+- **The snippet is kept by default, only with its report.** It is
+  stored once, with the report, so removing it removes the only copy.
+  Notifications removes it when the notice of the report is removed. A
+  snippet older than 30 days is left out whenever reports are read, and
+  removed whenever reports are read or a new report is recorded. No timer
+  runs a clean-up. Only admins can listen to it. An admin can switch the keeping of snippets off for
   the household; the notice is then sent without one. See
   [settings](../server/settings.md).
 - **A report is not a security check.** Recognition is a convenience, so

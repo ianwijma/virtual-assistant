@@ -36,6 +36,11 @@ written.
   through the assistants assigned to it.
 - **A module is given whole.** An assistant has all of a module's tools or
   none of them, for now. Switching single tools off may come later.
+- **A module is switched on or off per assistant only.** There is no
+  household-wide switch. Turning a module on or off for an assistant
+  changes the assistant's module list (`assistants.change`). The message
+  `modules.list` answers `modules.listed` with the known modules, and any
+  signed-in person may read it.
 - **The same module can be given to several assistants.** This is how
   assistants with different purposes are made, as in the earlier voice
   assistant. See [assistants](../voice/assistants.md).

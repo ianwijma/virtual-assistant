@@ -50,7 +50,6 @@ fn setup() -> (Summoner, Arc<FakeClock>, Arc<RecordingLog>) {
         clock.clone(),
         log.clone(),
         Box::new(HeardBest),
-        Arc::new(heem_voice::wake::FalseWakeLog::default()),
     );
     (summoner, clock, log)
 }

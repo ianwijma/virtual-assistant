@@ -15,16 +15,17 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 
 pub use report::{
-    AdminNotices, MemoryWrongMatchLog, RecordingAdminNotices, ReportedBy,
+    AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
-    WrongMatchReport,
+    WrongMatchReport, WrongMatchReportId,
 };
-pub use store::{EnrolmentRecording, MemoryVoiceStore, RecordingKind, VoiceStore};
+pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordingKind, VoiceStore};
 
 /// The default strictness of the speaker match: the lowest cosine similarity
 /// that counts as a match. An interim value, replaced after a test in a real
@@ -81,6 +82,8 @@ pub enum EnrolmentError {
     },
     /// The matcher failed.
     Matcher(PortError),
+    /// The voice store failed.
+    Store(PortError),
     /// The voice was deleted, or enrolled again, while this enrolment ran.
     Superseded,
 }
@@ -100,6 +103,7 @@ impl std::fmt::Display for EnrolmentError {
                 write!(f, "{have} sentence recordings, {need} needed")
             }
             Self::Matcher(error) => write!(f, "the speaker matcher failed: {error}"),
+            Self::Store(error) => write!(f, "the voice store failed: {error}"),
             Self::Superseded => write!(f, "the voice was deleted or enrolled again meanwhile"),
         }
     }
@@ -164,12 +168,16 @@ impl Enrolment {
                 need: requirements.sentence_recordings,
             });
         }
-        let attempt = self.store.begin_enrolment(person);
+        let attempt = self
+            .store
+            .begin_enrolment(person)
+            .map_err(EnrolmentError::Store)?;
         let voiceprint = self.make_voiceprint(person, &recordings).await?;
         // Not kept when the voice was deleted or enrolled again meanwhile.
         if !self
             .store
             .save_enrolment(person, attempt, recordings, voiceprint.clone())
+            .map_err(EnrolmentError::Store)?
         {
             return Err(EnrolmentError::Superseded);
         }
@@ -177,27 +185,39 @@ impl Enrolment {
     }
 
     /// Remove the voice data of a person. They are no longer recognised.
-    pub fn delete(&self, person: &PersonId) {
-        self.store.delete_person(person);
+    pub fn delete(&self, person: &PersonId) -> Result<(), PortError> {
+        self.store.delete_person(person)
     }
 
     /// Make every voiceprint again from the kept recordings, for when the
     /// model changes. Nobody enrols again.
     pub async fn remake_voiceprints(&self) -> Result<(), EnrolmentError> {
-        for person in self.store.people_with_recordings() {
-            let Some((version, recordings)) = self.store.recordings_with_version(&person) else {
+        let people = self
+            .store
+            .people_with_recordings()
+            .map_err(EnrolmentError::Store)?;
+        for person in people {
+            let Some((version, recordings)) = self
+                .store
+                .recordings_with_version(&person)
+                .map_err(EnrolmentError::Store)?
+            else {
                 continue;
             };
             let voiceprint = self.make_voiceprint(&person, &recordings).await?;
             // Dropped when the person was deleted or enrolled again meanwhile.
-            self.store.save_voiceprint_if_enrolment(version, voiceprint);
+            self.store
+                .save_voiceprint_if_enrolment(version, voiceprint)
+                .map_err(EnrolmentError::Store)?;
         }
         Ok(())
     }
 
     /// Who spoke. An error from the matcher counts as not recognised.
     pub async fn identify(&self, utterance: &[AudioFrame], strictness: f32) -> SpeakerMatch {
-        let enrolled = self.store.voiceprints();
+        let Ok(enrolled) = self.store.voiceprints() else {
+            return SpeakerMatch::Unrecognised;
+        };
         let matched = self
             .matcher
             .identify(utterance, &enrolled, strictness)
@@ -208,7 +228,7 @@ impl Enrolment {
             let used = enrolled
                 .iter()
                 .find(|voiceprint| &voiceprint.person == person);
-            if used.is_none() || self.store.voiceprint(person).as_ref() != used {
+            if used.is_none() || self.store.voiceprint(person).ok().flatten().as_ref() != used {
                 return SpeakerMatch::Unrecognised;
             }
         }
@@ -232,46 +252,57 @@ impl Enrolment {
 pub struct WrongMatchReporter {
     log: Arc<dyn WrongMatchLog>,
     notices: Arc<dyn AdminNotices>,
+    clock: Arc<dyn Clock>,
 }
 
 impl WrongMatchReporter {
-    /// A reporter over a log and the admin notices.
-    pub fn new(log: Arc<dyn WrongMatchLog>, notices: Arc<dyn AdminNotices>) -> Self {
-        Self { log, notices }
+    /// A reporter over a log, the admin notices and the server's clock.
+    pub fn new(
+        log: Arc<dyn WrongMatchLog>,
+        notices: Arc<dyn AdminNotices>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            log,
+            notices,
+            clock,
+        }
     }
 
-    /// Log the report and tell the admins. The snippet goes with the notice
-    /// only when `keep_snippets`, and is kept for 30 days. The conversation
+    /// Log the report and tell the admins. The snippet is stored with the
+    /// report only when `keep_snippets`, and is kept for 30 days. The notice
+    /// holds only the report's key. The conversation
     /// carries on as a guest: the answer is always `Unrecognised`.
     pub fn report_wrong_match(
         &self,
         report: WrongMatchReport,
         keep_snippets: bool,
-    ) -> SpeakerMatch {
-        self.log.record(WrongMatchLogEntry {
+    ) -> Result<SpeakerMatch, PortError> {
+        let (wake_word_snippet, snippet_kept_until) =
+            match (&report.wake_word_snippet, keep_snippets) {
+                (Some(snippet), true) => (
+                    Some(snippet.clone()),
+                    Some(Timestamp(self.clock.now().0 + SNIPPET_KEEP_MILLISECONDS)),
+                ),
+                _ => (None, None),
+            };
+        let report_id = self.log.record(WrongMatchLogEntry {
             at: report.at,
             device: report.device.clone(),
             assistant: report.assistant.clone(),
             matched_person: report.matched_person.clone(),
             report_method: report.report_method,
-            snippet_sent: report.wake_word_snippet.is_some() && keep_snippets,
-        });
-        let (wake_word_snippet, snippet_kept_until) =
-            match (&report.wake_word_snippet, keep_snippets) {
-                (Some(snippet), true) => (
-                    Some(snippet.clone()),
-                    Some(Timestamp(report.at.0 + SNIPPET_KEEP_MILLISECONDS)),
-                ),
-                _ => (None, None),
-            };
+            snippet_sent: wake_word_snippet.is_some(),
+            wake_word_snippet,
+            snippet_kept_until,
+        })?;
         self.notices.send_wrong_match(WrongMatchNotice {
+            report: report_id,
             at: report.at,
             device: report.device,
             assistant: report.assistant,
             matched_person: report.matched_person,
-            wake_word_snippet,
-            snippet_kept_until,
         });
-        SpeakerMatch::Unrecognised
+        Ok(SpeakerMatch::Unrecognised)
     }
 }

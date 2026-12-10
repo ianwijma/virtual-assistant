@@ -15,8 +15,8 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
-    WaitingForApproval,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode,
+    SignInEmail, WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
 use heem_server::RunningServer;
@@ -280,7 +280,8 @@ async fn a_member_may_not_push_admin_areas_or_list_waiting_devices() {
     assert!(!denied.reason.is_empty());
     let result: PushResult = member.ask(&push_of(&[("c1", "lists.item_added")])).await;
     assert_eq!(result.accepted.len(), 1);
-    assert_eq!(result.accepted[0].seq, Seq(1));
+    // Seq 1 of the household log is the Shopping list, made at first start.
+    assert_eq!(result.accepted[0].seq, Seq(2));
 
     let id = member.send(&ListWaitingDevices {}).await;
     let (_, envelope) = member.expect::<PermissionDenied>().await;
@@ -300,9 +301,11 @@ async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
     tablet.hello(None).await;
     let register = Register {
         kind: DeviceKind::Household,
+        form: DeviceForm::Desktop,
         name: "Tablet".to_string(),
         room: None,
         capabilities: Capabilities::default(),
+        waiting_token: None,
     };
     let register_id = tablet.send(&register).await;
     let (_, _) = tablet.expect::<WaitingForApproval>().await;
@@ -316,6 +319,51 @@ async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
     assert_eq!(refused.reason, RefusedReason::NotApproved);
     assert_eq!(envelope.re, Some(register_id));
     tablet.expect_closed().await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_device_approved_while_away_is_granted_when_it_returns_with_its_token() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let register = |waiting_token: Option<String>| Register {
+        kind: DeviceKind::Household,
+        form: DeviceForm::Desktop,
+        name: "Tablet".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token,
+    };
+
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let waiting: WaitingForApproval = tablet.ask(&register(None)).await;
+    drop(tablet);
+    // Let the server see the connection go.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert_eq!(listed.devices.len(), 1);
+    let device = listed.devices[0].device.clone();
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: device.clone(),
+        })
+        .await;
+
+    // A wrong token is a new request, never someone else's.
+    let mut stranger = TestClient::connect(&server).await;
+    stranger.hello(None).await;
+    let _: WaitingForApproval = stranger.ask(&register(Some("wrong".to_string()))).await;
+
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let granted: Granted = tablet
+        .ask(&register(Some(waiting.waiting_token.clone())))
+        .await;
+    assert_eq!(granted.device, device);
 
     server.shutdown().await;
 }
@@ -336,9 +384,11 @@ async fn a_household_device_waits_for_approval_and_can_be_revoked() {
     let _: WaitingForApproval = kitchen
         .ask(&Register {
             kind: DeviceKind::Household,
+            form: DeviceForm::Desktop,
             name: "Kitchen tablet".to_string(),
             room: Some("Kitchen".to_string()),
             capabilities: Capabilities::default(),
+            waiting_token: None,
         })
         .await;
     // While it waits it gets no household data.
@@ -372,8 +422,10 @@ async fn a_household_device_waits_for_approval_and_can_be_revoked() {
     kitchen.send(&Follow { from: vec![] }).await;
     let (events, _) = kitchen.expect::<Events>().await;
     assert_eq!(events.log, LogId::Household);
-    assert_eq!(events.events.len(), 1);
-    assert_eq!(events.events[0].kind, "note.added");
+    // The first event is the Shopping list, made at first start.
+    assert_eq!(events.events.len(), 2);
+    assert_eq!(events.events[0].kind, "list.created");
+    assert_eq!(events.events[1].kind, "note.added");
 
     // A later change reaches it at once.
     let _: PushResult = admin.ask(&household_change("second")).await;

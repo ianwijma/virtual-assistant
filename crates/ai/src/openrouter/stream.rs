@@ -1,87 +1,308 @@
-//! The genai stream as a stream of [`AiEvent`].
+//! OpenRouter's server-sent events turned into the events of a model turn.
 
-use std::collections::VecDeque;
-use std::pin::Pin;
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
-use futures::{Stream, StreamExt};
-use genai::chat::{ChatStreamEvent, StreamEnd};
-use heem_core::ports::ai::{AiEvent, StopReason};
+use futures::stream;
+use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use serde::Deserialize;
+use serde_json::{Value, json};
 
-use super::mapping::{stop_reason, tool_call_from_genai};
+use super::wire::{ReasoningStore, decode_tool_name};
 
-type GenaiStream = Pin<Box<dyn Stream<Item = genai::Result<ChatStreamEvent>> + Send>>;
+static CALL_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Deserialize)]
+struct Chunk {
+    #[serde(default)]
+    choices: Vec<Choice>,
+    #[serde(default)]
+    error: Option<ChunkError>,
+    #[serde(default)]
+    usage: Option<Usage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChunkError {
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Choice {
+    #[serde(default)]
+    delta: Delta,
+    #[serde(default)]
+    finish_reason: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Delta {
+    #[serde(default)]
+    content: Option<String>,
+    #[serde(default)]
+    tool_calls: Option<Vec<DeltaToolCall>>,
+    #[serde(default)]
+    reasoning_details: Option<Vec<Value>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeltaToolCall {
+    #[serde(default)]
+    index: usize,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    function: Option<DeltaFunction>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeltaFunction {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    arguments: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Usage {
+    #[serde(default)]
+    prompt_tokens: Option<u64>,
+    #[serde(default)]
+    completion_tokens: Option<u64>,
+    #[serde(default)]
+    total_tokens: Option<u64>,
+    #[serde(default)]
+    prompt_tokens_details: Option<PromptTokensDetails>,
+    #[serde(default)]
+    cost: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PromptTokensDetails {
+    #[serde(default)]
+    cached_tokens: Option<u64>,
+}
+
+/// Join a streamed piece of thinking into the block of the same `index` and
+/// `type`, so the blocks go back as the model produced them: the text pieces
+/// are joined, and the fields that come once (such as `signature`) are kept.
+/// A piece without an index is a block of its own.
+fn join_reasoning(blocks: &mut Vec<Value>, piece: Value) {
+    let index = piece.get("index").and_then(Value::as_u64);
+    let kind = piece.get("type").cloned();
+    let block = index.and_then(|index| {
+        blocks.iter_mut().find(|block| {
+            block.get("index").and_then(Value::as_u64) == Some(index)
+                && block.get("type").cloned() == kind
+        })
+    });
+    let (Some(Value::Object(block)), Value::Object(piece)) = (block, &piece) else {
+        blocks.push(piece);
+        return;
+    };
+    for (key, value) in piece {
+        match (block.get_mut(key), value) {
+            (Some(Value::String(joined)), Value::String(more))
+                if matches!(key.as_str(), "text" | "summary" | "data") =>
+            {
+                joined.push_str(more);
+            }
+            (_, Value::Null) => {}
+            _ => {
+                block.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
+/// A tool call that arrives in pieces.
+#[derive(Default)]
+struct PartialCall {
+    id: String,
+    name: String,
+    arguments: String,
+}
 
 struct State {
-    inner: GenaiStream,
-    queue: VecDeque<AiEvent>,
+    response: reqwest::Response,
+    store: Arc<Mutex<ReasoningStore>>,
+    buffer: Vec<u8>,
+    pending: VecDeque<AiEvent>,
+    partial_calls: BTreeMap<usize, PartialCall>,
+    reasoning_details: Vec<Value>,
+    finish_reason: Option<String>,
     finished: bool,
 }
 
-/// Text arrives as it comes. Tool calls come whole, at the end, with one
-/// `Done` last. Dropping the stream drops the request.
-pub(super) fn events(inner: GenaiStream) -> impl Stream<Item = AiEvent> + Send + 'static {
+impl State {
+    fn fail(&mut self, message: String) {
+        self.pending.push_back(AiEvent::Done {
+            stop: StopReason::Error(message),
+        });
+        self.finished = true;
+    }
+
+    fn handle_line(&mut self, bytes: &[u8]) {
+        let text = String::from_utf8_lossy(bytes);
+        let text = text.trim();
+        let Some(payload) = text.strip_prefix("data:") else {
+            // Blank lines, `: OPENROUTER PROCESSING` comments and other fields.
+            return;
+        };
+        let payload = payload.trim();
+        if payload == "[DONE]" {
+            return self.finish();
+        }
+        let chunk: Chunk = match serde_json::from_str(payload) {
+            Ok(chunk) => chunk,
+            Err(error) => return self.fail(format!("the model server sent a bad chunk: {error}")),
+        };
+        if let Some(error) = chunk.error {
+            let message = error
+                .message
+                .unwrap_or_else(|| "the model server reported an error".to_owned());
+            return self.fail(message);
+        }
+        if let Some(usage) = chunk.usage {
+            tracing::debug!(
+                prompt_tokens = usage.prompt_tokens,
+                completion_tokens = usage.completion_tokens,
+                total_tokens = usage.total_tokens,
+                cached_tokens = usage
+                    .prompt_tokens_details
+                    .and_then(|details| details.cached_tokens),
+                cost = usage.cost,
+                "OpenRouter usage"
+            );
+        }
+        let Some(choice) = chunk.choices.into_iter().next() else {
+            return;
+        };
+        if let Some(content) = choice.delta.content.filter(|content| !content.is_empty()) {
+            self.pending.push_back(AiEvent::Text(content));
+        }
+        for piece in choice.delta.tool_calls.unwrap_or_default() {
+            let call = self.partial_calls.entry(piece.index).or_default();
+            if let Some(id) = piece.id.filter(|id| !id.is_empty()) {
+                call.id = id;
+            }
+            if let Some(function) = piece.function {
+                if let Some(name) = function.name {
+                    call.name.push_str(&name);
+                }
+                if let Some(arguments) = function.arguments {
+                    call.arguments.push_str(&arguments);
+                }
+            }
+        }
+        for piece in choice.delta.reasoning_details.unwrap_or_default() {
+            join_reasoning(&mut self.reasoning_details, piece);
+        }
+        if let Some(reason) = choice.finish_reason {
+            self.finish_reason = Some(reason);
+        }
+    }
+
+    /// The end of the answer: the tool calls, then `Done`.
+    fn finish(&mut self) {
+        let mut calls = Vec::new();
+        for (index, partial) in std::mem::take(&mut self.partial_calls) {
+            let args = if partial.arguments.trim().is_empty() {
+                json!({})
+            } else {
+                match serde_json::from_str(&partial.arguments) {
+                    Ok(args) => args,
+                    Err(error) => {
+                        return self.fail(format!("broken tool call arguments: {error}"));
+                    }
+                }
+            };
+            let id = if partial.id.is_empty() {
+                let n = CALL_COUNTER.fetch_add(1, Ordering::Relaxed);
+                format!("call_{index}_{n}")
+            } else {
+                partial.id
+            };
+            calls.push(ToolCall {
+                id,
+                name: decode_tool_name(&partial.name),
+                args,
+            });
+        }
+        let stop = if !calls.is_empty() {
+            StopReason::ToolCalls
+        } else {
+            match self.finish_reason.as_deref() {
+                Some("stop") | None => StopReason::Finished,
+                Some("tool_calls") => {
+                    StopReason::Error("the model stopped for tool calls but sent none".to_owned())
+                }
+                Some("length") => StopReason::Length,
+                Some("error") => StopReason::Error("the model stopped with an error".to_owned()),
+                Some(other) => StopReason::Error(format!("the model stopped: {other}")),
+            }
+        };
+        if !calls.is_empty() && !self.reasoning_details.is_empty() {
+            let mut store = self
+                .store
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for call in &calls {
+                store.insert(call.id.clone(), self.reasoning_details.clone());
+            }
+        }
+        self.pending
+            .extend(calls.into_iter().map(AiEvent::ToolCall));
+        self.pending.push_back(AiEvent::Done { stop });
+        self.finished = true;
+    }
+}
+
+/// The events of one answer. Dropping the stream drops the request.
+pub(super) fn events(
+    response: reqwest::Response,
+    store: Arc<Mutex<ReasoningStore>>,
+) -> impl futures::Stream<Item = AiEvent> + Send {
     let state = State {
-        inner,
-        queue: VecDeque::new(),
+        response,
+        store,
+        buffer: Vec::new(),
+        pending: VecDeque::new(),
+        partial_calls: BTreeMap::new(),
+        reasoning_details: Vec::new(),
+        finish_reason: None,
         finished: false,
     };
-    futures::stream::unfold(state, |mut state| async move {
+    stream::unfold(state, |mut state| async move {
         loop {
-            if let Some(event) = state.queue.pop_front() {
+            if let Some(event) = state.pending.pop_front() {
                 return Some((event, state));
             }
             if state.finished {
                 return None;
             }
-            match state.inner.next().await {
-                Some(Ok(ChatStreamEvent::Chunk(chunk))) => {
-                    if !chunk.content.is_empty() {
-                        state.queue.push_back(AiEvent::Text(chunk.content));
+            if let Some(end) = state.buffer.iter().position(|&byte| byte == b'\n') {
+                let line: Vec<u8> = state.buffer.drain(..=end).collect();
+                state.handle_line(&line);
+                continue;
+            }
+            match state.response.chunk().await {
+                Ok(Some(chunk)) => state.buffer.extend_from_slice(&chunk),
+                Ok(None) => {
+                    let rest = std::mem::take(&mut state.buffer);
+                    state.handle_line(&rest);
+                    if !state.finished {
+                        if state.finish_reason.is_some() {
+                            state.finish();
+                        } else {
+                            state.fail("the stream ended before the model finished".to_owned());
+                        }
                     }
                 }
-                Some(Ok(ChatStreamEvent::End(end))) => {
-                    state.finished = true;
-                    state.queue.extend(end_events(end));
-                }
-                Some(Ok(_)) => {}
-                Some(Err(error)) => {
-                    state.finished = true;
-                    state
-                        .queue
-                        .push_back(done(StopReason::Error(error.to_string())));
-                }
-                None => {
-                    state.finished = true;
-                    state.queue.push_back(done(StopReason::Error(
-                        "the stream ended before the model finished".to_owned(),
-                    )));
-                }
+                Err(error) => state.fail(format!("the connection to the model failed: {error}")),
             }
         }
     })
-}
-
-fn done(stop: StopReason) -> AiEvent {
-    AiEvent::Done { stop }
-}
-
-/// The tool calls the turn ended with, then `Done`.
-fn end_events(end: StreamEnd) -> Vec<AiEvent> {
-    let mut events = Vec::new();
-    let calls = end
-        .captured_content
-        .map(|content| content.into_tool_calls())
-        .unwrap_or_default();
-    let has_calls = !calls.is_empty();
-    for (index, call) in calls.into_iter().enumerate() {
-        match tool_call_from_genai(call, index) {
-            Ok(call) => events.push(AiEvent::ToolCall(call)),
-            Err(message) => {
-                // A broken call ends the turn, and no call of it is run.
-                return vec![done(StopReason::Error(message))];
-            }
-        }
-    }
-    events.push(done(stop_reason(end.captured_stop_reason, has_calls)));
-    events
 }

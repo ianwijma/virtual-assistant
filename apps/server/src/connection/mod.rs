@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::http::{HeaderMap, header};
 use axum::response::Response;
 use heem_protocol::signin::Granted;
 use heem_protocol::{Envelope, Message as ProtocolMessage};
@@ -22,16 +23,27 @@ use crate::bootstrap::AppState;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The route handler: upgrade the request to a WebSocket and serve it.
-pub async fn upgrade(State(state): State<AppState>, socket: WebSocketUpgrade) -> Response {
-    socket.on_upgrade(move |socket| serve(state, socket))
+pub async fn upgrade(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    socket: WebSocketUpgrade,
+) -> Response {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .map(str::to_string);
+    socket.on_upgrade(move |socket| serve(state, host, socket))
 }
 
 /// Serve one connection until it ends. One task per connection: it reads the
 /// device's messages and the commands of the rest of the server, and writes
 /// what the session wants to send.
-async fn serve(state: AppState, mut socket: WebSocket) {
+async fn serve(state: AppState, host: Option<String>, mut socket: WebSocket) {
     let (commands_in, mut commands) = mpsc::unbounded_channel();
     let connection = state.connections.register(commands_in.clone());
+    if let Some(host) = host {
+        state.connections.set_host(connection, host);
+    }
     let mut session = Session::new(state.clone(), connection, commands_in);
 
     'serving: loop {
@@ -70,18 +82,13 @@ async fn serve(state: AppState, mut socket: WebSocket) {
 
     // Forget the connection first, so nothing is queued to it any more, then say
     // goodbye (bounded too: the device may have stopped reading).
-    state.connections.remove(connection);
-    // A grant whose write failed, and every grant still queued, is undone.
+    state.connections.remove(connection, |device| {
+        state.notifications.device_disconnected(device)
+    });
+    // A grant whose write failed, and every grant still queued, stays approved
+    // in the waiting devices table: the device is granted when it is back.
     session.ended().await;
     commands.close();
-    while let Ok(command) = commands.try_recv() {
-        if let Command::Granted {
-            message, invite, ..
-        } = command
-        {
-            session.undo_grant(&message.device, invite.as_deref()).await;
-        }
-    }
     let _ = send_bounded(&mut socket, Message::Close(None)).await;
 }
 

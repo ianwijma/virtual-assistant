@@ -511,3 +511,17 @@ fn notifications_survive_a_restart() {
     let new_id = send_by_tool(&second.service, "New");
     assert!(new_id != held_id && new_id != snoozed_id && new_id != answered_id);
 }
+
+#[test]
+fn post_to_person_makes_a_plain_notification_of_the_assistant() {
+    let Setup { service, .. } = setup();
+    let id = service.post_to_person(ian(), "An approved action did not happen", "Body");
+    let item = service.notification(&id).unwrap();
+    assert_eq!(item.owner, ian_owner());
+    assert_eq!(
+        item.kind,
+        heem_protocol::notifications::NotificationKind::Notification
+    );
+    assert_eq!(item.source_name, "assistant");
+    assert!(!item.needs_answer);
+}

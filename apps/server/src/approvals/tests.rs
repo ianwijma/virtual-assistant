@@ -1,23 +1,153 @@
 //! The approval service against fake items, a fake turn and a fake clock.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
 use heem_core::approvals::{
-    Answerer, ApprovalAnswer, ApprovalForm, ApprovalKind, ApprovalOrigin, ApprovalRequest,
-    FakeApprovalItems, FakeApprovalTurns, Settlement, WaitingToolCall,
+    Answerer, ApprovalAnswer, ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin,
+    ApprovalRequest, ApprovalTurns, SettledApproval, Settlement, WaitingToolCall,
 };
 use heem_core::fakes::{FakeClock, FakeTool};
-use heem_core::ports::PortErrorKind;
-use heem_core::ports::permission::Risk;
-use heem_core::ports::tool::{Tool, ToolSpec};
+use heem_core::ports::permission::{Actor, Risk};
+use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
+use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use heem_protocol::session::Capabilities;
 use serde_json::json;
 
 use super::ApprovalService;
 use crate::db::Database;
 
 const START: i64 = 1_000_000;
+
+/// A future that is pending once, then ready.
+struct YieldOnce(bool);
+
+impl std::future::Future for YieldOnce {
+    type Output = ();
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        if self.0 {
+            std::task::Poll::Ready(())
+        } else {
+            self.0 = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    }
+}
+
+/// A posted item: the approval id and the request, with the kind the server used.
+type PostedItem = (String, ApprovalRequest);
+
+/// An [`ApprovalItems`] that records what was posted and settled.
+#[derive(Default)]
+struct FakeApprovalItems {
+    posted: Mutex<Vec<PostedItem>>,
+    settled: Mutex<Vec<(String, Settlement)>>,
+}
+
+impl FakeApprovalItems {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn posted(&self) -> Vec<PostedItem> {
+        self.posted.lock().unwrap().clone()
+    }
+
+    fn settled(&self) -> Vec<(String, Settlement)> {
+        self.settled.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalItems for FakeApprovalItems {
+    async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
+        self.posted
+            .lock()
+            .unwrap()
+            .push((approval_id.to_string(), request.clone()));
+        Ok(())
+    }
+
+    async fn settle(&self, approval_id: &str, settlement: &Settlement) -> Result<(), PortError> {
+        self.settled
+            .lock()
+            .unwrap()
+            .push((approval_id.to_string(), settlement.clone()));
+        Ok(())
+    }
+}
+
+/// An [`ApprovalTurns`] that records the settled approvals.
+///
+/// When tools are given, it stands in for the new turn: an approved approval
+/// runs its waiting tool with the stored arguments.
+#[derive(Default)]
+struct FakeApprovalTurns {
+    tools: Vec<Arc<dyn Tool>>,
+    started: Mutex<Vec<SettledApproval>>,
+    fail_next_call: Mutex<bool>,
+}
+
+impl FakeApprovalTurns {
+    /// A fake that also runs the waiting tool, found by name among `tools`.
+    fn with_tools(tools: Vec<Arc<dyn Tool>>) -> Self {
+        Self {
+            tools,
+            started: Mutex::new(Vec::new()),
+            fail_next_call: Mutex::new(false),
+        }
+    }
+
+    /// Make the next `start_turn` fail once, without recording or running anything.
+    fn fail_next_call(&self) {
+        *self.fail_next_call.lock().unwrap() = true;
+    }
+
+    fn started(&self) -> Vec<SettledApproval> {
+        self.started.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalTurns for FakeApprovalTurns {
+    async fn start_turn(&self, settled: SettledApproval) -> Result<(), PortError> {
+        if std::mem::take(&mut *self.fail_next_call.lock().unwrap()) {
+            return Err(PortError::unavailable("the turn could not be started"));
+        }
+        // Give other tasks a turn before this one records and runs the tool.
+        YieldOnce(false).await;
+        self.started.lock().unwrap().push(settled.clone());
+        if settled.settlement.runs_tool()
+            && let Some(call) = &settled.request.waiting_tool_call
+            && let Some(tool) = self
+                .tools
+                .iter()
+                .find(|tool| tool.spec().name == call.tool_name)
+        {
+            let device = match &settled.request.origin {
+                ApprovalOrigin::Conversation { device, .. } => device.clone(),
+                ApprovalOrigin::Background => DeviceId(String::new()),
+            };
+            let ctx = ToolContext {
+                actor: Actor {
+                    device,
+                    person: Some(settled.request.for_person.clone()),
+                    role: None,
+                },
+                assistant: settled.request.asked_by_assistant.clone(),
+                capabilities: Capabilities::default(),
+            };
+            tool.call(&ctx, call.arguments.clone()).await?;
+        }
+        Ok(())
+    }
+}
 
 struct Setup {
     db: Database,
@@ -39,6 +169,8 @@ fn setup() -> Setup {
             description: "Clear a list.".to_string(),
             parameters: json!({}),
             risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
         },
         Ok(json!({"cleared": true})),
     ));
@@ -250,15 +382,20 @@ fn owed_follow_up_is_completed_after_a_failure() {
     assert_eq!(report.completed.len(), 1);
     assert!(report.failed.is_empty());
     assert_eq!(s.tool.calls().len(), 1);
-    assert_eq!(s.items.settled(), vec![(id, Settlement::Approved)]);
-    let still_owed: i64 =
-        s.db.with(|connection| {
-            connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
-                row.get(0)
-            })
+    assert_eq!(s.items.settled(), vec![(id.clone(), Settlement::Approved)]);
+    // The step that starts the turn stays until the turn has run the tool.
+    assert_eq!(owed_count(&s), 1);
+    restarted.turn_finished(&id).unwrap();
+    assert_eq!(owed_count(&s), 0);
+}
+
+fn owed_count(s: &Setup) -> i64 {
+    s.db.with(|connection| {
+        connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
+            row.get(0)
         })
-        .unwrap();
-    assert_eq!(still_owed, 0);
+    })
+    .unwrap()
 }
 
 #[test]
@@ -286,12 +423,6 @@ fn two_concurrent_passes_start_the_turn_once() {
     );
     assert_eq!(s.tool.calls().len(), 1);
     assert_eq!(s.turns.started().len(), 1);
-    let still_owed: i64 =
-        s.db.with(|connection| {
-            connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
-                row.get(0)
-            })
-        })
-        .unwrap();
-    assert_eq!(still_owed, 0);
+    s.service.turn_finished(&id).unwrap();
+    assert_eq!(owed_count(&s), 0);
 }

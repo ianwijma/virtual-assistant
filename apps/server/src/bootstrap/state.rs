@@ -1,22 +1,42 @@
 //! What every request handler can reach.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, RwLock};
 
-use heem_core::fakes::FakeLists;
+use heem_core::approvals::SettledApproval;
+use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_modules::feedback::feedback_tools;
+use heem_modules::lists::tools as list_tools;
+use heem_modules::notifications::tools as notification_tools;
 use heem_modules::{Gateway, base_tools};
+use heem_voice::wake::WakeSensitivity;
+
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::ServerConfig;
+use super::approvals::{ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems};
+use super::notifications::{
+    HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
+};
+use super::voice::{build_summoner, default_wake_sensitivity};
+use crate::admin::Admin;
+use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
+use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog};
+use crate::feedback::{FeedbackService, GitHubIssues};
 use crate::identity::{Identity, Permissions, SystemClock};
+use crate::layouts::{LayoutService, built_in_layouts};
+use crate::lists::{ListService, ListsEventLog, SqliteListStore};
+use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
+use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -52,7 +72,9 @@ pub struct AppState {
     /// The live connections.
     pub connections: Arc<Registry>,
     /// The event logs, as the connections read and write them.
-    pub event_log: Arc<SqliteEventLog>,
+    pub event_log: Arc<ListsEventLog>,
+    /// The lists, as the assistant's tools use them.
+    pub lists: Arc<ListService>,
     /// The announcement on the home network.
     pub announcer: Announcer,
     /// Guards every privileged write (set-up, devices, invites, people, the first
@@ -66,6 +88,33 @@ pub struct AppState {
     pub conversations: Arc<Conversations>,
     /// Saves settings and undoes changes.
     pub settings: Arc<SettingsService>,
+    /// The admin panel's messages.
+    pub admin: Arc<Admin>,
+    /// Notifications and their routing.
+    pub notifications: Arc<NotificationService>,
+    /// The newest layout of each screen.
+    pub layouts: LayoutService,
+    /// The household's calendar, as notifications read it. Its zone comes from settings.
+    pub notification_calendar: Arc<HouseholdCalendar>,
+    /// Bug reports and suggestions.
+    pub feedback: Arc<FeedbackService>,
+    /// Approvals and questions from the assistants.
+    pub approvals: Arc<ApprovalService>,
+    /// Which item shows which approval.
+    pub approval_items: Arc<NotificationApprovalItems>,
+    /// The settled approvals that wait for their turn to start. Taken once by the
+    /// task that starts them.
+    pub approval_turn_inbox: Arc<Mutex<Option<UnboundedReceiver<SettledApproval>>>>,
+    /// The kept voice recordings and voiceprints.
+    pub voice_store: Arc<DatabaseVoiceStore>,
+    /// The reports that someone was taken for another person.
+    pub wrong_match_log: Arc<DatabaseWrongMatchLog>,
+    /// The summoning decisions, in the `summoning_decisions` table.
+    pub summoning_log: Arc<SqliteSummoningLog>,
+    /// Decides whether and where an assistant answers. Time passes for it every 50 ms.
+    pub summoner: Arc<Mutex<Summoner>>,
+    /// How easily each device wakes. Read from the settings at start and every minute.
+    pub wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
 }
 
 impl AppState {
@@ -78,42 +127,129 @@ impl AppState {
         ca_certificate_pem: &str,
         ca_certificate_fingerprint: &str,
         https_addr: SocketAddr,
-    ) -> Self {
+    ) -> Result<Self, PortError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let identity = Identity::new(database.clone(), clock.clone());
-        let event_log = Arc::new(SqliteEventLog::new(
+        let sqlite_log = Arc::new(SqliteEventLog::new(
             database.clone(),
             Arc::new(identity.clone()),
             clock.clone(),
         ));
+        let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
+        let lists = Arc::new(ListService::new(list_store.clone()));
+        lists.create_household_shopping()?;
+        // Devices push list events through this log, so they reach the lists tables too.
+        let event_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
-        // The real lists replace the fake ones with a later package.
-        let lists = Arc::new(FakeLists::new(event_log.clone(), clock.clone()));
+        let connections = Arc::new(Registry::new());
+        let notification_calendar = Arc::new(HouseholdCalendar::new());
+        let notifications = Arc::new(NotificationService::new(
+            database.clone(),
+            clock.clone(),
+            Arc::new(TableDirectory::new(database.clone())),
+            notification_calendar.clone(),
+            Arc::new(RegistryDeviceSender::new(connections.clone())),
+        )?);
+        let layouts = LayoutService::new(database.clone())?;
+        layouts.publish_built_in(built_in_layouts())?;
+        let feedback = Arc::new(FeedbackService::new(
+            database.clone(),
+            clock.clone(),
+            Arc::new(NoReportAttachments),
+            notifications.clone(),
+            vault.clone(),
+            Arc::new(GitHubIssues::default()),
+        ));
         let mut gateway = Gateway::new(permissions.clone());
-        for tool in base_tools(lists) {
+        for tool in base_tools(lists.clone())
+            .into_iter()
+            .chain(list_tools(lists.clone()))
+            .chain(notification_tools(notifications.clone()))
+            .chain(feedback_tools(feedback.clone()))
+        {
             gateway.register(tool);
         }
+        for tool in &config.extra_tools {
+            gateway.register(tool.clone());
+        }
+        let module_names = gateway.module_names();
         let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+        let providers = AiProviders::new(vault.clone());
         let conversations = Arc::new(Conversations::new(
             database.clone(),
             clock.clone(),
             assistants.clone(),
-            AiProviders::new(vault.clone()),
+            providers.clone(),
             Arc::new(gateway),
         ));
+        let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
+        let approval_items = Arc::new(NotificationApprovalItems::new(
+            database.clone(),
+            notifications.clone(),
+            identity.clone(),
+        ));
+        let approvals = Arc::new(ApprovalService::new(
+            database.clone(),
+            clock.clone(),
+            approval_items.clone(),
+            Arc::new(ConversationApprovalTurns::new(settled_sender)),
+        )?);
+        conversations.set_approval_asker(approvals.clone());
+        conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
+            database.clone(),
+            approvals.clone(),
+            identity.clone(),
+            clock.clone(),
+        )));
         let settings = Arc::new(SettingsService::new(
             database.clone(),
             event_log.clone(),
             clock.clone(),
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
-        Self {
+        let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
+        let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
+        let device_invites = DeviceInvites::new(database.clone(), clock.clone());
+        let admin = Arc::new(Admin::new(
+            identity.clone(),
+            connections.clone(),
+            assistants.clone(),
+            settings.clone(),
+            vault.clone(),
+            feedback.clone(),
+            sign_in_codes.clone(),
+            device_invites.clone(),
+            database.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+            module_names,
+            providers,
+        ));
+        let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
+        let summoner = Arc::new(Mutex::new(build_summoner(
+            clock.clone(),
+            summoning_log.clone(),
+        )));
+        Ok(Self {
+            admin,
+            voice_store: Arc::new(DatabaseVoiceStore::new(database.clone())),
+            wrong_match_log: Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone())),
+            summoning_log,
+            summoner,
+            wake_sensitivity: Arc::new(RwLock::new(default_wake_sensitivity())),
             settings,
+            layouts,
+            notifications,
+            notification_calendar,
+            feedback,
+            approvals,
+            approval_items,
+            approval_turn_inbox: Arc::new(Mutex::new(Some(settled_receiver))),
             assistants,
             conversations,
             config: Arc::new(config),
-            device_invites: DeviceInvites::new(database.clone(), clock.clone()),
-            sign_in_codes: Arc::new(SignInCodes::new(clock.clone())),
+            device_invites,
+            sign_in_codes,
             database,
             vault,
             server_key_fingerprint: server_key_fingerprint.into(),
@@ -123,12 +259,13 @@ impl AppState {
             clock,
             identity,
             permissions,
-            waiting_devices: Arc::new(WaitingDevices::new()),
-            connections: Arc::new(Registry::new()),
+            waiting_devices,
+            connections,
             event_log,
+            lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),
-        }
+        })
     }
 
     /// The port the HTTPS listener is bound to.

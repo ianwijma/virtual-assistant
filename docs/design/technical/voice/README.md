@@ -125,9 +125,18 @@ request in the [admin panel](../clients/web-admin.md), as in the earlier
 voice assistant. It records timings, and does not need to record what was
 said. It is how latency is understood and improved.
 
-The timeline is kept in the server's memory, for the last 50 requests,
-until the Request timelines kept package stores it in the database, so
+Each request's timeline is stored in the database, with its steps, so
 that the admin panel's timeline view can show it.
+
+A stored timeline records the device and the person the request came
+from, so the Admin pages: logs can filter on them. The tables are keyed by
+`request_timeline_id`, and the building thread chooses their columns.
+
+Stored timelines are kept for a limited time, by age: a timeline older
+than a set number of days is deleted. The number of days is 30.
+
+Reading: stored request timelines are deleted after 30 days. This is
+listed under "To confirm" in [open questions](../../../open-questions.md#to-confirm).
 
 ## Speed targets
 

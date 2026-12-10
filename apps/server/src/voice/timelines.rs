@@ -1,37 +1,155 @@
-//! The timings of the last requests the server answered, over all connections.
+//! The timings of the requests the server answered, over all connections,
+//! kept in the `request_timelines` and `request_timeline_steps` tables.
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use heem_voice::stream::RequestTimeline;
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_protocol::ids::Timestamp;
+use heem_voice::stream::{RequestTimeline, TimelineMark, TimelineStep};
+use rusqlite::params;
+use rusqlite::types::Type;
 
-/// How many finished requests' timelines are kept.
-const KEPT_TIMELINES: usize = 50;
+use crate::db::Database;
 
-/// The last timelines of the whole server. Cloning gives another handle to
-/// the same store, so a timeline outlives the connection it came from.
-#[derive(Clone, Debug, Default)]
+/// A finished request's timeline, as the database holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeptTimeline {
+    /// The timeline's id.
+    pub request_timeline_id: i64,
+    /// When the request finished.
+    pub finished_at: Timestamp,
+    /// The steps and their times.
+    pub timeline: RequestTimeline,
+}
+
+/// The timelines of the whole server. Cloning gives another handle to the
+/// same tables, so a timeline outlives the connection it came from.
+#[derive(Clone)]
 pub struct VoiceTimelines {
-    kept: Arc<Mutex<VecDeque<RequestTimeline>>>,
+    db: Database,
+    clock: Arc<dyn Clock>,
 }
 
 impl VoiceTimelines {
-    /// An empty store.
-    pub fn new() -> Self {
-        Self::default()
+    /// A store over the database. The clock gives the finish time.
+    pub fn new(db: Database, clock: Arc<dyn Clock>) -> Self {
+        Self { db, clock }
     }
 
-    /// Keep a finished request's timeline. The oldest goes when the store is full.
+    /// Keep a finished request's timeline. A failure is logged and the request goes on.
     pub fn push(&self, timeline: RequestTimeline) {
-        let mut kept = self.kept.lock().unwrap();
-        if kept.len() == KEPT_TIMELINES {
-            kept.pop_front();
+        if let Err(error) = self.record(&timeline) {
+            tracing::warn!(%error, "a request timeline was not kept");
         }
-        kept.push_back(timeline);
     }
 
-    /// The kept timelines, oldest first.
-    pub fn recent(&self) -> Vec<RequestTimeline> {
-        self.kept.lock().unwrap().iter().cloned().collect()
+    /// Store a timeline with its steps. Returns its id.
+    pub fn record(&self, timeline: &RequestTimeline) -> Result<i64, PortError> {
+        let finished_at = self.clock.now().0;
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            transaction.execute(
+                "INSERT INTO request_timelines (finished_at) VALUES (?1)",
+                params![finished_at],
+            )?;
+            let id = transaction.last_insert_rowid();
+            {
+                let mut insert = transaction.prepare(
+                    "INSERT INTO request_timeline_steps \
+                     (request_timeline_id, step_position, step_kind, at_ms) \
+                     VALUES (?1, ?2, ?3, ?4)",
+                )?;
+                for (position, mark) in timeline.marks.iter().enumerate() {
+                    insert.execute(params![
+                        id,
+                        position as i64,
+                        step_kind(mark.step),
+                        mark.at_ms as i64
+                    ])?;
+                }
+            }
+            transaction.commit()?;
+            Ok(id)
+        })
     }
+
+    /// The newest `count` timelines, oldest first, each with its steps in order.
+    pub fn latest(&self, count: usize) -> Result<Vec<KeptTimeline>, PortError> {
+        let count = i64::try_from(count).unwrap_or(i64::MAX);
+        self.db.with(|connection| {
+            let mut kept: Vec<KeptTimeline> = {
+                let mut select = connection.prepare(
+                    "SELECT request_timeline_id, finished_at FROM request_timelines \
+                     ORDER BY request_timeline_id DESC LIMIT ?1",
+                )?;
+                let rows = select.query_map(params![count], |row| {
+                    Ok(KeptTimeline {
+                        request_timeline_id: row.get(0)?,
+                        finished_at: Timestamp(row.get(1)?),
+                        timeline: RequestTimeline::new(),
+                    })
+                })?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            kept.reverse();
+            let mut steps = connection.prepare(
+                "SELECT step_kind, at_ms FROM request_timeline_steps \
+                 WHERE request_timeline_id = ?1 ORDER BY step_position",
+            )?;
+            for entry in &mut kept {
+                let marks = steps.query_map(params![entry.request_timeline_id], |row| {
+                    let kind: String = row.get(0)?;
+                    let step = step_from_kind(&kind).ok_or_else(|| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            0,
+                            Type::Text,
+                            format!("unknown timeline step {kind}").into(),
+                        )
+                    })?;
+                    Ok(TimelineMark {
+                        step,
+                        at_ms: row.get::<_, i64>(1)? as u64,
+                    })
+                })?;
+                entry.timeline.marks = marks.collect::<rusqlite::Result<_>>()?;
+            }
+            Ok(kept)
+        })
+    }
+}
+
+fn step_kind(step: TimelineStep) -> &'static str {
+    match step {
+        TimelineStep::SpeechStarted => "speech_started",
+        TimelineStep::SpeechStopped => "speech_stopped",
+        TimelineStep::AssistantAsked => "assistant_asked",
+        TimelineStep::AssistantFirstText => "assistant_first_text",
+        TimelineStep::VoiceAsked => "voice_asked",
+        TimelineStep::VoiceFirstAudio => "voice_first_audio",
+        TimelineStep::FirstSoundSent => "first_sound_sent",
+        TimelineStep::FirstSoundPlayed => "first_sound_played",
+        TimelineStep::Paused => "paused",
+        TimelineStep::Resumed => "resumed",
+        TimelineStep::Interrupted => "interrupted",
+        TimelineStep::Finished => "finished",
+    }
+}
+
+fn step_from_kind(kind: &str) -> Option<TimelineStep> {
+    Some(match kind {
+        "speech_started" => TimelineStep::SpeechStarted,
+        "speech_stopped" => TimelineStep::SpeechStopped,
+        "assistant_asked" => TimelineStep::AssistantAsked,
+        "assistant_first_text" => TimelineStep::AssistantFirstText,
+        "voice_asked" => TimelineStep::VoiceAsked,
+        "voice_first_audio" => TimelineStep::VoiceFirstAudio,
+        "first_sound_sent" => TimelineStep::FirstSoundSent,
+        "first_sound_played" => TimelineStep::FirstSoundPlayed,
+        "paused" => TimelineStep::Paused,
+        "resumed" => TimelineStep::Resumed,
+        "interrupted" => TimelineStep::Interrupted,
+        "finished" => TimelineStep::Finished,
+        _ => return None,
+    })
 }

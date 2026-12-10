@@ -17,7 +17,6 @@ claxon = "0.4.3"
 cmake = "0.1.58"
 cpal = "0.18.2"
 futures = { version = "0.3.34", default-features = false, features = ["alloc", "async-await", "executor", "std"] }
-genai = "0.7.6"
 getrandom = "0.4.3"
 heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
@@ -29,8 +28,9 @@ hostname = "0.4.2"
 hound = "3.5.1"
 if-addrs = "0.15.0"
 include_dir = "0.7.4"
+jiff = "0.2.46"
 js-sys = "0.3.107"
-lettre = { version = "0.11.25", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
+lettre = { version = "0.11.26", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
 mdns-sd = { version = "0.22.1", default-features = false }
 # `ort` runs on the ONNX Runtime that sherpa-onnx links, so nothing is downloaded
 # or linked by ort itself: `api-28` is the newest API that runtime offers, and
@@ -43,8 +43,6 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = { version = "2.9.0", features = ["from-directory"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }
-# `preserve_order`: `genai` switches it on for every crate built with it, so it is
-# on everywhere and the JSON we write has one key order in every build.
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.3"
 sherpa-onnx = "2.0.3"

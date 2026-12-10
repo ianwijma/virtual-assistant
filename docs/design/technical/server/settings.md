@@ -25,6 +25,9 @@ A setting is kept at one or more of three scopes:
 - **The main action of a notification is the other exception.** A value
   set for a device wins over the person's on that device. See
   [notifications and routing](notifications-and-routing.md).
+- **How long a conversation is remembered is the third exception.** It is
+  kept per person, with no value for a device. See
+  [below](#how-long-a-conversation-is-remembered).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -45,6 +48,62 @@ A setting is kept at one or more of three scopes:
   device, the household for a household device. The log of that owner
   carries each change to the devices. See
   [data and sync](data-and-sync.md).
+
+## How settings are stored
+
+- **One table per scope, with a typed column per setting:**
+  `household_settings`, `person_settings` and `device_settings`, one row
+  per owner. A column that is empty means the setting is not set at that
+  scope, so the next scope or the starting value applies. There is no
+  table of keys and JSON values.
+- **A setting that is a list gets a table with a row each,** such as
+  `device_glance_bar_lists`: up to two list ids for a device, one row
+  each.
+- **The settings tables are shared by features.** A feature adds the
+  columns for its own settings to these tables, in a migration of its
+  own. This is the one place where a feature adds columns to a table of
+  another module.
+- **Every designed setting has its column,** also those no feature reads
+  yet. [The columns](#the-columns) lists each, with its table and type.
+- **Values with a fixed shape:** volume and brightness are a whole
+  percent from 0 to 100. The night screen is which of the two screens,
+  with a start and an end time (`HH:MM`). The glance bar lists are up to
+  two list ids, one row each.
+- **A save with an unknown setting, or with a value of the wrong type,
+  is refused with a reason,** like a write that is not allowed, and the
+  device is told.
+- **The audit log keeps the old and the new value as JSON.** It is a
+  history of changes, not a store of current values. See
+  [the audit log](#the-audit-log).
+
+### How a setting is named and shaped on the wire
+
+- **A setting in one column is saved under its column's name,** such as
+  `density` or `card_large_seconds`. `volume` and `brightness` keep
+  those names. `morning_time` keeps its name too, as a third exception,
+  since the wire names of the notification settings stay, while its
+  column is `morning_minute`.
+- **A setting in several columns is saved under one name,** as an
+  object whose fields are its column names: `accent`, `night_screen`,
+  `archive_old_conversations`, `pinned_glance_bar` and
+  `interruption_numbers`. The accent is saved as `accent` at every
+  level, an object with `accent_name`, and for a person also
+  `accent_own_first_colour` and `accent_own_second_colour`.
+- **A list is a list.** The glance bar kinds are saved as
+  `glance_bar_kinds`, a list in order.
+- **`null` clears the setting** at that scope, and only `null`. An empty
+  text or an empty object is not a valid value and is refused with a
+  reason.
+- **A refused save carries a `reason`** when it is refused for an
+  unknown setting or a value that does not fit. A save refused as based
+  on an old version carries none, since the device already handles that
+  case by its kind.
+- **Also refused with a reason:** a save that names a person or device
+  that does not exist, a schedule with no window or a window with no
+  weekday, a repeated weekday and start minute in one schedule, and a
+  repeated entry in a list.
+- **Not saved yet:** the four pinned areas, a person's memory time for
+  one device and history retention have their tables, but no save.
 
 ## The settings
 
@@ -70,10 +129,10 @@ stored, at which scope and what it starts as.
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
-| How long a conversation is remembered | Household, person, device | 2 minutes | Up to one hour for now. A person can set it for themselves and for one device. The most specific wins: the person's value for the device, then the person's, then the household's. Guests follow the household's, or the device's. See [assistants](../voice/assistants.md) |
+| How long a conversation is remembered | Household, person | 2 minutes | Key `conversation_memory_seconds`, a whole number of seconds, from 1 second to 1 hour. See [How long a conversation is remembered](#how-long-a-conversation-is-remembered) and [assistants](../voice/assistants.md) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
-| A reminder that an approval is waiting, at the end of an answer | Person | | An option that can be switched off. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
-| A reminder that an approval is waiting, after silence | Person | | An option that can be switched off. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
@@ -81,17 +140,32 @@ stored, at which scope and what it starts as.
 | The pinned glance bar | Household, device | None | Set by an admin for each device, and the household can set a default so that it need not be set on each device. See [glance bars](glance-bars.md) |
 | The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
 | Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
-| The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
-| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. See [notifications and routing](notifications-and-routing.md) |
-| A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. See [notifications and routing](notifications-and-routing.md) |
+| The main action of a notification | Person, device | Open | Open or acknowledge. There is no household value. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
+| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. Saved as `household_time_zone`, an IANA name such as `Europe/Amsterdam`; a missing or unknown name means UTC. See [notifications and routing](notifications-and-routing.md) |
+| A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. Saved as `morning_time`, a number: the minute of the day, so 08:00 is 480. Stored in the column `morning_minute`. See [notifications and routing](notifications-and-routing.md) |
+| The notification routing rules | Household | None | Saved as `notification_routing_rules`, a list of rules, and stored in the tables `notification_routing_rules`, `notification_routing_rule_targets` and `notification_routing_rule_windows`. A rule has `rule_id`, `owner`, `what` (`"everything"` or `{"source": {"source_name": ...}}`), `when` (`"always"` or `{"schedule": <weekly schedule>}`), `targets` (a list of `{"device": id}` or `{"person": id}`) and `arrival`. See [notifications and routing](notifications-and-routing.md) |
+| Quiet hours | Person, device | None | Saved as `quiet_hours`, a weekly schedule, and stored in the tables `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
-| Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
+| Wake word sensitivity | Household, device | 0.8, interim | Stored as `wake_word_threshold`, a number from 0 to 1: the lowest match score that wakes. Kept for the household and per device. On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
 | Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | On the Speech page of the admin panel, changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
+| The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
 The Speech page of the admin panel sets the provider and the household's
 default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
+
+The speech settings have these keys, each value JSON:
+`speech_provider`, `speech_language` and `speech_voice` (household; text
+columns of `household_settings`); `wake_word_threshold` (household and
+device; a number from 0 to 1); and `interruption_numbers` (household;
+`{interruption_pause_after_ms, interruption_silence_reset_ms,
+interruption_resume_after_ms}`).
+
+The voice test speaks a fixed sentence and returns the audio. The
+transcription test stores no clip. It speaks a fixed sentence with the
+household's voice and transcribes that audio.
+Wake sensitivity has no server test, as it needs the device's microphone.
 
 Household-level retention is a household setting too. The kinds that
 exist so far:
@@ -100,6 +174,87 @@ exist so far:
 |---|---|---|
 | How long settled things are kept in Notifications | Household, a month at first | [notifications and routing](notifications-and-routing.md) |
 | How long history is kept, per kind | Household, and a person for their own | [data and sync](data-and-sync.md) |
+
+## How long a conversation is remembered
+
+- **The key is `conversation_memory_seconds`,** a whole number of seconds.
+- **It is set per person.** The person's value is used, then the
+  household's, then the 2-minute default. There is no value for a device,
+  so a device setting never has to be taken into account.
+- **A guest, or a speaker who is not recognised, gets the household's
+  value.** The server's own check that a conversation has stopped uses the
+  value of the conversation's person.
+- **The key and its order live in the shared core** (`heem-core`), next to
+  the other settings with a special order, so that clients that work from
+  their saved copy agree with the server.
+- **The range is 1 second to 1 hour.** A value above 1 hour is read as 1
+  hour. Zero, a negative or an unreadable value is ignored, and the next
+  value in line, or the 2-minute default, is used. Saving is not checked.
+- **A changed value takes effect at once.** The server reads it at each
+  message and at each "has stopped" check, so a running conversation
+  uses it too.
+- **A field for the household value in the admin panel** belongs to the
+  work on the setting (issue #198, which stays open until the field is
+  built). It is built on the server part and checked against the real
+  server.
+- **The server part goes in first.** The field is a later pull request,
+  because the admin panel cannot save a setting yet: it waits for the
+  Admin backend package and for the Speech page pull requests #175 and
+  #177.
+
+### The columns
+
+Each setting above, with its table, column and type. `household`,
+`person` and `device` stand for `household_settings`, `person_settings`
+and `device_settings`. Every column may be empty: empty means not set at
+that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
+`HH:MM`. A minute of the day is `INTEGER` 0 to 1439. A weekday is
+`TEXT` `monday` to `sunday`.
+
+| Setting | Table | Column | Type |
+|---|---|---|---|
+| Accent | household, device; person | `accent_name`; in person only also `accent_own_first_colour`, `accent_own_second_colour` | household and device: `TEXT`, one of the seven built-in names; person: `TEXT`, one of the seven or `own`, and `TEXT` `#RRGGBB` for each own colour |
+| Light and dark | device | `light_and_dark` | `TEXT`: `follow_device`, `light`, `dark`, `time_of_day`, `room_light` |
+| How dark a tablet gets, and its hours | device | `night_screen`; `night_starts_at`, `night_ends_at` | `TEXT`: `clock`, `figure_asleep`; `TEXT` `HH:MM` each |
+| Density | device | `density` | `TEXT`: `compact`, `roomy` |
+| Glass level | device | `glass_level` | `TEXT`: `clear`, `thicker`, `solid` |
+| See-through launcher | device | `see_through_launcher` | switch |
+| Sounds of a conversation | device | `conversation_sounds` | switch |
+| Other sounds | device | `other_sounds` | switch |
+| Vibration | device | `vibration` | `TEXT`: `on`, `off_in_conversation`, `off` |
+| Reduced motion | device | `reduced_motion` | switch |
+| Chat text size | device | `chat_text_size` | `TEXT`: `small`, `medium`, `large` |
+| Line of text on the call | device | `call_text_line` | switch |
+| The four pinned areas | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
+| The screen the app opens on | device | `opening_screen` | `TEXT`, an area key |
+| How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
+| Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
+| How long until a conversation closes | household, device | `conversation_close_seconds` | `INTEGER` |
+| How long a conversation is remembered | household, person | `conversation_memory_seconds` | `INTEGER`, 1 to 3600 when read |
+| Archive old conversations | household | `archive_old_conversations`; `archive_after_days`, `delete_archived_after_days` | switch; `INTEGER` each |
+| A reminder that an approval is waiting, at the end of every third answer | person | `approval_reminder_after_answers` | switch, on by default |
+| A reminder that an approval is waiting, after silence | person | `approval_reminder_on_silence` | switch, on by default |
+| Volume and brightness of a tablet | device | `volume_percent`, `brightness_percent` | `INTEGER` 0 to 100 each |
+| Guests allowed | household, device | `guests_allowed` | switch |
+| Any browser may reach the guest assistant | household | `any_browser_reaches_guest_assistant` | switch |
+| A household device's wallpaper gallery | household (all household devices), device | `wallpaper_gallery_id` | `TEXT`, the key of a gallery |
+| The pinned glance bar | household, device | `pinned_glance_bar_kind`; `pinned_glance_bar_list_id` | `TEXT`: `alarms`, `urgent_items`, `list`; `TEXT`, the list of a `list` bar |
+| The kinds of glance bar and their order | `device_glance_bar_kinds`, a row each | `device_id`, `kind_position`, `glance_bar_kind` | `TEXT`; `INTEGER`; `TEXT`: `alarms`, `urgent_items`, `list` |
+| The chosen lists of the glance bars | `device_glance_bar_lists`, a row each, two at most | `device_id`, `list_position`, `list_id` | `TEXT`; `INTEGER`; `TEXT` |
+| Keeping the snippets of wrong voice matches | household | `keep_wrong_match_snippets` | switch |
+| The main action of a notification | person, device | `notification_main_action` | `TEXT`: `open`, `acknowledge` |
+| The household time zone | household | `household_time_zone` | `TEXT`, an IANA name; empty or unknown is UTC |
+| A person's morning time | person | `morning_minute` | `INTEGER`, a minute of the day |
+| The notification routing rules | `notification_routing_rules`, a row per rule; `notification_routing_rule_targets`, a row per target; `notification_routing_rule_windows`, a row per weekday a window holds | rules: `rule_id`, `rule_position`, `owner_person_id`, `source_name`, `arrival`; targets: `rule_id`, `target_position`, `target_device_id`, `target_person_id`; windows: `rule_id`, `weekday`, `start_minute`, `end_minute` | rules: `TEXT` key, `INTEGER`, `TEXT` (empty for the household's), `TEXT` (empty for everything), `TEXT`: `silent`, `sound`, `spoken`; targets: `TEXT`, `INTEGER`, `TEXT`, `TEXT`, exactly one of the two set; windows: `TEXT`, weekday, minute, minute. A rule with no windows holds always |
+| Quiet hours | `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds | `person_id` or `device_id`, `weekday`, `start_minute`, `end_minute` | `TEXT`, weekday, minute, minute; an end that is not after the start runs past midnight |
+| The advanced mode of the chat's history | person | `chat_history_advanced_mode` | switch |
+| Wake word sensitivity | household, device | `wake_word_threshold` | `REAL` 0 to 1, the lowest match score that wakes |
+| Interruption numbers | household | `interruption_pause_after_ms`, `interruption_silence_reset_ms`, `interruption_resume_after_ms` | `INTEGER` each |
+| Interface language | household, device | `interface_language` | `TEXT`, a BCP 47 tag such as `en` |
+| How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
+| How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |
+| The feedback repository | household | `feedback_repository` | `TEXT`. See [feedback](feedback.md) |
+| The speech provider, language and voice | household (migration `21-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
 
 ## The four pinned areas
 
@@ -118,7 +273,7 @@ exist so far:
 
 | Setting of | Who may change it |
 |---|---|
-| The household | An admin |
+| The household | An admin, who is also the only one who may read household-scope settings through the admin settings messages |
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
@@ -133,6 +288,19 @@ exist so far:
 - **The lists on a tablet's glance bars are the key** `glance_bar_lists`.
   An admin or any identified person of the household may save it, from
   any device.
+- **A key on the wire and where it is stored:** `volume` and
+  `brightness` are stored in the columns `volume_percent` and
+  `brightness_percent`, and `glance_bar_lists` in the table
+  `device_glance_bar_lists`. `night_screen` is stored in the column of
+  that name, and `night_starts_at` and `night_ends_at` belong to the same
+  setting: the hours of the night screen. See
+  [the columns](#the-columns).
+- **Through the admin settings messages a member reads and writes only
+  their own person scope and their own devices.** The household scope is
+  read and written by an admin only.
+- **The speech engines are built in the running server** by the package
+  Speech engines in the server, so that the speech tests of the admin
+  panel work outside tests.
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
 - **One exception:** any recognised household member, not a guest, may
@@ -158,6 +326,10 @@ exist so far:
   change with an error that says so, and what the value is now. The
   other changes of the batch are applied and the refused one is
   reported, since settings are separate.
+- **The admin panel's save is last write wins.** `settings.write`
+  carries no version. When the value changed since the panel read it, the
+  server tries once more on the newer value. A device's save through sync
+  is still refused when it is based on an old version.
 - **A change that cannot be sent yet waits, in the desktop client and the
   phone and tablet app.** It is kept on the device,
   marked "Waiting to send", and counted in the top bar. When the server
@@ -205,4 +377,9 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Which admin page holds that field?
+  Suggested answer: the Speech page, in a new group "Conversation".
+- What are the label and unit of that field?
+  Suggested answer: the label "How long a conversation is remembered", a
+  number in minutes, from 1 to 60. A preview picture is made before this
+  is asked.

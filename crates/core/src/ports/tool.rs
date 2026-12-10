@@ -3,6 +3,8 @@
 use heem_protocol::ids::AssistantId;
 use heem_protocol::session::Capabilities;
 
+use crate::approvals::ApprovalKind;
+
 use super::permission::{Actor, Risk};
 use super::{PortError, SendOutsideWasm, SyncOutsideWasm};
 
@@ -19,6 +21,10 @@ pub struct ToolSpec {
     pub parameters: serde_json::Value,
     /// How risky the tool is. `Read` tools may run early.
     pub risk: Risk,
+    /// Whether a call needs an approval first, and of which kind. The server may make the kind stricter.
+    pub approval: Option<ApprovalKind>,
+    /// Whether the tool touches admin matters: devices, people, roles or server settings.
+    pub touches_admin_matters: bool,
 }
 
 /// Who calls a tool and from where.

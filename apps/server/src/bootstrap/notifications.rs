@@ -1,0 +1,328 @@
+//! The parts that join notifications and feedback to the rest of the server: the
+//! device sender, the directory, the household calendar and the settings they read.
+
+use std::sync::{Arc, RwLock};
+
+use heem_core::notifications::{
+    DEFAULT_MORNING_MINUTE, Directory, FixedOffsetCalendar, LocalCalendar, LocalTime, RoutingRule,
+    WeeklySchedule,
+};
+use heem_core::settings::SettingOwner;
+use heem_protocol::Envelope;
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use jiff::tz::TimeZone;
+use rusqlite::{OptionalExtension, params, params_from_iter};
+use serde::de::DeserializeOwned;
+
+use crate::connection::Registry;
+use crate::db::Database;
+use crate::feedback::ReportAttachments;
+use crate::identity::phone_in;
+use crate::notifications::{DeviceSender, NotificationService};
+use crate::settings::SqliteSettingStore;
+use heem_core::ports::permission::Actor;
+
+/// The household setting that holds the time zone, as an IANA name such as `Europe/Amsterdam`.
+pub const HOUSEHOLD_TIME_ZONE_SETTING: &str = "household_time_zone";
+
+/// The household setting that holds the routing rules, as a JSON list.
+pub const NOTIFICATION_ROUTING_RULES_SETTING: &str = "notification_routing_rules";
+
+/// The person and device setting that holds the quiet hours, as a JSON weekly schedule.
+pub const QUIET_HOURS_SETTING: &str = "quiet_hours";
+
+/// The person setting that holds the morning time, as the minute of the day.
+pub const MORNING_TIME_SETTING: &str = "morning_time";
+
+/// Sends to a device through the live connections.
+pub struct RegistryDeviceSender {
+    connections: Arc<Registry>,
+}
+
+impl RegistryDeviceSender {
+    /// A sender over the connections.
+    pub fn new(connections: Arc<Registry>) -> Self {
+        Self { connections }
+    }
+}
+
+impl DeviceSender for RegistryDeviceSender {
+    fn send(&self, device: &DeviceId, envelope: Envelope) {
+        self.connections.send_to_device(device, envelope);
+    }
+}
+
+/// The people and devices of the household, read from the identity tables on
+/// every call. Removed people and revoked devices do not count.
+pub struct TableDirectory {
+    db: Database,
+}
+
+impl TableDirectory {
+    /// A directory over the database.
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    /// Every device of the household, personal or not.
+    pub fn devices(&self) -> Vec<DeviceId> {
+        self.strings(
+            "SELECT device_id FROM devices WHERE revoked_at IS NULL",
+            None,
+        )
+        .into_iter()
+        .map(DeviceId)
+        .collect()
+    }
+
+    fn strings(&self, sql: &str, parameter: Option<&str>) -> Vec<String> {
+        let result = self.db.with(|connection| {
+            let mut statement = connection.prepare(sql)?;
+            let rows = statement.query_map(params_from_iter(parameter), |row| row.get(0))?;
+            rows.collect::<Result<Vec<String>, _>>()
+        });
+        result.unwrap_or_else(|error| {
+            tracing::error!("cannot read the directory: {error}");
+            Vec::new()
+        })
+    }
+
+    fn one_string(&self, sql: &str, parameter: &str) -> Option<String> {
+        let result = self.db.with(|connection| {
+            connection
+                .query_row(sql, params![parameter], |row| row.get(0))
+                .optional()
+        });
+        result.unwrap_or_else(|error| {
+            tracing::error!("cannot read the directory: {error}");
+            None
+        })
+    }
+}
+
+impl Directory for TableDirectory {
+    fn person_of_device(&self, device: &DeviceId) -> Option<PersonId> {
+        self.one_string(
+            "SELECT person_id FROM devices WHERE device_id = ?1 AND revoked_at IS NULL",
+            &device.0,
+        )
+        .map(PersonId)
+    }
+
+    fn is_household_device(&self, device: &DeviceId) -> bool {
+        self.one_string(
+            "SELECT device_id FROM devices \
+             WHERE device_id = ?1 AND device_kind = 'household' AND revoked_at IS NULL",
+            &device.0,
+        )
+        .is_some()
+    }
+
+    fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
+        self.db
+            .with(|connection| phone_in(connection, person))
+            .unwrap_or_else(|error| {
+                tracing::error!("cannot read the directory: {error}");
+                None
+            })
+    }
+
+    fn admins(&self) -> Vec<PersonId> {
+        self.strings(
+            "SELECT person_id FROM people WHERE role = 'admin' AND removed_at IS NULL",
+            None,
+        )
+        .into_iter()
+        .map(PersonId)
+        .collect()
+    }
+
+    fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
+        self.strings(
+            "SELECT device_id FROM devices WHERE person_id = ?1 AND revoked_at IS NULL",
+            Some(&person.0),
+        )
+        .into_iter()
+        .map(DeviceId)
+        .collect()
+    }
+
+    fn people(&self) -> Vec<PersonId> {
+        self.strings(
+            "SELECT person_id FROM people WHERE removed_at IS NULL",
+            None,
+        )
+        .into_iter()
+        .map(PersonId)
+        .collect()
+    }
+
+    fn find_person(&self, name_or_id: &str) -> Option<PersonId> {
+        self.one_string(
+            "SELECT person_id FROM people \
+             WHERE (lower(person_id) = lower(?1) OR email = lower(?1)) AND removed_at IS NULL",
+            name_or_id,
+        )
+        .map(PersonId)
+    }
+
+    fn find_device(&self, name_or_id: &str) -> Option<DeviceId> {
+        self.one_string(
+            "SELECT device_id FROM devices \
+             WHERE (lower(device_id) = lower(?1) OR lower(device_name) = lower(?1)) \
+             AND revoked_at IS NULL",
+            name_or_id,
+        )
+        .map(DeviceId)
+    }
+}
+
+/// The household's calendar in an IANA time zone. UTC until a zone is set.
+pub struct HouseholdCalendar {
+    zone: RwLock<TimeZone>,
+}
+
+impl HouseholdCalendar {
+    /// A calendar in UTC.
+    pub fn new() -> Self {
+        Self {
+            zone: RwLock::new(TimeZone::UTC),
+        }
+    }
+
+    /// Change the zone. An unknown name leaves UTC.
+    pub fn set_zone(&self, name: Option<&str>) {
+        let zone = match name.map(TimeZone::get) {
+            Some(Ok(zone)) => zone,
+            Some(Err(error)) => {
+                tracing::warn!("unknown household time zone: {error}");
+                TimeZone::UTC
+            }
+            None => TimeZone::UTC,
+        };
+        *self.zone.write().unwrap() = zone;
+    }
+}
+
+impl Default for HouseholdCalendar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+const UTC: FixedOffsetCalendar = FixedOffsetCalendar { offset_minutes: 0 };
+
+impl LocalCalendar for HouseholdCalendar {
+    fn local_time(&self, at: Timestamp) -> LocalTime {
+        let zone = self.zone.read().unwrap().clone();
+        let Ok(moment) = jiff::Timestamp::from_millisecond(at.0) else {
+            return UTC.local_time(at);
+        };
+        let local = zone.to_datetime(moment);
+        LocalTime {
+            weekday: weekday(local.weekday()),
+            minute_of_day: (local.hour() as u16) * 60 + local.minute() as u16,
+        }
+    }
+
+    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp {
+        let zone = self.zone.read().unwrap().clone();
+        let next = jiff::Timestamp::from_millisecond(after.0)
+            .ok()
+            .and_then(|moment| {
+                let tomorrow = zone.to_datetime(moment).date().tomorrow().ok()?;
+                let wall =
+                    tomorrow.at((minute_of_day / 60) as i8, (minute_of_day % 60) as i8, 0, 0);
+                let zoned = wall.to_zoned(zone.clone()).ok()?;
+                Some(Timestamp(zoned.timestamp().as_millisecond()))
+            });
+        next.unwrap_or_else(|| UTC.next_day_at(after, minute_of_day))
+    }
+}
+
+fn weekday(day: jiff::civil::Weekday) -> heem_core::notifications::Weekday {
+    use heem_core::notifications::Weekday;
+    match day {
+        jiff::civil::Weekday::Monday => Weekday::Monday,
+        jiff::civil::Weekday::Tuesday => Weekday::Tuesday,
+        jiff::civil::Weekday::Wednesday => Weekday::Wednesday,
+        jiff::civil::Weekday::Thursday => Weekday::Thursday,
+        jiff::civil::Weekday::Friday => Weekday::Friday,
+        jiff::civil::Weekday::Saturday => Weekday::Saturday,
+        jiff::civil::Weekday::Sunday => Weekday::Sunday,
+    }
+}
+
+/// Read a setting and decode it. A missing or unreadable value is `None`.
+fn stored<T: DeserializeOwned>(
+    settings: &SqliteSettingStore,
+    owner: &SettingOwner,
+    setting_key: &str,
+) -> Option<T> {
+    match settings.value(owner, setting_key) {
+        Ok(Some(value)) => match serde_json::from_value(value) {
+            Ok(decoded) => Some(decoded),
+            Err(error) => {
+                tracing::warn!("cannot read the setting {setting_key}: {error}");
+                None
+            }
+        },
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!("cannot read the setting {setting_key}: {error}");
+            None
+        }
+    }
+}
+
+/// Load the time zone, routing rules, quiet hours and morning times from the
+/// settings into the calendar and the service. Called at start and again every minute.
+pub fn load_notification_settings(
+    settings: &SqliteSettingStore,
+    service: &NotificationService,
+    calendar: &HouseholdCalendar,
+    directory: &TableDirectory,
+) {
+    let zone: Option<String> = stored(
+        settings,
+        &SettingOwner::Household,
+        HOUSEHOLD_TIME_ZONE_SETTING,
+    );
+    calendar.set_zone(zone.as_deref());
+
+    // A removed or unreadable setting goes back to its default, so removing a
+    // value takes effect without a restart.
+    let rules = stored::<Vec<RoutingRule>>(
+        settings,
+        &SettingOwner::Household,
+        NOTIFICATION_ROUTING_RULES_SETTING,
+    );
+    service.set_rules(rules.unwrap_or_default());
+    for person in directory.people() {
+        let owner = SettingOwner::Person(person.clone());
+        let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
+        service.set_person_quiet(person.clone(), schedule.unwrap_or_default());
+        let minute = stored::<u16>(settings, &owner, MORNING_TIME_SETTING);
+        service.set_person_morning(person, minute.unwrap_or(DEFAULT_MORNING_MINUTE));
+    }
+    for device in directory.devices() {
+        let owner = SettingOwner::Device(device.clone());
+        let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
+        service.set_device_quiet(device, schedule.unwrap_or_default());
+    }
+}
+
+/// The facts and log lines that go with a report. The apps send their own with
+/// each client package (see "Feedback" in `docs/implementation-packages.md`), so for
+/// now a report has none.
+pub struct NoReportAttachments;
+
+impl ReportAttachments for NoReportAttachments {
+    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
+        Vec::new()
+    }
+}

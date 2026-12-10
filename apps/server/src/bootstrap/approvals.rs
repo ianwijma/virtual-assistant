@@ -1,0 +1,494 @@
+//! The parts that join approvals to the rest of the server: the items in
+//! Notifications, the turn that follows an answer and the asker for the turn loop.
+
+use std::sync::Arc;
+
+use heem_core::approvals::{
+    ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest, ApprovalTurns,
+    SettledApproval, Settlement,
+};
+use heem_core::approvals::{ReminderOptions, ReminderTracker};
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_core::settings::SettingOwner;
+use heem_protocol::Envelope;
+use heem_protocol::ids::PersonId;
+use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
+use heem_protocol::people::Role;
+use rusqlite::{OptionalExtension, params};
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::AppState;
+use crate::approvals::ApprovalService;
+use crate::approvals::reminders::{
+    APPROVAL_REMINDER_AFTER_ANSWERS_SETTING, APPROVAL_REMINDER_ON_SILENCE_SETTING,
+    ReminderCounterStore, reminder_sentence,
+};
+use crate::connection::Registry;
+use crate::conversation::{ApprovalAsker, ReminderHook, ReplySink, TurnOrigin};
+use crate::db::Database;
+use crate::identity::Identity;
+use crate::notifications::NotificationService;
+use crate::settings::SqliteSettingStore;
+
+/// The Notifications items of the approvals. The link from an approval to its
+/// item is kept in the `approval_notifications` table.
+pub struct NotificationApprovalItems {
+    db: Database,
+    notifications: Arc<NotificationService>,
+    identity: Identity,
+}
+
+impl NotificationApprovalItems {
+    /// Items over the notification service. The identity tells who the admins are.
+    pub fn new(db: Database, notifications: Arc<NotificationService>, identity: Identity) -> Self {
+        Self {
+            db,
+            notifications,
+            identity,
+        }
+    }
+
+    /// The approval an item shows, if it shows one.
+    pub fn approval_of(&self, notification_id: &NotificationId) -> Option<String> {
+        let result = self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT approval_id FROM approval_notifications WHERE notification_id = ?1",
+                    params![notification_id.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        });
+        result.unwrap_or_else(|error| {
+            tracing::error!("cannot read the approval of an item: {error}");
+            None
+        })
+    }
+
+    fn notifications_of(&self, approval_id: &str) -> Result<Vec<NotificationId>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT notification_id FROM approval_notifications WHERE approval_id = ?1",
+            )?;
+            let rows = statement.query_map(params![approval_id], |row| row.get(0))?;
+            rows.map(|row| row.map(NotificationId)).collect()
+        })
+    }
+
+    fn link(&self, approval_id: &str, id: &NotificationId) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "INSERT OR IGNORE INTO approval_notifications (approval_id, notification_id) \
+                 VALUES (?1, ?2)",
+                params![approval_id, id.0],
+            )
+        })?;
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalItems for NotificationApprovalItems {
+    async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
+        let linked = self.notifications_of(approval_id)?;
+        if request.kind != ApprovalKind::Admin && !linked.is_empty() {
+            return Ok(());
+        }
+        let kind = match request.form {
+            ApprovalForm::Approval => NotificationKind::Approval,
+            ApprovalForm::Question => NotificationKind::Question,
+        };
+        if request.kind == ApprovalKind::Admin {
+            // An admin matter goes to every admin, following the routing, and
+            // never to a household device. The first answer settles all of them.
+            // The asker only has the assistant's words that it has asked.
+            let admins = self
+                .identity
+                .list_people()?
+                .into_iter()
+                .filter(|person| person.role == Role::Admin && !person.removed);
+            // Only an admin without a linked item gets one, so a retry after a
+            // failed link finishes the rest.
+            let served: Vec<NotificationOwner> = linked
+                .iter()
+                .filter_map(|id| self.notifications.notification(id))
+                .map(|item| item.owner)
+                .collect();
+            for admin in admins {
+                let owner = NotificationOwner::Person { person: admin.id };
+                if served.contains(&owner) {
+                    continue;
+                }
+                let id =
+                    self.notifications
+                        .post_answer_item(owner, kind, &request.prompt_text, None);
+                self.link(approval_id, &id)?;
+            }
+            return Ok(());
+        }
+        let owner = match request.kind {
+            ApprovalKind::Household => NotificationOwner::Household,
+            ApprovalKind::Personal | ApprovalKind::Admin => NotificationOwner::Person {
+                person: request.for_person.clone(),
+            },
+        };
+        // Asked in a conversation: it arrives on the device the person talks to.
+        let device = match &request.origin {
+            ApprovalOrigin::Conversation { device, .. } => Some(device.clone()),
+            ApprovalOrigin::Background => None,
+        };
+        let id = self
+            .notifications
+            .post_answer_item(owner, kind, &request.prompt_text, device);
+        self.link(approval_id, &id)
+    }
+
+    async fn settle(&self, approval_id: &str, settlement: &Settlement) -> Result<(), PortError> {
+        let ids = self.notifications_of(approval_id)?;
+        if ids.is_empty() {
+            tracing::warn!("no item to settle for approval {approval_id}");
+            return Ok(());
+        }
+        let (text, remove) = match settlement {
+            Settlement::Approved => ("Approved", false),
+            Settlement::Refused => ("Refused", false),
+            Settlement::Answered(text) => (text.as_str(), false),
+            Settlement::Dismissed => ("Dismissed", true),
+            Settlement::Expired => ("Expired", false),
+            Settlement::CountedAsNo => ("Counted as no", false),
+        };
+        for id in &ids {
+            self.notifications.settle_item(id, text, remove);
+        }
+        Ok(())
+    }
+}
+
+/// Hands a settled approval to the task that starts its turn. The channel
+/// breaks the cycle between the conversations and the approvals.
+pub struct ConversationApprovalTurns {
+    sender: UnboundedSender<SettledApproval>,
+}
+
+impl ConversationApprovalTurns {
+    /// Turns that send over `sender`.
+    pub fn new(sender: UnboundedSender<SettledApproval>) -> Self {
+        Self { sender }
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalTurns for ConversationApprovalTurns {
+    async fn start_turn(&self, settled: SettledApproval) -> Result<(), PortError> {
+        self.sender
+            .send(settled)
+            .map_err(|_| PortError::unavailable("the server is stopping"))
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalAsker for ApprovalService {
+    async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError> {
+        ApprovalService::ask(self, request).await
+    }
+}
+
+/// Sends a turn's messages to one device through the live connections.
+struct DeviceSink {
+    connections: Arc<Registry>,
+    device: heem_protocol::ids::DeviceId,
+}
+
+impl ReplySink for DeviceSink {
+    fn send(&self, envelope: Envelope) {
+        self.connections.send_to_device(&self.device, envelope);
+    }
+
+    fn events_changed(&self) {
+        self.connections.wake_all();
+    }
+}
+
+/// Counts the answers and the silence of conversations that wait for an answer,
+/// and says when to remind. The counters are in the table `approval_reminder_counters`.
+pub struct ApprovalReminders {
+    approvals: Arc<ApprovalService>,
+    identity: Identity,
+    settings: SqliteSettingStore,
+    counters: ReminderCounterStore,
+    clock: Arc<dyn Clock>,
+}
+
+impl ApprovalReminders {
+    /// Reminders over the approvals. Each person's two settings are read on every
+    /// call, so a change holds at once.
+    pub fn new(
+        db: Database,
+        approvals: Arc<ApprovalService>,
+        identity: Identity,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            approvals,
+            identity,
+            settings: SqliteSettingStore::new(db.clone()),
+            counters: ReminderCounterStore::new(db),
+            clock,
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.clock.now().0).unwrap_or(0)
+    }
+
+    /// A person setting that is a boolean, on when missing or not a boolean.
+    fn person_flag(&self, person: &PersonId, key: &str) -> bool {
+        match self
+            .settings
+            .value(&SettingOwner::Person(person.clone()), key)
+        {
+            Ok(found) => found.and_then(|value| value.as_bool()).unwrap_or(true),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the setting {key}");
+                true
+            }
+        }
+    }
+
+    fn options(&self, person: &PersonId) -> ReminderOptions {
+        ReminderOptions {
+            after_answers: self.person_flag(person, APPROVAL_REMINDER_AFTER_ANSWERS_SETTING),
+            on_silence: self.person_flag(person, APPROVAL_REMINDER_ON_SILENCE_SETTING),
+        }
+    }
+
+    /// What the person may still answer in the conversation, as the sentence that
+    /// reminds. None when nothing is left; then the counters are removed.
+    fn sentence_or_forget(
+        &self,
+        conversation_id: &str,
+        person: Option<&PersonId>,
+    ) -> Option<&'static str> {
+        let sentence = person.and_then(|person| {
+            let pending = match self.approvals.pending() {
+                Ok(pending) => pending,
+                Err(error) => {
+                    tracing::warn!(%error, "cannot read the pending approvals to remind");
+                    return None;
+                }
+            };
+            let is_admin = matches!(
+                self.identity.person_by_id(person),
+                Ok(Some(found)) if found.role == Role::Admin && !found.removed
+            );
+            reminder_sentence(&pending, conversation_id, person, is_admin)
+        });
+        if sentence.is_none()
+            && let Err(error) = self.counters.delete(conversation_id)
+        {
+            tracing::warn!(%error, "cannot remove the reminder counters");
+        }
+        sentence
+    }
+
+    /// Run `step` on the counters of the conversation and write them back. True
+    /// when it says to remind.
+    fn count(
+        &self,
+        conversation_id: &str,
+        person: &PersonId,
+        step: impl FnOnce(&mut ReminderTracker, u64) -> bool,
+    ) -> bool {
+        let now = self.now_ms();
+        let result = self
+            .counters
+            .get(conversation_id, self.options(person))
+            .and_then(|found| {
+                let Some(mut tracker) = found else {
+                    return Ok(false);
+                };
+                let fires = step(&mut tracker, now);
+                self.counters.put(conversation_id, &tracker)?;
+                Ok(fires)
+            });
+        result.unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot count the reminders");
+            false
+        })
+    }
+}
+
+impl ReminderHook for ApprovalReminders {
+    fn person_spoke(&self, conversation_id: &str) {
+        let result = self
+            .counters
+            .get(conversation_id, ReminderOptions::default())
+            .and_then(|found| match found {
+                Some(mut tracker) => {
+                    tracker.person_spoke(self.now_ms());
+                    self.counters.put(conversation_id, &tracker)
+                }
+                None => Ok(()),
+            });
+        if let Err(error) = result {
+            tracing::warn!(%error, "cannot restart the silence");
+        }
+    }
+
+    fn turn_ended(
+        &self,
+        conversation_id: &str,
+        person: Option<&PersonId>,
+        asked_approval: bool,
+    ) -> Option<&'static str> {
+        let sentence = self.sentence_or_forget(conversation_id, person)?;
+        let person = person?;
+        if asked_approval {
+            // The turn that asked is not counted as an answer.
+            if let Err(error) = self.counters.start(conversation_id, self.now_ms()) {
+                tracing::warn!(%error, "cannot start the reminder counters");
+            }
+            return None;
+        }
+        self.count(conversation_id, person, |tracker, now| {
+            tracker.answer_ended(now)
+        })
+        .then_some(sentence)
+    }
+
+    fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str> {
+        let sentence = self.sentence_or_forget(conversation_id, person)?;
+        let person = person?;
+        self.count(conversation_id, person, |tracker, now| tracker.tick(now))
+            .then_some(sentence)
+    }
+}
+
+/// The reminder step that runs every few seconds, and once at start: a
+/// conversation that stopped loses its counters, and one that is silent gets its
+/// reminder. Public so a test can run the step at once.
+pub fn send_due_approval_reminders(state: &AppState) {
+    let counters = ReminderCounterStore::new(state.database.clone());
+    let counted = match counters.list() {
+        Ok(counted) => counted,
+        Err(error) => {
+            tracing::error!("cannot read the reminder counters: {error}");
+            return;
+        }
+    };
+    for conversation_id in counted {
+        match state.conversations.has_stopped(&conversation_id) {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Err(error) = counters.delete(&conversation_id) {
+                    tracing::error!("cannot remove the reminder counters: {error}");
+                }
+                continue;
+            }
+            Err(error) => {
+                tracing::error!("cannot tell if conversation {conversation_id} stopped: {error}");
+                continue;
+            }
+        }
+        let device = match state
+            .conversations
+            .speaker_and_last_device(&conversation_id)
+        {
+            Ok(Some((_, device))) => device,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::error!("cannot find the device to remind on: {error}");
+                continue;
+            }
+        };
+        let sink = Arc::new(DeviceSink {
+            connections: state.connections.clone(),
+            device,
+        });
+        state
+            .conversations
+            .send_silence_reminder(&conversation_id, sink);
+    }
+}
+
+/// Start the turn that follows a settled approval, in the conversation it was asked in.
+pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
+    let ApprovalOrigin::Conversation { device, .. } = &settled.request.origin else {
+        tracing::info!("approval {} came from background work", settled.approval_id);
+        finish_turn_step(&state, &settled.approval_id);
+        return;
+    };
+    let device = device.clone();
+    let person = settled.request.for_person.clone();
+    let person_here = matches!(
+        state.identity.person_by_id(&person),
+        Ok(Some(found)) if !found.removed
+    );
+    // Only an assistant that is known to be gone closes the step.
+    let assistant_here = !matches!(
+        state.assistants.get(&settled.request.asked_by_assistant),
+        Ok(None)
+    );
+    let (actor, known) = match (
+        state.identity.actor(&device, Some(&person)),
+        state.identity.device_by_id(&device),
+    ) {
+        (Ok(actor), Ok(Some(known))) if person_here && assistant_here => (actor, known),
+        // An error reading identity is not a reason to close the step.
+        (Err(_), _) | (_, Err(_)) => {
+            tracing::warn!(
+                "cannot start the turn after approval {}: its step stays owed",
+                settled.approval_id
+            );
+            return;
+        }
+        _ => {
+            close_unrunnable(&state, &settled, person_here);
+            return;
+        }
+    };
+    let origin = TurnOrigin {
+        actor,
+        capabilities: known.capabilities,
+    };
+    let sink = Arc::new(DeviceSink {
+        connections: state.connections.clone(),
+        device,
+    });
+    let approval_id = settled.approval_id.clone();
+    state
+        .conversations
+        .after_approval(origin, settled, sink)
+        .await;
+    // The turn has run, with its tool when it was approved: the step is done.
+    finish_turn_step(&state, &approval_id);
+}
+
+/// The turn of an approved tool can never start (the device or the person is
+/// gone). Close the step without running anything, and tell the person, when
+/// there still is one, that the approved action did not happen.
+fn close_unrunnable(state: &AppState, settled: &SettledApproval, person_here: bool) {
+    finish_turn_step(state, &settled.approval_id);
+    let Some(call) = &settled.request.waiting_tool_call else {
+        return;
+    };
+    if !person_here || settled.settlement != Settlement::Approved {
+        return;
+    }
+    state.notifications.post_to_person(
+        settled.request.for_person.clone(),
+        "An approved action did not happen",
+        &format!(
+            "You approved {}, but it could not run any more.",
+            call.tool_name
+        ),
+    );
+}
+
+/// Remove the owed step that starts the turn of this approval.
+fn finish_turn_step(state: &AppState, approval_id: &str) {
+    if let Err(error) = state.approvals.turn_finished(approval_id) {
+        tracing::error!("cannot finish the turn step of approval {approval_id}: {error}");
+    }
+}

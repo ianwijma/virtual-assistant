@@ -115,6 +115,41 @@ impl ConversationStore {
         })
     }
 
+    /// Whether the conversation has stopped: its last entry is older than
+    /// `memory`, so the next request would start a new one (the same rule as
+    /// [`Self::continue_or_start`]). An unknown conversation counts as stopped.
+    pub fn has_stopped(&self, conversation: &str, memory: Duration) -> Result<bool, PortError> {
+        let now = self.clock.now().0;
+        let oldest = now.saturating_sub(i64::try_from(memory.as_millis()).unwrap_or(i64::MAX));
+        self.db.with(|connection| {
+            let last_active_at: Option<i64> = connection
+                .query_row(
+                    "SELECT last_active_at FROM conversations WHERE conversation_id = ?1",
+                    params![conversation],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(last_active_at.is_none_or(|last| last < oldest))
+        })
+    }
+
+    /// Who spoke in the conversation (no person means a guest). None when the
+    /// conversation is unknown.
+    pub fn person_of(&self, conversation: &str) -> Result<Option<Option<PersonId>>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT person_id FROM conversations WHERE conversation_id = ?1",
+                    params![conversation],
+                    |row| {
+                        let person: Option<String> = row.get(0)?;
+                        Ok(person.map(PersonId))
+                    },
+                )
+                .optional()
+        })
+    }
+
     /// The saved entries of a conversation, as chat messages, oldest first.
     pub fn messages(&self, conversation: &str) -> Result<Vec<ChatMessage>, PortError> {
         self.db.with(|connection| {
@@ -131,17 +166,85 @@ impl ConversationStore {
                     tool_call_id: row.get(3)?,
                 })
             })?;
-            rows.collect()
+            let saved: Vec<ChatMessage> = rows.collect::<Result<_, _>>()?;
+            // A plain assistant entry right after another one (an answer and a
+            // reminder) is one message to the model, so the roles keep alternating.
+            let mut merged: Vec<ChatMessage> = Vec::with_capacity(saved.len());
+            for message in saved {
+                let plain = message.role == ChatRole::Assistant && message.tool_calls.is_empty();
+                match merged.last_mut() {
+                    Some(last)
+                        if plain
+                            && last.role == ChatRole::Assistant
+                            && last.tool_calls.is_empty() =>
+                    {
+                        last.text = format!("{} {}", last.text, message.text);
+                    }
+                    _ => merged.push(message),
+                }
+            }
+            Ok(merged)
         })
     }
 
-    /// How many times the person spoke in a conversation. The device shows two
-    /// lines for each: the person's and the assistant's.
-    pub fn turns(&self, conversation: &str) -> Result<u32, PortError> {
+    /// Who spoke in the conversation (no person means a guest) and the device of
+    /// its latest entry. None when the conversation is unknown or has no entry.
+    /// Used to send a reminder to the device of the latest turn, not for the
+    /// memory setting (a device has no value for it).
+    pub fn speaker_and_last_device(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<(Option<PersonId>, DeviceId)>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT conversations.person_id, conversation_entries.device_id
+                     FROM conversations
+                     JOIN conversation_entries
+                       ON conversation_entries.conversation_id = conversations.conversation_id
+                     WHERE conversations.conversation_id = ?1
+                     ORDER BY conversation_entries.entry_number DESC LIMIT 1",
+                    params![conversation],
+                    |row| {
+                        let person: Option<String> = row.get(0)?;
+                        let device: String = row.get(1)?;
+                        Ok((person.map(PersonId), DeviceId(device)))
+                    },
+                )
+                .optional()
+        })
+    }
+
+    /// The assistant and the person (none for a guest) of a conversation. None
+    /// when the conversation is unknown.
+    pub fn speaker(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<(AssistantId, Option<PersonId>)>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT assistant_id, person_id FROM conversations WHERE conversation_id = ?1",
+                    params![conversation],
+                    |row| {
+                        let assistant: String = row.get(0)?;
+                        let person: Option<String> = row.get(1)?;
+                        Ok((AssistantId(assistant), person.map(PersonId)))
+                    },
+                )
+                .optional()
+        })
+    }
+
+    /// How many lines the device shows for a conversation: one for each thing the
+    /// person typed, and one for each answer of the assistant (an entry with tool
+    /// calls is a step, not a line).
+    pub fn lines_used(&self, conversation: &str) -> Result<u32, PortError> {
         self.db.with(|connection| {
             connection.query_row(
                 "SELECT count(*) FROM conversation_entries
-                 WHERE conversation_id = ?1 AND role = 'user'",
+                 WHERE conversation_id = ?1
+                   AND (role = 'user' OR (role = 'assistant' AND tool_calls_json IS NULL))",
                 [conversation],
                 |row| row.get(0),
             )
@@ -159,27 +262,7 @@ impl ConversationStore {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             for entry in &entries {
-                let calls =
-                    (!entry.tool_calls.is_empty()).then(|| calls_to_json(&entry.tool_calls));
-                transaction.execute(
-                    "INSERT INTO conversation_entries
-                        (conversation_id, entry_number, role, entry_text, tool_calls_json,
-                         tool_call_id, device_id, was_typed, created_at)
-                     VALUES (?1,
-                        (SELECT COALESCE(MAX(entry_number), 0) + 1
-                         FROM conversation_entries WHERE conversation_id = ?1),
-                        ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        conversation,
-                        role_text(entry.role),
-                        entry.text,
-                        calls.map(|calls| calls.to_string()),
-                        entry.tool_call_id,
-                        entry.device.0,
-                        entry.was_typed,
-                        now,
-                    ],
-                )?;
+                insert_entry(&transaction, conversation, entry, now)?;
             }
             transaction.execute(
                 "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
@@ -188,4 +271,42 @@ impl ConversationStore {
             transaction.commit()
         })
     }
+
+    /// Add a reminder at the end. Unlike [`Self::append`] it does not move the
+    /// conversation's last-active time, so a reminder never keeps it alive.
+    pub fn append_reminder(&self, conversation: &str, entry: NewEntry) -> Result<(), PortError> {
+        let now = self.clock.now().0;
+        self.db
+            .with(|connection| insert_entry(connection, conversation, &entry, now))
+    }
+}
+
+/// Insert one entry as the next of its conversation.
+fn insert_entry(
+    connection: &rusqlite::Connection,
+    conversation: &str,
+    entry: &NewEntry,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let calls = (!entry.tool_calls.is_empty()).then(|| calls_to_json(&entry.tool_calls));
+    connection.execute(
+        "INSERT INTO conversation_entries
+            (conversation_id, entry_number, role, entry_text, tool_calls_json,
+             tool_call_id, device_id, was_typed, created_at)
+         VALUES (?1,
+            (SELECT COALESCE(MAX(entry_number), 0) + 1
+             FROM conversation_entries WHERE conversation_id = ?1),
+            ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            conversation,
+            role_text(entry.role),
+            entry.text,
+            calls.map(|calls| calls.to_string()),
+            entry.tool_call_id,
+            entry.device.0,
+            entry.was_typed,
+            now,
+        ],
+    )?;
+    Ok(())
 }

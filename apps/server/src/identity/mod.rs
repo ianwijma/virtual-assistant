@@ -1,10 +1,12 @@
 //! Who is who: people, their roles, their devices, and what each may do.
 
 mod clock;
+mod device_forms;
 mod devices;
 mod household;
 mod people;
 mod permission;
+mod rooms;
 pub mod secrets;
 
 use std::sync::Arc;
@@ -12,10 +14,12 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 
 pub use clock::SystemClock;
-pub use devices::{Device, NewDevice};
+pub use device_forms::phone_in;
+pub use devices::{Device, DeviceRecord, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
-pub use people::{Person, normalize_email};
+pub use people::{Person, PersonChange, normalize_email};
 pub use permission::{Permissions, area_of_kind};
+pub use rooms::{RoomChange, RoomRemoval};
 
 use crate::db::Database;
 

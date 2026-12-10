@@ -1,0 +1,425 @@
+//! The people messages of the admin panel. A person reads their own record;
+//! the rest is for admins. Removing a person marks them removed and closes
+//! their devices' open connections. Their devices are not revoked, and a
+//! removed person's devices are refused while removed (see
+//! `identity/devices.rs`), so a restore brings everything back.
+
+use heem_core::ports::PortError;
+use heem_core::ports::permission::Actor;
+use heem_protocol::Envelope;
+use heem_protocol::admin::{
+    AdminRefusedReason, GetPerson, ListRemovedPeople, PersonChanged, PersonFound, PersonRecord,
+    RemovePerson, RemovedPeopleListed, RestorePerson, SetPersonRole,
+};
+use heem_protocol::ids::PersonId;
+
+use super::Admin;
+use super::permit::{admin_only, admin_or_self};
+use crate::identity::{Person, PersonChange};
+
+impl Admin {
+    fn person_record(&self, person: Person) -> Result<PersonRecord, PortError> {
+        Ok(PersonRecord {
+            has_photo: self.has_photo(&person.id)?,
+            devices: self.identity.devices_of_person(&person.id)?,
+            person: person.id,
+            email: person.email,
+            role: person.role,
+            removed: person.removed,
+        })
+    }
+
+    /// Answer a change: the new record, or the reason it was refused.
+    fn reply_person_change(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+        change: PersonChange,
+    ) -> Result<(), PortError> {
+        match change {
+            PersonChange::Changed(person) => {
+                let person = self.person_record(person)?;
+                self.reply(actor, envelope.id, &PersonChanged { person });
+            }
+            PersonChange::NotFound => {
+                self.refuse(actor, envelope.id, AdminRefusedReason::NotFound, None)
+            }
+            PersonChange::LastAdmin => {
+                self.refuse(actor, envelope.id, AdminRefusedReason::LastAdmin, None)
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn handle_people(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        let re = envelope.id;
+        match envelope.kind.as_str() {
+            "people.get" => {
+                let Some(message) = self.decode::<GetPerson>(envelope) else {
+                    return Ok(true);
+                };
+                if !admin_or_self(actor, &message.person) {
+                    self.deny(actor, re, "you may only read your own record");
+                    return Ok(true);
+                }
+                match self.identity.person_by_id(&message.person)? {
+                    Some(person) => {
+                        let person = self.person_record(person)?;
+                        self.reply(actor, re, &PersonFound { person });
+                    }
+                    None => self.refuse(actor, re, AdminRefusedReason::NotFound, None),
+                }
+            }
+            "people.list_removed" => {
+                if !admin_only(actor) {
+                    self.deny(actor, re, "only an admin may list removed people");
+                    return Ok(true);
+                }
+                if self.decode::<ListRemovedPeople>(envelope).is_some() {
+                    let people = self
+                        .identity
+                        .list_removed_people()?
+                        .into_iter()
+                        .map(|person| self.person_record(person))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    self.reply(actor, re, &RemovedPeopleListed { people });
+                }
+            }
+            "people.set_role" => {
+                if !admin_only(actor) {
+                    self.deny(actor, re, "only an admin may change a role");
+                    return Ok(true);
+                }
+                if let Some(message) = self.decode::<SetPersonRole>(envelope) {
+                    let change = self
+                        .identity
+                        .set_person_role(&message.person, message.role)?;
+                    self.reply_person_change(actor, envelope, change)?;
+                }
+            }
+            "people.remove" => {
+                if !admin_only(actor) {
+                    self.deny(actor, re, "only an admin may remove a person");
+                    return Ok(true);
+                }
+                if let Some(message) = self.decode::<RemovePerson>(envelope) {
+                    if actor.person.as_ref() == Some(&message.person) {
+                        self.refuse(actor, re, AdminRefusedReason::NotToYourself, None);
+                        return Ok(true);
+                    }
+                    let change = self.identity.remove_person(&message.person)?;
+                    if matches!(change, PersonChange::Changed(_)) {
+                        self.close_devices_of(&message.person)?;
+                    }
+                    self.reply_person_change(actor, envelope, change)?;
+                }
+            }
+            "people.restore" => {
+                if !admin_only(actor) {
+                    self.deny(actor, re, "only an admin may restore a person");
+                    return Ok(true);
+                }
+                if let Some(message) = self.decode::<RestorePerson>(envelope) {
+                    let change = self.identity.restore_person(&message.person)?;
+                    self.reply_person_change(actor, envelope, change)?;
+                }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// End the open connections of every device of a person.
+    fn close_devices_of(&self, person: &PersonId) -> Result<(), PortError> {
+        for device in self.identity.devices_of_person(person)? {
+            self.registry.close_device(&device);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use heem_core::ports::permission::{Actor, Role as CoreRole};
+    use heem_protocol::admin::AdminRefused;
+    use heem_protocol::ids::DeviceId;
+    use heem_protocol::people::Role;
+    use heem_protocol::permission::PermissionDenied;
+    use heem_protocol::session::Capabilities;
+    use heem_protocol::signin::DeviceKind;
+
+    use super::*;
+    use crate::admin::testing::Harness;
+    use crate::connection::Command;
+    use crate::identity::NewDevice;
+
+    struct World {
+        harness: Harness,
+        ann: Person,
+        bob: Person,
+        /// Bob's device credential. Bob's device is `d1`, the connected one.
+        bob_credential: String,
+    }
+
+    fn actor_of(person: &Person, role: CoreRole) -> Actor {
+        Actor {
+            device: DeviceId("d1".into()),
+            person: Some(person.id.clone()),
+            role: Some(role),
+        }
+    }
+
+    fn world() -> World {
+        let harness = Harness::new();
+        let identity = &harness.admin.identity;
+        let ann = identity
+            .create_first_admin("ann@example.org")
+            .unwrap()
+            .unwrap();
+        let bob = identity
+            .invite_person("bob@example.org", Role::Member)
+            .unwrap();
+        let credential = identity
+            .register_device(NewDevice {
+                id: DeviceId("d1".into()),
+                kind: DeviceKind::Personal,
+                person: Some(bob.id.clone()),
+                name: "phone".into(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+        World {
+            harness,
+            ann,
+            bob,
+            bob_credential: credential.0,
+        }
+    }
+
+    #[tokio::test]
+    async fn remove_closes_and_blocks_and_restore_brings_back() {
+        let w = world();
+        let admin = actor_of(&w.ann, CoreRole::Admin);
+        w.harness
+            .send(
+                &admin,
+                RemovePerson {
+                    person: w.bob.id.clone(),
+                },
+            )
+            .await;
+        // The device's connection was told to close, then the reply came.
+        assert!(matches!(w.harness.next_command(), Command::Close));
+        let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
+        assert!(changed.person.removed);
+        assert_eq!(changed.person.devices, vec![DeviceId("d1".into())]);
+        // The device is refused while the person is removed.
+        let credential = heem_protocol::ids::Credential(w.bob_credential.clone());
+        let identity = &w.harness.admin.identity;
+        assert!(
+            identity
+                .device_by_credential(&credential)
+                .unwrap()
+                .is_none()
+        );
+        w.harness.send(&admin, ListRemovedPeople {}).await;
+        let listed: RemovedPeopleListed = w.harness.next().decode().unwrap().unwrap();
+        assert_eq!(listed.people.len(), 1);
+
+        w.harness
+            .send(
+                &admin,
+                RestorePerson {
+                    person: w.bob.id.clone(),
+                },
+            )
+            .await;
+        let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
+        assert!(!changed.person.removed);
+        assert!(
+            identity
+                .device_by_credential(&credential)
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn last_admin_cannot_be_demoted_or_removed() {
+        let w = world();
+        let admin = actor_of(&w.ann, CoreRole::Admin);
+        w.harness
+            .send(
+                &admin,
+                SetPersonRole {
+                    person: w.ann.id.clone(),
+                    role: Role::Member,
+                },
+            )
+            .await;
+        let refused: AdminRefused = w.harness.next().decode().unwrap().unwrap();
+        assert_eq!(refused.reason, AdminRefusedReason::LastAdmin);
+        // Removing yourself is refused first.
+        w.harness
+            .send(
+                &admin,
+                RemovePerson {
+                    person: w.ann.id.clone(),
+                },
+            )
+            .await;
+        let refused: AdminRefused = w.harness.next().decode().unwrap().unwrap();
+        assert_eq!(refused.reason, AdminRefusedReason::NotToYourself);
+        // Another admin removing the last admin is refused too. Make bob an
+        // admin, remove ann through bob after bob demotes nobody: with two
+        // admins ann may be demoted, with one left she may not be removed.
+        w.harness
+            .send(
+                &admin,
+                SetPersonRole {
+                    person: w.bob.id.clone(),
+                    role: Role::Admin,
+                },
+            )
+            .await;
+        let _: PersonChanged = w.harness.next().decode().unwrap().unwrap();
+        let as_bob = actor_of(&w.bob, CoreRole::Admin);
+        w.harness
+            .send(
+                &as_bob,
+                RemovePerson {
+                    person: w.ann.id.clone(),
+                },
+            )
+            .await;
+        let _: PersonChanged = w.harness.next().decode().unwrap().unwrap();
+        w.harness
+            .send(
+                &as_bob,
+                SetPersonRole {
+                    person: w.bob.id.clone(),
+                    role: Role::Member,
+                },
+            )
+            .await;
+        let refused: AdminRefused = w.harness.next().decode().unwrap().unwrap();
+        assert_eq!(refused.reason, AdminRefusedReason::LastAdmin);
+    }
+
+    #[tokio::test]
+    async fn member_cannot_remove_or_read_another_person() {
+        let w = world();
+        let member = actor_of(&w.bob, CoreRole::Member);
+        w.harness
+            .send(
+                &member,
+                RemovePerson {
+                    person: w.ann.id.clone(),
+                },
+            )
+            .await;
+        let _: PermissionDenied = w.harness.next().decode().unwrap().unwrap();
+        w.harness
+            .send(
+                &member,
+                GetPerson {
+                    person: w.ann.id.clone(),
+                },
+            )
+            .await;
+        let _: PermissionDenied = w.harness.next().decode().unwrap().unwrap();
+        w.harness
+            .send(
+                &member,
+                GetPerson {
+                    person: w.bob.id.clone(),
+                },
+            )
+            .await;
+        let found: PersonFound = w.harness.next().decode().unwrap().unwrap();
+        assert!(!found.person.has_photo);
+    }
+
+    #[test]
+    fn photos_are_stored_read_and_limited() {
+        let w = world();
+        let admin = &w.harness.admin;
+        let bob = w.bob_credential.as_str();
+        let ann_credential = admin
+            .identity
+            .register_device(NewDevice {
+                id: DeviceId("d2".into()),
+                kind: DeviceKind::Personal,
+                person: Some(w.ann.id.clone()),
+                name: "laptop".into(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap()
+            .0;
+        let png = Some("image/png");
+
+        // A member may not set another person's photo.
+        assert_eq!(
+            admin.store_photo(Some(bob), &w.ann.id.0, png, b"x"),
+            Err(StatusCode::FORBIDDEN)
+        );
+        // No credential, no entry.
+        assert_eq!(
+            admin.read_photo(None, &w.bob.id.0),
+            Err(StatusCode::UNAUTHORIZED)
+        );
+        assert_eq!(
+            admin.read_photo(Some(bob), &w.bob.id.0),
+            Err(StatusCode::NOT_FOUND)
+        );
+        // A member sets their own, and any device reads it.
+        admin
+            .store_photo(Some(bob), &w.bob.id.0, png, b"first")
+            .unwrap();
+        admin
+            .store_photo(Some(bob), &w.bob.id.0, png, b"second")
+            .unwrap();
+        assert_eq!(
+            admin
+                .read_photo(Some(&ann_credential), &w.bob.id.0)
+                .unwrap(),
+            ("image/png".to_string(), b"second".to_vec())
+        );
+        assert!(admin.has_photo(&w.bob.id).unwrap());
+        // An admin sets anyone's.
+        admin
+            .store_photo(
+                Some(&ann_credential),
+                &w.bob.id.0,
+                Some("image/webp"),
+                b"by ann",
+            )
+            .unwrap();
+        assert_eq!(
+            admin.read_photo(Some(bob), &w.bob.id.0).unwrap().1,
+            b"by ann".to_vec()
+        );
+        // Only the latest file is kept.
+        let files = std::fs::read_dir(admin.data_dir.join("photos"))
+            .unwrap()
+            .count();
+        assert_eq!(files, 1);
+        // Wrong type and too big.
+        assert_eq!(
+            admin.store_photo(Some(bob), &w.bob.id.0, Some("text/plain"), b"x"),
+            Err(StatusCode::UNSUPPORTED_MEDIA_TYPE)
+        );
+        let big = vec![0u8; super::super::photos::MAX_PHOTO_BYTES + 1];
+        assert_eq!(
+            admin.store_photo(Some(bob), &w.bob.id.0, png, &big),
+            Err(StatusCode::PAYLOAD_TOO_LARGE)
+        );
+    }
+}

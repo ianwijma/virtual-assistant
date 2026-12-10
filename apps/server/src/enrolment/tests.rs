@@ -7,6 +7,9 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 
 use super::*;
+use heem_core::fakes::FakeClock;
+
+use crate::db::Database;
 
 /// A matcher whose "embedding" is the first sample of the first frame.
 struct FirstSampleMatcher;
@@ -68,8 +71,12 @@ fn recordings_of(value: i16, wake_word: &str, wake_word_count: usize) -> Vec<Enr
     recordings
 }
 
-fn service() -> (Enrolment, Arc<MemoryVoiceStore>) {
-    let store = Arc::new(MemoryVoiceStore::new());
+fn memory_store() -> Arc<DatabaseVoiceStore> {
+    Arc::new(DatabaseVoiceStore::new(Database::open_in_memory().unwrap()))
+}
+
+fn service() -> (Enrolment, Arc<DatabaseVoiceStore>) {
+    let store = memory_store();
     (
         Enrolment::new(store.clone(), Arc::new(FirstSampleMatcher)),
         store,
@@ -99,7 +106,7 @@ async fn enrolment_is_refused_with_too_few_wake_word_recordings() {
             need: 5
         })
     );
-    assert!(store.voiceprints().is_empty());
+    assert!(store.voiceprints().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -142,8 +149,8 @@ async fn deleted_person_is_no_longer_recognised() {
         )
         .await
         .unwrap();
-    enrolment.delete(&person("ana"));
-    assert!(store.recordings(&person("ana")).is_empty());
+    enrolment.delete(&person("ana")).unwrap();
+    assert!(store.recordings(&person("ana")).unwrap().is_empty());
     assert_eq!(
         enrolment.identify(&clip(100), 0.5).await,
         SpeakerMatch::Unrecognised
@@ -151,7 +158,7 @@ async fn deleted_person_is_no_longer_recognised() {
 }
 
 /// A matcher that matches the first voiceprint, after deleting that person.
-struct DeletingMatcher(Arc<MemoryVoiceStore>);
+struct DeletingMatcher(Arc<DatabaseVoiceStore>);
 
 #[async_trait]
 impl SpeakerMatcher for DeletingMatcher {
@@ -169,14 +176,14 @@ impl SpeakerMatcher for DeletingMatcher {
         enrolled: &[Voiceprint],
         _strictness: f32,
     ) -> Result<SpeakerMatch, PortError> {
-        self.0.delete_person(&enrolled[0].person);
+        self.0.delete_person(&enrolled[0].person).unwrap();
         Ok(SpeakerMatch::Person(enrolled[0].person.clone()))
     }
 }
 
 #[tokio::test]
 async fn person_deleted_during_a_match_is_unrecognised() {
-    let store = Arc::new(MemoryVoiceStore::new());
+    let store = memory_store();
     let enrolment = Enrolment::new(store.clone(), Arc::new(DeletingMatcher(store.clone())));
     enrolment
         .enrol(
@@ -194,7 +201,7 @@ async fn person_deleted_during_a_match_is_unrecognised() {
 }
 
 /// A matcher that deletes the person while making their voiceprint.
-struct DeletingWhileEnrollingMatcher(Arc<MemoryVoiceStore>);
+struct DeletingWhileEnrollingMatcher(Arc<DatabaseVoiceStore>);
 
 #[async_trait]
 impl SpeakerMatcher for DeletingWhileEnrollingMatcher {
@@ -203,7 +210,7 @@ impl SpeakerMatcher for DeletingWhileEnrollingMatcher {
         person: &PersonId,
         recordings: Vec<Vec<AudioFrame>>,
     ) -> Result<Voiceprint, PortError> {
-        self.0.delete_person(person);
+        self.0.delete_person(person).unwrap();
         FirstSampleMatcher.enrol(person, recordings).await
     }
 
@@ -221,7 +228,7 @@ impl SpeakerMatcher for DeletingWhileEnrollingMatcher {
 
 #[tokio::test]
 async fn deleting_while_enrolling_keeps_nothing() {
-    let store = Arc::new(MemoryVoiceStore::new());
+    let store = memory_store();
     let enrolment = Enrolment::new(
         store.clone(),
         Arc::new(DeletingWhileEnrollingMatcher(store.clone())),
@@ -235,8 +242,8 @@ async fn deleting_while_enrolling_keeps_nothing() {
         )
         .await;
     assert_eq!(result, Err(EnrolmentError::Superseded));
-    assert!(store.recordings(&person("ana")).is_empty());
-    assert!(store.voiceprint(&person("ana")).is_none());
+    assert!(store.recordings(&person("ana")).unwrap().is_empty());
+    assert!(store.voiceprint(&person("ana")).unwrap().is_none());
 }
 
 #[tokio::test]
@@ -251,16 +258,18 @@ async fn remade_voiceprints_come_from_kept_recordings() {
         )
         .await
         .unwrap();
-    let attempt = store.begin_enrolment(&person("ana"));
-    store.save_enrolment(
-        &person("ana"),
-        attempt,
-        recordings_of(100, "heem", 5),
-        Voiceprint {
-            person: person("ana"),
-            data: vec![0],
-        },
-    );
+    let attempt = store.begin_enrolment(&person("ana")).unwrap();
+    store
+        .save_enrolment(
+            &person("ana"),
+            attempt,
+            recordings_of(100, "heem", 5),
+            Voiceprint {
+                person: person("ana"),
+                data: vec![0],
+            },
+        )
+        .unwrap();
     enrolment.remake_voiceprints().await.unwrap();
     assert_eq!(
         enrolment.identify(&clip(100), 0.5).await,
@@ -293,34 +302,50 @@ async fn duplicate_sentence_ids_count_once() {
 
 #[test]
 fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
-    let store = MemoryVoiceStore::new();
+    let store = memory_store();
     let ana = person("ana");
     let voiceprint = Voiceprint {
         person: ana.clone(),
         data: vec![1],
     };
-    let attempt = store.begin_enrolment(&ana);
-    store.save_enrolment(
-        &ana,
-        attempt,
-        recordings_of(100, "heem", 5),
-        voiceprint.clone(),
+    let attempt = store.begin_enrolment(&ana).unwrap();
+    store
+        .save_enrolment(
+            &ana,
+            attempt,
+            recordings_of(100, "heem", 5),
+            voiceprint.clone(),
+        )
+        .unwrap();
+    let (version, _) = store.recordings_with_version(&ana).unwrap().unwrap();
+    store.delete_person(&ana).unwrap();
+    assert!(
+        !store
+            .save_voiceprint_if_enrolment(version, voiceprint.clone())
+            .unwrap()
     );
-    let (version, _) = store.recordings_with_version(&ana).unwrap();
-    store.delete_person(&ana);
-    assert!(!store.save_voiceprint_if_enrolment(version, voiceprint.clone()));
-    assert!(store.voiceprint(&ana).is_none());
+    assert!(store.voiceprint(&ana).unwrap().is_none());
 
-    let attempt = store.begin_enrolment(&ana);
-    store.save_enrolment(
-        &ana,
-        attempt,
-        recordings_of(100, "heem", 5),
-        voiceprint.clone(),
+    let attempt = store.begin_enrolment(&ana).unwrap();
+    store
+        .save_enrolment(
+            &ana,
+            attempt,
+            recordings_of(100, "heem", 5),
+            voiceprint.clone(),
+        )
+        .unwrap();
+    assert!(
+        !store
+            .save_voiceprint_if_enrolment(version, voiceprint.clone())
+            .unwrap()
     );
-    assert!(!store.save_voiceprint_if_enrolment(version, voiceprint.clone()));
-    let (current, _) = store.recordings_with_version(&ana).unwrap();
-    assert!(store.save_voiceprint_if_enrolment(current, voiceprint));
+    let (current, _) = store.recordings_with_version(&ana).unwrap().unwrap();
+    assert!(
+        store
+            .save_voiceprint_if_enrolment(current, voiceprint)
+            .unwrap()
+    );
 }
 
 fn report(snippet: Option<Vec<AudioFrame>>) -> WrongMatchReport {
@@ -346,29 +371,118 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
         )
         .await
         .unwrap();
-    let before = store.voiceprints();
+    let before = store.voiceprints().unwrap();
 
-    let log = Arc::new(MemoryWrongMatchLog::new());
+    let server_clock = Arc::new(FakeClock::new(Timestamp(1_000)));
+    let log = Arc::new(DatabaseWrongMatchLog::new(
+        Database::open_in_memory().unwrap(),
+        server_clock.clone(),
+    ));
     let notices = Arc::new(RecordingAdminNotices::new());
-    let reporter = WrongMatchReporter::new(log.clone(), notices.clone());
+    let reporter = WrongMatchReporter::new(log.clone(), notices.clone(), server_clock);
 
-    let kept = reporter.report_wrong_match(report(Some(clip(7))), true);
-    let dropped = reporter.report_wrong_match(report(Some(clip(7))), false);
+    // The report carries a device time far from the server's: it is ignored.
+    let mut wrong_clock = report(Some(clip(7)));
+    wrong_clock.at = Timestamp(999_999_999);
+    let kept = reporter.report_wrong_match(wrong_clock, true).unwrap();
+    let dropped = reporter
+        .report_wrong_match(report(Some(clip(7))), false)
+        .unwrap();
 
     assert_eq!(kept, SpeakerMatch::Unrecognised);
     assert_eq!(dropped, SpeakerMatch::Unrecognised);
-    let entries = log.entries();
+    let entries = log.reports().unwrap();
     assert_eq!(entries.len(), 2);
-    assert!(entries[0].snippet_sent);
-    assert!(!entries[1].snippet_sent);
+    assert!(entries[0].1.snippet_sent);
+    assert!(!entries[1].1.snippet_sent);
+    assert_eq!(entries[0].1.wake_word_snippet, Some(clip(7)));
+    assert_eq!(entries[1].1.wake_word_snippet, None);
     let sent = notices.sent();
     assert_eq!(sent.len(), 2);
-    assert_eq!(sent[0].wake_word_snippet, Some(clip(7)));
+    assert_eq!(sent[0].report, entries[0].0);
+    assert_eq!(sent[1].report, entries[1].0);
     assert_eq!(
-        sent[0].snippet_kept_until,
+        entries[0].1.snippet_kept_until,
         Some(Timestamp(1_000 + SNIPPET_KEEP_MILLISECONDS))
     );
-    assert_eq!(sent[1].wake_word_snippet, None);
-    assert_eq!(sent[1].snippet_kept_until, None);
-    assert_eq!(store.voiceprints(), before);
+    assert_eq!(entries[1].1.snippet_kept_until, None);
+    assert_eq!(store.voiceprints().unwrap(), before);
+}
+
+#[tokio::test]
+async fn voices_and_reports_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("heem.db");
+    let t0 = 1_000;
+    let t1 = t0 + 1_000;
+    let clock = Arc::new(FakeClock::new(Timestamp(t0)));
+
+    // First run: enrol A and B, make two reports with snippets.
+    {
+        let db = Database::open(&path).unwrap();
+        let store = Arc::new(DatabaseVoiceStore::new(db.clone()));
+        let enrolment = Enrolment::new(store, Arc::new(FirstSampleMatcher));
+        for (name, value) in [("ana", 100), ("ben", 200)] {
+            enrolment
+                .enrol(
+                    &person(name),
+                    &wake_words(),
+                    recordings_of(value, "heem", 5),
+                    EnrolmentRequirements::default(),
+                )
+                .await
+                .unwrap();
+        }
+        let log = Arc::new(DatabaseWrongMatchLog::new(db, clock.clone()));
+        let reporter =
+            WrongMatchReporter::new(log, Arc::new(RecordingAdminNotices::new()), clock.clone());
+        for at in [t0, t1] {
+            let mut wrong = report(Some(clip(7)));
+            wrong.at = Timestamp(at);
+            clock.set(Timestamp(at));
+            reporter.report_wrong_match(wrong, true).unwrap();
+        }
+    }
+
+    // Second run: everything is still there.
+    {
+        let db = Database::open(&path).unwrap();
+        let store = Arc::new(DatabaseVoiceStore::new(db.clone()));
+        let enrolment = Enrolment::new(store, Arc::new(FirstSampleMatcher));
+        let log = DatabaseWrongMatchLog::new(db, clock.clone());
+        assert_eq!(
+            enrolment.identify(&clip(100), 0.5).await,
+            SpeakerMatch::Person(person("ana"))
+        );
+        let reports = log.reports().unwrap();
+        assert_eq!(reports.len(), 2);
+        assert!(reports.iter().all(|(_, r)| r.wake_word_snippet.is_some()));
+
+        // The clock passes 30 days after the first report, with no new report:
+        // the read itself leaves the old snippet out.
+        clock.set(Timestamp(t0 + SNIPPET_KEEP_MILLISECONDS));
+        let reports = log.reports().unwrap();
+        assert_eq!(reports.len(), 2);
+        assert_eq!(reports[0].1.wake_word_snippet, None);
+        assert!(reports[1].1.wake_word_snippet.is_some());
+
+        enrolment.delete(&person("ana")).unwrap();
+    }
+
+    // Third run: A is gone, B is not.
+    {
+        let db = Database::open(&path).unwrap();
+        let store = Arc::new(DatabaseVoiceStore::new(db));
+        let enrolment = Enrolment::new(store.clone(), Arc::new(FirstSampleMatcher));
+        assert!(store.recordings(&person("ana")).unwrap().is_empty());
+        assert!(store.voiceprint(&person("ana")).unwrap().is_none());
+        assert_ne!(
+            enrolment.identify(&clip(100), 0.5).await,
+            SpeakerMatch::Person(person("ana"))
+        );
+        assert_eq!(
+            enrolment.identify(&clip(200), 0.5).await,
+            SpeakerMatch::Person(person("ben"))
+        );
+    }
 }
