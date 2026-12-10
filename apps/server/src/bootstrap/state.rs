@@ -4,11 +4,11 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, RwLock};
 
 use heem_core::approvals::SettledApproval;
-use heem_core::fakes::FakeLists;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
 use heem_modules::feedback::feedback_tools;
+use heem_modules::lists::tools as list_tools;
 use heem_modules::notifications::tools as notification_tools;
 use heem_modules::{Gateway, base_tools};
 use heem_voice::wake::WakeSensitivity;
@@ -32,6 +32,7 @@ use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog};
 use crate::feedback::{FeedbackService, GitHubIssues};
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
+use crate::lists::{ListService, ListsEventLog, SqliteListStore};
 use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -71,7 +72,9 @@ pub struct AppState {
     /// The live connections.
     pub connections: Arc<Registry>,
     /// The event logs, as the connections read and write them.
-    pub event_log: Arc<SqliteEventLog>,
+    pub event_log: Arc<ListsEventLog>,
+    /// The lists, as the assistant's tools use them.
+    pub lists: Arc<ListService>,
     /// The announcement on the home network.
     pub announcer: Announcer,
     /// Guards every privileged write (set-up, devices, invites, people, the first
@@ -127,14 +130,17 @@ impl AppState {
     ) -> Result<Self, PortError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let identity = Identity::new(database.clone(), clock.clone());
-        let event_log = Arc::new(SqliteEventLog::new(
+        let sqlite_log = Arc::new(SqliteEventLog::new(
             database.clone(),
             Arc::new(identity.clone()),
             clock.clone(),
         ));
+        let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
+        let lists = Arc::new(ListService::new(list_store.clone()));
+        lists.create_household_shopping()?;
+        // Devices push list events through this log, so they reach the lists tables too.
+        let event_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
-        // The real lists replace the fake ones with a later package.
-        let lists = Arc::new(FakeLists::new(event_log.clone(), clock.clone()));
         let connections = Arc::new(Registry::new());
         let notification_calendar = Arc::new(HouseholdCalendar::new());
         let notifications = Arc::new(NotificationService::new(
@@ -155,8 +161,9 @@ impl AppState {
             Arc::new(GitHubIssues::default()),
         ));
         let mut gateway = Gateway::new(permissions.clone());
-        for tool in base_tools(lists)
+        for tool in base_tools(lists.clone())
             .into_iter()
+            .chain(list_tools(lists.clone()))
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
         {
@@ -255,6 +262,7 @@ impl AppState {
             waiting_devices,
             connections,
             event_log,
+            lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
