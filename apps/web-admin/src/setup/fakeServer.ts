@@ -46,6 +46,7 @@ export function createFakeServerTransport(): Transport {
         );
         break;
       case "setup.household":
+      case "setup.speech":
         send("setup.saved", {}, sent.id);
         break;
     }

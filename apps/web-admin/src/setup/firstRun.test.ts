@@ -1,4 +1,4 @@
-import { createBridge } from "@heem/bridge";
+import { createBridge, type Envelope } from "@heem/bridge";
 import { expect, test } from "vitest";
 import { createFakeAssistantInterface } from "./assistants";
 import { createFakeServerTransport } from "./fakeServer";
@@ -9,8 +9,31 @@ import {
   saveAiProvider,
   saveHousehold,
   saveMailAccount,
+  saveSpeech,
   waitForSetupNeeded,
 } from "./firstRun";
+
+test("continue on the speech step sends setup.speech in the chosen language", async () => {
+  const fake = createFakeServerTransport();
+  const sentMessages: Envelope[] = [];
+  const bridge = createBridge({
+    ...fake,
+    post(text) {
+      sentMessages.push(JSON.parse(text) as Envelope);
+      fake.post(text);
+    },
+  });
+
+  await saveSpeech(bridge, "en");
+
+  const speech = sentMessages.find((sent) => sent.type === "setup.speech");
+  expect(speech?.body).toEqual({
+    provider: "moonshine",
+    language: "en",
+    voice: "ljspeech",
+  });
+  bridge.close();
+});
 
 test("the first run goes from the welcome to the people page", async () => {
   const bridge = createBridge(createFakeServerTransport());

@@ -367,6 +367,26 @@ export async function saveAiProviderOnServer(
   };
 }
 
+// The speech the assistant starts with (decision 722); the pane has no pickers.
+export const SPEECH_PROVIDER = "moonshine";
+export const SPEECH_VOICE = "ljspeech";
+
+/**
+ * Saves the speech step with `setup.speech`: the fixed provider and voice, in
+ * the language chosen on the welcome step. Rejects with one line when the
+ * server refuses it.
+ */
+export async function saveSpeech(bridge: Bridge, language: string) {
+  const answer = await bridge.request("setup.speech", {
+    provider: SPEECH_PROVIDER,
+    language,
+    voice: SPEECH_VOICE,
+  });
+  if (answer.type === "setup.refused") {
+    throw new Error("The server did not save the speech settings.");
+  }
+}
+
 /** A person on the people page. */
 export type Person = {
   /** The server's id of the person; absent on the mock. */
