@@ -371,12 +371,13 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
-        self.note_assistant_access(
-            actor,
-            &existing,
-            AdminAccessKind::Change,
-            "assistants.change",
-        );
+        // The previous and the new owner, once each.
+        let owners: BTreeSet<&PersonId> =
+            existing.owner.iter().chain(changed.owner.iter()).collect();
+        for owner in owners {
+            self.access_log
+                .note(actor, owner, AdminAccessKind::Change, "assistants.change");
+        }
         self.reply(
             actor,
             re,
@@ -481,13 +482,16 @@ impl Admin {
             .chain(existing.owner.iter())
             .cloned()
             .collect();
-        if let AssistantDevices::Named(devices) = &changed.devices {
-            people.extend(
-                devices
-                    .iter()
-                    .filter_map(|device| self.identity.device_record(device).ok().flatten())
-                    .filter_map(|record| record.person),
-            );
+        // Devices it was put on and devices it was taken from.
+        for devices in [&changed.devices, &existing.devices] {
+            if let AssistantDevices::Named(devices) = devices {
+                people.extend(
+                    devices
+                        .iter()
+                        .filter_map(|device| self.identity.device_record(device).ok().flatten())
+                        .filter_map(|record| record.person),
+                );
+            }
         }
         for person in &people {
             self.access_log

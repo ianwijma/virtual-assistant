@@ -28,16 +28,23 @@ fn core_owner(owner: &SettingOwner) -> CoreOwner {
     }
 }
 
+/// What `save_over` did.
+pub(super) struct SavedOver {
+    /// The keys that were not saved: denied, invalid or still stale.
+    pub(super) not_saved: Vec<String>,
+    /// How many writes were stored.
+    pub(super) applied: usize,
+}
+
 impl Admin {
     /// Save settings from the panel, which writes over what is there: a write that was
-    /// stale is sent again once, on the version the log gave back. Returns the keys
-    /// that were not saved: denied, invalid or still stale.
+    /// stale is sent again once, on the version the log gave back.
     pub(super) async fn save_over(
         &self,
         actor: &Actor,
         owner: &CoreOwner,
         values: Vec<(String, serde_json::Value)>,
-    ) -> Result<Vec<String>, PortError> {
+    ) -> Result<SavedOver, PortError> {
         let writes: Vec<SettingWrite> = values
             .into_iter()
             .map(|(setting_key, value)| SettingWrite {
@@ -55,6 +62,7 @@ impl Admin {
                 .map(|write| write.setting_key.clone())
         };
         let outcome = self.settings.save(actor, writes.clone()).await?;
+        let mut applied = outcome.applied.len();
         let mut not_saved: Vec<String> = outcome
             .denied
             .iter()
@@ -75,6 +83,7 @@ impl Admin {
             .collect();
         if !again.is_empty() {
             let second = self.settings.save(actor, again.clone()).await?;
+            applied += second.applied.len();
             not_saved.extend(
                 second
                     .denied
@@ -84,7 +93,7 @@ impl Admin {
                     .filter_map(|change| key_of(change, &again)),
             );
         }
-        Ok(not_saved)
+        Ok(SavedOver { not_saved, applied })
     }
 
     /// Note an admin's read or change of the settings of a person or of a
@@ -185,10 +194,10 @@ impl Admin {
                     .into_iter()
                     .map(|value| (value.setting_key, value.value))
                     .collect();
-                let asked: Vec<String> = values.iter().map(|(key, _)| key.clone()).collect();
-                let denied = self.save_over(actor, &owner, values).await?;
-                // One entry per request, when a key was written for someone.
-                if asked.iter().any(|key| !denied.contains(key)) {
+                let saved = self.save_over(actor, &owner, values).await?;
+                let denied = saved.not_saved;
+                // One entry for the owner, when a write was really applied.
+                if saved.applied > 0 {
                     self.note_settings_access(
                         actor,
                         &message.owner,

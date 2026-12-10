@@ -10,6 +10,7 @@ use heem_protocol::Envelope;
 use heem_protocol::admin::{
     AdminRefusedReason, IssueSignInCode, IssueSignInCodeForDevice, SignInCodeIssued,
 };
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::Timestamp;
 
 use super::Admin;
@@ -53,8 +54,15 @@ impl Admin {
                 let known = self
                     .identity
                     .person_by_email(&email)?
-                    .is_some_and(|person| !person.removed);
-                if known {
+                    .filter(|person| !person.removed);
+                if let Some(person) = known {
+                    // Signing in as another person is a change to them.
+                    self.access_log.note(
+                        actor,
+                        &person.id,
+                        AdminAccessKind::Change,
+                        "signin.code_issue",
+                    );
                     self.issue_code(actor, envelope, &email, ADMIN_ISSUED);
                 } else {
                     self.refuse(actor, re, AdminRefusedReason::NotFound, None);
