@@ -1,14 +1,11 @@
-import type { Bridge, SetupNeeded, Welcome } from "@heem/bridge";
-import { Banner } from "@heem/ui";
+import type { Bridge, Role, SetupNeeded, Welcome } from "@heem/bridge";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
 import { createAssistantInterface } from "./setup/assistants";
 import {
-  checkAdmin,
-  NOT_AN_ADMIN,
   type Opened,
-  refuseSignIn,
   trackAssignedAssistants,
+  trackGrant,
 } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
@@ -19,6 +16,8 @@ export type Start = {
   route: Route;
   householdName: string;
   device?: string;
+  person?: string;
+  role?: Role;
   mailAccountSet: boolean;
 };
 
@@ -27,23 +26,23 @@ export type Start = {
  * path runs at start-up, after a reload and after a sign-in (`afterSignIn`,
  * on the connection that has just been granted).
  *
- * A signed-in browser is asked `people.list` first: only an admin stays. The
- * default assistant exists when the server offered no set-up; after a sign-in
- * the server does not offer it again, so the assigned assistants tell.
+ * The role comes from the welcome, or from the grant after a sign-in: a
+ * member goes to their own page. The default assistant exists when the server
+ * offered no set-up; after a sign-in the server does not offer it again, so
+ * the assigned assistants tell.
  */
 export async function chooseStart(
   bridge: Bridge,
-  welcome: Pick<Welcome, "household_name" | "device">,
+  welcome: Pick<Welcome, "household_name" | "device" | "person" | "role">,
   location: string | undefined,
   needed: SetupNeeded | undefined,
   assignedAssistants: () => number,
   afterSignIn = false,
 ): Promise<Start> {
-  const device = welcome.device;
+  const { device, person, role } = welcome;
   const signedIn = device !== undefined;
-  const admin = signedIn ? await checkAdmin(bridge) : "unchecked";
   let defaultAssistantExists = false;
-  if (signedIn && admin === "admin") {
+  if (signedIn && role === "admin") {
     if (afterSignIn) {
       // A ping after the sign-in makes sure `assistants.assigned` has come;
       // the listener was attached when the panel started.
@@ -56,7 +55,7 @@ export async function chooseStart(
   const route = startRoute({
     location,
     signedIn,
-    admin,
+    role,
     setupNeeded: needed !== undefined || (signedIn && !defaultAssistantExists),
     mailAccountSet: needed?.mail_account_set ?? false,
     defaultAssistantExists,
@@ -65,6 +64,8 @@ export async function chooseStart(
     route,
     householdName: welcome.household_name,
     device,
+    person,
+    role,
     mailAccountSet: needed?.mail_account_set ?? false,
   };
 }
@@ -80,6 +81,8 @@ export function App(props: { bridge: Bridge }) {
   // Listens from the start, for as long as the connection lives, so
   // `assistants.assigned` is never missed.
   const assigned = useMemo(() => trackAssignedAssistants(bridge), [bridge]);
+  // The same for `signin.granted`: it carries the role of a fresh sign-in.
+  const grant = useMemo(() => trackGrant(bridge), [bridge]);
 
   // The kept location comes before the welcome, and `setup.needed` right after
   // it. A ping goes after both, and its answer comes after both: then it is
@@ -117,20 +120,15 @@ export function App(props: { bridge: Bridge }) {
 
   if (opened) return <Frame bridge={bridge} opened={opened} />;
   if (!start) return null;
-  const { route, householdName, device, mailAccountSet } = start;
+  const { route, householdName, device, person, role, mailAccountSet } = start;
   switch (route.screen) {
-    case "check":
-      return null;
-    case "offline":
+    case "member":
       return (
-        <div className="p-6">
-          <Banner kind="error">
-            Cannot reach the server. Reload to try again.
-          </Banner>
-        </div>
+        <Frame
+          bridge={bridge}
+          opened={{ householdName, device, person, role: "member" }}
+        />
       );
-    case "refused":
-      return <Refusing bridge={bridge} device={device} />;
     case "people":
     case "person":
       return (
@@ -139,6 +137,8 @@ export function App(props: { bridge: Bridge }) {
           opened={{
             householdName,
             device,
+            person,
+            role,
             personId: route.screen === "person" ? route.id : undefined,
           }}
         />
@@ -151,15 +151,16 @@ export function App(props: { bridge: Bridge }) {
           onSignedIn={async (signedDevice) => {
             const chosen = await chooseStart(
               bridge,
-              { household_name: householdName, device: signedDevice },
+              {
+                household_name: householdName,
+                device: signedDevice,
+                ...grant.granted(),
+              },
               location,
               undefined,
               assigned.count,
               true,
             );
-            if (chosen.route.screen === "refused") {
-              return refuseSignIn(bridge, signedDevice);
-            }
             setStart(chosen);
           }}
         />
@@ -176,25 +177,9 @@ export function App(props: { bridge: Bridge }) {
               ? { step: route.step, householdName, device }
               : undefined
           }
-          onDone={setOpened}
+          // The set-up is always made by the first admin.
+          onDone={(done) => setOpened({ ...done, role: "admin" })}
         />
       );
   }
-}
-
-/** A restored sign-in that is not an admin's: the same clean-up as a refused sign-in. */
-function Refusing(props: { bridge: Bridge; device?: string }) {
-  const { bridge, device } = props;
-  const [problem, setProblem] = useState("");
-  useEffect(() => {
-    if (device === undefined) return;
-    refuseSignIn(bridge, device).catch((error: Error) =>
-      setProblem(error.message),
-    );
-  }, [bridge, device]);
-  return (
-    <div className="p-6">
-      <Banner kind="error">{problem || NOT_AN_ADMIN}</Banner>
-    </div>
-  );
 }

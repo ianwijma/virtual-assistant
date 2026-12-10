@@ -3,7 +3,6 @@ import { type Route, type StartInput, startRoute } from "./startRoute";
 
 const base: StartInput = {
   signedIn: false,
-  admin: "unchecked",
   setupNeeded: false,
   mailAccountSet: false,
   defaultAssistantExists: false,
@@ -11,7 +10,7 @@ const base: StartInput = {
 const signed: StartInput = {
   ...base,
   signedIn: true,
-  admin: "admin",
+  role: "admin",
   defaultAssistantExists: true,
 };
 
@@ -49,19 +48,14 @@ const cases: [string, StartInput, Route][] = [
   ],
   ["unsigned, set up", base, { screen: "signin" }],
   [
-    "signed in, not checked",
-    { ...signed, admin: "unchecked" },
-    { screen: "check" },
+    "signed in member, stored people",
+    { ...signed, role: "member", location: "people" },
+    { screen: "member" },
   ],
   [
-    "signed in, denied",
-    { ...signed, admin: "denied", location: "people" },
-    { screen: "refused" },
-  ],
-  [
-    "signed in, no answer",
-    { ...signed, admin: "unreachable", location: "people" },
-    { screen: "offline" },
+    "signed in member, set-up unfinished",
+    { ...signed, role: "member", setupNeeded: true },
+    { screen: "member" },
   ],
   [
     "returning admin, set-up unfinished, nothing stored",

@@ -1,3 +1,4 @@
+import type { Role } from "@heem/bridge";
 import { setupStepOf } from "./setup/firstRun";
 
 /** The set-up steps by number, as the page location names them. */
@@ -7,16 +8,14 @@ const HOUSEHOLD_STEP = 3;
 const AI_PROVIDER_STEP = 4;
 const SPEECH_STEP = 5;
 
-/** The server's answer to `people.list`: only an admin may see the list. */
-export type AdminCheck = "admin" | "denied" | "unreachable" | "unchecked";
-
 /** What decides the first screen: the same at start-up, after a sign-in and after a reload. */
 export type StartInput = {
   /** The text of the stored `session.page_location`, if any. */
   location?: string;
   /** The welcome carried a device. */
   signedIn: boolean;
-  admin: AdminCheck;
+  /** The role the welcome or the sign-in grant carried. */
+  role?: Role;
   /** The server says the set-up is not finished. */
   setupNeeded: boolean;
   mailAccountSet: boolean;
@@ -28,14 +27,12 @@ export type StartInput = {
   defaultAssistantExists: boolean;
 };
 
-/** The screen to show. `check` means: ask the server `people.list` first. */
+/** The screen to show. `member` is the frame on the member's own page. */
 export type Route =
   | { screen: "welcome" }
   | { screen: "setup"; step: number }
   | { screen: "signin" }
-  | { screen: "refused" }
-  | { screen: "offline" }
-  | { screen: "check" }
+  | { screen: "member" }
   | { screen: "people" }
   | { screen: "person"; id: string };
 
@@ -45,8 +42,7 @@ export type Route =
  * - Not signed in, set-up offered: the mail or email step the location names,
  *   else the welcome. With a saved mail account the email step comes first.
  * - Not signed in, no set-up offered: the sign-in form.
- * - Signed in: the server must have said it is an admin, else `check` or
- *   `refused`.
+ * - Signed in, not an admin: the member's own page in the frame.
  * - Signed in admin, set-up unfinished: the household step or a later stored
  *   one, never past the AI provider while no default assistant exists.
  * - Signed in admin, set-up done: the Speech step when it is stored, else
@@ -66,9 +62,7 @@ export function startRoute(input: StartInput): Route {
     }
     return { screen: "welcome" };
   }
-  if (input.admin === "unchecked") return { screen: "check" };
-  if (input.admin === "denied") return { screen: "refused" };
-  if (input.admin === "unreachable") return { screen: "offline" };
+  if (input.role !== "admin") return { screen: "member" };
   if (input.setupNeeded || !input.defaultAssistantExists) {
     const later = Math.max(HOUSEHOLD_STEP, step ?? HOUSEHOLD_STEP);
     return { screen: "setup", step: Math.min(later, AI_PROVIDER_STEP) };
