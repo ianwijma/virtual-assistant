@@ -2,6 +2,7 @@ import {
   Chat,
   Cpu,
   Desktop,
+  Key,
   Microphone,
   Plus,
   Robot,
@@ -43,6 +44,11 @@ import {
   createServerSpeechApi,
 } from "../pages/speech/api";
 import {
+  createFakeVaultApi,
+  createServerVaultApi,
+  VaultPage,
+} from "../pages/vault";
+import {
   keepPageLocation,
   listPeopleOnServer,
   type Opened,
@@ -61,6 +67,7 @@ const DESTINATIONS = [
     summary: "What the assistants think with.",
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
+  { name: "Vault", icon: Key, summary: "The secrets the server uses." },
   { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
 ];
 
@@ -136,6 +143,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const onServer = !import.meta.env.DEV;
   const [people, setPeople] = useState<Person[]>(() =>
     import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [],
+  );
+  const [vaultApi] = useState(() =>
+    onServer
+      ? createServerVaultApi(bridge)
+      : createFakeVaultApi(["openrouter_api_key"]),
   );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
@@ -242,7 +254,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   }, [afterSave, pageChanged, destination]);
   const assistantOpen = assistants.adding || assistants.chosen !== undefined;
   // A destination without a list of items has two columns.
-  const noList = destination === "AI providers" || destination === "Speech";
+  const noList =
+    destination === "AI providers" ||
+    destination === "Speech" ||
+    destination === "Vault";
   // With two columns the third level (an item) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
@@ -250,15 +265,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     deep &&
     ((destination === "People" && person !== undefined) ||
       (destination === "Assistants" && assistantOpen));
-  const showDestinations = phone ? level === "destinations" : true;
-  const showList = !noList && (phone ? level === "list" : true);
-  let showPage = phone ? level === "page" : !narrow || rail;
-  if (noList) showPage = !phone || level !== "destinations";
+  // With no list column, the page takes the place of the list.
+  const shownLevel = noList && level === "list" ? "page" : level;
+  const showDestinations = phone ? shownLevel === "destinations" : true;
+  const showList = !noList && (phone ? shownLevel === "list" : true);
+  const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
   else if (noList) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
-  else if (narrow) columns = "grid-cols-[15rem_1fr]";
+  else if (narrow || noList) columns = "grid-cols-[15rem_1fr]";
 
   return (
     <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
@@ -405,7 +421,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             Back
           </BackLink>
         ) : null}
-        {destination === "AI providers" ? (
+        {destination === "Vault" ? (
+          <VaultPage api={vaultApi} />
+        ) : destination === "AI providers" ? (
           <AiProvidersPage
             aiProvidersApi={assistants.apis.aiProvidersApi}
             onChangedChange={setPageChanged}

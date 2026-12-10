@@ -1,8 +1,15 @@
 // The speech interface of the page. `createServerSpeechApi` speaks to the real
 // server through Settings and the speech tests; the fake serves previews and tests.
 
-import type { AudioFrame, Bridge, SettingValue } from "@heem/bridge";
+import type {
+  AudioFrame,
+  Bridge,
+  Favourite,
+  ListedVoice,
+  SettingValue,
+} from "@heem/bridge";
 import { ask } from "../assistants/ask";
+import { sameFavourite } from "./favourites";
 
 /** A choice in a list: what is stored, and what the admin reads. */
 export type SpeechChoice = { value: string; title: string };
@@ -45,21 +52,27 @@ export const LANGUAGES: readonly SpeechChoice[] = [
   { value: "en", title: "English" },
 ];
 
-/** The voices each text-to-speech provider offers (mock data). */
-export const VOICES: Readonly<Record<string, readonly SpeechChoice[]>> = {
-  piper: [
-    { value: "ljspeech", title: "LJ Speech" },
-    { value: "amy", title: "Amy" },
-  ],
-  kokoro: [
-    { value: "heart", title: "Heart" },
-    { value: "michael", title: "Michael" },
-  ],
-  elevenlabs: [{ value: "rachel", title: "Rachel" }],
-  cartesia: [{ value: "sonic", title: "Sonic" }],
+/** One voice the server offers, as `speech.list_voices` reports it. */
+export type SpeechVoice = {
+  voiceId: string;
+  name: string;
+  /** The text-to-speech provider the voice belongs to. */
+  providerName: string;
+  /** The language it speaks, for example `en`. */
+  language: string;
+  installed: boolean;
+  downloadBytes?: number;
 };
 
 export interface SpeechApi {
+  /** The voices an admin can choose, from every text-to-speech provider. */
+  voices(): Promise<SpeechVoice[]>;
+  /** The voices and models the person who asks has starred. */
+  favourites(): Promise<Favourite[]>;
+  /** Stars a voice or a model; resolves with every favourite. */
+  addFavourite(favourite: Favourite): Promise<Favourite[]>;
+  /** Takes the star off; resolves with every favourite. */
+  removeFavourite(favourite: Favourite): Promise<Favourite[]>;
   settings(): Promise<SpeechSettings>;
   saveSettings(settings: SpeechSettings): Promise<SpeechSettings>;
   devices(): Promise<DeviceSensitivity[]>;
@@ -103,12 +116,24 @@ const numberOf = (values: SettingValue[], key: string) => {
   return typeof value === "number" ? value : undefined;
 };
 
-/** The text-to-speech provider whose voices hold the voice; the first one otherwise. */
-function providerOfVoice(voice: string): string {
-  const found = Object.keys(VOICES).find((provider) =>
-    VOICES[provider]?.some((one) => one.value === voice),
+const toVoice = (one: ListedVoice): SpeechVoice => ({
+  voiceId: one.voice_id,
+  name: one.name,
+  providerName: one.provider_name,
+  language: one.language,
+  installed: one.installed,
+  downloadBytes: one.download_bytes,
+});
+
+/** The text-to-speech provider that owns the voice; the default one when no listed voice is it. */
+export function providerOfVoice(
+  voices: readonly SpeechVoice[],
+  voiceId: string,
+): string {
+  return (
+    voices.find((one) => one.voiceId === voiceId)?.providerName ??
+    DEFAULT_SETTINGS.textToSpeech
   );
-  return found ?? Object.keys(VOICES)[0] ?? "";
 }
 
 /** Plays the frames and resolves when the sound has ended. Resolves at once without Web Audio. */
@@ -139,22 +164,29 @@ async function playFrames(frames: AudioFrame[]): Promise<void> {
 
 /** The speech settings on the real server, through the bridge. */
 export function createServerSpeechApi(bridge: Bridge): SpeechApi {
+  const listVoices = async () =>
+    (
+      await ask(bridge, "speech.list_voices", {}, "speech.voices_listed")
+    ).voices.map(toVoice);
   const readHousehold = async (): Promise<SpeechSettings> => {
-    const answer = await ask(
-      bridge,
-      "settings.read",
-      {
-        owner: { type: "household" },
-        setting_keys: Object.values(SETTING_KEYS),
-      },
-      "settings.values",
-    );
+    const [answer, voices] = await Promise.all([
+      ask(
+        bridge,
+        "settings.read",
+        {
+          owner: { type: "household" },
+          setting_keys: Object.values(SETTING_KEYS),
+        },
+        "settings.values",
+      ),
+      listVoices(),
+    ]);
     const voice = textOf(answer.values, SETTING_KEYS.voice);
     return {
       speechToText:
         textOf(answer.values, SETTING_KEYS.speechToText) ??
         DEFAULT_SETTINGS.speechToText,
-      textToSpeech: providerOfVoice(voice ?? DEFAULT_SETTINGS.voice),
+      textToSpeech: providerOfVoice(voices, voice ?? DEFAULT_SETTINGS.voice),
       language:
         textOf(answer.values, SETTING_KEYS.language) ??
         DEFAULT_SETTINGS.language,
@@ -179,6 +211,22 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
     }
   };
   return {
+    voices: listVoices,
+    favourites: async () =>
+      (await ask(bridge, "favourites.list", {}, "favourites.listed"))
+        .favourites,
+    addFavourite: async (favourite) =>
+      (await ask(bridge, "favourites.add", { favourite }, "favourites.listed"))
+        .favourites,
+    removeFavourite: async (favourite) =>
+      (
+        await ask(
+          bridge,
+          "favourites.remove",
+          { favourite },
+          "favourites.listed",
+        )
+      ).favourites,
     settings: readHousehold,
     // The text-to-speech provider has no setting of its own: the voice implies it.
     async saveSettings(settings) {
@@ -256,9 +304,20 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
   };
 }
 
-/** A fake that keeps the settings in memory. Defaults: Moonshine, Piper "ljspeech", threshold 0.8. */
+/** The voices of the fake: a few of each provider, all installed. */
+const FAKE_VOICES: readonly SpeechVoice[] = [
+  { voiceId: "ljspeech", name: "LJ Speech", providerName: "piper" },
+  { voiceId: "amy", name: "Amy", providerName: "piper" },
+  { voiceId: "heart", name: "Heart", providerName: "kokoro" },
+  { voiceId: "michael", name: "Michael", providerName: "kokoro" },
+  { voiceId: "rachel", name: "Rachel", providerName: "elevenlabs" },
+  { voiceId: "sonic", name: "Sonic", providerName: "cartesia" },
+].map((voice) => ({ ...voice, language: "en", installed: true }));
+
+/** A fake that keeps the settings and favourites in memory. Defaults: Moonshine, Piper "ljspeech", threshold 0.8. */
 export function createFakeSpeechApi(): SpeechApi {
   let saved: SpeechSettings = { ...DEFAULT_SETTINGS };
+  let favourites: Favourite[] = [{ type: "voice", voice_id: "heart" }];
   const devices: DeviceSensitivity[] = [
     {
       deviceId: "device-1",
@@ -272,6 +331,18 @@ export function createFakeSpeechApi(): SpeechApi {
     },
   ];
   return {
+    voices: async () => FAKE_VOICES.map((voice) => ({ ...voice })),
+    favourites: async () => [...favourites],
+    async addFavourite(favourite) {
+      if (!favourites.some((one) => sameFavourite(one, favourite))) {
+        favourites = [...favourites, favourite];
+      }
+      return [...favourites];
+    },
+    async removeFavourite(favourite) {
+      favourites = favourites.filter((one) => !sameFavourite(one, favourite));
+      return [...favourites];
+    },
     settings: async () => ({ ...saved }),
     async saveSettings(settings) {
       saved = { ...settings };

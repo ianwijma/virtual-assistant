@@ -1,4 +1,4 @@
-// The 25 core components, one folder each.
+// The 26 core components, one folder each.
 export * from "./avatar/Avatar";
 export * from "./badge/Badge";
 export { formatCount } from "./badge/count";
@@ -21,6 +21,16 @@ export * from "./row/Row";
 export * from "./search/Search";
 export * from "./segmented/Segmented";
 export * from "./select/Select";
+export * from "./selector/Selector";
+export {
+  type SelectorDownload,
+  type SelectorEntry,
+  type SelectorEntryKey,
+  type SelectorEntryList,
+  type SelectorProvider,
+  type SelectorProviderBlock,
+  sameEntry,
+} from "./selector/selector";
 export * from "./slider/Slider";
 export * from "./surface/Surface";
 export * from "./swatch/Swatch";

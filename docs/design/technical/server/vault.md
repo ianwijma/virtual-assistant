@@ -34,7 +34,10 @@ Status: draft. Only the outline is decided.
   vault. This is built in M1, the joined path.
 - **The admin panel lists the names of the stored secrets, and can set,
   replace or remove a secret.** It never shows a stored secret back: the
-  server sends no secret to the panel (decision 1203).
+  server sends no secret to the panel (decision 1203). A secret's name is
+  shown as stored. Setting a name that is already stored replaces its
+  value without a warning, as `vault.set` does. Removing asks first.
+  See [the web admin](../clients/web-admin.md).
 - **Encrypting the secrets comes later,** together with the vault for
   sealed data and the password manager. The vault is built so that
   encryption can be added without a painful migration.

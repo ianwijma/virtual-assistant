@@ -1,4 +1,4 @@
-import { type DeviceSensitivity, type SpeechSettings, VOICES } from "./api";
+import type { DeviceSensitivity, SpeechSettings, SpeechVoice } from "./api";
 
 /** What the page edits: the household settings and every device's own value. */
 export type SpeechDraft = {
@@ -6,13 +6,16 @@ export type SpeechDraft = {
   devices: DeviceSensitivity[];
 };
 
-/** Changes the text-to-speech provider; the voice goes back to its first voice. */
-export function withTextToSpeech(
+/** Chooses the household voice; its provider is the voice's own. */
+export function withVoice(
   settings: SpeechSettings,
-  provider: string,
+  voice: SpeechVoice,
 ): SpeechSettings {
-  const voice = VOICES[provider]?.[0]?.value ?? "";
-  return { ...settings, textToSpeech: provider, voice };
+  return {
+    ...settings,
+    textToSpeech: voice.providerName,
+    voice: voice.voiceId,
+  };
 }
 
 /** Switches a device's own sensitivity on (at the household value) or off. */

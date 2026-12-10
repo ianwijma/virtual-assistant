@@ -23,8 +23,17 @@ export type AiProvider = {
 /** The address Ollama listens on by default. */
 export const DEFAULT_OLLAMA_ADDRESS = "http://localhost:11434";
 
+/** One model a provider reports (decision 1357: all of them). */
+export type AiModel = {
+  /** The name the provider knows it by, which an assistant keeps. */
+  modelName: string;
+  displayName: string;
+};
+
 export interface AiProvidersApi {
   list(): Promise<AiProvider[]>;
+  /** Every model the provider reports. Rejects with the server's words when it is not set up or cannot be reached. */
+  models(providerName: ProviderName): Promise<AiModel[]>;
   /** Keeps the OpenRouter key in the vault (`openrouter_api_key`). */
   saveKey(providerName: ProviderName, key: string): Promise<AiProvider>;
   /** Keeps the address Ollama is reached at on the home network. */
@@ -94,6 +103,18 @@ export function createServerAiProvidersApi(bridge: Bridge): AiProvidersApi {
   };
   return {
     list,
+    async models(providerName) {
+      const answer = await ask(
+        bridge,
+        "ai_providers.list_models",
+        { provider_name: providerName },
+        "ai_providers.models_listed",
+      );
+      return answer.models.map((one) => ({
+        modelName: one.model_name,
+        displayName: one.display_name,
+      }));
+    },
     async saveKey(providerName, key) {
       await ask(
         bridge,
@@ -115,6 +136,19 @@ export function createServerAiProvidersApi(bridge: Bridge): AiProvidersApi {
     },
   };
 }
+
+/** The models of each provider in the fake. */
+const FAKE_MODELS: Partial<Record<ProviderName, readonly string[]>> = {
+  openrouter: [
+    "openai/gpt-4o-mini",
+    "anthropic/claude-haiku-4.5",
+    "google/gemini-2.5-flash",
+    "mistralai/mistral-small-3.2",
+  ],
+  ollama: ["llama3.2", "qwen3:8b", "mistral-nemo", "gemma3:12b"],
+  claude_code: ["sonnet", "opus", "haiku"],
+  codex: ["gpt-5-codex", "gpt-5"],
+};
 
 /** A fake that keeps the providers in memory. OpenRouter is set up, as after the set-up. */
 export function createFakeAiProvidersApi(): AiProvidersApi {
@@ -155,6 +189,15 @@ export function createFakeAiProvidersApi(): AiProvidersApi {
   };
   return {
     list: async () => providers.map((provider) => ({ ...provider })),
+    async models(providerName) {
+      if (!find(providerName).setUp) {
+        throw new Error("The server could not do that now. Not set up.");
+      }
+      return (FAKE_MODELS[providerName] ?? []).map((modelName) => ({
+        modelName,
+        displayName: modelName,
+      }));
+    },
     async saveKey(providerName, key) {
       const provider = find(providerName);
       provider.setUp = key.trim() !== "";

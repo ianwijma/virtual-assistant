@@ -29,7 +29,15 @@ fulfils "a screen for every setting".
 - The installing of, and signing in to, a vendor's AI command-line tool.
 - The [vault](../server/vault.md): the names of the stored secrets, and
   setting, replacing or removing a secret. A stored secret is never
-  shown back.
+  shown back. "Vault" is a side-bar destination after Speech, with a key
+  icon, and has two columns, with no list column. Its page lists the
+  stored names in one inset list, each with "Replace" and "Remove", and
+  "Add a secret" below. A name is shown as stored, for example
+  `openrouter_api_key`; friendly labels for known names can come later.
+  "Remove" asks first, in a sheet "Remove <name>?" that says "Anything
+  that uses this secret stops working until it is set again.", with
+  Cancel and Remove. "Add a secret" with a name that is already stored
+  replaces the value without a warning, as the server's `vault.set` does.
 
 The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
@@ -152,7 +160,37 @@ are a plain list under the search field.
   the size of the chat's text, and what it is signed in as. For a
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
-- **The Speech page** holds the provider, language and voice, the
+- **The voice and the model of an assistant are chosen with one
+  selector** (reading, see "Open questions"), a core component of the
+  catalog: a compact button that shows the provider and the chosen name,
+  and a popup (a sheet on a phone) with the providers, a search box and a
+  list whose rows are chosen with a click; a voice can be played as a
+  preview without choosing it. It replaces the Voice select and the Model
+  text field on the assistant's page and the voice select on the Speech
+  page. It is designed and approved by the owner before it is built. The
+  earlier assistant is a reference only; its code is not ported. Its
+  design is in [the visual design](../../visual/admin-panel.md).
+- **The messages that list the voices (with provider, language and
+  whether installed) and the models of an AI provider** are added by the
+  thread of the admin pages for assistants, AI and speech, in a small
+  protocol and server pull request of its own, merged before the selector
+  is used in the pages.
+- **Favourites of the selector are each person's own.** An admin's stars
+  show only for that admin.
+- **The voice catalogue and the download of a voice are built by the
+  package "Speech engines in the server".** The catalogue starts with the
+  Piper voice ljspeech and the Kokoro voices. Until that package is
+  merged, the selector shows the voices the server reports, which is an
+  empty list on a real server, and the download control stays hidden. See
+  [text to speech](../voice/text-to-speech.md).
+- **The model list of the selector shows every model the provider
+  reports.** "Use a model by name" takes any model.
+- **After a provider change the model is not chosen.** When an admin
+  changes an assistant's provider, the selector shows "Choose a model"
+  and Save waits until the admin picks one of the new provider's models.
+  See [AI providers](../server/ai-providers.md).
+- **The Speech page** holds the provider, language and voice (chosen with
+  that selector), the
   sensitivity of the wake word, and a button to test each. It does not
   hold the interruption numbers for now; they keep their defaults. See
   [speech to text](../voice/speech-to-text.md) and
@@ -331,3 +369,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   timings of each assistant (250 ms and 600 ms, set per assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
+- Reading: the voice and the model of an assistant are chosen with one
+  selector, a core component of the catalog, like the voice and model
+  picker of the earlier assistant: a compact button that shows the
+  provider and the chosen name, and a popup (a sheet on a phone) with the
+  providers, a search box and a list whose rows are chosen with a click; a
+  voice can be played as a preview without choosing it. It replaces the
+  Voice select and the Model text field on the assistant's page and the
+  voice select on the Speech page. It is designed and approved by the
+  owner before it is built. The earlier assistant is a reference only; its
+  code is not ported. [The visual design](../../visual/admin-panel.md)

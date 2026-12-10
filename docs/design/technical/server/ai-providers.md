@@ -141,6 +141,20 @@ server compiles it into A2UI JSON, checks it against our catalog, and
 sends it back to the model to fix when it is wrong. This is one path for
 every provider, command-line tools included. See [A2UI](../a2ui.md).
 
+The messages that list the models of an AI provider (and the voices) are
+added by the thread of the admin pages for assistants, AI and speech, in
+a small protocol and server pull request of its own, merged before the
+selector is used in the pages. See
+[the admin panel](../clients/web-admin.md).
+
+The model list of the selector shows every model the provider reports,
+whether or not it can call tools. "Use a model by name" takes any model.
+
+After an admin changes an assistant's provider, the selector shows
+nothing chosen for the model ("Choose a model"), and Save waits until the
+admin picks one of the new provider's models. The old provider's model is
+never kept for the new provider.
+
 ## Open questions
 
 None at the moment.
