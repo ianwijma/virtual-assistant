@@ -666,7 +666,7 @@ impl Session {
             return Ok(());
         };
         let assistants = self.state.assistants.for_device(&principal.device)?;
-        let figures = assistant_figures(&self.state.figures, &assistants);
+        let figures = assistant_figures(self.state.figures, &assistants);
         self.send(&figures);
         Ok(())
     }
