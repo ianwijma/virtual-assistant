@@ -532,3 +532,60 @@ fn an_item_added_and_ticked_offline_keeps_both() {
         ));
     });
 }
+
+#[test]
+fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
+    let db = Database::open_in_memory().unwrap();
+    db.with(|connection| {
+        connection
+            .execute(
+                "INSERT INTO people (person_id, email, role, invited_at) \
+                 VALUES ('p1', 'p1@example.org', 'member', 0)",
+                [],
+            )
+            .map(|_| ())
+    })
+    .unwrap();
+    let store = SqliteListStore::new(db, Arc::new(FakeClock::new(Timestamp(1000))));
+    let private = LogId::Person(heem_protocol::ids::PersonId("p1".to_string()));
+    let server_event = |kind: &str, key: &str, data: Value| NewEvent {
+        change: None,
+        kind: kind.to_string(),
+        record_key: Some(key.to_string()),
+        based_on: None,
+        by: None,
+        data,
+    };
+    store
+        .record(
+            &private,
+            server_event(
+                "list.created",
+                "list:list-p",
+                json!({ "list_id": "list-p", "list_name": "Mine", "list_kind": "checklist" }),
+            ),
+        )
+        .unwrap();
+    store
+        .record(
+            &private,
+            server_event(
+                "list.item_added",
+                "list:list-p/item:item-s",
+                json!({ "list_id": "list-p", "item_id": "item-s", "item_text": "secret" }),
+            ),
+        )
+        .unwrap();
+    let edit = NewEvent {
+        change: Some(ChangeId("h-edit".to_string())),
+        kind: "list.item_changed".to_string(),
+        record_key: Some("list:list-p/item:item-s".to_string()),
+        based_on: Some(Version(5)),
+        by: None,
+        data: json!({ "list_id": "list-p", "item_id": "item-s", "item_text": "x", "ticked": null }),
+    };
+    let Appended::Refused { current, .. } = store.record(&LogId::Household, edit).unwrap() else {
+        panic!("the edit must be refused");
+    };
+    assert_eq!(current, None);
+}

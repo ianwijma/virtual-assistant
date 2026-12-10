@@ -345,6 +345,12 @@ impl Tool for Remember {
             self.lists.add_item(&ctx.actor, &list.id, line).await?;
             lines += 1;
         }
-        Ok(json!({ "note": list.name, "lines": lines }))
+        let mut result = json!({ "note": list.name, "lines": lines });
+        if ctx.actor.person.is_none() {
+            result["notice"] = json!(
+                "I made this as a household list that everyone sees, because I do not know who you are."
+            );
+        }
+        Ok(result)
     }
 }

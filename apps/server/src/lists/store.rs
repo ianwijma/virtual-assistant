@@ -98,10 +98,23 @@ impl SqliteListStore {
                     let current = current_version(&transaction, log, record_key)?;
                     if current != based_on {
                         return Ok(Appended::Refused {
-                            current: current_row(&transaction, record_key)?,
+                            current: current_row(&transaction, log, record_key)?,
                             version: current,
                         });
                     }
+                }
+                if event.change.is_some()
+                    && event.kind == LIST_ITEM_ADDED
+                    && let Some(record_key) = event.record_key.as_deref()
+                    && let Ok(added) = serde_json::from_value::<ListItemAdded>(event.data.clone())
+                    && record_key == item_key(&added.list_id, &added.item_id)
+                    && list_in_log(&transaction, log, &added.list_id)?
+                    && item_exists(&transaction, &added.list_id, &added.item_id)?
+                {
+                    return Ok(Appended::Refused {
+                        current: current_row(&transaction, log, record_key)?,
+                        version: current_version(&transaction, log, record_key)?,
+                    });
                 }
                 if event.kind == LIST_CREATED
                     && let Ok(created) = serde_json::from_value::<ListCreated>(event.data.clone())
@@ -109,7 +122,7 @@ impl SqliteListStore {
                 {
                     let key = list_key(&created.list_id);
                     return Ok(Appended::Refused {
-                        current: current_row(&transaction, &key)?,
+                        current: current_row(&transaction, log, &key)?,
                         version: current_version(&transaction, log, &key)?,
                     });
                 }
@@ -117,7 +130,7 @@ impl SqliteListStore {
             let mut appended = append_in(&transaction, log, at, &event)?;
             if let Appended::Refused { current, .. } = &mut appended
                 && let Some(record_key) = event.record_key.as_deref()
-                && let Some(row) = current_row(&transaction, record_key)?
+                && let Some(row) = current_row(&transaction, log, record_key)?
             {
                 *current = Some(row);
             }
@@ -247,14 +260,20 @@ fn unchanged_since_add(
 }
 
 /// The row the tables hold now for a list or item record key, as the refusal's current
-/// value. `None` when the key is not a list key or the row is gone.
+/// value. `None` when the key is not a list key, the row is gone, or its list does not
+/// belong to `log` (a refusal must not show another log's row).
 fn current_row(
     transaction: &Transaction<'_>,
+    log: &LogId,
     record_key: &str,
 ) -> rusqlite::Result<Option<serde_json::Value>> {
     let Some(rest) = record_key.strip_prefix("list:") else {
         return Ok(None);
     };
+    let list_part = rest.split_once("/item:").map_or(rest, |(list, _)| list);
+    if !list_in_log(transaction, log, &ListId(list_part.to_string()))? {
+        return Ok(None);
+    }
     if let Some((list, item)) = rest.split_once("/item:") {
         return transaction
             .query_row(
