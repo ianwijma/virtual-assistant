@@ -1,0 +1,274 @@
+use futures::StreamExt;
+use heem_core::ports::ai::{
+    AiEvent, AiProvider, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall,
+};
+use heem_core::ports::permission::Risk;
+use heem_core::ports::tool::ToolSpec;
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+
+use super::{OpenRouterProvider, ProviderRouting};
+
+fn message(role: ChatRole, text: &str) -> ChatMessage {
+    ChatMessage {
+        role,
+        text: text.to_string(),
+        tool_calls: Vec::new(),
+        tool_call_id: None,
+    }
+}
+
+fn list_tool_spec() -> ToolSpec {
+    ToolSpec {
+        name: "lists.add_item".to_string(),
+        module: "lists".to_string(),
+        description: "Add an item to a list, for example the shopping list.".to_string(),
+        parameters: json!({
+            "type": "object",
+            "properties": {
+                "list": { "type": "string" },
+                "text": { "type": "string" }
+            },
+            "required": ["list", "text"]
+        }),
+        risk: Risk::Change,
+        approval: None,
+        touches_admin_matters: false,
+    }
+}
+
+fn request(model: &str, messages: Vec<ChatMessage>) -> AiRequest {
+    AiRequest {
+        model: model.to_string(),
+        messages,
+        tools: vec![list_tool_spec()],
+    }
+}
+
+/// Read one HTTP request and return its head and body.
+async fn read_request(socket: &mut tokio::net::TcpStream) -> (String, String) {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let read = socket.read(&mut chunk).await.unwrap();
+        assert!(
+            read > 0,
+            "the client closed before the request was complete"
+        );
+        buffer.extend_from_slice(&chunk[..read]);
+        let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") else {
+            continue;
+        };
+        let head = String::from_utf8_lossy(&buffer[..end]).to_string();
+        let length = head
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().unwrap())
+            })
+            .unwrap_or(0);
+        if buffer.len() >= end + 4 + length {
+            let body = String::from_utf8_lossy(&buffer[end + 4..end + 4 + length]).to_string();
+            return (head, body);
+        }
+    }
+}
+
+/// A fake OpenRouter that answers one request per entry of `answers`, each
+/// with these server-sent event lines. It returns the head and body of every
+/// request it got.
+async fn fake_openrouter(
+    answers: Vec<Vec<&'static str>>,
+) -> (String, JoinHandle<Vec<(String, String)>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut received = Vec::new();
+        for lines in answers {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            received.push(read_request(&mut socket).await);
+            let body: String = lines.iter().map(|line| format!("{line}\n\n")).collect();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{body}"
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.shutdown().await.unwrap();
+        }
+        received
+    });
+    (format!("http://{addr}/"), server)
+}
+
+const DONE: &str = "data: [DONE]";
+const STOP_CHUNK: &str = r#"data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"#;
+
+fn tool_call_chunks() -> Vec<&'static str> {
+    vec![
+        ": OPENROUTER PROCESSING",
+        r#"data: {"choices":[{"delta":{"role":"assistant","content":"","reasoning_details":[{"type":"reasoning.encrypted","data":"abc","index":0}],"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lists__add_item","arguments":""}}]}}]}"#,
+        ": OPENROUTER PROCESSING",
+        r#"data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"hm","index":1}],"tool_calls":[{"index":0,"function":{"arguments":"{\"list\":\"shop"}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ping\",\"text\":\"eggs\"}"}}]},"finish_reason":"tool_calls"}]}"#,
+        r#"data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":4},"cost":0.001}}"#,
+        DONE,
+    ]
+}
+
+async fn collect(provider: &OpenRouterProvider, request: AiRequest) -> Vec<AiEvent> {
+    let stream = provider.stream(request).await.expect("the stream starts");
+    stream.collect().await
+}
+
+#[tokio::test]
+async fn streamed_tool_call_is_assembled_and_request_asks_for_usage() {
+    let (base_url, server) = fake_openrouter(vec![tool_call_chunks()]).await;
+    let provider = OpenRouterProvider::with_base_url("secret-key".to_string(), base_url);
+    let events = collect(
+        &provider,
+        request(
+            "openai/gpt-4o-mini",
+            vec![message(ChatRole::User, "Add eggs")],
+        ),
+    )
+    .await;
+    let received = server.await.unwrap();
+
+    assert_eq!(events.len(), 2, "unexpected events: {events:?}");
+    match &events[0] {
+        AiEvent::ToolCall(call) => {
+            assert_eq!(call.id, "call_1");
+            assert_eq!(call.name, "lists.add_item");
+            assert_eq!(call.args, json!({"list":"shopping","text":"eggs"}));
+        }
+        other => panic!("expected a tool call, got {other:?}"),
+    }
+    assert_eq!(
+        events[1],
+        AiEvent::Done {
+            stop: StopReason::ToolCalls
+        }
+    );
+
+    let (head, body) = &received[0];
+    assert!(
+        head.starts_with("POST /chat/completions"),
+        "unexpected head: {head}"
+    );
+    assert!(
+        head.to_lowercase()
+            .contains("authorization: bearer secret-key")
+    );
+    let body: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(body["usage"]["include"], true);
+    assert_eq!(body["stream_options"]["include_usage"], true);
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["tools"][0]["function"]["name"], "lists__add_item");
+}
+
+#[tokio::test]
+async fn thinking_is_sent_back_with_the_tool_call() {
+    let (base_url, server) =
+        fake_openrouter(vec![tool_call_chunks(), vec![STOP_CHUNK, DONE]]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let mut messages = vec![message(ChatRole::User, "Add eggs")];
+    let events = collect(&provider, request("openai/o3", messages.clone())).await;
+    let call: ToolCall = events
+        .iter()
+        .find_map(|event| match event {
+            AiEvent::ToolCall(call) => Some(call.clone()),
+            _ => None,
+        })
+        .expect("a tool call");
+    messages.push(ChatMessage {
+        role: ChatRole::Assistant,
+        text: String::new(),
+        tool_calls: vec![call.clone()],
+        tool_call_id: None,
+    });
+    messages.push(ChatMessage {
+        role: ChatRole::Tool,
+        text: "done".to_string(),
+        tool_calls: Vec::new(),
+        tool_call_id: Some(call.id),
+    });
+    let events = collect(&provider, request("openai/o3", messages)).await;
+    assert_eq!(
+        events.last(),
+        Some(&AiEvent::Done {
+            stop: StopReason::Finished
+        })
+    );
+    let received = server.await.unwrap();
+
+    let body: Value = serde_json::from_str(&received[1].1).unwrap();
+    assert_eq!(
+        body["messages"][1]["reasoning_details"],
+        json!([
+            {"type":"reasoning.encrypted","data":"abc","index":0},
+            {"type":"reasoning.text","text":"hm","index":1}
+        ])
+    );
+    assert_eq!(body["messages"][1]["content"], Value::Null);
+    assert_eq!(
+        body["messages"][1]["tool_calls"][0]["function"]["name"],
+        "lists__add_item"
+    );
+    assert_eq!(body["messages"][2]["tool_call_id"], "call_1");
+}
+
+#[tokio::test]
+async fn cache_markers_only_for_models_that_take_them() {
+    let (base_url, server) =
+        fake_openrouter(vec![vec![STOP_CHUNK, DONE], vec![STOP_CHUNK, DONE]]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let messages = vec![
+        message(ChatRole::System, "Be short."),
+        message(ChatRole::User, "Hi"),
+    ];
+    collect(
+        &provider,
+        request("anthropic/claude-sonnet-4", messages.clone()),
+    )
+    .await;
+    collect(&provider, request("openai/gpt-4o-mini", messages)).await;
+    let received = server.await.unwrap();
+
+    let marked: Value = serde_json::from_str(&received[0].1).unwrap();
+    let marker = json!({"type":"ephemeral"});
+    assert_eq!(marked["messages"][0]["content"][0]["text"], "Be short.");
+    assert_eq!(marked["messages"][0]["content"][0]["cache_control"], marker);
+    assert_eq!(marked["messages"][1]["content"][0]["cache_control"], marker);
+
+    let plain: Value = serde_json::from_str(&received[1].1).unwrap();
+    assert_eq!(plain["messages"][0]["content"], "Be short.");
+    assert_eq!(plain["messages"][1]["content"], "Hi");
+    assert!(!received[1].1.contains("cache_control"));
+}
+
+#[tokio::test]
+async fn routing_is_sent_only_when_set() {
+    let (base_url, server) =
+        fake_openrouter(vec![vec![STOP_CHUNK, DONE], vec![STOP_CHUNK, DONE]]).await;
+    let steered = OpenRouterProvider::with_base_url("k".to_string(), base_url.clone())
+        .with_routing(ProviderRouting {
+            order: Some(vec!["x".to_string()]),
+            allow_fallbacks: Some(false),
+            ..ProviderRouting::default()
+        });
+    let messages = vec![message(ChatRole::User, "Hi")];
+    collect(&steered, request("openai/gpt-4o-mini", messages.clone())).await;
+    let plain = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    collect(&plain, request("openai/gpt-4o-mini", messages)).await;
+    let received = server.await.unwrap();
+
+    let with: Value = serde_json::from_str(&received[0].1).unwrap();
+    assert_eq!(
+        with["provider"],
+        json!({"order":["x"],"allow_fallbacks":false})
+    );
+    let without: Value = serde_json::from_str(&received[1].1).unwrap();
+    assert!(without.get("provider").is_none());
+}

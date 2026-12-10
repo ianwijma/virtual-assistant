@@ -1,0 +1,202 @@
+//! The request body OpenRouter's `chat/completions` takes, and our request
+//! mapped to it.
+
+use std::collections::HashMap;
+
+use heem_core::ports::PortError;
+use heem_core::ports::ai::{AiRequest, ChatMessage, ChatRole};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// What stands for a dot in a tool name. OpenAI-style APIs allow only
+/// letters, digits, `_` and `-` in a function name.
+const DOT: &str = "__";
+
+/// The name sent to the model: `lists.add_item` becomes `lists__add_item`.
+pub fn encode_tool_name(name: &str) -> String {
+    name.replace('.', DOT)
+}
+
+/// The name of a tool as the rest of the system knows it.
+pub fn decode_tool_name(name: &str) -> String {
+    name.replace(DOT, ".")
+}
+
+/// Which company serves the model. Every field is optional and left out of
+/// the request when it is not set.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct ProviderRouting {
+    /// Companies to try, in this order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<String>>,
+    /// Whether OpenRouter may fall back to another company.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_fallbacks: Option<bool>,
+    /// Whether the company must support every parameter of the request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub require_parameters: Option<bool>,
+    /// How to sort the companies, for example `price` or `latency`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<String>,
+    /// Whether a company may keep the prompts: `allow` or `deny`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_collection: Option<String>,
+}
+
+/// The thinking of earlier replies, by the id of each tool call in them.
+pub(super) type ReasoningStore = HashMap<String, Vec<Value>>;
+
+/// The body of one chat request.
+#[derive(Debug, Serialize)]
+pub(super) struct ChatBody {
+    model: String,
+    stream: bool,
+    usage: Usage,
+    stream_options: StreamOptions,
+    messages: Vec<Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<WireTool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<ProviderRouting>,
+}
+
+#[derive(Debug, Serialize)]
+struct Usage {
+    include: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct StreamOptions {
+    include_usage: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct WireTool {
+    r#type: &'static str,
+    function: WireFunction,
+}
+
+#[derive(Debug, Serialize)]
+struct WireFunction {
+    name: String,
+    description: String,
+    parameters: Value,
+}
+
+/// Only these models take the prompt-keeping markers.
+fn takes_cache_markers(model: &str) -> bool {
+    model.starts_with("anthropic/") || model.starts_with("google/gemini")
+}
+
+fn text_content(text: &str, marked: bool) -> Value {
+    if marked {
+        json!([{ "type": "text", "text": text, "cache_control": { "type": "ephemeral" } }])
+    } else {
+        Value::String(text.to_owned())
+    }
+}
+
+fn wire_message(
+    message: &ChatMessage,
+    marked: bool,
+    reasoning: &ReasoningStore,
+) -> Result<Value, PortError> {
+    Ok(match message.role {
+        ChatRole::System => {
+            json!({ "role": "system", "content": text_content(&message.text, marked) })
+        }
+        ChatRole::User => json!({ "role": "user", "content": text_content(&message.text, marked) }),
+        ChatRole::Assistant => {
+            let mut wire = json!({ "role": "assistant" });
+            wire["content"] = if message.text.is_empty() && !message.tool_calls.is_empty() {
+                Value::Null
+            } else {
+                Value::String(message.text.clone())
+            };
+            if !message.tool_calls.is_empty() {
+                wire["tool_calls"] = message
+                    .tool_calls
+                    .iter()
+                    .map(|call| {
+                        json!({
+                            "id": call.id,
+                            "type": "function",
+                            "function": {
+                                "name": encode_tool_name(&call.name),
+                                "arguments": call.args.to_string(),
+                            },
+                        })
+                    })
+                    .collect();
+                if let Some(details) = reasoning.get(&message.tool_calls[0].id) {
+                    wire["reasoning_details"] = Value::Array(details.clone());
+                }
+            }
+            wire
+        }
+        ChatRole::Tool => {
+            let id = message
+                .tool_call_id
+                .as_ref()
+                .ok_or_else(|| PortError::other("a tool result message has no tool_call_id"))?;
+            json!({ "role": "tool", "tool_call_id": id, "content": text_content(&message.text, marked) })
+        }
+    })
+}
+
+/// Map our request to the body.
+pub(super) fn chat_body(
+    request: &AiRequest,
+    routing: Option<&ProviderRouting>,
+    reasoning: &ReasoningStore,
+) -> Result<ChatBody, PortError> {
+    let markers = takes_cache_markers(&request.model);
+    let last_system = request
+        .messages
+        .iter()
+        .rposition(|message| message.role == ChatRole::System);
+    let last = request.messages.len().checked_sub(1);
+    let mut messages = Vec::with_capacity(request.messages.len());
+    for (index, message) in request.messages.iter().enumerate() {
+        let marked = markers
+            && (Some(index) == last_system
+                || (Some(index) == last
+                    && matches!(message.role, ChatRole::User | ChatRole::Tool)));
+        messages.push(wire_message(message, marked, reasoning)?);
+    }
+    let tools = request
+        .tools
+        .iter()
+        .map(|spec| WireTool {
+            r#type: "function",
+            function: WireFunction {
+                name: encode_tool_name(&spec.name),
+                description: spec.description.clone(),
+                parameters: spec.parameters.clone(),
+            },
+        })
+        .collect();
+    Ok(ChatBody {
+        model: request.model.clone(),
+        stream: true,
+        usage: Usage { include: true },
+        stream_options: StreamOptions {
+            include_usage: true,
+        },
+        messages,
+        tools,
+        provider: routing.cloned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_names_round_trip() {
+        assert_eq!(encode_tool_name("lists.add_item"), "lists__add_item");
+        assert_eq!(decode_tool_name("lists__add_item"), "lists.add_item");
+        assert_eq!(decode_tool_name(&encode_tool_name("a.b_c")), "a.b_c");
+    }
+}

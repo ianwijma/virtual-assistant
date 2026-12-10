@@ -1,22 +1,17 @@
-//! The OpenRouter provider, called through the `genai` crate.
-//!
-//! `genai` has an OpenRouter adapter. A service target resolver points it at
-//! the base URL and gives it the API key, so the key is never read from the
-//! environment and the URL can be changed for a test.
+//! OpenRouter, through our own small client for its `chat/completions` with
+//! server-sent events.
 
-mod mapping;
 mod stream;
+#[cfg(test)]
+mod tests;
+mod wire;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use genai::adapter::AdapterKind;
-use genai::chat::ChatOptions;
-use genai::resolver::{AuthData, Endpoint, ServiceTargetResolver};
-use genai::{Client, ModelIden, ServiceTarget};
 use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest};
-use heem_core::ports::{PortError, Stream, boxed};
+use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 
-pub use mapping::{decode_tool_name, encode_tool_name};
+pub use wire::{ProviderRouting, decode_tool_name, encode_tool_name};
 
 /// The address of OpenRouter's API.
 const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1/";
@@ -24,12 +19,17 @@ const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1/";
 /// A language model served through OpenRouter.
 #[derive(Clone)]
 pub struct OpenRouterProvider {
-    client: Arc<Client>,
+    http: reqwest::Client,
+    api_key: String,
+    base_url: String,
+    routing: Option<ProviderRouting>,
+    /// The thinking of replies that had tool calls, sent back with them.
+    reasoning: Arc<Mutex<wire::ReasoningStore>>,
 }
 
 impl std::fmt::Debug for OpenRouterProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // The client holds the API key, so it is not printed.
+        // The API key is not printed.
         f.debug_struct("OpenRouterProvider").finish_non_exhaustive()
     }
 }
@@ -43,35 +43,60 @@ impl OpenRouterProvider {
     /// A provider that talks to another OpenAI-style address, for a test.
     /// The base URL ends with a slash.
     pub fn with_base_url(api_key: String, base_url: String) -> Self {
-        let resolver = ServiceTargetResolver::from_resolver_fn(
-            move |target: ServiceTarget| -> Result<ServiceTarget, genai::resolver::Error> {
-                Ok(ServiceTarget {
-                    endpoint: Endpoint::from_owned(base_url.clone()),
-                    auth: AuthData::from_single(api_key.clone()),
-                    model: ModelIden::new(AdapterKind::OpenRouter, target.model.model_name),
-                })
-            },
-        );
-        let client = Client::builder()
-            .with_service_target_resolver(resolver)
-            .build()
-            .expect("the genai client has no fallible settings here");
         Self {
-            client: Arc::new(client),
+            http: reqwest::Client::new(),
+            api_key,
+            base_url,
+            routing: None,
+            reasoning: Arc::default(),
         }
     }
+
+    /// Steer which company serves the model.
+    pub fn with_routing(mut self, routing: ProviderRouting) -> Self {
+        self.routing = Some(routing);
+        self
+    }
+}
+
+fn port_error(status: reqwest::StatusCode, body: &str) -> PortError {
+    let kind = match status.as_u16() {
+        401..=403 => PortErrorKind::Refused,
+        404 => PortErrorKind::NotFound,
+        429 | 500..=599 => PortErrorKind::Unavailable,
+        _ => PortErrorKind::Other,
+    };
+    PortError::new(kind, format!("OpenRouter answered {status}: {body}"))
 }
 
 #[async_trait::async_trait]
 impl AiProvider for OpenRouterProvider {
     async fn stream(&self, request: AiRequest) -> Result<Stream<'static, AiEvent>, PortError> {
-        let chat_request = mapping::build_chat_request(&request)?;
-        let options = ChatOptions::default().with_capture_tool_calls(true);
-        let chat_stream = self
-            .client
-            .exec_chat_stream(&request.model, chat_request, Some(&options))
+        let body = {
+            let reasoning = self
+                .reasoning
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            wire::chat_body(&request, self.routing.as_ref(), &reasoning)?
+        };
+        let response = self
+            .http
+            .post(format!(
+                "{}/chat/completions",
+                self.base_url.trim_end_matches('/')
+            ))
+            .bearer_auth(&self.api_key)
+            .json(&body)
+            .send()
             .await
-            .map_err(mapping::port_error)?;
-        Ok(boxed(stream::events(Box::pin(chat_stream.stream))))
+            .map_err(|error| {
+                PortError::unavailable(format!("OpenRouter cannot be reached: {error}"))
+            })?;
+        let status = response.status();
+        if !status.is_success() {
+            let text = response.text().await.unwrap_or_default();
+            return Err(port_error(status, &text));
+        }
+        Ok(boxed(stream::events(response, Arc::clone(&self.reasoning))))
     }
 }
