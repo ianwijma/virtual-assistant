@@ -1,0 +1,235 @@
+//! Lists through the real database: the tool's changes reach a second device, and a
+//! change made while a device was cut off is kept.
+
+use std::sync::Arc;
+
+use futures::executor::block_on;
+use heem_core::fakes::{FakeClock, memory_sync_stores};
+use heem_core::lists::{ListView, add_item_change, change_item_change};
+use heem_core::ports::lists::Lists;
+use heem_core::ports::permission::Actor;
+use heem_core::ports::tool::{Tool, ToolContext};
+use heem_core::sync::{SyncClient, SyncSession};
+use heem_modules::AddListItem;
+use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, ListId, LogId, Seq, Timestamp, Version};
+use heem_protocol::sync::Events;
+use serde_json::{Value, json};
+
+use super::{ListService, ListsEventLog, SqliteListStore};
+use crate::db::Database;
+use crate::db::devices::{DeviceAccess, MemoryDevices};
+use crate::db::event_log::SqliteEventLog;
+
+struct World {
+    log: Arc<ListsEventLog>,
+    service: Arc<ListService>,
+    tools: Vec<Arc<dyn Tool>>,
+    context: ToolContext,
+}
+
+fn world() -> World {
+    let db = Database::open_in_memory().unwrap();
+    let devices = Arc::new(MemoryDevices::new());
+    devices.set(device("b"), Some(DeviceAccess::Household));
+    let clock = Arc::new(FakeClock::new(Timestamp(1000)));
+    let inner = Arc::new(SqliteEventLog::new(db.clone(), devices, clock.clone()));
+    let store = Arc::new(SqliteListStore::new(db, clock));
+    let service = Arc::new(ListService::new(store.clone()));
+    let log = Arc::new(ListsEventLog::new(inner, store));
+    let mut tools = heem_modules::lists::tools(service.clone());
+    tools.push(Arc::new(AddListItem::new(service.clone())));
+    let context = ToolContext {
+        actor: Actor {
+            device: device("tool-device"),
+            person: None,
+            role: None,
+        },
+        assistant: AssistantId("assistant-1".to_string()),
+        capabilities: Default::default(),
+    };
+    World {
+        log,
+        service,
+        tools,
+        context,
+    }
+}
+
+fn device(id: &str) -> DeviceId {
+    DeviceId(id.to_string())
+}
+
+impl World {
+    async fn tool(&self, name: &str, args: Value) -> Value {
+        let tool = self
+            .tools
+            .iter()
+            .find(|tool| tool.spec().name == name)
+            .unwrap();
+        tool.call(&self.context, args).await.unwrap()
+    }
+
+    fn session(&self) -> SyncSession {
+        SyncSession::new(self.log.clone(), self.log.clone(), device("b"), None)
+    }
+
+    async fn list_id(&self) -> ListId {
+        let lists = self.service.lists(&self.context.actor).await.unwrap();
+        lists[0].id.clone()
+    }
+}
+
+async fn receive(client: &SyncClient, session: &mut SyncSession, pages: Vec<Events>) {
+    for events in pages {
+        if let Some(read_to) = client.on_events(events).await.unwrap() {
+            session.on_read_to(read_to).await.unwrap();
+        }
+    }
+}
+
+/// A device connects with a new session: follow, push its outbox, read what is new.
+async fn connect(client: &SyncClient, session: &mut SyncSession) {
+    let (follow, push) = client.on_connected().await.unwrap();
+    let backlog = session.on_follow(follow).await.unwrap();
+    receive(client, session, backlog).await;
+    if let Some(push) = push {
+        let result = session.on_push(push).await.unwrap();
+        client.on_push_result(result).await.unwrap();
+        let new = session.new_events().await.unwrap();
+        receive(client, session, new).await;
+    }
+}
+
+async fn view_of(client: &SyncClient) -> ListView {
+    ListView::from_events(client.events(&LogId::Household, Seq(0)).await.unwrap())
+}
+
+fn texts(items: &[heem_core::ports::lists::ListItem]) -> Vec<(String, bool)> {
+    items
+        .iter()
+        .map(|item| (item.text.clone(), item.done))
+        .collect()
+}
+
+#[test]
+fn an_item_added_by_the_tool_shows_on_a_second_device_and_an_offline_change_is_kept() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        let milk = w
+            .tool(
+                "lists.add_item",
+                json!({ "list": "shopping", "text": "milk" }),
+            )
+            .await["item"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let list = w.list_id().await;
+
+        // Device b connects and shows milk, not ticked.
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+        let view = view_of(&b).await;
+        assert_eq!(view.list_named("Shopping").unwrap().items.len(), 1);
+        let seen = view.item(&list, &milk).unwrap();
+        assert_eq!(seen.text, "milk");
+        assert!(!seen.ticked);
+
+        // Device b is cut off: it ticks milk and adds eggs. Meanwhile the tool adds bread.
+        b.change(change_item_change(
+            ChangeId("b-tick".to_string()),
+            LogId::Household,
+            &list,
+            &milk,
+            None,
+            Some(true),
+            seen.version,
+        ))
+        .await
+        .unwrap();
+        b.change(add_item_change(
+            ChangeId("b-eggs".to_string()),
+            LogId::Household,
+            &list,
+            "item-b-eggs",
+            "eggs",
+        ))
+        .await
+        .unwrap();
+        w.tool(
+            "lists.add_item",
+            json!({ "list": "Shopping", "text": "bread" }),
+        )
+        .await;
+
+        // Device b reconnects.
+        connect(&b, &mut w.session()).await;
+
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        let expected = vec![
+            ("milk".to_string(), true),
+            ("bread".to_string(), false),
+            ("eggs".to_string(), false),
+        ];
+        assert_eq!(texts(&on_server), expected);
+        let view = view_of(&b).await;
+        let shown: Vec<(String, bool)> = view
+            .list_named("Shopping")
+            .unwrap()
+            .items
+            .iter()
+            .map(|item| (item.text.clone(), item.ticked))
+            .collect();
+        assert_eq!(shown, expected);
+        assert!(b.waiting().await.unwrap().is_empty());
+    });
+}
+
+#[test]
+fn the_first_change_to_an_item_stands() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        let milk = w
+            .tool(
+                "lists.add_item",
+                json!({ "list": "Shopping", "text": "milk" }),
+            )
+            .await["item"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let list = w.list_id().await;
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+        let seen: Version = view_of(&b).await.item(&list, &milk).unwrap().version;
+
+        // Device b ticks milk while cut off; the tool rewords it first.
+        b.change(change_item_change(
+            ChangeId("b-tick".to_string()),
+            LogId::Household,
+            &list,
+            &milk,
+            None,
+            Some(true),
+            seen,
+        ))
+        .await
+        .unwrap();
+        w.tool(
+            "lists.change_item",
+            json!({ "list": "Shopping", "item_text": "milk", "new_text": "oat milk" }),
+        )
+        .await;
+        connect(&b, &mut w.session()).await;
+
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(texts(&on_server), vec![("oat milk".to_string(), false)]);
+        let view = view_of(&b).await;
+        assert_eq!(view.item(&list, &milk).unwrap().text, "oat milk");
+        assert!(!view.item(&list, &milk).unwrap().ticked);
+    });
+}

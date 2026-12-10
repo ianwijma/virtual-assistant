@@ -8,6 +8,9 @@ mod event_log;
 mod service;
 mod store;
 
+#[cfg(test)]
+mod tests;
+
 pub use event_log::ListsEventLog;
 pub use service::ListService;
 pub use store::SqliteListStore;
