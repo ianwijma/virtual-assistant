@@ -13,6 +13,7 @@ use std::sync::{Mutex, OnceLock};
 
 use heem_core::ports::PortError;
 use heem_figure::FigurePackage as ReadFigurePackage;
+use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::figure_files::{
     AssistantFigure, AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, FigurePackageRef,
 };
@@ -150,17 +151,28 @@ static SNAPSHOT_SEND: Mutex<()> = Mutex::new(());
 /// earlier one. Concurrent admin edits could read and send out of order, so reading the
 /// device's list and queueing the message is one step under `SNAPSHOT_SEND`. Callers call
 /// this after their change is committed, so the read sees it.
-pub fn send_assistant_figures_to_device(
+///
+/// The device's assistant list leaves first and its figures right after, both under the
+/// one lock, so a device always gets the list before the figures of that list.
+pub fn send_assistants_and_figures_to_device(
     registry: &Registry,
     assistants: &AssistantStore,
     device: &DeviceId,
-    envelope_id: MessageId,
+    mut next_id: impl FnMut() -> MessageId,
 ) {
-    // Held across the read and the enqueue only. `send_to_device` queues on an unbounded
-    // channel and does not wait, and nothing here awaits.
+    // Held across the reads and the enqueues only. `send_to_device` queues on an
+    // unbounded channel and does not wait, and nothing here awaits.
     let _serialised = SNAPSHOT_SEND
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match assistants.assigned_to(device) {
+        Ok(assistants) => {
+            if let Ok(envelope) = Envelope::new(next_id(), &AssistantsAssigned { assistants }) {
+                registry.send_to_device(device, envelope);
+            }
+        }
+        Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
+    }
     let assistants = match assistants.for_device(device) {
         Ok(assistants) => assistants,
         Err(error) => {
@@ -169,7 +181,7 @@ pub fn send_assistant_figures_to_device(
         }
     };
     let figures = assistant_figures(FigureCatalog::shipped_shared(), &assistants);
-    match Envelope::new(envelope_id, &figures) {
+    match Envelope::new(next_id(), &figures) {
         Ok(envelope) => registry.send_to_device(device, envelope),
         Err(error) => tracing::warn!("figure_files.assistant_figures not sent: {error}"),
     }

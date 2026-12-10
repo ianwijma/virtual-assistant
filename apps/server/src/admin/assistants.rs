@@ -15,7 +15,6 @@ use heem_protocol::admin::{
     ChangeAssistant, CreateAssistant, DeviceChoice, FigureChoice, GetAssistant, ListAssistants,
     ModuleChoice, RemoveAssistant, WakePhrase,
 };
-use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
 
@@ -446,20 +445,11 @@ impl Admin {
             })
             .collect();
         for device in targets {
-            match self.assistants.assigned_to(&device) {
-                Ok(assistants) => {
-                    let id = self.next_id();
-                    if let Ok(envelope) = Envelope::new(id, &AssistantsAssigned { assistants }) {
-                        self.registry.send_to_device(&device, envelope);
-                    }
-                }
-                Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
-            }
-            crate::figures::send_assistant_figures_to_device(
+            crate::figures::send_assistants_and_figures_to_device(
                 &self.registry,
                 &self.assistants,
                 &device,
-                self.next_id(),
+                || self.next_id(),
             );
         }
     }
