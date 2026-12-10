@@ -39,8 +39,8 @@ impl Admin {
         .into_iter()
         .map(|(key, value)| (key.to_string(), serde_json::Value::String(value)))
         .collect();
-        let not_saved = self.save_over(actor, &owner, values).await?;
-        if not_saved.is_empty() {
+        let saved = self.save_over(actor, &owner, values).await?;
+        if saved.not_saved.is_empty() {
             self.registry.wake_all();
             self.reply(actor, re, &SetupSaved {});
         } else {

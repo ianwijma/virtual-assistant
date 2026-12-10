@@ -23,6 +23,8 @@ check:
     @just wasm
     @echo "==> unused"
     @just unused
+    @echo "==> e2e"
+    @just e2e
     @echo "==> all checks passed"
 
 # Install the Bun dependencies from the lockfile, for every platform.
@@ -57,7 +59,7 @@ test:
 wasm:
     cargo build --target wasm32-unknown-unknown {{wasm_crates}}
 
-# Build the browser bundle into packages/bridge/wasm (not part of check).
+# Build the browser bundle into packages/bridge/wasm (check builds it for e2e).
 wasm-bundle:
     cargo build --release --target wasm32-unknown-unknown -p heem-bridge-wasm
     wasm-bindgen --target web --out-dir packages/bridge/wasm target/wasm32-unknown-unknown/release/heem_bridge_wasm.wasm
@@ -66,3 +68,11 @@ wasm-bundle:
 # Find unused dependencies.
 unused:
     cargo shear
+
+# Sign in to the built admin panel on a real server, in a browser.
+# Other browser versions on the machine are left alone (no clean-up).
+e2e: wasm-bundle
+    bun run --filter @heem/web-admin build
+    cargo build -p heem-server --bin heem-server
+    PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/web-admin e2e:browser
+    bun run --filter @heem/web-admin e2e

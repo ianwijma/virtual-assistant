@@ -1,0 +1,121 @@
+/// <reference types="node" />
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { type AddressInfo, createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+
+const REPO = fileURLToPath(new URL("../../../../../../", import.meta.url));
+const START_WAIT_MS = 30_000;
+const STOP_WAIT_MS = 10_000;
+const MAIL_WAIT_MS = 60_000;
+
+/** A mail server that keeps every mail and delivers none. */
+async function startMailSink() {
+  const mails: string[] = [];
+  const sockets = new Set<Socket>();
+  const sink = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+    const say = (line: string) => socket.write(`${line}\r\n`);
+    let mail: string[] | undefined;
+    createInterface({ input: socket }).on("line", (line) => {
+      if (mail) {
+        if (line !== ".") {
+          mail.push(line);
+          return;
+        }
+        mails.push(mail.join("\n"));
+        mail = undefined;
+        say("250 ok");
+      } else if (/^DATA/i.test(line)) {
+        mail = [];
+        say("354 go");
+      } else if (/^QUIT/i.test(line)) {
+        say("221 bye");
+        socket.end();
+      } else say("250 ok");
+    });
+    say("220 sink");
+  });
+  await new Promise<void>((resolve) =>
+    sink.listen(0, "127.0.0.1", () => resolve()),
+  );
+  const mailsTo = (email: string) =>
+    mails.filter((mail) => mail.includes(`To: <${email}>`));
+  return {
+    port: (sink.address() as AddressInfo).port,
+    countTo: (email: string) => mailsTo(email).length,
+    /** The code in the mail that comes after the first `before` mails. */
+    async codeTo(email: string, before: number): Promise<string> {
+      const end = Date.now() + MAIL_WAIT_MS;
+      while (Date.now() < end) {
+        const code = mailsTo(email)[before]?.match(/\b\d{6}\b/)?.[0];
+        if (code) return code;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error(`no mail with a code came for ${email}`);
+    },
+    stop() {
+      for (const socket of sockets) socket.destroy();
+      sink.close();
+    },
+  };
+}
+
+/**
+ * The built server with a fresh database, the built panel and a mail sink.
+ * The server picks its own free ports and says in its log which ones.
+ */
+export async function startTestServer() {
+  const dataDir = await mkdtemp(join(tmpdir(), "heem-e2e-"));
+  const mail = await startMailSink();
+  const server = spawn(
+    join(REPO, "target/debug/heem-server"),
+    [
+      ...["--data-dir", dataDir],
+      ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
+      ...["--https-port", "0", "--http-port", "0"],
+    ],
+    {
+      stdio: ["ignore", "pipe", "inherit"],
+      env: { ...process.env, NO_COLOR: "1", RUST_LOG: "info" },
+    },
+  );
+  const exited = new Promise<void>((resolve) => {
+    server.once("exit", () => resolve());
+    server.once("error", () => resolve());
+  });
+  const stop = async () => {
+    // Ctrl-C is the server's own way to stop. A server that hangs is killed.
+    server.kill("SIGINT");
+    const timer = setTimeout(() => server.kill("SIGKILL"), STOP_WAIT_MS);
+    await exited;
+    clearTimeout(timer);
+    mail.stop();
+    await rm(dataDir, { recursive: true, force: true });
+  };
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      const fail = (why: string) => reject(new Error(`the server ${why}`));
+      const timer = setTimeout(() => fail("did not start"), START_WAIT_MS);
+      exited.then(() => fail("stopped before it listened"));
+      createInterface({ input: server.stdout }).on("line", (line) => {
+        console.log(`[server] ${line}`);
+        const found = line.match(/HTTPS on \S*:(\d+)/)?.[1];
+        if (!found) return;
+        clearTimeout(timer);
+        resolve(found);
+      });
+    });
+    return { origin: `https://localhost:${port}`, mail, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+export type TestServer = Awaited<ReturnType<typeof startTestServer>>;
