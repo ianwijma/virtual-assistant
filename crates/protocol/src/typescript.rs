@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, assistants, audio, character, devices, figure, health, ids, layouts, notifications,
-    people, permission, reference, session, setup, signin, sync, voice,
+    admin, assistants, audio, character, devices, favourites, figure, health, ids, layouts,
+    notifications, people, permission, reference, rooms, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -177,7 +177,7 @@ pub fn protocol_ts() -> String {
     // Reference conversation.
     o.plain::<reference::Step>();
     // Admin.
-    o.plain::<admin::RoomId>();
+    o.plain::<rooms::RoomId>();
     o.plain::<admin::AssistantOwner>();
     o.plain::<admin::DeviceChoice>();
     o.plain::<admin::ModuleChoice>();
@@ -190,7 +190,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedDevice>();
     o.plain::<admin::PersonRecord>();
     o.plain::<admin::ListedInvite>();
-    o.plain::<admin::ListedRoom>();
+    o.plain::<rooms::ListedRoom>();
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
@@ -214,6 +214,17 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ProvidersListed>();
     o.message::<admin::TestProvider>();
     o.message::<admin::ProviderTested>();
+    o.message::<admin::ListModels>();
+    o.plain::<admin::ListedModel>();
+    o.message::<admin::ModelsListed>();
+    o.message::<admin::ListVoices>();
+    o.plain::<admin::ListedVoice>();
+    o.message::<admin::VoicesListed>();
+    o.plain::<favourites::Favourite>();
+    o.message::<favourites::ListFavourites>();
+    o.message::<favourites::AddFavourite>();
+    o.message::<favourites::RemoveFavourite>();
+    o.message::<favourites::FavouritesListed>();
     o.message::<admin::TestVoice>();
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();
@@ -260,8 +271,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SetDeviceRoom>();
     o.message::<admin::ListDeviceInvites>();
     o.message::<admin::DeviceInvitesListed>();
-    o.message::<admin::ListRooms>();
-    o.message::<admin::RoomsListed>();
+    o.message::<rooms::ListRooms>();
+    o.message::<rooms::RoomsListed>();
     o.message::<admin::RenameRoom>();
     o.message::<admin::RemoveRoom>();
     o.message::<admin::IssueSignInCode>();

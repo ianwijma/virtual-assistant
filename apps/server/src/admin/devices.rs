@@ -145,10 +145,10 @@ impl Admin {
 #[cfg(test)]
 mod tests {
     use heem_core::ports::permission::Role as CoreRole;
-    use heem_protocol::admin::{ListRooms, RoomsListed};
     use heem_protocol::ids::{DeviceId, PersonId};
     use heem_protocol::people::Role;
     use heem_protocol::permission::PermissionDenied;
+    use heem_protocol::rooms::{ListRooms, RoomsListed};
     use heem_protocol::session::Capabilities;
     use heem_protocol::signin::DeviceKind;
 
