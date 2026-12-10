@@ -188,6 +188,7 @@ function Kept(
       previewing={previewing}
       onPreviewStart={voices ? setPreviewing : undefined}
       onPreviewStop={voices ? () => setPreviewing(undefined) : undefined}
+      onClose={voices ? () => setPreviewing(undefined) : undefined}
       previewSentence={voices ? spoken : undefined}
       previewSentenceDefault={voices ? sentence : undefined}
       onPreviewSentenceChange={voices ? setSpoken : undefined}
