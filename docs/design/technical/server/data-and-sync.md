@@ -258,3 +258,15 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
+- When the assistant changes a list item through its tool, does that
+  count as a fresh change accepted now, so it needs no "version I saw"
+  the way a device's change does?
+  Suggested answer: yes. The tool acts on the server's current state, so
+  its change is accepted as it stands; only a device's change must carry
+  the version it saw.
+- Which thread copies synced list changes into the device's own list
+  tables? The tables exist in the device store, but the code that fills
+  them sits in the client's sync path, outside the folders of the Lists
+  package.
+  Suggested answer: the thread that builds the lists screen in the
+  client does it, as its first step.

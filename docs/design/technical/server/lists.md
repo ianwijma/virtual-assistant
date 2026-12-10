@@ -55,3 +55,27 @@ Status: draft. Only the outline is decided.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
+
+## Open questions
+
+- When the assistant changes a list item through its tool, does that
+  count as a fresh change accepted now, so it needs no "version I saw"
+  the way a device's change does?
+  Suggested answer: yes. The tool acts on the server's current state, so
+  its change is accepted as it stands; only a device's change must carry
+  the version it saw.
+- Can a speaker the assistant does not recognise make a private list?
+  Suggested answer: no. The request is refused with a reason, because
+  there is no person to own it. "Remember this" from an unknown speaker
+  still goes to the household, as decided.
+- When several lists the speaker can see share a name, for example a
+  private "Shopping" next to the household "Shopping", which one does a
+  tool use?
+  Suggested answer: none by guess. The assistant asks which one is
+  meant.
+- Which thread copies synced list changes into the device's own list
+  tables? The tables exist in the device store, but the code that fills
+  them sits in the client's sync path, outside the folders of the Lists
+  package.
+  Suggested answer: the thread that builds the lists screen in the
+  client does it, as its first step.
