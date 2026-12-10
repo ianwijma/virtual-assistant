@@ -17,6 +17,7 @@ pub use devices::{Device, DeviceRecord, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
 pub use people::{Person, PersonChange, normalize_email};
 pub use permission::{Permissions, area_of_kind};
+pub use rooms::RoomChange;
 
 use crate::db::Database;
 

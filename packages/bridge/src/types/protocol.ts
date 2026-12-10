@@ -1707,6 +1707,22 @@ export type RoomsListed = {
  */
 rooms: Array<ListedRoom>, };
 
+export type RenameRoom = { 
+/**
+ * The room.
+ */
+room: RoomId, 
+/**
+ * The new name.
+ */
+room_name: string, };
+
+export type RemoveRoom = { 
+/**
+ * The room.
+ */
+room: RoomId, };
+
 export type IssueSignInCode = { 
 /**
  * The email address of the person.
@@ -1864,6 +1880,8 @@ export type Messages = {
   "devices.invites": DeviceInvitesListed,
   "rooms.list": ListRooms,
   "rooms.listed": RoomsListed,
+  "rooms.rename": RenameRoom,
+  "rooms.remove": RemoveRoom,
   "signin.code_issue": IssueSignInCode,
   "signin.code_for_device": IssueSignInCodeForDevice,
   "signin.code_issued": SignInCodeIssued,

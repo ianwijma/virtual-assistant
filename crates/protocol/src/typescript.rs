@@ -257,6 +257,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::DeviceInvitesListed>();
     o.message::<admin::ListRooms>();
     o.message::<admin::RoomsListed>();
+    o.message::<admin::RenameRoom>();
+    o.message::<admin::RemoveRoom>();
     o.message::<admin::IssueSignInCode>();
     o.message::<admin::IssueSignInCodeForDevice>();
     o.message::<admin::SignInCodeIssued>();

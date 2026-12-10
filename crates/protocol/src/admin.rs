@@ -1171,6 +1171,33 @@ impl Message for RoomsListed {
     const TYPE: &'static str = "rooms.listed";
 }
 
+/// Device to server: rename a room. An admin only. Answered with
+/// `devices.done`, or refused with `invalid_value` when another room has the
+/// name, or `not_found`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RenameRoom {
+    /// The room.
+    pub room: RoomId,
+    /// The new name.
+    pub room_name: String,
+}
+
+impl Message for RenameRoom {
+    const TYPE: &'static str = "rooms.rename";
+}
+
+/// Device to server: remove a room. An admin only. The devices in it are left
+/// with no room. Answered with `devices.done`, or refused with `not_found`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemoveRoom {
+    /// The room.
+    pub room: RoomId,
+}
+
+impl Message for RemoveRoom {
+    const TYPE: &'static str = "rooms.remove";
+}
+
 // ---------------------------------------------------------------------------
 // Sign-in codes and the quick link.
 // ---------------------------------------------------------------------------

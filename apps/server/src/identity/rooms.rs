@@ -7,6 +7,17 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::Identity;
 use super::secrets::new_id;
 
+/// What renaming a room did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomChange {
+    /// The room has its new name.
+    Done,
+    /// There is no such room.
+    NotFound,
+    /// Another room has that name.
+    NameTaken,
+}
+
 /// The id of the room with this name, made when there is none yet.
 fn find_or_make_room(c: &Connection, name: &str, now: i64) -> rusqlite::Result<String> {
     let found: Option<String> = c
@@ -59,6 +70,49 @@ impl Identity {
             statement
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
                 .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
+    /// Rename a room. `NotFound` when there is no such room, `NameTaken` when
+    /// another room has the name.
+    pub fn rename_room(&self, room: &str, room_name: &str) -> Result<RoomChange, PortError> {
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let outcome = match tx
+                .query_row(
+                    "SELECT room_id FROM rooms WHERE room_name = ?1",
+                    [room_name],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+            {
+                Some(other) if other != room => RoomChange::NameTaken,
+                _ => {
+                    let changed = tx.execute(
+                        "UPDATE rooms SET room_name = ?2 WHERE room_id = ?1",
+                        params![room, room_name],
+                    )?;
+                    if changed == 0 {
+                        RoomChange::NotFound
+                    } else {
+                        RoomChange::Done
+                    }
+                }
+            };
+            tx.commit()?;
+            Ok(outcome)
+        })
+    }
+
+    /// Remove a room and take the devices out of it. `false` when there is no
+    /// such room.
+    pub fn remove_room(&self, room: &str) -> Result<bool, PortError> {
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            tx.execute("DELETE FROM device_rooms WHERE room_id = ?1", [room])?;
+            let removed = tx.execute("DELETE FROM rooms WHERE room_id = ?1", [room])?;
+            tx.commit()?;
+            Ok(removed > 0)
         })
     }
 
