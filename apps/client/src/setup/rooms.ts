@@ -1,10 +1,17 @@
+import type { Bridge, RoomsListed } from "@heem/bridge";
+
 /**
- * FAKE until the protocol has a message that lists the rooms of the
- * household: the rooms that already have a device.
+ * The names of the household's rooms, asked from the server. Any other answer
+ * (a refusal, for one) or a failed request gives no rooms.
  */
-export async function findRooms(): Promise<string[]> {
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  return ["Living room", "Kitchen", "Study"];
+export async function findRooms(bridge: Bridge): Promise<string[]> {
+  try {
+    const answer = await bridge.request("rooms.list", {});
+    if (answer.type !== "rooms.listed") return [];
+    return (answer.body as RoomsListed).rooms.map((room) => room.room_name);
+  } catch {
+    return [];
+  }
 }
 
 /** A typed room that equals an existing one, ignoring case and surrounding spaces, becomes that room's exact name. */

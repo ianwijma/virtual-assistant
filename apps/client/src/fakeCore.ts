@@ -162,6 +162,19 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
         }
         break;
       }
+      case "rooms.list":
+        send(
+          "rooms.listed",
+          {
+            rooms: [
+              { room: "living-room", room_name: "Living room" },
+              { room: "kitchen", room_name: "Kitchen" },
+              { room: "study", room_name: "Study" },
+            ],
+          },
+          sent.id,
+        );
+        break;
       case "voice.typed":
         typed(String(body.text));
         break;

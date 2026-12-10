@@ -29,11 +29,11 @@ export function DevicePane(props: {
   const [rooms, setRooms] = useState<string[]>([]);
   useEffect(() => {
     let current = true;
-    findRooms().then((found) => current && setRooms(found));
+    findRooms(bridge).then((found) => current && setRooms(found));
     return () => {
       current = false;
     };
-  }, []);
+  }, [bridge]);
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState(false);
   const [problem, setProblem] = useState("");

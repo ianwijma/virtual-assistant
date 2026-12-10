@@ -170,7 +170,7 @@ function ServerPane(props: {
 
   useEffect(() => {
     let current = true;
-    findServers().then((servers) => {
+    findServers(walk).then((servers) => {
       if (!current) return;
       setFound(servers);
       // Walk mode picks the first server found.

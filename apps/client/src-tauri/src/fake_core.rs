@@ -13,6 +13,7 @@ use heem_bridge::{Core, Ui};
 use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::reference::Step;
+use heem_protocol::rooms::{ListRooms, ListedRoom, RoomId, RoomsListed};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, SignInAccepted, SignInCode, SignInEmail,
     WaitingForApproval,
@@ -157,6 +158,21 @@ impl FakeCore {
         }
     }
 
+    fn rooms(&self, envelope: &Envelope, ui: &Ui) {
+        let rooms = [
+            ("living-room", "Living room"),
+            ("kitchen", "Kitchen"),
+            ("study", "Study"),
+        ]
+        .into_iter()
+        .map(|(room, room_name)| ListedRoom {
+            room: RoomId(room.to_owned()),
+            room_name: room_name.to_owned(),
+        })
+        .collect();
+        answer(ui, envelope, &RoomsListed { rooms });
+    }
+
     fn typed(&self, typed: &Typed, ui: &Ui) {
         let mut conversation = self.lock();
         conversation.last_line += 1;
@@ -223,6 +239,8 @@ impl Core for FakeCore {
             if let Ok(kind) = serde_json::from_value(envelope.body["kind"].clone()) {
                 self.register(&envelope, kind, ui);
             }
+        } else if envelope.is::<ListRooms>() {
+            self.rooms(&envelope, ui);
         } else if let Some(Ok(typed)) = envelope.decode::<Typed>() {
             self.typed(&typed, ui);
         }
