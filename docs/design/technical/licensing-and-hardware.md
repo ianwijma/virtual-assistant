@@ -12,8 +12,8 @@ Status: draft.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.
-- The licences allowed for a dependency are listed in `deny.toml` for
-  Rust and in `scripts/check-licences.ts` for TypeScript. For TypeScript
+- No tool checks the licences of dependencies. A dependency with a new
+  licence is checked by hand. For TypeScript
   packages these are allowed beside the usual ones: 0BSD, BSD-2-Clause
   and Blue Oak 1.0.0 in general; OFL-1.1 only for the two font
   packages; and CC BY 4.0 only for `caniuse-lite`, a build tool's data

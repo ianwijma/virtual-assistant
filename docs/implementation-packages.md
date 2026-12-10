@@ -103,11 +103,11 @@ Design: [repository](design/technical/repository.md).
 
 A building thread.
 
-- On every pull request: formatting, lint, tests, the type check, the core built for the browser, and the licence check.
+- On every pull request: formatting, lint, tests, the type check, and the core built for the browser.
 - A job that builds the programs and publishes a release candidate on GitHub.
 - The server built for ARM64 as well as x86-64 in every release candidate, on GitHub's ARM runners.
 
-Owns: `.github/workflows`, `deny.toml`.
+Owns: `.github/workflows`.
 
 Needs: The plan, pull request 14, Both workspaces.
 
@@ -1093,7 +1093,7 @@ Design: [ai-providers](design/technical/server/ai-providers.md), [development-ma
 A building thread.
 
 - Our own client for OpenRouter behind the same `AiProvider` interface, in the form the "OpenRouter" row of the backends table asks: usage asked for, a model's thinking sent back as it came, prompt-keeping markers for the models that take them, and the serving company steered.
-- `genai` removed from the workspace: its line and its `preserve_order` comment in the root `Cargo.toml`, and any licence note in `deny.toml` or `scripts/check-licences.ts` that only it needed.
+- `genai` removed from the workspace: its line and its `preserve_order` comment in the root `Cargo.toml`.
 
 Owns: `crates/ai/src/openrouter`.
 
