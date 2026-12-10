@@ -125,7 +125,10 @@ async fn run(
     let parts = VoiceParts {
         stt: Arc::new(FakeSpeechToText::new("hello", 3)),
         tts,
-        timelines: VoiceTimelines::new(),
+        timelines: VoiceTimelines::new(
+            crate::db::Database::open_in_memory().unwrap(),
+            Arc::new(FakeClock::new(Timestamp(0))),
+        ),
         voice: Voice {
             id: "test".into(),
             language: "en".into(),
