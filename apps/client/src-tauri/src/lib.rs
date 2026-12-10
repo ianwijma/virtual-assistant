@@ -7,6 +7,7 @@
 mod fake_core;
 mod storage;
 mod stored_server;
+mod timers;
 
 use std::error::Error;
 use std::path::Path;
@@ -98,7 +99,9 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// `session.connect`. It keeps the address and pin in `server.json` after
 /// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    let (core, _store) = relay_core(&app.path().app_data_dir()?)?;
+    let (core, store) = relay_core(&app.path().app_data_dir()?)?;
+    // The device rings its own timers from its copy, also without the server.
+    timers::start(app.handle(), store)?;
     let core = Arc::new(core);
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();

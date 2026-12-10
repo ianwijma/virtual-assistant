@@ -2,6 +2,7 @@
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
 pub mod lists;
+pub mod signed_in_device;
 pub mod timers;
 
 #[cfg(test)]
@@ -432,7 +433,7 @@ impl SignInStore for DeviceStore {
     }
 }
 
-/// Deletes every saved event, read position, outbox change and timer. The
+/// Deletes every saved event, read position, outbox change, timer and the kept device id. The
 /// caller's transaction decides when it becomes final. Repeat days go before
 /// their timers, so this does not rely on the foreign-key pragma.
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
@@ -442,6 +443,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "outbox_changes",
         "timer_repeat_days",
         "timers",
+        "signed_in_device",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])
