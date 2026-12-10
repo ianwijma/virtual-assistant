@@ -151,18 +151,27 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
     let core = core
         .with_stores(store.clone(), store.clone())
         .with_sync(sync);
-    // The figure files service acts on the figures the server tells.
-    let figure_service = Arc::new(figures::AppFigureService::new(
-        figures::HttpsFigureFetch::new(data_dir.to_path_buf(), store.clone()),
-        &store,
-    ));
-    let core = core.with_server_message_observer(move |text| {
-        if figures::may_be_assistant_figures(text) {
-            let service = figure_service.clone();
-            let text = text.to_owned();
-            tauri::async_runtime::spawn(async move { service.on_server_message(&text).await });
-        }
-    });
+    // The figure files service acts on the figures the server tells, one
+    // message at a time in the order they came. It knows the server the app is
+    // connected to, and only with a pinned key.
+    let chosen_server: figures::ChosenServerSource = {
+        let kept = kept.clone();
+        Arc::new(move || {
+            let server = lock(&kept);
+            Some(figures::ChosenServer {
+                address: server.address.clone(),
+                pin: server.pin.clone()?,
+            })
+        })
+    };
+    let figure_queue = figures::start(
+        figures::FigureService::new(
+            figures::HttpsFigureFetch::new(store.clone(), chosen_server.clone()),
+            &store,
+        ),
+        chosen_server,
+    );
+    let core = core.with_server_message_observer(move |text| figure_queue.push(text));
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
         let pinned = pinned.clone();
