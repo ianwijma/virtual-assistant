@@ -474,3 +474,18 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
+
+Admin pages: assistants, AI and speech.
+
+- The package "Admin pages: assistants, AI and speech" is done when an
+  admin changes an assistant's voice against the real server. The voice
+  is now chosen with the selector, and the real server reports no voices:
+  it has no voice catalogue until the package "Speech engines in the
+  server" builds one. So on a real server the voice of an assistant cannot
+  be changed. How is this clause met until then?
+  Suggested answer: until the catalogue exists, the server's voice list
+  reports the voices the design already names as the defaults: the Piper
+  voice `ljspeech` (decision 722), marked as not installed when its file
+  is not there. The selector then offers it, and the admin can change an
+  assistant from the household voice to it and back. Nothing else is
+  listed.
