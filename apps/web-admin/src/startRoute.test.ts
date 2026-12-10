@@ -3,7 +3,6 @@ import { type Route, type StartInput, startRoute } from "./startRoute";
 
 const base: StartInput = {
   signedIn: false,
-  admin: "unchecked",
   setupNeeded: false,
   mailAccountSet: false,
   defaultAssistantExists: false,
@@ -11,7 +10,8 @@ const base: StartInput = {
 const signed: StartInput = {
   ...base,
   signedIn: true,
-  admin: "admin",
+  role: "admin",
+  person: "p1",
   defaultAssistantExists: true,
 };
 
@@ -49,19 +49,35 @@ const cases: [string, StartInput, Route][] = [
   ],
   ["unsigned, set up", base, { screen: "signin" }],
   [
-    "signed in, not checked",
-    { ...signed, admin: "unchecked" },
-    { screen: "check" },
+    "signed in member, stored people",
+    { ...signed, role: "member", location: "people" },
+    { screen: "member" },
   ],
   [
-    "signed in, denied",
-    { ...signed, admin: "denied", location: "people" },
-    { screen: "refused" },
+    "signed in member, set-up unfinished",
+    { ...signed, role: "member", setupNeeded: true },
+    { screen: "member" },
   ],
   [
-    "signed in, no answer",
-    { ...signed, admin: "unreachable", location: "people" },
-    { screen: "offline" },
+    "member signed in through a stale set-up wizard",
+    {
+      ...signed,
+      role: "member",
+      setupNeeded: true,
+      defaultAssistantExists: false,
+      location: "setup/email",
+    },
+    { screen: "member" },
+  ],
+  [
+    "household device: no person, no role",
+    { ...signed, role: undefined, person: undefined },
+    { screen: "no_person" },
+  ],
+  [
+    "member role without a person",
+    { ...signed, role: "member", person: undefined },
+    { screen: "no_person" },
   ],
   [
     "returning admin, set-up unfinished, nothing stored",

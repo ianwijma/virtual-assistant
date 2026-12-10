@@ -1,5 +1,5 @@
 //! The admin's read of every timer, alarm and reminder. Admins only. Private
-//! reminders are included (decisions 1350, 1351).
+//! reminders are included (decisions 1385, 1386).
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;

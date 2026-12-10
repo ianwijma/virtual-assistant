@@ -367,7 +367,15 @@ reached, the record stays until an admin removes it.
   by the thread that builds the audit log screen in the admin panel, in
   a small protocol pull request of its own. The Settings and audit log
   package does not add them.
-- **The log is filtered** by person, by kind of change and by date.
+- **The log is filtered** by person, by kind of change and by date. The
+  person filter matches who made the change, not whose setting it is. An
+  owner filter can follow.
+- **Entries are kept with no deletion for now,** like the summoning log.
+  Their retention is decided together with it, see the open question
+  below.
+- **A read returns at most 200 entries,** newest first, and the next page
+  is asked with a `before` position. See
+  [web admin](../clients/web-admin.md#how-a-log-is-read).
 
 ## Pages made by hand
 
@@ -383,3 +391,7 @@ hand is not worth it. See [described screens](../a2ui.md).
   Suggested answer: the label "How long a conversation is remembered", a
   number in minutes, from 1 to 60. A preview picture is made before this
   is asked.
+- How long are the rows of the summoning log, the access-log entries and
+  the settings audit entries kept? Nothing is deleted now. See the
+  summoning-log retention question in
+  [summoning](../voice/summoning.md).

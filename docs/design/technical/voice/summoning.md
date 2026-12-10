@@ -213,9 +213,11 @@ A shortcut also mutes the microphone for the assistant.
 - How long before a conversation closes does the character start winding
   down? The design says "shortly before". Until the final time is set
   after it is seen on a device, the server wiring passes 5 seconds.
-- How long are the rows of the summoning log kept, and is speech without
-  a wake word on an idle device stored at all? Every event is now one
-  row, and nothing is deleted.
+- How long are the rows of the summoning log, the access-log entries and
+  the settings audit entries kept, and is speech without a wake word on
+  an idle device stored at all? Every event is now one row, and nothing
+  is deleted. The access log and the settings audit log are decided
+  together with this.
 - Who sets the time after which a conversation on a personal device
   closes? The design says the close time is set by an admin, since
   household devices are managed by admins. Personal devices now close

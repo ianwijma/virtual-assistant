@@ -126,6 +126,11 @@ pub struct TimerRang {
     pub notification_id: NotificationId,
     /// When it rang.
     pub rang_at: Timestamp,
+    /// The timer's next occurrence after this one, as the server reckons it with
+    /// the household's calendar. Absent when it will not ring again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
 }
 
 /// Payload of `timer.stopped`.
@@ -135,6 +140,11 @@ pub struct TimerStopped {
     pub timer_id: TimerId,
     /// The occurrence that is stopped: the time it was due.
     pub due_at: Timestamp,
+    /// The timer's next occurrence after this one, as the server reckons it with
+    /// the household's calendar. Absent when it will not ring again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
 }
 
 /// Payload of `timer.rang_on_device`.

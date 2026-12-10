@@ -420,8 +420,8 @@ are not gates.
   person? The app emits a `heem-timers:ringing` event that nothing shows
   or plays yet. Options: (a) the page plays the alarm sound on repeat and
   opens the lists and timers area with the ringing timer first; (b) an OS
-  notification with the alarm sound; (c) both. See
-  [timers](../server/timers.md).
+  notification with the alarm sound; (c) both. For the lists and timers
+  screens thread. See [timers](../server/timers.md).
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
