@@ -141,6 +141,23 @@ pub fn assistant_figures(catalog: &FigureCatalog, assistants: &[Assistant]) -> A
     AssistantFigures { assistants }
 }
 
+/// A device's assistant list and the figures of those assistants, from one read of
+/// its assistants, so both describe the same assistants.
+pub fn assistants_and_figures_of_device(
+    assistants: &AssistantStore,
+    device: &DeviceId,
+) -> Result<(AssistantsAssigned, AssistantFigures), PortError> {
+    let assistants = assistants.for_device(device)?;
+    let assigned = AssistantStore::assigned(&assistants);
+    let figures = assistant_figures(FigureCatalog::shipped_shared(), &assistants);
+    Ok((
+        AssistantsAssigned {
+            assistants: assigned,
+        },
+        figures,
+    ))
+}
+
 /// Serialises the read and send of a device's figure snapshot.
 static SNAPSHOT_SEND: Mutex<()> = Mutex::new(());
 
@@ -166,23 +183,16 @@ pub fn send_assistants_and_figures_to_device(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     // One read, so the list and the figures describe the same assistants.
-    let assistants = match assistants.for_device(device) {
-        Ok(assistants) => assistants,
+    let (assigned, figures) = match assistants_and_figures_of_device(assistants, device) {
+        Ok(both) => both,
         Err(error) => {
             tracing::warn!("assistants.assigned and the figures not sent: {error}");
             return;
         }
     };
-    let assigned = AssistantStore::assigned(&assistants);
-    if let Ok(envelope) = Envelope::new(
-        next_id(),
-        &AssistantsAssigned {
-            assistants: assigned,
-        },
-    ) {
+    if let Ok(envelope) = Envelope::new(next_id(), &assigned) {
         registry.send_to_device(device, envelope);
     }
-    let figures = assistant_figures(FigureCatalog::shipped_shared(), &assistants);
     match Envelope::new(next_id(), &figures) {
         Ok(envelope) => registry.send_to_device(device, envelope),
         Err(error) => tracing::warn!("figure_files.assistant_figures not sent: {error}"),
