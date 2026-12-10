@@ -258,7 +258,10 @@ fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
         loop {
             interval.tick().await;
-            state.timers.tick().await;
+            // A ring is a new event: the followers read it now.
+            if state.timers.tick().await {
+                state.connections.wake_all();
+            }
         }
     })
 }

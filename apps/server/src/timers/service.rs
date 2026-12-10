@@ -181,17 +181,19 @@ impl TimerService {
 
     /// Watch a message from a device. An acknowledged ring stops its timer,
     /// from any device, once the notification hub accepted the acknowledge
-    /// (`hub_accepted`). Never consumes the message.
-    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) {
+    /// (`hub_accepted`). Never consumes the message. True when a stop was
+    /// stored, so the caller wakes the followers.
+    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) -> bool {
         if !hub_accepted {
-            return;
+            return false;
         }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
-            return;
+            return false;
         };
         if !matches!(acted.action, NotificationAction::Acknowledge) {
-            return;
+            return false;
         }
+        let mut stored_events = false;
         let mut live = self.book.lock().unwrap();
         let mut book = live.clone();
         if let Some(acknowledged) = book.acknowledged(&acted.notification_id) {
@@ -207,8 +209,9 @@ impl TimerService {
                 ));
             }
             // A failure is logged by `commit`, and the book stays as it was.
-            let _ = self.commit(&mut live, book, &events);
+            stored_events = self.commit(&mut live, book, &events).is_ok() && !events.is_empty();
         }
+        stored_events
     }
 
     /// A change a device pushed for a timer: `timer.set`, `timer.cancelled` or
@@ -408,15 +411,18 @@ impl TimerService {
     ///
     /// For [`RESTART_WAIT_MS`] after the start, an occurrence that fell due
     /// before the start is held back, so a device can report that it rang it.
-    pub async fn tick(&self) {
+    ///
+    /// True when a ring was written to the log, so the caller wakes the followers.
+    pub async fn tick(&self) -> bool {
         // A tick that overlaps another would ring the same timers twice.
         if self
             .ticking
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return;
+            return false;
         }
+        let mut stored_events = false;
         let _guard = TickGuard(&self.ticking);
         let now = self.clock.now();
         let waiting = now.0 < self.started_at.0.saturating_add(RESTART_WAIT_MS);
@@ -512,8 +518,11 @@ impl TimerService {
                 Events::new()
             };
             // A failure is logged by `commit`, and the book stays as it was.
-            let _ = self.commit(&mut live, book, &events);
+            if self.commit(&mut live, book, &events).is_ok() && !events.is_empty() {
+                stored_events = true;
+            }
         }
+        stored_events
     }
 }
 

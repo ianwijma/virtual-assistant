@@ -17,7 +17,7 @@ use heem_protocol::devices::{
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
-use heem_protocol::notifications::{NotificationActed, NotificationAction};
+use heem_protocol::notifications::{NotificationActed, NotificationAction, Section};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
@@ -333,8 +333,31 @@ impl Session {
             if self.answer_approval(&actor, &envelope).await? {
                 return Ok(());
             }
+            // Only an acknowledgment that really settled the notification stops
+            // its timer: the service also "consumes" a refused action.
+            let watched = envelope
+                .decode::<NotificationActed>()
+                .and_then(Result::ok)
+                .filter(|acted| matches!(acted.action, NotificationAction::Acknowledge))
+                .map(|acted| acted.notification_id);
+            let was_settled = |state: &AppState, id: &_| {
+                state
+                    .notifications
+                    .notification(id)
+                    .is_none_or(|n| n.section == Section::Settled)
+            };
+            let open_before = watched
+                .as_ref()
+                .is_some_and(|id| !was_settled(&self.state, id));
             let accepted = self.state.notifications.handle(&actor, &envelope);
-            self.state.timers.handle(&envelope, accepted);
+            let acknowledged = open_before
+                && accepted
+                && watched
+                    .as_ref()
+                    .is_some_and(|id| was_settled(&self.state, id));
+            if self.state.timers.handle(&envelope, acknowledged) {
+                self.state.connections.wake_all();
+            }
             if accepted {
                 return Ok(());
             }

@@ -16,13 +16,42 @@ use heem_core::timers::sync::{TimerView, set_timer_change};
 use heem_core::timers::{DeviceTimers, NewTimer, TimerId, TimerKind as CoreKind, Timers};
 use heem_protocol::ids::{ChangeId, DeviceId, ListId, LogId, PersonId, Seq, Timestamp};
 use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
-use heem_protocol::notifications::{NotificationDelivered, NotificationKind};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationDelivered, NotificationKind, Section,
+};
 use heem_protocol::people::Role;
-use heem_protocol::signin::Granted;
+use heem_protocol::permission::PermissionDenied;
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::{DeviceForm, Granted};
 use heem_protocol::sync::{Events, Follow, LogEvent, LogPosition, Push, PushResult};
-use heem_protocol::timers::{HouseholdTimers, HouseholdTimersRead, TimerKind, TimerSet};
+use heem_protocol::timers::{
+    HouseholdTimers, HouseholdTimersRead, TimerKind, TimerRangOnDevice, TimerSet,
+};
+use heem_protocol::{Envelope, MessageId};
 
 const ADMIN_EMAIL: &str = "admin@example.org";
+
+/// The next envelope before the deadline: `None` when the time ran out, and
+/// `Some(None)` when the server closed the connection.
+async fn envelope_before(
+    client: &mut TestClient,
+    deadline: tokio::time::Instant,
+) -> Option<Option<Envelope>> {
+    tokio::time::timeout_at(deadline, client.next_envelope())
+        .await
+        .ok()
+}
+
+/// The household timers, as the server holds them.
+fn server_timer(server: &heem_server::RunningServer, id: &str) -> heem_core::timers::Timer {
+    server
+        .state
+        .timers
+        .household_timers()
+        .into_iter()
+        .find(|timer| timer.id.0 == id)
+        .expect("the server holds the timer")
+}
 
 fn follow_from(after: u64) -> Follow {
     Follow {
@@ -125,7 +154,7 @@ async fn a_timer_and_a_list_item_reach_a_second_client_and_a_cut_off_client_catc
 
     let set = timer_set(
         "5b0f0f0e-0000-4000-8000-000000000001",
-        None,
+        granted_a.person.clone(),
         &granted_a.device,
         600_000,
     );
@@ -149,7 +178,8 @@ async fn a_timer_and_a_list_item_reach_a_second_client_and_a_cut_off_client_catc
     // Client b gets both on its open connection.
     let mut all_b = seen_b;
     all_b.extend(events_until(&mut b, &["timer.set", "list.item_added"]).await);
-    let timers = TimerView::from_events(all_b.clone());
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let timers = TimerView::from_events(all_b.clone(), &calendar);
     assert_eq!(timers.timers().len(), 1);
     assert_eq!(timers.timers()[0].set.timer_id, set.timer_id);
     let items = ListView::from_events(all_b);
@@ -160,7 +190,7 @@ async fn a_timer_and_a_list_item_reach_a_second_client_and_a_cut_off_client_catc
     c.hello(Some(&granted_c.credential)).await;
     c.send(&follow_from(last_c)).await;
     let caught_up = events_until(&mut c, &["timer.set", "list.item_added"]).await;
-    let timers = TimerView::from_events(caught_up.clone());
+    let timers = TimerView::from_events(caught_up.clone(), &calendar);
     assert_eq!(timers.timers()[0].set.timer_id, set.timer_id);
     let items = ListView::from_events(seen_c.into_iter().chain(caught_up));
     assert_eq!(items.list_named("Shopping").unwrap().items[0].text, "eggs");
@@ -183,6 +213,16 @@ async fn a_cut_off_device_fires_its_due_timer_and_it_does_not_ring_again() {
     let mut d = TestClient::connect(&server).await;
     d.hello(None).await;
     let granted: Granted = d.sign_in_personal(&sink, "d@example.org").await;
+    let mut phone = TestClient::connect(&server).await;
+    phone.hello(None).await;
+    phone
+        .sign_in_personal_as(
+            &sink,
+            "d@example.org",
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
     let calendar = FixedOffsetCalendar { offset_minutes: 0 };
     let timers = DeviceTimers::new(
         Arc::new(MemoryDeviceTimerStore::new()),
@@ -210,27 +250,80 @@ async fn a_cut_off_device_fires_its_due_timer_and_it_does_not_ring_again() {
     let last = seen.last().unwrap().seq.0;
     drop(d);
 
-    // The due time passes, on the device and on the server.
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    // The cut-off device's person also has a phone, which stays connected and
+    // follows the log: the server's fallback ring goes there.
+    phone.send(&follow_from(0)).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    let mut fallback = None;
+    let mut rang_event_seen = false;
+    while fallback.is_none() || !rang_event_seen {
+        let envelope = envelope_before(&mut phone, deadline)
+            .await
+            .expect("the phone gets the fallback ring in time")
+            .expect("the phone stays connected");
+        if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>()
+            && delivered.notification.kind == NotificationKind::Timer
+        {
+            fallback = Some(delivered.notification.notification_id.clone());
+        }
+        // The ring reaches the open connection of a follower without a reconnect.
+        if let Some(Ok(page)) = envelope.decode::<Events>() {
+            rang_event_seen |= page.events.iter().any(|event| event.kind == "timer.rang");
+        }
+    }
+    let fallback = fallback.unwrap();
+
+    // The due time has passed on the device too: it fires its own copy once.
+    let timer_id = TimerId(set.timer_id.0.clone());
     let due = timers.due(now()).unwrap();
     assert_eq!(due.len(), 1);
+    assert_eq!(due[0].timer_id, timer_id);
+    let due_at = due[0].next_due_at.expect("a due timer has a due time");
     let rang = timers
         .rang_locally(
-            &TimerId(set.timer_id.0.clone()),
+            &timer_id,
+            due_at,
             now(),
             ChangeId("d-rang".into()),
             &calendar,
         )
         .unwrap();
+    assert!(timers.due(now()).unwrap().is_empty());
 
+    // The device reconnects. Everything it receives from now on is kept.
     let mut d = TestClient::connect(&server).await;
     d.hello(Some(&granted.credential)).await;
+    let mut received: Vec<Envelope> = Vec::new();
     d.send(&follow_from(last)).await;
-    push_accepted(&mut d, rang).await;
+    let push_id: MessageId = d
+        .send(&Push {
+            changes: vec![rang],
+        })
+        .await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let result = loop {
+        let envelope = envelope_before(&mut d, deadline)
+            .await
+            .expect("the push is answered")
+            .expect("the device stays connected");
+        received.push(envelope.clone());
+        if envelope.re == Some(push_id)
+            && let Some(Ok(result)) = envelope.decode::<PushResult>()
+        {
+            break result;
+        }
+    };
+    assert_eq!(result.accepted.len(), 1, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
 
-    // For a while the server sends no ring for that timer, and the events are applied.
+    // The connection stays live for a while, so a second ring would show.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-    while let Ok(Some(envelope)) = tokio::time::timeout_at(deadline, d.next_envelope()).await {
+    while let Some(next) = envelope_before(&mut d, deadline).await {
+        received.push(next.expect("the device stays connected"));
+    }
+
+    let mut echoed = false;
+    for envelope in &received {
         if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
             assert_ne!(
                 delivered.notification.kind,
@@ -241,10 +334,31 @@ async fn a_cut_off_device_fires_its_due_timer_and_it_does_not_ring_again() {
         if let Some(Ok(page)) = envelope.decode::<Events>() {
             for event in &page.events {
                 timers.apply(event, now(), &calendar).unwrap();
+                if event.kind == "timer.rang_on_device"
+                    && let Ok(report) =
+                        serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
+                {
+                    echoed |= report.timer_id == set.timer_id && report.due_at == due_at;
+                }
             }
         }
     }
+    assert!(echoed, "the device got the echo of its own report");
     assert!(timers.due(now()).unwrap().is_empty());
+
+    // The server settled the same occurrence: the timer is done and the phone's
+    // fallback notification is settled (or gone).
+    assert_eq!(
+        server_timer(&server, &set.timer_id.0).state,
+        heem_core::timers::TimerState::Done
+    );
+    let settled = server.state.notifications.notification(&fallback);
+    assert!(
+        settled
+            .as_ref()
+            .is_none_or(|n| n.section == Section::Settled),
+        "the fallback is still open: {settled:?}"
+    );
 
     server.shutdown().await;
 }
@@ -266,7 +380,7 @@ async fn an_admin_reads_the_household_timers_and_lists() {
     let (list, _) = shopping_list(&mut admin).await;
     let set = timer_set(
         "5b0f0f0e-0000-4000-8000-000000000003",
-        None,
+        granted.person.clone(),
         &granted.device,
         600_000,
     );
@@ -327,6 +441,86 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .expect("Shopping");
     assert_eq!(shopping.lines.len(), 1);
     assert_eq!(shopping.lines[0].item_text, "milk");
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    let owner_id = admin.invite_person("p@example.org", Role::Member).await;
+    admin.invite_person("q@example.org", Role::Member).await;
+    let mut owner = TestClient::connect(&server).await;
+    owner.hello(None).await;
+    let granted_owner = owner.sign_in_personal(&sink, "p@example.org").await;
+    let mut other = TestClient::connect(&server).await;
+    other.hello(None).await;
+    other.sign_in_personal(&sink, "q@example.org").await;
+
+    // The admin follows the household log.
+    admin.send(&follow_from(0)).await;
+    events_until(&mut admin, &["list.created"]).await;
+
+    let actor = server
+        .state
+        .identity
+        .actor(&granted_owner.device, Some(&owner_id))
+        .unwrap();
+    let timer = server
+        .state
+        .timers
+        .set(
+            &actor,
+            NewTimer {
+                kind: CoreKind::Timer,
+                label: "tea".to_string(),
+                duration_ms: Some(1000),
+                minute_of_day: None,
+                repeat_days: Vec::new(),
+                ring_on: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    // The ring reaches the owner's device, and the follower without a reconnect.
+    let (delivered, _) = owner.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.kind, NotificationKind::Timer);
+    let id = delivered.notification.notification_id;
+    events_until(&mut admin, &["timer.rang"]).await;
+
+    // Another person may not acknowledge it: the timer keeps ringing.
+    other
+        .send(&NotificationActed {
+            notification_id: id.clone(),
+            action: NotificationAction::Acknowledge,
+        })
+        .await;
+    let _: (PermissionDenied, _) = other.expect::<PermissionDenied>().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        server_timer(&server, &timer.id.0).state,
+        heem_core::timers::TimerState::Ringing
+    );
+
+    // The owner's acknowledgment stops it, and the follower sees the stop.
+    owner
+        .send(&NotificationActed {
+            notification_id: id,
+            action: NotificationAction::Acknowledge,
+        })
+        .await;
+    events_until(&mut admin, &["timer.stopped"]).await;
+    assert_eq!(
+        server_timer(&server, &timer.id.0).state,
+        heem_core::timers::TimerState::Done
+    );
 
     server.shutdown().await;
 }
