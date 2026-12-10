@@ -202,6 +202,11 @@ Status: agreed.
   voice select on the Speech page. It is designed and approved by the
   owner before it is built. The earlier assistant is a reference only; its
   code is not ported.
+- Whose are the favourites of the voice and model selector: each
+  person's own, or the household's?
+  Suggested answer: each person's own; an admin's stars show only for
+  that admin.
+  (from 1. Now)
 - How are the controls of the selector's second panel (favourite, play,
   chosen mark, download, and the provider's name in the header) lined up
   with each other and with the first panel? Several solutions are drawn

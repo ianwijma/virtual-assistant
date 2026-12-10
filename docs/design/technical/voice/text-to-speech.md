@@ -215,4 +215,14 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- Which voices does the selector offer, and which package builds the
+  voice catalogue and the download of a voice? The server has no
+  catalogue of voices and no download, so the list message
+  `speech.list_voices` answers with an empty list on a real server, and a
+  preview is refused because no speech engine is loaded.
+  Suggested answer: the catalogue holds the Piper voice ljspeech and the
+  Kokoro voices at first; the catalogue and the download with progress are
+  built by the package "Speech engines in the server", and the selector
+  shows what that list gives. Until then the selector shows the voices the
+  server reports, and the download control stays hidden.
+  (from 1. Now)

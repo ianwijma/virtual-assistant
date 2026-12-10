@@ -366,3 +366,19 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   Feedback: the owner wants a model and voice selector instead of a text
   field (2026-12-11).
   (from 2. Next)
+- Whose are the favourites of the voice and model selector: each
+  person's own, or the household's?
+  Suggested answer: each person's own; an admin's stars show only for
+  that admin.
+  (from 1. Now)
+- Which voices does the selector offer, and which package builds the
+  voice catalogue and the download of a voice? The server has no
+  catalogue of voices and no download, so the list message
+  `speech.list_voices` answers with an empty list on a real server, and a
+  preview is refused because no speech engine is loaded.
+  Suggested answer: the catalogue holds the Piper voice ljspeech and the
+  Kokoro voices at first; the catalogue and the download with progress are
+  built by the package "Speech engines in the server", and the selector
+  shows what that list gives. Until then the selector shows the voices the
+  server reports, and the download control stays hidden.
+  (from 1. Now)
