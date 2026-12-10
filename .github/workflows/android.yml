@@ -1,0 +1,149 @@
+name: Android
+
+# Builds the client (apps/client) as a signed universal APK (arm64-v8a and
+# x86_64), for every release candidate.
+#
+# Called by release.yml, which publishes the file with the release. Never
+# started on its own.
+#
+# The four secrets are repository secrets of this repository: the release
+# keystore (base64) and its passwords. The owner creates them by hand; the
+# keystore is not in the repository. release.yml passes them in.
+#
+# The SDK versions mirror scripts/install-tools.sh. Change them together.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or tag to build
+        type: string
+        required: true
+      tag:
+        description: The release tag, for the name of the file
+        type: string
+        required: true
+      version:
+        description: The app version, for example 0.0.2-rc.1
+        type: string
+        required: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        description: The release keystore, base64 encoded
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        description: The password of the keystore
+        required: true
+      ANDROID_KEY_ALIAS:
+        description: The alias of the signing key in the keystore
+        required: true
+      ANDROID_KEY_PASSWORD:
+        description: The password of the signing key
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  apk:
+    name: Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      ANDROID_PLATFORM: "36"
+      ANDROID_TAURI_PLATFORM: "37.0"
+      ANDROID_BUILD_TOOLS: 36.0.0
+      ANDROID_NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/client/src-tauri
+          key: android
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The runner has an Android SDK (ANDROID_HOME); add what the build needs.
+      - name: Android SDK and NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --licenses < <(yes) > /dev/null || true
+          "$sdkmanager" \
+            "platforms;android-${ANDROID_PLATFORM}" \
+            "platforms;android-${ANDROID_TAURI_PLATFORM}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          ndk="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}"
+          echo "NDK_HOME=${ndk}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${ndk}" >> "$GITHUB_ENV"
+
+      # Mirrors the version pinned in scripts/install-tools.sh.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - name: Install TypeScript dependencies
+        run: bun install --frozen-lockfile
+
+      # keystore.properties is gitignored; app/build.gradle.kts reads it.
+      - name: Signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo "::error::The secret ANDROID_KEYSTORE_BASE64 is empty: the APK cannot be signed."
+            exit 1
+          fi
+          jks="$RUNNER_TEMP/heem-release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$jks"
+          {
+            echo "storeFile=${jks}"
+            echo "storePassword=${KEYSTORE_PASSWORD}"
+            echo "keyAlias=${KEY_ALIAS}"
+            echo "keyPassword=${KEY_PASSWORD}"
+          } > apps/client/src-tauri/gen/android/keystore.properties
+
+      - name: Build
+        working-directory: apps/client
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          bun run tauri android build --apk --target aarch64 x86_64 --ci \
+            --config "{\"version\":\"${VERSION}\"}"
+
+      - name: Pack
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p dist
+          cp apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
+            "dist/heem-${TAG}.apk"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
