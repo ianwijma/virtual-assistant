@@ -20,18 +20,23 @@ use crate::pairing::codes::{ADMIN_ISSUED, FROM_DEVICE, VALID_MS};
 
 impl Admin {
     /// Make a code for an address and answer with it.
-    fn issue_code(&self, actor: &Actor, envelope: &Envelope, email: &str, source: &str) {
+    /// `true` when the code was made.
+    fn issue_code(&self, actor: &Actor, envelope: &Envelope, email: &str, source: &str) -> bool {
         match self.sign_in_codes.issue_numbered(email, source) {
             Some((code, _)) => {
                 let valid_until = Timestamp(self.clock.now().0 + VALID_MS);
                 self.reply(actor, envelope.id, &SignInCodeIssued { code, valid_until });
+                true
             }
-            None => self.refuse(
-                actor,
-                envelope.id,
-                AdminRefusedReason::ServiceFailed,
-                Some("too many sign-in codes are waiting".to_string()),
-            ),
+            None => {
+                self.refuse(
+                    actor,
+                    envelope.id,
+                    AdminRefusedReason::ServiceFailed,
+                    Some("too many sign-in codes are waiting".to_string()),
+                );
+                false
+            }
         }
     }
 
@@ -56,14 +61,16 @@ impl Admin {
                     .person_by_email(&email)?
                     .filter(|person| !person.removed);
                 if let Some(person) = known {
-                    // Signing in as another person is a change to them.
-                    self.access_log.note(
-                        actor,
-                        &person.id,
-                        AdminAccessKind::Change,
-                        "signin.code_issue",
-                    );
-                    self.issue_code(actor, envelope, &email, ADMIN_ISSUED);
+                    // Signing in as another person is a change to them, noted
+                    // once the code was made.
+                    if self.issue_code(actor, envelope, &email, ADMIN_ISSUED) {
+                        self.access_log.note(
+                            actor,
+                            &person.id,
+                            AdminAccessKind::Change,
+                            "signin.code_issue",
+                        );
+                    }
                 } else {
                     self.refuse(actor, re, AdminRefusedReason::NotFound, None);
                 }
@@ -77,7 +84,9 @@ impl Admin {
                     None => None,
                 };
                 match person.filter(|person| !person.removed) {
-                    Some(person) => self.issue_code(actor, envelope, &person.email, FROM_DEVICE),
+                    Some(person) => {
+                        self.issue_code(actor, envelope, &person.email, FROM_DEVICE);
+                    }
                     None => self.deny(actor, re, "only a person's device may make a sign-in code"),
                 }
             }

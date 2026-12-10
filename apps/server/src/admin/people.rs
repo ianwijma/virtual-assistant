@@ -39,9 +39,14 @@ impl Admin {
     ) -> Result<(), PortError> {
         match change {
             PersonChange::Changed(person) => {
-                self.access_log
-                    .note(actor, &person.id, AdminAccessKind::Change, &envelope.kind);
+                let changed_person = person.id.clone();
                 let person = self.person_record(person)?;
+                self.access_log.note(
+                    actor,
+                    &changed_person,
+                    AdminAccessKind::Change,
+                    &envelope.kind,
+                );
                 self.reply(actor, envelope.id, &PersonChanged { person });
             }
             PersonChange::NotFound => {

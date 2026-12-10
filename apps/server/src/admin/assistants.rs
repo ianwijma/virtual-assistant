@@ -33,6 +33,20 @@ fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
     }
 }
 
+/// The people whose devices gain or lose the assistant: the devices in only
+/// one of the two sets, `Every` expanded to `all_devices`.
+fn owners_of_changed_devices(
+    before: &AssistantDevices,
+    after: &AssistantDevices,
+    all_devices: &[(DeviceId, Option<PersonId>)],
+) -> BTreeSet<PersonId> {
+    all_devices
+        .iter()
+        .filter(|(device, _)| before.contains(device) != after.contains(device))
+        .filter_map(|(_, owner)| owner.clone())
+        .collect()
+}
+
 fn devices_of(choice: &DeviceChoice) -> AssistantDevices {
     match choice {
         DeviceChoice::All => AssistantDevices::Every,
@@ -371,10 +385,16 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
-        // The previous and the new owner, once each.
-        let owners: BTreeSet<&PersonId> =
-            existing.owner.iter().chain(changed.owner.iter()).collect();
-        for owner in owners {
+        // The previous and the new owner, and the owners of the devices that
+        // lose or gain the assistant, once each.
+        let mut owners: BTreeSet<PersonId> = existing
+            .owner
+            .iter()
+            .chain(changed.owner.iter())
+            .cloned()
+            .collect();
+        owners.extend(self.owners_of_changed_devices(&existing.devices, &changed.devices)?);
+        for owner in &owners {
             self.access_log
                 .note(actor, owner, AdminAccessKind::Change, "assistants.change");
         }
@@ -390,6 +410,22 @@ impl Admin {
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
         Ok(())
+    }
+
+    /// The people whose working devices gain or lose the assistant.
+    fn owners_of_changed_devices(
+        &self,
+        before: &AssistantDevices,
+        after: &AssistantDevices,
+    ) -> Result<BTreeSet<PersonId>, PortError> {
+        let all_devices: Vec<(DeviceId, Option<PersonId>)> = self
+            .identity
+            .list_devices()?
+            .into_iter()
+            .filter(|record| !record.revoked)
+            .map(|record| (record.id, record.person))
+            .collect();
+        Ok(owners_of_changed_devices(before, after, &all_devices))
     }
 
     /// Note an admin's read or change of an assistant that belongs to a person.
@@ -474,25 +510,15 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
-        // The person it is given to or taken from, and the people whose devices
-        // it goes to.
+        // The person it is given to or taken from, and the people whose
+        // devices gain or lose it.
         let mut people: BTreeSet<PersonId> = changed
             .owner
             .iter()
             .chain(existing.owner.iter())
             .cloned()
             .collect();
-        // Devices it was put on and devices it was taken from.
-        for devices in [&changed.devices, &existing.devices] {
-            if let AssistantDevices::Named(devices) = devices {
-                people.extend(
-                    devices
-                        .iter()
-                        .filter_map(|device| self.identity.device_record(device).ok().flatten())
-                        .filter_map(|record| record.person),
-                );
-            }
-        }
+        people.extend(self.owners_of_changed_devices(&existing.devices, &changed.devices)?);
         for person in &people {
             self.access_log
                 .note(actor, person, AdminAccessKind::Change, "assistants.assign");
@@ -624,7 +650,26 @@ mod tests {
     use heem_protocol::signin::DeviceKind;
 
     use super::super::testing::Harness;
+    use super::{AssistantDevices, owners_of_changed_devices};
     use crate::identity::NewDevice;
+    use heem_protocol::ids::PersonId;
+
+    #[test]
+    fn only_devices_that_lose_or_gain_the_assistant_count() {
+        let alice_tablet = DeviceId("alice-tablet".into());
+        let bob_phone = DeviceId("bob-phone".into());
+        let all = [
+            (alice_tablet.clone(), Some(PersonId("alice".into()))),
+            (bob_phone, Some(PersonId("bob".into()))),
+        ];
+        // From every device to Alice's tablet: Bob's device loses it.
+        let noted = owners_of_changed_devices(
+            &AssistantDevices::Every,
+            &AssistantDevices::Named([alice_tablet].into()),
+            &all,
+        );
+        assert_eq!(noted, [PersonId("bob".into())].into());
+    }
 
     struct Setup {
         harness: Harness,
