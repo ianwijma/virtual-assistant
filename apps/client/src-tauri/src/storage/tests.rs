@@ -1,0 +1,337 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use futures::executor::block_on;
+use heem_core::fakes::{FakeClock, MemoryEventLog};
+use heem_core::ports::storage::{
+    KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
+};
+use heem_core::sync::{MemoryPositions, SyncClient, SyncSession};
+use heem_protocol::ids::{
+    ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Timestamp, Version,
+};
+use heem_protocol::sync::{Change, Follow, LogEvent, LogPosition, Push};
+use serde_json::json;
+use tempfile::TempDir;
+
+use super::{DeviceStore, MIGRATIONS};
+
+fn change(id: &str) -> Change {
+    Change {
+        change: ChangeId(id.to_string()),
+        log: LogId::Household,
+        record_key: None,
+        based_on: None,
+        kind: "list.item_added".to_string(),
+        data: json!({ "id": id }),
+    }
+}
+
+fn event(seq: u64, kind: &str) -> LogEvent {
+    LogEvent {
+        seq: Seq(seq),
+        kind: kind.to_string(),
+        record_key: Some("r1".to_string()),
+        by: Some(person()),
+        at: Timestamp(1_700_000_000_000),
+        data: json!({ "seq": seq }),
+    }
+}
+
+fn person() -> PersonId {
+    PersonId("p1".to_string())
+}
+
+fn server() -> Arc<MemoryEventLog> {
+    Arc::new(MemoryEventLog::new(Arc::new(FakeClock::new(Timestamp(1)))))
+}
+
+fn session(log: &Arc<MemoryEventLog>, device: &str) -> SyncSession {
+    let device = DeviceId(device.to_string());
+    log.register_device(device.clone(), person());
+    SyncSession::new(
+        log.clone(),
+        Arc::new(MemoryPositions::new()),
+        device,
+        Some(person()),
+    )
+}
+
+fn ids(changes: &[Change]) -> Vec<String> {
+    changes.iter().map(|c| c.change.0.clone()).collect()
+}
+
+fn store_file() -> (TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("device.sqlite");
+    (dir, path)
+}
+
+fn open(path: &Path) -> Arc<DeviceStore> {
+    Arc::new(DeviceStore::open(path).unwrap())
+}
+
+#[cfg(unix)]
+#[test]
+fn the_store_file_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (_dir, path) = store_file();
+    let _store = open(&path);
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn migrations_validate() {
+    MIGRATIONS.validate().unwrap();
+}
+
+#[test]
+fn outbox_keeps_order_and_removes_by_id() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        let full = Change {
+            record_key: Some("r1".to_string()),
+            based_on: Some(Version(4)),
+            log: LogId::Person(person()),
+            ..change("c2")
+        };
+        store.add(change("c1")).await.unwrap();
+        store.add(full.clone()).await.unwrap();
+        store.add(change("c3")).await.unwrap();
+        // A change id added again makes a second entry.
+        store.add(change("c1")).await.unwrap();
+        drop(store);
+
+        let store = open(&path);
+        let waiting = store.waiting().await.unwrap();
+        assert_eq!(ids(&waiting), ["c1", "c2", "c3", "c1"]);
+        assert_eq!(waiting[1], full);
+
+        store
+            .remove(vec![
+                ChangeId("c1".to_string()),
+                ChangeId("absent".to_string()),
+            ])
+            .await
+            .unwrap();
+        assert_eq!(ids(&store.waiting().await.unwrap()), ["c2", "c3"]);
+    });
+}
+
+#[test]
+fn read_positions_survive_a_restart() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        store.set(&LogId::Household, Seq(3)).await.unwrap();
+        store.set(&LogId::Household, Seq(5)).await.unwrap();
+        store.set(&LogId::Person(person()), Seq(2)).await.unwrap();
+        drop(store);
+
+        let store = open(&path);
+        assert_eq!(
+            store.position(&LogId::Household).await.unwrap(),
+            Some(Seq(5))
+        );
+        let other = LogId::Person(PersonId("p2".to_string()));
+        assert_eq!(store.position(&other).await.unwrap(), None);
+        let mut all = store.all().await.unwrap();
+        all.sort_by_key(|held| held.after);
+        assert_eq!(
+            all,
+            [
+                LogPosition {
+                    log: LogId::Person(person()),
+                    after: Seq(2),
+                },
+                LogPosition {
+                    log: LogId::Household,
+                    after: Seq(5),
+                },
+            ]
+        );
+    });
+}
+
+#[test]
+fn saved_events_come_back_after_a_seq_in_order() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        let household = LogId::Household;
+        store
+            .save(
+                &household,
+                vec![event(3, "a"), event(1, "a"), event(2, "a")],
+            )
+            .await
+            .unwrap();
+        // The same seq again replaces the saved event.
+        store.save(&household, vec![event(2, "b")]).await.unwrap();
+        store
+            .save(&LogId::Person(person()), vec![event(9, "other")])
+            .await
+            .unwrap();
+        drop(store);
+
+        let store = open(&path);
+        let after = store.after(&household, Seq(1)).await.unwrap();
+        assert_eq!(after, [event(2, "b"), event(3, "a")]);
+        assert_eq!(store.after(&household, Seq(0)).await.unwrap().len(), 3);
+        assert!(store.after(&household, Seq(3)).await.unwrap().is_empty());
+    });
+}
+
+#[test]
+fn sign_in_survives_a_restart() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let first = KeptSignIn {
+            address: "wss://first".to_string(),
+            server_key_fingerprint: None,
+            credential: Credential("one".to_string()),
+        };
+        let second = KeptSignIn {
+            address: "wss://second".to_string(),
+            server_key_fingerprint: Some("ab:cd".to_string()),
+            credential: Credential("two".to_string()),
+        };
+        let store = open(&path);
+        SignInStore::keep(&*store, first).await.unwrap();
+        SignInStore::keep(&*store, second.clone()).await.unwrap();
+        drop(store);
+
+        let store = open(&path);
+        assert_eq!(SignInStore::kept(&*store).await.unwrap(), Some(second));
+        SignInStore::forget(&*store).await.unwrap();
+        drop(store);
+
+        let store = open(&path);
+        assert_eq!(SignInStore::kept(&*store).await.unwrap(), None);
+    });
+}
+
+#[test]
+fn last_page_survives_a_restart() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        LastPageStore::keep(&*store, "/lists".to_string())
+            .await
+            .unwrap();
+        LastPageStore::keep(&*store, "/lists/7".to_string())
+            .await
+            .unwrap();
+        drop(store);
+
+        let store = open(&path);
+        assert_eq!(
+            LastPageStore::kept(&*store).await.unwrap(),
+            Some("/lists/7".to_string())
+        );
+        LastPageStore::forget(&*store).await.unwrap();
+        drop(store);
+
+        let store = open(&path);
+        assert_eq!(LastPageStore::kept(&*store).await.unwrap(), None);
+    });
+}
+
+#[test]
+fn survives_a_restart_and_catches_up() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let log = server();
+        let mut session_b = session(&log, "b");
+        session_b
+            .on_follow(Follow { from: Vec::new() })
+            .await
+            .unwrap();
+
+        let seq1 = {
+            let client = SyncClient::new(open(&path).sync_stores());
+
+            // B pushes one household change: event seq 1.
+            let result = session_b
+                .on_push(Push {
+                    changes: vec![change("b1")],
+                })
+                .await
+                .unwrap();
+            let seq1 = result.accepted[0].seq;
+
+            // A connects and stores what it is sent.
+            let mut session_a = session(&log, "a");
+            let (follow, _) = client.on_connected().await.unwrap();
+            for events in session_a.on_follow(follow).await.unwrap() {
+                client.on_events(events).await.unwrap();
+            }
+            assert_eq!(client.position(&LogId::Household).await.unwrap(), seq1);
+
+            // A queues two changes offline.
+            client.change(change("a1")).await.unwrap();
+            client.change(change("a2")).await.unwrap();
+            seq1
+        };
+
+        // Restart: a new store on the same file, a new client.
+        let client = SyncClient::new(open(&path).sync_stores());
+        assert_eq!(ids(&client.waiting().await.unwrap()), ["a1", "a2"]);
+        assert_eq!(client.position(&LogId::Household).await.unwrap(), seq1);
+        assert_eq!(
+            client
+                .events(&LogId::Household, Seq(0))
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // The outbox order continues: nothing is overwritten.
+        client.change(change("a3")).await.unwrap();
+        assert_eq!(ids(&client.waiting().await.unwrap()), ["a1", "a2", "a3"]);
+
+        // B pushes another change: seq 2.
+        let result = session_b
+            .on_push(Push {
+                changes: vec![change("b2")],
+            })
+            .await
+            .unwrap();
+        let seq2 = result.accepted[0].seq;
+
+        // A reconnects with a fresh session and catches up from its saved position.
+        let (follow, push) = client.on_connected().await.unwrap();
+        assert!(
+            follow
+                .from
+                .iter()
+                .any(|p| p.log == LogId::Household && p.after == seq1)
+        );
+        let mut session_a2 = session(&log, "a");
+        let backlog = session_a2.on_follow(follow).await.unwrap();
+        let received: Vec<_> = backlog.iter().flat_map(|e| e.events.iter()).collect();
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].seq, seq2);
+        for events in backlog {
+            client.on_events(events).await.unwrap();
+        }
+        assert_eq!(client.position(&LogId::Household).await.unwrap(), seq2);
+        assert_eq!(
+            client
+                .events(&LogId::Household, Seq(0))
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+
+        // The outbox goes out and is answered.
+        let result = session_a2.on_push(push.unwrap()).await.unwrap();
+        assert!(client.on_push_result(result).await.unwrap().is_empty());
+        assert!(client.waiting().await.unwrap().is_empty());
+    });
+}

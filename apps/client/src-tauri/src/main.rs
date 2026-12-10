@@ -4,6 +4,7 @@
 //! walks (`HEEM_CLIENT_WALK`) and for `HEEM_CLIENT_FAKE=1`.
 
 mod fake_core;
+mod storage;
 mod stored_server;
 
 use std::error::Error;
