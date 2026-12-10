@@ -7,7 +7,7 @@ pub mod view;
 pub use events::{
     LIST_CREATED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
     ListCreated, ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name, list_key,
-    parse_kind,
+    parse_kind, valid_id,
 };
 pub use port::ListEditor;
 pub use view::{

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::lists::{ListView, add_item_change, change_item_change};
-use heem_core::ports::event_log::EventLog;
+use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
@@ -118,6 +118,13 @@ fn an_item_added_by_the_tool_shows_on_a_second_device_and_an_offline_change_is_k
         let w = world();
         w.tool("lists.create_list", json!({ "name": "Shopping" }))
             .await;
+        let list = w.list_id().await;
+
+        // Device b connects and keeps its session; the tool then adds milk, which is
+        // delivered live.
+        let b = SyncClient::new(memory_sync_stores());
+        let mut session = w.session();
+        connect(&b, &mut session).await;
         let milk = w
             .tool(
                 "lists.add_item",
@@ -127,18 +134,16 @@ fn an_item_added_by_the_tool_shows_on_a_second_device_and_an_offline_change_is_k
             .as_str()
             .unwrap()
             .to_string();
-        let list = w.list_id().await;
-
-        // Device b connects and shows milk, not ticked.
-        let b = SyncClient::new(memory_sync_stores());
-        connect(&b, &mut w.session()).await;
+        let new = session.new_events().await.unwrap();
+        receive(&b, &mut session, new).await;
         let view = view_of(&b).await;
         assert_eq!(view.list_named("Shopping").unwrap().items.len(), 1);
         let seen = view.item(&list, &milk).unwrap();
         assert_eq!(seen.text, "milk");
         assert!(!seen.ticked);
+        drop(session);
 
-        // Device b is cut off: it ticks milk and adds eggs. Meanwhile the tool adds bread.
+        // Device b is cut off (its session is dropped): it ticks milk and adds eggs. Meanwhile the tool adds bread.
         b.change(change_item_change(
             ChangeId("b-tick".to_string()),
             LogId::Household,
@@ -204,6 +209,60 @@ fn the_shopping_list_is_made_once() {
             .unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, "list.created");
+    });
+}
+
+#[test]
+fn a_device_edit_that_does_not_say_what_it_saw_is_refused() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        let milk = w
+            .tool(
+                "lists.add_item",
+                json!({ "list": "Shopping", "text": "milk" }),
+            )
+            .await["item"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let list = w.list_id().await;
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+
+        let mut blind = change_item_change(
+            ChangeId("b-blind".to_string()),
+            LogId::Household,
+            &list,
+            &milk,
+            None,
+            Some(true),
+            Version(0),
+        );
+        blind.based_on = None;
+        b.change(blind).await.unwrap();
+        connect(&b, &mut w.session()).await;
+
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(texts(&on_server), vec![("milk".to_string(), false)]);
+    });
+}
+
+#[test]
+fn a_list_record_key_on_another_kind_of_event_is_refused() {
+    block_on(async {
+        let w = world();
+        let event = NewEvent {
+            change: None,
+            kind: "note.something".to_string(),
+            record_key: Some("list:list-1".to_string()),
+            based_on: None,
+            by: None,
+            data: json!({}),
+        };
+        let appended = w.log.append(&LogId::Household, event).await.unwrap();
+        assert!(matches!(appended, Appended::Refused { .. }));
     });
 }
 

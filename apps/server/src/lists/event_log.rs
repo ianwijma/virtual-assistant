@@ -6,7 +6,7 @@ use heem_core::lists::LIST_EVENT_PREFIX;
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::sync::positions::Positions;
-use heem_protocol::ids::{DeviceId, LogId, Seq};
+use heem_protocol::ids::{DeviceId, LogId, Seq, Version};
 use heem_protocol::sync::LogEvent;
 
 use super::store::SqliteListStore;
@@ -33,6 +33,16 @@ impl EventLog for ListsEventLog {
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
         if event.kind.starts_with(LIST_EVENT_PREFIX) {
             self.store.record(log, event)
+        } else if event
+            .record_key
+            .as_deref()
+            .is_some_and(|key| key.starts_with("list:"))
+        {
+            // A list record key belongs to list events only.
+            Ok(Appended::Refused {
+                current: None,
+                version: Version(0),
+            })
         } else {
             self.inner.append(log, event).await
         }

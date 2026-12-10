@@ -21,7 +21,7 @@ pub const LIST_EVENT_PREFIX: &str = "list.";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListCreated {
     /// The new list.
-    pub list: ListId,
+    pub list_id: ListId,
     /// Its name.
     pub list_name: String,
     /// `checklist` or `note`.
@@ -32,23 +32,23 @@ pub struct ListCreated {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListItemAdded {
     /// The list the item is added to.
-    pub list: ListId,
+    pub list_id: ListId,
     /// The new item's id.
-    pub item: String,
+    pub item_id: String,
     /// The text.
-    pub text: String,
+    pub item_text: String,
 }
 
 /// Payload of `list.item_changed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListItemChanged {
     /// The list of the item.
-    pub list: ListId,
+    pub list_id: ListId,
     /// The item.
-    pub item: String,
+    pub item_id: String,
     /// The new text, when it changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub item_text: Option<String>,
     /// The new tick, when it changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticked: Option<bool>,
@@ -58,9 +58,14 @@ pub struct ListItemChanged {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListKindChanged {
     /// The list.
-    pub list: ListId,
+    pub list_id: ListId,
     /// `checklist` or `note`.
     pub list_kind: String,
+}
+
+/// Whether an id can be part of a record key: not empty, no `/` and no `:`.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty() && !id.contains(['/', ':'])
 }
 
 /// The record key of a list.

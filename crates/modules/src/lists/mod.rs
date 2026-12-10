@@ -51,9 +51,27 @@ async fn find_list(
     name: &str,
 ) -> Result<ListSummary, PortError> {
     let all = lists.lists(&ctx.actor).await?;
-    match all.iter().find(|list| list.name.eq_ignore_ascii_case(name)) {
-        Some(list) => Ok(list.clone()),
-        None => {
+    let matching: Vec<&ListSummary> = all
+        .iter()
+        .filter(|list| list.name.eq_ignore_ascii_case(name))
+        .collect();
+    match matching.as_slice() {
+        [list] => Ok((*list).clone()),
+        [_, _, ..] => {
+            let owners: Vec<&str> = matching
+                .iter()
+                .map(|list| match list.owner {
+                    Owner::Household => "household",
+                    Owner::Person(_) => "private",
+                })
+                .collect();
+            Err(PortError::other(format!(
+                "there are {} lists called {name} ({}); say which one",
+                matching.len(),
+                owners.join(", ")
+            )))
+        }
+        [] => {
             let names: Vec<&str> = all.iter().map(|list| list.name.as_str()).collect();
             Err(PortError::not_found(format!(
                 "there is no list called {name}; the lists are: {}",
@@ -97,6 +115,11 @@ impl Tool for CreateList {
         };
         let owner = match (&ctx.actor.person, args["private"].as_bool()) {
             (Some(person), Some(true)) => Owner::Person(person.clone()),
+            (None, Some(true)) => {
+                return Err(PortError::refused(
+                    "I do not know who you are, so I cannot make a private list",
+                ));
+            }
             _ => Owner::Household,
         };
         let list = self
@@ -232,7 +255,7 @@ impl Tool for Remember {
             .create_list(&ctx.actor, title, ListKind::Note, owner)
             .await?;
         let mut lines = 0;
-        for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        for line in text.lines() {
             self.lists.add_item(&ctx.actor, &list.id, line).await?;
             lines += 1;
         }

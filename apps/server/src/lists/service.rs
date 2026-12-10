@@ -41,7 +41,7 @@ impl ListService {
             based_on: None,
             by: None,
             data: payload(ListCreated {
-                list,
+                list_id: list,
                 list_name: "Shopping".to_string(),
                 list_kind: kind_name(ListKind::Checklist).to_string(),
             }),
@@ -128,9 +128,9 @@ impl Lists for ListService {
             LIST_ITEM_ADDED,
             item_key(list, &item),
             payload(ListItemAdded {
-                list: list.clone(),
-                item: item.clone(),
-                text: text.to_string(),
+                list_id: list.clone(),
+                item_id: item.clone(),
+                item_text: text.to_string(),
             }),
         )?;
         self.item(list, &item)
@@ -165,7 +165,7 @@ impl ListEditor for ListService {
             LIST_CREATED,
             list_key(&list),
             payload(ListCreated {
-                list: list.clone(),
+                list_id: list.clone(),
                 list_name: name.to_string(),
                 list_kind: kind_name(kind).to_string(),
             }),
@@ -189,9 +189,9 @@ impl ListEditor for ListService {
             LIST_ITEM_CHANGED,
             item_key(list, item),
             payload(ListItemChanged {
-                list: list.clone(),
-                item: item.to_string(),
-                text: text.map(str::to_string),
+                list_id: list.clone(),
+                item_id: item.to_string(),
+                item_text: text.map(str::to_string),
                 ticked,
             }),
         )?;
@@ -211,7 +211,7 @@ impl ListEditor for ListService {
             LIST_KIND_CHANGED,
             list_key(list),
             payload(ListKindChanged {
-                list: list.clone(),
+                list_id: list.clone(),
                 list_kind: kind_name(kind).to_string(),
             }),
         )?;

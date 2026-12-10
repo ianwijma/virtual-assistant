@@ -68,11 +68,11 @@ impl ListView {
                 let Some(kind) = parse_kind(&created.list_kind) else {
                     return;
                 };
-                if self.lists.iter().any(|list| list.id == created.list) {
+                if self.lists.iter().any(|list| list.id == created.list_id) {
                     return;
                 }
                 self.lists.push(ViewList {
-                    id: created.list,
+                    id: created.list_id,
                     name: created.list_name,
                     kind,
                     version,
@@ -83,15 +83,15 @@ impl ListView {
                 let Ok(added) = serde_json::from_value::<ListItemAdded>(event.data.clone()) else {
                     return;
                 };
-                let Some(list) = self.list_mut(&added.list) else {
+                let Some(list) = self.list_mut(&added.list_id) else {
                     return;
                 };
-                if list.items.iter().any(|item| item.id == added.item) {
+                if list.items.iter().any(|item| item.id == added.item_id) {
                     return;
                 }
                 list.items.push(ViewItem {
-                    id: added.item,
-                    text: added.text,
+                    id: added.item_id,
+                    text: added.item_text,
                     ticked: false,
                     version,
                     added_by: event.by.clone(),
@@ -103,13 +103,17 @@ impl ListView {
                 else {
                     return;
                 };
-                let Some(list) = self.list_mut(&changed.list) else {
+                let Some(list) = self.list_mut(&changed.list_id) else {
                     return;
                 };
-                let Some(item) = list.items.iter_mut().find(|item| item.id == changed.item) else {
+                let Some(item) = list
+                    .items
+                    .iter_mut()
+                    .find(|item| item.id == changed.item_id)
+                else {
                     return;
                 };
-                if let Some(text) = changed.text {
+                if let Some(text) = changed.item_text {
                     item.text = text;
                 }
                 if let Some(ticked) = changed.ticked {
@@ -125,7 +129,7 @@ impl ListView {
                 let Some(kind) = parse_kind(&changed.list_kind) else {
                     return;
                 };
-                if let Some(list) = self.list_mut(&changed.list) {
+                if let Some(list) = self.list_mut(&changed.list_id) {
                     list.kind = kind;
                     list.version = version;
                 }
@@ -177,7 +181,7 @@ pub fn add_item_change(
         record_key: Some(item_key(list, item_id)),
         based_on: None,
         kind: LIST_ITEM_ADDED.to_string(),
-        data: serde_json::json!({ "list": list.0, "item": item_id, "text": text }),
+        data: serde_json::json!({ "list_id": list.0, "item_id": item_id, "item_text": text }),
     }
 }
 
@@ -193,9 +197,9 @@ pub fn change_item_change(
     based_on: Version,
 ) -> Change {
     let payload = ListItemChanged {
-        list: list.clone(),
-        item: item_id.to_string(),
-        text: text.map(str::to_string),
+        list_id: list.clone(),
+        item_id: item_id.to_string(),
+        item_text: text.map(str::to_string),
         ticked,
     };
     Change {
@@ -237,17 +241,17 @@ mod tests {
             event(
                 1,
                 LIST_CREATED,
-                json!({"list": "l1", "list_name": "Shopping", "list_kind": "checklist"}),
+                json!({"list_id": "l1", "list_name": "Shopping", "list_kind": "checklist"}),
             ),
             event(
                 2,
                 LIST_ITEM_ADDED,
-                json!({"list": "l1", "item": "i1", "text": "milk"}),
+                json!({"list_id": "l1", "item_id": "i1", "item_text": "milk"}),
             ),
             event(
                 3,
                 LIST_ITEM_CHANGED,
-                json!({"list": "l1", "item": "i1", "ticked": true}),
+                json!({"list_id": "l1", "item_id": "i1", "ticked": true}),
             ),
         ]);
         let list = view.list_named("shopping").unwrap();
