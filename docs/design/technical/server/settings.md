@@ -383,12 +383,3 @@ hand is not worth it. See [described screens](../a2ui.md).
   Suggested answer: the label "How long a conversation is remembered", a
   number in minutes, from 1 to 60. A preview picture is made before this
   is asked.
-
-### To confirm
-
-- Reading: the speech settings' wake word sensitivity and interruption
-  timing are the catalogue's `wake_word_threshold` and
-  `interruption_numbers` since 'Settings tables' merged; the names
-  `wake_sensitivity` and `interruption_timing` of the earlier decision
-  are replaced. `speech_provider`, `speech_language` and `speech_voice`
-  are added to the catalogue.

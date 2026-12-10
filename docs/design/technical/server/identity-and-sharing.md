@@ -42,8 +42,14 @@ devices and assistants.
   the person's accent, with their name, wherever the person is marked:
   in the chip on a household device, and beside an item they added to a
   shared list. A person without a photo shows their initial in the ring.
-  The photo is uploaded and fetched over an HTTP route of the server,
-  not in a protocol message. It is JPEG, PNG or WebP, at most 2 MB. The
+  The photo is uploaded with `PUT /people/{person_id}/photo` and
+  fetched with `GET /people/{person_id}/photo`, over the server's HTTPS
+  listener, not in a protocol message. The request carries
+  `Authorization: Bearer <device credential>`, which the server checks
+  as it checks a device that reconnects, since it has no other HTTP
+  sign-in yet. A person uploads their own photo, and an admin anyone's.
+  Any active device of the household may fetch it. The body is the
+  image: JPEG, PNG or WebP, at most 2 MB. The
   file is kept in the server's data folder and its row in the table
   `person_photos`. The person's record says whether a photo exists, so
   that a client knows to fetch it.
@@ -284,16 +290,3 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Reading: the photo is uploaded with `PUT /people/{person_id}/photo`
-  and fetched with `GET /people/{person_id}/photo`, on the server's
-  HTTPS listener. The request carries `Authorization: Bearer <device
-  credential>`, which the server checks as it checks a device that
-  reconnects (the server has no other HTTP sign-in yet). A person may
-  upload their own photo, and an admin anyone's. Any active device of the
-  household may fetch it. The owner decided the HTTP route and the
-  limits; the path and the sign-in of the route are this reading.
-- Reading: an admin-issued or from-device code is still entered after
-  `signin.email`, so it does not work without a mail being sent; the word
-  "offline" in
-  [pairing](pairing.md) and in the Admin backend package then needs
-  another wording.

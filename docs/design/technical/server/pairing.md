@@ -188,9 +188,17 @@ Signing in a device uses these messages, in the envelope of
 - For the room's suggestions the device sends `rooms.list`, and the
   server answers `rooms.listed` with the household's rooms, each with
   its key and its name. The household's rooms are rows of a `rooms`
-  table, so a room can exist with no device. The message is added to the protocol in a small pull request of its
-  own. A device whose code or invite was accepted may ask before it
-  registers, and so may any signed-in device (reading, to confirm).
+  table, so a room can exist with no device, and the link from a device
+  to its room is a row of `device_rooms`. `rooms.list` answers
+  `rooms.listed` with `rooms: [{room, room_name}]`. `signin.register`
+  finds or makes the room by its name. An admin or the owner of a
+  personal device sets a device's room with `devices.set_room {device,
+  room_name?}` (a missing name clears it), answered by `devices.done`.
+  An admin alone renames a room with `rooms.rename` and removes one with
+  `rooms.remove`. The message is added to the protocol in a small pull
+  request of its own. A device whose code or invite was accepted may ask
+  before it registers, and so may any signed-in device (reading, to
+  confirm).
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device, with
@@ -236,17 +244,5 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- Reading: rooms are kept in two tables, `rooms` (`room_id`,
-  `room_name` unique, `created_at`) and `device_rooms` (`device_id`,
-  `room_id`). The migration copies the distinct `devices.room` names into
-  `rooms`, fills `device_rooms` and drops `devices.room`.
-  `signin.register` finds or makes the room by its name. `rooms.list`
-  answers `rooms.listed` with `rooms: [{room, room_name}]`, and an admin
-  or the owner of a personal device sets a device's room with
-  `devices.set_room {device, room_name?}` (a missing name clears it),
-  answered by `devices.done`. A room cannot be renamed or removed yet.
-  The owner decided a table; the tables and messages are this reading.
-- Reading: an admin-issued or from-device code is still entered after
-  `signin.email`, so it does not work without a mail being sent; the word
-  "offline" in docs/design/technical/server/pairing.md (and the Admin
-  backend package) then needs another wording.
+- Reading: removing a room clears the room of the devices in it;
+  renaming to a name another room has is refused.
