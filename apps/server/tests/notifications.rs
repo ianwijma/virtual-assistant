@@ -93,8 +93,7 @@ async fn setup(tool: &str, args: Value) -> Setup {
     }
 }
 
-/// The server does not know which device is a phone yet, so no notification is
-/// routed without a rule. Route everything of an owner to the admin's device.
+/// Route everything of an owner to the admin's device, whatever its form.
 fn route_to_admin_device(setup: &Setup, owner: NotificationOwner) {
     let rules = vec![RoutingRule {
         rule_id: "to-admin".to_string(),
@@ -151,6 +150,81 @@ async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_ba
         .await;
     let (removed, _) = setup.admin.expect::<NotificationRemoved>().await;
     assert_eq!(removed.notification_id, notification_id);
+}
+
+/// Sign the admin in on a second device that says it is a phone.
+async fn admin_phone(setup: &Setup) -> TestClient {
+    let mut phone = TestClient::connect(&setup.server).await;
+    phone.hello(None).await;
+    phone
+        .sign_in_personal_as(
+            &setup.sink,
+            ADMIN,
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
+    phone
+}
+
+/// Nothing is delivered to the client in a short while.
+async fn assert_nothing_delivered(client: &mut TestClient) {
+    let waited = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        client.expect::<NotificationDelivered>(),
+    )
+    .await;
+    assert!(waited.is_err(), "a delivery reached the desktop");
+}
+
+#[tokio::test]
+async fn a_personal_notification_without_a_rule_goes_to_the_phone_of_the_person() {
+    let mut setup = setup(
+        "notifications.send",
+        json!({ "person": ADMIN, "title": "Bins out", "body": "Tonight" }),
+    )
+    .await;
+    let mut phone = admin_phone(&setup).await;
+
+    setup
+        .admin
+        .send(&Typed {
+            assistant: setup.assistant.id.clone(),
+            text: "Remind me about the bins".to_string(),
+        })
+        .await;
+    let (delivered, _) = phone.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.title, "Bins out");
+    assert_nothing_delivered(&mut setup.admin).await;
+}
+
+#[tokio::test]
+async fn a_household_notification_without_a_rule_goes_to_the_phone_of_an_admin() {
+    let mut setup = setup(
+        "feedback.report_bug",
+        json!({ "title": "The lamp stays on", "words": "I said off twice." }),
+    )
+    .await;
+    let mut phone = admin_phone(&setup).await;
+    setup
+        .admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut member = TestClient::connect(&setup.server).await;
+    member.hello(None).await;
+    member
+        .sign_in_personal(&setup.sink, "member@example.org")
+        .await;
+    member
+        .send(&Typed {
+            assistant: setup.assistant.id.clone(),
+            text: "The lamp is broken".to_string(),
+        })
+        .await;
+
+    let (delivered, _) = phone.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.title, "Bug report from a member");
+    assert_nothing_delivered(&mut setup.admin).await;
 }
 
 #[tokio::test]
