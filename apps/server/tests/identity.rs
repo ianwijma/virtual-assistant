@@ -88,6 +88,7 @@ async fn the_first_admin_sets_up_the_server() {
     assert_eq!(code_sent_to(&sink, "admin@example.org").len(), 6);
 
     let granted = client.sign_in_personal(&sink, "admin@example.org").await;
+    assert_eq!(granted.role, Some(Role::Admin));
     let person = granted
         .person
         .clone()
@@ -176,6 +177,7 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
 
     let granted = device.sign_in_personal(&sink, "member@example.org").await;
     assert_eq!(granted.person, Some(member.clone()));
+    assert_eq!(granted.role, Some(Role::Member));
     assert!(!device.has_seen::<SetupNeeded>());
 
     // The member's next session is welcomed with the member role.

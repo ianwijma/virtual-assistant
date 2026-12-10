@@ -120,7 +120,8 @@ export const referenceConversation: Step[] = [
       "body": {
         "credential": "credential-1",
         "device": "device-1",
-        "person": "person-1"
+        "person": "person-1",
+        "role": "member"
       }
     }
   },

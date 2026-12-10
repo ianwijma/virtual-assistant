@@ -1224,6 +1224,7 @@ impl Session {
                     credential,
                     device: request.device,
                     person: None,
+                    role: None,
                 },
             );
             return self.send_assistants();
@@ -1279,6 +1280,7 @@ impl Session {
                 credential,
                 device,
                 person: Some(person.id),
+                role: Some(person.role),
             },
         );
         self.send_assistants()
@@ -1398,6 +1400,7 @@ impl Session {
                     credential,
                     device: request.device.clone(),
                     person: None,
+                    role: None,
                 },
                 invite: request.invite.clone(),
                 re: live.register_message,
