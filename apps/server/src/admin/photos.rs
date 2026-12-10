@@ -213,6 +213,20 @@ impl Admin {
         let (file_name, media_type) = row.ok_or(StatusCode::NOT_FOUND)?;
         let bytes = std::fs::read(self.data_dir.join("photos").join(file_name))
             .map_err(|_| StatusCode::NOT_FOUND)?;
+        // An admin looking at another person's photo is noted, as the upload is.
+        if let Some((admin, Role::Admin, device)) = self.person_of_credential(Some(credential))? {
+            let actor = Actor {
+                device,
+                person: Some(admin),
+                role: Some(CoreRole::Admin),
+            };
+            self.access_log.note(
+                &actor,
+                &PersonId(person_id.to_string()),
+                AdminAccessKind::Read,
+                "people.get_photo",
+            );
+        }
         Ok((media_type, bytes))
     }
 }

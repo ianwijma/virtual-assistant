@@ -238,11 +238,23 @@ impl Admin {
 
     fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
         let hidden = self.hidden_devices(actor)?;
-        let assistants = self
+        let shown: Vec<Assistant> = self
             .assistants
             .list()?
             .into_iter()
             .filter(|assistant| may_see(actor, assistant))
+            .collect();
+        // One entry per other person whose assistants are shown.
+        let owners: BTreeSet<&PersonId> = shown
+            .iter()
+            .filter_map(|assistant| assistant.owner.as_ref())
+            .collect();
+        for owner in owners {
+            self.access_log
+                .note(actor, owner, AdminAccessKind::Read, "assistants.list");
+        }
+        let assistants = shown
+            .into_iter()
             .map(|assistant| without_devices(record_of(assistant), &hidden))
             .collect();
         self.reply(actor, re, &AssistantsListed { assistants });
@@ -260,13 +272,24 @@ impl Admin {
             Some(assistant) if !may_see(actor, &assistant) => {
                 self.deny(actor, re, "this assistant is not yours or shared with you");
             }
-            Some(assistant) => self.reply(
-                actor,
-                re,
-                &AssistantFound {
-                    assistant: without_devices(record_of(assistant), &self.hidden_devices(actor)?),
-                },
-            ),
+            Some(assistant) => {
+                self.note_assistant_access(
+                    actor,
+                    &assistant,
+                    AdminAccessKind::Read,
+                    "assistants.get",
+                );
+                self.reply(
+                    actor,
+                    re,
+                    &AssistantFound {
+                        assistant: without_devices(
+                            record_of(assistant),
+                            &self.hidden_devices(actor)?,
+                        ),
+                    },
+                )
+            }
         }
         Ok(())
     }
@@ -293,6 +316,12 @@ impl Admin {
             return Ok(());
         }
         let created = self.assistants.create(new)?;
+        self.note_assistant_access(
+            actor,
+            &created,
+            AdminAccessKind::Change,
+            "assistants.create",
+        );
         self.reply(
             actor,
             re,
@@ -342,7 +371,12 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
-        self.note_assistant_access(actor, &existing, "assistants.change");
+        self.note_assistant_access(
+            actor,
+            &existing,
+            AdminAccessKind::Change,
+            "assistants.change",
+        );
         self.reply(
             actor,
             re,
@@ -357,11 +391,16 @@ impl Admin {
         Ok(())
     }
 
-    /// Note an admin's change of an assistant that belongs to a person.
-    fn note_assistant_access(&self, actor: &Actor, assistant: &Assistant, request_type: &str) {
+    /// Note an admin's read or change of an assistant that belongs to a person.
+    fn note_assistant_access(
+        &self,
+        actor: &Actor,
+        assistant: &Assistant,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) {
         if let Some(person) = &assistant.owner {
-            self.access_log
-                .note(actor, person, AdminAccessKind::Change, request_type);
+            self.access_log.note(actor, person, kind, request_type);
         }
     }
 
@@ -381,7 +420,12 @@ impl Admin {
         }
         match self.assistants.remove(id) {
             Ok(_) => {
-                self.note_assistant_access(actor, &existing, "assistants.remove");
+                self.note_assistant_access(
+                    actor,
+                    &existing,
+                    AdminAccessKind::Change,
+                    "assistants.remove",
+                );
                 self.reply(actor, re, &AssistantRemoved {});
                 self.push_assigned(Some(&existing.devices), None);
                 Ok(())

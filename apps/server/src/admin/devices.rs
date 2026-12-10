@@ -3,6 +3,8 @@
 //! removed ones. A device's
 //! kind never changes, so there is no message for it.
 
+use std::collections::BTreeSet;
+
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
@@ -12,7 +14,7 @@ use heem_protocol::admin::{
 };
 use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::devices::DeviceDone;
-use heem_protocol::ids::{DeviceId, Timestamp};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_active_own_device};
@@ -56,16 +58,28 @@ impl Admin {
         match envelope.kind.as_str() {
             "devices.list" => {
                 if self.decode::<ListDevices>(envelope).is_some() {
-                    let devices = self
+                    let shown: Vec<DeviceRecord> = self
                         .identity
                         .list_devices()?
-                        .iter()
+                        .into_iter()
                         .filter(|record| {
                             admin_only(actor)
                                 || (record.person.is_some()
                                     && record.person == actor.person
                                     && !record.revoked)
                         })
+                        .collect();
+                    // One entry per other person whose devices are shown.
+                    let owners: BTreeSet<&PersonId> = shown
+                        .iter()
+                        .filter_map(|record| record.person.as_ref())
+                        .collect();
+                    for owner in owners {
+                        self.access_log
+                            .note(actor, owner, AdminAccessKind::Read, "devices.list");
+                    }
+                    let devices = shown
+                        .iter()
                         .map(|record| self.listed_device(record))
                         .collect();
                     self.reply(actor, re, &DevicesListed { devices });

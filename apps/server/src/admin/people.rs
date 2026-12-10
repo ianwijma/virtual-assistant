@@ -89,9 +89,17 @@ impl Admin {
                     return Ok(true);
                 }
                 if self.decode::<ListRemovedPeople>(envelope).is_some() {
-                    let people = self
-                        .identity
-                        .list_removed_people()?
+                    let removed = self.identity.list_removed_people()?;
+                    // One entry per other person shown.
+                    for person in &removed {
+                        self.access_log.note(
+                            actor,
+                            &person.id,
+                            AdminAccessKind::Read,
+                            "people.list_removed",
+                        );
+                    }
+                    let people = removed
                         .into_iter()
                         .map(|person| self.person_record(person))
                         .collect::<Result<Vec<_>, _>>()?;
