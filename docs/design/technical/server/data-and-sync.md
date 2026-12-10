@@ -73,7 +73,9 @@ key-value store is allowed only for a cache.
 there while home cannot be reached. They sit in the device store, in
 `apps/client/src-tauri/src/storage`, and are added in a small pull
 request of their own from the lists work, since the Device store package
-owns that folder. The table names are chosen in the build.
+owns that folder. The table names are chosen in the build. The thread
+that builds the lists screen in the client copies synced list changes
+into these tables, as its first step.
 
 **Nothing that must survive a restart is kept only in memory in an
 app.** The in-memory fakes exist for tests only and are never the store
@@ -95,6 +97,9 @@ bridge and the admin panel stay.
 - **The first change stands.** When two people change the same record,
   the second person gets an error that says someone else changed it, and
   what the value is now.
+- **A change an assistant makes through its tool is a fresh change.** The
+  tool acts on the server's current state, so the change is accepted now
+  and needs no version. Only a device's change must carry it.
 - **The first change is the first to reach the server.** It is not the
   first one made, since a device's clock cannot be trusted and a device
   can be out of reach while a change is made.
@@ -258,15 +263,3 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
-- When the assistant changes a list item through its tool, does that
-  count as a fresh change accepted now, so it needs no "version I saw"
-  the way a device's change does?
-  Suggested answer: yes. The tool acts on the server's current state, so
-  its change is accepted as it stands; only a device's change must carry
-  the version it saw.
-- Which thread copies synced list changes into the device's own list
-  tables? The tables exist in the device store, but the code that fills
-  them sits in the client's sync path, outside the folders of the Lists
-  package.
-  Suggested answer: the thread that builds the lists screen in the
-  client does it, as its first step.

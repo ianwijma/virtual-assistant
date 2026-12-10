@@ -1042,6 +1042,7 @@ A building thread.
 
 - The lists and timers areas, which show the bundled layouts.
 - A single list as one of the four buttons.
+- As its first step, copying synced list changes into the device's list tables in the device store (Device store).
 - Working while the server is out of reach, on the desktop client.
 - Offline edits wait in the outbox of the device store (Device store).
 - Mounted in the desktop app beside the other shared screens, in the place Shared screens in the desktop app made for them.
