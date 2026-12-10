@@ -83,6 +83,12 @@ which screen it opens on, in the settings of the app on that device.
   [networking](../server/networking.md).
 - Vibration is a setting of the device, off in a conversation unless
   switched on.
+- **The app says its form at sign-in.** The desktop build says desktop.
+  The phone and tablet app says phone when the shorter side of the screen
+  is under 600, and tablet from 600 (the layout's first step). The
+  client's browser fallback uses the user agent for the same split. The
+  web admin always says desktop, so it is never picked as a person's
+  phone. See [web admin](web-admin.md#signing-in-and-out).
 
 ## How it is built
 

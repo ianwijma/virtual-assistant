@@ -12,7 +12,7 @@ use heem_protocol::people::{InvitePerson, PersonInvited, Role};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{MailSecurity, SetupMailAccount, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
+    CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
 };
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use heem_server::RunningServer;
@@ -189,6 +189,18 @@ impl TestClient {
         email: &str,
         capabilities: Capabilities,
     ) -> Granted {
+        self.sign_in_personal_as(sink, email, DeviceForm::Desktop, capabilities)
+            .await
+    }
+
+    /// Like `sign_in_personal_with`, with the form the device says it has.
+    pub async fn sign_in_personal_as(
+        &mut self,
+        sink: &SmtpSink,
+        email: &str,
+        form: DeviceForm,
+        capabilities: Capabilities,
+    ) -> Granted {
         let _: CodeSent = self
             .ask(&SignInEmail {
                 email: email.to_string(),
@@ -210,6 +222,7 @@ impl TestClient {
             .await;
         self.ask(&Register {
             kind: DeviceKind::Personal,
+            form,
             name: format!("{email} laptop"),
             room: None,
             capabilities,

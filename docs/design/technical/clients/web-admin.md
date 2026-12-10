@@ -61,6 +61,8 @@ state of the screen, and every visit loads from the server.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
+- **The web admin always says desktop at sign-in,** so it is never picked
+  as a person's phone. See [phone and tablet app](mobile.md#personal-use).
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel

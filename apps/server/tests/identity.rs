@@ -15,8 +15,8 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
-    WaitingForApproval,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode,
+    SignInEmail, WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
 use heem_server::RunningServer;
@@ -300,6 +300,7 @@ async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
     tablet.hello(None).await;
     let register = Register {
         kind: DeviceKind::Household,
+        form: DeviceForm::Desktop,
         name: "Tablet".to_string(),
         room: None,
         capabilities: Capabilities::default(),
@@ -329,6 +330,7 @@ async fn a_device_approved_while_away_is_granted_when_it_returns_with_its_token(
     let (mut admin, _) = first_admin(&server, &sink).await;
     let register = |waiting_token: Option<String>| Register {
         kind: DeviceKind::Household,
+        form: DeviceForm::Desktop,
         name: "Tablet".to_string(),
         room: None,
         capabilities: Capabilities::default(),
@@ -381,6 +383,7 @@ async fn a_household_device_waits_for_approval_and_can_be_revoked() {
     let _: WaitingForApproval = kitchen
         .ask(&Register {
             kind: DeviceKind::Household,
+            form: DeviceForm::Desktop,
             name: "Kitchen tablet".to_string(),
             room: Some("Kitchen".to_string()),
             capabilities: Capabilities::default(),

@@ -21,7 +21,7 @@ use heem_protocol::notifications::{
 };
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::approvals::SqliteApprovalStore;
@@ -495,6 +495,7 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
     let _: WaitingForApproval = kitchen
         .ask(&Register {
             kind: DeviceKind::Household,
+            form: DeviceForm::Desktop,
             name: "Kitchen tablet".to_string(),
             room: None,
             capabilities: Capabilities::default(),
