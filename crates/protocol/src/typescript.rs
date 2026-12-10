@@ -8,7 +8,7 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, assistants, audio, character, devices, figure, health, ids, layouts, notifications,
-    people, permission, reference, session, setup, signin, sync, voice,
+    people, permission, reference, rooms, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -177,7 +177,7 @@ pub fn protocol_ts() -> String {
     // Reference conversation.
     o.plain::<reference::Step>();
     // Admin.
-    o.plain::<admin::RoomId>();
+    o.plain::<rooms::RoomId>();
     o.plain::<admin::AssistantOwner>();
     o.plain::<admin::DeviceChoice>();
     o.plain::<admin::ModuleChoice>();
@@ -190,7 +190,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedDevice>();
     o.plain::<admin::PersonRecord>();
     o.plain::<admin::ListedInvite>();
-    o.plain::<admin::ListedRoom>();
+    o.plain::<rooms::ListedRoom>();
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
@@ -260,8 +260,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SetDeviceRoom>();
     o.message::<admin::ListDeviceInvites>();
     o.message::<admin::DeviceInvitesListed>();
-    o.message::<admin::ListRooms>();
-    o.message::<admin::RoomsListed>();
+    o.message::<rooms::ListRooms>();
+    o.message::<rooms::RoomsListed>();
     o.message::<admin::RenameRoom>();
     o.message::<admin::RemoveRoom>();
     o.message::<admin::IssueSignInCode>();
