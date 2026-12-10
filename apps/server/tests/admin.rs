@@ -24,9 +24,9 @@ use heem_protocol::admin::{
     SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink, TestProvider,
     TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase, WriteSettings,
 };
-use heem_protocol::devices::DeviceDone;
+use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::PersonId;
+use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::{ListRooms, RoomsListed};
@@ -45,7 +45,7 @@ const PHOTO: &[u8] = &[0x89, b'P', b'N', b'G', 0xff, 0x00, 0xfe, 1, 2, 3];
 /// A server with an admin and a member signed in on their own clients.
 struct World {
     server: RunningServer,
-    _sink: SmtpSink,
+    sink: SmtpSink,
     admin: TestClient,
     admin_granted: Granted,
     member: TestClient,
@@ -68,7 +68,7 @@ async fn world() -> World {
     let member_granted = member.sign_in_personal(&sink, MEMBER_EMAIL).await;
     World {
         server,
-        _sink: sink,
+        sink,
         admin,
         admin_granted,
         member,
@@ -662,5 +662,142 @@ async fn a_member_gets_only_their_own_things() {
         },
     )
     .await;
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_member_does_not_get_their_removed_devices() {
+    let mut w = world().await;
+    let mut old_phone = TestClient::connect(&w.server).await;
+    old_phone.hello(None).await;
+    let removed = old_phone
+        .sign_in_personal(&w.sink, MEMBER_EMAIL)
+        .await
+        .device;
+    let live = w.member_granted.device.clone();
+    let mut mine = draft(
+        "Mine",
+        AssistantOwner::Person {
+            person: w.member_id.clone(),
+        },
+    );
+    mine.devices = DeviceChoice::Chosen {
+        devices: vec![live.clone(), removed.clone()],
+    };
+    let created: AssistantCreated = w.member.ask(&CreateAssistant { draft: mine }).await;
+    let assistant = created.assistant.assistant;
+    let _: DeviceDone = w
+        .admin
+        .ask(&RevokeDevice {
+            device: removed.clone(),
+        })
+        .await;
+
+    let devices: DevicesListed = w.member.ask(&ListDevices {}).await;
+    assert_eq!(devices.devices.len(), 1);
+    assert_eq!(devices.devices[0].device, live);
+
+    // A removed device is refused as an unknown one: read, change, settings.
+    let unknown = DeviceId("unknown".to_string());
+    for device in [removed.clone(), unknown] {
+        expect_denied(
+            &mut w.member,
+            &GetDevice {
+                device: device.clone(),
+            },
+        )
+        .await;
+    }
+    expect_denied(
+        &mut w.member,
+        &RenameDevice {
+            device: removed.clone(),
+            name: "new name".to_string(),
+        },
+    )
+    .await;
+    expect_denied(
+        &mut w.member,
+        &SetDeviceRoom {
+            device: removed.clone(),
+            room_name: Some("Kitchen".to_string()),
+        },
+    )
+    .await;
+    expect_denied(
+        &mut w.member,
+        &ReadSettings {
+            owner: SettingOwner::Device {
+                device: removed.clone(),
+            },
+            setting_keys: None,
+        },
+    )
+    .await;
+
+    // The member's assistant answers leave the removed device out.
+    let only_live = DeviceChoice::Chosen {
+        devices: vec![live.clone()],
+    };
+    let listed: AssistantsListed = w.member.ask(&ListAssistants {}).await;
+    let listed_mine = listed
+        .assistants
+        .iter()
+        .find(|record| record.assistant == assistant)
+        .unwrap();
+    assert_eq!(listed_mine.devices, only_live);
+    let found: AssistantFound = w
+        .member
+        .ask(&GetAssistant {
+            assistant: assistant.clone(),
+        })
+        .await;
+    assert_eq!(found.assistant.devices, only_live);
+
+    // A member's save from that view keeps the removed device stored.
+    let mut renamed = draft(
+        "Mine again",
+        AssistantOwner::Person {
+            person: w.member_id.clone(),
+        },
+    );
+    renamed.devices = only_live.clone();
+    let changed: AssistantChanged = w
+        .member
+        .ask(&ChangeAssistant {
+            assistant: assistant.clone(),
+            draft: renamed,
+        })
+        .await;
+    assert_eq!(changed.assistant.devices, only_live);
+    let assign = |devices: Vec<DeviceId>| AssignAssistant {
+        assistant: assistant.clone(),
+        owner: AssistantOwner::Person {
+            person: w.member_id.clone(),
+        },
+        devices: DeviceChoice::Chosen { devices },
+    };
+    let assigned: AssistantChanged = w.member.ask(&assign(vec![live.clone()])).await;
+    assert_eq!(assigned.assistant.devices, only_live);
+    // Assigning to a removed device is refused as to an unknown one.
+    expect_denied(&mut w.member, &assign(vec![removed.clone()])).await;
+    expect_denied(&mut w.member, &assign(vec![DeviceId("unknown".into())])).await;
+
+    // An admin still gets the removed device.
+    let found: AssistantFound = w.admin.ask(&GetAssistant { assistant }).await;
+    let DeviceChoice::Chosen { devices } = found.assistant.devices else {
+        panic!("the assistant has chosen devices");
+    };
+    assert_eq!(devices.len(), 2);
+    let devices: DevicesListed = w.admin.ask(&ListDevices {}).await;
+    assert_eq!(devices.devices.len(), 3);
+    assert!(
+        devices
+            .devices
+            .iter()
+            .any(|device| device.device == removed && device.revoked)
+    );
+    let found: DeviceFound = w.admin.ask(&GetDevice { device: removed }).await;
+    assert!(found.device.revoked);
     w.server.shutdown().await;
 }
