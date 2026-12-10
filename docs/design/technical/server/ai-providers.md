@@ -143,11 +143,16 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-- When an admin changes an assistant's provider on the Assistants page,
-  what does the Model field hold? This file only says there is no default
-  model in the code. Kept as it is, the next turn asks the new provider for
-  the old provider's model (for example `openai/gpt-4o-mini` on Ollama) and
-  fails.
-  Suggested answer: the Model field is cleared when the provider changes,
-  and the admin enters a model of the new provider before saving.
+- After a provider change, what does the selector show for the model:
+  nothing chosen until the admin picks one of the new provider's models?
+  This file only says there is no default model in the code. Kept as it
+  was, the next turn asks the new provider for the old provider's model
+  (for example `openai/gpt-4o-mini` on Ollama) and fails.
+  Feedback: the owner wants a model and voice selector instead of a text
+  field (2026-12-11).
   (from 2. Next)
+- The server has no message that lists the models of an AI provider (or
+  the voices); the model is typed in the admin panel. Which package adds
+  these messages: Admin backend, or the protocol and server in a small
+  pull request of its own? See
+  [the admin panel](../clients/web-admin.md).

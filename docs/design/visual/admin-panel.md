@@ -101,7 +101,17 @@ Status: agreed.
   centre kept.
 - **The Speech page holds** provider, language and voice, the sensitivity
   of the wake word, and a button to test each. Small changes may follow
-  from the earlier voice assistant.
+  from the earlier voice assistant. The voice is chosen with the voice
+  and model selector below.
+- **The voice and the model of an assistant are chosen with one
+  selector** (reading, see "Open questions"), a core component of the
+  catalog: a compact button that shows the provider and the chosen name,
+  and a popup (a sheet on a phone) with the providers, a search box and a
+  list whose rows are chosen with a click; a voice can be played as a
+  preview without choosing it. It replaces the Voice select and the Model
+  text field on the assistant's page and the voice select on the Speech
+  page. It is designed and approved by the owner before it is built. The
+  earlier assistant is a reference only; its code is not ported.
 - **Undo is offered for a changed setting, accent, pinned areas and a
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
@@ -175,6 +185,21 @@ Status: agreed.
 
 ## Open questions
 
+- Reading: the voice and the model of an assistant are chosen with one
+  selector, a core component of the catalog, like the voice and model
+  picker of the earlier assistant: a compact button that shows the
+  provider and the chosen name, and a popup (a sheet on a phone) with the
+  providers, a search box and a list whose rows are chosen with a click; a
+  voice can be played as a preview without choosing it. It replaces the
+  Voice select and the Model text field on the assistant's page and the
+  voice select on the Speech page. It is designed and approved by the
+  owner before it is built. The earlier assistant is a reference only; its
+  code is not ported.
+- Which design does the selector get? Three designs are drawn and put to
+  the owner with pictures.
+- What does the first version of the selector hold, of what the earlier
+  picker had: favourites, the download of a local voice with progress, an
+  editable preview sentence, "Use a model by name"?
 - Reading: the AI providers page has no list column, like Speech and
   Feedback. This page and [the admin panel](../technical/clients/web-admin.md)
   name pages without a list column with "such as Speech or Feedback", and

@@ -152,7 +152,17 @@ are a plain list under the search field.
   the size of the chat's text, and what it is signed in as. For a
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
-- **The Speech page** holds the provider, language and voice, the
+- **The voice and the model of an assistant are chosen with one
+  selector** (reading, see "Open questions"), a core component of the
+  catalog: a compact button that shows the provider and the chosen name,
+  and a popup (a sheet on a phone) with the providers, a search box and a
+  list whose rows are chosen with a click; a voice can be played as a
+  preview without choosing it. It replaces the Voice select and the Model
+  text field on the assistant's page and the voice select on the Speech
+  page. It is designed and approved by the owner before it is built. The
+  earlier assistant is a reference only; its code is not ported.
+- **The Speech page** holds the provider, language and voice (chosen with
+  that selector), the
   sensitivity of the wake word, and a button to test each. It does not
   hold the interruption numbers for now; they keep their defaults. See
   [speech to text](../voice/speech-to-text.md) and
@@ -331,11 +341,28 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   timings of each assistant (250 ms and 600 ms, set per assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
-- When an admin changes an assistant's provider on the Assistants page,
-  what does the Model field hold? [AI providers](../server/ai-providers.md)
-  only says there is no default model in the code. Kept as it is, the next
-  turn asks the new provider for the old provider's model (for example
-  `openai/gpt-4o-mini` on Ollama) and fails.
-  Suggested answer: the Model field is cleared when the provider changes,
-  and the admin enters a model of the new provider before saving.
+- Reading: the voice and the model of an assistant are chosen with one
+  selector, a core component of the catalog, like the voice and model
+  picker of the earlier assistant: a compact button that shows the
+  provider and the chosen name, and a popup (a sheet on a phone) with the
+  providers, a search box and a list whose rows are chosen with a click; a
+  voice can be played as a preview without choosing it. It replaces the
+  Voice select and the Model text field on the assistant's page and the
+  voice select on the Speech page. It is designed and approved by the
+  owner before it is built. The earlier assistant is a reference only; its
+  code is not ported. [The visual design](../../visual/admin-panel.md)
+- After a provider change, what does the selector show for the model:
+  nothing chosen until the admin picks one of the new provider's models?
+  [AI providers](../server/ai-providers.md) only says there is no default
+  model in the code. Kept as it was, the next turn asks the new provider
+  for the old provider's model (for example `openai/gpt-4o-mini` on
+  Ollama) and fails.
+  Feedback: the owner wants a model and voice selector instead of a text
+  field (2026-12-11).
   (from 2. Next)
+- The server has no message that lists the voices (with provider,
+  language, installed) or the models of an AI provider; the admin panel's
+  voice list is fixed in the page and the model is typed. Which package
+  adds these messages: Admin backend, or this package in a small protocol
+  and server pull request of its own? See also
+  [AI providers](../server/ai-providers.md).
