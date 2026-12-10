@@ -143,4 +143,11 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- When an admin changes an assistant's provider on the Assistants page,
+  what does the Model field hold? This file only says there is no default
+  model in the code. Kept as it is, the next turn asks the new provider for
+  the old provider's model (for example `openai/gpt-4o-mini` on Ollama) and
+  fails.
+  Suggested answer: the Model field is cleared when the provider changes,
+  and the admin enters a model of the new provider before saving.
+  (from 2. Next)

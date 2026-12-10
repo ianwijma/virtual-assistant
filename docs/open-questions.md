@@ -263,6 +263,15 @@ the owner.
     own and follows from `speech_voice`, since each voice belongs to one
     provider. The Speech page derives it from the voice. [settings]
 
+33. When an admin changes an assistant's provider on the Assistants page,
+    what does the Model field hold? [ai providers] only says there is no
+    default model in the code. Kept as it is, the next turn asks the new
+    provider for the old provider's model (for example `openai/gpt-4o-mini`
+    on Ollama) and fails.
+    Suggested answer: the Model field is cleared when the provider changes,
+    and the admin enters a model of the new provider before saving.
+    (from 2. Next) [ai providers], [web admin]
+
 ## 1. Now
 
 None at the moment.

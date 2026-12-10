@@ -331,3 +331,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   timings of each assistant (250 ms and 600 ms, set per assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
+- When an admin changes an assistant's provider on the Assistants page,
+  what does the Model field hold? [AI providers](../server/ai-providers.md)
+  only says there is no default model in the code. Kept as it is, the next
+  turn asks the new provider for the old provider's model (for example
+  `openai/gpt-4o-mini` on Ollama) and fails.
+  Suggested answer: the Model field is cleared when the provider changes,
+  and the admin enters a model of the new provider before saving.
+  (from 2. Next)
