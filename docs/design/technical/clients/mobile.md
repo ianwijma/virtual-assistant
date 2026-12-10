@@ -140,9 +140,12 @@ drawn is not yet looked into.
   `--android-inset-right`, `--android-inset-bottom` and
   `--android-inset-left`, in CSS pixels. The status bar, the navigation
   bar and a display cutout count as bars. While the keyboard is open the
-  bottom value is 0, because the screen is resized for the keyboard. The
-  shared UI keeps its content clear of the bars with these variables,
-  which is work for the thread that owns the shared UI.
+  bottom value is 0, because the screen is resized for the keyboard.
+  The client's screens pad their content with the larger of
+  `env(safe-area-inset-*)` and `--android-inset-*`, defined once in
+  `apps/client/src/safe-area.css`, and the page asks for the full screen
+  with `viewport-fit=cover`. The set-up and chat screens do so; the other
+  screens follow in their own packages.
 - **The app is sideloaded for now and is not in a store.** Every APK,
   built locally or by CI, is signed with one fixed test key that is kept
   in the repository, `sideload-test.jks` in the Android project, and is

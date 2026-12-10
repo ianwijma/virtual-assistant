@@ -1,0 +1,21 @@
+/*
+ * Clearance from the system bars, per side: the larger of the web standard
+ * and what the Android shell sets. Both are 0 on desktop and in the browser.
+ * A screen pads its content with these and leaves the background alone, so
+ * the background keeps running behind the bars.
+ */
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--android-inset-top, 0px));
+  --safe-right: max(
+    env(safe-area-inset-right, 0px),
+    var(--android-inset-right, 0px)
+  );
+  --safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--android-inset-bottom, 0px)
+  );
+  --safe-left: max(
+    env(safe-area-inset-left, 0px),
+    var(--android-inset-left, 0px)
+  );
+}
