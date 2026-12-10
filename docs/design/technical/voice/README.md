@@ -128,6 +128,16 @@ said. It is how latency is understood and improved.
 Each request's timeline is stored in the database, with its steps, so
 that the admin panel's timeline view can show it.
 
+A stored timeline records the device and the person the request came
+from, so the Admin pages: logs can filter on them. The tables are keyed by
+`request_timeline_id`, and the building thread chooses their columns.
+
+Stored timelines are kept for a limited time, by age: a timeline older
+than a set number of days is deleted. The number of days is 30.
+
+Reading: stored request timelines are deleted after 30 days. This is
+listed under "To confirm" in [open questions](../../../open-questions.md#to-confirm).
+
 ## Speed targets
 
 These are targets to tune against, not gates.
@@ -144,9 +154,3 @@ These are targets to tune against, not gates.
   is that match, and which package builds it? The Echo cancelling
   package built only the canceller in `crates/voice/src/echo`; the match
   works on recognised text, which is the voice loop's part.
-- How long are stored request timelines kept? The in-memory list kept
-  the last 50; the tables now keep every request and nothing is
-  deleted. A limit by count, a limit by age, or keep all?
-- Does a stored request timeline record which device and which person
-  the request came from, so the Admin pages: logs can filter on them?
-  The voice session knows neither today.
