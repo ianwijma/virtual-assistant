@@ -17,16 +17,17 @@ import {
   SPEECH_TO_TEXT,
   type SpeechApi,
   type SpeechChoice,
-  TEXT_TO_SPEECH,
-  VOICES,
+  type SpeechVoice,
 } from "./api";
+import { useFavourites } from "./favourites";
 import {
   changedDevices,
   type SpeechDraft,
   speechChangeCount,
   withDeviceSensitivity,
-  withTextToSpeech,
+  withVoice,
 } from "./speechDraft";
+import { VoiceSelector } from "./VoiceSelector";
 
 /** What the three Test buttons found; for the preview it may start filled. */
 export type SpeechResults = {
@@ -99,17 +100,22 @@ export function SpeechPage(props: {
   );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
+  const [voices, setVoices] = useState<SpeechVoice[]>([]);
+  const { favourites, setFavourite } = useFavourites(speechApi);
 
   useEffect(() => {
     let current = true;
-    Promise.all([speechApi.settings(), speechApi.devices()]).then(
-      ([settings, devices]) => {
-        if (!current) return;
-        const loaded = { settings, devices };
-        setSaved(loaded);
-        setDraft(props.initialDraft ?? loaded);
-      },
-    );
+    Promise.all([
+      speechApi.settings(),
+      speechApi.devices(),
+      speechApi.voices(),
+    ]).then(([settings, devices, listedVoices]) => {
+      if (!current) return;
+      const loaded = { settings, devices };
+      setSaved(loaded);
+      setDraft(props.initialDraft ?? loaded);
+      setVoices(listedVoices);
+    });
     return () => {
       current = false;
     };
@@ -158,7 +164,6 @@ export function SpeechPage(props: {
   };
 
   saveNow.current = save;
-  const voices = VOICES[settings.textToSpeech] ?? [];
 
   return (
     <div className="relative flex min-w-[0] flex-col gap-4 px-pad pb-24">
@@ -199,23 +204,15 @@ export function SpeechPage(props: {
 
       <SettingsGroup heading="Talking">
         <SettingsLine>
-          <Select
-            label="Text to speech"
-            options={toOptions(TEXT_TO_SPEECH)}
-            value={settings.textToSpeech}
-            changed={settings.textToSpeech !== saved.settings.textToSpeech}
-            onValueChange={(provider) =>
-              setSettings(withTextToSpeech(settings, provider))
-            }
-          />
-        </SettingsLine>
-        <SettingsLine>
-          <Select
+          <VoiceSelector
             label="Household voice"
-            options={toOptions(voices)}
-            value={settings.voice}
-            changed={settings.voice !== saved.settings.voice}
-            onValueChange={(voice) => setSettings({ ...settings, voice })}
+            speechApi={speechApi}
+            voices={voices}
+            voiceId={settings.voice}
+            language={settings.language}
+            favourites={favourites}
+            onFavouriteChange={setFavourite}
+            onChoose={(voice) => setSettings(withVoice(settings, voice))}
           />
         </SettingsLine>
         <SettingsLine>

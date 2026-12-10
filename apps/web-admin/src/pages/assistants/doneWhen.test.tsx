@@ -2,7 +2,13 @@
 
 import type { Bridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import {
@@ -119,6 +125,29 @@ function scriptedBridge() {
               { provider_name: "ollama", needs_key: false, state: "ready" },
             ],
           });
+        case "speech.list_voices":
+          return answer("speech.voices_listed", {
+            voices: [
+              { voice_id: "ljspeech", name: "LJ Speech" },
+              { voice_id: "amy", name: "Amy" },
+            ].map((voice) => ({
+              ...voice,
+              provider_name: "piper",
+              language: "en",
+              installed: true,
+              favourite: false,
+            })),
+          });
+        case "ai_providers.list_models":
+          return answer("ai_providers.models_listed", {
+            provider_name: body.provider_name,
+            models: [
+              { model_name: "llama3.2", display_name: "llama3.2" },
+              { model_name: "qwen3:8b", display_name: "qwen3:8b" },
+            ].map((model) => ({ ...model, favourite: false })),
+          });
+        case "favourites.list":
+          return answer("favourites.listed", { favourites: [] });
         case "settings.read":
           return answer("settings.values", {
             owner: body.owner,
@@ -178,8 +207,20 @@ test("an admin adds an assistant, gives it a module, a person, a provider and a 
   );
   await user.click(provider);
   await user.click(await screen.findByRole("option", { name: "Ollama" }));
-  await user.click(screen.getByRole("combobox", { name: /^Voice/ }));
-  await user.click(await screen.findByRole("option", { name: "Amy" }));
+  // A changed provider has no model until one of its own is chosen.
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(
+    await screen.findByText("Choose a model of the new provider."),
+  ).toBeTruthy();
+  expect(sent.some((one) => one.type === "assistants.change")).toBe(false);
+  await user.click(screen.getByRole("button", { name: /^Model/ }));
+  const models = await screen.findByRole("dialog", { name: "Choose a model" });
+  await user.click(within(models).getByText("Ollama"));
+  await user.click(await within(models).findByText("llama3.2"));
+  await user.click(screen.getByRole("button", { name: /^Voice/ }));
+  const voices = await screen.findByRole("dialog", { name: "Choose a voice" });
+  await user.click(within(voices).getByText("Piper"));
+  await user.click(await within(voices).findByText("Amy"));
   await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
@@ -189,6 +230,7 @@ test("an admin adds an assistant, gives it a module, a person, a provider and a 
   expect(change?.body.assistant).toBe("a2");
   expect(change?.body.draft).toMatchObject({
     provider_name: "ollama",
+    model_name: "llama3.2",
     voice_id: "amy",
   });
   const assign = sent.find((one) => one.type === "assistants.assign");

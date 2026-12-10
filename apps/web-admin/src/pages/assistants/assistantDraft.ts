@@ -74,8 +74,21 @@ export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
   );
 }
 
-/** What stops the draft from being saved, in words; nothing when it can be saved. */
-export function draftProblem(draft: NewAssistant): string | undefined {
+/**
+ * What stops the draft from being saved, in words; nothing when it can be
+ * saved. With the saved assistant, a changed provider needs a model of its own.
+ */
+export function draftProblem(
+  draft: NewAssistant,
+  saved?: NewAssistant,
+): string | undefined {
   if (draft.assistantName.trim() === "") return "Give the assistant a name.";
+  if (
+    saved &&
+    draft.providerName !== saved.providerName &&
+    draft.modelName.trim() === ""
+  ) {
+    return "Choose a model of the new provider.";
+  }
   return undefined;
 }

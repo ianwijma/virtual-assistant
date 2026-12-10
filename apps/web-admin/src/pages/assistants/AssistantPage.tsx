@@ -26,12 +26,15 @@ import {
   type AiProvidersApi,
   usableProviders,
 } from "../ai/api";
+import { ModelSelector } from "../ai/ModelSelector";
 import {
   LANGUAGES,
   type SpeechApi,
   type SpeechChoice,
-  VOICES,
+  type SpeechVoice,
 } from "../speech/api";
+import { useFavourites } from "../speech/favourites";
+import { VoiceSelector } from "../speech/VoiceSelector";
 import type {
   Assistant,
   AssistantDevice,
@@ -67,7 +70,6 @@ export type AssistantPageProps = {
   saveRequest?: number;
 };
 
-const HOUSEHOLD_VOICE = "";
 // The "Belongs to" select needs a value for the household.
 const HOUSEHOLD_OWNER = "";
 
@@ -90,7 +92,7 @@ export function AssistantPage({
   const [modules, setModules] = useState<AssistantModule[]>([]);
   const [people, setPeople] = useState<AssistantPerson[]>([]);
   const [devices, setDevices] = useState<AssistantDevice[]>([]);
-  const [textToSpeech, setTextToSpeech] = useState<string | undefined>();
+  const [voices, setVoices] = useState<SpeechVoice[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -100,7 +102,7 @@ export function AssistantPage({
       assistantsApi.modules(),
       assistantsApi.people(),
       assistantsApi.devices(),
-      speechApi.settings(),
+      speechApi.voices(),
     ])
       .then(
         ([
@@ -108,14 +110,14 @@ export function AssistantPage({
           listedModules,
           listedPeople,
           listedDevices,
-          speechSettings,
+          listedVoices,
         ]) => {
           if (!current) return;
           setProviders(listedProviders);
           setModules(listedModules);
           setPeople(listedPeople);
           setDevices(listedDevices);
-          setTextToSpeech(speechSettings.textToSpeech);
+          setVoices(listedVoices);
           setLoaded(true);
         },
       )
@@ -131,12 +133,14 @@ export function AssistantPage({
     <AssistantForm
       key={assistant?.assistantId ?? "new"}
       assistantsApi={assistantsApi}
+      aiProvidersApi={aiProvidersApi}
+      speechApi={speechApi}
       assistant={assistant}
       providers={providers}
       modules={modules}
       people={people}
       devices={devices}
-      textToSpeech={textToSpeech}
+      voices={voices}
       onSaved={onSaved}
       onRemoved={onRemoved}
       onDiscarded={onDiscarded}
@@ -148,12 +152,14 @@ export function AssistantPage({
 
 function AssistantForm(props: {
   assistantsApi: AssistantsApi;
+  aiProvidersApi: AiProvidersApi;
+  speechApi: SpeechApi;
   assistant: Assistant | null;
   providers: AiProvider[];
   modules: AssistantModule[];
   people: AssistantPerson[];
   devices: AssistantDevice[];
-  textToSpeech: string | undefined;
+  voices: SpeechVoice[];
   onSaved: (assistant: Assistant) => void;
   onRemoved: (assistantId: string) => void;
   onDiscarded?: () => void;
@@ -162,12 +168,14 @@ function AssistantForm(props: {
 }) {
   const {
     assistantsApi,
+    aiProvidersApi,
+    speechApi,
     assistant,
     providers,
     modules,
     people,
     devices,
-    textToSpeech,
+    voices,
   } = props;
   const [saved, setSaved] = useState<NewAssistant>(
     () => assistant ?? newAssistantDraft(providers),
@@ -178,16 +186,8 @@ function AssistantForm(props: {
   const [problem, setProblem] = useState("");
   const [removeProblem, setRemoveProblem] = useState("");
 
+  const { favourites, setFavourite } = useFavourites(speechApi);
   const usable = usableProviders(providers);
-  const voices = textToSpeech ? (VOICES[textToSpeech] ?? []) : [];
-  const voiceOptions = [
-    { value: HOUSEHOLD_VOICE, label: "Household voice" },
-    ...toOptions(voices),
-  ];
-  // A stored voice the household's provider lacks stays visible, as it is.
-  if (draft.voice && !voices.some((one) => one.value === draft.voice)) {
-    voiceOptions.push({ value: draft.voice, label: draft.voice });
-  }
   const providerOptions = usable.map((provider) => ({
     value: provider.providerName,
     label: provider.title,
@@ -244,7 +244,7 @@ function AssistantForm(props: {
   };
 
   const save = async () => {
-    const stopped = draftProblem(draft);
+    const stopped = draftProblem(draft, saved);
     if (stopped) {
       setProblem(stopped);
       return;
@@ -350,15 +350,25 @@ function AssistantForm(props: {
               </SettingsField>
             </SettingsLine>
             <SettingsLine>
-              <Select
-                label="Voice"
-                options={voiceOptions}
-                value={draft.voice ?? HOUSEHOLD_VOICE}
-                changed={draft.voice !== saved.voice}
-                onValueChange={(value) =>
-                  change({ voice: value === HOUSEHOLD_VOICE ? null : value })
-                }
+              <VoiceSelector
+                speechApi={speechApi}
+                voices={voices}
+                voiceId={draft.voice}
+                language={draft.language}
+                favourites={favourites}
+                onFavouriteChange={setFavourite}
+                onChoose={(voice) => change({ voice: voice.voiceId })}
               />
+              {/* The selector has no place for "no voice of its own", so this stands beside it. */}
+              {draft.voice === null ? (
+                <span className="type-caption text-text-3">
+                  Using the household voice.
+                </span>
+              ) : (
+                <Button size="small" onClick={() => change({ voice: null })}>
+                  Use the household voice
+                </Button>
+              )}
             </SettingsLine>
             <SettingsLine>
               <Select
@@ -399,19 +409,30 @@ function AssistantForm(props: {
                     const provider = providers.find(
                       (one) => one.providerName === value,
                     );
+                    // A model belongs to its provider: a new provider starts with none chosen.
                     if (provider)
-                      change({ providerName: provider.providerName });
+                      change({
+                        providerName: provider.providerName,
+                        modelName:
+                          provider.providerName === saved.providerName
+                            ? saved.modelName
+                            : "",
+                      });
                   }}
                 />
               </SettingsLine>
             )}
             <SettingsLine>
-              <Field
-                label="Model"
-                hint="The model this assistant uses with its provider."
-                value={draft.modelName}
-                changed={draft.modelName !== saved.modelName}
-                onValueChange={(modelName) => change({ modelName })}
+              <ModelSelector
+                key={draft.providerName ?? ""}
+                aiProvidersApi={aiProvidersApi}
+                provider={providers.find(
+                  (one) => one.providerName === draft.providerName,
+                )}
+                modelName={draft.modelName}
+                favourites={favourites}
+                onFavouriteChange={setFavourite}
+                onChoose={(modelName) => change({ modelName })}
               />
             </SettingsLine>
           </SettingsGroup>

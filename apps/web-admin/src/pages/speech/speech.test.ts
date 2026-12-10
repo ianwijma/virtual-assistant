@@ -1,10 +1,13 @@
 import { expect, test } from "vitest";
 import { createFakeSpeechApi } from "./api";
-import { changedDevices, withTextToSpeech } from "./speechDraft";
+import { changedDevices, withVoice } from "./speechDraft";
 
-test("changing the text-to-speech provider resets the voice to its first", async () => {
-  const settings = await createFakeSpeechApi().settings();
-  const changed = withTextToSpeech({ ...settings, voice: "amy" }, "kokoro");
+test("choosing a voice takes its provider with it", async () => {
+  const api = createFakeSpeechApi();
+  const settings = await api.settings();
+  const heart = (await api.voices()).find((one) => one.voiceId === "heart");
+  if (!heart) throw new Error("The fake has no voice heart.");
+  const changed = withVoice(settings, heart);
   expect(changed.textToSpeech).toBe("kokoro");
   expect(changed.voice).toBe("heart");
 });
