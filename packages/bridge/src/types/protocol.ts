@@ -1841,7 +1841,7 @@ step_kind: string,
 /**
  * When the step happened, in milliseconds from the start of the request.
  */
-at_ms: bigint, };
+at_ms: number, };
 
 export type RequestTimelineEntry = { 
 /**

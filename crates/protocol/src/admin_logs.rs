@@ -42,6 +42,7 @@ pub struct RequestTimelineStep {
     /// What the step was, for example `speech_ended`.
     pub step_kind: String,
     /// When the step happened, in milliseconds from the start of the request.
+    #[ts(type = "number")]
     pub at_ms: u64,
 }
 
