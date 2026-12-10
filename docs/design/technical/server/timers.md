@@ -80,6 +80,15 @@ Status: draft. Only the outline is decided.
   the server acknowledges its other rings of that occurrence, which is the
   timer id and its due time. The device's report on reconnect settles the
   server's other rings of that occurrence.
+- **A device that holds its own copy always rings from its own copy,**
+  also while it is connected. The server never sends it a timer ring. It
+  falls back to other devices only when that device is not connected.
+  (Reading, to confirm. The owner's words: "the device's timer, because
+  you are at the device".)
+- **The desktop app rings timers from its own copy.** The package "Timer
+  and list messages" wires the device tables, the event apply, the due
+  runner and the `timer.rang_on_device` report into the desktop app, in a
+  small pull request of its own.
 - **The due time of a duration timer set on a device is the device's
   start time (`started_at`) plus the duration,** so the person gets the
   countdown they saw, also when the device was offline.
@@ -128,21 +137,7 @@ Status: draft. Only the outline is decided.
 - Timer and list messages, reading: a device holds its own copy of timers
   when it is a household device, or a personal device whose stated form
   is `desktop`. Written into the design above.
-- A device that holds its own copy and is connected: which path rings it,
-  the server's notification or its own copy? After an offline ring, the
-  device can reconnect before its `timer.rang_on_device` report arrives,
-  and the next server tick can send the same occurrence to it again.
-  Options: (a) a device that holds its own copy always rings from its own
-  copy, and the server never sends it a timer ring, only the fallback
-  elsewhere when it is not connected; (b) the server rings it while it is
-  connected, and a ring notification names its timer and due time so the
-  device can drop an occurrence it already rang; (c) as now, with the
-  small race accepted for the first release.
-- The server routes rings by "own copy" already, but no native client
-  runs `DeviceTimers` yet: the desktop app only syncs. Until it does, a
-  desktop without a phone gets no queued ring and cannot ring offline.
-  Options: (a) this package wires the device store, the event apply, the
-  due runner and the report into the desktop app, in a small pull request
-  of its own; (b) the server treats no device as holding its own copy
-  until a client package wires it; (c) leave it to the lists and timers
-  screens package.
+- Timer and list messages, reading: a device that holds its own copy
+  always rings from its own copy; the server never sends it a timer ring
+  and falls back to other devices only when it is not connected. Written
+  into the design above.

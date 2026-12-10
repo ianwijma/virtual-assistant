@@ -460,6 +460,8 @@ impl TimerService {
             };
             let (title, body, kind) = words(&timer);
             let targets: Vec<(SendTarget, Option<DeviceId>)> = match plan {
+                // Nothing is sent: the device rings it and reports it.
+                RingPlan::OwnCopy => continue,
                 RingPlan::Devices(devices) => devices
                     .into_iter()
                     .map(|device| (SendTarget::Device(device.0.clone()), Some(device)))

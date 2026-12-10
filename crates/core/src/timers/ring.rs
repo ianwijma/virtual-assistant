@@ -15,6 +15,9 @@ pub enum RingPlan {
     Devices(Vec<DeviceId>),
     /// A person, routed by their rules.
     Person(PersonId),
+    /// The ring device is connected and holds its own copy: it rings from it, the
+    /// server sends nothing and waits for the device's report.
+    OwnCopy,
 }
 
 /// Which devices keep their own copy of the timers, and ring them without the server.
@@ -55,6 +58,8 @@ fn household_devices(
 /// Household devices are the connected ones: the directory cannot list the rest.
 /// When there is none, the ring goes to the device it was set for, where it queues,
 /// unless that device holds its own copy: then nothing is sent, and the device rings it.
+/// A connected ring device that holds its own copy is [`RingPlan::OwnCopy`]: it
+/// rings from its copy, and the server falls back only when it is not connected.
 pub fn plan_ring(
     timer: &Timer,
     connected: &HashSet<DeviceId>,
@@ -84,6 +89,9 @@ pub fn plan_ring(
         .clone()
         .unwrap_or_else(|| timer.set_on.clone());
     if connected.contains(&ring_on) {
+        if copies.holds_own_copy(&ring_on) {
+            return RingPlan::OwnCopy;
+        }
         return RingPlan::Devices(vec![ring_on]);
     }
     if let Some(phone) = timer
@@ -200,5 +208,17 @@ mod tests {
         assert_eq!(plan, RingPlan::Devices(vec![device("ann-phone")]));
         let plan = plan_ring(&timer(None), &connected(&["hall"]), &directory(), &copies);
         assert_eq!(plan, RingPlan::Devices(vec![device("hall")]));
+    }
+
+    #[test]
+    fn a_connected_device_with_its_own_copy_rings_itself() {
+        let copies = Holds("kitchen");
+        let plan = plan_ring(
+            &timer(Some("ann")),
+            &connected(&["kitchen", "hall"]),
+            &directory(),
+            &copies,
+        );
+        assert_eq!(plan, RingPlan::OwnCopy);
     }
 }

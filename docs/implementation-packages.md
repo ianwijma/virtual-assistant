@@ -748,7 +748,7 @@ A building thread. The backend that the lists and timers screens and the four ca
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
 - An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
 
-Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only).
+Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only), `apps/client/src-tauri` (the desktop app's timers: the device tables, the event apply, the due runner and the `timer.rang_on_device` report only, decision 1356).
 
 This thread may also write in the server folders of Timers, Admin and S2 (`apps/server/src/timers`, `apps/server/src/admin`, `apps/server/src/connection`, a new migration folder) and in the device store folder, in small pull requests named per folder. The device store gets the tables `timers` and `timer_repeat_days` in a small pull request of its own.
 
