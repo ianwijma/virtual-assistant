@@ -132,15 +132,65 @@ impl TimerBook {
         Ok(())
     }
 
-    /// Whether the server knows this occurrence of the timer: it is the one due
-    /// next, or the server rang it and still holds the ring record.
-    pub fn knows_occurrence(&self, id: &TimerId, due_at: Timestamp) -> bool {
-        self.get(id)
-            .is_some_and(|timer| timer.next_due_at == Some(due_at))
-            || self
-                .rings
-                .iter()
-                .any(|ring| &ring.timer_id == id && ring.due_at == due_at)
+    /// Whether the server knows this occurrence of the timer: the server rang
+    /// it (a ring record, settled or not, is kept), or it is the one due next
+    /// and its time has come.
+    pub fn knows_occurrence(&self, id: &TimerId, due_at: Timestamp, now: Timestamp) -> bool {
+        self.rings_of(id, due_at).next().is_some()
+            || (due_at <= now
+                && self
+                    .get(id)
+                    .is_some_and(|timer| timer.next_due_at == Some(due_at)))
+    }
+
+    /// The ring records of one occurrence, settled or not.
+    fn rings_of<'a>(
+        &'a self,
+        id: &'a TimerId,
+        due_at: Timestamp,
+    ) -> impl Iterator<Item = &'a RingRecord> + 'a {
+        self.rings
+            .iter()
+            .filter(move |ring| &ring.timer_id == id && ring.due_at == due_at)
+    }
+
+    /// Whether a ring record carries this notification, settled or not.
+    pub fn has_ring(&self, notification: &NotificationId) -> bool {
+        self.rings
+            .iter()
+            .any(|ring| &ring.notification_id == notification)
+    }
+
+    /// Mark every open ring record of the occurrence settled at `now`.
+    /// Returns their notifications, for the notification service to settle.
+    pub fn settle_occurrence(
+        &mut self,
+        id: &TimerId,
+        due_at: Timestamp,
+        now: Timestamp,
+    ) -> Vec<NotificationId> {
+        self.rings
+            .iter_mut()
+            .filter(|ring| {
+                &ring.timer_id == id && ring.due_at == due_at && ring.settled_at.is_none()
+            })
+            .map(|ring| {
+                ring.settled_at = Some(now);
+                ring.notification_id.clone()
+            })
+            .collect()
+    }
+
+    /// Keep ring records without touching their timer: rings of an occurrence
+    /// that was settled while they were sent. Nothing is kept when the timer
+    /// is gone.
+    pub fn keep_rings(&mut self, rings: Vec<RingRecord>) {
+        let Some(first) = rings.first() else {
+            return;
+        };
+        if self.get(&first.timer_id).is_some() {
+            self.rings.extend(rings);
+        }
     }
 
     /// Whether this device already reported ringing this occurrence.
@@ -161,30 +211,28 @@ impl TimerBook {
     fn later_ring_waits(&self, id: &TimerId, due_at: Timestamp) -> bool {
         self.rings
             .iter()
-            .any(|ring| &ring.timer_id == id && ring.due_at > due_at)
+            .any(|ring| &ring.timer_id == id && ring.due_at > due_at && ring.settled_at.is_none())
     }
 
     /// A device rang an occurrence from its own copy. Remembers it, and settles
     /// the occurrence: a timer the server had not rung yet moves on as if it
     /// had (done, or its next time after the occurrence), and a timer or alarm
-    /// the server had rung stops, unless a later occurrence rang since. None
-    /// when there is no such timer.
+    /// the server had rung stops, unless a later occurrence rang since. Every
+    /// open ring record of the occurrence is marked settled. None when there
+    /// is no such timer.
     pub fn device_rang(
         &mut self,
         record: DeviceRingRecord,
+        now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Option<DeviceRang> {
         let later_waits = self.later_ring_waits(&record.timer_id, record.due_at);
+        self.get(&record.timer_id)?;
+        let notifications = self.settle_occurrence(&record.timer_id, record.due_at, now);
         let timer = self
             .timers
             .iter_mut()
             .find(|timer| timer.id == record.timer_id)?;
-        let notifications: Vec<NotificationId> = self
-            .rings
-            .iter()
-            .filter(|ring| ring.timer_id == record.timer_id && ring.due_at == record.due_at)
-            .map(|ring| ring.notification_id.clone())
-            .collect();
         let mut stopped = false;
         if timer.next_due_at == Some(record.due_at) {
             move_on(timer, record.due_at, cal);
@@ -200,9 +248,6 @@ impl TimerBook {
             };
             stopped = true;
         }
-        // The occurrence is settled: its ring records are done with.
-        self.rings
-            .retain(|ring| !(ring.timer_id == record.timer_id && ring.due_at == record.due_at));
         let known = self.device_rings.iter().any(|ring| {
             ring.timer_id == record.timer_id
                 && ring.due_at == record.due_at
@@ -312,7 +357,7 @@ impl TimerBook {
     ///
     /// The schedule moves only when `due_at` is still the one the timer waits
     /// for; the ring records are kept either way, so each can be settled later.
-    /// Records of earlier occurrences stay until their own occurrence is settled.
+    /// Records stay until their timer is cancelled.
     /// Returns whether the schedule moved. False too when there is no such timer.
     pub fn rang(
         &mut self,
@@ -353,20 +398,32 @@ impl TimerBook {
         true
     }
 
-    /// A ring notification was acknowledged. Settles the occurrence it rang
-    /// for: its ring records go. The timer or alarm stops only when that is its
-    /// latest ring. None when the notification is not a ring of the book.
-    /// Anyone may stop a household timer; the caller has already checked
+    /// A ring notification was acknowledged. Marks only that ring record
+    /// settled; the other notifications of the occurrence stay open until they
+    /// are settled themselves. The timer or alarm stops only when that is its
+    /// latest ring. None when the notification is not an open ring of the
+    /// book. Anyone may stop a household timer; the caller has already checked
     /// that the notification hub accepted the acknowledge.
-    pub fn acknowledged(&mut self, notification: &NotificationId) -> Option<Acknowledged> {
+    pub fn acknowledged(
+        &mut self,
+        notification: &NotificationId,
+        now: Timestamp,
+    ) -> Option<Acknowledged> {
         let ring = self
             .rings
             .iter()
-            .find(|ring| &ring.notification_id == notification)?
+            .find(|ring| &ring.notification_id == notification && ring.settled_at.is_none())?
             .clone();
         let later_waits = self.later_ring_waits(&ring.timer_id, ring.due_at);
-        self.rings
-            .retain(|other| !(other.timer_id == ring.timer_id && other.due_at == ring.due_at));
+        // The first settled ring of the occurrence stops it; later ones were stopped already.
+        let first_settled = self
+            .rings_of(&ring.timer_id, ring.due_at)
+            .all(|other| other.settled_at.is_none());
+        for other in &mut self.rings {
+            if &other.notification_id == notification {
+                other.settled_at = Some(now);
+            }
+        }
         let timer = self
             .timers
             .iter_mut()
@@ -388,16 +445,17 @@ impl TimerBook {
         Some(Acknowledged {
             timer_id: ring.timer_id,
             due_at: ring.due_at,
-            stops: true,
+            stops: first_settled,
         })
     }
 
     /// Someone stopped one occurrence of a timer, alarm or reminder. The
-    /// occurrence is one the server rang (it has ring records), or the one that
-    /// is due now and not rung yet. A ring is settled as an acknowledgment
-    /// settles it; an occurrence not rung yet moves on as if it had rung.
-    /// Returns the notifications of the occurrence that are to be settled. None
-    /// when there is no such timer or the server knows no such occurrence.
+    /// occurrence is one the server rang (it has ring records, settled or
+    /// not), or the one that is due now and not rung yet. Its open rings are
+    /// settled as an acknowledgment settles them; an occurrence not rung yet
+    /// moves on as if it had rung. Returns the notifications of the occurrence
+    /// that are to be settled. None when there is no such timer or the server
+    /// knows no such occurrence.
     pub fn stop_occurrence(
         &mut self,
         id: &TimerId,
@@ -406,17 +464,13 @@ impl TimerBook {
         cal: &dyn LocalCalendar,
     ) -> Option<Vec<NotificationId>> {
         let later_waits = self.later_ring_waits(id, due_at);
+        let rung = self.rings_of(id, due_at).next().is_some();
+        self.get(id)?;
+        let notifications = self.settle_occurrence(id, due_at, now);
         let timer = self.timers.iter_mut().find(|timer| &timer.id == id)?;
-        let notifications: Vec<NotificationId> = self
-            .rings
-            .iter()
-            .filter(|ring| &ring.timer_id == id && ring.due_at == due_at)
-            .map(|ring| ring.notification_id.clone())
-            .collect();
-        if !notifications.is_empty() {
-            self.rings
-                .retain(|ring| !(&ring.timer_id == id && ring.due_at == due_at));
-            if timer.kind != TimerKind::Reminder
+        if rung {
+            if !notifications.is_empty()
+                && timer.kind != TimerKind::Reminder
                 && timer.state == TimerState::Ringing
                 && !later_waits
             {
@@ -493,11 +547,14 @@ mod tests {
             device: Some(DeviceId("kitchen".into())),
             due_at: Timestamp(60_000),
             rang_at: Timestamp(60_000),
+            settled_at: None,
         };
         assert!(book.rang(&timer.id, Timestamp(60_000), vec![ring], &cal));
         assert!(book.due(Timestamp(120_000)).is_empty());
         // Any device may stop it, not only the one it rang on.
-        let stopped = book.acknowledged(&NotificationId("n1".into())).unwrap();
+        let stopped = book
+            .acknowledged(&NotificationId("n1".into()), Timestamp(61_000))
+            .unwrap();
         assert_eq!(stopped.timer_id, timer.id);
         assert_eq!(book.timers[0].state, TimerState::Done);
         assert!(book.list(None).is_empty());
@@ -532,6 +589,7 @@ mod tests {
             device: None,
             due_at: Timestamp(due_at),
             rang_at: Timestamp(due_at),
+            settled_at: None,
         };
         // The first occurrence rings, and the next one is a day on from it.
         let first = SEVEN;
@@ -555,11 +613,64 @@ mod tests {
             device: DeviceId("kitchen".into()),
             rang_at: Timestamp(first),
         };
-        let outcome = book.device_rang(report, &cal).unwrap();
+        let now = Timestamp(first + DAY + 1);
+        let outcome = book.device_rang(report, now, &cal).unwrap();
         assert_eq!(outcome.notifications, vec![NotificationId("n1".into())]);
         assert!(!outcome.stopped);
         assert_eq!(book.timers[0].state, TimerState::Ringing);
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(first + 2 * DAY)));
-        assert_eq!(book.rings.len(), 1);
+        // Both records stay: the first settled, so its occurrence stays known.
+        assert_eq!(book.rings.len(), 2);
+        assert_eq!(book.rings[0].settled_at, Some(now));
+        assert_eq!(book.rings[1].settled_at, None);
+        assert!(book.knows_occurrence(&timer.id, Timestamp(first), now));
+    }
+
+    #[test]
+    fn acknowledging_one_fallback_keeps_the_other_open_until_a_report() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let new = NewTimer {
+            kind: TimerKind::Timer,
+            label: String::new(),
+            duration_ms: Some(60_000),
+            minute_of_day: None,
+            repeat_days: Vec::new(),
+            ring_on: None,
+        };
+        let timer = book.set(&actor(), new, Timestamp(0), &cal).unwrap();
+        let ring = |notification: &str| RingRecord {
+            timer_id: timer.id.clone(),
+            notification_id: NotificationId(notification.into()),
+            device: None,
+            due_at: Timestamp(60_000),
+            rang_at: Timestamp(60_000),
+            settled_at: None,
+        };
+        assert!(book.rang(
+            &timer.id,
+            Timestamp(60_000),
+            vec![ring("n1"), ring("n2")],
+            &cal
+        ));
+        let first = book
+            .acknowledged(&NotificationId("n1".into()), Timestamp(61_000))
+            .unwrap();
+        assert!(first.stops);
+        assert_eq!(book.timers[0].state, TimerState::Done);
+        // The settled one is not acknowledged twice.
+        assert!(
+            book.acknowledged(&NotificationId("n1".into()), Timestamp(61_000))
+                .is_none()
+        );
+        let report = DeviceRingRecord {
+            timer_id: timer.id.clone(),
+            due_at: Timestamp(60_000),
+            device: DeviceId("kitchen".into()),
+            rang_at: Timestamp(60_000),
+        };
+        assert!(book.knows_occurrence(&timer.id, Timestamp(60_000), Timestamp(62_000)));
+        let outcome = book.device_rang(report, Timestamp(62_000), &cal).unwrap();
+        assert_eq!(outcome.notifications, vec![NotificationId("n2".into())]);
     }
 }

@@ -132,6 +132,10 @@ pub struct RingRecord {
     pub due_at: Timestamp,
     /// When it rang.
     pub rang_at: Timestamp,
+    /// When its notification was settled: acknowledged, or settled by a
+    /// device's report or a stop. None while it is open. The record stays
+    /// after settling, so the occurrence stays known.
+    pub settled_at: Option<Timestamp>,
 }
 
 /// One occurrence of a timer that a device rang from its own copy.

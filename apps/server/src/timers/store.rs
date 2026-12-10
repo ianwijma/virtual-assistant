@@ -197,13 +197,14 @@ impl SqliteTimerStore {
             for ring in &records.rings {
                 transaction.execute(
                     "INSERT INTO timer_rings (notification_id, timer_id, device_id, due_at, \
-                     rang_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                     rang_at, settled_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         ring.notification_id.0,
                         ring.timer_id.0,
                         ring.device.as_ref().map(|device| device.0.as_str()),
                         ring.due_at.0,
                         ring.rang_at.0,
+                        ring.settled_at.map(|at| at.0),
                     ],
                 )?;
             }
@@ -279,8 +280,8 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
 
 fn load_rings(connection: &Connection) -> rusqlite::Result<Vec<RingRecord>> {
     let mut statement = connection.prepare(
-        "SELECT notification_id, timer_id, device_id, due_at, rang_at FROM timer_rings \
-         ORDER BY rang_at, notification_id",
+        "SELECT notification_id, timer_id, device_id, due_at, rang_at, settled_at \
+         FROM timer_rings ORDER BY rang_at, notification_id",
     )?;
     let rings = statement
         .query_map([], |row| {
@@ -290,6 +291,7 @@ fn load_rings(connection: &Connection) -> rusqlite::Result<Vec<RingRecord>> {
                 device: row.get::<_, Option<String>>(2)?.map(DeviceId),
                 due_at: Timestamp(row.get(3)?),
                 rang_at: Timestamp(row.get(4)?),
+                settled_at: row.get::<_, Option<i64>>(5)?.map(Timestamp),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

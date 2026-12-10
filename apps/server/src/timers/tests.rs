@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
-use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
+use heem_core::notifications::{
+    FixedOffsetCalendar, MemoryDirectory, NotificationSender, SendRequest,
+};
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
@@ -15,13 +17,13 @@ use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, TimerId, Timestamp, Version,
 };
 use heem_protocol::notifications::{
-    NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
+    NotificationActed, NotificationAction, NotificationDelivered, NotificationId, NotificationKind,
 };
 use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
-use super::{RESTART_WAIT_MS, TimerService, TimersEventLog};
+use super::{RESTART_WAIT_MS, RingSettler, TimerService, TimersEventLog};
 use crate::db::devices::MemoryDevices;
 use crate::db::event_log::SqliteEventLog;
 use crate::db::{Database, log_key};
@@ -747,6 +749,224 @@ fn a_connected_device_with_its_own_copy_rings_itself_and_the_server_sends_nothin
     let stored = block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
     assert!(matches!(stored, Appended::Stored(_)));
     assert!(block_on(s.timers.list(&actor)).unwrap().is_empty());
+}
+
+/// A notification sender whose first send can be held open, to change things
+/// while a ring is on its way.
+#[derive(Default)]
+struct GatedSender {
+    count: Mutex<u32>,
+    /// The first send waits until this resolves.
+    gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// Every notification sent, as soon as the send starts.
+    sent: Mutex<Vec<NotificationId>>,
+}
+
+#[async_trait::async_trait]
+impl NotificationSender for GatedSender {
+    async fn send(
+        &self,
+        _actor: &Actor,
+        _request: SendRequest,
+    ) -> Result<NotificationId, PortError> {
+        let id = {
+            let mut count = self.count.lock().unwrap();
+            *count += 1;
+            NotificationId(format!("n{count}"))
+        };
+        self.sent.lock().unwrap().push(id.clone());
+        let gate = self.gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            let _ = gate.await;
+        }
+        Ok(id)
+    }
+}
+
+/// A settler that remembers what it settled.
+#[derive(Default)]
+struct RecordingSettler(Mutex<Vec<NotificationId>>);
+
+impl RingSettler for RecordingSettler {
+    fn acknowledge(&self, notification: &NotificationId) {
+        self.0.lock().unwrap().push(notification.clone());
+    }
+}
+
+struct Gated {
+    timers: TimerService,
+    sender: Arc<GatedSender>,
+    settler: Arc<RecordingSettler>,
+    clock: Arc<FakeClock>,
+    db: Database,
+}
+
+impl Gated {
+    /// A change pushed by `pusher`, straight to the service.
+    fn push(&self, pusher: &str, event: NewEvent) -> Appended {
+        self.timers
+            .device_change(&device(pusher), &LogId::Household, event)
+            .unwrap()
+    }
+
+    /// Hold the next send open. Send on the returned end to let it go.
+    fn hold_next_send(&self) -> tokio::sync::oneshot::Sender<()> {
+        let (open, gate) = tokio::sync::oneshot::channel();
+        *self.sender.gate.lock().unwrap() = Some(gate);
+        open
+    }
+
+    fn sent(&self) -> Vec<NotificationId> {
+        self.sender.sent.lock().unwrap().clone()
+    }
+
+    fn settled(&self) -> Vec<NotificationId> {
+        self.settler.0.lock().unwrap().clone()
+    }
+
+    fn acknowledge(&self, notification: &NotificationId) {
+        let envelope = Envelope::new(
+            MessageId(1),
+            &NotificationActed {
+                notification_id: notification.clone(),
+                action: NotificationAction::Acknowledge,
+            },
+        )
+        .unwrap();
+        self.timers.handle(&envelope, true);
+    }
+
+    /// Run one tick, doing `meanwhile` while its first send is held open.
+    fn tick_with(&self, meanwhile: impl FnOnce()) {
+        let open = self.hold_next_send();
+        block_on(async {
+            let mut tick = std::pin::pin!(self.timers.tick());
+            assert!(futures::poll!(&mut tick).is_pending());
+            meanwhile();
+            open.send(()).unwrap();
+            tick.await;
+        });
+    }
+}
+
+/// A device timer set on the kitchen, which holds its own copy and is away,
+/// so it falls back to the two connected household devices, hall and porch.
+/// The clock is at its due time, `START + 50_000`.
+fn gated() -> Gated {
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(Timestamp(START)));
+    let sender = Arc::new(GatedSender::default());
+    let settler = Arc::new(RecordingSettler::default());
+    let copies = Arc::new(OwnCopies::default());
+    copies.0.lock().unwrap().insert(device("kitchen"));
+    let timers = TimerService::new(
+        db.clone(),
+        clock.clone(),
+        Arc::new(directory().add_device(device("porch"), "Porch", None, false)),
+        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+        sender.clone(),
+    )
+    .unwrap()
+    .with_own_copies(copies)
+    .with_settler(settler.clone());
+    for name in ["hall", "porch", "ann-phone"] {
+        timers.device_connected(&device(name));
+    }
+    let g = Gated {
+        timers,
+        sender,
+        settler,
+        clock,
+        db,
+    };
+    assert!(matches!(
+        g.push("kitchen", pushed_set(ID1)),
+        Appended::Stored(_)
+    ));
+    g.clock.advance(50_000);
+    g
+}
+
+fn listed(g: &Gated) -> Vec<heem_core::timers::Timer> {
+    block_on(g.timers.list(&actor("kitchen", false))).unwrap()
+}
+
+#[test]
+fn a_report_during_the_fallback_send_settles_the_fallback() {
+    let g = gated();
+    g.tick_with(|| {
+        let report = g.push("kitchen", pushed_rang(ID1, START + 50_000));
+        assert!(matches!(report, Appended::Stored(_)));
+    });
+    assert_eq!(g.sent().len(), 2);
+    assert_eq!(g.settled(), g.sent());
+    // The report finished the timer, and no ring changed it after.
+    assert!(listed(&g).is_empty());
+    assert_eq!(
+        log_kinds(&g.db, &LogId::Household),
+        ["timer.set", "timer.rang_on_device"]
+    );
+    // The rings are kept, settled, so the occurrence stays known.
+    let open: i64 =
+        g.db.with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM timer_rings WHERE settled_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(open, 0);
+}
+
+#[test]
+fn a_cancel_during_the_send_keeps_no_ring_and_settles_it() {
+    let g = gated();
+    g.tick_with(|| {
+        let cancel = NewEvent {
+            change: Some(ChangeId("cancel".into())),
+            kind: "timer.cancelled".to_owned(),
+            record_key: Some(format!("timer:{ID1}")),
+            based_on: Some(Version(1)),
+            by: None,
+            data: json!({ "timer_id": ID1 }),
+        };
+        assert!(matches!(g.push("kitchen", cancel), Appended::Stored(_)));
+    });
+    assert_eq!(g.settled(), g.sent());
+    let rings: i64 =
+        g.db.with(|c| c.query_row("SELECT COUNT(*) FROM timer_rings", [], |row| row.get(0)))
+            .unwrap();
+    assert_eq!(rings, 0);
+}
+
+#[test]
+fn an_acknowledgment_before_the_ring_is_recorded_stops_the_timer() {
+    let g = gated();
+    g.tick_with(|| {
+        let first = g.sent()[0].clone();
+        g.acknowledge(&first);
+    });
+    assert!(listed(&g).is_empty());
+    assert!(g.settled().is_empty());
+    assert_eq!(
+        log_kinds(&g.db, &LogId::Household),
+        ["timer.set", "timer.rang", "timer.rang", "timer.stopped"]
+    );
+}
+
+#[test]
+fn acknowledging_one_fallback_leaves_the_other_for_a_later_report() {
+    let g = gated();
+    block_on(g.timers.tick());
+    let sent = g.sent();
+    assert_eq!(sent.len(), 2);
+    g.acknowledge(&sent[0]);
+    assert!(listed(&g).is_empty());
+    // The kitchen rang it itself, and reports it when it is back.
+    let report = g.push("kitchen", pushed_rang(ID1, START + 50_000));
+    assert!(matches!(report, Appended::Stored(_)));
+    assert_eq!(g.settled(), vec![sent[1].clone()]);
 }
 
 #[test]
