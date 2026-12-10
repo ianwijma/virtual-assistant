@@ -186,6 +186,61 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     assert!(!languages[0].undone);
     let nl_change_id = languages[0].setting_change_id;
 
+    // The server applies the setting key filter: a key nobody changed gives
+    // nothing back.
+    let none: SettingChangesListed = admin
+        .ask(&ListSettingChanges {
+            filter: matching.clone(),
+            setting_key: Some("morning_time".to_owned()),
+        })
+        .await;
+    assert!(none.changes.is_empty());
+    assert!(
+        changes
+            .changes
+            .iter()
+            .all(|change| change.setting_key == "speech_language"),
+        "the server returns only the key asked for"
+    );
+
+    // The member writes a setting of their own, a change they could undo,
+    // and still may not undo it through the logs.
+    // Twice, so the second has an old value to go back to.
+    for seconds in [120, 240] {
+        let written: SettingsWritten = member
+            .ask(&WriteSettings {
+                owner: SettingOwner::Person {
+                    person: member_id.clone(),
+                },
+                values: vec![SettingValue {
+                    setting_key: "conversation_memory_seconds".to_owned(),
+                    value: json!(seconds),
+                }],
+            })
+            .await;
+        assert!(written.denied.is_empty());
+    }
+    let own: SettingChangesListed = admin
+        .ask(&ListSettingChanges {
+            filter: LogFilter {
+                person: Some(member_id.clone()),
+                ..LogFilter::default()
+            },
+            setting_key: Some("conversation_memory_seconds".to_owned()),
+        })
+        .await;
+    assert_eq!(own.changes.len(), 2);
+    // Newest first.
+    let member_change_id = own.changes[0].setting_change_id;
+    assert!(own.changes[0].undoable);
+    expect_denied(
+        &mut member,
+        &UndoSettingChange {
+            setting_change_id: member_change_id,
+        },
+    )
+    .await;
+
     let access: AdminAccessListed = admin
         .ask(&ListAdminAccess {
             filter: LogFilter {
