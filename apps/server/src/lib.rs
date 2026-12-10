@@ -13,6 +13,7 @@ pub mod feedback;
 pub mod harness;
 pub mod identity;
 pub mod layouts;
+pub mod lists;
 pub mod mail;
 pub mod notifications;
 pub mod pairing;

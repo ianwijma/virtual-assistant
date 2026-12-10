@@ -8,6 +8,7 @@ use heem_core::ports::tool::Tool;
 pub mod add_list_item;
 pub mod feedback;
 pub mod gateway;
+pub mod lists;
 pub mod notifications;
 pub mod timers;
 

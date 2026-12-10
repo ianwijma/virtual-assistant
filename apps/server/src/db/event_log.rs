@@ -64,80 +64,90 @@ fn row_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<LogEvent> {
     })
 }
 
+/// Append an event inside a transaction of the caller. It does not commit: the caller decides.
+pub fn append_in(
+    tx: &rusqlite::Transaction<'_>,
+    log: &LogId,
+    at: Timestamp,
+    event: &NewEvent,
+) -> rusqlite::Result<Appended> {
+    let key = log_key(log);
+    let event_json = event.data.to_string();
+    if let Some(ChangeId(change)) = &event.change {
+        let seq: Option<i64> = tx
+            .query_row(
+                "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2",
+                params![key, change],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(seq) = seq {
+            return Ok(Appended::Duplicate(Seq(seq as u64)));
+        }
+    }
+    if let (Some(record_key), Some(Version(based_on))) = (&event.record_key, event.based_on) {
+        let version: Option<i64> = tx
+            .query_row(
+                "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
+                params![key, record_key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(version) = version
+            && version as u64 > based_on
+        {
+            let current: Option<String> = tx
+                .query_row(
+                    "SELECT event_json FROM events WHERE log = ?1 AND seq = ?2",
+                    params![key, version],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let current = current.and_then(|text| serde_json::from_str(&text).ok());
+            return Ok(Appended::Refused {
+                current,
+                version: Version(version as u64),
+            });
+        }
+    }
+    let seq: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE log = ?1",
+        params![key],
+        |r| r.get(0),
+    )?;
+    tx.execute(
+        "INSERT INTO events (log, seq, kind, record_key, by_person, at, event_json, change_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            key,
+            seq,
+            event.kind,
+            event.record_key,
+            event.by.as_ref().map(|p| &p.0),
+            at.0,
+            event_json,
+            event.change.as_ref().map(|c| &c.0),
+        ],
+    )?;
+    if let Some(record_key) = &event.record_key {
+        tx.execute(
+            "INSERT INTO record_versions (log, record_key, version) VALUES (?1, ?2, ?3)
+             ON CONFLICT (log, record_key) DO UPDATE SET version = excluded.version",
+            params![key, record_key, seq],
+        )?;
+    }
+    Ok(Appended::Stored(Seq(seq as u64)))
+}
+
 #[async_trait::async_trait]
 impl EventLog for SqliteEventLog {
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
-        let key = log_key(log);
-        let at = self.clock.now().0;
-        let event_json = event.data.to_string();
+        let at = self.clock.now();
         self.db.with(|c| {
             let tx = c.transaction()?;
-            if let Some(ChangeId(change)) = &event.change {
-                let seq: Option<i64> = tx
-                    .query_row(
-                        "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2",
-                        params![key, change],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                if let Some(seq) = seq {
-                    return Ok(Appended::Duplicate(Seq(seq as u64)));
-                }
-            }
-            if let (Some(record_key), Some(Version(based_on))) = (&event.record_key, event.based_on)
-            {
-                let version: Option<i64> = tx
-                    .query_row(
-                        "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
-                        params![key, record_key],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                if let Some(version) = version
-                    && version as u64 > based_on
-                {
-                    let current: Option<String> = tx
-                        .query_row(
-                            "SELECT event_json FROM events WHERE log = ?1 AND seq = ?2",
-                            params![key, version],
-                            |r| r.get(0),
-                        )
-                        .optional()?;
-                    let current = current.and_then(|text| serde_json::from_str(&text).ok());
-                    return Ok(Appended::Refused {
-                        current,
-                        version: Version(version as u64),
-                    });
-                }
-            }
-            let seq: i64 = tx.query_row(
-                "SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE log = ?1",
-                params![key],
-                |r| r.get(0),
-            )?;
-            tx.execute(
-                "INSERT INTO events (log, seq, kind, record_key, by_person, at, event_json, change_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    key,
-                    seq,
-                    event.kind,
-                    event.record_key,
-                    event.by.as_ref().map(|p| &p.0),
-                    at,
-                    event_json,
-                    event.change.as_ref().map(|c| &c.0),
-                ],
-            )?;
-            if let Some(record_key) = &event.record_key {
-                tx.execute(
-                    "INSERT INTO record_versions (log, record_key, version) VALUES (?1, ?2, ?3)
-                     ON CONFLICT (log, record_key) DO UPDATE SET version = excluded.version",
-                    params![key, record_key, seq],
-                )?;
-            }
+            let appended = append_in(&tx, log, at, &event)?;
             tx.commit()?;
-            Ok(Appended::Stored(Seq(seq as u64)))
+            Ok(appended)
         })
     }
 
