@@ -5,10 +5,9 @@
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
-use heem_protocol::admin::{
-    AdminRefusedReason, ListRooms, ListedRoom, RemoveRoom, RenameRoom, RoomId, RoomsListed,
-};
+use heem_protocol::admin::{AdminRefusedReason, RemoveRoom, RenameRoom};
 use heem_protocol::devices::DeviceDone;
+use heem_protocol::rooms::{ListRooms, ListedRoom, RoomId, RoomsListed};
 
 use super::Admin;
 use super::permit::admin_only;

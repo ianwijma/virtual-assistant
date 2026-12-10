@@ -117,6 +117,11 @@ Status: draft. Only the outline is decided.
   The sync of timers to clients moves from it to "Timer and list
   messages", which adds the timer and list protocol messages before the
   lists and timers screens (decisions 1196 and 1209).
+- **The relay also sends the outbox while connected.** The package "Timer
+  and list messages" changes `crates/bridge` in one more small pull
+  request, so a ring from the device's own copy reaches the server at
+  once, not at the next reconnect (decision 1392). See
+  [work packages](../../../implementation-packages.md).
 
 ## Open questions
 
@@ -146,10 +151,4 @@ Status: draft. Only the outline is decided.
   or plays yet. Options: (a) the page plays the alarm sound on repeat and
   opens the lists and timers area with the ringing timer first, built by
   the lists and timers screens package; (b) an OS notification with the
-  alarm sound; (c) both.
-- The desktop app's `timer.rang_on_device` report waits in the outbox
-  until the next reconnect, since the relay in `crates/bridge` sends the
-  outbox only when it connects. Options: (a) this package changes the
-  relay to send queued changes at once while connected, in a small pull
-  request of its own; (b) the bridge's own package does it; (c) leave it
-  for after the first release.
+  alarm sound; (c) both. For the lists and timers screens thread.

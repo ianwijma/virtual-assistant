@@ -129,7 +129,8 @@ impl SyncSession {
             }
             let appended = self
                 .log
-                .append(
+                .append_from(
+                    &self.device,
                     &change.log,
                     NewEvent {
                         change: Some(change.change.clone()),

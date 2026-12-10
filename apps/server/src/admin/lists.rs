@@ -1,5 +1,5 @@
 //! The admin's read of every list with its lines. Admins only. Private lists
-//! are included (decisions 1350, 1351).
+//! are included (decisions 1385, 1386).
 
 use std::collections::HashSet;
 

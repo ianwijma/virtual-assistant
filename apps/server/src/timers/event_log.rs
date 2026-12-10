@@ -6,15 +6,17 @@ use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_protocol::ids::{DeviceId, LogId, Seq, Version};
 use heem_protocol::sync::LogEvent;
-use heem_protocol::timers::{TIMER_CANCELLED, TIMER_EVENT_PREFIX, TIMER_RANG_ON_DEVICE, TIMER_SET};
+use heem_protocol::timers::{
+    TIMER_CANCELLED, TIMER_EVENT_PREFIX, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED,
+};
 
 use super::service::TimerService;
 
 /// An event log with the timer events a device pushes sent to the timer service.
 ///
-/// A device may push `timer.set`, `timer.cancelled` and `timer.rang_on_device`.
-/// The service applies them to its timers and writes them to the log in one
-/// transaction. `timer.rang` and `timer.stopped` are the server's alone, and a
+/// A device may push `timer.set`, `timer.cancelled`, `timer.rang_on_device` and
+/// `timer.stopped`. The service applies them to its timers and writes them to
+/// the log in one transaction. `timer.rang` is the server's alone, and a
 /// `timer:` record key belongs to timer events only. Everything else goes to the
 /// inner log.
 pub struct TimersEventLog {
@@ -31,21 +33,27 @@ impl TimersEventLog {
 
 #[async_trait::async_trait]
 impl EventLog for TimersEventLog {
+    /// An event with no pushing device: timer events are the devices' and the
+    /// server's own, so they are refused here.
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
+        if is_timer_event(&event) {
+            return Ok(refused());
+        }
+        self.inner.append(log, event).await
+    }
+
+    async fn append_from(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        event: NewEvent,
+    ) -> Result<Appended, PortError> {
         match event.kind.as_str() {
-            TIMER_SET | TIMER_CANCELLED | TIMER_RANG_ON_DEVICE => {
-                self.timers.device_change(log, event)
+            TIMER_SET | TIMER_CANCELLED | TIMER_RANG_ON_DEVICE | TIMER_STOPPED => {
+                self.timers.device_change(device, log, event)
             }
-            kind if kind.starts_with(TIMER_EVENT_PREFIX) => Ok(refused()),
-            _ if event
-                .record_key
-                .as_deref()
-                .is_some_and(|key| key.starts_with("timer:")) =>
-            {
-                // A timer record key belongs to timer events only.
-                Ok(refused())
-            }
-            _ => self.inner.append(log, event).await,
+            _ if is_timer_event(&event) => Ok(refused()),
+            _ => self.inner.append_from(device, log, event).await,
         }
     }
 
@@ -62,6 +70,15 @@ impl EventLog for TimersEventLog {
     async fn logs_for(&self, device: &DeviceId) -> Result<Vec<LogId>, PortError> {
         self.inner.logs_for(device).await
     }
+}
+
+/// Whether the event is a `timer.*` event or sits on a `timer:` record key.
+fn is_timer_event(event: &NewEvent) -> bool {
+    event.kind.starts_with(TIMER_EVENT_PREFIX)
+        || event
+            .record_key
+            .as_deref()
+            .is_some_and(|key| key.starts_with("timer:"))
 }
 
 fn refused() -> Appended {
