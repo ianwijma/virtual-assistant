@@ -46,7 +46,21 @@ home cannot be reached.
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
 which the app opens in its data folder at start. The app builds its core
-with the sync client and hands it the device store's typed stores.
+with the sync client and hands it the device store's typed stores. A
+small change in `crates/bridge` lets `RelayCore` take the sync client
+(`RelayCore::with_sync`). The relay then runs the device's side of sync on
+each connection: once the session is signed in (a welcome that names the
+device, or the grant of a sign-in) it sends `sync.follow` and the outbox
+as one `sync.push`, stores `sync.events`, answers `sync.read_to`, and
+clears the outbox on `sync.push_result`.
+
+**The device store's sync state belongs to one server and one sign-in.**
+The saved events, the read positions and the outbox are emptied when the
+device forgets its sign-in, and when it pairs with a server whose address
+or pinned key differs from the stored one. Otherwise changes made for one
+household would be pushed into another, and the new server's events at or
+below the old read position would be skipped. The same server and key keep
+the state. The package "Device store wired in the client" builds it.
 
 **On a device, each functionality keeps dedicated tables with proper
 columns.** The core's storage ports are five typed stores: the sync
@@ -198,7 +212,8 @@ assistant.
 Sync uses these messages, in the envelope of
 [the protocol](protocol.md#the-envelope).
 
-- After the welcome the device sends `sync.follow` with its position in
+- Once the session is signed in (a welcome that names the device, or the
+  grant of a sign-in) the device sends `sync.follow` with its position in
   each log it holds.
 - The server decides which logs a device may follow, and sends
   `sync.events`, the new events of one log in order.

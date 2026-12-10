@@ -215,6 +215,62 @@ fn sign_in_survives_a_restart() {
 }
 
 #[test]
+fn sync_state_is_emptied_on_forget_or_another_server() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        let sign_in = |address: &str, fingerprint: &str| KeptSignIn {
+            address: address.to_string(),
+            server_key_fingerprint: Some(fingerprint.to_string()),
+            credential: Credential("c".to_string()),
+        };
+        let fill = || async {
+            OutboxStore::add(&*store, change("c1")).await.unwrap();
+            SavedEventStore::save(&*store, &LogId::Household, vec![event(1, "k")])
+                .await
+                .unwrap();
+            ReadPositionStore::set(&*store, &LogId::Household, Seq(1))
+                .await
+                .unwrap();
+        };
+        let is_empty = || async {
+            OutboxStore::waiting(&*store).await.unwrap().is_empty()
+                && SavedEventStore::after(&*store, &LogId::Household, Seq(0))
+                    .await
+                    .unwrap()
+                    .is_empty()
+                && ReadPositionStore::all(&*store).await.unwrap().is_empty()
+        };
+
+        // No kept sign-in: nothing to compare, the state stays.
+        fill().await;
+        SignInStore::keep(&*store, sign_in("wss://a", "aa"))
+            .await
+            .unwrap();
+        assert!(!is_empty().await);
+        // The same server and key: the state stays.
+        SignInStore::keep(&*store, sign_in("wss://a", "aa"))
+            .await
+            .unwrap();
+        assert!(!is_empty().await);
+        // The same key in upper case is the same key: the state stays.
+        SignInStore::keep(&*store, sign_in("wss://a", "AA"))
+            .await
+            .unwrap();
+        assert!(!is_empty().await);
+        // Another address (or key): the state is emptied.
+        SignInStore::keep(&*store, sign_in("wss://b", "aa"))
+            .await
+            .unwrap();
+        assert!(is_empty().await);
+        // Forgetting the sign-in empties it too.
+        fill().await;
+        SignInStore::forget(&*store).await.unwrap();
+        assert!(is_empty().await);
+    });
+}
+
+#[test]
 fn last_page_survives_a_restart() {
     block_on(async {
         let (_dir, path) = store_file();

@@ -9,6 +9,7 @@ mod storage;
 mod stored_server;
 
 use std::error::Error;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use fake_core::FakeCore;
@@ -18,7 +19,8 @@ use heem_bridge::relay::{RelayCore, connection_url};
 use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
-use heem_protocol::ids::Credential;
+use heem_core::sync::SyncClient;
+use storage::DeviceStore;
 use stored_server::StoredServer;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -76,27 +78,39 @@ fn chosen_pin(stored: &StoredServer, address: &str, fingerprint: Option<String>)
     }
 }
 
-/// The credential a connection keeps: the stored one, when the address and the
-/// verified key are the ones it was stored with. Never for another key.
-fn credential_to_keep(
-    saved: &StoredServer,
-    address: &str,
-    verified_key: Option<&str>,
-) -> Option<String> {
-    if saved.address == address && saved.pin.is_some() && saved.pin.as_deref() == verified_key {
-        saved.credential.clone()
-    } else {
-        None
-    }
+/// Opens the device store in the app data folder, creating the folder first.
+fn open_device_store(data_dir: &Path) -> Result<Arc<DeviceStore>, Box<dyn Error>> {
+    std::fs::create_dir_all(data_dir)?;
+    let store = DeviceStore::open(data_dir.join("device.sqlite")).map_err(|e| e.to_string())?;
+    Ok(Arc::new(store))
+}
+
+/// The device store, and the sync client that keeps its state in it.
+fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dyn Error>> {
+    let store = open_device_store(data_dir)?;
+    let sync = SyncClient::new(store.sync_stores());
+    Ok((store, sync))
 }
 
 /// The bridge in front of the real relay core. With a `server.json`, it
-/// connects to that server at once, with its pin and credential. Without,
-/// it waits for the page's `session.connect`. It keeps the address and pin
-/// in `server.json` after the first successful connection, and the
-/// credential when the server grants it.
+/// connects to that server at once, with its pin; the relay loads the kept
+/// sign-in from the device store. Without, it waits for the page's
+/// `session.connect`. It keeps the address and pin in `server.json` after
+/// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    let file = stored_server::path(&app.path().app_data_dir()?);
+    let (core, _store) = relay_core(&app.path().app_data_dir()?)?;
+    let core = Arc::new(core);
+    let bridge = Bridge::new(core.clone());
+    let ui = bridge.ui();
+    tauri::async_runtime::spawn(async move { core.run(ui).await });
+    Ok(bridge)
+}
+
+/// The relay core as the app sets it up from its data folder, with the device
+/// store it keeps its sign-in, last page and sync state in.
+fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn Error>> {
+    let file = stored_server::path(data_dir);
+    let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);
 
     let pinned = Arc::new(PinnedNetwork::new(
@@ -108,7 +122,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
     let saved = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
     // The first successful connection has shown the server's key: keep the
-    // address and the pin, before any credential is granted.
+    // address and the pin.
     let network = Arc::new(KeepingNetwork {
         inner: pinned.clone(),
         on_connected: {
@@ -120,8 +134,6 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 let mut server = lock(&kept);
                 let mut saved = lock(&saved);
                 server.pin = pinned.pinned();
-                server.credential =
-                    credential_to_keep(&saved, &server.address, server.pin.as_deref());
                 match stored_server::write(&file, &server) {
                     Ok(()) => *saved = server.clone(),
                     Err(error) => eprintln!("heem: could not keep server.json: {error}"),
@@ -130,19 +142,14 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         },
     });
     let core = match &stored {
-        Some(server) => {
-            let core = RelayCore::new(network.clone(), connection_url(&server.address));
-            match &server.credential {
-                Some(credential) => core.with_credential(
-                    connection_url(&server.address),
-                    server.pin.clone(),
-                    Credential(credential.clone()),
-                ),
-                None => core,
-            }
-        }
+        Some(server) => RelayCore::new(network.clone(), connection_url(&server.address)),
         None => RelayCore::waiting(network.clone()),
     };
+    // The relay keeps the sign-in and the last page in the device store, and
+    // runs the device's side of sync over the same store.
+    let core = core
+        .with_stores(store.clone(), store.clone())
+        .with_sync(sync);
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
         let pinned = pinned.clone();
@@ -162,35 +169,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 connect.server_key_fingerprint.clone(),
             );
             pinned.set_pinned(pin.clone());
-            // The one stored server is replaced by another address or key:
-            // its credential goes with it.
-            if server.address != connect.address || server.pin != pin {
-                server.credential = None;
-            }
             server.address = connect.address.clone();
             server.pin = pin;
         }
     });
-    // The server granted a credential: keep it with the address and the pin.
-    core.on_credential({
-        let kept = kept.clone();
-        let saved = saved.clone();
-        move |credential| {
-            let mut server = lock(&kept);
-            server.pin = pinned.pinned();
-            server.credential = Some(credential.0.clone());
-            match stored_server::write(&file, &server) {
-                Ok(()) => *lock(&saved) = server.clone(),
-                Err(error) => eprintln!("heem: could not keep server.json: {error}"),
-            }
-        }
-    });
 
-    let core = Arc::new(core);
-    let bridge = Bridge::new(core.clone());
-    let ui = bridge.ui();
-    tauri::async_runtime::spawn(async move { core.run(ui).await });
-    Ok(bridge)
+    Ok((core, store))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -233,7 +217,6 @@ mod tests {
         StoredServer {
             address: "home.local:8443".to_owned(),
             pin: Some("old-pin".to_owned()),
-            credential: None,
         }
     }
 
@@ -249,22 +232,55 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_switch_and_back_keeps_the_stored_credential() {
-        let saved = StoredServer {
-            credential: Some("secret".to_owned()),
-            ..stored()
+    fn the_sync_client_keeps_the_saved_copy_and_outbox_over_a_restart() {
+        use futures::executor::block_on;
+        use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
+        use heem_protocol::sync::{Change, Events, LogEvent};
+
+        let dir = tempfile::tempdir().unwrap();
+        // The app's own set-up opens the store; the sync client works on it.
+        let (_core, store) = relay_core(dir.path()).unwrap();
+        let sync = SyncClient::new(store.sync_stores());
+        for id in ["c1", "c2"] {
+            block_on(sync.change(Change {
+                change: ChangeId(id.to_owned()),
+                log: LogId::Household,
+                record_key: None,
+                based_on: None,
+                kind: "list.item_added".to_owned(),
+                data: serde_json::json!({ "id": id }),
+            }))
+            .unwrap();
+        }
+        let event = LogEvent {
+            seq: Seq(1),
+            kind: "list.item_added".to_owned(),
+            record_key: None,
+            by: None,
+            at: Timestamp(1),
+            data: serde_json::json!({}),
         };
-        // A connect to B failed: `saved` is untouched. Back to A, no fingerprint.
-        let pin = chosen_pin(&saved, "home.local:8443", None);
-        assert_eq!(pin.as_deref(), Some("old-pin"));
-        let credential = credential_to_keep(&saved, "home.local:8443", pin.as_deref());
-        assert_eq!(credential.as_deref(), Some("secret"));
-        // A different verified key, or address, never gets it.
-        assert_eq!(
-            credential_to_keep(&saved, "home.local:8443", Some("x")),
-            None
-        );
-        assert_eq!(credential_to_keep(&saved, "other:1", Some("old-pin")), None);
+        block_on(sync.on_events(Events {
+            log: LogId::Household,
+            events: vec![event],
+        }))
+        .unwrap();
+        drop(sync);
+        drop(store);
+        drop(_core);
+
+        let (_core, store) = relay_core(dir.path()).unwrap();
+        let sync = SyncClient::new(store.sync_stores());
+        let waiting = block_on(sync.waiting()).unwrap();
+        let ids: Vec<_> = waiting.iter().map(|c| c.change.0.as_str()).collect();
+        assert_eq!(ids, ["c1", "c2"]);
+        let saved = block_on(sync.events(&LogId::Household, Seq(0))).unwrap();
+        assert_eq!(saved.len(), 1);
+        let (follow, push) = block_on(sync.on_connected()).unwrap();
+        assert_eq!(follow.from.len(), 1);
+        assert_eq!(follow.from[0].log, LogId::Household);
+        assert_eq!(follow.from[0].after, Seq(1));
+        assert_eq!(push.unwrap().changes.len(), 2);
     }
 
     #[test]

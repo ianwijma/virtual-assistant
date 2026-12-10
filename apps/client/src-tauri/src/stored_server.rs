@@ -1,22 +1,21 @@
 //! The server this device joined, kept in `server.json` in the app's data
-//! folder: its address, the pinned fingerprint of its key, and the credential.
+//! folder: its address and the pinned fingerprint of its key. The credential
+//! is not here; it lives in the device store.
 //!
-//! A private file (mode 0600) for now, not the OS secure storage yet.
+//! A private file (mode 0600).
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// What is kept about the server. No `Debug`: it holds the credential.
-#[derive(Clone, Default, Serialize, Deserialize)]
+/// What is kept about the server.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct StoredServer {
     /// A host, or host and port.
     pub address: String,
     /// The fingerprint of the server's key.
     pub pin: Option<String>,
-    /// The credential the server granted.
-    pub credential: Option<String>,
 }
 
 /// Where the file lives, in the app's data folder.
@@ -46,7 +45,7 @@ fn write_private(path: &Path, text: &str) -> io::Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
     // A private temporary file next to the target, renamed over it, so the
-    // credential is never readable and a crash never leaves half a file.
+    // file is never readable by others and a crash never leaves half a file.
     let temporary = path.with_extension("json.tmp");
     let written = (|| {
         let mut file = OpenOptions::new()
@@ -85,13 +84,11 @@ mod tests {
         let server = StoredServer {
             address: "heem.local:8443".to_owned(),
             pin: Some("ab12".to_owned()),
-            credential: Some("secret".to_owned()),
         };
         write(&file, &server).unwrap();
         let back = read(&file).unwrap();
         assert_eq!(back.address, "heem.local:8443");
         assert_eq!(back.pin.as_deref(), Some("ab12"));
-        assert_eq!(back.credential.as_deref(), Some("secret"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
