@@ -76,6 +76,12 @@ export type SelectorProps = SelectorCallbacks & {
   previewing?: SelectorEntryKey;
   /** Asks the host to load a provider's entries, when they are first needed. */
   onLoadEntries?: (providerId: string) => void;
+  /**
+   * Called whenever the popup closes, for any reason: a choice, Escape, the
+   * close button, a press outside or the sheet dismissed. A host can stop a
+   * playing preview here.
+   */
+  onClose?: () => void;
   /** The sentence a preview speaks. The field shows when `onPreviewSentenceChange` is given. */
   previewSentence?: string;
   /** What Reset puts back. Left out, there is no Reset. */
@@ -923,6 +929,15 @@ export function Selector(props: SelectorProps) {
   const chosenProvider = found?.provider;
   const chosenName = found?.entry?.name ?? chosen?.entryId;
   const open = state.open && !disabled;
+
+  // Tell the host when the popup goes from open to closed, however it closed.
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) onCloseRef.current?.();
+    wasOpen.current = open;
+  }, [open]);
 
   const panelContent = (
     <Panel
