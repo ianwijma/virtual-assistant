@@ -125,8 +125,7 @@ request in the [admin panel](../clients/web-admin.md), as in the earlier
 voice assistant. It records timings, and does not need to record what was
 said. It is how latency is understood and improved.
 
-The timeline is kept in the server's memory, for the last 50 requests,
-until the Request timelines kept package stores it in the database, so
+Each request's timeline is stored in the database, with its steps, so
 that the admin panel's timeline view can show it.
 
 ## Speed targets
