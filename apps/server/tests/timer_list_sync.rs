@@ -23,9 +23,10 @@ use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, Granted};
-use heem_protocol::sync::{Events, Follow, LogEvent, LogPosition, Push, PushResult};
+use heem_protocol::sync::{Change, Events, Follow, LogEvent, LogPosition, Push, PushResult};
 use heem_protocol::timers::{
-    HouseholdTimers, HouseholdTimersRead, TimerKind, TimerRangOnDevice, TimerSet,
+    HouseholdTimers, HouseholdTimersRead, TimerKind, TimerRang, TimerRangOnDevice, TimerSet,
+    TimerStopped,
 };
 use heem_protocol::{Envelope, MessageId};
 
@@ -501,9 +502,15 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
     let (delivered, _) = owner.expect::<NotificationDelivered>().await;
     assert_eq!(delivered.notification.kind, NotificationKind::Timer);
     let id = delivered.notification.notification_id;
-    events_until(&mut admin, &["timer.rang"]).await;
+    let rang = events_until(&mut admin, &["timer.rang"]).await;
+    let rang: TimerRang = rang
+        .iter()
+        .find(|event| event.kind == "timer.rang")
+        .map(|event| serde_json::from_value(event.data.clone()).unwrap())
+        .unwrap();
 
-    // Another person may not acknowledge it: the timer keeps ringing.
+    // Another person may not acknowledge the owner's notification: the timer
+    // keeps ringing.
     other
         .send(&NotificationActed {
             notification_id: id.clone(),
@@ -517,17 +524,37 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         heem_core::timers::TimerState::Ringing
     );
 
-    // The owner's acknowledgment stops it, and the follower sees the stop.
-    owner
-        .send(&NotificationActed {
-            notification_id: id,
-            action: NotificationAction::Acknowledge,
-        })
-        .await;
+    // But any household member may stop a timer: the other person pushes a
+    // stop for the occurrence, the server accepts it, settles the owner's
+    // notification and the follower sees the stop live.
+    let stopped = TimerStopped {
+        timer_id: rang.timer_id.clone(),
+        due_at: rang.due_at,
+        next_due_at: None,
+    };
+    push_accepted(
+        &mut other,
+        Change {
+            change: ChangeId("q-stop".into()),
+            log: LogId::Household,
+            record_key: Some(format!("timer:{}", timer.id.0)),
+            based_on: None,
+            kind: "timer.stopped".to_string(),
+            data: serde_json::to_value(&stopped).unwrap(),
+        },
+    )
+    .await;
     events_until(&mut admin, &["timer.stopped"]).await;
     assert_eq!(
         server_timer(&server, &timer.id.0).state,
         heem_core::timers::TimerState::Done
+    );
+    let settled = server.state.notifications.notification(&id);
+    assert!(
+        settled
+            .as_ref()
+            .is_none_or(|n| n.section == Section::Settled),
+        "the owner's notification is still open: {settled:?}"
     );
 
     server.shutdown().await;
