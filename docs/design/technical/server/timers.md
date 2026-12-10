@@ -61,6 +61,10 @@ Status: draft. Only the outline is decided.
   item: only they see it and can cancel it. A reminder set when nobody
   was recognised goes to the household devices, so everyone sees it and
   can cancel it. Timers and alarms stay household things.
+- **The logs of timers.** The events of a timer or an alarm go in the
+  household log. The events of a reminder go in the log of the person who
+  set it, or in the household log when nobody was recognised. (Reading,
+  to confirm.)
 - **An alarm or a timer that a person set always rings.** The sound
   setting that turns the end sound off covers the other sounds only, since
   a silent alarm fails at its one job.
@@ -92,3 +96,37 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others. The sync itself is Timer and list messages'.
+- Timer and list messages: who makes a timer's id?
+  Suggested answer: the device makes the id (a UUID) for a timer set by
+  hand. The server keeps making ids for timers set by a tool. A
+  `timer.set` is a change that makes a record.
+- Timer and list messages: how does a device that rang offline avoid
+  ringing twice?
+  Suggested answer: the server does not queue a timer ring for a device
+  that holds its own copy. It still falls back to the setter's phone.
+  When the device's `timer.rang_on_device` arrives, the server
+  acknowledges the other rings of that occurrence (the timer id and its
+  due time).
+- Timer and list messages: which devices hold their own copy of timers?
+  Suggested answer: every device with a device store (the desktop client
+  and the household tablet), not the web clients. The device says so in
+  `hello`, or the device kind decides.
+- Timer and list messages: which device tables hold timers?
+  Suggested answer: the device-side timers are rebuilt from the saved
+  log events and the outbox changes, which are already stored. The thread
+  that builds the timers screen adds the `timers` and
+  `timer_repeat_days` device tables, as for lists.
+- Timer and list messages: is the due time of a duration timer started
+  on an offline device its start time on the device plus the duration, or
+  the time the server receives it?
+  Suggested answer: the device's start time (`started_at`). A device
+  clock is not trusted for order, but here the person expects the
+  countdown they saw.
+- Timer and list messages: when the server was down and a device rang a
+  timer, does the server still ring it once after the restart?
+  Suggested answer: the server rings only the occurrences no device has
+  reported, after the devices have reconnected or a short wait.
+- Timer and list messages, reading: the events of a timer or an alarm go
+  in the household log; the events of a reminder go in its setter's log,
+  or in the household log when nobody was recognised. Written into the
+  design above.

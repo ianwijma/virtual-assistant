@@ -307,4 +307,12 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- Timer and list messages: where do the admin read messages for timers
+  and lists live?
+  Suggested answer: in the protocol files `timers.rs` and `lists.rs`,
+  handled in the server's admin folder. They are request and reply, not
+  sync, since the admin panel keeps no household data.
+- Timer and list messages: does the admin read of timers and lists
+  include other people's private reminders and private lists?
+  Suggested answer: yes, since an admin can read all data for now, with
+  the access logged once the access log package lands.

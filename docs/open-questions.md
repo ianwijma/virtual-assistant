@@ -252,6 +252,84 @@ the owner.
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
+31. May the Timer and list messages thread write in the server folders of
+    Timers, Lists, Admin and the connection, in small pull requests of
+    their own, or must each be asked of that package?
+    Suggested answer: yes, in small pull requests named per folder. Those
+    packages are merged and have no live thread. This blocks the server,
+    admin and wiring parts of Timer and list messages.
+    (from Timer and list messages) [packages]
+
+32. Who makes a timer's id? A device can set a timer offline, but today
+    the server makes the ids.
+    Suggested answer: the device makes the id (a UUID) for a timer set by
+    hand. The server keeps making ids for timers set by a tool. A
+    `timer.set` is a change that makes a record.
+    (from Timer and list messages) [timers]
+
+33. How does a device that rang offline avoid ringing twice? The server's
+    fallback queues the ring for the device it was set on, which gets it
+    when it comes back, and notifications carry no timer reference.
+    Suggested answer: the server does not queue a timer ring for a device
+    that holds its own copy. It still falls back to the setter's phone.
+    When the device's `timer.rang_on_device` arrives, the server
+    acknowledges the other rings of that occurrence. An occurrence is the
+    timer id and its due time.
+    (from Timer and list messages) [timers], [household tablet]
+
+34. Which devices hold their own copy of timers? The server must know, for
+    the question above.
+    Suggested answer: every device with a device store (the desktop client
+    and the household tablet), not the web clients. The device says so in
+    `hello`, or the device kind decides.
+    (from Timer and list messages) [timers], [protocol]
+
+35. Which device tables hold timers?
+    Suggested answer: in Timer and list messages the device-side timers
+    are rebuilt from the saved log events and the outbox changes, which
+    are already stored. The thread that builds the timers screen adds the
+    `timers` and `timer_repeat_days` device tables, as for lists.
+    (from Timer and list messages) [timers], [data]
+
+36. Where do the admin read messages for timers and lists live?
+    Suggested answer: in the protocol files `timers.rs` and `lists.rs`,
+    handled in the server's admin folder. They are request and reply, not
+    sync, since the admin panel keeps no household data.
+    (from Timer and list messages) [protocol], [web admin]
+
+37. Does the admin read of timers and lists include other people's
+    private reminders and private lists?
+    Suggested answer: yes, since an admin can read all data for now, with
+    the access logged once the access log package lands.
+    (from Timer and list messages) [identity], [web admin]
+
+38. A duration timer is started on a device that is offline. Is its due
+    time the device's start time plus the duration, or the time the
+    server receives it?
+    Suggested answer: the device's start time (`started_at`). A device
+    clock is not trusted for order, but here the person expects the
+    countdown they saw.
+    (from Timer and list messages) [timers]
+
+39. The server was down and a device rang a timer. Does the server still
+    ring it once after the restart?
+    Suggested answer: the server rings only the occurrences no device has
+    reported, after the devices have reconnected or a short wait.
+    (from Timer and list messages) [timers]
+
+40. Reading: timer and alarm events go in the household log. A reminder's
+    events go in its setter's log, or in the household log when nobody was
+    recognised. This follows from "every event belongs to exactly one log"
+    and from who sees a reminder. Written into the timers design.
+    (from Timer and list messages) [timers], [data]
+
+41. Remove the stale line from the Timer and list messages package: "the
+    running server uses `FakeLists`", and the "real lists" part of its
+    third bullet?
+    Suggested answer: yes. Lists 3/4 (#252) already put the real lists in
+    the running server.
+    (from Timer and list messages) [packages]
+
 ## 1. Now
 
 None at the moment.

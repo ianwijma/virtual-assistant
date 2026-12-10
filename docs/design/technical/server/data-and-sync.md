@@ -263,3 +263,8 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
+- Timer and list messages: which device tables hold timers?
+  Suggested answer: the device-side timers are rebuilt from the saved
+  log events and the outbox changes, which are already stored. The thread
+  that builds the timers screen adds the `timers` and
+  `timer_repeat_days` device tables, as for lists.
