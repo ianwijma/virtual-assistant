@@ -95,6 +95,13 @@ impl AdminLogs {
                 // One undo at a time, so two undos of the same change cannot
                 // both pass the "undone already" check before either writes.
                 let undo_guard = self.undo_lock.lock().await;
+                // The role may have changed since the message was admitted:
+                // check it again, fresh from the people table.
+                if !self.is_admin_now(actor)? {
+                    drop(undo_guard);
+                    self.deny(actor, re, "only an admin may undo a setting change");
+                    return Ok(true);
+                }
                 let undone = self.settings.undo(actor, message.setting_change_id).await;
                 drop(undo_guard);
                 match undone {
@@ -177,6 +184,24 @@ impl AdminLogs {
 
     /// The body of an admin-only message. `None` when the actor is no admin
     /// (the refusal is sent) or the body does not fit (it is logged).
+    /// Whether the actor's person is an admin right now, read from the people
+    /// table and not from the role captured when the connection was opened.
+    fn is_admin_now(&self, actor: &Actor) -> Result<bool, PortError> {
+        let Some(person) = &actor.person else {
+            return Ok(false);
+        };
+        self.database.with(|connection| {
+            let role = connection
+                .query_row(
+                    "SELECT role FROM people WHERE person_id = ?1 AND removed_at IS NULL",
+                    params![person.0],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?;
+            Ok(role.as_deref() == Some("admin"))
+        })
+    }
+
     fn admin_message<M: Message>(&self, actor: &Actor, envelope: &Envelope) -> Option<M> {
         if actor.role != Some(Role::Admin) {
             self.deny(actor, envelope.id, "only an admin may read the logs");
