@@ -102,6 +102,24 @@ impl TimerBook {
         Ok(())
     }
 
+    /// Whether the server knows this occurrence of the timer: it is the one due
+    /// next, or the server rang it and still holds the ring record.
+    pub fn knows_occurrence(&self, id: &TimerId, due_at: Timestamp) -> bool {
+        self.get(id)
+            .is_some_and(|timer| timer.next_due_at == Some(due_at))
+            || self
+                .rings
+                .iter()
+                .any(|ring| &ring.timer_id == id && ring.due_at == due_at)
+    }
+
+    /// Whether this device already reported ringing this occurrence.
+    pub fn device_ring_known(&self, id: &TimerId, due_at: Timestamp, device: &DeviceId) -> bool {
+        self.device_rings
+            .iter()
+            .any(|ring| &ring.timer_id == id && ring.due_at == due_at && &ring.device == device)
+    }
+
     /// The occurrence a ring notification was sent for.
     pub fn ring_due_at(&self, notification: &NotificationId) -> Option<Timestamp> {
         self.rings

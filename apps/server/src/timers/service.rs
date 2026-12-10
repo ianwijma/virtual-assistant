@@ -21,8 +21,8 @@ use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind,
 };
 use heem_protocol::timers::{
-    TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED, TimerCancelled,
-    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+    self as wire, TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED,
+    TimerCancelled, TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
 };
 use serde::Serialize;
 
@@ -35,8 +35,8 @@ use crate::identity::secrets::new_id;
 /// while it was down, in milliseconds.
 ///
 /// A device that rang one from its own copy reports it when it reconnects, and
-/// the server then does not ring it again. Open question 33 (the restart wait);
-/// the value is its suggested answer, 30 seconds, and is not decided yet.
+/// the server then does not ring it again. The 30 seconds are decided
+/// (decision 1355).
 pub const RESTART_WAIT_MS: i64 = 30_000;
 
 /// The events of one change, each with the log it belongs to.
@@ -72,6 +72,15 @@ fn event(kind: &str, timer: &TimerId, by: Option<PersonId>, payload: &impl Seria
 
 fn wire_id(id: &TimerId) -> heem_protocol::ids::TimerId {
     heem_protocol::ids::TimerId(id.0.clone())
+}
+
+/// Whether the id is a UUID in lowercase hyphenated form.
+fn is_uuid(id: &str) -> bool {
+    let groups: Vec<&str> = id.split('-').collect();
+    groups.len() == 5
+        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, len)| {
+            group.len() == len && group.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+        })
 }
 
 /// A change that does not fit the timers: nothing is written.
@@ -201,19 +210,47 @@ impl TimerService {
                     return Ok(invalid());
                 };
                 let id = TimerId(set.timer_id.0.clone());
-                if record_key != timer_key(&id) {
+                if record_key != timer_key(&id) || !is_uuid(&id.0) {
                     return Ok(invalid());
                 }
                 if let Some(existing) = book.get(&id) {
+                    // Only what the sender may see is shown back.
+                    let current = (existing.log() == *log)
+                        .then(|| serde_json::to_value(timer_set_payload(existing)).ok())
+                        .flatten();
                     return Ok(Appended::Refused {
-                        current: serde_json::to_value(timer_set_payload(existing)).ok(),
+                        current,
                         version: state.version,
                     });
                 }
-                let Ok(timer) = timer_from_set(&set, now, self.calendar.as_ref()) else {
+                // The person is the one the sync server attached to the push.
+                // TODO: also bind `set_on` to the pushing device. `NewEvent` carries no
+                // device id; that needs a change to the event log port.
+                if set.set_by != event.by {
+                    return Ok(invalid());
+                }
+                if set.ring_on.as_ref().is_some_and(|device| {
+                    self.directory.find_device(&device.0).as_ref() != Some(device)
+                }) {
+                    return Ok(invalid());
+                }
+                // A duration timer needs the start the device counted from.
+                if set.kind == wire::TimerKind::Timer && set.started_at.is_none() {
+                    return Ok(invalid());
+                }
+                let Ok(mut timer) = timer_from_set(&set, now, self.calendar.as_ref()) else {
                     return Ok(invalid());
                 };
-                if timer.log() != *log || book.add(timer).is_err() {
+                if let (TimerKind::Timer, Some(started)) = (timer.kind, set.started_at) {
+                    timer.created_at = started;
+                }
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // The event carries the schedule as accepted, with its due time.
+                event.data = serde_json::to_value(timer_set_payload(&timer))
+                    .expect("a timer payload is JSON");
+                if book.add(timer).is_err() {
                     return Ok(invalid());
                 }
                 events.push((log.clone(), event));
@@ -261,7 +298,35 @@ impl TimerService {
                 if record_key != timer_key(&id) {
                     return Ok(invalid());
                 }
-                if book.get(&id).is_none_or(|timer| timer.log() != *log) {
+                let Some(timer) = book.get(&id).filter(|timer| timer.log() == *log) else {
+                    return Ok(invalid());
+                };
+                // Only a timer or alarm rings from a device's own copy, on the
+                // device it rings on, and only for an occurrence that is due.
+                let ring_device = timer
+                    .ring_on
+                    .clone()
+                    .unwrap_or_else(|| timer.set_on.clone());
+                if timer.kind == TimerKind::Reminder
+                    || rang.device != ring_device
+                    || !self.copies.holds_own_copy(&rang.device)
+                {
+                    return Ok(invalid());
+                }
+                if book.device_ring_known(&id, rang.due_at, &rang.device) {
+                    return Ok(
+                        match self.store.device_ring_seq(
+                            log,
+                            &record_key,
+                            rang.due_at,
+                            &rang.device,
+                        )? {
+                            Some(seq) => Appended::Duplicate(seq),
+                            None => invalid(),
+                        },
+                    );
+                }
+                if rang.due_at > now || !book.knows_occurrence(&id, rang.due_at) {
                     return Ok(invalid());
                 }
                 // A ring is a fact, not an edit of a version.
