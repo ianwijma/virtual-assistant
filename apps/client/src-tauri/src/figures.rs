@@ -11,7 +11,9 @@ use heem_core::figures::port::{FetchError, FigurePackageFetch};
 use heem_core::figures::{FigureFiles, ShippedFigures};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::SignInStore;
-use heem_protocol::figure_files::{AssistantFigures, figure_package_path};
+use heem_protocol::figure_files::{
+    AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, figure_package_path,
+};
 use heem_protocol::{Envelope, Message};
 
 use crate::storage::DeviceStore;
@@ -56,7 +58,7 @@ impl FigurePackageFetch for HttpsFigureFetch {
             server.address.trim().trim_end_matches('/'),
             figure_package_path(package_hash)
         );
-        let response = client
+        let mut response = client
             .get(url)
             .bearer_auth(&signed_in.credential.0)
             .send()
@@ -68,12 +70,38 @@ impl FigurePackageFetch for HttpsFigureFetch {
                 response.status()
             )));
         }
-        let bytes = response
-            .bytes()
+        check_length(response.content_length(), FIGURE_PACKAGE_MAX_BYTES)?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
             .await
-            .map_err(|e| PortError::unavailable(e.to_string()))?;
-        Ok(bytes.to_vec())
+            .map_err(|e| PortError::unavailable(e.to_string()))?
+        {
+            push_chunk(&mut body, &chunk, FIGURE_PACKAGE_MAX_BYTES)?;
+        }
+        Ok(body)
     }
+}
+
+/// Refuse a package at once when the server says it is over the limit.
+fn check_length(content_length: Option<u64>, limit: usize) -> Result<(), PortError> {
+    match content_length {
+        Some(length) if length > limit as u64 => Err(PortError::other(
+            "the figure package is over the 50 MB limit",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Add a chunk of the body, and refuse as soon as the body is over the limit.
+fn push_chunk(body: &mut Vec<u8>, chunk: &[u8], limit: usize) -> Result<(), PortError> {
+    if body.len() + chunk.len() > limit {
+        return Err(PortError::other(
+            "the figure package is over the 50 MB limit",
+        ));
+    }
+    body.extend_from_slice(chunk);
+    Ok(())
 }
 
 /// The figure files of the app, behind one lock.
@@ -146,6 +174,17 @@ mod tests {
             self.0.fetch_add(1, Ordering::SeqCst);
             Ok(AXOLOTL.to_vec())
         }
+    }
+
+    #[test]
+    fn a_body_over_the_limit_is_refused_as_soon_as_it_passes_the_limit() {
+        assert!(check_length(Some(11), 10).is_err());
+        assert!(check_length(Some(10), 10).is_ok());
+        let mut body = Vec::new();
+        assert!(push_chunk(&mut body, &[0; 6], 10).is_ok());
+        assert!(push_chunk(&mut body, &[0; 4], 10).is_ok());
+        assert!(push_chunk(&mut body, &[0; 1], 10).is_err());
+        assert_eq!(body.len(), 10);
     }
 
     #[test]
