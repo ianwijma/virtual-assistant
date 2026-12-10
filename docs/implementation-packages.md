@@ -708,7 +708,7 @@ A building thread.
 - Working while the server is out of reach.
 - Its module.
 - The real list interface behind the tool of S3.
-- Lists and their entries, with the tick memory, are stored in database tables (suggested: `lists` and `list_entries`), and each change is also an event in the owner's log.
+- Lists and their entries, with the tick memory, are stored in database tables (`lists` and `list_items`), and each change is also an event in the owner's log.
 
 Owns: `crates/core/src/lists`, `apps/server/src/lists`, `crates/modules/src/lists`.
 

@@ -25,10 +25,20 @@ Status: draft. Only the outline is decided.
   [A2UI](../a2ui.md).
 - A lists [module](../modules/README.md) gives an assistant the tools to
   use them, such as adding an item or reading a list out.
-- "Remember this for me" is handled here, and is saved as a plain text
-  entry. It is how an assistant keeps
+- "Remember this for me" is handled here. Each remembered thing becomes
+  its own private note list, owned by the person speaking, or by the
+  household when the person is not known, with one item for each line.
+  It is how an assistant keeps
   something across conversations, because it has no memory of its own
   for now. See [assistants](../voice/assistants.md).
+- **One list is one entry:** a checklist or a note, with its lines as
+  items. The server keeps them in the tables `lists` and `list_items`.
+- **A household checklist "Shopping" exists from the first set-up.** The
+  server creates it then, written as a normal list event so that every
+  device sees it.
+- **Each device keeps lists in tables of its own** in the device store,
+  not only in the saved sync events. See
+  [data and sync](data-and-sync.md#the-database).
 - **Each item records who added it and when,** so that a shared list
   can show the person's photo and accent beside it, see
   [colour](../../visual/colour.md).
@@ -45,29 +55,3 @@ Status: draft. Only the outline is decided.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
-
-## Open questions
-
-- Does a household "Shopping" checklist exist from the start, or does
-  someone have to create it?
-  Suggested answer: it exists from the start. The server creates one
-  household checklist "Shopping" at first setup, written as a
-  `list.created` event so devices see it. The conversation tests of the
-  server already expect a list "list-shopping".
-- Is a list one entry, like a Google Keep note (a checklist or plain
-  text, with lines as items), or does a list hold several entries?
-  Suggested answer: one list is one entry, which is how the lists
-  interface already works, with the kind on the list. The tables are
-  `lists` and `list_items`, not `list_entries`.
-- On a device, are the saved sync events, which the device store already
-  keeps, enough to hold the lists offline, or do lists need tables of
-  their own in the device store?
-  Suggested answer: the saved events are enough for now. The core's list
-  view folds them into the lists. Tables of their own are only needed if
-  folding gets slow. They would sit in the device store, which the
-  Lists package does not own.
-- Where does "remember this" go: one private note list for each
-  remembered thing, or lines in a single "Remembered" list?
-  Suggested answer: one private note list for each remembered thing,
-  owned by the person speaking, or by the household when no person is
-  known, with one item for each line.

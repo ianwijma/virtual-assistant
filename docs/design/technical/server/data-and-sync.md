@@ -69,6 +69,12 @@ sign-in details and last page. Each keeps its state in a table of its
 own on the device. There is no generic key-value table; a generic
 key-value store is allowed only for a cache.
 
+**Lists are kept on a device in tables of their own,** so that they are
+there while home cannot be reached. They sit in the device store, in
+`apps/client/src-tauri/src/storage`, and are added in a small pull
+request of their own from the lists work, since the Device store package
+owns that folder. The table names are chosen in the build.
+
 **Nothing that must survive a restart is kept only in memory in an
 app.** The in-memory fakes exist for tests only and are never the store
 of a running Tauri app. The browser fills the same typed stores in with
@@ -252,10 +258,3 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
-- On a device, are the saved sync events, which the device store already
-  keeps, enough to hold the lists offline, or do lists need tables of
-  their own in the device store?
-  Suggested answer: the saved events are enough for now. The core's list
-  view folds them into the lists. Tables of their own are only needed if
-  folding gets slow. They would sit in the device store, which the
-  Lists package does not own.
