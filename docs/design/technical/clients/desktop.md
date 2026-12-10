@@ -427,3 +427,8 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- Once the device store is wired, the desktop's credential is kept twice:
+  in `server.json` (decision 1077) and in the device store's sign-in
+  table (decision 1246). Does `server.json` drop the credential?
+  Suggested answer: yes, in a later part of its own. "Device store wired
+  in the client" leaves `server.json` as it is.

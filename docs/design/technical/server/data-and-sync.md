@@ -237,3 +237,15 @@ Assumed, needing a build to confirm:
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
+- How does the sync client join the Tauri app's core? `RelayCore` in
+  `crates/bridge` cannot take one today, and `crates/bridge` is outside
+  the folders of the part "Device store wired in the client".
+  Suggested answer: a small pull request of its own adds a way to give
+  `RelayCore` the sync client (for example `RelayCore::with_sync`) in
+  `crates/bridge`. The thread of "Device store wired in the client"
+  makes it, and it is merged before the wiring.
+- Once the device store is wired, the desktop's credential is kept twice:
+  in `server.json` (decision 1077) and in the device store's sign-in
+  table (decision 1246). Does `server.json` drop the credential?
+  Suggested answer: yes, in a later part of its own. "Device store wired
+  in the client" leaves `server.json` as it is.
