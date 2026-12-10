@@ -224,8 +224,8 @@ export function SpeechPage(props: {
               }
             />
             <span className="type-label flex justify-between text-text-3">
-              <span>Wakes less easily</span>
               <span>Wakes more easily</span>
+              <span>Wakes less easily</span>
             </span>
           </SettingsField>
           <TestLine
@@ -248,7 +248,7 @@ export function SpeechPage(props: {
           const own = device.wakeSensitivity !== null;
           return (
             <Setting
-              key={device.deviceName}
+              key={device.deviceId}
               title={device.deviceName}
               description={
                 own ? percent(device.wakeSensitivity ?? 0) : "Household default"
@@ -269,7 +269,7 @@ export function SpeechPage(props: {
                       ...draft,
                       devices: withDeviceSensitivity(
                         devices,
-                        device.deviceName,
+                        device.deviceId,
                         value,
                       ),
                     })
@@ -284,7 +284,7 @@ export function SpeechPage(props: {
                     ...draft,
                     devices: withDeviceSensitivity(
                       devices,
-                      device.deviceName,
+                      device.deviceId,
                       on ? settings.wakeSensitivity : null,
                     ),
                   })

@@ -162,6 +162,11 @@ device; a number from 0 to 1); and `interruption_numbers` (household;
 `{interruption_pause_after_ms, interruption_silence_reset_ms,
 interruption_resume_after_ms}`).
 
+Reading: `speech_provider` holds the speech-to-text provider (it links to
+speech to text, and the set-up names Moonshine for it). The text-to-speech
+provider has no key of its own and follows from `speech_voice`, since each
+voice belongs to one provider. The Speech page derives it from the voice.
+
 The voice test speaks a fixed sentence and returns the audio. The
 transcription test stores no clip. It speaks a fixed sentence with the
 household's voice and transcribes that audio.

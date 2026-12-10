@@ -2,10 +2,10 @@
 // changes made to a draft. No React.
 
 import { type AiProvider, usableProviders } from "../ai/api";
-import type { NewAssistant } from "./api";
+import { type NewAssistant, sameDevices, sameOwner } from "./api";
 
 /**
- * A blank assistant. The defaults live here and nowhere else (decision 1345): the first usable provider, English, the butterfly, household scope.
+ * A blank assistant. The defaults live here and nowhere else (decision 1345): the first usable provider, English, the butterfly, the household's, on all devices.
  */
 export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
   return {
@@ -18,7 +18,8 @@ export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
     providerName: usableProviders(providers)[0]?.providerName ?? null,
     modelName: "",
     moduleNames: [],
-    scope: "household",
+    owner: { kind: "household" },
+    devices: { kind: "all" },
   };
 }
 
@@ -68,7 +69,8 @@ export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
     saved.providerName !== draft.providerName ||
     saved.modelName !== draft.modelName ||
     sorted(saved.moduleNames) !== sorted(draft.moduleNames) ||
-    saved.scope !== draft.scope
+    !sameOwner(saved.owner, draft.owner) ||
+    !sameDevices(saved.devices, draft.devices)
   );
 }
 

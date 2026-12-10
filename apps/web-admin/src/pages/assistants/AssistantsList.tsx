@@ -17,7 +17,7 @@ export function assistantSummary(
   assistant: Assistant,
   providers: AiProvider[] = [],
 ) {
-  const scope = assistant.scope === "household" ? "Household" : "Personal";
+  const scope = assistant.owner.kind === "household" ? "Household" : "Personal";
   const provider = providers.find(
     (one) => one.providerName === assistant.providerName,
   );

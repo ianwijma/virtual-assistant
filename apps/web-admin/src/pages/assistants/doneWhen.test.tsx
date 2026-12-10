@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
+
+import type { Bridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { createFakeAiProvidersApi } from "../ai/api";
-import { createFakeSpeechApi } from "../speech/api";
+import {
+  createFakeAiProvidersApi,
+  createServerAiProvidersApi,
+} from "../ai/api";
+import { createFakeSpeechApi, createServerSpeechApi } from "../speech/api";
 import { AssistantsSection } from "./AssistantsSection";
-import { createFakeAssistantsApi, LAST_ASSISTANT } from "./api";
+import {
+  createFakeAssistantsApi,
+  createServerAssistantsApi,
+  LAST_ASSISTANT,
+} from "./api";
 import { draftProblem, newAssistantDraft } from "./assistantDraft";
 
 afterEach(cleanup);
@@ -27,22 +36,114 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-// Done when: against the fakes, an admin adds an assistant, gives it a module,
-// and changes its provider and voice, all through the page.
-test("an admin adds an assistant, gives it a module, and changes its provider and voice", async () => {
-  const assistantsApi = createFakeAssistantsApi();
-  const aiProvidersApi = createFakeAiProvidersApi();
-  const speechApi = createFakeSpeechApi();
-  // Signing in happens on the AI providers page; here it is already done.
-  await aiProvidersApi.signIn("claude_code");
+type Sent = { type: string; body: Record<string, unknown> };
+
+/** A scripted server: keeps the assistants in memory and records every request. */
+function scriptedBridge() {
+  const sent: Sent[] = [];
+  let nextId = 2;
+  let nextEnvelope = 1;
+  const records = new Map<string, Record<string, unknown>>([
+    [
+      "a1",
+      {
+        assistant: "a1",
+        name: "Heem",
+        language: "en",
+        serves_guests: false,
+        owner: { type: "household" },
+        shared_with_household: true,
+        provider_name: "openrouter",
+        model_name: "",
+        modules: { type: "all" },
+        wake_phrases: [{ spellings: ["Hey Heem"] }],
+        figure: { figure_id: "butterfly", choices: {} },
+        devices: { type: "all" },
+      },
+    ],
+  ]);
+  const answer = (type: string, body: Record<string, unknown>) => ({
+    type,
+    id: nextEnvelope++,
+    body,
+  });
+  const bridge = {
+    async request(type: string, body: Record<string, unknown>) {
+      sent.push({ type, body });
+      switch (type) {
+        case "assistants.list":
+          return answer("assistants.listed", {
+            assistants: [...records.values()],
+          });
+        case "assistants.create": {
+          const id = `a${nextId++}`;
+          const record = { ...(body.draft as object), assistant: id };
+          records.set(id, record);
+          return answer("assistants.created", { assistant: record });
+        }
+        case "assistants.change": {
+          const id = body.assistant as string;
+          const record = { ...(body.draft as object), assistant: id };
+          records.set(id, record);
+          return answer("assistants.changed", { assistant: record });
+        }
+        case "assistants.assign": {
+          const id = body.assistant as string;
+          const record = {
+            ...records.get(id),
+            owner: body.owner,
+            devices: body.devices,
+          };
+          records.set(id, record);
+          return answer("assistants.changed", { assistant: record });
+        }
+        case "modules.list":
+          return answer("modules.listed", {
+            modules: [{ module_name: "timers" }, { module_name: "lists" }],
+          });
+        case "people.list":
+          return answer("people.listed", {
+            people: [{ person: "p1", email: "ana@example.com", role: "admin" }],
+          });
+        case "devices.list":
+          return answer("devices.listed", {
+            devices: [
+              { device: "d1", name: "Kitchen tablet", revoked: false },
+              { device: "d2", name: "Old phone", revoked: true },
+            ],
+          });
+        case "ai_providers.list":
+          return answer("ai_providers.listed", {
+            providers: [
+              { provider_name: "openrouter", needs_key: true, state: "ready" },
+              { provider_name: "ollama", needs_key: false, state: "ready" },
+            ],
+          });
+        case "settings.read":
+          return answer("settings.values", {
+            owner: body.owner,
+            values: [{ setting_key: "speech_voice", value: "ljspeech" }],
+          });
+        default:
+          throw new Error(`Unscripted request ${type}`);
+      }
+    },
+  } as unknown as Bridge;
+  return { bridge, sent };
+}
+
+// Done when: against the server's messages, an admin adds an assistant, gives
+// it a module, makes it a person's, and changes its provider and voice.
+test("an admin adds an assistant, gives it a module, a person, a provider and a voice", async () => {
+  const { bridge, sent } = scriptedBridge();
   const user = userEvent.setup();
 
   render(
     <ReducedMotionProvider reduced>
       <AssistantsSection
-        assistantsApi={assistantsApi}
-        aiProvidersApi={aiProvidersApi}
-        speechApi={speechApi}
+        assistantsApi={createServerAssistantsApi(bridge)}
+        aiProvidersApi={createServerAiProvidersApi(bridge)}
+        speechApi={createServerSpeechApi(bridge)}
       />
     </ReducedMotionProvider>,
   );
@@ -58,34 +159,68 @@ test("an admin adds an assistant, gives it a module, and changes its provider an
   await user.click(screen.getByRole("switch", { name: "Timers" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
 
-  await waitFor(async () => expect(await assistantsApi.list()).toHaveLength(2));
-  let juno = (await assistantsApi.list()).find(
-    (one) => one.assistantName === "Juno",
+  await waitFor(() =>
+    expect(sent.some((one) => one.type === "assistants.create")).toBe(true),
   );
-  expect(juno?.moduleNames).toEqual(["timers"]);
+  const create = sent.find((one) => one.type === "assistants.create");
+  expect(create?.body.draft).toMatchObject({
+    name: "Juno",
+    modules: { type: "named", module_names: ["timers"] },
+    owner: { type: "household" },
+    devices: { type: "all" },
+  });
 
-  // The new assistant started on Claude (the first provider set up) and the
-  // household voice. Change both, save.
-  expect(juno?.providerName).toBe("claude_code");
-  expect(juno?.voice).toBeNull();
+  // Make it Ana's, change provider and voice, save.
   const provider = await screen.findByRole("combobox", { name: /^Provider/ });
-  const voice = screen.getByRole("combobox", { name: /^Voice/ });
-  expect(provider.textContent).toContain("Claude");
-  expect(voice.textContent).toContain("Household voice");
+  await user.click(screen.getByRole("combobox", { name: /^Belongs to/ }));
+  await user.click(
+    await screen.findByRole("option", { name: "ana@example.com" }),
+  );
   await user.click(provider);
-  await user.click(await screen.findByRole("option", { name: "OpenRouter" }));
-  await user.click(voice);
+  await user.click(await screen.findByRole("option", { name: "Ollama" }));
+  await user.click(screen.getByRole("combobox", { name: /^Voice/ }));
   await user.click(await screen.findByRole("option", { name: "Amy" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
 
-  await waitFor(async () => {
-    juno = (await assistantsApi.list()).find(
-      (one) => one.assistantName === "Juno",
-    );
-    expect(juno?.providerName).toBe("openrouter");
+  await waitFor(() =>
+    expect(sent.some((one) => one.type === "assistants.assign")).toBe(true),
+  );
+  const change = sent.find((one) => one.type === "assistants.change");
+  expect(change?.body.assistant).toBe("a2");
+  expect(change?.body.draft).toMatchObject({
+    provider_name: "ollama",
+    voice_id: "amy",
   });
-  expect(juno?.voice).toBe("amy");
-  expect(juno?.moduleNames).toEqual(["timers"]);
+  const assign = sent.find((one) => one.type === "assistants.assign");
+  expect(assign?.body).toMatchObject({
+    assistant: "a2",
+    owner: { type: "person", person: "p1" },
+    devices: { type: "all" },
+  });
+});
+
+test("leaving an assistant with unsaved changes asks first, and Stay keeps the page", async () => {
+  const user = userEvent.setup();
+  render(
+    <ReducedMotionProvider reduced>
+      <AssistantsSection
+        assistantsApi={createFakeAssistantsApi()}
+        aiProvidersApi={createFakeAiProvidersApi()}
+        speechApi={createFakeSpeechApi()}
+        initialChosenId="assistant-1"
+      />
+    </ReducedMotionProvider>,
+  );
+  await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "x");
+  await user.click(screen.getByRole("button", { name: "Add an assistant" }));
+  expect(await screen.findByText("Save your changes?")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Stay" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Save your changes?")).toBeNull(),
+  );
+  expect(
+    (screen.getByRole("textbox", { name: /^Name/ }) as HTMLInputElement).value,
+  ).toBe("Heemx");
 });
 
 test("the last assistant cannot be removed, and a blank name is a problem", async () => {

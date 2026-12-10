@@ -18,11 +18,11 @@ export function withTextToSpeech(
 /** Switches a device's own sensitivity on (at the household value) or off. */
 export function withDeviceSensitivity(
   devices: DeviceSensitivity[],
-  deviceName: string,
+  deviceId: string,
   wakeSensitivity: number | null,
 ): DeviceSensitivity[] {
   return devices.map((device) =>
-    device.deviceName === deviceName ? { ...device, wakeSensitivity } : device,
+    device.deviceId === deviceId ? { ...device, wakeSensitivity } : device,
   );
 }
 
@@ -32,7 +32,7 @@ export function changedDevices(
   draft: DeviceSensitivity[],
 ): DeviceSensitivity[] {
   return draft.filter((device) => {
-    const before = saved.find((one) => one.deviceName === device.deviceName);
+    const before = saved.find((one) => one.deviceId === device.deviceId);
     return before?.wakeSensitivity !== device.wakeSensitivity;
   });
 }

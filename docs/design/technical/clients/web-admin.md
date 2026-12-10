@@ -318,3 +318,12 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   timings of each assistant (250 ms and 600 ms, set per assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
+- How does assigning an assistant to a person or to devices look on the
+  Assistants page? Nothing draws or describes it. See
+  [the visual design](../../visual/admin-panel.md).
+  Suggested answer: the assistant's page replaces its "Scope" group
+  (Household / Personal) with a group "Assigned to": a "Belongs to"
+  select (Household, or one person, shown by email address) and a
+  "Devices" choice (All devices / Chosen devices), with a toggle for each
+  device when chosen. It is saved with the Save bar, like the other
+  fields. A preview picture is made before this is asked.
