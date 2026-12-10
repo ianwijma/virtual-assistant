@@ -40,7 +40,7 @@ pub struct LogFilter {
 /// of the last entry of the previous page. The id breaks a tie between
 /// entries of the same time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct LogPosition {
+pub struct LogPagePosition {
     /// The time of the entry.
     pub at: Timestamp,
     /// The id of the entry.
@@ -192,7 +192,7 @@ pub struct ListRequestTimelines {
     /// previous page. Without it the newest page is returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub before: Option<LogPosition>,
+    pub before: Option<LogPagePosition>,
 }
 
 impl Message for ListRequestTimelines {
@@ -225,7 +225,7 @@ pub struct ListSummoningDecisions {
     /// previous page. Without it the newest page is returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub before: Option<LogPosition>,
+    pub before: Option<LogPagePosition>,
 }
 
 impl Message for ListSummoningDecisions {
@@ -263,7 +263,7 @@ pub struct ListSettingChanges {
     /// previous page. Without it the newest page is returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub before: Option<LogPosition>,
+    pub before: Option<LogPagePosition>,
 }
 
 impl Message for ListSettingChanges {
@@ -326,7 +326,7 @@ pub struct ListAdminAccess {
     /// previous page. Without it the newest page is returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub before: Option<LogPosition>,
+    pub before: Option<LogPagePosition>,
 }
 
 impl Message for ListAdminAccess {

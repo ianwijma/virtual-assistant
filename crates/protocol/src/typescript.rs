@@ -272,6 +272,7 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SignInLink>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
+    o.plain::<admin_logs::LogPagePosition>();
     o.plain::<admin_logs::RequestTimelineStep>();
     o.plain::<admin_logs::RequestTimelineEntry>();
     o.plain::<admin_logs::SummoningDecisionEntry>();

@@ -1833,6 +1833,16 @@ person?: PersonId,
  */
 device?: DeviceId, };
 
+export type LogPagePosition = { 
+/**
+ * The time of the entry.
+ */
+at: Timestamp, 
+/**
+ * The id of the entry.
+ */
+entry_id: number, };
+
 export type RequestTimelineStep = { 
 /**
  * What the step was, for example `speech_ended`.
@@ -1998,7 +2008,7 @@ filter: LogFilter,
  * Only timelines older than this position: the last entry of the
  * previous page. Without it the newest page is returned.
  */
-before?: LogPosition, };
+before?: LogPagePosition, };
 
 export type RequestTimelinesListed = { 
 /**
@@ -2019,7 +2029,7 @@ filter: LogFilter,
  * Only decisions older than this position: the last entry of the
  * previous page. Without it the newest page is returned.
  */
-before?: LogPosition, };
+before?: LogPagePosition, };
 
 export type SummoningDecisionsListed = { 
 /**
@@ -2044,7 +2054,7 @@ setting_key?: string,
  * Only changes older than this position: the last entry of the
  * previous page. Without it the newest page is returned.
  */
-before?: LogPosition, };
+before?: LogPagePosition, };
 
 export type SettingChangesListed = { 
 /**
@@ -2081,7 +2091,7 @@ filter: LogFilter,
  * Only entries older than this position: the last entry of the
  * previous page. Without it the newest page is returned.
  */
-before?: LogPosition, };
+before?: LogPagePosition, };
 
 export type AdminAccessListed = { 
 /**
