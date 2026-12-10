@@ -54,20 +54,24 @@ impl Identity {
     /// The phone of a person: their personal device that is not revoked and has the form
     /// `phone`. With several, the one registered last.
     pub fn phone_of(&self, person: &PersonId) -> Result<Option<DeviceId>, PortError> {
-        self.db.with(|c| {
-            c.query_row(
-                "SELECT d.device_id FROM devices d
-                 JOIN device_forms f ON f.device_id = d.device_id
-                 WHERE d.person_id = ?1 AND d.device_kind = 'personal'
-                   AND d.revoked_at IS NULL AND f.device_form = 'phone'
-                 ORDER BY d.registered_at DESC, d.rowid DESC LIMIT 1",
-                [&person.0],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()
-            .map(|id| id.map(DeviceId))
-        })
+        self.db.with(|c| phone_in(c, person))
     }
+}
+
+/// The phone of a person, read on a connection. `Identity::phone_of` and the notification
+/// directory share it.
+pub fn phone_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result<Option<DeviceId>> {
+    c.query_row(
+        "SELECT d.device_id FROM devices d
+         JOIN device_forms f ON f.device_id = d.device_id
+         WHERE d.person_id = ?1 AND d.device_kind = 'personal'
+           AND d.revoked_at IS NULL AND f.device_form = 'phone'
+         ORDER BY d.registered_at DESC, d.rowid DESC LIMIT 1",
+        [&person.0],
+        |row| row.get::<_, String>(0),
+    )
+    .optional()
+    .map(|id| id.map(DeviceId))
 }
 
 #[cfg(test)]

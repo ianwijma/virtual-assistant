@@ -17,6 +17,7 @@ use serde::de::DeserializeOwned;
 use crate::connection::Registry;
 use crate::db::Database;
 use crate::feedback::ReportAttachments;
+use crate::identity::phone_in;
 use crate::notifications::{DeviceSender, NotificationService};
 use crate::settings::SqliteSettingStore;
 use heem_core::ports::permission::Actor;
@@ -117,9 +118,13 @@ impl Directory for TableDirectory {
         .is_some()
     }
 
-    // The devices table does not say which device is a phone yet.
-    fn phone_of(&self, _person: &PersonId) -> Option<DeviceId> {
-        None
+    fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
+        self.db
+            .with(|connection| phone_in(connection, person))
+            .unwrap_or_else(|error| {
+                tracing::error!("cannot read the directory: {error}");
+                None
+            })
     }
 
     fn admins(&self) -> Vec<PersonId> {

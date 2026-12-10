@@ -201,14 +201,16 @@ impl TestClient {
         form: DeviceForm,
         capabilities: Capabilities,
     ) -> Granted {
+        let mails_before = mail_count_to(sink, email);
         let _: CodeSent = self
             .ask(&SignInEmail {
                 email: email.to_string(),
             })
             .await;
-        // Once there is an admin the mail is sent after the answer.
+        // Once there is an admin the mail is sent after the answer. A person who signs in
+        // a second device waits for the new mail, not the first.
         for _ in 0..100 {
-            if mail_count_to(sink, email) > 0 {
+            if mail_count_to(sink, email) > mails_before {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;

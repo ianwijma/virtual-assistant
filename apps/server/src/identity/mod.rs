@@ -14,6 +14,7 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 
 pub use clock::SystemClock;
+pub use device_forms::phone_in;
 pub use devices::{Device, DeviceRecord, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
 pub use people::{Person, PersonChange, normalize_email};
