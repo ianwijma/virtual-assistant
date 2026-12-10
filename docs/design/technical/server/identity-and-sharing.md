@@ -271,6 +271,13 @@ The first rules of the permission check:
 - **A member may do everything with their own things,** and may read and
   change the household's things, except the household's settings,
   people, roles, devices and galleries, which only an admin changes.
+  The household's assistants are the exception to the reading: a member
+  does not see them, only their own (see the admin panel,
+  [web admin](../clients/web-admin.md#signing-in-and-out)). The server
+  also refuses a member the People list, the AI providers, Speech and AI
+  command-line tool pages, Feedback and all logs. A member sees the
+  galleries read-only and may add pictures, and changes no gallery and
+  no one else's picture.
   A member creates only their own assistants and their own settings,
   with no cap on their own assistants, and no people, household devices,
   invites, galleries or household assistants. A member may delete their
@@ -309,25 +316,12 @@ The settings model is in [settings](settings.md).
 Admin pages: a member's own things. The same questions sit in
 [the admin panel](../clients/web-admin.md#open-questions).
 
-- Household assistants for a member (needs preview): this file lets a
-  member read and change the household's things except settings, people,
-  roles, devices and galleries, while the roles table says the admin
-  manages assistants. a) Hidden. b) Shown read-only. c) Shown and
-  changeable, as the rule reads.
 - The role field on a member's own page (needs preview): a) shown
   read-only, or b) hidden?
   Suggested answer: a). The person page holds the role; only changing it
   is forbidden.
-- The People destination for a member (needs preview): a) hidden; the
-  member reaches their own page from a "Profile" entry. b) Shown, listing
-  only themselves. c) Shown read-only with the whole household.
-- AI providers, Speech and the AI command-line tool pages for a member
-  (needs preview): a) hidden, b) shown read-only, or c) the member may
-  connect their own provider account for own assistants.
-  Suggested answer: a). Household and server settings are the admin's.
-- Logs for a member: summoning log, admin access log, audit log (needs
-  preview). a) All hidden. b) Each filtered to the member's own entries,
-  with undo on own changes. c) Admin access log only, filtered to their
-  data.
-- Wallpaper galleries for a member (needs preview): a) hidden, b)
-  read-only, or c) read-only, and the member may add pictures?
+- May a member remove a picture they added themselves to a wallpaper
+  gallery? a) Yes, only their own pictures. b) No, a member only adds;
+  removing is for an admin.
+  Suggested answer: a). It matches "a member may delete their own
+  things"; others' pictures and the galleries stay the admin's.

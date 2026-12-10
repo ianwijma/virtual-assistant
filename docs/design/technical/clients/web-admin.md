@@ -89,7 +89,17 @@ state of the screen, and every visit loads from the server.
   is for an admin only. The panel does not offer a member a code for a
   new device; that comes only from the client apps. A member may turn on
   any module for their own assistant. The backup overview is hidden from
-  a member. The settings search finds only the settings that the member
+  a member. A member lands on their own person page (their profile) after
+  sign-in. The People destination is hidden from a member; a "Profile"
+  entry in the side bar leads to their own page. The pages AI providers,
+  Speech and the AI command-line tool, the Feedback page and all logs
+  (the summoning log, the admin access log and the audit log) are hidden
+  from a member, and the server refuses a member's request for any of
+  them. A member sees only their own assistants: the household's
+  assistants are hidden from a member, and the server refuses a member's
+  request for them. A member sees the wallpaper galleries read-only and
+  may add pictures; the server refuses a member's change or removal of a
+  gallery or of another person's picture. The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
@@ -106,7 +116,7 @@ state of the screen, and every visit loads from the server.
   the destinations they may reach. The second part is the member's own
   devices, profile and assistants, built after "Admin pages: people and
   devices" and "Admin pages: assistants, AI and speech" have merged
-  (the features and logs pages only as far as a member sees them). The
+  (the features page only as far as a member sees it). The
   panel is built against the real server: there is no mock data for a
   member, and tests sign in as a member on a test server. The purpose is that a
   member can set up their own things when needed, for example create
@@ -338,14 +348,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- Where does a member land after sign-in? (needs preview) a) Their own
-  person page. b) Their Assistants list. c) Their Devices list.
-  Suggested answer: a). An admin lands on People; the member's equivalent
-  is their own entry.
-- The People destination for a member (needs preview): a) hidden; the
-  member reaches their own page from a "Profile" entry or the side bar
-  foot. b) Shown, listing only themselves. c) Shown read-only with the
-  whole household.
 - The role field on a member's own page (needs preview): a) shown
   read-only, or b) hidden?
   Suggested answer: a). The person page holds the role; only changing it
@@ -354,23 +356,12 @@ Admin pages: a member's own things.
   hidden, or b) shown read-only, in their own group?
   Suggested answer: a). The decided example says "only their own
   devices".
-- Household assistants for a member (needs preview): rule 1000 lets a
-  member change household things, while the roles table says the admin
-  manages assistants. a) Hidden. b) Shown read-only. c) Shown and
-  changeable, as rule 1000 reads.
 - Guest setting on a member's own assistant (needs preview): a) left out,
   since an own assistant is never a guest, or b) shown?
   Suggested answer: a), once the reading that an own assistant is never a
   guest is confirmed.
-- AI providers, Speech and the AI command-line tool pages for a member
-  (needs preview): a) hidden, b) shown read-only, or c) the member may
-  connect their own provider account for own assistants.
-  Suggested answer: a). Household and server settings are the admin's.
-- Feedback for a member (needs preview): a) hidden, b) shown with only
-  their own reports, or c) shown with send-to-GitHub left out?
-- Logs for a member: summoning log, admin access log, audit log (needs
-  preview). a) All hidden. b) Each filtered to the member's own entries,
-  with undo on own changes. c) Admin access log only, filtered to their
-  data.
-- Wallpaper galleries for a member (needs preview): a) hidden, b)
-  read-only, or c) read-only, and the member may add pictures?
+- May a member remove a picture they added themselves to a wallpaper
+  gallery? a) Yes, only their own pictures. b) No, a member only adds;
+  removing is for an admin.
+  Suggested answer: a). It matches "a member may delete their own
+  things"; others' pictures and the galleries stay the admin's.

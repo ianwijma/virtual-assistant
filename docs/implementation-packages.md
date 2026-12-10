@@ -1330,8 +1330,14 @@ A building thread.
     panel, the removal of the refusal, and showing a member only the
     destinations they may reach.
   - Part 2, later: the member's own devices, own profile and own
-    assistants, and the features and logs pages only as far as a member
-    sees them (still an open question). It waits for "Admin pages: people
+    assistants, and the features page only as far as a member sees it.
+    What a member sees is decided in decisions 1361 to 1367 (own
+    profile as the landing page, a "Profile" entry, and the People,
+    AI providers, Speech, AI command-line tool, Feedback, log and
+    household assistant pages hidden; galleries read-only with
+    pictures added). Four questions on a member's own pages are still
+    open (role field, household devices, guest setting, removing an
+    own picture). It waits for "Admin pages: people
     and devices" and "Admin pages: assistants, AI and speech" to be
     merged.
 - Two small pull requests come first, both in the folders named here:

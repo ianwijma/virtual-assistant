@@ -254,37 +254,32 @@ the owner.
 
 Admin pages: a member's own things (suggested answers):
 
-31. Where does a member land after sign-in? (needs preview) a) Their own
-    person page (profile). b) Their Assistants list. c) Their Devices
-    list.
-    Suggested answer: a). An admin lands on People; the member's
-    equivalent is their own entry.
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-32. The role field on a member's own page (needs preview): a) shown
+31. The role field on a member's own page (needs preview): a) shown
     read-only, or b) hidden?
     Suggested answer: a). The person page holds the role; only changing
     it is forbidden.
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
-33. Household devices in a member's Devices list (needs preview): a)
+32. Household devices in a member's Devices list (needs preview): a)
     hidden, only own personal devices, or b) shown read-only, in their own
     group?
     Suggested answer: a). The decided example says "only their own
     devices".
     (from 2. Next, Admin pages: a member's own things) [admin panel]
 
-34. Guest setting on a member's own assistant (needs preview): a) left
+33. Guest setting on a member's own assistant (needs preview): a) left
     out, since an own assistant is never a guest (reading 13), or b)
     shown?
     Suggested answer: a), once reading 13 is confirmed.
     (from 2. Next, Admin pages: a member's own things) [admin panel]
 
-35. AI providers, Speech and the AI command-line tool pages for a member
-    (needs preview): a) hidden, b) shown read-only, or c) the member may
-    connect their own provider account for own assistants.
-    Suggested answer: a). Household and server settings are the admin's.
+34. May a member remove a picture they added themselves to a wallpaper
+    gallery (decision on a member's wallpaper galleries)? a) Yes, only
+    their own pictures. b) No, a member only adds; removing is for an
+    admin.
+    Suggested answer: a). It matches "a member may delete their own
+    things"; others' pictures and the galleries stay the admin's.
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
@@ -296,52 +291,28 @@ None at the moment.
 
 ### Described screens
 
-36. Which base components does the catalog hold at the first release, and
+35. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-37. How is what a person enters in a composed card checked and sent back to
+36. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-38. The advanced line of a conversation shows "Tools: ..." (decision 675),
+37. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
-39. Which component is the assistant's card on top of the Overview? The
+38. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
    Feedback (owner, 2026-12-09): keep the notification row for now; a
    component thread designs the card.
 
-### Admin pages: a member's own things
-
-40. The People destination for a member (needs preview): a) hidden; the
-   member reaches their own page from a "Profile" entry or the side bar
-   foot. b) Shown, listing only themselves. c) Shown read-only with the
-   whole household (name, photo and accent are household-readable).
-   The server's `people.list` rule depends on it.
-   [admin panel] [identity]
-41. Household assistants for a member (needs preview): rule 1000 lets a
-   member change household things, while the roles table says the admin
-   manages assistants. a) Hidden. b) Shown read-only. c) Shown and
-   changeable, as rule 1000 reads. [identity] [admin panel]
-42. Feedback for a member (needs preview): a) hidden, b) shown with only
-   their own reports, or c) shown with send-to-GitHub left out?
-   [admin panel]
-43. Logs for a member: summoning log, admin access log, audit log (needs
-   preview). a) All hidden. b) Each filtered to the member's own entries
-   (access to their data, their own changes), with undo on own changes.
-   c) Admin access log only, filtered to their data. [admin panel]
-   [identity]
-44. Wallpaper galleries for a member (needs preview): a) hidden, b)
-   read-only, or c) read-only, and the member may add pictures?
-   [admin panel] [identity]
-
 ### Speech
 
-45. While the device speaks, "stop" needs a stricter match, and text
+39. While the device speaks, "stop" needs a stricter match, and text
    that matches the reply being spoken is ignored (decision 723). How
    strict is that match, and which package builds it? The Echo
    cancelling package built only the canceller in
@@ -354,13 +325,13 @@ None at the moment.
 
 ### Data and settings
 
-46. Sealed data and a password manager, after the first release: data
+40. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-47. How often is a ping sent, and after how long without an answer does a
+41. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-48. Where does an archived conversation show, and how long after it is
+42. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -368,19 +339,19 @@ None at the moment.
 
 ### Voice and the character
 
-49. Which default strictness replaces the interim one after a test in a
+43. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-50. Which default wake word sensitivity replaces the interim one after a
+44. Which default wake word sensitivity replaces the interim one after a
    test in a real room? Until then it is 0.8. Set during the build, after
    that test. [wake word]
-51. How long before a conversation closes does the character start
+45. How long before a conversation closes does the character start
    winding down? The design says "shortly before". Until the final time
    is set after it is seen on a device, the server wiring passes 5
    seconds. [summoning]
-52. How long are the rows of the summoning log kept, and is speech
+46. How long are the rows of the summoning log kept, and is speech
    without a wake word on an idle device stored at all? Every event is
    now one row, and nothing is deleted. [summoning]
-53. Who sets the time after which a conversation on a personal device
+47. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
@@ -389,32 +360,32 @@ None at the moment.
 
 ### The harness and memory
 
-54. After the first release: may an assistant search a person's past
+48. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-55. After the first release: does "remember this for me" go to memory
+49. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-56. Is there a memory of the household, who may add to it, and may guests
+50. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-57. Does an assistant say when it uses something it remembered, such as
+51. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-58. After the first release: may a household install outside tool
+52. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-59. May a person have an answer remembered ("always allow this"), and for
+53. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-60. After the first release: may a household add skills, and who may: an
+54. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-61. Skills with scripts: are they wanted at all, given that they need a
+55. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-62. After the first release: is a fast model put in front of a slow one,
+56. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-63. Is there a limit to what one person, or one piece of background work,
+57. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
@@ -422,16 +393,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-64. Where the translations live, when a second language is added. English
+58. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-65. Which web address does the project use? heem.com, heem.app, heem.nl
+59. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-66. How does the core wait, for a time-out or the next ping, without a
+60. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -466,7 +437,7 @@ product, not a complete study.
 
 ### Data and settings
 
-67. Whether audio on the same connection is fast enough, or needs a
+61. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -479,7 +450,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-68. Which small model finds the wake word in a stream, after the first
+62. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -490,19 +461,19 @@ product, not a complete study.
 
 ### The harness
 
-69. How a local model on a small box fares with our own loop, and whether
+63. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-70. Which share of what a household says the fast path can handle. Home
+64. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-71. How fast a small box reads the kept memories at the start of a
+65. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Clients
 
-72. How does music reach the media player of the composed cards from
+66. How does music reach the media player of the composed cards from
     self-hosted media servers (Plex, Jellyfin, and open-source
     self-hostable music servers), from YouTube and from Spotify? Which
     can be integrated, through which interface, and do each one's terms
@@ -512,16 +483,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-73. Can a model repair a screen well enough from one mistake per round,
+67. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-74. Does `@a2ui/react` draw a surface whose components come from two
+68. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-75. Do passkeys work with the server's own certificate? They need a secure
+69. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-76. What does the renderer cost in time against plain React? This is
+70. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -537,7 +508,7 @@ detail.
 
 ### The glass
 
-77. Can the launcher find out how bright the windows behind it are? This
+71. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -548,7 +519,7 @@ detail.
 
 ### Shape, spacing and icons
 
-78. Which icons are added to the set? Builders missed: a phone (a call),
+72. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -556,7 +527,7 @@ detail.
 
 ### Motion and sound
 
-79. How does a sheet close: which duration and which easing? The approved
+73. How does a sheet close: which duration and which easing? The approved
    sheet page says it shrinks back into what opened it, and with reduced
    motion only fades, but gives no duration or easing for closing. The
    motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -568,21 +539,21 @@ detail.
 
 ### Tokens and components
 
-80. Should the tablet's welcome step have the languages and the language
+74. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-81. Should a bar over text be more solid where glass cannot be blurred?
+75. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. Note: the tab bar page says without blur the bar is
    "flat, almost solid glass", but its style sets a solid ground. Built
    for now: the solid ground, as drawn. Which holds? Drawn on [the tab
    bar page](design/visual/components/composed/tab-bar.html).
    [components]
-82. Who gives the media player its items, and does a video ever have a
+76. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
-83. Do spaces at the start or end of the typed word count? The approved
+77. Do spaces at the start or end of the typed word count? The approved
    danger section page decides capitals (they do not count) but draws no
    spaces. Built for now: the typed text is used as it is, so " Reset"
    does not make the button work. Drawn on [the danger section
@@ -594,20 +565,20 @@ detail.
 
 ### The clients
 
-84. How does a person reach the settings of the voice page, which has no
+78. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-85. What fills the last place of the idle tablet's shelf? The glance bar
+79. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-86. What does the All chip open in the launcher? The launcher head page
+80. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-87. How does a person get from the idle screen of a household tablet to
+81. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-88. Which four areas does a household tablet have at first? The tablet
+82. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 
