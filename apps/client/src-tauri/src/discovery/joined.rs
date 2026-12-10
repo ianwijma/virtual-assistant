@@ -1,0 +1,274 @@
+//! The path the desktop takes, against the real server in this process: the
+//! discovery finds it over mDNS, the app's own relay core connects with the
+//! messages the set-up page sends, pairs with an emailed code, and lists the
+//! rooms.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use heem_bridge::Bridge;
+use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
+use heem_protocol::rooms::RoomsListed;
+use heem_protocol::session::Welcome;
+use heem_protocol::setup::SetupSaved;
+use heem_protocol::signin::{CodeSent, Granted, SignInAccepted, WaitingForApproval};
+use heem_protocol::{Envelope, Message};
+use heem_server::pairing::announce::SERVICE_TYPE;
+use heem_server::{ServerConfig, start};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
+
+use super::find_servers_for;
+
+const WAIT: Duration = Duration::from_secs(10);
+const EMAIL: &str = "admin@example.org";
+
+/// A page: JSON text through a `Bridge` over the app's real relay core.
+struct Ui {
+    bridge: Bridge,
+    received: mpsc::UnboundedReceiver<Envelope>,
+    next_id: u32,
+}
+
+impl Ui {
+    /// A page over the app's own core, with a data folder of its own.
+    fn start(data_dir: &std::path::Path) -> Self {
+        let (relay, _store) = crate::relay_core(data_dir).expect("the app's core starts");
+        let relay = Arc::new(relay);
+        let bridge = Bridge::new(relay.clone());
+        let (sender, received) = mpsc::unbounded_channel();
+        bridge.subscribe(move |text| {
+            let _ = sender.send(Envelope::from_json(text).expect("the relay gives envelopes"));
+        });
+        let ui = bridge.ui();
+        tokio::spawn(async move { relay.run(ui).await });
+        Self {
+            bridge,
+            received,
+            next_id: 1,
+        }
+    }
+
+    async fn send(&mut self, kind: &str, body: Value) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        let text = json!({ "type": kind, "id": id, "body": body }).to_string();
+        self.bridge.send(&text).await.expect("the bridge takes it");
+        id
+    }
+
+    async fn expect<M: Message>(&mut self) -> (M, Envelope) {
+        loop {
+            let envelope = tokio::time::timeout(WAIT, self.received.recv())
+                .await
+                .unwrap_or_else(|_| panic!("no {} in time", M::TYPE))
+                .unwrap_or_else(|| panic!("the connection closed before {}", M::TYPE));
+            if let Some(decoded) = envelope.decode::<M>() {
+                return (decoded.expect("the body fits"), envelope);
+            }
+        }
+    }
+
+    async fn ask<M: Message>(&mut self, kind: &str, body: Value) -> M {
+        let id = self.send(kind, body).await;
+        let (answer, envelope) = self.expect::<M>().await;
+        assert_eq!(envelope.re.map(|re| re.0), Some(id), "{} answers", M::TYPE);
+        answer
+    }
+
+    /// Connect like the set-up page does, and wait for the server's welcome.
+    async fn connect(&mut self, address: &str, fingerprint: Option<&str>) {
+        self.send(
+            "session.connect",
+            json!({ "address": address, "server_key_fingerprint": fingerprint }),
+        )
+        .await;
+        self.expect::<Welcome>().await;
+    }
+
+    /// Ask for a sign-in code and confirm it with the mail that arrives.
+    async fn sign_in(&mut self, sink: &SmtpSink) {
+        let before = sink.mails();
+        let _: CodeSent = self.ask("signin.email", json!({ "email": EMAIL })).await;
+        let code = sink.code_after(before).await;
+        let _: SignInAccepted = self
+            .ask("signin.code", json!({ "email": EMAIL, "code": code }))
+            .await;
+    }
+}
+
+/// A mail server that accepts every mail and keeps what it received.
+struct SmtpSink {
+    port: u16,
+    received: Arc<Mutex<Vec<String>>>,
+}
+
+impl SmtpSink {
+    async fn start() -> Self {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let kept = received.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(talk(stream, kept.clone()));
+            }
+        });
+        Self { port, received }
+    }
+
+    /// How many mails arrived so far.
+    fn mails(&self) -> usize {
+        self.received.lock().unwrap().len()
+    }
+
+    /// The sign-in code of the mail that arrives after `before` mails.
+    async fn code_after(&self, before: usize) -> String {
+        for _ in 0..100 {
+            if self.mails() > before {
+                let mail = self.received.lock().unwrap().last().cloned().unwrap();
+                let (_, after) = mail
+                    .split_once("sign-in code: ")
+                    .expect("the subject has the code");
+                return after.chars().take(6).collect();
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no mail arrived");
+    }
+}
+
+/// Speak just enough SMTP to take a mail.
+async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>) {
+    let (read, mut write) = stream.into_split();
+    let mut lines = BufReader::new(read);
+    let mut mail = String::new();
+    let mut in_body = false;
+    if write.write_all(b"220 sink ESMTP\r\n").await.is_err() {
+        return;
+    }
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if lines.read_line(&mut line).await.unwrap_or(0) == 0 {
+            return;
+        }
+        let answer: &[u8] = if in_body {
+            if line == ".\r\n" {
+                in_body = false;
+                received.lock().unwrap().push(std::mem::take(&mut mail));
+                b"250 queued\r\n"
+            } else {
+                mail.push_str(&line);
+                continue;
+            }
+        } else {
+            let command = line.trim().to_ascii_uppercase();
+            if command.starts_with("EHLO") || command.starts_with("HELO") {
+                b"250 sink\r\n"
+            } else if command == "DATA" {
+                in_body = true;
+                b"354 go ahead\r\n"
+            } else if command == "QUIT" {
+                let _ = write.write_all(b"221 bye\r\n").await;
+                return;
+            } else {
+                b"250 OK\r\n"
+            }
+        };
+        if write.write_all(answer).await.is_err() {
+            return;
+        }
+    }
+}
+
+// Needs multicast on a network interface, like the server's own mDNS tests.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
+    let data = tempfile::tempdir().unwrap();
+    let mut config = ServerConfig::new(data.path());
+    config.https_port = 0;
+    config.http_port = 0;
+    config.announce_on_mdns = true;
+    let server = start(config).await.expect("the server starts");
+    let sink = SmtpSink::start().await;
+
+    // The desktop finds the server on the network. Others may answer too.
+    let found =
+        tokio::task::spawn_blocking(|| find_servers_for(SERVICE_TYPE, Duration::from_secs(5)))
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|found| {
+                found.fingerprint.as_deref() == Some(server.server_key_fingerprint.as_str())
+            })
+            .expect("the announced server is found");
+    let address = found.address.as_str();
+    let fingerprint = found.fingerprint.as_deref();
+
+    // The admin sets the mail account up and signs in, as the panel does.
+    let admin_dir = tempfile::tempdir().unwrap();
+    let mut admin = Ui::start(admin_dir.path());
+    admin.connect(address, fingerprint).await;
+    let _: SetupSaved = admin
+        .ask(
+            "setup.mail_account",
+            json!({
+                "host": "127.0.0.1",
+                "port": sink.port,
+                "security": "none",
+                "username": "",
+                "password": "",
+                "from_address": "heem@example.org",
+            }),
+        )
+        .await;
+    admin.sign_in(&sink).await;
+    let _: Granted = admin
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "personal",
+                "form": "desktop",
+                "name": "Admin desktop",
+                "capabilities": { "screen": true, "text_input": true },
+            }),
+        )
+        .await;
+
+    // A kitchen device waits for approval, and the admin approves it.
+    let kitchen_dir = tempfile::tempdir().unwrap();
+    let mut kitchen = Ui::start(kitchen_dir.path());
+    kitchen.connect(address, fingerprint).await;
+    let _: WaitingForApproval = kitchen
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "household",
+                "form": "desktop",
+                "name": "Kitchen tablet",
+                "room": "Kitchen",
+                "capabilities": {},
+            }),
+        )
+        .await;
+    let waiting: WaitingDevices = admin.ask("devices.list_waiting", json!({})).await;
+    let approve = ApproveDevice {
+        device: waiting.devices[0].device.clone(),
+    };
+    let _: DeviceDone = admin
+        .ask("devices.approve", serde_json::to_value(approve).unwrap())
+        .await;
+
+    // The desktop under test: a fresh app folder, confirms its email, lists the rooms.
+    let desktop_dir = tempfile::tempdir().unwrap();
+    let mut desktop = Ui::start(desktop_dir.path());
+    desktop.connect(address, fingerprint).await;
+    desktop.sign_in(&sink).await;
+    let listed: RoomsListed = desktop.ask("rooms.list", json!({})).await;
+    assert!(listed.rooms.iter().any(|room| room.room_name == "Kitchen"));
+
+    server.shutdown().await;
+}

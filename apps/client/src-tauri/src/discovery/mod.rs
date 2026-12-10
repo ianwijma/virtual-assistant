@@ -99,6 +99,9 @@ pub async fn find_servers() -> Vec<FoundServer> {
 }
 
 #[cfg(test)]
+mod joined;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use mdns_sd::ServiceInfo;
