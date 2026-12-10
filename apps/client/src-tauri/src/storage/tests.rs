@@ -17,6 +17,41 @@ use tempfile::TempDir;
 use super::lists::{StoredList, StoredListItem};
 use super::{DeviceStore, MIGRATIONS};
 
+#[test]
+fn a_timer_round_trips_with_its_repeat_days() {
+    use heem_core::notifications::schedule::Weekday;
+    use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+    use heem_core::timers::{TimerId, TimerKind, TimerState};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let mut alarm = DeviceTimer {
+        timer_id: TimerId("t1".to_string()),
+        timer_kind: TimerKind::Alarm,
+        label: "Wake up".to_string(),
+        set_by_person_id: Some(person()),
+        set_on_device_id: DeviceId("d1".to_string()),
+        ring_on_device_id: None,
+        duration_ms: None,
+        minute_of_day: Some(7 * 60 + 30),
+        repeat_days: vec![Weekday::Monday, Weekday::Friday],
+        started_at: None,
+        next_due_at: Some(Timestamp(1_700_000_000_000)),
+        timer_state: TimerState::Running,
+        last_rang_due_at: None,
+        version: Version(4),
+    };
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    alarm.repeat_days = vec![Weekday::Sunday];
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    store.remove_timer(&alarm.timer_id).unwrap();
+    assert!(store.load_timers().unwrap().is_empty());
+}
+
 fn change(id: &str) -> Change {
     Change {
         change: ChangeId(id.to_string()),
