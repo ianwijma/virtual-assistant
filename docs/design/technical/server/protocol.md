@@ -317,6 +317,16 @@ components that its version knows.
 - Whether a device is personal or a household device is not a
   capability: it is set at pairing.
 
+## Timers and lists on the wire
+
+- A device that holds its own copy of timers is one with a device store:
+  the desktop client and the household tablet, not the web clients. The
+  device kind decides, so `hello` carries nothing extra for it. See
+  [timers](timers.md).
+- The admin read messages for timers and lists are in `timers.rs` and
+  `lists.rs`. They are request and reply, not sync, and the server
+  handles them in `apps/server/src/admin`.
+
 ## Open questions
 
 - Whether audio on the same connection is fast enough, or needs a
@@ -329,12 +339,3 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
-- Timer and list messages: which devices hold their own copy of timers?
-  Suggested answer: every device with a device store (the desktop client
-  and the household tablet), not the web clients. The device says so in
-  `hello`, or the device kind decides.
-- Timer and list messages: where do the admin read messages for timers
-  and lists live?
-  Suggested answer: in the protocol files `timers.rs` and `lists.rs`,
-  handled in the server's admin folder. They are request and reply, not
-  sync, since the admin panel keeps no household data.

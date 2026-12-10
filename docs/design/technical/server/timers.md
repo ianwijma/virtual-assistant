@@ -65,6 +65,28 @@ Status: draft. Only the outline is decided.
   household log. The events of a reminder go in the log of the person who
   set it, or in the household log when nobody was recognised. (Reading,
   to confirm.)
+- **A timer's id is made by the device that sets it by hand,** as a UUID,
+  so a device can set a timer offline. The server makes the id for a timer
+  an assistant sets by a tool. A `timer.set` is a change that makes a
+  record.
+- **Which devices hold their own copy of timers:** every device with a
+  device store, which are the desktop client and the household tablet, not
+  the web clients. The device kind decides.
+- **A device that holds its own copy rings a due timer by itself.** The
+  server does not queue a timer ring for it. The ring still falls back to
+  the setter's phone. When the device's `timer.rang_on_device` arrives,
+  the server acknowledges its other rings of that occurrence, which is the
+  timer id and its due time. The device's report on reconnect settles the
+  server's other rings of that occurrence.
+- **The due time of a duration timer set on a device is the device's
+  start time (`started_at`) plus the duration,** so the person gets the
+  countdown they saw, also when the device was offline.
+- **After a restart the server waits a short while for devices to
+  reconnect,** then rings only the occurrences that fell due while it was
+  down and that no device has reported.
+- **A device keeps timers in tables of its own in the device store:**
+  `timers` and `timer_repeat_days`. They are added in the package "Timer
+  and list messages", in a small pull request of its own.
 - **An alarm or a timer that a person set always rings.** The sound
   setting that turns the end sound off covers the other sounds only, since
   a silent alarm fails at its one job.
@@ -96,36 +118,6 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others. The sync itself is Timer and list messages'.
-- Timer and list messages: who makes a timer's id?
-  Suggested answer: the device makes the id (a UUID) for a timer set by
-  hand. The server keeps making ids for timers set by a tool. A
-  `timer.set` is a change that makes a record.
-- Timer and list messages: how does a device that rang offline avoid
-  ringing twice?
-  Suggested answer: the server does not queue a timer ring for a device
-  that holds its own copy. It still falls back to the setter's phone.
-  When the device's `timer.rang_on_device` arrives, the server
-  acknowledges the other rings of that occurrence (the timer id and its
-  due time).
-- Timer and list messages: which devices hold their own copy of timers?
-  Suggested answer: every device with a device store (the desktop client
-  and the household tablet), not the web clients. The device says so in
-  `hello`, or the device kind decides.
-- Timer and list messages: which device tables hold timers?
-  Suggested answer: the device-side timers are rebuilt from the saved
-  log events and the outbox changes, which are already stored. The thread
-  that builds the timers screen adds the `timers` and
-  `timer_repeat_days` device tables, as for lists.
-- Timer and list messages: is the due time of a duration timer started
-  on an offline device its start time on the device plus the duration, or
-  the time the server receives it?
-  Suggested answer: the device's start time (`started_at`). A device
-  clock is not trusted for order, but here the person expects the
-  countdown they saw.
-- Timer and list messages: when the server was down and a device rang a
-  timer, does the server still ring it once after the restart?
-  Suggested answer: the server rings only the occurrences no device has
-  reported, after the devices have reconnected or a short wait.
 - Timer and list messages, reading: the events of a timer or an alarm go
   in the household log; the events of a reminder go in its setter's log,
   or in the household log when nobody was recognised. Written into the

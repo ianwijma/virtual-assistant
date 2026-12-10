@@ -739,16 +739,18 @@ Design: [feedback](design/technical/server/feedback.md).
 
 ### Timer and list messages
 
-A building thread. The backend that the lists and timers screens and the four cards need: the protocol has no timers or lists file, and the running server uses `FakeLists` (`apps/server/src/bootstrap/state.rs`).
+A building thread. The backend that the lists and timers screens and the four cards need: the protocol has no timers or lists file.
 
 - The protocol messages for timers, alarms and reminders, and for lists and their entries, each in a file of its own: `crates/protocol/src/timers.rs` and `crates/protocol/src/lists.rs`, in a small protocol pull request of their own.
 - Their sync to clients: each change is an event in the owner's or the household's log, and a client catches up from its position, as S1 does for every log. Where Lists already carries its entries in the log, this package adds only what is missing.
-- The real timers and lists built in the running server in place of `FakeLists`, through a small wiring pull request, since the server's start-up is owned by S2.
+- The real timers built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
 - An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
 
-Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers and lists wiring only).
+Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only).
+
+This thread may also write in the server folders of Timers, Admin and S2 (`apps/server/src/timers`, `apps/server/src/admin`, `apps/server/src/connection`, a new migration folder) and in the device store folder, in small pull requests named per folder. The device store gets the tables `timers` and `timer_repeat_days` in a small pull request of its own.
 
 Needs: Timers and reminders, Lists, S1 Storage and sync, S2 Server, identity and pairing.
 

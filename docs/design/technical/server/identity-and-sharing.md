@@ -284,13 +284,14 @@ Who may approve what an assistant asks is in
 
 The settings model is in [settings](settings.md).
 
+## Admin reads of private data
+
+For now an admin's read of timers and lists includes other people's
+private reminders and private lists.
+
 ## Open questions
 
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Timer and list messages: does the admin read of timers and lists
-  include other people's private reminders and private lists?
-  Suggested answer: yes, since an admin can read all data for now, with
-  the access logged once the access log package lands.

@@ -171,12 +171,6 @@ The idle screen, the clock and the cached glance bars keep working. An
 assistant that is opened says in one line that it cannot reach home. A
 timer set on the tablet runs on it and is sent when home is back.
 
-## Open questions
-
-- Timer and list messages: how does a device that rang a timer offline
-  avoid ringing it twice?
-  Suggested answer: the server does not queue a timer ring for a device
-  that holds its own copy. It still falls back to the setter's phone.
-  When the device's `timer.rang_on_device` arrives, the server
-  acknowledges the other rings of that occurrence (the timer id and its
-  due time).
+A timer the tablet rang by itself while offline is reported on
+reconnect, and the server does not ring it again. See
+[timers](../server/timers.md).
