@@ -365,3 +365,12 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
+- How does the check that a member signs in on a test server run in CI?
+  Part 1 was checked by hand with a browser script against the built
+  server (kept outside the repository); CI runs only unit tests of the
+  member pages. a) Commit the browser run as an end-to-end job that
+  builds the server and the panel. b) Add a Rust server test for the
+  member's calls only. c) Keep checking by hand until the minimum viable
+  product is reached.
+  Suggested answer: a), added after the minimum viable product; until
+  then by hand.
