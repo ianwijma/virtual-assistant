@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
@@ -69,14 +70,32 @@ impl FigurePackageStore for DeviceStore {
             return;
         }
         let file_name = format!("{package_hash}.zip");
-        // Written beside the target and renamed, so a crash never leaves a half zip.
+        // Written to a unique temp file beside the target and renamed, so a crash
+        // or a concurrent write never leaves a half zip under the final name.
         let written = std::fs::create_dir_all(&self.figures_folder).and_then(|()| {
-            let temp_path = self.figures_folder.join(format!("{file_name}.tmp"));
-            let mut file = std::fs::File::create(&temp_path)?;
-            file.write_all(&package_bytes)?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&temp_path, self.figures_folder.join(&file_name))
+            static WRITE_COUNTER: AtomicU64 = AtomicU64::new(0);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_nanos());
+            let temp_path = self.figures_folder.join(format!(
+                "{package_hash}.{}-{}-{nanos}.tmp",
+                std::process::id(),
+                WRITE_COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            let result = (|| {
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&temp_path)?;
+                file.write_all(&package_bytes)?;
+                file.sync_all()?;
+                drop(file);
+                std::fs::rename(&temp_path, self.figures_folder.join(&file_name))
+            })();
+            if result.is_err() {
+                let _ = std::fs::remove_file(&temp_path);
+            }
+            result
         });
         if let Err(error) = written {
             eprintln!("heem: figure package {package_hash}: {error}");
@@ -118,8 +137,10 @@ impl DeviceStore {
         let connection = self
             .lock()
             .map_err(|error| rusqlite::Error::InvalidParameterName(error.to_string()))?;
+        // One transaction, so the figures and their choices are one snapshot.
+        let snapshot = connection.unchecked_transaction()?;
         let mut choices_by_assistant: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-        let mut choices = connection.prepare(
+        let mut choices = snapshot.prepare(
             "SELECT assistant_id, option_name, choice_name FROM assistant_figure_choices",
         )?;
         for row in choices.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))? {
@@ -129,7 +150,7 @@ impl DeviceStore {
                 .or_default()
                 .insert(option_name, choice_name);
         }
-        let mut figures = connection.prepare(
+        let mut figures = snapshot.prepare(
             "SELECT assistant_id, figure_id, figure_version, package_hash \
              FROM assistant_figures ORDER BY assistant_id",
         )?;
