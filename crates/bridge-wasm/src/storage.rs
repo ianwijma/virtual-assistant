@@ -15,7 +15,7 @@ use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use js_sys::{Array, Function, JSON, Object, Reflect};
 use wasm_bindgen::JsValue;
 
-/// Key of the kept sign-in: JSON `{address, pin, credential}`.
+/// Key of the kept sign-in: a `KeptSignIn` as JSON.
 const SIGN_IN_KEY: &str = "sign_in";
 /// Key of the kept page location: plain text.
 const PAGE_LOCATION_KEY: &str = "page_location";
