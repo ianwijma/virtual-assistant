@@ -6,14 +6,15 @@ use heem_protocol::ids::{AssistantId, ChangeId, Credential, LogId, PersonId, Seq
 use heem_protocol::reference::Step;
 use heem_protocol::session::{Capabilities, CharacterView, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{CodeSent, DeviceKind, Granted, Register, SignInCode, SignInEmail};
+use heem_protocol::sync::RefusedChange;
 use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push, PushResult, ReadTo};
 use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use serde_json::json;
 
-use super::{FakeClock, FakeNetwork, FakeServer, MemoryStorage};
+use super::{FakeClock, FakeNetwork, FakeServer, memory_sync_stores};
 use crate::ports::network::{Connection, Frame, Network};
-use crate::ports::storage::Storage;
+use crate::ports::storage::SyncStores;
 use crate::ports::{PortError, Stream};
 
 /// The id of the one change in the conversation. A device makes a random UUID.
@@ -23,21 +24,16 @@ fn other(error: impl std::fmt::Display) -> PortError {
     PortError::other(error.to_string())
 }
 
-fn log_key(log: &LogId) -> String {
-    match log {
-        LogId::Household => "household".to_string(),
-        LogId::Person(person) => format!("person/{}", person.0),
-    }
-}
-
-fn position_key(log: &LogId) -> String {
-    format!("sync/position/{}", log_key(log))
-}
-
-/// The device side of the conversation. It keeps its state in [`MemoryStorage`].
+/// The device side of the conversation. It is a test harness: the outbox, the
+/// read positions and the saved events are the memory stores, and the rest
+/// (credential, person, refused changes) are plain fields.
 struct Device {
     network: Arc<FakeNetwork>,
-    storage: Arc<MemoryStorage>,
+    stores: SyncStores,
+    credential: Option<Credential>,
+    person: Option<PersonId>,
+    /// Refused changes, each kept with the refusal.
+    refused: Vec<(Change, RefusedChange)>,
     connection: Box<dyn Connection>,
     incoming: Stream<'static, Frame>,
     ids: MessageIds,
@@ -45,15 +41,15 @@ struct Device {
 }
 
 impl Device {
-    async fn connect(
-        network: Arc<FakeNetwork>,
-        storage: Arc<MemoryStorage>,
-    ) -> Result<Self, PortError> {
+    async fn connect(network: Arc<FakeNetwork>, stores: SyncStores) -> Result<Self, PortError> {
         let connection = network.connect("heem.local").await?;
         let incoming = connection.incoming();
         Ok(Self {
             network,
-            storage,
+            stores,
+            credential: None,
+            person: None,
+            refused: Vec::new(),
             connection,
             incoming,
             ids: MessageIds::new(),
@@ -83,17 +79,11 @@ impl Device {
             if let Some(events) = envelope.decode::<Events>() {
                 let events = events.map_err(other)?;
                 if let Some(last) = events.events.last().map(|event| event.seq) {
-                    // The events and the new position are stored together.
-                    let key = log_key(&events.log);
-                    let mut writes = Vec::new();
-                    for event in &events.events {
-                        let bytes = serde_json::to_vec(event).map_err(other)?;
-                        let name = format!("sync/events/{key}/{:020}", event.seq.0);
-                        writes.push((name, Some(bytes)));
-                    }
-                    let bytes = serde_json::to_vec(&last).map_err(other)?;
-                    writes.push((position_key(&events.log), Some(bytes)));
-                    self.storage.put(writes).await?;
+                    self.stores
+                        .saved_events
+                        .save(&events.log, events.events.clone())
+                        .await?;
+                    self.stores.read_positions.set(&events.log, last).await?;
                     self.send(&ReadTo {
                         log: events.log,
                         seq: last,
@@ -103,55 +93,45 @@ impl Device {
             }
             if let Some(result) = envelope.decode::<PushResult>() {
                 let result = result.map_err(other)?;
-                let mut writes = Vec::new();
-                for accepted in &result.accepted {
-                    writes.push((format!("outbox/{}", accepted.change.0), None));
-                }
+                let waiting = self.stores.outbox.waiting().await?;
+                let mut gone: Vec<ChangeId> = result
+                    .accepted
+                    .iter()
+                    .map(|accepted| accepted.change.clone())
+                    .collect();
                 // A refused change leaves the outbox. It is kept with the refusal:
-                // what the record is now, and its version.
+                // what the record is now, and its version. A refusal that comes
+                // twice finds the outbox empty and keeps nothing a second time.
                 for refused in &result.refused {
-                    let outbox_key = format!("outbox/{}", refused.change.0);
-                    // A refusal that comes twice finds the outbox empty and
-                    // must not overwrite what was kept the first time.
-                    let Some(original) = self.get::<Change>(&outbox_key).await? else {
-                        continue;
-                    };
-                    writes.push((outbox_key, None));
-                    let bytes = serde_json::to_vec(&json!({
-                        "change": original,
-                        "refusal": refused,
-                    }))
-                    .map_err(other)?;
-                    writes.push((format!("refused/{}", refused.change.0), Some(bytes)));
+                    if let Some(original) = waiting
+                        .iter()
+                        .find(|change| change.change == refused.change)
+                    {
+                        gone.push(refused.change.clone());
+                        self.refused.push((original.clone(), refused.clone()));
+                    }
                 }
-                self.storage.put(writes).await?;
+                self.stores.outbox.remove(gone).await?;
             }
             received.push(envelope);
         }
         Ok(received)
     }
 
-    async fn put<T: serde::Serialize>(&self, key: String, value: &T) -> Result<(), PortError> {
-        let bytes = serde_json::to_vec(value).map_err(other)?;
-        self.storage.put(vec![(key, Some(bytes))]).await
-    }
-
-    async fn get<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>, PortError> {
-        match self.storage.get(key).await? {
-            Some(bytes) => Ok(Some(serde_json::from_slice(&bytes).map_err(other)?)),
-            None => Ok(None),
-        }
-    }
-
-    /// Say where to start reading in each log, from the positions in storage.
+    /// Say where to start reading in each log, from the stored positions.
     async fn follow(&mut self) -> Result<(), PortError> {
-        let person: PersonId = self
-            .get("session/person")
-            .await?
+        let person = self
+            .person
+            .clone()
             .ok_or_else(|| PortError::other("not signed in"))?;
         let mut from = Vec::new();
         for log in [LogId::Person(person), LogId::Household] {
-            let after = self.get(&position_key(&log)).await?.unwrap_or(Seq(0));
+            let after = self
+                .stores
+                .read_positions
+                .position(&log)
+                .await?
+                .unwrap_or(Seq(0));
             from.push(LogPosition { log, after });
         }
         self.send(&Follow { from }).await?;
@@ -208,8 +188,8 @@ pub struct ReferenceRun {
     pub steps: Vec<Step>,
     /// The fake server, with the log, lists, tool, model and permission check it used.
     pub server: FakeServer,
-    /// The device's storage: credential, log positions and outbox.
-    pub storage: Arc<MemoryStorage>,
+    /// The device's outbox, read positions and saved events.
+    pub stores: SyncStores,
 }
 
 /// Run the reference conversation: sign in, sync, go offline, come back, push a
@@ -221,9 +201,9 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     let clock = Arc::new(FakeClock::new(Timestamp(1_700_000_000_000)));
     let mut server = FakeServer::new(clock.clone()).await?;
     let network = Arc::new(FakeNetwork::new());
-    let storage = Arc::new(MemoryStorage::new());
+    let stores = memory_sync_stores();
 
-    let mut device = Device::connect(network.clone(), storage.clone()).await?;
+    let mut device = Device::connect(network.clone(), stores.clone()).await?;
     server.attach(
         network
             .take_server_end()
@@ -262,12 +242,8 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     server.handle_pending().await?;
     let received = device.receive().await?;
     let granted: Granted = decode(&received)?;
-    device
-        .put("credential".to_string(), &granted.credential)
-        .await?;
-    if let Some(person) = &granted.person {
-        device.put("session/person".to_string(), person).await?;
-    }
+    device.credential = Some(granted.credential.clone());
+    device.person = granted.person.clone();
     clock.advance(1_000);
 
     // First sync.
@@ -288,7 +264,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
         kind: "list.item_added".to_string(),
         data: json!({ "list": "list-shopping", "item": "local-1", "text": "milk" }),
     };
-    device.put(format!("outbox/{CHANGE_ID}"), &change).await?;
+    device.stores.outbox.add(change).await?;
 
     // The connection comes back. Hello with the credential, follow, push the outbox.
     device.reconnect().await?;
@@ -297,7 +273,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
             .take_server_end()
             .ok_or_else(|| other("no server end"))?,
     );
-    let credential: Option<Credential> = device.get("credential").await?;
+    let credential = device.credential.clone();
     device.hello(credential).await?;
     server.handle_pending().await?;
     let received = device.receive().await?;
@@ -307,10 +283,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     server.handle_pending().await?;
     device.receive().await?;
 
-    let mut changes = Vec::new();
-    for (_, bytes) in device.storage.scan("outbox/").await? {
-        changes.push(serde_json::from_slice::<Change>(&bytes).map_err(other)?);
-    }
+    let changes = device.stores.outbox.waiting().await?;
     device.send(&Push { changes }).await?;
     server.handle_pending().await?;
     device.receive().await?;
@@ -335,6 +308,6 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     Ok(ReferenceRun {
         steps: device.steps,
         server,
-        storage,
+        stores,
     })
 }
