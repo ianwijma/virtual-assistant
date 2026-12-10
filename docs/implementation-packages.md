@@ -1915,6 +1915,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 |---|---|---|
 | `FakeLists` in every server | `apps/server/src/bootstrap/state.rs` | Timer and list messages |
 | Timers service not hooked up | `apps/server/src/timers/mod.rs` | Timer and list messages |
+| Test page served in place of the admin build | `apps/server/src/bootstrap/routes.rs` | Ends with the small release pull request that adds `admin/` to the release archive (decision 1325) |
 | Notifications service not hooked up | `apps/server/src/notifications/mod.rs` | Notifications wired in the server |
 | Approvals service not hooked up, with unused re-exported fakes | `apps/server/src/approvals/mod.rs`, `approvals/fakes.rs` | Notifications wired in the server |
 | Feedback service not hooked up | `apps/server/src/feedback/mod.rs` | Notifications wired in the server |

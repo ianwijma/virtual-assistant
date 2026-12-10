@@ -41,9 +41,11 @@ fn admin_build_dir(configured: Option<PathBuf>, program_dir: Option<&Path>) -> O
 /// names, else the `admin` folder next to the server program when it holds an
 /// `index.html`. With neither, it is the test page.
 pub fn https_router(state: AppState) -> Router {
-    let program_dir = std::env::current_exe()
-        .ok()
-        .and_then(|program| program.parent().map(Path::to_path_buf));
+    // Follow symlinks, so a server started through one still finds its install folder.
+    let program_dir = std::env::current_exe().ok().and_then(|program| {
+        let program = program.canonicalize().unwrap_or(program);
+        program.parent().map(Path::to_path_buf)
+    });
     let admin_dir = admin_build_dir(state.config.admin_dir.clone(), program_dir.as_deref());
     match &admin_dir {
         Some(dir) => tracing::info!(folder = %dir.display(), "serving the admin panel build"),
