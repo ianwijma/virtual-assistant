@@ -12,20 +12,20 @@ use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::permission::{Actor, Role as CoreRole};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKind};
 use heem_protocol::admin::{
-    AdminLinkCreated, AssignAssistant, AssistantChanged, AssistantCreated, AssistantDraft,
-    AssistantFound, AssistantOwner, AssistantRemoved, AssistantsListed, ChangeAssistant,
-    CreateAdminLink, CreateAssistant, DeviceChoice, DeviceFound, DeviceInvitesListed,
-    DevicesListed, GetAssistant, GetDevice, GetPerson, IssueSignInCode, ListAssistants,
-    ListDeviceInvites, ListDevices, ListModules, ListProviders, ListRemovedPeople, ListReports,
-    ListRooms, ListSecretNames, ModuleChoice, ModulesListed, PersonChanged, PersonFound,
-    PreviewReport, ProviderState, ProviderTested, ProvidersListed, ReadSettings, RemoveAssistant,
-    RemovePerson, RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed, RestorePerson,
-    RoomsListed, SecretNames, SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret, SettingOwner,
-    SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink,
-    TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
-    WriteSettings,
+    AdminLinkCreated, AdminRefused, AdminRefusedReason, AssignAssistant, AssistantChanged,
+    AssistantCreated, AssistantDraft, AssistantFound, AssistantOwner, AssistantRemoved,
+    AssistantsListed, ChangeAssistant, CreateAdminLink, CreateAssistant, DeviceChoice, DeviceFound,
+    DeviceInvitesListed, DevicesListed, GetAssistant, GetDevice, GetPerson, IssueSignInCode,
+    ListAssistants, ListDeviceInvites, ListDevices, ListModules, ListProviders, ListRemovedPeople,
+    ListReports, ListRooms, ListSecretNames, ModuleChoice, ModulesListed, PersonChanged,
+    PersonFound, PreviewReport, ProviderState, ProviderTested, ProvidersListed, ReadSettings,
+    RemoveAssistant, RemovePerson, RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed,
+    RestorePerson, RoomsListed, SecretNames, SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret,
+    SettingOwner, SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued,
+    SignInLink, TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested,
+    WakePhrase, WriteSettings,
 };
-use heem_protocol::devices::DeviceDone;
+use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::PersonId;
 use heem_protocol::people::Role;
@@ -45,7 +45,7 @@ const PHOTO: &[u8] = &[0x89, b'P', b'N', b'G', 0xff, 0x00, 0xfe, 1, 2, 3];
 /// A server with an admin and a member signed in on their own clients.
 struct World {
     server: RunningServer,
-    _sink: SmtpSink,
+    sink: SmtpSink,
     admin: TestClient,
     admin_granted: Granted,
     member: TestClient,
@@ -68,7 +68,7 @@ async fn world() -> World {
     let member_granted = member.sign_in_personal(&sink, MEMBER_EMAIL).await;
     World {
         server,
-        _sink: sink,
+        sink,
         admin,
         admin_granted,
         member,
@@ -662,5 +662,48 @@ async fn a_member_gets_only_their_own_things() {
         },
     )
     .await;
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_member_does_not_get_their_removed_devices() {
+    let mut w = world().await;
+    let mut old_phone = TestClient::connect(&w.server).await;
+    old_phone.hello(None).await;
+    let removed = old_phone
+        .sign_in_personal(&w.sink, MEMBER_EMAIL)
+        .await
+        .device;
+    let _: DeviceDone = w
+        .admin
+        .ask(&RevokeDevice {
+            device: removed.clone(),
+        })
+        .await;
+
+    let devices: DevicesListed = w.member.ask(&ListDevices {}).await;
+    assert_eq!(devices.devices.len(), 1);
+    assert_eq!(devices.devices[0].device, w.member_granted.device);
+    let id = w
+        .member
+        .send(&GetDevice {
+            device: removed.clone(),
+        })
+        .await;
+    let (refused, envelope) = w.member.expect::<AdminRefused>().await;
+    assert_eq!(refused.reason, AdminRefusedReason::NotFound);
+    assert_eq!(envelope.re, Some(id));
+
+    // An admin still gets the removed device.
+    let devices: DevicesListed = w.admin.ask(&ListDevices {}).await;
+    assert_eq!(devices.devices.len(), 3);
+    assert!(
+        devices
+            .devices
+            .iter()
+            .any(|device| device.device == removed && device.revoked)
+    );
+    let found: DeviceFound = w.admin.ask(&GetDevice { device: removed }).await;
+    assert!(found.device.revoked);
     w.server.shutdown().await;
 }

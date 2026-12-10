@@ -1,5 +1,6 @@
 //! The device messages of the admin panel. An admin sees and changes every
-//! device; a member sees and changes their own personal devices. A device's
+//! device; a member sees and changes their own personal devices, without the
+//! removed ones. A device's
 //! kind never changes, so there is no message for it.
 
 use heem_core::ports::PortError;
@@ -45,7 +46,9 @@ impl Admin {
                         .iter()
                         .filter(|record| {
                             admin_only(actor)
-                                || (record.person.is_some() && record.person == actor.person)
+                                || (record.person.is_some()
+                                    && record.person == actor.person
+                                    && !record.revoked)
                         })
                         .map(|record| self.listed_device(record))
                         .collect();
@@ -60,7 +63,13 @@ impl Admin {
                     self.deny(actor, re, "you may only read your own devices");
                     return Ok(true);
                 }
-                match self.identity.device_record(&message.device)? {
+                // A member does not see their removed devices; only an admin
+                // sees, and restores, a removed device.
+                match self
+                    .identity
+                    .device_record(&message.device)?
+                    .filter(|record| admin_only(actor) || !record.revoked)
+                {
                     Some(record) => {
                         let assistants = self
                             .assistants
