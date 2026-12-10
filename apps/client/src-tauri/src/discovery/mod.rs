@@ -50,8 +50,16 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         match events.recv_timeout(left) {
             Ok(ServiceEvent::ServiceResolved(info)) => {
-                // The server listens on IPv4 only.
-                let Some(address) = info.get_addresses_v4().into_iter().min() else {
+                // The server listens on IPv4 only. A network address before
+                // the loopback one, which only works on the server's own machine.
+                let addresses = info.get_addresses_v4();
+                let Some(address) = addresses
+                    .iter()
+                    .filter(|address| !address.is_loopback())
+                    .min()
+                    .or_else(|| addresses.iter().min())
+                    .copied()
+                else {
                     continue;
                 };
                 let fullname = info.get_fullname().to_string();
@@ -125,5 +133,15 @@ mod tests {
             .expect("the announced server is found");
         assert_eq!(server.fingerprint.as_deref(), Some("test-fingerprint"));
         assert!(server.address.ends_with(":8443"), "{}", server.address);
+    }
+
+    // By hand, with a real server running on the network:
+    // `cargo test --manifest-path apps/client/src-tauri/Cargo.toml -- --ignored finds_a_running_server`
+    #[test]
+    #[ignore = "needs a running Heem server on the network"]
+    fn finds_a_running_server() {
+        let found = find_servers_for(SERVICE_TYPE, Duration::from_secs(5));
+        println!("{found:?}");
+        assert!(found.iter().any(|server| server.fingerprint.is_some()));
     }
 }
