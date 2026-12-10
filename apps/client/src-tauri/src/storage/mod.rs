@@ -11,6 +11,7 @@ mod tests;
 
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{
@@ -69,6 +70,29 @@ fn from_sql_integer(number: i64) -> Result<u64, PortError> {
     u64::try_from(number).map_err(|_| PortError::other("device store: negative number"))
 }
 
+/// The file keeps the sign-in credential, so only its owner may read it (mode
+/// 0600, as `stored_server.rs`). Made before SQLite opens it; the `-wal` and
+/// `-shm` files take the mode of the main file.
+#[cfg(unix)]
+fn make_private(path: &Path) -> std::io::Result<()> {
+    use std::fs::{OpenOptions, Permissions};
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    // The mode above holds only for a new file.
+    file.set_permissions(Permissions::from_mode(0o600))
+}
+
+#[cfg(not(unix))]
+fn make_private(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 /// The SQLite file on the device. Clones share one connection.
 #[derive(Clone)]
 pub struct DeviceStore {
@@ -78,7 +102,13 @@ pub struct DeviceStore {
 impl DeviceStore {
     /// Open (or create) the file and bring it to the latest migration.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, PortError> {
+        let path = path.as_ref();
+        make_private(path)
+            .map_err(|e| PortError::other(format!("device store: private file: {e}")))?;
         let mut connection = Connection::open(path).map_err(port_error)?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(port_error)?;
         // `journal_mode` returns a row, so it is read as a query.
         connection
             .query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
@@ -204,7 +234,7 @@ impl ReadPositionStore for DeviceStore {
         let seq: Option<i64> = self
             .lock()?
             .query_row(
-                "SELECT seq FROM log_read_positions WHERE log_id = ?1",
+                "SELECT stored_up_to_seq FROM log_read_positions WHERE log_id = ?1",
                 params![log_id_text(log)],
                 |row| row.get(0),
             )
@@ -216,7 +246,7 @@ impl ReadPositionStore for DeviceStore {
     async fn all(&self) -> Result<Vec<LogPosition>, PortError> {
         let connection = self.lock()?;
         let mut statement = connection
-            .prepare("SELECT log_id, seq FROM log_read_positions ORDER BY log_id")
+            .prepare("SELECT log_id, stored_up_to_seq FROM log_read_positions ORDER BY log_id")
             .map_err(port_error)?;
         let rows = statement
             .query_map([], |row| {
@@ -238,8 +268,9 @@ impl ReadPositionStore for DeviceStore {
     async fn set(&self, log: &LogId, seq: Seq) -> Result<(), PortError> {
         self.lock()?
             .execute(
-                "INSERT INTO log_read_positions (log_id, seq) VALUES (?1, ?2) \
-                 ON CONFLICT(log_id) DO UPDATE SET seq = excluded.seq",
+                "INSERT INTO log_read_positions (log_id, stored_up_to_seq) \
+                 VALUES (?1, ?2) \
+                 ON CONFLICT(log_id) DO UPDATE SET stored_up_to_seq = excluded.stored_up_to_seq",
                 params![log_id_text(log), to_sql_integer(seq.0)?],
             )
             .map_err(port_error)?;

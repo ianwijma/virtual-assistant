@@ -17,7 +17,7 @@ CREATE INDEX outbox_changes_by_change_id ON outbox_changes (change_id);
 -- One row per log: how far the device has stored it.
 CREATE TABLE log_read_positions (
     log_id TEXT PRIMARY KEY NOT NULL,
-    seq INTEGER NOT NULL
+    stored_up_to_seq INTEGER NOT NULL
 ) WITHOUT ROWID;
 
 -- One row per saved event of a log.

@@ -71,6 +71,17 @@ fn open(path: &Path) -> Arc<DeviceStore> {
     Arc::new(DeviceStore::open(path).unwrap())
 }
 
+#[cfg(unix)]
+#[test]
+fn the_store_file_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (_dir, path) = store_file();
+    let _store = open(&path);
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[test]
 fn migrations_validate() {
     MIGRATIONS.validate().unwrap();
