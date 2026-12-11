@@ -287,7 +287,29 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 pub fn spawn_speech_engine_reloads(
     database: Database,
     admin: Arc<Admin>,
+    models_dir: PathBuf,
+    written: watch::Receiver<u64>,
+) -> JoinHandle<()> {
+    spawn_reloads(database, admin, None, models_dir, written)
+}
+
+/// The same task, which also hands the engines to the voice loop slot.
+// wired in the next pull request
+#[allow(dead_code)]
+pub fn spawn_speech_engine_reloads_with_voice(
+    database: Database,
+    admin: Arc<Admin>,
     voice: Arc<VoiceWiring>,
+    models_dir: PathBuf,
+    written: watch::Receiver<u64>,
+) -> JoinHandle<()> {
+    spawn_reloads(database, admin, Some(voice), models_dir, written)
+}
+
+fn spawn_reloads(
+    database: Database,
+    admin: Arc<Admin>,
+    voice: Option<Arc<VoiceWiring>>,
     models_dir: PathBuf,
     mut written: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
@@ -327,41 +349,45 @@ pub fn spawn_speech_engine_reloads(
                     // The selection is complete only when the speech sides and the
                     // voice models (speaker matcher and gate) are all loaded.
                     let mut complete = complete;
-                    let mut voice_ready = false;
-                    if let (Some(speech_to_text), Some(text_to_speech)) =
-                        (engines.speech_to_text, engines.text_to_speech)
-                    {
-                        if voice_models.is_none() {
-                            let dir = models_dir.clone();
-                            match tokio::task::spawn_blocking(move || load_voice_models(&dir)).await
-                            {
-                                Ok(Ok(models)) => voice_models = Some(models),
-                                Ok(Err(reason)) => {
-                                    tracing::warn!("no voice loop engines: {reason}");
+                    if let Some(voice) = &voice {
+                        let mut voice_ready = false;
+                        if let (Some(speech_to_text), Some(text_to_speech)) =
+                            (engines.speech_to_text, engines.text_to_speech)
+                        {
+                            if voice_models.is_none() {
+                                let dir = models_dir.clone();
+                                match tokio::task::spawn_blocking(move || load_voice_models(&dir))
+                                    .await
+                                {
+                                    Ok(Ok(models)) => voice_models = Some(models),
+                                    Ok(Err(reason)) => {
+                                        tracing::warn!("no voice loop engines: {reason}");
+                                    }
+                                    Err(error) => tracing::warn!("no voice loop engines: {error}"),
                                 }
-                                Err(error) => tracing::warn!("no voice loop engines: {error}"),
+                            }
+                            if let Some(models) = &voice_models {
+                                voice.set_engines(VoiceEngines {
+                                    speech_to_text,
+                                    text_to_speech: per_voice_text_to_speech(
+                                        text_to_speech,
+                                        engines.voice_id.clone(),
+                                        models_dir.clone(),
+                                    ),
+                                    speaker_matcher: models.speaker_matcher.clone(),
+                                    speech_gate: models.speech_gate.clone(),
+                                });
+                                voice_ready = true;
+                            } else {
+                                complete = false;
                             }
                         }
-                        if let Some(models) = &voice_models {
-                            voice.set_engines(VoiceEngines {
-                                speech_to_text,
-                                text_to_speech: per_voice_text_to_speech(
-                                    text_to_speech,
-                                    engines.voice_id.clone(),
-                                    models_dir.clone(),
-                                ),
-                                speaker_matcher: models.speaker_matcher.clone(),
-                                speech_gate: models.speech_gate.clone(),
-                            });
-                            voice_ready = true;
-                        } else {
-                            complete = false;
+                        if !voice_ready {
+                            // A side is missing or the voice models failed: new sessions
+                            // get no stale pair. Running loops are recycled by their
+                            // connection when idle.
+                            voice.clear_engines();
                         }
-                    }
-                    if !voice_ready {
-                        // A side is missing or the voice models failed: new sessions get
-                        // no stale pair. Loops already running are recycled by their connection when idle.
-                        voice.clear_engines();
                     }
                     // A failed build is tried again at the next notice. An incomplete
                     // build may have changed the installed engines or cleared the voice

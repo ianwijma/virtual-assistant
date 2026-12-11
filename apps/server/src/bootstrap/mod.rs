@@ -185,7 +185,6 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let speech_reloads = speech::spawn_speech_engine_reloads(
         state.database.clone(),
         state.admin.clone(),
-        state.voice.clone(),
         models,
         state.settings.household_settings_written(),
     );
