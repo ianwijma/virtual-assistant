@@ -9,14 +9,16 @@ use std::sync::Arc;
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
-    TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED, TimerCancelled,
-    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
+    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged,
+    TimerExtended, TimerPaused, TimerRang, TimerRangOnDevice, TimerRestarted, TimerResumed,
+    TimerRingPlace, TimerSet, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
 use crate::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 
-use super::events::timer_from_set;
+use super::events::{core_weekday, timer_from_set};
 use super::model::{Timer, TimerId, TimerKind, TimerState};
 use super::schedule::next_repeat;
 use super::sync::rang_on_device_change;
@@ -46,6 +48,8 @@ pub struct DeviceTimer {
     pub started_at: Option<Timestamp>,
     /// The next occurrence. None when it is finished.
     pub next_due_at: Option<Timestamp>,
+    /// The time left of a paused timer. None unless the timer is paused.
+    pub remaining_ms: Option<u64>,
     /// Where the timer is.
     pub timer_state: TimerState,
     /// The occurrence this device last rang, or saw rung or stopped, by the
@@ -69,6 +73,7 @@ impl DeviceTimer {
             repeat_days: timer.repeat_days,
             started_at,
             next_due_at: timer.next_due_at,
+            remaining_ms: timer.remaining_ms,
             timer_state: timer.state,
             last_rang_due_at: None,
             version,
@@ -109,6 +114,50 @@ impl DeviceTimer {
 }
 
 impl DeviceTimer {
+    /// The timer counts down to `due`.
+    fn run_until(&mut self, due: Timestamp) {
+        self.timer_state = TimerState::Running;
+        self.next_due_at = Some(due);
+        self.remaining_ms = None;
+    }
+
+    /// Take a hand edit in. The next due time and the time left are the ones
+    /// the editing device worked out.
+    fn change(&mut self, changed: TimerChanged) {
+        if let Some(label) = changed.label {
+            self.label = label;
+        }
+        if let Some(length) = changed.duration_ms {
+            self.duration_ms = Some(length);
+        }
+        if let Some(minute) = changed.minute_of_day {
+            self.minute_of_day = Some(minute);
+        }
+        if let Some(days) = changed.repeat_days {
+            self.repeat_days = days.into_iter().map(core_weekday).collect();
+        }
+        match changed.ring_on {
+            Some(TimerRingPlace::SetOnDevice) => {
+                self.ring_on_device_id = Some(self.set_on_device_id.clone());
+            }
+            Some(TimerRingPlace::Device { device_id }) => self.ring_on_device_id = Some(device_id),
+            None => {}
+        }
+        match self.timer_state {
+            TimerState::Paused => {
+                if changed.remaining_ms.is_some() {
+                    self.remaining_ms = changed.remaining_ms;
+                }
+            }
+            TimerState::Running | TimerState::Ringing => {
+                if let Some(due) = changed.next_due_at {
+                    self.next_due_at = Some(due);
+                }
+            }
+            TimerState::Done => {}
+        }
+    }
+
     fn note_rung(&mut self, due_at: Timestamp) {
         self.last_rang_due_at = Some(
             self.last_rang_due_at
@@ -225,8 +274,72 @@ impl DeviceTimers {
                 };
                 self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, cal)
             }
+            TIMER_PAUSED => {
+                let Ok(paused) = serde_json::from_value::<TimerPaused>(event.data.clone()) else {
+                    return Ok(());
+                };
+                self.fold(&paused.timer_id.0, version, |timer| {
+                    timer.timer_state = TimerState::Paused;
+                    timer.next_due_at = None;
+                    timer.remaining_ms = Some(paused.remaining_ms);
+                })
+            }
+            TIMER_RESUMED => {
+                let Ok(resumed) = serde_json::from_value::<TimerResumed>(event.data.clone()) else {
+                    return Ok(());
+                };
+                self.fold(&resumed.timer_id.0, version, |timer| {
+                    timer.run_until(resumed.next_due_at);
+                })
+            }
+            TIMER_RESTARTED => {
+                let Ok(restarted) = serde_json::from_value::<TimerRestarted>(event.data.clone())
+                else {
+                    return Ok(());
+                };
+                self.fold(&restarted.timer_id.0, version, |timer| {
+                    timer.run_until(restarted.next_due_at);
+                })
+            }
+            TIMER_EXTENDED => {
+                let Ok(extended) = serde_json::from_value::<TimerExtended>(event.data.clone())
+                else {
+                    return Ok(());
+                };
+                self.fold(&extended.timer_id.0, version, |timer| {
+                    match (extended.next_due_at, extended.remaining_ms) {
+                        (Some(due), _) => timer.run_until(due),
+                        (None, Some(left)) => timer.remaining_ms = Some(left),
+                        (None, None) => {}
+                    }
+                })
+            }
+            TIMER_CHANGED => {
+                let Ok(changed) = serde_json::from_value::<TimerChanged>(event.data.clone()) else {
+                    return Ok(());
+                };
+                self.fold(&changed.timer_id.0.clone(), version, |timer| {
+                    timer.change(changed);
+                })
+            }
             _ => Ok(()),
         }
+    }
+
+    /// Change a timer the device holds, and move its version on. Nothing happens
+    /// when the device does not hold it.
+    fn fold(
+        &self,
+        timer_id: &str,
+        version: Version,
+        change: impl FnOnce(&mut DeviceTimer),
+    ) -> Result<(), PortError> {
+        let Some(mut timer) = self.find(&TimerId(timer_id.to_string()))? else {
+            return Ok(());
+        };
+        change(&mut timer);
+        timer.version = timer.version.max(version);
+        self.store.save_timer(&timer)
     }
 
     /// The timers this device must ring now, and has not rung yet.
@@ -237,7 +350,7 @@ impl DeviceTimers {
             .into_iter()
             .filter(|timer| {
                 timer.timer_kind != TimerKind::Reminder
-                    && timer.timer_state != TimerState::Done
+                    && !matches!(timer.timer_state, TimerState::Done | TimerState::Paused)
                     && timer.rings_on() == &self.device
                     && timer.next_due_at.is_some_and(|due| due <= now)
                     && timer.last_rang_due_at != timer.next_due_at
@@ -264,6 +377,9 @@ impl DeviceTimers {
             .ok_or_else(|| PortError::not_found("that timer is not on this device"))?;
         if timer.timer_kind == TimerKind::Reminder {
             return Err(PortError::refused("a reminder is not rung by a device"));
+        }
+        if timer.timer_state == TimerState::Paused {
+            return Err(PortError::refused("a paused timer does not ring"));
         }
         if timer.next_due_at != Some(due_at) {
             return Err(PortError::refused(

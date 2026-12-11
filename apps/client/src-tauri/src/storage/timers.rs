@@ -52,6 +52,7 @@ struct TimerRow {
     minute_of_day: Option<i64>,
     started_at: Option<i64>,
     next_due_at: Option<i64>,
+    remaining_ms: Option<i64>,
     timer_state: String,
     last_rang_due_at: Option<i64>,
     version: i64,
@@ -83,6 +84,7 @@ impl TimerRow {
             repeat_days,
             started_at: self.started_at.map(Timestamp),
             next_due_at: self.next_due_at.map(Timestamp),
+            remaining_ms: self.remaining_ms.map(from_sql_integer).transpose()?,
             timer_state,
             last_rang_due_at: self.last_rang_due_at.map(Timestamp),
             version: Version(from_sql_integer(self.version)?),
@@ -115,7 +117,7 @@ impl DeviceTimerStore for DeviceStore {
             .prepare(
                 "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id,
                         ring_on_device_id, duration_ms, minute_of_day, started_at, next_due_at,
-                        timer_state, last_rang_due_at, version
+                        timer_state, last_rang_due_at, version, remaining_ms
                  FROM timers ORDER BY timer_id",
             )
             .map_err(port_error)?;
@@ -135,6 +137,7 @@ impl DeviceTimerStore for DeviceStore {
                     timer_state: row.get(10)?,
                     last_rang_due_at: row.get(11)?,
                     version: row.get(12)?,
+                    remaining_ms: row.get(13)?,
                 })
             })
             .map_err(port_error)?;
@@ -233,7 +236,7 @@ impl DeviceStore {
                 "UPDATE timers SET timer_kind = ?2, label = ?3, set_by_person_id = ?4,
                     set_on_device_id = ?5, ring_on_device_id = ?6, duration_ms = ?7,
                     minute_of_day = ?8, started_at = ?9, next_due_at = ?10, timer_state = ?11,
-                    last_rang_due_at = ?12, version = ?13
+                    last_rang_due_at = ?12, version = ?13, remaining_ms = ?15
                  WHERE timer_id = ?1 AND next_due_at = ?14",
                 params![
                     timer_after.timer_id.0,
@@ -255,7 +258,8 @@ impl DeviceStore {
                     timer_after.timer_state.as_str(),
                     timer_after.last_rang_due_at.map(|at| at.0),
                     to_sql_integer(timer_after.version.0)?,
-                    expected_due_at.0
+                    expected_due_at.0,
+                    timer_after.remaining_ms.map(to_sql_integer).transpose()?
                 ],
             )
             .map_err(port_error)?;
@@ -295,8 +299,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
             "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id,
                                      set_on_device_id, ring_on_device_id, duration_ms,
                                      minute_of_day, started_at, next_due_at, timer_state,
-                                     last_rang_due_at, version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                                     last_rang_due_at, version, remaining_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
                  ON CONFLICT (timer_id) DO UPDATE SET
                     timer_kind = excluded.timer_kind,
                     label = excluded.label,
@@ -309,7 +313,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                     next_due_at = excluded.next_due_at,
                     timer_state = excluded.timer_state,
                     last_rang_due_at = excluded.last_rang_due_at,
-                    version = excluded.version",
+                    version = excluded.version,
+                    remaining_ms = excluded.remaining_ms",
             params![
                 timer.timer_id.0,
                 timer.timer_kind.as_str(),
@@ -323,7 +328,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                 timer.next_due_at.map(|at| at.0),
                 timer.timer_state.as_str(),
                 timer.last_rang_due_at.map(|at| at.0),
-                version
+                version,
+                timer.remaining_ms.map(to_sql_integer).transpose()?
             ],
         )
         .map_err(port_error)?;

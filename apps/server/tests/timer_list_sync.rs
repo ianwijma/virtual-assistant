@@ -12,9 +12,11 @@ use common::{SmtpSink, start_server};
 use heem_core::fakes::MemoryDeviceTimerStore;
 use heem_core::lists::{ListView, add_item_change};
 use heem_core::notifications::schedule::FixedOffsetCalendar;
-use heem_core::timers::sync::{TimerView, set_timer_change};
+use heem_core::timers::sync::{
+    TimerView, extend_timer_change, pause_timer_change, resume_timer_change, set_timer_change,
+};
 use heem_core::timers::{DeviceTimers, NewTimer, TimerId, TimerKind as CoreKind, Timers};
-use heem_protocol::ids::{ChangeId, DeviceId, ListId, LogId, PersonId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, DeviceId, ListId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationDelivered, NotificationKind, Section,
@@ -25,8 +27,8 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, Granted};
 use heem_protocol::sync::{Change, Events, Follow, LogEvent, LogPosition, Push, PushResult};
 use heem_protocol::timers::{
-    HouseholdTimers, HouseholdTimersRead, TimerKind, TimerRang, TimerRangOnDevice, TimerSet,
-    TimerStopped,
+    HouseholdTimers, HouseholdTimersRead, TimerExtended, TimerKind, TimerPaused, TimerRang,
+    TimerRangOnDevice, TimerResumed, TimerSet, TimerStopped,
 };
 use heem_protocol::{Envelope, MessageId};
 
@@ -442,6 +444,108 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .expect("Shopping");
     assert_eq!(shopping.lines.len(), 1);
     assert_eq!(shopping.lines[0].item_text, "milk");
+
+    server.shutdown().await;
+}
+
+/// Push one change and return the position it was stored at.
+async fn push_seq(client: &mut TestClient, change: Change) -> Seq {
+    let result: PushResult = client
+        .ask(&Push {
+            changes: vec![change],
+        })
+        .await;
+    assert!(result.refused.is_empty(), "{result:?}");
+    result.accepted[0].seq
+}
+
+#[tokio::test]
+async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    a.invite_person("b@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.sign_in_personal(&sink, "b@example.org").await;
+    b.send(&follow_from(0)).await;
+
+    let set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000002",
+        granted_a.person.clone(),
+        &granted_a.device,
+        600_000,
+    );
+    let id = TimerId(set.timer_id.0.clone());
+    let set_seq = push_seq(
+        &mut a,
+        set_timer_change(ChangeId("a-timer".into()), LogId::Household, &set),
+    )
+    .await;
+    let paused = TimerPaused {
+        timer_id: set.timer_id.clone(),
+        remaining_ms: 500_000,
+    };
+    let paused_seq = push_seq(
+        &mut a,
+        pause_timer_change(
+            ChangeId("a-pause".into()),
+            LogId::Household,
+            Version(set_seq.0),
+            &paused,
+        ),
+    )
+    .await;
+    // A change based on an older version is refused with the timer as it stands.
+    let stale: PushResult = a
+        .ask(&Push {
+            changes: vec![resume_timer_change(
+                ChangeId("a-stale".into()),
+                LogId::Household,
+                Version(set_seq.0),
+                &TimerResumed {
+                    timer_id: set.timer_id.clone(),
+                    next_due_at: now(),
+                },
+            )],
+        })
+        .await;
+    assert_eq!(stale.refused.len(), 1, "{stale:?}");
+    let extended = TimerExtended {
+        timer_id: set.timer_id.clone(),
+        added_ms: 60_000,
+        next_due_at: None,
+        remaining_ms: Some(560_000),
+    };
+    push_seq(
+        &mut a,
+        extend_timer_change(
+            ChangeId("a-extend".into()),
+            LogId::Household,
+            Version(paused_seq.0),
+            &extended,
+        ),
+    )
+    .await;
+
+    // Client b gets both, and the extended one carries the time left plus a minute.
+    let seen = events_until(&mut b, &["timer.set", "timer.paused", "timer.extended"]).await;
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let view = TimerView::from_events(seen.clone(), &calendar);
+    let timer = &view.timers()[0];
+    assert_eq!(timer.state, heem_protocol::timers::TimerState::Paused);
+    assert_eq!(timer.remaining_ms, Some(560_000));
+    assert_eq!(timer.next_due_at, None);
+    let event = seen.iter().find(|e| e.kind == "timer.extended").unwrap();
+    let on_wire: TimerExtended = serde_json::from_value(event.data.clone()).unwrap();
+    assert_eq!(on_wire.remaining_ms, Some(560_000));
+    let held = server_timer(&server, &id.0);
+    assert_eq!(held.state, heem_core::timers::TimerState::Paused);
+    assert_eq!(held.remaining_ms, Some(560_000));
 
     server.shutdown().await;
 }

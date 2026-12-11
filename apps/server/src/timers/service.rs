@@ -13,8 +13,8 @@ use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::{
     DeviceRingRecord, NewTimer, NoOwnCopies, RingPlan, RingRecord, Timer, TimerBook,
-    TimerCopyHolders, TimerError, TimerId, TimerKind, Timers, plan_ring, timer_from_set, timer_key,
-    timer_set_payload,
+    TimerCopyHolders, TimerError, TimerId, TimerKind, TimerState, Timers, plan_ring,
+    timer_from_set, timer_key, timer_set_payload,
 };
 use heem_protocol::Envelope;
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
@@ -22,12 +22,14 @@ use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind,
 };
 use heem_protocol::timers::{
-    self as wire, TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED,
-    TimerCancelled, TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+    self as wire, TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
+    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled,
+    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
 };
 use serde::Serialize;
 
 use super::copies::RingSettler;
+use super::edits::Edit;
 use super::store::SqliteTimerStore;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
@@ -479,6 +481,62 @@ impl TimerService {
                 events.push((log.clone(), stop));
                 settle = notifications;
                 mark = Some(FlightMark::Settled((id, pushed.due_at)));
+            }
+            TIMER_CHANGED | TIMER_PAUSED | TIMER_RESUMED | TIMER_EXTENDED | TIMER_RESTARTED => {
+                let Some(edit) = Edit::parse(&event.kind, &event.data) else {
+                    return Ok(invalid());
+                };
+                let id = edit.timer_id();
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).cloned() else {
+                    return Ok(Appended::Refused {
+                        current: None,
+                        version: state.version,
+                    });
+                };
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // A reminder is private to the person who set it.
+                if timer.kind == TimerKind::Reminder
+                    && timer.set_by.is_some()
+                    && event.by != timer.set_by
+                {
+                    return Ok(invalid());
+                }
+                // The change must be based on exactly the version the record has now.
+                if event.based_on != Some(state.version) {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(&timer)).ok(),
+                        version: state.version,
+                    });
+                }
+                if let Edit::Changed(wire::TimerChanged {
+                    ring_on: Some(wire::TimerRingPlace::Device { device_id }),
+                    ..
+                }) = &edit
+                    && self.directory.find_device(&device_id.0).as_ref() != Some(device_id)
+                {
+                    return Ok(invalid());
+                }
+                // A state or kind that does not allow the change is refused, with
+                // the reason in the log; the timer stays as it is.
+                settle = match edit.apply(&mut book, now, self.calendar.as_ref()) {
+                    Ok(settled) => settled,
+                    Err(refusal) => {
+                        tracing::debug!("timer {} change refused: {refusal}", id.0);
+                        return Ok(invalid());
+                    }
+                };
+                // A ring being sent for the occurrence this change moved is stale.
+                if let (TimerState::Running, Some(due)) = (timer.state, timer.next_due_at)
+                    && book.get(&id).and_then(|after| after.next_due_at) != Some(due)
+                {
+                    mark = Some(FlightMark::Settled((id, due)));
+                }
+                events.push((log.clone(), event));
             }
             _ => return Ok(invalid()),
         }

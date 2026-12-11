@@ -170,8 +170,8 @@ impl SqliteTimerStore {
                 transaction.execute(
                     "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id, \
                      set_on_device_id, ring_on_device_id, duration_ms, minute_of_day, \
-                     timer_state, next_due_at, created_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                     timer_state, next_due_at, remaining_ms, created_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                     params![
                         timer.id.0,
                         timer.kind.as_str(),
@@ -183,6 +183,7 @@ impl SqliteTimerStore {
                         timer.minute_of_day,
                         timer.state.as_str(),
                         timer.next_due_at.map(|at| at.0),
+                        timer.remaining_ms.map(|ms| ms as i64),
                         timer.created_at.0,
                     ],
                 )?;
@@ -241,7 +242,7 @@ fn bad_text(column: usize, text: &str) -> rusqlite::Error {
 fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
     let mut statement = connection.prepare(
         "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id, \
-         ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, created_at \
+         ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, created_at \
          FROM timers ORDER BY created_at, timer_id",
     )?;
     let mut days = connection
@@ -271,7 +272,8 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
             repeat_days,
             state: TimerState::parse(&state_text).ok_or_else(|| bad_text(8, &state_text))?,
             next_due_at: row.get::<_, Option<i64>>(9)?.map(Timestamp),
-            created_at: Timestamp(row.get(10)?),
+            remaining_ms: row.get::<_, Option<i64>>(10)?.map(|ms| ms as u64),
+            created_at: Timestamp(row.get(11)?),
             id: TimerId(id),
         });
     }

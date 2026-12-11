@@ -11,13 +11,20 @@ pub mod model;
 pub mod port;
 pub mod records;
 pub mod ring;
+pub mod rules;
 pub mod schedule;
 pub mod sync;
 
 pub use book::{Acknowledged, DeviceRang, TimerBook, TimerError};
 pub use device::{DeviceTimer, DeviceTimerStore, DeviceTimers, LocalRing};
-pub use events::{timer_from_set, timer_key, timer_set_payload};
-pub use model::{DeviceRingRecord, NewTimer, RingRecord, Timer, TimerId, TimerKind, TimerState};
+pub use events::{
+    timer_changed_payload, timer_edit_from_changed, timer_extended_payload, timer_from_set,
+    timer_key, timer_paused_payload, timer_restarted_payload, timer_resumed_payload,
+    timer_set_payload,
+};
+pub use model::{
+    DeviceRingRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState,
+};
 pub use port::Timers;
 pub use records::TimerRecords;
 pub use ring::{NoOwnCopies, RingPlan, TimerCopyHolders, plan_ring};

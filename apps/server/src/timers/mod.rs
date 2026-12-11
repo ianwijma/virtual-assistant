@@ -17,6 +17,7 @@
 //! - chain the event log as `TimersEventLog(ListsEventLog(SqliteEventLog))`.
 
 mod copies;
+mod edits;
 mod event_log;
 mod service;
 mod store;

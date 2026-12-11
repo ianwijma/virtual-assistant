@@ -9,7 +9,9 @@ use heem_protocol::notifications::NotificationId;
 use crate::notifications::schedule::LocalCalendar;
 use crate::ports::permission::Actor;
 
-use super::model::{DeviceRingRecord, NewTimer, RingRecord, Timer, TimerId, TimerKind, TimerState};
+use super::model::{
+    DeviceRingRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState,
+};
 use super::records::TimerRecords;
 use super::schedule::{first_due, next_repeat};
 
@@ -325,10 +327,101 @@ impl TimerBook {
             },
             state: TimerState::Running,
             next_due_at: Some(next_due_at),
+            remaining_ms: None,
             created_at: now,
         };
         self.timers.push(timer.clone());
         Ok(timer)
+    }
+
+    /// Change one timer with `change`. The ring records that are still open are
+    /// settled when the change takes the timer out of ringing. Returns their
+    /// notifications, for the notification service to settle.
+    fn change_timer(
+        &mut self,
+        id: &TimerId,
+        now: Timestamp,
+        change: impl FnOnce(&mut Timer) -> Result<(), TimerError>,
+    ) -> Result<Vec<NotificationId>, TimerError> {
+        let timer = self
+            .timers
+            .iter_mut()
+            .find(|timer| &timer.id == id)
+            .ok_or(TimerError::NotFound)?;
+        let was_ringing = timer.state == TimerState::Ringing;
+        change(timer)?;
+        if was_ringing && timer.state != TimerState::Ringing {
+            let settled = self
+                .rings
+                .iter_mut()
+                .filter(|ring| &ring.timer_id == id && ring.settled_at.is_none())
+                .map(|ring| {
+                    ring.settled_at = Some(now);
+                    ring.notification_id.clone()
+                })
+                .collect();
+            return Ok(settled);
+        }
+        Ok(Vec::new())
+    }
+
+    /// Pause a running timer. See [`Timer::pause`].
+    pub fn pause(
+        &mut self,
+        id: &TimerId,
+        remaining: Option<u64>,
+        now: Timestamp,
+    ) -> Result<(), TimerError> {
+        self.change_timer(id, now, |timer| timer.pause(remaining, now))
+            .map(|_| ())
+    }
+
+    /// Resume a paused timer. See [`Timer::resume`].
+    pub fn resume(
+        &mut self,
+        id: &TimerId,
+        due: Option<Timestamp>,
+        now: Timestamp,
+    ) -> Result<(), TimerError> {
+        self.change_timer(id, now, |timer| timer.resume(due, now))
+            .map(|_| ())
+    }
+
+    /// Give a timer one more minute. See [`Timer::extend`]. Returns the
+    /// notifications of the rings it settled when it was ringing.
+    pub fn extend(
+        &mut self,
+        id: &TimerId,
+        due: Option<Timestamp>,
+        remaining: Option<u64>,
+        now: Timestamp,
+    ) -> Result<Vec<NotificationId>, TimerError> {
+        self.change_timer(id, now, |timer| timer.extend(due, remaining, now))
+    }
+
+    /// Restart a timer at its full length. See [`Timer::restart`]. Returns the
+    /// notifications of the rings it settled when it was ringing.
+    pub fn restart(
+        &mut self,
+        id: &TimerId,
+        due: Option<Timestamp>,
+        now: Timestamp,
+    ) -> Result<Vec<NotificationId>, TimerError> {
+        self.change_timer(id, now, |timer| timer.restart(due, now))
+    }
+
+    /// Edit a timer by hand. See [`Timer::edit`].
+    pub fn edit(
+        &mut self,
+        id: &TimerId,
+        edit: &TimerEdit,
+        due: Option<Timestamp>,
+        remaining: Option<u64>,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<(), TimerError> {
+        self.change_timer(id, now, |timer| timer.edit(edit, due, remaining, now, cal))
+            .map(|_| ())
     }
 
     /// Every timer that is running or ringing and that `person` may see,
@@ -644,6 +737,111 @@ mod tests {
         assert_eq!(book.rings[0].settled_at, Some(now));
         assert_eq!(book.rings[1].settled_at, None);
         assert!(book.knows_occurrence(&timer.id, Timestamp(first), now));
+    }
+
+    #[test]
+    fn pause_plus_a_minute_restart_and_edit_follow_the_state_rules() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let new = |kind, minute_of_day, duration_ms| NewTimer {
+            kind,
+            label: String::new(),
+            duration_ms,
+            minute_of_day,
+            repeat_days: Vec::new(),
+            ring_on: None,
+        };
+        let timer = book
+            .set(
+                &actor(),
+                new(TimerKind::Timer, None, Some(60_000)),
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        let id = timer.id;
+
+        // Running: pause keeps what is left and no longer falls due.
+        book.pause(&id, None, Timestamp(10_000)).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Paused);
+        assert_eq!(book.timers[0].remaining_ms, Some(50_000));
+        assert_eq!(book.timers[0].next_due_at, None);
+        assert!(book.due(Timestamp(1_000_000)).is_empty());
+        assert!(book.pause(&id, None, Timestamp(11_000)).is_err());
+        // Paused: a minute adds to what is left, resume counts it from now.
+        book.extend(&id, None, None, Timestamp(20_000)).unwrap();
+        assert_eq!(book.timers[0].remaining_ms, Some(110_000));
+        book.resume(&id, None, Timestamp(30_000)).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(140_000)));
+        assert_eq!(book.timers[0].remaining_ms, None);
+        assert!(book.resume(&id, None, Timestamp(31_000)).is_err());
+        // Running: a minute moves the due time, a new length restarts at that length.
+        book.extend(&id, None, None, Timestamp(31_000)).unwrap();
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(200_000)));
+        let length = |ms| TimerEdit {
+            duration_ms: Some(ms),
+            ..TimerEdit::default()
+        };
+        book.edit(&id, &length(30_000), None, None, Timestamp(40_000), &cal)
+            .unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(70_000)));
+        // Paused: a new length leaves it paused, with that length left.
+        book.pause(&id, None, Timestamp(50_000)).unwrap();
+        book.edit(&id, &length(45_000), None, None, Timestamp(60_000), &cal)
+            .unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Paused);
+        assert_eq!(book.timers[0].remaining_ms, Some(45_000));
+        assert_eq!(book.timers[0].next_due_at, None);
+        // Restart works from paused too, at the new full length.
+        book.restart(&id, None, Timestamp(70_000)).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(115_000)));
+
+        // Ringing: a minute and restart run it again, and settle its open rings.
+        let ring = |notification: &str| RingRecord {
+            timer_id: id.clone(),
+            notification_id: NotificationId(notification.into()),
+            device: None,
+            due_at: Timestamp(115_000),
+            rang_at: Timestamp(115_000),
+            settled_at: None,
+        };
+        assert!(book.rang(&id, Timestamp(115_000), vec![ring("n1")], &cal));
+        assert_eq!(book.timers[0].state, TimerState::Ringing);
+        assert!(book.pause(&id, None, Timestamp(116_000)).is_err());
+        let settled = book.extend(&id, None, None, Timestamp(120_000)).unwrap();
+        assert_eq!(settled, vec![NotificationId("n1".into())]);
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(180_000)));
+        assert!(book.rang(&id, Timestamp(180_000), vec![ring("n2")], &cal));
+        let settled = book.restart(&id, None, Timestamp(190_000)).unwrap();
+        assert_eq!(settled, vec![NotificationId("n2".into())]);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(235_000)));
+
+        // An alarm has none of these, but a new time of day works out its next due again.
+        let alarm = book
+            .set(
+                &actor(),
+                new(TimerKind::Alarm, Some(480), None),
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        assert!(book.pause(&alarm.id, None, Timestamp(1)).is_err());
+        assert!(book.extend(&alarm.id, None, None, Timestamp(1)).is_err());
+        assert!(book.restart(&alarm.id, None, Timestamp(1)).is_err());
+        let edit = TimerEdit {
+            minute_of_day: Some(540),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &edit, None, None, Timestamp(0), &cal)
+            .unwrap();
+        assert_eq!(
+            book.get(&alarm.id).unwrap().next_due_at,
+            Some(Timestamp(540 * 60_000))
+        );
     }
 
     #[test]

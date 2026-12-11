@@ -307,6 +307,7 @@ mod tests {
                 repeat_days: new.repeat_days,
                 state: heem_core::timers::TimerState::Running,
                 next_due_at: Some(Timestamp(1000)),
+                remaining_ms: None,
                 created_at: Timestamp(0),
             })
         }

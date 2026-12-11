@@ -1,0 +1,227 @@
+//! What pausing, resuming, "+1 minute", restarting and editing do to one timer.
+//!
+//! The due times and the time left may be given: a device works them out when it
+//! makes the change (decision 1394), and the server takes them over. When they
+//! are not given, they are worked out from `now`.
+
+use heem_protocol::ids::Timestamp;
+
+use crate::notifications::schedule::LocalCalendar;
+
+use super::book::TimerError;
+use super::model::{NewTimer, Timer, TimerEdit, TimerKind, TimerState};
+use super::schedule::first_due;
+
+/// What one more minute adds, in milliseconds.
+pub const EXTRA_MINUTE_MS: u64 = 60_000;
+
+fn invalid(reason: &str) -> TimerError {
+    TimerError::Invalid(reason.to_owned())
+}
+
+/// `now` plus `ms`.
+fn after(now: Timestamp, ms: u64) -> Result<Timestamp, TimerError> {
+    i64::try_from(ms)
+        .ok()
+        .and_then(|ms| now.0.checked_add(ms))
+        .map(Timestamp)
+        .ok_or_else(|| invalid("that time is too far away"))
+}
+
+impl Timer {
+    /// Pause, resume, one more minute and restart apply to a timer only.
+    fn need_countdown(&self) -> Result<(), TimerError> {
+        if self.kind == TimerKind::Timer {
+            Ok(())
+        } else {
+            Err(invalid(
+                "only a timer can be paused, resumed, extended or restarted",
+            ))
+        }
+    }
+
+    /// Pause a running timer. `remaining` is the time left as the device that paused
+    /// it worked it out. None takes it from the due time and `now`.
+    pub fn pause(&mut self, remaining: Option<u64>, now: Timestamp) -> Result<(), TimerError> {
+        self.need_countdown()?;
+        if self.state != TimerState::Running {
+            return Err(invalid("only a running timer can be paused"));
+        }
+        let left = remaining.unwrap_or_else(|| {
+            self.next_due_at
+                .map_or(0, |due| u64::try_from(due.0 - now.0).unwrap_or(0))
+        });
+        self.state = TimerState::Paused;
+        self.next_due_at = None;
+        self.remaining_ms = Some(left);
+        Ok(())
+    }
+
+    /// Resume a paused timer. `due` is the due time the device worked out. None
+    /// counts the time left from `now`.
+    pub fn resume(&mut self, due: Option<Timestamp>, now: Timestamp) -> Result<(), TimerError> {
+        self.need_countdown()?;
+        if self.state != TimerState::Paused {
+            return Err(invalid("only a paused timer can be resumed"));
+        }
+        let due = match due {
+            Some(due) => due,
+            None => after(now, self.remaining_ms.unwrap_or(0))?,
+        };
+        self.state = TimerState::Running;
+        self.next_due_at = Some(due);
+        self.remaining_ms = None;
+        Ok(())
+    }
+
+    /// Give a timer one more minute. A running timer is due a minute later, a paused
+    /// one has a minute more left, a ringing one runs again for a minute.
+    pub fn extend(
+        &mut self,
+        due: Option<Timestamp>,
+        remaining: Option<u64>,
+        now: Timestamp,
+    ) -> Result<(), TimerError> {
+        self.need_countdown()?;
+        match self.state {
+            TimerState::Running => {
+                let due = match (due, self.next_due_at) {
+                    (Some(due), _) => due,
+                    (None, Some(old)) => after(old, EXTRA_MINUTE_MS)?,
+                    (None, None) => after(now, EXTRA_MINUTE_MS)?,
+                };
+                self.next_due_at = Some(due);
+            }
+            TimerState::Paused => {
+                self.remaining_ms = Some(remaining.unwrap_or_else(|| {
+                    self.remaining_ms
+                        .unwrap_or(0)
+                        .saturating_add(EXTRA_MINUTE_MS)
+                }));
+            }
+            TimerState::Ringing => {
+                self.state = TimerState::Running;
+                self.next_due_at = Some(match due {
+                    Some(due) => due,
+                    None => after(now, EXTRA_MINUTE_MS)?,
+                });
+                self.remaining_ms = None;
+            }
+            TimerState::Done => return Err(invalid("a finished timer cannot be extended")),
+        }
+        Ok(())
+    }
+
+    /// Start a timer again at its full length, from running, paused or ringing.
+    pub fn restart(&mut self, due: Option<Timestamp>, now: Timestamp) -> Result<(), TimerError> {
+        self.need_countdown()?;
+        if self.state == TimerState::Done {
+            return Err(invalid("a finished timer cannot be restarted"));
+        }
+        let due = match (due, self.duration_ms) {
+            (Some(due), _) => due,
+            (None, Some(length)) => after(now, length)?,
+            (None, None) => return Err(invalid("this timer has no length")),
+        };
+        self.state = TimerState::Running;
+        self.next_due_at = Some(due);
+        self.remaining_ms = None;
+        Ok(())
+    }
+
+    /// Edit a timer by hand. A new length on a running timer restarts it at that
+    /// length (decision 1420). On a paused timer it stays paused, with the new
+    /// length left (decision 1421). A new time of day or new weekdays work out
+    /// the next due time again, also of a ringing repeat. `due` and `remaining`
+    /// are what the device worked out.
+    pub fn edit(
+        &mut self,
+        edit: &TimerEdit,
+        due: Option<Timestamp>,
+        remaining: Option<u64>,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<(), TimerError> {
+        if self.state == TimerState::Done {
+            return Err(invalid("a finished timer cannot be edited"));
+        }
+        match self.kind {
+            TimerKind::Timer => {
+                if edit.minute_of_day.is_some() || edit.repeat_days.is_some() {
+                    return Err(invalid("a timer has no time of day"));
+                }
+                if edit.duration_ms == Some(0) {
+                    return Err(invalid("a timer needs a duration"));
+                }
+            }
+            TimerKind::Alarm | TimerKind::Reminder => {
+                if edit.duration_ms.is_some() {
+                    return Err(invalid("only a timer has a length"));
+                }
+                if edit.minute_of_day.is_some_and(|minute| minute >= 1440) {
+                    return Err(invalid("an alarm or reminder needs a time of day"));
+                }
+            }
+        }
+        if self.kind == TimerKind::Reminder && edit.ring_on.is_some() {
+            return Err(invalid("a reminder does not ring on a device"));
+        }
+        // Work on a copy, so a refusal part-way leaves the timer as it was.
+        let mut timer = self.clone();
+        if let Some(label) = &edit.label {
+            timer.label = label.clone();
+        }
+        if let Some(place) = &edit.ring_on {
+            timer.ring_on = Some(place.clone().unwrap_or_else(|| timer.set_on.clone()));
+        }
+        match edit.duration_ms {
+            Some(length) => {
+                timer.duration_ms = Some(length);
+                match timer.state {
+                    TimerState::Paused => timer.remaining_ms = Some(length),
+                    TimerState::Running => {
+                        timer.next_due_at = Some(match due {
+                            Some(due) => due,
+                            None => after(now, length)?,
+                        });
+                    }
+                    TimerState::Ringing | TimerState::Done => {}
+                }
+            }
+            None => match timer.state {
+                TimerState::Running if due.is_some() => timer.next_due_at = due,
+                TimerState::Paused if remaining.is_some() => timer.remaining_ms = remaining,
+                _ => {}
+            },
+        }
+        if edit.minute_of_day.is_some() || edit.repeat_days.is_some() {
+            if let Some(minute) = edit.minute_of_day {
+                timer.minute_of_day = Some(minute);
+            }
+            if let Some(days) = &edit.repeat_days {
+                timer.repeat_days = days.clone();
+            }
+            if timer.state == TimerState::Running
+                || (timer.state == TimerState::Ringing && timer.next_due_at.is_some())
+            {
+                timer.next_due_at = Some(match due {
+                    Some(due) => due,
+                    None => first_due(
+                        &NewTimer {
+                            kind: timer.kind,
+                            label: String::new(),
+                            duration_ms: None,
+                            minute_of_day: timer.minute_of_day,
+                            repeat_days: timer.repeat_days.clone(),
+                            ring_on: None,
+                        },
+                        now,
+                        cal,
+                    )?,
+                });
+            }
+        }
+        *self = timer;
+        Ok(())
+    }
+}
