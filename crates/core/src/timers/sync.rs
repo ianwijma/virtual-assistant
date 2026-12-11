@@ -193,11 +193,11 @@ impl TimerView {
                     if !timer.stopped_due_at.contains(&stopped.due_at) {
                         timer.stopped_due_at.push(stopped.due_at);
                     }
-                    if timer.is_latest_ring(stopped.due_at) {
+                    if timer.is_latest_ring(stopped.due_at)
+                        || timer.next_due_at == Some(stopped.due_at)
+                    {
                         timer.next_due_at = stopped.next_due_at;
-                        if timer.state == TimerState::Ringing {
-                            timer.finish_occurrence();
-                        }
+                        timer.finish_occurrence();
                     }
                 }
             }
@@ -406,5 +406,50 @@ mod tests {
         let timer = view.timer(&TimerId("a".into())).unwrap();
         assert_eq!(timer.state, TimerState::Ringing);
         assert_eq!(timer.next_due_at, Some(Timestamp(3 * DAY_MS + EIGHT_MS)));
+    }
+
+    #[test]
+    fn a_stop_before_any_ring_moves_the_view_on() {
+        const DAY_MS: i64 = 86_400_000;
+        let first = Timestamp(DAY_MS + 8 * 3_600_000);
+        let mut daily = set("a");
+        daily.kind = TimerKind::Alarm;
+        daily.duration_ms = None;
+        daily.minute_of_day = Some(480);
+        daily.repeat_days = vec![Weekday::Monday];
+        daily.next_due_at = Some(first);
+        let view_after_stop = |next_due_at| {
+            let stopped = TimerStopped {
+                timer_id: heem_protocol::ids::TimerId("a".into()),
+                due_at: first,
+                next_due_at,
+            };
+            TimerView::from_events(
+                [
+                    event(
+                        1,
+                        set_timer_change(ChangeId("c1".into()), LogId::Household, &daily),
+                    ),
+                    LogEvent {
+                        seq: Seq(2),
+                        kind: TIMER_STOPPED.into(),
+                        record_key: Some("timer:a".into()),
+                        by: None,
+                        at: Timestamp(0),
+                        data: serde_json::to_value(stopped).unwrap(),
+                    },
+                ],
+                &CAL,
+            )
+        };
+        let next = Timestamp(first.0 + 7 * DAY_MS);
+        let view = view_after_stop(Some(next));
+        let timer = view.timer(&TimerId("a".into())).unwrap();
+        assert_eq!(timer.next_due_at, Some(next));
+        assert_eq!(timer.state, TimerState::Running);
+        let view = view_after_stop(None);
+        let timer = view.timer(&TimerId("a".into())).unwrap();
+        assert_eq!(timer.next_due_at, None);
+        assert_eq!(timer.state, TimerState::Done);
     }
 }

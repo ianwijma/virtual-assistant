@@ -17,7 +17,9 @@ use heem_protocol::devices::{
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
-use heem_protocol::notifications::{NotificationActed, NotificationAction, Section};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationOwner, Section,
+};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
@@ -347,11 +349,29 @@ impl Session {
                     .notification(id)
                     .is_none_or(|n| n.section == Section::Settled)
             };
-            let open_before = watched
+            // Read once, before the service acts. `may_acknowledge` mirrors the
+            // hub's rule for an acknowledgment (the household's: anyone; a
+            // person's: only that person; never one that needs an answer), so a
+            // refused acknowledgment can never stop a timer, whatever the owner
+            // does to the notification at the same moment.
+            let before = watched
                 .as_ref()
-                .is_some_and(|id| !was_settled(&self.state, id));
+                .and_then(|id| self.state.notifications.notification(id));
+            let open_before = before
+                .as_ref()
+                .is_some_and(|n| n.section != Section::Settled);
+            let may_acknowledge = before.as_ref().is_some_and(|n| {
+                !n.needs_answer
+                    && match &n.owner {
+                        NotificationOwner::Household => true,
+                        NotificationOwner::Person { person } => {
+                            actor.person.as_ref() == Some(person)
+                        }
+                    }
+            });
             let accepted = self.state.notifications.handle(&actor, &envelope);
             let acknowledged = open_before
+                && may_acknowledge
                 && accepted
                 && watched
                     .as_ref()
