@@ -1,12 +1,13 @@
 //! The admin's read of every list with its lines. Admins only. Private lists
 //! are included (decision 1393).
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use heem_core::lists::kind_name;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::{Actor, Owner};
 use heem_protocol::admin::AdminRefusedReason;
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::lists::{HouseholdList, HouseholdListLine, HouseholdLists, HouseholdListsRead};
 use heem_protocol::{Envelope, ids::PersonId};
 
@@ -27,7 +28,18 @@ impl Admin {
             return Ok(true);
         }
         match self.household_lists() {
-            Ok(lists) => self.reply(actor, envelope.id, &HouseholdLists { lists }),
+            Ok(lists) => {
+                // One access entry for each person whose private lists are shown.
+                let owners: BTreeSet<&PersonId> = lists
+                    .iter()
+                    .filter_map(|list| list.owner.as_ref())
+                    .collect();
+                for owner in owners {
+                    self.access_log
+                        .note(actor, owner, AdminAccessKind::Read, &envelope.kind);
+                }
+                self.reply(actor, envelope.id, &HouseholdLists { lists });
+            }
             Err(error) => {
                 tracing::warn!("cannot read the lists: {error}");
                 self.refuse(
