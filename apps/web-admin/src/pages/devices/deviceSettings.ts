@@ -236,10 +236,11 @@ export function changedValues(
     (key) => saved[key] !== draft[key],
   );
   const changed: SettingValue[] = differing
-    .filter((key) => wireKey(key) === key)
+    .filter((key) => !NIGHT_FIELDS.includes(key))
     .map((key) => ({ setting_key: key, value: draft[key] }));
   // All three fields go together, so one changed field does not blank the others.
-  if (differing.some((key) => wireKey(key) !== key)) {
+  // Night screen is also the server's own key for the group, so it is a field here too.
+  if (differing.some((key) => NIGHT_FIELDS.includes(key))) {
     changed.push({
       setting_key: "night_screen",
       value: Object.fromEntries(NIGHT_FIELDS.map((key) => [key, draft[key]])),

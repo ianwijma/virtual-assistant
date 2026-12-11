@@ -1,5 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
+import { changedValues } from "./deviceSettings";
 import { createDevicesApi } from "./index";
 
 /** A bridge that records the requests and answers each with the next reply. */
@@ -33,5 +34,23 @@ describe("the devices api", () => {
     await expect(createDevicesApi(bridge).rename("d1", " ")).rejects.toThrow(
       "did not accept",
     );
+  });
+});
+
+describe("changedValues", () => {
+  it("sends the night fields as one object, also when only Night screen changed", () => {
+    const saved = {
+      night_screen: "clock",
+      night_starts_at: "21:00",
+      night_ends_at: "07:00",
+    };
+    expect(
+      changedValues(saved, { ...saved, night_screen: "figure_asleep" }),
+    ).toEqual([
+      {
+        setting_key: "night_screen",
+        value: { ...saved, night_screen: "figure_asleep" },
+      },
+    ]);
   });
 });
