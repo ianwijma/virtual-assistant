@@ -216,34 +216,37 @@ impl TimerService {
 
     /// Watch a message from a device. An acknowledged ring stops its timer,
     /// from any device, once the notification hub accepted the acknowledge
-    /// (`hub_accepted`). Never consumes the message.
-    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) {
+    /// (`hub_accepted`). Never consumes the message. True when a stop was
+    /// stored, so the caller wakes the followers.
+    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) -> bool {
         if !hub_accepted {
-            return;
+            return false;
         }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
-            return;
+            return false;
         };
         if !matches!(acted.action, NotificationAction::Acknowledge) {
-            return;
+            return false;
         }
         let now = self.clock.now();
         let mut live = self.book.lock().unwrap();
         if !live.has_ring(&acted.notification_id) {
             // The ring may still be on its way to its record: the tick applies
-            // the acknowledgment when it records the ring.
+            // the acknowledgment when it records the ring. Nothing is stored yet.
             self.early_acks
                 .lock()
                 .unwrap()
                 .insert(acted.notification_id, now);
-            return;
+            return false;
         }
         let mut book = live.clone();
         let mut events = Events::new();
-        if acknowledge_in(&mut book, &acted.notification_id, now, &mut events) {
-            // A failure is logged by `commit`, and the book stays as it was.
-            let _ = self.commit(&mut live, book, &events);
+        if !acknowledge_in(&mut book, &acted.notification_id, now, &mut events) {
+            return false;
         }
+        // A failure is logged by `commit`, and the book stays as it was.
+        self.commit(&mut live, book, &events)
+            .is_ok_and(|appended| any_stored(&appended))
     }
 
     /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,
@@ -523,15 +526,18 @@ impl TimerService {
     ///
     /// For [`RESTART_WAIT_MS`] after the start, an occurrence that fell due
     /// before the start is held back, so a device can report that it rang it.
-    pub async fn tick(&self) {
+    ///
+    /// True when a ring was written to the log, so the caller wakes the followers.
+    pub async fn tick(&self) -> bool {
         // A tick that overlaps another would ring the same timers twice.
         if self
             .ticking
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return;
+            return false;
         }
+        let mut stored_events = false;
         let _guard = TickGuard(&self.ticking);
         let now = self.clock.now();
         self.early_acks
@@ -646,21 +652,24 @@ impl TimerService {
                     Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
                 }
             }
-            let to_settle = self.record_rings(&timer, occurrence, rings, now);
+            let (to_settle, stored) = self.record_rings(&timer, occurrence, rings, now);
+            stored_events |= stored;
             self.settle(&to_settle);
         }
+        stored_events
     }
 
     /// Record the rings a tick sent for a claimed occurrence, and release the
     /// claim. Returns the notifications to settle: those of an occurrence that
-    /// was cancelled or settled while they were sent.
+    /// was cancelled or settled while they were sent; and whether an event was
+    /// stored.
     fn record_rings(
         &self,
         timer: &Timer,
         occurrence: Occurrence,
         mut rings: Vec<RingRecord>,
         now: Timestamp,
-    ) -> Vec<NotificationId> {
+    ) -> (Vec<NotificationId>, bool) {
         let (_, due_at) = occurrence;
         let mut live = self.book.lock().unwrap();
         let flight = self
@@ -671,7 +680,7 @@ impl TimerService {
             .unwrap_or_default();
         // Nothing was sent: it stays due and the next tick tries again.
         if rings.is_empty() {
-            return Vec::new();
+            return (Vec::new(), false);
         }
         let notifications: Vec<NotificationId> = rings
             .iter()
@@ -679,7 +688,7 @@ impl TimerService {
             .collect();
         if flight.cancelled || live.get(&timer.id).is_none() {
             // The timer is gone: nothing is kept, and what was sent is settled.
-            return notifications;
+            return (notifications, false);
         }
         let mut book = live.clone();
         let early: Vec<NotificationId> = {
@@ -700,7 +709,7 @@ impl TimerService {
             book.keep_rings(rings);
             // A failure is logged by `commit`. They are settled either way: the occurrence is.
             let _ = self.commit(&mut live, book, &Events::new());
-            return notifications;
+            return (notifications, false);
         }
         // Only the planned occurrence moves on. When it was settled while the
         // notifications went out, only their records are kept, with no event.
@@ -728,8 +737,10 @@ impl TimerService {
             acknowledge_in(&mut book, notification, now, &mut events);
         }
         // A failure is logged by `commit`, and the book stays as it was.
-        let _ = self.commit(&mut live, book, &events);
-        Vec::new()
+        let stored_events = self
+            .commit(&mut live, book, &events)
+            .is_ok_and(|appended| any_stored(&appended));
+        (Vec::new(), stored_events)
     }
 }
 
@@ -786,6 +797,13 @@ fn words(timer: &Timer) -> (String, String, NotificationKind) {
         _ => timer.label.clone(),
     };
     (title, body, kind)
+}
+
+/// Whether the log stored at least one event, so the followers have news.
+fn any_stored(appended: &[Appended]) -> bool {
+    appended
+        .iter()
+        .any(|appended| matches!(appended, Appended::Stored(_)))
 }
 
 /// An error unless the log stored every event: the change was not made.
