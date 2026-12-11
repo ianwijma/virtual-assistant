@@ -25,9 +25,6 @@ A setting is kept at one or more of three scopes:
 - **The main action of a notification is the other exception.** A value
   set for a device wins over the person's on that device. See
   [notifications and routing](notifications-and-routing.md).
-- **How long a conversation is remembered is the third exception.** It is
-  kept per person, with no value for a device. See
-  [below](#how-long-a-conversation-is-remembered).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -128,8 +125,7 @@ stored, at which scope and what it starts as.
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
-| How long a conversation is remembered | Household, person | 2 minutes | Key `conversation_memory_seconds`, a whole number of seconds, from 1 second to 1 hour. See [How long a conversation is remembered](#how-long-a-conversation-is-remembered) and [assistants](../voice/assistants.md) |
+| The long silence that ends a wake-word or typed conversation | Household, device | Default not yet set | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key and admin page not yet set. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
@@ -220,35 +216,6 @@ exist so far:
 | How long settled things are kept in Notifications | Household, a month at first | [notifications and routing](notifications-and-routing.md) |
 | How long history is kept, per kind | Household, and a person for their own | [data and sync](data-and-sync.md) |
 
-## How long a conversation is remembered
-
-If the reading on removing the close time and the memory stands (open questions, To confirm), this falls away.
-
-- **The key is `conversation_memory_seconds`,** a whole number of seconds.
-- **It is set per person.** The person's value is used, then the
-  household's, then the 2-minute default. There is no value for a device,
-  so a device setting never has to be taken into account.
-- **A guest, or a speaker who is not recognised, gets the household's
-  value.** The server's own check that a conversation has stopped uses the
-  value of the conversation's person.
-- **The key and its order live in the shared core** (`heem-core`), next to
-  the other settings with a special order, so that clients that work from
-  their saved copy agree with the server.
-- **The range is 1 second to 1 hour.** A value above 1 hour is read as 1
-  hour. Zero, a negative or an unreadable value is ignored, and the next
-  value in line, or the 2-minute default, is used. Saving is not checked.
-- **A changed value takes effect at once.** The server reads it at each
-  message and at each "has stopped" check, so a running conversation
-  uses it too.
-- **A field for the household value in the admin panel** belongs to the
-  work on the setting (issue #198, which stays open until the field is
-  built). It is built on the server part and checked against the real
-  server.
-- **The server part goes in first.** The field is a later pull request,
-  because the admin panel cannot save a setting yet: it waits for the
-  Admin backend package and for the Speech page pull requests #175 and
-  #177.
-
 ### The columns
 
 Each setting above, with its table, column and type. `household`,
@@ -276,8 +243,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | The screen the app opens on | device | `opening_screen` | `TEXT`, an area key |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
-| How long until a conversation closes | household, device | `conversation_close_seconds` | `INTEGER` |
-| How long a conversation is remembered | household, person | `conversation_memory_seconds` | `INTEGER`, 1 to 3600 when read |
+| The long silence that ends a wake-word or typed conversation | household, device | Not yet set | Not yet set |
 | Archive old conversations | household | `archive_old_conversations`; `archive_after_days`, `delete_archived_after_days` | switch; `INTEGER` each |
 | A reminder that an approval is waiting, at the end of every third answer | person | `approval_reminder_after_answers` | switch, on by default |
 | A reminder that an approval is waiting, after silence | person | `approval_reminder_on_silence` | switch, on by default |
@@ -432,20 +398,9 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Which admin page holds that field?
-  Suggested answer: the Speech page, in a new group "Conversation".
-- What are the label and unit of that field?
-  Suggested answer: the label "How long a conversation is remembered", a
-  number in minutes, from 1 to 60. A preview picture is made before this
-  is asked.
-- An approval runs out two minutes after the conversation's last entry,
-  counted with the setting "How long a conversation is remembered". If
-  that setting is removed (the reading on removing the close time and
-  the memory), what does the expiry count from? a) Its own fixed time,
-  two minutes after the last entry. b) The end of the conversation. c)
-  Its own setting, per household. Suggested answer: a), which keeps
-  today's behaviour without the memory setting. (from 2. Next)
-  [summoning] [approvals]
+- What is the default length of the long silence that ends a conversation,
+  and the setting's key and admin page? See
+  [summoning](../voice/summoning.md#open-questions).
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in

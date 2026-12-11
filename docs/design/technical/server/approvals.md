@@ -102,14 +102,11 @@ Status: draft.
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or
   admin approval, and a personal approval from background work, stays.
-- **A conversation counts as stopped when the assistant's memory of it
-  runs out.** That is two minutes after its last entry by default (the
-  setting "How long a conversation is remembered"). From then on the
+- **A conversation counts as stopped two minutes after its last
+  entry.** The two minutes are fixed, not a setting, and no longer tied
+  to how long the assistant remembers a conversation. From then on the
   next request starts a new conversation. This is the moment an ignored
   personal approval counts as No and the reminders stop.
-  If the reading on removing the close time and the memory stands (open
-  questions, To confirm), this falls away; see the open question on what
-  an approval's expiry counts from.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
@@ -162,11 +159,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- An approval runs out two minutes after the conversation's last entry,
-  counted with the setting "How long a conversation is remembered". If
-  that setting is removed (the reading on removing the close time and
-  the memory), what does the expiry count from? a) Its own fixed time,
-  two minutes after the last entry. b) The end of the conversation. c)
-  Its own setting, per household. Suggested answer: a), which keeps
-  today's behaviour without the memory setting. (from 2. Next)
-  [summoning] [approvals]
+None at the moment.

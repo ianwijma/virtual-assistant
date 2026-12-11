@@ -173,20 +173,15 @@ Status: agreed.
   set-up pane and the accent picker** are in
   [components](components.md#the-composed-components).
 
-- **The field for "How long a conversation is remembered"** (issue #198) is
-  built later, after the Admin backend package and the Speech page pull
-  requests #175 and #177. The server part of the setting goes in first.
-  If the reading on removing the close time and the memory stands (open
-  questions, To confirm), this falls away.
+- **The fields for the conversation settings** (how a wake-word or typed
+  conversation goes on, and the long silence that ends it, per household
+  with an override per device) are not placed yet. Their admin page is an
+  open question below.
 
 ## Open questions
 
-- Which admin page holds the field for "How long a conversation is
-  remembered" (issue #198)?
-  Suggested answer: the Speech page, in a new group "Conversation".
-- What are the label and unit of that field?
-  Suggested answer: the label "How long a conversation is remembered", a
-  number in minutes, from 1 to 60. A preview picture is made before this
-  is asked.
+- What is the default length of the long silence that ends a
+  conversation, and the setting's key and admin page? See
+  [summoning](../technical/voice/summoning.md#open-questions).
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.

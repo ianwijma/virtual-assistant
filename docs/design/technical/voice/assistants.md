@@ -64,8 +64,8 @@ device. A household can have several, each a distinct character.
   devices. The other person does not have to accept for now; that can be
   added later.
 - **There is no two-minute memory after a close.** It was made for a
-  conversation that closes on silence, and is removed (a reading, see
-  [summoning](summoning.md#open-questions)). The assistant remembers a
+  conversation that closes after a fixed time of silence, and is removed
+  (see [summoning](summoning.md#how-a-conversation-closes)). The assistant remembers a
   conversation while it is open.
 - **That memory is kept in memory, forgotten on restart.** After a
   restart of the server the next request starts fresh. The conversation's
@@ -91,9 +91,7 @@ device. A household can have several, each a distinct character.
   memory for the whole household. A recognised person does not get it,
   and a guest does not get a person's.
 - **The "how long a conversation is remembered" setting is removed,** as
-  the close time is (a reading, see [summoning](summoning.md#open-questions)).
-  The text in [settings](../server/settings.md#how-long-a-conversation-is-remembered)
-  follows when the readings are confirmed.
+  the close time is (see [summoning](summoning.md#how-a-conversation-closes)).
 - **Long-term memory comes after the first release.** An assistant keeps
   a fact when a person asks it to remember, or when it proposes one and
   the person agrees. A person sees, changes and removes their memories
@@ -161,14 +159,17 @@ conversation with a start and an end, which the server tracks.
   assistant says, never the person's words. The server therefore sends
   the text the assistant speaks apart from the transcript of the person.
   The device remembers whether the line is switched on.
-- **A call started with a button (`call.start`) or by typing stays open
-  until the person ends it,** with End or `call.end`. For the whole call
-  the assistant listens without a wake word, for every request.
-- **A conversation started by the wake word** goes on as the household
-  setting says (a reading): in "Continuous" it stays open until a long
-  silence or a spoken end; in "The assistant decides", the default, it
-  ends after each answer unless the reply carries `[[listen]]`. It also
-  ends with End where the device has one. See
+- **A call started with a button (`call.start`) stays open until the
+  person ends it,** with End or `call.end`. For the whole call the
+  assistant listens without a wake word, for every request. The
+  conversation setting below does not apply to it.
+- **A conversation started by the wake word, or typed,** goes on as the
+  household setting says (with an override per device): in "Continuous"
+  it stays open until a long silence or a spoken end, and anyone may
+  speak without the wake word; in "The assistant decides", the default,
+  it ends after each answer unless the reply carries `[[listen]]`. It
+  also ends with End where the device has one. The long silence is a
+  setting per household with an override per device. See
   [summoning](summoning.md#how-a-conversation-closes).
 - **The device sends three messages for a call:** `call.start`, which
   names the assistant, `call.mute`, with `muted` true or false, and
@@ -199,8 +200,8 @@ is used.
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | How long a device listens for the request after a lone wake word | 8 seconds |
-| How a wake-word conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
-| The long silence that ends a wake-word conversation | Not set yet. See the open questions in [summoning](summoning.md#open-questions) |
+| How a wake-word or typed conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
+| The long silence that ends a wake-word or typed conversation | Default not yet set. Set per household, with an override per device. See the open question in [summoning](summoning.md#open-questions) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
@@ -224,6 +225,9 @@ is used.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
   assistant.
+- What is the default length of the long silence that ends a conversation,
+  and the setting's key and admin page? See
+  [summoning](summoning.md#open-questions).
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

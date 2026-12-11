@@ -1,8 +1,8 @@
 # Memory in the harness
 
 Keeping a long conversation short, and what an assistant remembers for
-longer. Part of [the harness design](README.md). How long a
-conversation is remembered, and that the text of every conversation is
+longer. Part of [the harness design](README.md). That a conversation is
+remembered while it is open, and that the text of every conversation is
 kept, is decided in [assistants](../voice/assistants.md).
 
 Status: draft. Long-term memory is after the first release.

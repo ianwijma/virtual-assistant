@@ -52,9 +52,10 @@ Status: draft.
 
 ## Follow-up without the wake word
 
-How a conversation started by the wake word goes on is a setting per
-household, with an override per device (a reading, see
-[summoning](summoning.md#how-a-conversation-closes)):
+How a conversation started by the wake word, or typed, goes on is a
+setting per household, with an override per device. A call started with a
+button is not affected: it stays open until End. See
+[summoning](summoning.md#how-a-conversation-closes):
 
 - **"The assistant decides"** is the default. After each answer the
   conversation ends, unless the reply carried the "keep listening" tag.
@@ -67,8 +68,8 @@ Anyone may give the answer after "keep listening", not only the person
 who started. It is handled with the permissions of the person who
 started the conversation, whoever gives it. This is the explicit
 follow-up state of [summoning](summoning.md): it is entered for a stated reason and has a
-visible end. Whether anyone may answer in the continuous mode is an open
-question there.
+visible end. In the continuous mode, too, anyone may speak without the
+wake word.
 
 ## Settings
 

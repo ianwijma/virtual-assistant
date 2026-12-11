@@ -31,9 +31,11 @@ Status: agreed.
 - **The figure lives on the idle screen.** There is no written hint of
   how to call it, since a tablet can have several assistants, each with
   its own wake word.
-- **The conversation closes after 20 to 30 seconds without speech,** and
-  the idle screen returns. The time is set for the whole server, and
-  may also be set per device.
+- **The conversation closes** on End, a spoken end, or, for a wake-word
+  or typed conversation, a long silence or an answer with no keep-listening
+  tag, and the idle screen returns. The silence is set per household and
+  may be set per device. See
+  [summoning](../technical/voice/summoning.md#how-a-conversation-closes).
 - **When an assistant is active it stands on a stage.** See
   [assistant visuals](assistant-visuals.md).
 - **In the dark the tablet follows the light in the room, on one
@@ -88,9 +90,9 @@ Status: agreed.
   hours that can be set.
 - **For the dark, a tablet's settings hold which of the two screens is
   used and the hours.**
-- **The close time and the winding down are an open question.** Nothing
-  closes a conversation on silence now. See
-  [summoning](../technical/voice/summoning.md#open-questions).
+- **There is no winding down.** The character does not count down to a
+  close. See
+  [summoning](../technical/voice/summoning.md#how-a-conversation-closes).
 - **The shelf holds up to three glance bars, the most pressing ones:**
   alarms first, then urgent items such as approvals and notifications
   that need attention, then one or two household lists chosen for this

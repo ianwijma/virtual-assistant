@@ -406,14 +406,11 @@ This is answered in
 The character starts from the state of the device, which the server
 already sends, as in [character](character.md): idle, listening,
 thinking, speaking, follow-up, refusing and ringing, with the flags
-muted, winding down before a conversation closes, and a notification
-arrived. To these the device adds what it knows itself: asleep in the
+muted and a notification arrived. To these the device adds what it knows itself: asleep in the
 dark, and home not reachable. Waiting and not recognised, from
 [assistant visuals](../../visual/assistant-visuals.md) and
 [the tablet](../../visual/tablet.md), follow from the conversation and
 from who was recognised, which the server also sends.
-
-If the reading on removing the close time and the memory stands (open questions, To confirm), the winding-down state falls away.
 
 **Layers.** Each layer adds to the ones below it. They are worked out in
 finer detail, with the channels and the computed movement, in
