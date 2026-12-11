@@ -302,6 +302,22 @@ core.
   disappear, so when a person starts talking to the assistant, the device
   checks whether it has a microphone and shows a warning or an error when
   it has none.
+- **The search for servers keeps running while the server step is
+  open.** Servers appear in the list as they are found and disappear
+  when they go away. While no server is found yet, the step shows
+  "Looking for servers" with a loader, and the "Type the address" link is
+  there from the start. When the chosen server goes away, the choice is
+  cleared and Continue turns off until a server is chosen again or an
+  address is typed; a typed address is kept. A server whose record has a
+  readable `v` and whose protocol major differs is listed dimmed, not
+  choosable, with the note "Needs an update". A record with no `v`, or a `v` that is not a
+  number, is listed as normal; `session.hello` checks the version.
+  Continue on the last pane is on at once, and the room suggestions fill
+  in when the server's answer arrives. Registering before the list has
+  arrived waits for it at most 10 seconds, asking once more; without a
+  list the pane shows "Could not get the household's rooms. Try again."
+  and nothing is registered. See
+  [pairing](../server/pairing.md#the-five-steps-of-setting-up-a-device).
 
 ### Connecting to a server
 
