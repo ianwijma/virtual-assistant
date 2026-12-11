@@ -34,9 +34,19 @@ impl Admin {
                     .iter()
                     .filter_map(|list| list.owner.as_ref())
                     .collect();
-                for owner in owners {
+                // No entry, no private reply.
+                if let Err(error) =
                     self.access_log
-                        .note(actor, owner, AdminAccessKind::Read, &envelope.kind);
+                        .note_all(actor, owners, AdminAccessKind::Read, &envelope.kind)
+                {
+                    tracing::warn!("cannot write the access entries: {error}");
+                    self.refuse(
+                        actor,
+                        envelope.id,
+                        AdminRefusedReason::ServiceFailed,
+                        Some("the lists cannot be read".to_string()),
+                    );
+                    return Ok(true);
                 }
                 self.reply(actor, envelope.id, &HouseholdLists { lists });
             }

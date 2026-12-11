@@ -45,9 +45,19 @@ impl Admin {
             .filter(|timer| timer.kind == TimerKind::Reminder)
             .filter_map(|timer| timer.set_by.clone())
             .collect();
-        for owner in &owners {
+        // No entry, no private reply.
+        if let Err(error) =
             self.access_log
-                .note(actor, owner, AdminAccessKind::Read, &envelope.kind);
+                .note_all(actor, &owners, AdminAccessKind::Read, &envelope.kind)
+        {
+            tracing::warn!("cannot write the access entries: {error}");
+            self.refuse(
+                actor,
+                envelope.id,
+                AdminRefusedReason::ServiceFailed,
+                Some("the timers cannot be read".to_string()),
+            );
+            return Ok(true);
         }
         let timers = household
             .into_iter()
