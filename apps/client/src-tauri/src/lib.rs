@@ -29,6 +29,8 @@ use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
 use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
+#[cfg(desktop)]
+use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::sync::SyncClient;
 use heem_protocol::session::Capabilities;
 #[cfg(desktop)]
@@ -175,11 +177,23 @@ fn desktop_voice_taps() -> (
             return (VoiceTaps::default(), None);
         }
     };
-    let (inbox, listening, voice) = voice::desktop_voice(
+    let (taps, voice, listening) = voice_taps(
         Arc::new(DeviceSoundIn::new()),
         speaker,
         voice::EchoCancelling::On,
     );
+    (taps, Some((voice, listening)))
+}
+
+/// The voice on this microphone and speaker, with the taps that feed it from
+/// the relay. Free of devices, so a test starts the desktop through it too.
+#[cfg(desktop)]
+fn voice_taps(
+    sound_in: Arc<dyn SoundIn>,
+    sound_out: Arc<dyn SoundOut>,
+    echo: voice::EchoCancelling,
+) -> (VoiceTaps, voice::DesktopVoice, voice::ListeningSwitch) {
+    let (inbox, listening, voice) = voice::desktop_voice(sound_in, sound_out, echo);
     let text_inbox = inbox.clone();
     let session_inbox = inbox.clone();
     let taps = VoiceTaps {
@@ -194,7 +208,7 @@ fn desktop_voice_taps() -> (
             ..Capabilities::default()
         }),
     };
-    (taps, Some((voice, listening)))
+    (taps, voice, listening)
 }
 
 /// The relay core as the app sets it up from its data folder, with the device
