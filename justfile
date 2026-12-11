@@ -54,6 +54,7 @@ typecheck:
 # Run the tests.
 test:
     cargo nextest run --workspace --no-tests=pass
+    cargo nextest run -p heem-bridge --features android-voice
     bunx vitest run --passWithNoTests
 
 # Build the core for the browser.
