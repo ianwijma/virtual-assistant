@@ -414,6 +414,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         }
         // A `listen` tag left from an earlier answer does not count for this one.
         self.state_sink.take_listen_heard();
+        self.link.take_stopped_while_thinking();
         let device = &self.origin.actor.device;
         // The assistant whose wake phrase was heard answers; the session's own is the fallback.
         let assistant = self
@@ -471,6 +472,11 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 async move { link.end_turn_when_ready(interrupted, keep_listening).await },
             );
         } else {
+            // A stop word that came while Thinking: the summoner speaks by now, so it
+            // takes the stop word before the end, and the device ends Idle.
+            if self.link.take_stopped_while_thinking() && interrupted {
+                self.summoner.lock().unwrap().on_stop_word(device);
+            }
             end_turn_in_summoner(&self.summoner, device, &outcome, keep_listening);
             if interrupted {
                 if self.summoner.lock().unwrap().state(device) == SummoningState::Listening {
@@ -513,6 +519,9 @@ pub struct SessionLink {
     closed: AtomicBool,
     /// The check took a talk-over before the device's stop report ended the cut answer.
     talked_over_early: AtomicBool,
+    /// A stop word came while the summoner was still Thinking (waiting for the speaker
+    /// match): the summoner ignored it, so the answer's end must end Idle, not Listening.
+    stopped_while_thinking: AtomicBool,
 }
 
 impl SessionLink {
@@ -530,7 +539,24 @@ impl SessionLink {
             listen_count: AtomicU64::new(0),
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
+            stopped_while_thinking: AtomicBool::new(false),
         }
+    }
+
+    /// The person said a stop word. While the summoner is Thinking it cannot take it, so
+    /// the link remembers it for the end of the answer.
+    fn stop_word(&self) {
+        let mut summoner = self.summoner.lock().unwrap();
+        if summoner.state(&self.device) == SummoningState::Thinking {
+            self.stopped_while_thinking.store(true, Ordering::SeqCst);
+        } else {
+            summoner.on_stop_word(&self.device);
+        }
+    }
+
+    /// Whether a stop word came while Thinking. Forgets it.
+    fn take_stopped_while_thinking(&self) -> bool {
+        self.stopped_while_thinking.swap(false, Ordering::SeqCst)
     }
 
     /// The session ends: no timer and no late answer end may move the device on.
@@ -593,9 +619,15 @@ impl SessionLink {
         if self.is_closed() {
             return;
         }
+        let stopped = self.take_stopped_while_thinking();
         let listening = {
             let mut summoner = self.summoner.lock().unwrap();
             match summoner.state(&self.device) {
+                // A stop word came while the summoner still thought: the device ends Idle.
+                SummoningState::Speaking if stopped => {
+                    summoner.on_stop_word(&self.device);
+                    false
+                }
                 SummoningState::Speaking if interrupted => {
                     summoner.on_talked_over(&self.device);
                     true
@@ -797,13 +829,13 @@ impl SummonerCheck {
 impl SummonCheck for SummonerCheck {
     async fn on_stop_word(&self) {
         // The loop cut the answer: the device goes Idle and is told so.
-        self.summoner.lock().unwrap().on_stop_word(&self.device);
+        self.link.stop_word();
         self.state_sink.refresh();
     }
 
     async fn check(&self, heard_text: &str) -> SummonVerdict {
         if is_stop_word(heard_text) {
-            self.summoner.lock().unwrap().on_stop_word(&self.device);
+            self.link.stop_word();
             return SummonVerdict::NotForAssistant;
         }
         match self.state_now() {
@@ -1427,6 +1459,24 @@ mod tests {
             check.check("Hey Jeff and tomorrow").await,
             for_assistant("and tomorrow")
         );
+    }
+
+    #[tokio::test]
+    async fn a_stop_word_while_thinking_ends_idle_when_the_speaker_wait_is_over() {
+        let (check, summoner, _, _) = rig_with_owner(None);
+        summoner
+            .lock()
+            .unwrap()
+            .set_speaker_wait(&kitchen(), Some(100));
+        check.check("Hey Jeff what time is it").await;
+        answer_ready(&summoner);
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        check.on_stop_word().await;
+        // The summoner could not take it yet.
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        // The loop's report that the answer was cut, then the speaker time-out.
+        check.link().end_turn_when_ready(true, false).await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
     }
 
     #[tokio::test]
