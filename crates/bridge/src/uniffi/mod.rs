@@ -49,6 +49,9 @@ const MAX_HELD_NOTIFICATIONS: usize = 32;
 /// seconds. Only a guard against a track that never plays.
 const MAX_WRITTEN_SAMPLES: usize = 10 * 16_000;
 
+/// Played frames waiting to be fed to the echo canceller: one second, at most.
+const MAX_READY_FRAMES: usize = 50;
+
 /// What this module sends on the connection.
 enum Outgoing {
     /// A cleaned microphone frame.
@@ -78,6 +81,11 @@ pub trait VoiceListener: Send + Sync {
     /// state the answer is over and the next speech starts a new answer.
     fn speech_state_changed(&self, state: String);
 
+    /// The connection's session ended: drop what is queued and stop the
+    /// track, without reporting (the server's session is gone). Start a new
+    /// track generation (`voice_speech_reset`).
+    fn voice_session_ended(&self);
+
     /// Show a notification. `arrival` is `silent`, `sound` or `spoken`.
     fn show_notification(
         &self,
@@ -99,11 +107,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// What waits to be sent. Playback reports go first, so a stop report never
-/// sits behind microphone audio.
+/// sits behind microphone audio. Every item carries the session generation
+/// it was queued in; an item of an earlier session is never sent.
 #[derive(Default)]
 struct Queues {
-    reports: VecDeque<(Instant, Played)>,
-    sound: VecDeque<(Instant, Vec<u8>)>,
+    reports: VecDeque<(Instant, u64, Played)>,
+    sound: VecDeque<(Instant, u64, Vec<u8>)>,
+    /// The current session; `session_ended` moves it on.
+    generation: u64,
     closed: bool,
 }
 
@@ -118,7 +129,8 @@ impl Outbox {
     fn push_sound(&self, bytes: Vec<u8>) {
         {
             let mut queues = lock(&self.queues);
-            queues.sound.push_back((Instant::now(), bytes));
+            let generation = queues.generation;
+            queues.sound.push_back((Instant::now(), generation, bytes));
             while queues.sound.len() > MAX_QUEUED_FRAMES {
                 queues.sound.pop_front();
             }
@@ -129,27 +141,38 @@ impl Outbox {
     fn push_report(&self, played: Played) {
         {
             let mut queues = lock(&self.queues);
-            queues.reports.push_back((Instant::now(), played));
-            // A periodic report is replaced by a newer one; a stop report stays.
+            let generation = queues.generation;
+            queues
+                .reports
+                .push_back((Instant::now(), generation, played));
+            // A progress report is replaced by a newer one; a stop report is
+            // never dropped while its session lives.
             while queues.reports.len() > MAX_QUEUED_REPORTS {
                 match queues
                     .reports
                     .iter()
-                    .position(|(_, report)| !report.playback_stopped)
+                    .position(|(_, _, report)| !report.playback_stopped)
                 {
                     Some(index) => queues.reports.remove(index),
-                    None => queues.reports.pop_front(),
+                    None => break,
                 };
             }
         }
         self.wake.notify_one();
     }
 
-    /// A connection ended: nothing queued before now is sent.
-    fn discard_queued(&self) {
+    /// A session ended: nothing queued before now is sent, not even an item
+    /// the sender already took and has not yet sent.
+    fn end_session(&self) {
         let mut queues = lock(&self.queues);
+        queues.generation += 1;
         queues.sound.clear();
         queues.reports.clear();
+    }
+
+    /// Whether an item taken in `generation` may still be sent.
+    fn is_current(&self, generation: u64) -> bool {
+        lock(&self.queues).generation == generation
     }
 
     fn close(&self) {
@@ -157,21 +180,24 @@ impl Outbox {
         self.wake.notify_one();
     }
 
-    /// The next item to send, reports first; items that waited too long are
-    /// dropped. `Err` when the outbox is closed.
-    fn take_next(&self) -> Result<Option<Outgoing>, ()> {
+    /// The next item to send with the generation it was queued in, reports
+    /// first. Microphone frames and progress reports that waited too long are
+    /// dropped; a stop report never expires. `Err` when the outbox is closed.
+    fn take_next(&self) -> Result<Option<(u64, Outgoing)>, ()> {
         let mut queues = lock(&self.queues);
         if queues.closed {
             return Err(());
         }
-        while let Some((queued_at, played)) = queues.reports.pop_front() {
-            if queued_at.elapsed() <= MAX_REPORT_AGE {
-                return Ok(Some(Outgoing::Played(played)));
+        let current = queues.generation;
+        while let Some((queued_at, generation, played)) = queues.reports.pop_front() {
+            let fresh = played.playback_stopped || queued_at.elapsed() <= MAX_REPORT_AGE;
+            if fresh && generation == current {
+                return Ok(Some((generation, Outgoing::Played(played))));
             }
         }
-        while let Some((queued_at, bytes)) = queues.sound.pop_front() {
-            if queued_at.elapsed() <= MAX_FRAME_AGE {
-                return Ok(Some(Outgoing::Sound(bytes)));
+        while let Some((queued_at, generation, bytes)) = queues.sound.pop_front() {
+            if queued_at.elapsed() <= MAX_FRAME_AGE && generation == current {
+                return Ok(Some((generation, Outgoing::Sound(bytes))));
             }
         }
         Ok(None)
@@ -188,10 +214,22 @@ struct SpeechTrack {
     head: u64,
     /// Played samples that do not yet fill a frame.
     partial: Vec<i16>,
+    /// Head advance not yet matched by registered samples: the head can move
+    /// before the write that fed it is registered. Consumed when they are.
+    owed: u64,
+    /// Whole played frames not yet fed, one goes to each microphone frame.
+    ready: VecDeque<AudioFrame>,
+    /// The track generation Kotlin last started.
+    generation: u64,
 }
 
 impl SpeechTrack {
-    fn written(&mut self, pcm: &[u8]) {
+    /// Samples the track accepted from a write of `generation`; a write of an
+    /// earlier track is ignored.
+    fn written(&mut self, pcm: &[u8], generation: u64) {
+        if generation != self.generation {
+            return;
+        }
         let (pairs, _) = pcm.as_chunks::<2>();
         self.written
             .extend(pairs.iter().map(|pair| i16::from_le_bytes(*pair)));
@@ -200,32 +238,40 @@ impl SpeechTrack {
         }
     }
 
-    fn reset(&mut self) {
-        *self = Self::default();
+    /// A new track generation starts: nothing of the old one is left.
+    fn reset(&mut self, generation: u64) {
+        *self = Self {
+            generation,
+            ..Self::default()
+        };
     }
 
-    /// The played frames for one microphone frame, given the track's playback
-    /// head: exactly the samples the head advanced since the last call, in
-    /// whole frames. A call where the head did not advance gives none, and
-    /// the canceller takes a silent frame in its place.
-    fn played_frames(&mut self, head: u64) -> Vec<AudioFrame> {
+    /// The played frame for one microphone frame, given the track's playback
+    /// head: the samples the head advanced since the last call, in whole
+    /// frames, one frame per call; the rest waits for the next calls. None
+    /// when nothing played, and the canceller takes a silent frame instead.
+    fn played_frame(&mut self, head: u64) -> Option<AudioFrame> {
         // A head below the last one: the track started again without a reset.
         let advance = head.saturating_sub(self.head);
         self.head = head;
-        let popped = usize::try_from(advance)
+        let due = self.owed.saturating_add(advance);
+        let popped = usize::try_from(due)
             .unwrap_or(usize::MAX)
             .min(self.written.len());
+        self.owed = due - popped as u64;
         self.partial.extend(self.written.drain(..popped));
-        if self.written.is_empty() && advance == 0 && !self.partial.is_empty() {
+        if self.written.is_empty() && due == 0 && !self.partial.is_empty() {
             // The speech ended mid-frame: finish the frame with silence.
             self.partial.resize(FRAME_SAMPLES, 0);
         }
-        let mut frames = Vec::new();
         while self.partial.len() >= FRAME_SAMPLES {
             let samples = self.partial.drain(..FRAME_SAMPLES).collect();
-            frames.push(AudioFrame { samples });
+            self.ready.push_back(AudioFrame { samples });
         }
-        frames
+        while self.ready.len() > MAX_READY_FRAMES {
+            self.ready.pop_front();
+        }
+        self.ready.pop_front()
     }
 }
 
@@ -301,7 +347,11 @@ impl Hub {
             loop {
                 match sending.take_next() {
                     Err(()) => break,
-                    Ok(Some(item)) => {
+                    Ok(Some((generation, item))) => {
+                        // The session may have ended since the item was taken.
+                        if !sending.is_current(generation) {
+                            continue;
+                        }
                         if !sink(item).await {
                             tracing::debug!("a voice item was not sent");
                         }
@@ -320,34 +370,56 @@ impl Hub {
         }
     }
 
+    /// A session ended: queued items and the echo and track state are
+    /// dropped, then the listener is told (no lock held) to flush playback.
     fn session_ended(&self) {
-        if let Some(attached) = lock(&self.attached).as_ref() {
-            attached.outbox.discard_queued();
+        let had_session = {
+            let mut attached = lock(&self.attached);
+            match attached.as_mut() {
+                Some(attached) => {
+                    attached.outbox.end_session();
+                    // No Kotlin generation is this one: writes and head readings
+                    // of the old track are ignored until `voice_speech_reset`.
+                    attached.track.reset(u64::MAX);
+                    if let Ok(echo) = EchoCanceller::new() {
+                        attached.echo = echo;
+                    }
+                    true
+                }
+                None => false,
+            }
+        };
+        if had_session && let Some(listener) = self.listener() {
+            listener.voice_session_ended();
         }
     }
 
-    fn microphone_frame(&self, pcm: &[u8], playback_head_samples: u64) {
+    fn microphone_frame(&self, pcm: &[u8], track_generation: u64, playback_head_samples: u64) {
         let Some(heard) = samples_of(pcm) else { return };
         let mut attached = lock(&self.attached);
         let Some(attached) = attached.as_mut() else {
             return;
         };
-        for played in attached.track.played_frames(playback_head_samples) {
+        // A frame of a stale track generation is still sent, but its head says
+        // nothing about the speech now registered.
+        if track_generation == attached.track.generation
+            && let Some(played) = attached.track.played_frame(playback_head_samples)
+        {
             attached.echo.push_played(&played);
         }
         let cleaned = attached.echo.clean(&heard);
         attached.outbox.push_sound(bytes_of(&cleaned));
     }
 
-    fn speech_written(&self, pcm: &[u8]) {
+    fn speech_written(&self, pcm: &[u8], track_generation: u64) {
         if let Some(attached) = lock(&self.attached).as_mut() {
-            attached.track.written(pcm);
+            attached.track.written(pcm, track_generation);
         }
     }
 
-    fn speech_reset(&self) {
+    fn speech_reset(&self, track_generation: u64) {
         if let Some(attached) = lock(&self.attached).as_mut() {
-            attached.track.reset();
+            attached.track.reset(track_generation);
         }
     }
 
@@ -475,27 +547,30 @@ pub fn voice_unlisten() {
     hub().unlisten();
 }
 
-/// One 20 ms microphone frame (640 bytes) and the speech track's playback
-/// head: the samples it has played since it started (0 when it has not).
-/// Echo is taken out, then the frame goes to the server. A frame of another
-/// size is ignored.
+/// One 20 ms microphone frame (640 bytes), the track generation the head
+/// belongs to, and the speech track's playback head: the samples it has
+/// played since it started (0 when it has not). Echo is taken out, then the
+/// frame goes to the server. A frame of another size is ignored. A frame of
+/// a stale track generation is sent, but no played speech is fed for it.
 #[uniffi::export]
-pub fn voice_microphone_frame(pcm: Vec<u8>, playback_head_samples: u64) {
-    hub().microphone_frame(&pcm, playback_head_samples);
+pub fn voice_microphone_frame(pcm: Vec<u8>, track_generation: u64, playback_head_samples: u64) {
+    hub().microphone_frame(&pcm, track_generation, playback_head_samples);
 }
 
 /// The bytes of speech (16-bit little-endian, any length) the speech track
-/// accepted from a write. Call it with the count the write returned.
+/// accepted from a write, with the track generation it was written to. Call
+/// it with the count the write returned. Ignored when the generation is stale.
 #[uniffi::export]
-pub fn voice_speech_written(pcm: Vec<u8>) {
-    hub().speech_written(&pcm);
+pub fn voice_speech_written(pcm: Vec<u8>, track_generation: u64) {
+    hub().speech_written(&pcm, track_generation);
 }
 
-/// The speech track was flushed or restarted: its playback head starts from
-/// zero and nothing written is left to play.
+/// A new track generation starts (after a flush, a recreated track or the end
+/// of a session): its playback head starts from zero and nothing written is
+/// left to play. Earlier generations are ignored from now on.
 #[uniffi::export]
-pub fn voice_speech_reset() {
-    hub().speech_reset();
+pub fn voice_speech_reset(track_generation: u64) {
+    hub().speech_reset(track_generation);
 }
 
 /// Tell the server how far the speaker has played.
@@ -533,6 +608,10 @@ mod tests {
 
         fn speech_state_changed(&self, state: String) {
             self.states.send(state).unwrap();
+        }
+
+        fn voice_session_ended(&self) {
+            self.states.send("session_ended".into()).unwrap();
         }
 
         fn show_notification(&self, id: String, title: String, body: String, arrival: String) {
@@ -656,16 +735,51 @@ mod tests {
         });
         assert!(matches!(
             outbox.take_next(),
-            Ok(Some(Outgoing::Played(played))) if played.samples_played == 5
+            Ok(Some((_, Outgoing::Played(played)))) if played.samples_played == 5
         ));
-        let Ok(Some(Outgoing::Sound(first))) = outbox.take_next() else {
+        let Ok(Some((_, Outgoing::Sound(first)))) = outbox.take_next() else {
             panic!("no sound");
         };
         assert_eq!(first, vec![3]);
-        outbox.discard_queued();
+        outbox.end_session();
         assert!(matches!(outbox.take_next(), Ok(None)));
         outbox.close();
         assert!(outbox.take_next().is_err());
+    }
+
+    #[test]
+    fn a_stop_report_survives_age_and_overflow_and_a_stale_item_is_not_sent() {
+        let outbox = Outbox::default();
+        let stopped = |samples_played| Played {
+            samples_played,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        };
+        outbox.push_report(stopped(7));
+        for number in 0..(MAX_QUEUED_REPORTS + 4) {
+            outbox.push_report(Played {
+                samples_played: number as u64,
+                output_delay_ms: 0,
+                playback_stopped: false,
+            });
+        }
+        {
+            // Everything has waited longer than any age limit.
+            let mut queues = lock(&outbox.queues);
+            let old = Instant::now() - MAX_REPORT_AGE - Duration::from_secs(1);
+            for entry in queues.reports.iter_mut() {
+                entry.0 = old;
+            }
+        }
+        let Ok(Some((generation, Outgoing::Played(played)))) = outbox.take_next() else {
+            panic!("the stop report was lost");
+        };
+        assert!(played.playback_stopped && played.samples_played == 7);
+        assert!(matches!(outbox.take_next(), Ok(None)));
+        // A taken item is not sent once the session has ended.
+        assert!(outbox.is_current(generation));
+        outbox.end_session();
+        assert!(!outbox.is_current(generation));
     }
 
     #[test]
@@ -674,24 +788,44 @@ mod tests {
         let samples: Vec<i16> = (0..(FRAME_SAMPLES * 2) as i16).collect();
         let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         // A burst of two frames is accepted at once.
-        track.written(&pcm);
-        assert!(track.played_frames(0).is_empty());
+        track.written(&pcm, 0);
+        assert!(track.played_frame(0).is_none());
         // Half a frame played: nothing whole yet.
-        assert!(track.played_frames(160).is_empty());
+        assert!(track.played_frame(160).is_none());
         // The head reaches one frame: the first frame, exactly.
-        let frames = track.played_frames(320);
-        assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].samples, samples[..FRAME_SAMPLES]);
+        let frame = track.played_frame(320).unwrap();
+        assert_eq!(frame.samples, samples[..FRAME_SAMPLES]);
         // The head stalls: nothing, the canceller feeds silence.
-        assert!(track.played_frames(320).is_empty());
+        assert!(track.played_frame(320).is_none());
         // Played to the end.
-        let frames = track.played_frames(640);
-        assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].samples, samples[FRAME_SAMPLES..]);
-        // A reset starts again from zero.
-        track.reset();
-        track.written(&pcm[..FRAME_BYTES]);
-        assert_eq!(track.played_frames(320).len(), 1);
+        let frame = track.played_frame(640).unwrap();
+        assert_eq!(frame.samples, samples[FRAME_SAMPLES..]);
+        // A reset starts again from zero, on a new generation; old writes are ignored.
+        track.reset(1);
+        track.written(&pcm, 0);
+        track.written(&pcm[..FRAME_BYTES], 1);
+        assert!(track.played_frame(320).is_some());
+        assert!(track.played_frame(320).is_none());
+    }
+
+    #[test]
+    fn a_head_that_moves_before_the_write_is_registered_is_owed_not_lost() {
+        let mut track = SpeechTrack::default();
+        let samples: Vec<i16> = (0..(FRAME_SAMPLES * 2) as i16).collect();
+        let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        // The head moves a whole frame, then two frames are registered.
+        assert!(track.played_frame(320).is_none());
+        track.written(&pcm, 0);
+        // The owed frame is consumed, exactly, on the next call.
+        let frame = track.played_frame(320).unwrap();
+        assert_eq!(frame.samples, samples[..FRAME_SAMPLES]);
+        // A head that jumps two frames feeds one frame per call; the rest waits.
+        track.written(&pcm, 0);
+        let first = track.played_frame(960).unwrap();
+        assert_eq!(first.samples, samples[FRAME_SAMPLES..]);
+        let second = track.played_frame(960).unwrap();
+        assert_eq!(second.samples, samples[..FRAME_SAMPLES]);
+        assert!(track.played_frame(960).is_none());
     }
 
     #[test]
@@ -706,8 +840,8 @@ mod tests {
         let hub = Hub::default();
         hub.attach(sink, runtime.handle());
 
-        hub.microphone_frame(&[0_u8; FRAME_BYTES], 0);
-        hub.microphone_frame(&[0_u8; 10], 0);
+        hub.microphone_frame(&[0_u8; FRAME_BYTES], 0, 0);
+        hub.microphone_frame(&[0_u8; 10], 0, 0);
         let Outgoing::Sound(bytes) = sent_rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
             panic!("not sound");
         };
