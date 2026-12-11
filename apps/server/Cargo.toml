@@ -43,6 +43,7 @@ tracing-subscriber = { workspace = true }
 heem-bridge = { workspace = true, features = ["native-network"] }
 tokio-rustls = { workspace = true }
 tokio-tungstenite = { workspace = true }
+zip = { workspace = true }
 
 [lints]
 workspace = true

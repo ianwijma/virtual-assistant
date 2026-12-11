@@ -553,13 +553,20 @@ mod tests {
     struct FakeNetwork {
         requests: StdMutex<Vec<Request>>,
         stall_first: bool,
+        /// The zip every request is answered with.
+        served: Vec<u8>,
     }
 
     impl FakeNetwork {
         fn new(stall_first: bool) -> Arc<Self> {
+            Self::serving(stall_first, AXOLOTL.to_vec())
+        }
+
+        fn serving(stall_first: bool, served: Vec<u8>) -> Arc<Self> {
             Arc::new(Self {
                 requests: StdMutex::new(Vec::new()),
                 stall_first,
+                served,
             })
         }
 
@@ -597,11 +604,12 @@ mod tests {
                 requests.len()
             };
             let stall = self.network.stall_first && count == 1;
+            let served = self.network.served.clone();
             async move {
                 if stall {
                     futures::future::pending::<()>().await;
                 }
-                Ok(AXOLOTL.to_vec())
+                Ok(served)
             }
             .boxed()
         }
@@ -722,17 +730,75 @@ mod tests {
     }
 
     fn told_for(assistant: &str) -> AssistantFigures {
+        told_version(assistant, "1", AXOLOTL)
+    }
+
+    /// The axolotl as one version of it, whose zip is `package_bytes`.
+    fn told_version(assistant: &str, version: &str, package_bytes: &[u8]) -> AssistantFigures {
         AssistantFigures {
             assistants: vec![AssistantFigure {
                 assistant_id: AssistantId(assistant.to_string()),
                 figure: Some(FigurePackageRef {
                     figure_id: "axolotl".to_string(),
-                    figure_version: "1".to_string(),
-                    package_hash: package_hash(AXOLOTL),
+                    figure_version: version.to_string(),
+                    package_hash: package_hash(package_bytes),
                     choices: BTreeMap::new(),
                 }),
             }],
         }
+    }
+
+    /// An updated figure: the device holds version 1, kept and assigned. The
+    /// server tells version 2 with another hash. It is fetched once, shown, and
+    /// the next snapshot of it is served from the store.
+    #[test]
+    fn an_updated_figure_is_fetched_once_and_then_used_from_the_store() {
+        let (_dir, store) = new_store();
+        let version_two: Vec<u8> = [AXOLOTL, b"-version-2"].concat();
+        let (hash_one, hash_two) = (package_hash(AXOLOTL), package_hash(&version_two));
+        assert_ne!(hash_one, hash_two);
+        FigurePackageStore::keep(
+            &store,
+            StoredFigurePackage {
+                package_hash: hash_one.clone(),
+                figure_id: "axolotl".to_owned(),
+                figure_version: "1".to_owned(),
+            },
+            AXOLOTL.to_vec(),
+        );
+        store.replace_assistant_figures(&told_for("assistant-1").assistants);
+        let (_current, source) = switchable(connection("home.local:8443", "credential"));
+        let network = FakeNetwork::serving(false, version_two.clone());
+        let queue = start(FigureService::with_fetcher_builder(
+            source,
+            &store,
+            network.builder(),
+        ));
+        let updated = told_version("assistant-1", "2", &version_two);
+
+        queue.push(&text_of(&updated, 1));
+
+        wait_for(|| store.stored(&hash_two).is_some());
+        assert_eq!(store.assistant_figures(), updated.assistants);
+        assert_eq!(network.requests().len(), 1);
+        assert_eq!(network.requests()[0].2, hash_two);
+        // A new service of the device shows version 2 from the store, with no fetch.
+        let files = FigureFiles::new(NoFetch, store.clone(), shipped_figures());
+        let loaded = block_on(files.package_for(&AssistantId("assistant-1".to_owned()))).unwrap();
+        assert_eq!(loaded.source, heem_core::figures::PackageSource::Stored);
+        assert_eq!(loaded.package_bytes, version_two);
+        // The same figure told again, to another assistant too, is not fetched again.
+        let again = AssistantFigures {
+            assistants: [
+                updated.assistants.clone(),
+                told_version("assistant-2", "2", &version_two).assistants,
+            ]
+            .concat(),
+        };
+        queue.push(&text_of(&again, 2));
+        wait_for(|| store.assistant_figures() == again.assistants);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(network.requests().len(), 1);
     }
 
     fn text_of(told: &AssistantFigures, id: u32) -> String {

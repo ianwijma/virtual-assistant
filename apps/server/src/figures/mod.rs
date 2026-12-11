@@ -201,7 +201,88 @@ pub fn send_assistants_and_figures_to_device(
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Cursor, Read};
+
+    use heem_modules::AssistantModules;
+    use heem_protocol::ids::AssistantId;
+
     use super::*;
+    use crate::assistants::{AssistantDevices, AssistantFigure as ChosenFigure, NewAssistant};
+
+    /// The shipped axolotl, repacked with another version in its manifest: the
+    /// same figure id, other bytes and so another hash.
+    fn axolotl_with_version(version: &str) -> &'static [u8] {
+        let mut archive = zip::ZipArchive::new(Cursor::new(AXOLOTL_ZIP)).unwrap();
+        let mut files = Vec::new();
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).unwrap();
+            if entry.is_dir() {
+                continue;
+            }
+            let name = entry.name().unwrap().to_string();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            if name == "figure.toml" {
+                let text = String::from_utf8(bytes).unwrap();
+                let changed =
+                    text.replacen("\nversion = \"", &format!("\nversion = \"{version}-"), 1);
+                assert_ne!(changed, text, "the manifest has a version line");
+                bytes = changed.into_bytes();
+            }
+            files.push((name, bytes));
+        }
+        let repacked = heem_figure::package::write_zip(&files).unwrap();
+        Box::leak(repacked.into_boxed_slice())
+    }
+
+    fn assistant_with_axolotl() -> Assistant {
+        let new = NewAssistant::default_household("Heem", "scripted", "test-model");
+        Assistant {
+            id: AssistantId("assistant-1".to_string()),
+            name: new.name,
+            language: new.language,
+            serves_guests: new.serves_guests,
+            owner: new.owner,
+            shared_with_household: new.shared_with_household,
+            personality: None,
+            provider_name: new.provider_name,
+            model_name: new.model_name,
+            devices: AssistantDevices::Every,
+            modules: AssistantModules::All,
+            wake_phrases: Vec::new(),
+            voice_id: None,
+            figure: Some(ChosenFigure {
+                figure_id: "axolotl".to_string(),
+                choices: BTreeMap::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn an_updated_figure_is_told_with_its_new_version_and_hash() {
+        let assistants = [assistant_with_axolotl()];
+        let updated_zip = axolotl_with_version("test2");
+        let first = FigureCatalog::from_zips(&[AXOLOTL_ZIP]).unwrap();
+        let second = FigureCatalog::from_zips(&[updated_zip]).unwrap();
+
+        let told_first = assistant_figures(&first, &assistants).assistants;
+        let told_second = assistant_figures(&second, &assistants).assistants;
+
+        let before = told_first[0].figure.as_ref().unwrap();
+        let after = told_second[0].figure.as_ref().unwrap();
+        assert_eq!(before.figure_id, after.figure_id);
+        assert_ne!(before.figure_version, after.figure_version);
+        assert!(after.figure_version.starts_with("test2-"));
+        assert_eq!(before.package_hash, package_hash(AXOLOTL_ZIP));
+        assert_eq!(after.package_hash, package_hash(updated_zip));
+        assert_ne!(before.package_hash, after.package_hash);
+        // The new hash is served; the old one is no longer in the catalog.
+        assert_eq!(
+            second.by_hash(&after.package_hash).unwrap().package_bytes,
+            updated_zip
+        );
+        assert!(second.by_hash(&before.package_hash).is_none());
+    }
 
     #[test]
     fn the_catalog_holds_the_three_shipped_figures() {
