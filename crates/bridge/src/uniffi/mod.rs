@@ -237,19 +237,30 @@ impl Outbox {
 
 /// Send one item with the handle of its session. The write is abandoned when
 /// that session ends or the write takes longer than `WRITE_TIMEOUT`, so a
-/// dead socket never holds up the next session's audio. False when the item
-/// was not sent.
+/// dead socket never holds up the next session's audio. A stop report is the
+/// server's wait for an acknowledgement: when its write times out, the
+/// session is ended instead, so the server settles the interrupted answer at
+/// the connection close. False when the item was not sent.
 async fn send_item(outbox: &Outbox, sink: &Sink, session: SessionSender, item: Outgoing) -> bool {
+    let is_stop_report = matches!(&item, Outgoing::Played(played) if played.playback_stopped);
     let over = async {
-        select(
-            std::pin::pin!(outbox.session_over(&session)),
-            Delay::new(WRITE_TIMEOUT),
+        matches!(
+            select(
+                std::pin::pin!(outbox.session_over(&session)),
+                Delay::new(WRITE_TIMEOUT),
+            )
+            .await,
+            Either::Right(_)
         )
-        .await;
     };
     match select(sink(session.clone(), item), std::pin::pin!(over)).await {
         Either::Left((sent, _)) => sent,
-        Either::Right(_) => false,
+        Either::Right((timed_out, _)) => {
+            if timed_out && is_stop_report {
+                session.end_session().await;
+            }
+            false
+        }
     }
 }
 
@@ -650,6 +661,7 @@ pub fn voice_playback_report(samples_played: u64, output_delay_ms: u32, playback
 mod tests {
     use std::sync::mpsc;
 
+    use heem_core::ports::network::{Connection, Frame};
     use heem_protocol::MessageId;
     use heem_protocol::ids::{PersonId, Timestamp};
     use heem_protocol::notifications::{
@@ -878,6 +890,59 @@ mod tests {
         let sent = futures::executor::block_on(send_item(&outbox, &hanging, sender, sound()));
         assert!(!sent);
         assert!(started.elapsed() >= WRITE_TIMEOUT);
+    }
+
+    /// A connection that only notes it was closed.
+    struct CloseSpy(Arc<std::sync::atomic::AtomicBool>);
+
+    #[async_trait::async_trait]
+    impl Connection for CloseSpy {
+        async fn send(&self, _: Frame) -> Result<(), heem_core::ports::PortError> {
+            Ok(())
+        }
+
+        fn incoming(&self) -> heem_core::ports::Stream<'static, Frame> {
+            heem_core::ports::boxed(futures::stream::pending())
+        }
+
+        async fn close(&self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn a_stop_report_that_cannot_be_written_in_time_ends_the_session() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let outbox = Outbox::default();
+        let hanging: Sink = Arc::new(|_, _| Box::pin(futures::future::pending()));
+        let report = |playback_stopped| {
+            Outgoing::Played(Played {
+                samples_played: 1,
+                output_delay_ms: 0,
+                playback_stopped,
+            })
+        };
+        let closed = Arc::new(AtomicBool::new(false));
+        let sender = SessionSender::for_test(Arc::new(CloseSpy(closed.clone())));
+        outbox.start_session(sender.clone());
+
+        // A progress report that times out is only dropped.
+        assert!(!futures::executor::block_on(send_item(
+            &outbox,
+            &hanging,
+            sender.clone(),
+            report(false)
+        )));
+        assert!(!closed.load(Ordering::SeqCst));
+
+        // A stop report that times out ends the session.
+        assert!(!futures::executor::block_on(send_item(
+            &outbox,
+            &hanging,
+            sender,
+            report(true)
+        )));
+        assert!(closed.load(Ordering::SeqCst));
     }
 
     #[test]
