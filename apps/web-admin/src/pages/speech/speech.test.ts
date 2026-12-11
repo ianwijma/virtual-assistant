@@ -1,7 +1,33 @@
+import type { Bridge } from "@heem/bridge";
 import { expect, test } from "vitest";
-import { createFakeSpeechApi } from "./api";
+import {
+  createFakeSpeechApi,
+  createServerSpeechApi,
+  withSpeechDefaults,
+} from "./api";
 import { createPreviewPlayer } from "./previewPlayer";
-import { changedDevices, withVoice } from "./speechDraft";
+import { changedDevices, speechChangeCount, withVoice } from "./speechDraft";
+
+test("a fresh server holds no providers or voice, so the shown defaults count as a change", async () => {
+  const bridge = {
+    async request(type: string) {
+      if (type === "settings.read")
+        return { type: "settings.values", id: 1, body: { values: [] } };
+      return { type: "speech.voices_listed", id: 2, body: { voices: [] } };
+    },
+  } as unknown as Bridge;
+  const stored = await createServerSpeechApi(bridge).settings();
+  expect(stored.speechToText).toBe("");
+  expect(stored.voice).toBe("");
+  const shown = withSpeechDefaults(stored);
+  expect(shown.voice).toBe("en_US-ljspeech-medium");
+  expect(
+    speechChangeCount(
+      { settings: stored, devices: [] },
+      { settings: shown, devices: [] },
+    ),
+  ).toBe(3);
+});
 
 test("choosing a voice takes its provider with it", async () => {
   const api = createFakeSpeechApi();

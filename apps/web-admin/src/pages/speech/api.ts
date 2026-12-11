@@ -99,6 +99,16 @@ const DEFAULT_SETTINGS: SpeechSettings = {
   wakeSensitivity: 0.8,
 };
 
+/** Shows the default for a provider or voice the server does not hold yet, so Save stores it. */
+export function withSpeechDefaults(settings: SpeechSettings): SpeechSettings {
+  return {
+    ...settings,
+    speechToText: settings.speechToText || DEFAULT_SETTINGS.speechToText,
+    textToSpeech: settings.textToSpeech || DEFAULT_SETTINGS.textToSpeech,
+    voice: settings.voice || DEFAULT_SETTINGS.voice,
+  };
+}
+
 const NOT_ON_THE_SERVER = "Not on the server yet.";
 // Sound from the server: mono 16-bit at 16 kHz (crates/protocol/src/audio.rs).
 const SAMPLE_RATE = 16_000;
@@ -191,15 +201,14 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       listVoices(),
     ]);
     const voice = textOf(answer.values, SETTING_KEYS.voice);
+    // What the server holds: a provider or voice that is not set stays "".
     return {
-      speechToText:
-        textOf(answer.values, SETTING_KEYS.speechToText) ??
-        DEFAULT_SETTINGS.speechToText,
-      textToSpeech: providerOfVoice(voices, voice ?? DEFAULT_SETTINGS.voice),
+      speechToText: textOf(answer.values, SETTING_KEYS.speechToText) ?? "",
+      textToSpeech: voice ? providerOfVoice(voices, voice) : "",
       language:
         textOf(answer.values, SETTING_KEYS.language) ??
         DEFAULT_SETTINGS.language,
-      voice: voice ?? DEFAULT_SETTINGS.voice,
+      voice: voice ?? "",
       wakeSensitivity:
         numberOf(answer.values, SETTING_KEYS.wakeSensitivity) ??
         DEFAULT_SETTINGS.wakeSensitivity,
