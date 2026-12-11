@@ -363,6 +363,16 @@ impl AssistantStore {
 
     /// Make an assistant. It gets a new id.
     pub fn create(&self, new: NewAssistant) -> Result<Assistant, PortError> {
+        self.create_with(new, |_, _| Ok(()))
+    }
+
+    /// Make an assistant; `also` writes more in the same transaction, so a
+    /// failure leaves no assistant.
+    pub fn create_with(
+        &self,
+        new: NewAssistant,
+        also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
+    ) -> Result<Assistant, PortError> {
         let id = AssistantId(new_id());
         let created_at = self.clock.now().0;
         self.db.with(|connection| {
@@ -391,6 +401,7 @@ impl AssistantStore {
                 ],
             )?;
             insert_parts(&transaction, &id, &new)?;
+            also(&transaction, &id)?;
             transaction.commit()
         })?;
         Ok(Assistant::from_new(id, new))
@@ -402,6 +413,17 @@ impl AssistantStore {
         &self,
         id: &AssistantId,
         new: NewAssistant,
+    ) -> Result<Option<Assistant>, PortError> {
+        self.update_with(id, new, |_, _| Ok(()))
+    }
+
+    /// Replace an assistant; `also` writes more in the same transaction, so a
+    /// failure leaves the assistant unchanged.
+    pub fn update_with(
+        &self,
+        id: &AssistantId,
+        new: NewAssistant,
+        also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
     ) -> Result<Option<Assistant>, PortError> {
         let found = self.db.with(|connection| {
             let transaction = connection.transaction()?;
@@ -443,6 +465,7 @@ impl AssistantStore {
                 )?;
             }
             insert_parts(&transaction, id, &new)?;
+            also(&transaction, id)?;
             transaction.commit()?;
             Ok(true)
         })?;

@@ -160,6 +160,29 @@ fn is_self(actor: &Actor, owner: &Option<PersonId>) -> bool {
     owner.is_some() && *owner == actor.person
 }
 
+/// Store the listening time of the assistant inside the transaction that
+/// writes the assistant; `None` removes it, so the default counts.
+fn store_listening_window(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &AssistantId,
+    listen_after_wake_ms: Option<u32>,
+) -> rusqlite::Result<()> {
+    match listen_after_wake_ms {
+        Some(milliseconds) => transaction.execute(
+            "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
+             VALUES (?1, ?2)
+             ON CONFLICT (assistant_id)
+             DO UPDATE SET listen_after_wake_ms = excluded.listen_after_wake_ms",
+            rusqlite::params![id.0, milliseconds],
+        ),
+        None => transaction.execute(
+            "DELETE FROM assistant_listening_windows WHERE assistant_id = ?1",
+            [&id.0],
+        ),
+    }
+    .map(|_| ())
+}
+
 impl Admin {
     /// The stored listening time of the assistant, `None` when it uses the default.
     fn listening_window_of(&self, id: &AssistantId) -> Result<Option<u32>, PortError> {
@@ -174,31 +197,6 @@ impl Admin {
                 .optional()
         })?;
         Ok(stored.and_then(|milliseconds| u32::try_from(milliseconds).ok()))
-    }
-
-    /// Store the listening time of the assistant; `None` removes it, so the default counts.
-    fn store_listening_window(
-        &self,
-        id: &AssistantId,
-        listen_after_wake_ms: Option<u32>,
-    ) -> Result<(), PortError> {
-        self.database.with(|connection| match listen_after_wake_ms {
-            Some(milliseconds) => connection
-                .execute(
-                    "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
-                     VALUES (?1, ?2)
-                     ON CONFLICT (assistant_id)
-                     DO UPDATE SET listen_after_wake_ms = excluded.listen_after_wake_ms",
-                    rusqlite::params![id.0, milliseconds],
-                )
-                .map(|_| ()),
-            None => connection
-                .execute(
-                    "DELETE FROM assistant_listening_windows WHERE assistant_id = ?1",
-                    [&id.0],
-                )
-                .map(|_| ()),
-        })
     }
 
     /// The record of an assistant, with its stored listening time.
@@ -384,8 +382,9 @@ impl Admin {
             );
             return Ok(());
         }
-        let created = self.assistants.create(new)?;
-        self.store_listening_window(&created.id, listen_after_wake_ms)?;
+        let created = self.assistants.create_with(new, |transaction, id| {
+            store_listening_window(transaction, id, listen_after_wake_ms)
+        })?;
         self.note_assistant_access(
             actor,
             &created,
@@ -438,11 +437,13 @@ impl Admin {
             return Ok(());
         };
         new.devices = self.with_hidden(actor, &existing.devices, new.devices)?;
-        let Some(changed) = self.assistants.update(id, new)? else {
+        let Some(changed) = self.assistants.update_with(id, new, |transaction, id| {
+            store_listening_window(transaction, id, listen_after_wake_ms)
+        })?
+        else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
-        self.store_listening_window(id, listen_after_wake_ms)?;
         // The previous and the new owner, and the owners of the devices that
         // lose or gain the assistant, once each.
         let mut owners: BTreeSet<PersonId> = existing
@@ -610,8 +611,10 @@ impl Admin {
                 .all(|name| self.module_names.contains(name)),
         };
         let name_given = !draft.name.trim().is_empty();
-        // A listening time of nothing is not a time.
-        let window_valid = draft.listen_after_wake_ms != Some(0);
+        // A listening time is from 1 to 60 seconds (decision 1438).
+        let window_valid = draft
+            .listen_after_wake_ms
+            .is_none_or(|ms| (1_000..=60_000).contains(&ms));
         let new = if modules_known && name_given && window_valid {
             new_assistant(draft).ok()
         } else {
@@ -834,20 +837,25 @@ mod tests {
                 draft: changed,
             }
         };
-        setup.harness.send(&setup.admin, change(Some(300))).await;
+        setup.harness.send(&setup.admin, change(Some(3000))).await;
         let reply = setup.harness.next();
         assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
-        assert_eq!(reply.body["assistant"]["listen_after_wake_ms"], 300);
+        assert_eq!(reply.body["assistant"]["listen_after_wake_ms"], 3000);
         assert_eq!(
             listen_after_wake_of(database, &id),
-            Duration::from_millis(300)
+            Duration::from_millis(3000)
         );
-        // Nothing is not a time.
-        setup.harness.send(&setup.admin, change(Some(0))).await;
-        assert_eq!(setup.harness.next().kind, "admin.refused");
+        // Nothing, under a second and over a minute are not allowed.
+        for refused in [0, 999, 60_001] {
+            setup
+                .harness
+                .send(&setup.admin, change(Some(refused)))
+                .await;
+            assert_eq!(setup.harness.next().kind, "admin.refused");
+        }
         assert_eq!(
             listen_after_wake_of(database, &id),
-            Duration::from_millis(300)
+            Duration::from_millis(3000)
         );
         // No value goes back to the default.
         setup.harness.send(&setup.admin, change(None)).await;
