@@ -3,7 +3,9 @@
 #   A. a recorded wake clip fed into the emulator's microphone, with the screen
 #      off, starts a request (summoning_decisions: wake_word_heard -> request_heard);
 #   B. the request makes the (stub) AI call `notifications.send`, and the
-#      notification shows in the Android notification shade.
+#      notification shows in the Android notification shade;
+#   C. recovery: the server restarts, the app reconnects by itself, and the clip
+#      starts a request again. Reported as "recovery: ok|failed", apart from A+B.
 # Evidence (logs, database rows, screenshots) goes to $EVIDENCE.
 #
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
@@ -122,8 +124,16 @@ TITLE_FILE="$OUT/notification-title"
 printf 'Heem proof' >"$TITLE_FILE"
 STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
   start stub-ollama bun scripts/stub-ollama.ts
-RUST_LOG=info \
-  start server target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+start_server() { # the same data dir and ports every time; the log is kept per start
+  SERVER_STARTS=$((SERVER_STARTS + 1))
+  RUST_LOG=info \
+    start "server-$SERVER_STARTS" target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+  SERVER_PID="${PIDS[${#PIDS[@]} - 1]}"
+  ln -sf "server-$SERVER_STARTS.log" "$LOG/server.log"
+}
+SERVER_STARTS=0
+SERVER_PID=""
+start_server
 wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
 
 say "first-run set-up over the connection (mail, admin, assistant, speech, wake phrase)"
@@ -197,51 +207,67 @@ heard() { [ "$(db "$(fresh_heard_sql)")" -ge 1 ]; }
 # kept credential, gets a live microphone most of the time. So the proof starts
 # the app, turns the screen off and plays the clip, and starts over when no
 # request was heard (at most 4 times, and says how many it needed).
-for attempt in 1 2 3 4; do
-  say "attempt $attempt: restarting the paired app, screen off, then the wake clip"
-  adb shell input keyevent KEYCODE_WAKEUP
-  adb shell am force-stop app.heem.client
-  adb shell am start -n app.heem.client/.MainActivity
-  sleep 20
-  adb shell input keyevent KEYCODE_SLEEP
-  sleep 5
-  adb shell dumpsys power | grep 'mWakefulness=' | tee "$EVIDENCE/screen-state.txt"
-  grep -q 'mWakefulness=Asleep' "$EVIDENCE/screen-state.txt"
-  BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
-  rm -f "$PLAY_CLIP"
-  NOTIFICATION_TITLE="Heem proof attempt $attempt $(date +%s)"
-  printf '%s' "$NOTIFICATION_TITLE" >"$TITLE_FILE"
-  bun scripts/emulator-inject-audio.ts "$WAKE_CLIP" "$GRPC_PORT" "$PLAY_CLIP" >"$LOG/microphone-$attempt.log" 2>&1 &
-  injector=$!
-  sleep 2
-  heard_it=no
-  if ! kill -0 "$injector" 2>/dev/null; then
-    echo "the microphone injector failed (see $LOG/microphone-$attempt.log)" >&2
-  else
-    touch "$PLAY_CLIP"
-    if ! wait_for 30 "the clip to be played" '[ ! -e "$PLAY_CLIP" ]'; then
-      echo "the injector did not play the clip in attempt $attempt" >&2
-    elif wait_for 20 "wake_word_heard then request_heard for the phone, after decision $BASELINE" heard; then
-      heard_it=yes
+#
+# play_clip_until_heard <label> <restart the app in the first attempt: yes|no>
+# sets heard_it and attempt; returns 0 when a fresh request was heard.
+play_clip_until_heard() {
+  local label="$1" restart_first="$2"
+  for attempt in 1 2 3 4; do
+    if [ "$attempt" -gt 1 ] || [ "$restart_first" = yes ]; then
+      say "$label attempt $attempt: restarting the paired app, screen off, then the wake clip"
+      adb shell input keyevent KEYCODE_WAKEUP
+      adb shell am force-stop app.heem.client
+      adb shell am start -n app.heem.client/.MainActivity
+      sleep 20
+    else
+      say "$label attempt $attempt: the app stays as it is, screen off, then the wake clip"
     fi
-  fi
-  if kill -0 "$injector" 2>/dev/null; then
-    kill -TERM "$injector" 2>/dev/null || true # a proper end hands the microphone back
-  fi
-  injector_status=0
-  wait "$injector" 2>/dev/null || injector_status=$?
-  # The injector ends its request on SIGTERM and exits by the final gRPC
-  # status: that status must be 0 whether it ended by itself or was stopped.
-  if [ "$injector_status" -ne 0 ]; then
-    echo "the microphone injector exited with $injector_status in attempt $attempt" >&2
+    adb shell input keyevent KEYCODE_SLEEP
+    sleep 5
+    adb shell dumpsys power | grep 'mWakefulness=' | tee "$EVIDENCE/screen-state-$label.txt"
+    # (set -e does not apply inside a function used in `||`: fail by hand.)
+    grep -q 'mWakefulness=Asleep' "$EVIDENCE/screen-state-$label.txt" || {
+      echo "the screen is not off in $label attempt $attempt" >&2
+      return 1
+    }
+    BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
+    rm -f "$PLAY_CLIP"
+    NOTIFICATION_TITLE="Heem proof $label attempt $attempt $(date +%s)"
+    printf '%s' "$NOTIFICATION_TITLE" >"$TITLE_FILE"
+    bun scripts/emulator-inject-audio.ts "$WAKE_CLIP" "$GRPC_PORT" "$PLAY_CLIP" >"$LOG/microphone-$label-$attempt.log" 2>&1 &
+    injector=$!
+    sleep 2
     heard_it=no
-  fi
-  [ "$heard_it" = yes ] && break
-done
-if [ "$heard_it" != yes ]; then
+    if ! kill -0 "$injector" 2>/dev/null; then
+      echo "the microphone injector failed (see $LOG/microphone-$label-$attempt.log)" >&2
+    else
+      touch "$PLAY_CLIP"
+      if ! wait_for 30 "the clip to be played" '[ ! -e "$PLAY_CLIP" ]'; then
+        echo "the injector did not play the clip in $label attempt $attempt" >&2
+      elif wait_for 20 "wake_word_heard then request_heard for the phone, after decision $BASELINE" heard; then
+        heard_it=yes
+      fi
+    fi
+    if kill -0 "$injector" 2>/dev/null; then
+      kill -TERM "$injector" 2>/dev/null || true # a proper end hands the microphone back
+    fi
+    injector_status=0
+    wait "$injector" 2>/dev/null || injector_status=$?
+    # The injector ends its request on SIGTERM and exits by the final gRPC
+    # status: that status must be 0 whether it ended by itself or was stopped.
+    if [ "$injector_status" -ne 0 ]; then
+      echo "the microphone injector exited with $injector_status in $label attempt $attempt" >&2
+      heard_it=no
+    fi
+    [ "$heard_it" = yes ] && return 0
+  done
+  return 1
+}
+
+play_clip_until_heard main yes || {
   echo "no fresh wake_word_heard -> request_heard in 4 attempts" >&2
   exit 1
-fi
+}
 echo "the wake clip started a request in attempt $attempt" | tee "$EVIDENCE/attempts.txt"
 sleep 5
 
@@ -271,5 +297,44 @@ shot 02-notification-shade
 adb shell cmd statusbar collapse
 adb logcat -d | grep -E 'HeemVoice|app\.heem\.client|NotificationService.*heem' | grep -v 's_gl' | tail -n 200 >"$EVIDENCE/logcat.txt" || true
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log"
+echo "main: ok"
+
+# C. Recovery: the server restarts (same data dir, same ports, same namespace),
+# the app's relay reconnects to the stored server by itself (1 s doubling to
+# 30 s) and starts a new voice session, and the wake clip is heard again with the
+# screen off. Reported apart from the main result, and it needs no fresh start of
+# the app: that is what it proves. A failure here does not hide the result above;
+# the script's exit code covers both.
+established_connections() {
+  ss -Htn state established "( sport = :$HTTPS_PORT )" | wc -l
+}
+recovery_stage() {
+  command -v ss >/dev/null || { echo "ss is missing: cannot see the device connect again" >&2; return 1; }
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 3
+  say "recovery: restarting the server"
+  kill -TERM "$SERVER_PID" 2>/dev/null || true
+  wait_for 30 "the server to stop" '! kill -0 "$SERVER_PID"' || kill -9 "$SERVER_PID" 2>/dev/null || true
+  # The server log has no line for a device that connects: its connection on the
+  # server's own port is what shows the device is back.
+  start_server
+  wait_for 60 "the restarted server" 'grep -q "HTTPS on" "$LOG/server.log"' || return 1
+  wait_for 120 "the device to connect to the restarted server" '[ "$(established_connections)" -ge 1 ]' || return 1
+  sleep 5 # the voice session starts on the new connection
+  echo "the device is back: $(established_connections) connection(s)" | tee "$EVIDENCE/recovery-connected.txt"
+  play_clip_until_heard recovery no || {
+    echo "no fresh wake_word_heard -> request_heard after the server restart" >&2
+    return 1
+  }
+  echo "after the restart the wake clip started a request in attempt $attempt" | tee "$EVIDENCE/recovery-attempts.txt"
+}
+RECOVERY=failed
+if recovery_stage; then RECOVERY=ok; fi
+strip_ansi "$LOG/server.log" >"$EVIDENCE/server-after-restart.log" || true
+db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$phone_id' order by decision_id" \
+  | tee "$EVIDENCE/summoning_decisions-after-recovery.txt"
 
 say "done: evidence in $EVIDENCE"
+echo "main: ok"
+echo "recovery: $RECOVERY"
+[ "$RECOVERY" = ok ]
