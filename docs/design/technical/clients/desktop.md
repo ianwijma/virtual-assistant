@@ -144,7 +144,13 @@ item. A new feature adds commands, and they can be bound at once.
   let it listen always, or type to it. A shortcut mutes the microphone
   for the assistant.
   The wake word is detected on the server, so the desktop streams its
-  microphone while listening is on.
+  microphone while listening is on, and only once the server has signed
+  the device in (see [voice](../voice/README.md), decision 1450).
+  Push-to-talk is the default, and always listening is off until a person
+  turns it on, only while the computer is unlocked. The desktop settings
+  work builds the stored listening setting, the push-to-talk key and the
+  lock check; until then the microphone stays off in the app (decision
+  1451).
   Each person chooses. See [voice](../voice/README.md). While a person
   talks, the launcher widens: the character stands on the left at about a
   third of the width, and the conversation and the field to type are on
@@ -440,23 +446,8 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
-- When may a device first send microphone audio to the server? a) Only
-  once the server has signed the device in on that connection. b) As
-  soon as the connection is open, also during set-up before sign-in.
-  Suggested answer: a). No room audio leaves the device before the
-  household knows it; "Desktop voice" is built this way.
-- How does the desktop's microphone get switched on? The design has
-  push-to-talk as the default and always-listening off until a person
-  turns it on, only while the computer is unlocked, but the desktop app
-  has no stored listening setting, no push-to-talk key and no lock
-  check, and no package lists them. "Desktop voice" keeps the
-  microphone off until something switches it on; only its tests do.
-  Options: a) the desktop settings work builds the stored setting,
-  push-to-talk and the lock check, and until then the microphone stays
-  off in the app; b) "Desktop voice" also adds a start-up switch for
-  development only, not stored, so the voice can be tried in the real
-  app now; c) "Desktop voice" builds the setting, push-to-talk and the
-  lock check itself.
+- Which package builds the desktop's listening setting, push-to-talk
+  and lock check (decision 1451)?
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
