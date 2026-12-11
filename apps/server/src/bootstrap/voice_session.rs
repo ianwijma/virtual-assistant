@@ -22,6 +22,7 @@ use heem_voice::stream::{
     AnswerOutcome, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeSensitivity, best_match};
+use rusqlite::OptionalExtension;
 
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::connection::ConnectionId;
@@ -70,7 +71,6 @@ pub struct VoiceWiring {
     voice_store: Arc<DatabaseVoiceStore>,
     wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     settings: SqliteSettingStore,
-    listen_after_wake: Mutex<Duration>,
     /// The running session of each device and the connection it belongs to, so a closed
     /// connection can end it, and only its own.
     sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
@@ -97,7 +97,6 @@ impl VoiceWiring {
             summoner,
             voice_store,
             wake_sensitivity,
-            listen_after_wake: Mutex::new(LISTEN_AFTER_WAKE_DEFAULT),
             sessions: Mutex::new(HashMap::new()),
         }
     }
@@ -123,12 +122,6 @@ impl VoiceWiring {
             link.close();
             self.summoner.lock().unwrap().on_connection_closed(device);
         }
-    }
-
-    /// How long a device listens after a wake word with nothing after it, for the voice
-    /// loops started from now on. Tests use a short time.
-    pub fn set_listen_after_wake(&self, listen_after_wake: Duration) {
-        *self.listen_after_wake.lock().unwrap() = listen_after_wake;
     }
 
     /// Give the server its speech engines. They are kept in memory only.
@@ -190,7 +183,7 @@ impl VoiceWiring {
             },
             state_sink.clone(),
         )
-        .with_listen_after_wake(*self.listen_after_wake.lock().unwrap());
+        .with_listen_after_wake(listen_after_wake_of(&self.database, &assistant));
         let link = summon_check.link();
         // A session that is still registered belongs to an older connection of the device.
         let earlier = self
@@ -283,9 +276,32 @@ impl VoiceWiring {
     }
 }
 
-// Interim value (decision 1413 in docs/decisions.md): how long a device listens after a
-// wake word with nothing after it. Its storage is open question 34.
+// How long a device listens after a wake word with nothing after it, when the assistant
+// has no row in `assistant_listening_windows` (decisions 1413 and 1415).
 const LISTEN_AFTER_WAKE_DEFAULT: Duration = Duration::from_secs(8);
+
+/// How long the assistant listens after a wake word with nothing after it: its row in
+/// `assistant_listening_windows`, or 8 seconds when it has none or the row cannot be read.
+fn listen_after_wake_of(database: &Database, assistant: &AssistantId) -> Duration {
+    let stored = database.with(|connection| {
+        connection
+            .query_row(
+                "SELECT listen_after_wake_ms FROM assistant_listening_windows
+                 WHERE assistant_id = ?1",
+                [&assistant.0],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()
+    });
+    match stored {
+        Ok(Some(milliseconds)) if milliseconds > 0 => Duration::from_millis(milliseconds as u64),
+        Ok(_) => LISTEN_AFTER_WAKE_DEFAULT,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read the listening window of an assistant");
+            LISTEN_AFTER_WAKE_DEFAULT
+        }
+    }
+}
 
 // The `figure.toml` of the figures that ship with the project. The design keeps figure
 // packages on the server with their assistant (voice/character-control.md, "Where it is
@@ -1525,6 +1541,39 @@ mod tests {
         assert_eq!(
             summoner.lock().unwrap().assistant(&kitchen()),
             Some(&mia.id)
+        );
+    }
+
+    #[test]
+    fn listening_window_is_the_stored_row_or_eight_seconds() {
+        let database = Database::open_in_memory().unwrap();
+        let assistants = AssistantStore::new(
+            database.clone(),
+            Arc::new(RunningClock(std::time::Instant::now())),
+        );
+        let made = assistants
+            .create(NewAssistant::default_household(
+                "Jeff",
+                "openrouter",
+                "model",
+            ))
+            .unwrap();
+        assert_eq!(
+            listen_after_wake_of(&database, &made.id),
+            Duration::from_secs(8)
+        );
+        database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
+                     VALUES (?1, 300)",
+                    [&made.id.0],
+                )
+            })
+            .unwrap();
+        assert_eq!(
+            listen_after_wake_of(&database, &made.id),
+            Duration::from_millis(300)
         );
     }
 }
