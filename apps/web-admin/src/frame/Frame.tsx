@@ -1,10 +1,14 @@
 import {
   Cpu,
   Desktop,
+  Ear,
   Key,
+  ListMagnifyingGlass,
   Microphone,
   Plus,
+  Receipt,
   Robot,
+  ShieldCheck,
   SignOut as SignOutIcon,
   Users,
 } from "@heem/assets/icons";
@@ -29,6 +33,12 @@ import {
   createServerFeaturesInterface,
   SHOWN_PAGES,
 } from "../pages/features";
+import {
+  createFakeLogsApi,
+  createServerLogsApi,
+  LogsPage,
+  type LogsView,
+} from "../pages/logs";
 import { destinationsFor, landingFor } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
 import {
@@ -56,12 +66,31 @@ const DESTINATIONS = [
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
   { name: "Vault", icon: Key, summary: "The secrets the server uses." },
+  { name: "Summoning", icon: Ear, summary: "Why a device woke or not." },
+  {
+    name: "Requests",
+    icon: ListMagnifyingGlass,
+    summary: "Every request, step by step.",
+  },
+  {
+    name: "Admin access",
+    icon: ShieldCheck,
+    summary: "Admins who read others' things.",
+  },
+  { name: "Audit", icon: Receipt, summary: "Every change of a setting." },
   ...SHOWN_PAGES.map((page) => ({
     name: page.title,
     icon: page.icon,
     summary: page.summary,
   })),
 ];
+
+const LOGS_VIEWS: Record<string, LogsView | undefined> = {
+  Summoning: "summoning",
+  Requests: "requests",
+  "Admin access": "access",
+  Audit: "audit",
+};
 
 const PHONE_QUERY = "(max-width: 599px)";
 const NARROW_QUERY = "(min-width: 600px) and (max-width: 1000px)";
@@ -92,6 +121,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer
       ? createServerVaultApi(bridge)
       : createFakeVaultApi(["openrouter_api_key"]),
+  );
+  const [logsApi] = useState(() =>
+    onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),
   );
   const [signingOut, setSigningOut] = useState(false);
   const [peopleProblem, setPeopleProblem] = useState("");
@@ -212,9 +244,14 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [deep, setDeep] = useState(true);
   const rail =
     narrow && deep && destination === "People" && person !== undefined;
-  // A member, the vault and a features page have no list column (a features
-  // page brings its own list): the page takes its place.
-  const noList = member || destination === "Vault" || featurePage !== undefined;
+  // A member, the vault, a log and a features page have no list column (a
+  // features page brings its own list): the page takes its place.
+  const logsView = LOGS_VIEWS[destination];
+  const noList =
+    member ||
+    destination === "Vault" ||
+    logsView !== undefined ||
+    featurePage !== undefined;
   const shownLevel = noList && level === "list" ? "page" : level;
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
@@ -354,6 +391,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null
         ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
+        ) : logsView ? (
+          <LogsPage api={logsApi} view={logsView} />
         ) : featurePage ? (
           <featurePage.Page features={features} />
         ) : destination === "People" && person ? (
