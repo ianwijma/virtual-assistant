@@ -151,16 +151,43 @@ stored, at which scope and what it starts as.
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
-The Speech page of the admin panel sets the provider and the household's
+The Speech page of the admin panel sets the provider of each side, one
+for speech to text and one for text to speech, and the household's
 default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
 
 The speech settings have these keys, each value JSON:
-`speech_provider`, `speech_language` and `speech_voice` (household; text
-columns of `household_settings`); `wake_word_threshold` (household and
+`speech_to_text_provider`, `text_to_speech_provider`, `speech_language`
+and `speech_voice` (household; text columns of `household_settings`); `wake_word_threshold` (household and
 device; a number from 0 to 1); and `interruption_numbers` (household;
 `{interruption_pause_after_ms, interruption_silence_reset_ms,
 interruption_resume_after_ms}`).
+
+The running server builds its speech engines from these settings, local
+engines only for now:
+
+- **The model files are in `<data_dir>/models/`,** with the layout of
+  `HEEM_VOICE_MODELS`. Downloading them stays with set-up, a later
+  package.
+- **The provider is chosen per side:** `speech_to_text_provider` for
+  speech to text and `text_to_speech_provider` for text to speech. They
+  replace the single `speech_provider`. Each takes `local` only for now,
+  and any other name is refused until a cloud engine exists. With
+  `local`, speech to text is Moonshine, and `speech_voice` is a Piper
+  voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
+  to speech, and `speech_language` stays shared.
+- **The split lands in a small pull request of its own,** merged before
+  the pull request of "Speech engines in the server". It touches
+  `crates/core/src/settings`, `apps/server/migrations` and the set-up
+  handler in `apps/server/src/admin`.
+- **No vault key is read for speech.** A cloud engine comes with a
+  package of its own, with its key.
+- **When no engine can be built** (models missing, unknown provider), the
+  server still starts and logs a warning. The voice test and the
+  transcription test refuse with `service_failed`.
+- **The test of the real engines** uses the local Piper and Moonshine
+  engines. It is marked ignored, needs the models on the machine, and is
+  run by hand. CI skips it like the other model tests.
 
 The voice test speaks a fixed sentence and returns the audio. The
 transcription test stores no clip. It speaks a fixed sentence with the
@@ -254,7 +281,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
 | How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |
 | The feedback repository | household | `feedback_repository` | `TEXT`. See [feedback](feedback.md) |
-| The speech provider, language and voice | household (migration `21-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
+| The speech to text provider, the text to speech provider, the language and the voice | household (migration `21-speech-settings`, split by a migration of its own) | `speech_to_text_provider`, `text_to_speech_provider`, `speech_language`, `speech_voice` | `TEXT` each; a provider takes `local` only |
 
 ## The four pinned areas
 
