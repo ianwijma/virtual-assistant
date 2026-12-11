@@ -1,0 +1,197 @@
+import type {
+  AdminAccessEntry,
+  LogFilter,
+  LogPagePosition,
+  RequestTimelineEntry,
+  SettingChangeLogEntry,
+  SummoningDecisionEntry,
+} from "@heem/bridge";
+
+const DAY = 86_400_000;
+
+function startOfDay(at: number): number {
+  const date = new Date(at);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+/** "Today", "Yesterday", else "Monday 23 November". */
+export function dayLabel(at: number, now: number): string {
+  const today = startOfDay(now);
+  const day = startOfDay(at);
+  if (day === today) return "Today";
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === yesterday.getTime()) return "Yesterday";
+  const date = new Date(at);
+  const weekday = date.toLocaleDateString("en-GB", { weekday: "long" });
+  const month = date.toLocaleDateString("en-GB", { month: "long" });
+  return `${weekday} ${date.getDate()} ${month}`;
+}
+
+/** "09:05". */
+export function timeLabel(at: number): string {
+  const date = new Date(at);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Groups newest-first entries under their day label, keeping the order. */
+export function groupByDay<T>(
+  entries: T[],
+  atOf: (entry: T) => number,
+  now: number,
+): { label: string; entries: T[] }[] {
+  const days: { label: string; entries: T[] }[] = [];
+  for (const entry of entries) {
+    const label = dayLabel(atOf(entry), now);
+    const last = days[days.length - 1];
+    if (last && last.label === label) last.entries.push(entry);
+    else days.push({ label, entries: [entry] });
+  }
+  return days;
+}
+
+export type RequestStep = { name: string; start: number; duration: number };
+
+/** The steps of a timeline as bars: each lasts until the next one starts. */
+export function stepsOf(
+  steps: { step_kind: string; at_ms: number }[],
+): RequestStep[] {
+  return steps.map((step, place) => {
+    const next = steps[place + 1];
+    const words = step.step_kind.replace(/_/g, " ");
+    return {
+      name: words.charAt(0).toUpperCase() + words.slice(1),
+      start: step.at_ms,
+      duration: next ? next.at_ms - step.at_ms : 0,
+    };
+  });
+}
+
+/** "0.71 s". */
+export function secondsLabel(milliseconds: number): string {
+  return `${(milliseconds / 1000).toFixed(2)} s`;
+}
+
+export const TIME_RANGES = [
+  "Any time",
+  "Today",
+  "Last 7 days",
+  "Last 30 days",
+  "Custom range…",
+] as const;
+export type TimeRange = (typeof TIME_RANGES)[number];
+
+/** The two days of a custom range, each as "yyyy-mm-dd" or empty. */
+export type CustomRange = { from: string; to: string };
+
+/** The local day of a "yyyy-mm-dd" value, or nothing when it is empty. */
+function dayOf(value: string): Date | undefined {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return undefined;
+  return new Date(year, month - 1, day);
+}
+
+/** "3 Dec" for a "yyyy-mm-dd" value. */
+function shortDay(value: string): string {
+  const date = dayOf(value);
+  if (!date) return "";
+  const month = date.toLocaleDateString("en-GB", { month: "short" });
+  return `${date.getDate()} ${month}`;
+}
+
+/** What the time chip shows: "3 Dec – 10 Dec", "From 3 Dec", "Until 10 Dec". */
+export function rangeLabel(
+  range: TimeRange,
+  custom: CustomRange,
+): string | undefined {
+  if (range === "Any time") return undefined;
+  if (range !== "Custom range…") return range;
+  const from = shortDay(custom.from);
+  const to = shortDay(custom.to);
+  if (from && to) return `${from} – ${to}`;
+  if (from) return `From ${from}`;
+  if (to) return `Until ${to}`;
+  return range;
+}
+
+/** The `since` of a time range, or nothing for any time. */
+export function sinceOf(range: TimeRange, now: number): number | undefined {
+  if (range === "Today") return startOfDay(now);
+  if (range === "Last 7 days") return now - 7 * DAY;
+  if (range === "Last 30 days") return now - 30 * DAY;
+  return undefined;
+}
+
+/** The filter the server takes, from what the chips hold. */
+export function filterOf(
+  chosen: {
+    person?: string;
+    device?: string;
+    range: TimeRange;
+    custom?: CustomRange;
+  },
+  now: number,
+): LogFilter {
+  const filter: LogFilter = {};
+  if (chosen.range === "Custom range…") {
+    // From is the start of its local day. `until` is inclusive, so To is
+    // the last millisecond before the next local day starts.
+    const from = dayOf(chosen.custom?.from ?? "");
+    const to = dayOf(chosen.custom?.to ?? "");
+    if (from) filter.since = from.getTime();
+    if (to) {
+      filter.until =
+        new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).getTime() -
+        1;
+    }
+  }
+  const since = sinceOf(chosen.range, now);
+  if (since !== undefined) filter.since = since;
+  if (chosen.person) filter.person = chosen.person;
+  if (chosen.device) filter.device = chosen.device;
+  return filter;
+}
+
+/** The position of a row in its log: what the next, older page starts after. */
+export function positionOf(
+  view: "requests",
+  row: RequestTimelineEntry,
+): LogPagePosition;
+export function positionOf(
+  view: "summoning",
+  row: SummoningDecisionEntry,
+): LogPagePosition;
+export function positionOf(
+  view: "audit",
+  row: SettingChangeLogEntry,
+): LogPagePosition;
+export function positionOf(
+  view: "access",
+  row: AdminAccessEntry,
+): LogPagePosition;
+export function positionOf(view: string, row: unknown): LogPagePosition {
+  if (view === "requests") {
+    const one = row as RequestTimelineEntry;
+    return { at: one.finished_at, entry_id: one.request_timeline_id };
+  }
+  if (view === "summoning") {
+    const one = row as SummoningDecisionEntry;
+    return { at: one.decided_at, entry_id: one.decision_id };
+  }
+  if (view === "audit") {
+    const one = row as SettingChangeLogEntry;
+    return { at: one.changed_at, entry_id: one.setting_change_id };
+  }
+  const one = row as AdminAccessEntry;
+  return { at: one.accessed_at, entry_id: one.admin_access_entry_id };
+}
+
+/** A setting value as short text. */
+export function valueText(value: unknown): string {
+  if (value === null || value === undefined) return "Not set";
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "On" : "Off";
+  return JSON.stringify(value);
+}
