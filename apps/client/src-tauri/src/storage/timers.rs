@@ -254,6 +254,9 @@ impl DeviceTimerStore for DeviceStore {
     }
 
     async fn rename(&self, from: &TimerId, to: &TimerId) -> Result<(), PortError> {
+        if from == to {
+            return Ok(());
+        }
         let changed = self
             .lock()?
             .execute(

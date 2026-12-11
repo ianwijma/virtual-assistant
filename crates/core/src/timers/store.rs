@@ -106,6 +106,9 @@ impl DeviceTimerStore for MemoryDeviceTimerStore {
     }
 
     async fn rename(&self, from: &TimerId, to: &TimerId) -> Result<(), PortError> {
+        if from == to {
+            return Ok(());
+        }
         let mut timers = self.timers.lock().unwrap();
         if timers.contains_key(&to.0) {
             return Err(PortError::refused("device timers: the new id is taken"));
@@ -156,6 +159,8 @@ mod tests {
             assert_eq!(store.get(&from).await.unwrap(), None);
             let renamed = store.get(&to).await.unwrap().unwrap();
             assert_eq!(renamed.repeat_weekdays, vec![1, 4]);
+            store.rename(&to, &to).await.unwrap();
+            assert!(store.get(&to).await.unwrap().is_some());
             store.remove(&to).await.unwrap();
             assert!(store.all().await.unwrap().is_empty());
         });

@@ -183,6 +183,15 @@ fn a_timer_keeps_its_repeat_days_through_a_rename() {
             })
         );
         assert_eq!(DeviceTimerStore::all(&*store).await.unwrap().len(), 1);
+        DeviceTimerStore::rename(&*store, &real, &real)
+            .await
+            .unwrap();
+        assert!(
+            DeviceTimerStore::get(&*store, &real)
+                .await
+                .unwrap()
+                .is_some()
+        );
         DeviceTimerStore::remove(&*store, &real).await.unwrap();
         assert!(DeviceTimerStore::all(&*store).await.unwrap().is_empty());
     });
