@@ -6,6 +6,9 @@
 #      notification shows in the Android notification shade;
 #   C. recovery: the server restarts, the app reconnects by itself, and the clip
 #      starts a request again. Reported as "recovery: ok|failed", apart from A+B.
+#   D. optional, with IDLE_CHECK=1: after C the phone idles with the screen off for
+#      IDLE_SECONDS (120), keeping the same connection, and the clip then starts a
+#      request. Reported as "idle: ok|failed|skipped".
 # Evidence (logs, database rows, screenshots) goes to $EVIDENCE.
 #
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
@@ -336,7 +339,68 @@ strip_ansi "$LOG/server.log" >"$EVIDENCE/server-after-restart.log" || true
 db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$phone_id' order by decision_id" \
   | tee "$EVIDENCE/summoning_decisions-after-recovery.txt"
 
+# D. Idle (optional: IDLE_CHECK=1, after recovery). The paired phone sits with the
+# screen off for IDLE_SECONDS (default 120), the server up and no clip. The same
+# TCP connection must stay up (the same client port on the server's HTTPS port at
+# the start, the middle and the end), the server log must get no new line, the app's
+# own log (HeemVoice, apart from the emulator's microphone watchdog) no new line,
+# and then the wake clip must start a fresh request.
+idle_snapshot() { # label
+  { echo "== $1 $(date +%T)"; ss -tnp state established "( sport = :$HTTPS_PORT )"; } >>"$EVIDENCE/idle-connections.txt"
+}
+idle_client_ports() { # the client side of every established connection
+  ss -Htn state established "( sport = :$HTTPS_PORT )" | awk '{print $4}' | sort
+}
+idle_app_log() {
+  adb logcat -d -s HeemVoice | grep -v 'only zeros' | grep -v '^---' || true
+}
+idle_stage() {
+  local seconds="${IDLE_SECONDS:-120}" half
+  half=$((seconds / 2))
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 20 # the last request is spoken and finished
+  adb shell dumpsys power | grep 'mWakefulness=' | tee "$EVIDENCE/screen-state-idle.txt"
+  grep -q 'mWakefulness=Asleep' "$EVIDENCE/screen-state-idle.txt" || { echo "the screen is not off in the idle stage" >&2; return 1; }
+  : >"$EVIDENCE/idle-connections.txt"
+  local server_lines app_log ports_start ports_half ports_end
+  server_lines="$(wc -l <"$LOG/server.log")"
+  app_log="$(idle_app_log)"
+  ports_start="$(idle_client_ports)"
+  idle_snapshot "start (0 s)"
+  sleep "$half"
+  ports_half="$(idle_client_ports)"
+  idle_snapshot "middle ($half s)"
+  sleep "$((seconds - half))"
+  ports_end="$(idle_client_ports)"
+  idle_snapshot "end ($seconds s)"
+  {
+    echo "client ports at 0 s:   $(echo $ports_start)"
+    echo "client ports at $half s:  $(echo $ports_half)"
+    echo "client ports at $seconds s: $(echo $ports_end)"
+  } | tee "$EVIDENCE/idle-ports.txt"
+  [ -n "$ports_start" ] && [ "$(wc -l <<<"$ports_start")" -eq 1 ] || { echo "idle: not exactly one connection at the start" >&2; return 1; }
+  [ "$ports_start" = "$ports_half" ] && [ "$ports_start" = "$ports_end" ] || { echo "idle: the connection changed" >&2; return 1; }
+  [ "$(wc -l <"$LOG/server.log")" = "$server_lines" ] || { echo "idle: the server log got new lines" >&2; return 1; }
+  [ "$(idle_app_log)" = "$app_log" ] || { echo "idle: the app's log got new lines" >&2; return 1; }
+  echo "idle: same connection, no new server or app log line in $seconds s" | tee "$EVIDENCE/idle-ok.txt"
+  play_clip_until_heard idle no || {
+    echo "no fresh wake_word_heard -> request_heard after the idle time" >&2
+    return 1
+  }
+  echo "after the idle time the wake clip started a request in attempt $attempt" | tee "$EVIDENCE/idle-attempts.txt"
+  idle_app_log >"$EVIDENCE/idle-app-log.txt"
+  strip_ansi "$LOG/server.log" >"$EVIDENCE/server-after-idle.log" || true
+}
+IDLE=skipped
+if [ -n "${IDLE_CHECK:-}" ]; then
+  IDLE=failed
+  if [ "$RECOVERY" = ok ] && idle_stage; then IDLE=ok; fi
+  db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$phone_id' order by decision_id" \
+    | tee "$EVIDENCE/summoning_decisions-after-idle.txt"
+fi
+
 say "done: evidence in $EVIDENCE"
 echo "main: ok"
 echo "recovery: $RECOVERY"
-[ "$RECOVERY" = ok ]
+echo "idle: $IDLE"
+[ "$RECOVERY" = ok ] && [ "$IDLE" != failed ]
