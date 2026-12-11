@@ -44,6 +44,7 @@ fmt-check:
 # Lint Rust and TypeScript.
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p heem-bridge --features android-voice --all-targets -- -D warnings
     bunx biome lint .
 
 # Type-check every TypeScript package.
@@ -53,6 +54,7 @@ typecheck:
 # Run the tests.
 test:
     cargo nextest run --workspace --no-tests=pass
+    cargo nextest run -p heem-bridge --features android-voice
     bunx vitest run --passWithNoTests
 
 # Build the core for the browser.
