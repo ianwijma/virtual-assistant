@@ -351,8 +351,8 @@ export async function saveAiProviderOnServer(
 }
 
 // The speech the assistant starts with (decision 722); the pane has no pickers.
-export const SPEECH_PROVIDER = "moonshine";
-export const SPEECH_VOICE = "ljspeech";
+export const SPEECH_ENGINE_PROVIDER = "local";
+export const SPEECH_VOICE = "en_US-ljspeech-medium";
 
 /**
  * Saves the speech step with `setup.speech`: the fixed provider and voice, in
@@ -361,7 +361,8 @@ export const SPEECH_VOICE = "ljspeech";
  */
 export async function saveSpeech(bridge: Bridge, language: string) {
   const answer = await bridge.request("setup.speech", {
-    provider: SPEECH_PROVIDER,
+    speech_to_text_provider: SPEECH_ENGINE_PROVIDER,
+    text_to_speech_provider: SPEECH_ENGINE_PROVIDER,
     language,
     voice: SPEECH_VOICE,
   });

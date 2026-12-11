@@ -28,9 +28,10 @@ test("continue on the speech step sends setup.speech in the chosen language", as
 
   const speech = sentMessages.find((sent) => sent.type === "setup.speech");
   expect(speech?.body).toEqual({
-    provider: "moonshine",
+    speech_to_text_provider: "local",
+    text_to_speech_provider: "local",
     language: "en",
-    voice: "ljspeech",
+    voice: "en_US-ljspeech-medium",
   });
   bridge.close();
 });
