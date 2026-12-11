@@ -1,0 +1,272 @@
+import {
+  Banner,
+  Button,
+  Chip,
+  Field,
+  PageHead,
+  SaveBar,
+  SettingsGroup,
+  SettingsLine,
+} from "@heem/ui";
+import { useEffect, useRef, useState } from "react";
+import {
+  type AiProvider,
+  type AiProvidersApi,
+  DEFAULT_OLLAMA_ADDRESS,
+  type ProviderName,
+} from "./api";
+
+const SHARED_USE_RISK =
+  "A subscription is meant for ordinary, individual use. Shared household use can lead to the vendor closing the account.";
+const CLAUDE_TERMS_RISK =
+  "Anthropic's terms do not allow another application to offer the sign-in of a Claude plan or to send requests through it.";
+
+const CODEX_COMMERCIAL_RISK =
+  "Codex's sign-in is not meant for commercial services.";
+
+/** What the Address field shows when it opens: the kept address, else the default. */
+const addressShown = (provider: AiProvider) =>
+  provider.address ?? DEFAULT_OLLAMA_ADDRESS;
+
+/** The risks shown before the Sign in button. Claude and Codex have a second one. */
+function SignInRisks({ providerName }: { providerName: ProviderName }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Banner kind="warning">{SHARED_USE_RISK}</Banner>
+      {providerName === "claude_code" ? (
+        <Banner kind="warning">{CLAUDE_TERMS_RISK}</Banner>
+      ) : null}
+      {providerName === "codex" ? (
+        <Banner kind="warning">{CODEX_COMMERCIAL_RISK}</Banner>
+      ) : null}
+    </div>
+  );
+}
+
+/** What an opened provider shows, by how it is set up. */
+function ProviderOpened(props: {
+  provider: AiProvider;
+  keyDraft: string;
+  onKeyDraft: (key: string) => void;
+  working: boolean;
+  onSignIn: () => void;
+  onSignOut: () => void;
+}) {
+  const { provider, keyDraft, onKeyDraft, working, onSignIn, onSignOut } =
+    props;
+  if (provider.setUpWith === "key") {
+    return (
+      <SettingsLine>
+        <Field
+          label="Key"
+          type="password"
+          value={keyDraft}
+          placeholder={
+            provider.setUp
+              ? "A key is kept. Type to replace it."
+              : "Paste the key"
+          }
+          onValueChange={onKeyDraft}
+        />
+      </SettingsLine>
+    );
+  }
+  if (provider.setUpWith === "sign_in") {
+    return (
+      <SettingsLine>
+        <SignInRisks providerName={provider.providerName} />
+        {provider.setUp ? (
+          <Button
+            kind="default"
+            className="self-start"
+            waiting={working}
+            onClick={onSignOut}
+          >
+            Sign out
+          </Button>
+        ) : (
+          <Button
+            kind="primary"
+            className="self-start"
+            waiting={working}
+            onClick={onSignIn}
+          >
+            Sign in
+          </Button>
+        )}
+      </SettingsLine>
+    );
+  }
+  return (
+    <SettingsLine>
+      <Field
+        label="Address"
+        value={keyDraft}
+        placeholder={DEFAULT_OLLAMA_ADDRESS}
+        onValueChange={onKeyDraft}
+      />
+    </SettingsLine>
+  );
+}
+
+/** The AI providers page: one row per provider, the opened one shows how to set it up. */
+export function AiProvidersPage({
+  aiProvidersApi,
+  initialOpened = null,
+  onChangedChange,
+  saveRequest,
+}: {
+  aiProvidersApi: AiProvidersApi;
+  /** For the preview only: the provider that starts opened. */
+  initialOpened?: ProviderName | null;
+  /** Tells the host whether the page holds unsaved changes. */
+  onChangedChange?: (changed: boolean) => void;
+  /** The host asks for a save by raising this number. */
+  saveRequest?: number;
+}) {
+  const [providers, setProviders] = useState<AiProvider[]>([]);
+  const [openedName, setOpenedName] = useState<ProviderName | null>(
+    initialOpened,
+  );
+  const [keyDraft, setKeyDraft] = useState("");
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    aiProvidersApi.list().then((listed) => {
+      if (current) setProviders(listed);
+    });
+    return () => {
+      current = false;
+    };
+  }, [aiProvidersApi]);
+
+  const replace = (changed: AiProvider) =>
+    setProviders((now) =>
+      now.map((one) =>
+        one.providerName === changed.providerName ? changed : one,
+      ),
+    );
+
+  const open = (provider: AiProvider) => {
+    const closing = provider.providerName === openedName;
+    setOpenedName(closing ? null : provider.providerName);
+    setProblem("");
+    // An address is not secret: the kept one (or the default) fills the field.
+    setKeyDraft(
+      !closing && provider.providerName === "ollama"
+        ? addressShown(provider)
+        : "",
+    );
+  };
+
+  const run = async (action: () => Promise<AiProvider>) => {
+    setWorking(true);
+    setProblem("");
+    try {
+      const kept = await action();
+      replace(kept);
+      setKeyDraft(kept.providerName === "ollama" ? addressShown(kept) : "");
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const opened = providers.find((one) => one.providerName === openedName);
+  // An address kept as shown is no change; the default of a provider not set up is one.
+  const startValue =
+    opened?.providerName === "ollama" ? addressShown(opened) : "";
+  const changeCount =
+    opened &&
+    keyDraft.trim() !== "" &&
+    (keyDraft !== startValue ||
+      (opened.providerName === "ollama" && !opened.setUp))
+      ? 1
+      : 0;
+
+  const changed = changeCount > 0;
+  useEffect(() => {
+    onChangedChange?.(changed);
+  }, [changed, onChangedChange]);
+  useEffect(
+    () => () => {
+      onChangedChange?.(false);
+    },
+    [onChangedChange],
+  );
+  const save = () => {
+    if (!openedName || changeCount === 0) return;
+    run(() =>
+      openedName === "ollama"
+        ? aiProvidersApi.saveAddress(openedName, keyDraft)
+        : aiProvidersApi.saveKey(openedName, keyDraft),
+    );
+  };
+  // The host asks for a save by raising `saveRequest`.
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  const lastRequest = useRef(saveRequest);
+  useEffect(() => {
+    if (saveRequest === lastRequest.current) return;
+    lastRequest.current = saveRequest;
+    saveNow.current();
+  }, [saveRequest]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHead
+        title="AI providers"
+        sentence="Several can be set up. Each assistant uses exactly one."
+      />
+      <SettingsGroup heading="Providers">
+        {providers.map((provider) => {
+          const isOpened = provider.providerName === openedName;
+          return (
+            <div key={provider.providerName} className="flex flex-col">
+              <button
+                type="button"
+                aria-expanded={isOpened}
+                onClick={() => open(provider)}
+                className="flex items-center gap-3 border-0 bg-transparent px-pad py-3 text-left text-text"
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="type-body">{provider.title}</span>
+                  <span className="type-label text-text-2">
+                    {provider.description}
+                  </span>
+                </span>
+                <Chip kind={provider.setUp ? "success" : "label"} dot>
+                  {provider.setUp ? "Set up" : "Not set up"}
+                </Chip>
+              </button>
+              {isOpened ? (
+                <ProviderOpened
+                  provider={provider}
+                  keyDraft={keyDraft}
+                  onKeyDraft={setKeyDraft}
+                  working={working}
+                  onSignIn={() =>
+                    run(() => aiProvidersApi.signIn(provider.providerName))
+                  }
+                  onSignOut={() =>
+                    run(() => aiProvidersApi.signOut(provider.providerName))
+                  }
+                />
+              ) : null}
+            </div>
+          );
+        })}
+      </SettingsGroup>
+      {problem ? <Banner kind="error">{problem}</Banner> : null}
+      <SaveBar
+        changeCount={changeCount}
+        saving={working}
+        onDiscard={() => setKeyDraft(startValue)}
+        onSave={save}
+      />
+    </div>
+  );
+}

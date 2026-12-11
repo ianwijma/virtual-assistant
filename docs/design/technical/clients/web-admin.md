@@ -183,7 +183,7 @@ The layout follows the width of the screen, like every client. See
 [the clients](README.md). On a wide screen it has three columns: a side
 bar of destinations with a search field, a plain list of what the chosen
 destination holds, and the page of the chosen item. A destination with no
-list of items, such as Speech or Feedback, has two. On a narrower screen
+list of items, such as Speech, Feedback or AI providers, has two. On a narrower screen
 fewer columns are in view, and at the width of a phone the destinations
 are a plain list under the search field.
 
@@ -213,10 +213,52 @@ are a plain list under the search field.
   the size of the chat's text, and what it is signed in as. For a
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
-- **The Speech page** holds the provider of each side, language and voice, the
-  sensitivity of the wake word, and a button to test each. See
+- **The voice and the model of an assistant are chosen with one
+  selector,** a core component of the
+  catalog: a compact button that shows the provider and the chosen name,
+  and a popup (a sheet on a phone) with the providers, a search box and a
+  list whose rows are chosen with a click; a voice can be played as a
+  preview without choosing it. It replaces the Voice select and the Model
+  text field on the assistant's page and the voice select on the Speech
+  page. It is designed and approved by the owner before it is built. The
+  earlier assistant is a reference only; its code is not ported. Its
+  design is in [the visual design](../../visual/admin-panel.md).
+- **The messages that list the voices (with provider, language and
+  whether installed) and the models of an AI provider** are added by the
+  thread of the admin pages for assistants, AI and speech, in a small
+  protocol and server pull request of its own, merged before the selector
+  is used in the pages.
+- **Favourites of the selector are each person's own.** An admin's stars
+  show only for that admin.
+- **The voice catalogue and the download of a voice are built by the
+  package "Speech engines in the server".** The catalogue starts with the
+  Piper voice ljspeech and the Kokoro voices. Until that package is
+  merged, the selector shows the voices the server reports, which is an
+  empty list on a real server, and the download control stays hidden. Nothing
+  is added to the server's voice list in the meantime, so an assistant's
+  voice cannot be changed on a real server until that package is merged.
+  The pull requests of the package "Admin pages: assistants, AI and speech"
+  go to the owner's review with the voice clause of their "Done when" shown
+  by the pages' test only; the clause is proven against the real server
+  after the package "Speech engines in the server". See
+  [text to speech](../voice/text-to-speech.md).
+- **The model list of the selector shows every model the provider
+  reports.** "Use a model by name" takes any model.
+- **After a provider change the model is not chosen.** When an admin
+  changes an assistant's provider, the selector shows "Choose a model"
+  and Save waits until the admin picks one of the new provider's models.
+  See [AI providers](../server/ai-providers.md).
+- **The Speech page** holds the provider of each side, language and voice
+  (chosen with that selector), the sensitivity of the wake word, and a
+  button to test each. The page saves speech to text in
+  `speech_to_text_provider` and text to speech in
+  `text_to_speech_provider` (the provider of the chosen voice); the voice
+  no longer implies the provider. It does not hold the interruption
+  numbers for now; they keep their defaults. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
+- **The AI providers page has no list column,** like Speech and Feedback;
+  its page takes the room of the second column.
 - **The AI providers page** states two risks where a Claude subscription
   is signed in: a subscription is meant for ordinary, individual use, so
   shared household use can put the account at risk; and Anthropic's terms
@@ -373,6 +415,14 @@ downloaded during set-up, so the system runs on modest hardware. It
 then suggests better options, local or cloud, and the cloud ones can be configured
 there and then.
 
+The speech step of the set-up has no pickers: it shows one fixed line,
+Moonshine and the Piper voice `ljspeech`. On Continue it sends
+`setup.speech` with provider `moonshine` (decision 722; the speech-to-text
+provider is saved in `speech_to_text_provider`, see
+[settings](../server/settings.md)),
+voice `ljspeech` (decision 722), and the language chosen on the welcome
+step.
+
 ## How it is built
 
 A TypeScript front end, drawn with the shared component library, written
@@ -422,6 +472,12 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   one-token chat call to the chosen model.
 - **An admin sets a device's name and room, not its kind.** The kind
   stays fixed, and the device page only shows it.
+- **An assistant's page assigns it in a group "Assigned to",** in place of
+  a "Scope" group. A "Belongs to" select holds Household or one person,
+  shown by email address, and a "Devices" choice has the labels "All" and
+  "Chosen", with a toggle for each device when Chosen is picked. It is
+  saved with the Save bar, like the other fields. See
+  [the visual design](../../visual/admin-panel.md).
 
 - **The admin's read of timers and lists** uses messages in the protocol
   files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
@@ -441,6 +497,12 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
+- Where do the interruption numbers that
+  [settings](../server/settings.md) says only an admin changes (2000 ms,
+  500 ms and 4000 ms) go later, and how do they relate to the silence
+  timings of each assistant (250 ms and 600 ms, set per assistant, see
+  [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
+  not on the Speech page for now.
 
 Admin pages: a member's own things.
 
