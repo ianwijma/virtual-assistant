@@ -2,28 +2,37 @@
 //! (`figure_files.assistant_figures`), and fetches each package it does not
 //! have over HTTPS, pinned to the server's key, with the device credential.
 //!
-//! The messages go to one worker thread, which keeps only the newest waiting
-//! snapshot (each is the full list), so snapshots are stored in the order the
-//! server sent them and a newer one never waits for a download. Downloads run
-//! apart on the async runtime, and those of an older snapshot are dropped. The
-//! worker runs on a thread of its own so the disk and database work of the
-//! store does not block the async runtime.
+//! The observer decodes a frame, and only the figures become a snapshot: the
+//! figures plus the connection the app was on, captured once. The newest
+//! snapshot waits in one slot for the worker, a thread of its own so the disk
+//! and database work of the store does not block the async runtime.
+//!
+//! A download is made by a fetcher built from the snapshot's own connection:
+//! its address, pinned key and credential never change, so a request cannot go
+//! to another server than the one the figures came from. The worker owns the
+//! map of downloads under way, keyed by connection and package hash. A task is
+//! aborted when its entry leaves the map, so none runs detached.
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard};
 use std::time::Duration;
 
-use futures::StreamExt;
 use futures::channel::mpsc;
+use futures::future::BoxFuture;
+use futures::{FutureExt, StreamExt};
 use heem_bridge::native_network::pinned_client_config;
-use heem_core::figures::port::{FetchError, FigurePackageFetch};
-use heem_core::figures::{FigureFiles, ShippedFigures};
+use heem_core::figures::port::{
+    FetchError, FigurePackageFetch, FigurePackageStore, StoredFigurePackage,
+};
+use heem_core::figures::{FigureFiles, ShippedFigures, package_hash};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::KeptSignIn;
+use heem_protocol::Envelope;
 use heem_protocol::figure_files::{
-    AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, figure_package_path,
+    AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, FigurePackageRef, figure_package_path,
 };
-use heem_protocol::{Envelope, Message};
+use heem_protocol::ids::AssistantId;
 
 use crate::storage::DeviceStore;
 use crate::stored_server::StoredServer;
@@ -43,7 +52,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 /// uses, built in one place from what the app stores. The address is kept as the
 /// page wrote it in `server.json` (`home.local:8443`) and as the relay wrote it
 /// with the sign-in (`wss://home.local:8443/connection`); both give one origin.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ConnectionIdentity {
     /// The server as `host:port`, lower case, without scheme or path.
     pub origin: String,
@@ -125,72 +134,59 @@ fn lock<T>(state: &StdMutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A fetch that is bound to one connection before it fetches.
-#[async_trait::async_trait]
-pub trait ServerBoundFetch: FigurePackageFetch + Send + Sync {
-    /// Bind the next fetches to this connection. An error when it is not the
-    /// connection the app is on and signed in to now.
-    async fn bind(&self, expected: &ConnectionIdentity) -> Result<(), PortError>;
+/// Gets packages from one server. What implements it is built from one
+/// connection and never changes.
+pub trait PackageGet: Send + Sync {
+    /// The zip with this hash. The future owns what it needs.
+    fn get(&self, package_hash: &str) -> BoxFuture<'static, Result<Vec<u8>, FetchError>>;
 }
 
-/// Fetches a package from the server the app joined: `GET /figures/{hash}.zip`
-/// over TLS that trusts only the pinned key, with the kept credential. A fetch
-/// goes to the connection it was bound to, and only while the app is still on
-/// that connection with that credential.
-pub struct HttpsFigureFetch {
-    source: ConnectionSource,
-    bound: StdMutex<Option<CurrentConnection>>,
+/// Builds the fetcher of a snapshot from the connection it was captured on.
+pub type FetcherBuilder =
+    Arc<dyn Fn(&CurrentConnection) -> Result<Arc<dyn PackageGet>, PortError> + Send + Sync>;
+
+/// Fetches packages from one server: `GET /figures/{hash}.zip` over TLS that
+/// trusts only the pinned key, with the credential. Built once from the
+/// connection of a snapshot; nothing in it is changed after.
+pub struct SnapshotFetcher {
+    origin: String,
+    credential: String,
+    client: reqwest::Client,
 }
 
-impl HttpsFigureFetch {
-    pub fn new(source: ConnectionSource) -> Self {
-        Self {
-            source,
-            bound: StdMutex::new(None),
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl ServerBoundFetch for HttpsFigureFetch {
-    async fn bind(&self, expected: &ConnectionIdentity) -> Result<(), PortError> {
-        let current = (self.source)()
-            .filter(|current| &current.identity == expected)
-            .ok_or_else(|| PortError::unavailable("the connection changed"))?;
-        *lock(&self.bound) = Some(current);
-        Ok(())
-    }
-}
-
-#[async_trait::async_trait]
-impl FigurePackageFetch for HttpsFigureFetch {
-    async fn fetch(&self, package_hash: &str) -> Result<Vec<u8>, FetchError> {
-        let bound = lock(&self.bound).clone();
-        let bound =
-            bound.ok_or_else(|| PortError::unavailable("no server is bound for the fetch"))?;
-        // Before each fetch: still the same server, key and credential?
-        if (self.source)().as_ref() != Some(&bound) {
-            return Err(PortError::unavailable(
-                "the server or its credential changed",
-            ));
-        }
+impl SnapshotFetcher {
+    pub fn new(connection: &CurrentConnection) -> Result<Self, PortError> {
         let client = reqwest::Client::builder()
-            .use_preconfigured_tls(pinned_client_config(Some(bound.identity.pinned_key))?)
+            .use_preconfigured_tls(pinned_client_config(Some(
+                connection.identity.pinned_key.clone(),
+            ))?)
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|e| PortError::other(e.to_string()))?;
+        Ok(Self {
+            origin: connection.identity.origin.clone(),
+            credential: connection.credential.clone(),
+            client,
+        })
+    }
+}
+
+impl PackageGet for SnapshotFetcher {
+    fn get(&self, package_hash: &str) -> BoxFuture<'static, Result<Vec<u8>, FetchError>> {
         let url = format!(
             "https://{}{}",
-            bound.identity.origin,
+            self.origin,
             figure_package_path(package_hash)
         );
-        // The download runs on the app's async runtime; this worker thread has none.
-        tauri::async_runtime::spawn(download(client, url, bound.credential))
-            .await
-            .map_err(|e| PortError::other(e.to_string()))?
+        download(self.client.clone(), url, self.credential.clone()).boxed()
     }
+}
+
+/// The builder of the app: the real fetcher.
+fn https_builder() -> FetcherBuilder {
+    Arc::new(|connection| Ok(Arc::new(SnapshotFetcher::new(connection)?) as Arc<dyn PackageGet>))
 }
 
 /// Get a package, reading the body by chunks and refusing it over the limit.
@@ -244,106 +240,229 @@ fn push_chunk(body: &mut Vec<u8>, chunk: &[u8], limit: usize) -> Result<(), Port
     Ok(())
 }
 
-/// Lets the figure files and the service share one fetch.
-struct SharedFetch<F>(Arc<F>);
+/// A fetch that never fetches: the figure files of the service only look up
+/// what is shipped or kept; downloads are made by the service itself.
+struct NoFetch;
 
 #[async_trait::async_trait]
-impl<F: FigurePackageFetch + Send + Sync> FigurePackageFetch for SharedFetch<F> {
-    async fn fetch(&self, package_hash: &str) -> Result<Vec<u8>, FetchError> {
-        self.0.fetch(package_hash).await
+impl FigurePackageFetch for NoFetch {
+    async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
+        Err(PortError::unavailable("the package is not kept"))
     }
 }
 
-/// A message of the server, with the server the app was connected to when it came.
-type QueuedMessage = (String, ConnectionIdentity);
+/// The figures the server told, and the connection the app was on when they
+/// came. Immutable: it is only taken or replaced as a whole.
+struct Snapshot {
+    told: AssistantFigures,
+    connection: CurrentConnection,
+}
 
-/// The figure files service of the app. One worker owns it. A snapshot is kept
-/// at once; its downloads run apart, and are dropped when a newer snapshot comes.
-pub struct FigureService<F> {
-    fetch: Arc<F>,
+/// A download that ended, on the task that made it.
+struct Finished {
+    key: DownloadKey,
+    generation: u64,
+    result: Result<Vec<u8>, FetchError>,
+}
+
+/// A package from one connection.
+type DownloadKey = (ConnectionIdentity, String);
+
+/// A download under way. Dropping it aborts the request.
+struct Download {
+    generation: u64,
+    record: StoredFigurePackage,
+    task: tauri::async_runtime::JoinHandle<()>,
+}
+
+impl Drop for Download {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// The figure files service of the app. One worker owns it.
+pub struct FigureService {
+    source: ConnectionSource,
+    build_fetcher: FetcherBuilder,
     store: DeviceStore,
-    downloads: Option<tauri::async_runtime::JoinHandle<()>>,
+    files: FigureFiles<NoFetch, DeviceStore>,
+    in_flight: HashMap<DownloadKey, Download>,
+    next_generation: u64,
+    finished: mpsc::UnboundedSender<Finished>,
+    finished_queue: Option<mpsc::UnboundedReceiver<Finished>>,
 }
 
-/// Whether a server message may be the figures: a cheap check before decoding.
-pub fn may_be_assistant_figures(text: &str) -> bool {
-    text.contains(AssistantFigures::TYPE)
-}
+impl FigureService {
+    pub fn new(source: ConnectionSource, store: &DeviceStore) -> Self {
+        Self::with_fetcher_builder(source, store, https_builder())
+    }
 
-impl<F: ServerBoundFetch + 'static> FigureService<F> {
-    pub fn new(fetch: F, store: &DeviceStore) -> Self {
+    /// A service whose fetchers come from `build_fetcher`.
+    pub fn with_fetcher_builder(
+        source: ConnectionSource,
+        store: &DeviceStore,
+        build_fetcher: FetcherBuilder,
+    ) -> Self {
+        let (finished, finished_queue) = mpsc::unbounded();
         Self {
-            fetch: Arc::new(fetch),
+            source,
+            build_fetcher,
             store: store.clone(),
-            downloads: None,
+            files: FigureFiles::new(NoFetch, store.clone(), shipped_figures()),
+            in_flight: HashMap::new(),
+            next_generation: 0,
+            finished,
+            finished_queue: Some(finished_queue),
         }
     }
 
-    /// Act on a message from the server, which came while the app was on the
-    /// connection `identity`. For the assistants' figures: keep them at once,
-    /// then fetch and keep the package of each assistant that has one, apart
-    /// from this call. The downloads of an older snapshot are dropped, since
-    /// each message is the full list. Any other message is ignored. A message
-    /// from a connection the app has left is dropped.
-    pub async fn on_server_message(&mut self, text: &str, identity: &ConnectionIdentity) {
-        let Ok(envelope) = Envelope::from_json(text) else {
-            return;
-        };
-        let Some(Ok(told)) = envelope.decode::<AssistantFigures>() else {
-            return;
-        };
-        if let Err(error) = self.fetch.bind(identity).await {
-            eprintln!("heem: figures from {} dropped: {error}", identity.origin);
+    /// Act on a snapshot: keep the figures at once, then start a download for
+    /// each package that is not kept and not already coming from this
+    /// connection. Downloads of packages no longer wanted, or from a connection
+    /// the app has left, are dropped. A snapshot of a connection the app has
+    /// left is dropped whole.
+    async fn handle(&mut self, snapshot: Snapshot) {
+        let Snapshot { told, connection } = snapshot;
+        let still_here = (self.source)().is_some_and(|now| now.identity == connection.identity);
+        if !still_here {
+            eprintln!(
+                "heem: figures from {} dropped: the connection changed",
+                connection.identity.origin
+            );
             return;
         }
-        let with_figure: Vec<_> = told
+        let with_figure: Vec<(AssistantId, FigurePackageRef)> = told
             .assistants
             .iter()
-            .filter(|entry| entry.figure.is_some())
-            .map(|entry| entry.assistant_id.clone())
+            .filter_map(|entry| Some((entry.assistant_id.clone(), entry.figure.clone()?)))
             .collect();
-        if let Some(older) = self.downloads.take() {
-            older.abort();
+        self.files.apply(told);
+        let mut wanted: BTreeMap<String, FigurePackageRef> = BTreeMap::new();
+        for (assistant_id, figure) in with_figure {
+            if self.files.package_for(&assistant_id).await.is_err() {
+                wanted.entry(figure.package_hash.clone()).or_insert(figure);
+            }
         }
-        // A service over the store as it is after this snapshot: it keeps the
-        // snapshot now, and its package fetches belong to this snapshot only.
-        let mut files = FigureFiles::new(
-            SharedFetch(self.fetch.clone()),
-            self.store.clone(),
-            shipped_figures(),
-        );
-        files.apply(told);
-        self.downloads = Some(tauri::async_runtime::spawn(async move {
-            for assistant_id in with_figure {
-                if let Err(error) = files.package_for(&assistant_id).await {
-                    eprintln!("heem: figure package for {}: {error}", assistant_id.0);
+        self.in_flight.retain(|(identity, hash), _| {
+            identity == &connection.identity && wanted.contains_key(hash)
+        });
+        let mut fetcher: Option<Arc<dyn PackageGet>> = None;
+        for (hash, figure) in wanted {
+            let key = (connection.identity.clone(), hash.clone());
+            if self.in_flight.contains_key(&key) {
+                continue;
+            }
+            if fetcher.is_none() {
+                match (self.build_fetcher)(&connection) {
+                    Ok(built) => fetcher = Some(built),
+                    Err(error) => {
+                        eprintln!("heem: no figure fetcher: {error}");
+                        return;
+                    }
                 }
             }
-        }));
+            let Some(fetcher) = &fetcher else { return };
+            self.next_generation += 1;
+            let generation = self.next_generation;
+            let request = fetcher.get(&hash);
+            let finished = self.finished.clone();
+            let finished_key = key.clone();
+            let task = tauri::async_runtime::spawn(async move {
+                let result = request.await;
+                let _ = finished.unbounded_send(Finished {
+                    key: finished_key,
+                    generation,
+                    result,
+                });
+            });
+            self.in_flight.insert(
+                key,
+                Download {
+                    generation,
+                    record: StoredFigurePackage {
+                        package_hash: hash,
+                        figure_id: figure.figure_id,
+                        figure_version: figure.figure_version,
+                    },
+                    task,
+                },
+            );
+        }
     }
 
-    /// Take the newest snapshot each time the worker is woken, until the queue
-    /// is dropped.
-    async fn run(mut self, queue: Arc<Pending>, mut wake: mpsc::Receiver<()>) {
-        while wake.next().await.is_some() {
-            while let Some((text, identity)) = queue.take() {
-                self.on_server_message(&text, &identity).await;
+    /// A download ended: check it and keep it. One that was dropped from the map
+    /// meanwhile is ignored.
+    fn finish(&mut self, finished: Finished) {
+        let Finished {
+            key,
+            generation,
+            result,
+        } = finished;
+        if self
+            .in_flight
+            .get(&key)
+            .is_none_or(|download| download.generation != generation)
+        {
+            return;
+        }
+        let Some(download) = self.in_flight.remove(&key) else {
+            return;
+        };
+        let package_bytes = match result {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("heem: figure package {}: {error}", key.1);
+                return;
+            }
+        };
+        if package_bytes.len() > FIGURE_PACKAGE_MAX_BYTES {
+            eprintln!("heem: figure package {} is over the 50 MB limit", key.1);
+        } else if package_hash(&package_bytes) != key.1 {
+            eprintln!("heem: figure package {} does not match its hash", key.1);
+        } else {
+            // On the worker thread, which is not the async runtime.
+            self.store.keep(download.record.clone(), package_bytes);
+        }
+    }
+
+    /// Take the newest snapshot each time the worker is woken, and keep the
+    /// downloads that end, until the queue is dropped.
+    async fn run(mut self, pending: Arc<Pending>, mut wake: mpsc::Receiver<()>) {
+        let Some(mut finished_queue) = self.finished_queue.take() else {
+            return;
+        };
+        loop {
+            futures::select! {
+                woken = wake.next() => {
+                    if woken.is_none() {
+                        break;
+                    }
+                    while let Some(snapshot) = pending.take() {
+                        self.handle(snapshot).await;
+                    }
+                }
+                finished = finished_queue.next() => {
+                    if let Some(finished) = finished {
+                        self.finish(finished);
+                    }
+                }
             }
         }
     }
 }
 
-/// The newest message that waits for the worker. Each message is the full list
-/// of figures, so a newer one replaces an older one that was not taken yet.
+/// The newest snapshot that waits for the worker. Each snapshot is the full
+/// list of figures, so a newer one replaces an older one not taken yet.
 #[derive(Default)]
-struct Pending(StdMutex<Option<QueuedMessage>>);
+struct Pending(StdMutex<Option<Snapshot>>);
 
 impl Pending {
-    fn put(&self, message: QueuedMessage) {
-        *lock(&self.0) = Some(message);
+    fn put(&self, snapshot: Snapshot) {
+        *lock(&self.0) = Some(snapshot);
     }
 
-    fn take(&self) -> Option<QueuedMessage> {
+    fn take(&self) -> Option<Snapshot> {
         lock(&self.0).take()
     }
 }
@@ -358,18 +477,31 @@ pub struct FigureQueue {
 }
 
 impl FigureQueue {
-    /// Queue a message from the server when it may be the figures, with the
-    /// connection it came on. It does not block. It is dropped when the app
-    /// is not signed in to a pinned server.
-    pub fn push(&self, text: &str) {
-        if !may_be_assistant_figures(text) {
-            return;
+    fn new(source: ConnectionSource, pending: Arc<Pending>, wake: mpsc::Sender<()>) -> Self {
+        Self {
+            pending,
+            wake: StdMutex::new(wake),
+            source,
+            reported_dead: AtomicBool::new(false),
         }
-        let Some(current) = (self.source)() else {
+    }
+
+    /// Queue a message from the server. Only a frame that decodes as the
+    /// assistants' figures is kept; every other frame is ignored. The snapshot
+    /// takes the connection the app is on now, and is dropped when the app is
+    /// not signed in to a pinned server. It does not block.
+    pub fn push(&self, text: &str) {
+        let Ok(envelope) = Envelope::from_json(text) else {
+            return;
+        };
+        let Some(Ok(told)) = envelope.decode::<AssistantFigures>() else {
+            return;
+        };
+        let Some(connection) = (self.source)() else {
             eprintln!("heem: figures dropped: the app is not signed in to a pinned server");
             return;
         };
-        self.pending.put((text.to_owned(), current.identity));
+        self.pending.put(Snapshot { told, connection });
         // A full channel already holds a wake-up the worker has not seen.
         let woken = lock(&self.wake).try_send(());
         if woken.is_err_and(|error| error.is_disconnected())
@@ -383,12 +515,10 @@ impl FigureQueue {
 /// Start the one worker of the service, and give the queue that feeds it. The
 /// worker ends when the queue is dropped. A worker that did not start or has
 /// stopped is reported once, on the first push after.
-pub fn start<F: ServerBoundFetch + 'static>(
-    service: FigureService<F>,
-    source: ConnectionSource,
-) -> FigureQueue {
+pub fn start(service: FigureService) -> FigureQueue {
     let pending = Arc::new(Pending::default());
     let (wake, woken) = mpsc::channel(1);
+    let source = service.source.clone();
     let worker = std::thread::Builder::new()
         .name("figure-files".to_owned())
         .spawn({
@@ -398,54 +528,112 @@ pub fn start<F: ServerBoundFetch + 'static>(
     if let Err(error) = worker {
         eprintln!("heem: the figure files worker did not start: {error}");
     }
-    FigureQueue {
-        pending,
-        wake: StdMutex::new(wake),
-        source,
-        reported_dead: AtomicBool::new(false),
-    }
+    FigureQueue::new(source, pending, wake)
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use futures::executor::block_on;
-    use heem_core::figures::package_hash;
     use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
     use heem_core::ports::storage::SignInStore;
     use heem_protocol::MessageId;
-    use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
-    use heem_protocol::ids::AssistantId;
+    use heem_protocol::figure_files::AssistantFigure;
 
     use super::*;
 
     const AXOLOTL: &[u8] = include_bytes!("../../../../figures/axolotl/package/axolotl.zip");
 
-    struct FakeFetch(Arc<AtomicUsize>);
+    /// What a request asked: (origin, credential, package hash).
+    type Request = (String, String, String);
 
-    #[async_trait::async_trait]
-    impl FigurePackageFetch for FakeFetch {
-        async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(AXOLOTL.to_vec())
+    /// A fake network: records every request with the connection of the fetcher
+    /// that made it, and may stall the first one for ever.
+    struct FakeNetwork {
+        requests: StdMutex<Vec<Request>>,
+        stall_first: bool,
+    }
+
+    impl FakeNetwork {
+        fn new(stall_first: bool) -> Arc<Self> {
+            Arc::new(Self {
+                requests: StdMutex::new(Vec::new()),
+                stall_first,
+            })
+        }
+
+        fn requests(&self) -> Vec<Request> {
+            lock(&self.requests).clone()
+        }
+
+        fn builder(self: &Arc<Self>) -> FetcherBuilder {
+            let network = self.clone();
+            Arc::new(move |connection| {
+                Ok(Arc::new(FakeGet {
+                    origin: connection.identity.origin.clone(),
+                    credential: connection.credential.clone(),
+                    network: network.clone(),
+                }) as Arc<dyn PackageGet>)
+            })
         }
     }
 
-    #[async_trait::async_trait]
-    impl ServerBoundFetch for FakeFetch {
-        async fn bind(&self, _expected: &ConnectionIdentity) -> Result<(), PortError> {
-            Ok(())
+    struct FakeGet {
+        origin: String,
+        credential: String,
+        network: Arc<FakeNetwork>,
+    }
+
+    impl PackageGet for FakeGet {
+        fn get(&self, package_hash: &str) -> BoxFuture<'static, Result<Vec<u8>, FetchError>> {
+            let count = {
+                let mut requests = lock(&self.network.requests);
+                requests.push((
+                    self.origin.clone(),
+                    self.credential.clone(),
+                    package_hash.to_owned(),
+                ));
+                requests.len()
+            };
+            let stall = self.network.stall_first && count == 1;
+            async move {
+                if stall {
+                    futures::future::pending::<()>().await;
+                }
+                Ok(AXOLOTL.to_vec())
+            }
+            .boxed()
         }
     }
 
-    fn chosen() -> ConnectionIdentity {
-        ConnectionIdentity {
-            origin: "home.local:8443".to_owned(),
-            pinned_key: "pin".to_owned(),
-            credential_id: 1,
+    fn connection(origin: &str, credential: &str) -> CurrentConnection {
+        CurrentConnection {
+            identity: ConnectionIdentity {
+                origin: origin.to_owned(),
+                pinned_key: "pin".to_owned(),
+                credential_id: credential_id_of(credential),
+            },
+            credential: credential.to_owned(),
         }
+    }
+
+    /// A connection source the test can switch.
+    fn switchable(
+        first: CurrentConnection,
+    ) -> (Arc<StdMutex<Option<CurrentConnection>>>, ConnectionSource) {
+        let current = Arc::new(StdMutex::new(Some(first)));
+        let source: ConnectionSource = {
+            let current = current.clone();
+            Arc::new(move || lock(&current).clone())
+        };
+        (current, source)
+    }
+
+    fn new_store() -> (tempfile::TempDir, DeviceStore) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        (dir, store)
     }
 
     #[test]
@@ -472,7 +660,8 @@ mod tests {
         assert!(current_connection(&server, Some(other_key)).is_none());
     }
 
-    /// Wait until the worker has done what the test waits for.
+    /// Wait until the worker has done what the test waits for. It fails after
+    /// five seconds instead of hanging.
     fn wait_for(done: impl Fn() -> bool) {
         for _ in 0..500 {
             if done() {
@@ -485,8 +674,7 @@ mod tests {
 
     #[test]
     fn a_snapshot_on_the_connection_the_app_really_stored_is_applied_and_fetched() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let (dir, store) = new_store();
         // The forms the app really writes: the page's address and the pin in
         // `server.json`, the relay's `wss` URL and the key with the sign-in.
         let file = crate::stored_server::path(dir.path());
@@ -511,20 +699,26 @@ mod tests {
             crate::stored_server::read(&file).unwrap_or_default(),
         ));
         let source = connection_source(chosen_server, Arc::new(store.clone()));
-        let fetches = Arc::new(AtomicUsize::new(0));
-        let queue = start(
-            FigureService::new(FakeFetch(fetches.clone()), &store),
-            source.clone(),
-        );
+        let network = FakeNetwork::new(false);
+        let queue = start(FigureService::with_fetcher_builder(
+            source,
+            &store,
+            network.builder(),
+        ));
         let told = told_for("assistant-1");
 
-        let current = source().expect("the stored sign-in is the current connection");
-        assert!(block_on(HttpsFigureFetch::new(source).bind(&current.identity)).is_ok());
         queue.push(&text_of(&told, 1));
 
-        wait_for(|| fetches.load(Ordering::SeqCst) == 1);
+        wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
         assert_eq!(store.assistant_figures(), told.assistants);
-        assert!(store.stored(&package_hash(AXOLOTL)).is_some());
+        assert_eq!(
+            network.requests(),
+            vec![(
+                "home.local:8443".to_owned(),
+                "device-credential".to_owned(),
+                package_hash(AXOLOTL)
+            )]
+        );
     }
 
     fn told_for(assistant: &str) -> AssistantFigures {
@@ -560,71 +754,99 @@ mod tests {
     }
 
     #[test]
-    fn told_the_figures_the_service_keeps_them_and_fetches_the_package_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
-        let fetches = Arc::new(AtomicUsize::new(0));
-        let mut service = FigureService::new(FakeFetch(fetches.clone()), &store);
-        let told = told_for("assistant-1");
-        let text = text_of(&told, 1);
-
-        assert!(may_be_assistant_figures(&text));
-        block_on(service.on_server_message(&text, &chosen()));
-
-        // The snapshot is kept at once; the package follows apart.
-        assert_eq!(store.assistant_figures(), told.assistants);
-        wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
-        assert_eq!(
-            store.stored(&package_hash(AXOLOTL)).as_deref(),
-            Some(AXOLOTL)
-        );
-        assert_eq!(fetches.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
     fn only_the_newest_waiting_snapshot_is_kept() {
         let pending = Pending::default();
-        pending.put(("first".to_owned(), chosen()));
-        pending.put(("second".to_owned(), chosen()));
+        let here = connection("home.local:8443", "credential");
+        for assistant in ["first", "second"] {
+            pending.put(Snapshot {
+                told: told_for(assistant),
+                connection: here.clone(),
+            });
+        }
         assert_eq!(
-            pending.take().map(|(text, _)| text).as_deref(),
-            Some("second")
+            pending.take().map(|snapshot| snapshot.told.assistants),
+            Some(told_for("second").assistants)
         );
         assert!(pending.take().is_none());
     }
 
-    /// A fetch whose first request never answers.
-    struct StalledFirst(AtomicUsize);
-
-    #[async_trait::async_trait]
-    impl FigurePackageFetch for StalledFirst {
-        async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
-            if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
-                futures::future::pending::<()>().await;
-            }
-            Ok(AXOLOTL.to_vec())
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl ServerBoundFetch for StalledFirst {
-        async fn bind(&self, _expected: &ConnectionIdentity) -> Result<(), PortError> {
-            Ok(())
-        }
-    }
-
+    /// Finding 3: only a frame that decodes as the figures becomes a snapshot.
     #[test]
-    fn a_stalled_download_does_not_delay_the_next_snapshot() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
-        let mut service = FigureService::new(StalledFirst(AtomicUsize::new(0)), &store);
+    fn a_frame_that_only_mentions_the_figures_type_is_ignored() {
+        let (_current, source) = switchable(connection("home.local:8443", "credential"));
+        let pending = Arc::new(Pending::default());
+        let (wake, _woken) = mpsc::channel(1);
+        let queue = FigureQueue::new(source, pending.clone(), wake);
+        let first = told_for("assistant-1");
+        queue.push(&text_of(&first, 1));
+
+        // Another type with the text in its body, the right type with a body
+        // that does not decode, and something that is no envelope at all.
+        queue.push(
+            r#"{"type":"chat.message","id":2,"body":{"text":"figure_files.assistant_figures"}}"#,
+        );
+        queue
+            .push(r#"{"type":"figure_files.assistant_figures","id":3,"body":{"assistants":"no"}}"#);
+        queue.push("figure_files.assistant_figures");
+
+        let kept = pending.take().expect("the first snapshot is still waiting");
+        assert_eq!(kept.told.assistants, first.assistants);
+        assert!(pending.take().is_none());
+    }
+
+    /// Findings 2 and 4: the first download has really started and never
+    /// answers; the next snapshot is kept at once, and wanting the same package
+    /// from the same connection does not start a second request.
+    #[test]
+    fn a_stalled_download_does_not_delay_the_next_snapshot_or_start_a_second_one() {
+        let (_dir, store) = new_store();
+        let (_current, source) = switchable(connection("home.local:8443", "credential"));
+        let network = FakeNetwork::new(true);
+        let queue = start(FigureService::with_fetcher_builder(
+            source,
+            &store,
+            network.builder(),
+        ));
         let second = told_for("assistant-2");
 
-        block_on(service.on_server_message(&text_of(&told_for("assistant-1"), 1), &chosen()));
-        block_on(service.on_server_message(&text_of(&second, 2), &chosen()));
+        queue.push(&text_of(&told_for("assistant-1"), 1));
+        wait_for(|| network.requests().len() == 1);
+        queue.push(&text_of(&second, 2));
 
-        // The newest snapshot wins in the store, and its package comes.
-        assert_eq!(store.assistant_figures(), second.assistants);
-        wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
+        wait_for(|| store.assistant_figures() == second.assistants);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(network.requests().len(), 1);
+    }
+
+    /// Finding 1: the app switches server while the first snapshot is
+    /// downloading. Every request carries the address and credential of the
+    /// snapshot that asked for it.
+    #[test]
+    fn after_a_switch_no_request_of_the_old_snapshot_reaches_the_new_server() {
+        let (_dir, store) = new_store();
+        let a = connection("a.local:8443", "credential-a");
+        let b = connection("b.local:8443", "credential-b");
+        let (current, source) = switchable(a.clone());
+        let network = FakeNetwork::new(true);
+        let queue = start(FigureService::with_fetcher_builder(
+            source,
+            &store,
+            network.builder(),
+        ));
+        let hash = package_hash(AXOLOTL);
+
+        queue.push(&text_of(&told_for("assistant-1"), 1));
+        wait_for(|| network.requests().len() == 1);
+        *lock(&current) = Some(b.clone());
+        queue.push(&text_of(&told_for("assistant-1"), 2));
+
+        wait_for(|| store.stored(&hash).is_some());
+        assert_eq!(
+            network.requests(),
+            vec![
+                (a.identity.origin, a.credential, hash.clone()),
+                (b.identity.origin, b.credential, hash),
+            ]
+        );
     }
 }
