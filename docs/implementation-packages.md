@@ -1271,6 +1271,7 @@ A building thread.
 - The log of summoning decisions, with the reason for each.
 - The log of admin access to other people's data.
 - The audit log of settings changes, with undo.
+- The page of one request, opened from a row of the Requests log, with that request's bars.
 - Its backend is Admin logs backend: the messages and handlers for every log, the audit log's undo, and the admin access log's table. This package writes no protocol or server code.
 
 Owns: `apps/web-admin/src/pages/logs`.

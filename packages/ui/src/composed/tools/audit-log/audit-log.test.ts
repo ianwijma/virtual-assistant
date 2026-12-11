@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { canUndo, clearedFilters, hasFilter } from "./audit-log";
 
 describe("undo button", () => {
-  it("is only on an ordinary change", () => {
+  it("is on a change and on an undo, not on an undone entry", () => {
     expect(canUndo("change")).toBe(true);
-    expect(canUndo("undo")).toBe(false);
+    expect(canUndo("undo")).toBe(true);
     expect(canUndo("undone")).toBe(false);
   });
 });

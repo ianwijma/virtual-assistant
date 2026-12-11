@@ -5,7 +5,7 @@ import { type AiProvider, usableProviders } from "../ai/api";
 import { type NewAssistant, sameDevices, sameOwner } from "./api";
 
 /**
- * A blank assistant. The defaults live here and nowhere else (decision 1460): the first usable provider, English, the butterfly, the household's, on all devices.
+ * A blank assistant. The defaults live here and nowhere else (decision 1468): the first usable provider, English, the butterfly, the household's, on all devices.
  */
 export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
   return {
