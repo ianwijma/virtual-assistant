@@ -12,7 +12,8 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
 use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{
-    SPEECH_LANGUAGE, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER,
+    LOCAL_SPEECH_PROVIDER, SPEECH_LANGUAGE, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
+    TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
@@ -23,14 +24,24 @@ use heem_protocol::audio::AudioFrame;
 use super::Admin;
 use super::permit::admin_only;
 
-/// The engines the speech tests run through.
-#[derive(Clone)]
+/// The engines the speech tests run through. A side without a provider has
+/// no engine.
+#[derive(Clone, Default)]
 pub struct SpeechEngines {
     /// Speaks the test sentence.
-    pub text_to_speech: Arc<dyn TextToSpeech>,
+    pub text_to_speech: Option<Arc<dyn TextToSpeech>>,
     /// Hears the test clip.
-    pub speech_to_text: Arc<dyn SpeechToText>,
+    pub speech_to_text: Option<Arc<dyn SpeechToText>>,
+    /// The voice the text to speech engine was loaded with.
+    pub voice_id: Option<String>,
 }
+
+/// Loads a text to speech engine for a voice that is not saved yet.
+pub type VoiceLoader = Arc<
+    dyn Fn(String) -> futures::future::BoxFuture<'static, Result<Arc<dyn TextToSpeech>, String>>
+        + Send
+        + Sync,
+>;
 
 /// The sentence spoken when the admin gives none.
 fn default_sentence(language: &str) -> &'static str {
@@ -43,10 +54,9 @@ fn default_sentence(language: &str) -> &'static str {
     }
 }
 
-/// What runs after a household speech setting is saved: the server rebuilds
-/// its speech engines.
-pub type SpeechSettingsSaved =
-    Arc<dyn Fn() -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+/// What runs after a household speech setting is saved: it wakes the task
+/// that rebuilds the speech engines. It does not wait.
+pub type SpeechSettingsSaved = Arc<dyn Fn() + Send + Sync>;
 
 /// The settings that decide how the speech engines are built.
 pub(super) const SPEECH_KEYS: [&str; 4] = [
@@ -62,16 +72,26 @@ impl Admin {
         *self.speech_engines.lock().unwrap() = Some(engines);
     }
 
+    /// The engines the admin handlers hold now.
+    pub fn speech_engines(&self) -> Option<SpeechEngines> {
+        self.speech_engines.lock().unwrap().clone()
+    }
+
     /// Set what runs after a household speech setting is saved.
     pub fn on_speech_settings_saved(&self, hook: SpeechSettingsSaved) {
         *self.speech_settings_saved.lock().unwrap() = Some(hook);
     }
 
-    /// Run the hook, when one is set, and wait for it.
-    pub(super) async fn speech_settings_were_saved(&self) {
+    /// Set how a voice that is not saved yet is loaded for a voice test.
+    pub fn set_voice_loader(&self, loader: VoiceLoader) {
+        *self.voice_loader.lock().unwrap() = Some(loader);
+    }
+
+    /// Run the hook, when one is set. It does not wait.
+    pub(super) fn speech_settings_were_saved(&self) {
         let hook = self.speech_settings_saved.lock().unwrap().clone();
         if let Some(hook) = hook {
-            hook().await;
+            hook();
         }
     }
 
@@ -99,9 +119,47 @@ impl Admin {
                 let Some(message) = self.decode::<TestVoice>(envelope) else {
                     return Ok(true);
                 };
-                let Some(engines) = engines else {
-                    refuse_no_engines();
-                    return Ok(true);
+                let engines = engines.unwrap_or_default();
+                let loader = self.voice_loader.lock().unwrap().clone();
+                let engine = match loader {
+                    Some(loader)
+                        if !message.voice_id.is_empty()
+                            && (engines.text_to_speech.is_none()
+                                || engines
+                                    .voice_id
+                                    .as_deref()
+                                    .is_some_and(|loaded| loaded != message.voice_id)) =>
+                    {
+                        // A voice that is not saved yet: load it for this test.
+                        let provider = self
+                            .settings
+                            .values()
+                            .value(&SettingOwner::Household, TEXT_TO_SPEECH_PROVIDER)?
+                            .and_then(|value| value.as_str().map(str::to_string));
+                        if provider.as_deref() != Some(LOCAL_SPEECH_PROVIDER) {
+                            refuse_no_engines();
+                            return Ok(true);
+                        }
+                        match loader(message.voice_id.clone()).await {
+                            Ok(engine) => engine,
+                            Err(reason) => {
+                                self.refuse(
+                                    actor,
+                                    re,
+                                    AdminRefusedReason::ServiceFailed,
+                                    Some(reason),
+                                );
+                                return Ok(true);
+                            }
+                        }
+                    }
+                    _ => {
+                        let Some(engine) = engines.text_to_speech else {
+                            refuse_no_engines();
+                            return Ok(true);
+                        };
+                        engine
+                    }
                 };
                 let sentence = message
                     .sentence
@@ -111,7 +169,7 @@ impl Admin {
                     id: message.voice_id,
                     language: message.language,
                 };
-                match speak(engines.text_to_speech.as_ref(), voice, sentence).await {
+                match speak(engine.as_ref(), voice, sentence).await {
                     Ok(frames) => self.reply(actor, re, &VoiceTested { frames }),
                     Err(error) => self.refuse(
                         actor,
@@ -125,7 +183,10 @@ impl Admin {
                 let Some(message) = self.decode::<TestTranscription>(envelope) else {
                     return Ok(true);
                 };
-                let Some(engines) = engines else {
+                let (Some(text_to_speech), Some(speech_to_text)) = engines
+                    .map(|engines| (engines.text_to_speech, engines.speech_to_text))
+                    .unwrap_or((None, None))
+                else {
                     refuse_no_engines();
                     return Ok(true);
                 };
@@ -143,11 +204,9 @@ impl Admin {
                     language: message.language.clone(),
                 };
                 let sentence = default_sentence(&message.language).to_string();
-                let reply = match speak(engines.text_to_speech.as_ref(), voice, sentence).await {
+                let reply = match speak(text_to_speech.as_ref(), voice, sentence).await {
                     Ok(frames) => {
-                        match transcribe(engines.speech_to_text.as_ref(), message.language, frames)
-                            .await
-                        {
+                        match transcribe(speech_to_text, message.language, frames).await {
                             Ok(transcript) => TranscriptionTested {
                                 works: !transcript.trim().is_empty(),
                                 transcript,
@@ -196,7 +255,7 @@ async fn speak(
 
 /// Run a clip through the recogniser and return what it heard.
 async fn transcribe(
-    engine: &dyn SpeechToText,
+    engine: Arc<dyn SpeechToText>,
     language: String,
     frames: Vec<AudioFrame>,
 ) -> Result<String, PortError> {
@@ -205,9 +264,16 @@ async fn transcribe(
         early_end_ms: 300,
         end_ms: 600,
     };
-    let mut events = engine
-        .transcribe(settings, boxed(futures::stream::iter(frames)))
-        .await?;
+    // Starting loads the voice activity model, so it runs off the runtime.
+    let mut events = tokio::task::spawn_blocking(move || {
+        futures::executor::block_on(
+            engine.transcribe(settings, boxed(futures::stream::iter(frames))),
+        )
+    })
+    .await
+    .map_err(|error| {
+        PortError::unavailable(format!("the speech to text start failed: {error}"))
+    })??;
     let mut transcript = String::new();
     while let Some(event) = events.next().await {
         if let SttEvent::EndOfTurn { text } = event {
@@ -232,8 +298,9 @@ mod tests {
     async fn the_voice_test_returns_frames_and_the_transcription_test_hears_the_clip() {
         let harness = Harness::new();
         harness.admin.set_speech_engines(SpeechEngines {
-            text_to_speech: Arc::new(FakeTextToSpeech::new()),
-            speech_to_text: Arc::new(FakeSpeechToText::new("hello there", 1)),
+            text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
+            speech_to_text: Some(Arc::new(FakeSpeechToText::new("hello there", 1))),
+            voice_id: None,
         });
         let voice = || TestVoice {
             voice_id: "amy".into(),

@@ -177,19 +177,20 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     // Without models the server still starts: the speech tests are refused.
     let models = speech::models_dir(&state.config.data_dir);
-    speech::load_speech_engines(state.database.clone(), state.admin.clone(), models.clone()).await;
-    let database = state.database.clone();
-    let admin = Arc::downgrade(&state.admin);
-    state.admin.on_speech_settings_saved(Arc::new(move || {
-        let database = database.clone();
-        let admin = admin.clone();
-        let models = models.clone();
-        Box::pin(async move {
-            if let Some(admin) = admin.upgrade() {
-                speech::load_speech_engines(database, admin, models).await;
-            }
-        })
-    }));
+    let speech_wake = Arc::new(tokio::sync::Notify::new());
+    state
+        .admin
+        .set_voice_loader(speech::voice_loader(models.clone()));
+    state.admin.on_speech_settings_saved({
+        let speech_wake = speech_wake.clone();
+        Arc::new(move || speech_wake.notify_one())
+    });
+    let speech_reloads = speech::spawn_speech_engine_reloads(
+        state.database.clone(),
+        state.admin.clone(),
+        models,
+        speech_wake,
+    );
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
@@ -208,6 +209,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
+        speech_reloads,
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![

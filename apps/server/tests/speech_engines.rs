@@ -7,7 +7,7 @@ use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_protocol::admin::{
     AdminRefused, AdminRefusedReason, SettingOwner, SettingValue, SettingsWritten,
-    TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WriteSettings,
+    TestTranscription, TestVoice, VoiceTested, WriteSettings,
 };
 use serde_json::json;
 
@@ -31,19 +31,8 @@ async fn admin_on(folder: &std::path::Path) -> (heem_server::RunningServer, Smtp
     (server, sink, admin)
 }
 
-#[tokio::test]
-async fn the_speech_tests_refuse_without_models() {
-    let folder = tempfile::tempdir().unwrap();
-    let (_server, _sink, mut admin) = admin_on(folder.path()).await;
-
-    let written: SettingsWritten = admin
-        .ask(&WriteSettings {
-            owner: SettingOwner::Household,
-            values: vec![setting("speech_voice", VOICE)],
-        })
-        .await;
-    assert!(written.denied.is_empty());
-
+/// Both speech tests are refused with `service_failed`.
+async fn both_tests_are_refused(admin: &mut TestClient) {
     admin
         .send(&TestVoice {
             voice_id: VOICE.to_string(),
@@ -62,6 +51,35 @@ async fn the_speech_tests_refuse_without_models() {
         .await;
     let (refused, _) = admin.expect::<AdminRefused>().await;
     assert_eq!(refused.reason, AdminRefusedReason::ServiceFailed);
+}
+
+#[tokio::test]
+async fn the_speech_tests_refuse_without_providers_and_without_models() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_server, _sink, mut admin) = admin_on(folder.path()).await;
+
+    // A voice alone builds no engine.
+    let written: SettingsWritten = admin
+        .ask(&WriteSettings {
+            owner: SettingOwner::Household,
+            values: vec![setting("speech_voice", VOICE)],
+        })
+        .await;
+    assert!(written.denied.is_empty());
+    both_tests_are_refused(&mut admin).await;
+
+    // With the providers set, the models are still missing.
+    let written: SettingsWritten = admin
+        .ask(&WriteSettings {
+            owner: SettingOwner::Household,
+            values: vec![
+                setting("speech_to_text_provider", "local"),
+                setting("text_to_speech_provider", "local"),
+            ],
+        })
+        .await;
+    assert!(written.denied.is_empty());
+    both_tests_are_refused(&mut admin).await;
 }
 
 #[tokio::test]
@@ -92,6 +110,30 @@ async fn the_real_engines_speak_and_hear() {
         .await;
     assert!(written.denied.is_empty());
 
+    // The engines load in the background: the transcription test, which needs
+    // both of them, is refused until they are there. (The voice test would
+    // load the voice itself meanwhile, which slows both down.)
+    let mut heard = None;
+    for _ in 0..300 {
+        admin
+            .send(&TestTranscription {
+                provider_name: None,
+                language: "en".to_string(),
+            })
+            .await;
+        let envelope = admin.next_envelope().await.expect("the connection closed");
+        if envelope.kind == "speech.transcription_tested" {
+            heard = Some(envelope.body);
+            break;
+        }
+        assert_eq!(envelope.kind, "admin.refused", "{envelope:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let heard = heard.expect("the engines never loaded");
+    assert_eq!(heard["works"], true, "nothing was heard");
+    let transcript = heard["transcript"].as_str().unwrap().to_lowercase();
+    assert!(transcript.contains("assistant"), "heard: {transcript}");
+
     let spoken: VoiceTested = admin
         .ask(&TestVoice {
             voice_id: VOICE.to_string(),
@@ -101,16 +143,13 @@ async fn the_real_engines_speak_and_hear() {
         .await;
     assert!(!spoken.frames.is_empty());
 
-    let heard: TranscriptionTested = admin
-        .ask(&TestTranscription {
-            provider_name: None,
+    // A voice that is not saved is loaded for the preview.
+    let preview: VoiceTested = admin
+        .ask(&TestVoice {
+            voice_id: "kokoro:af_bella".to_string(),
             language: "en".to_string(),
+            sentence: Some("Hello there.".to_string()),
         })
         .await;
-    assert!(heard.works, "nothing was heard");
-    assert!(
-        heard.transcript.to_lowercase().contains("assistant"),
-        "heard: {}",
-        heard.transcript
-    );
+    assert!(!preview.frames.is_empty());
 }

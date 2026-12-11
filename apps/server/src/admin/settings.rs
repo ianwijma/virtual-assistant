@@ -105,7 +105,7 @@ impl Admin {
             );
         }
         if speech_saved && matches!(owner, CoreOwner::Household) {
-            self.speech_settings_were_saved().await;
+            self.speech_settings_were_saved();
         }
         Ok(SavedOver { not_saved, applied })
     }
