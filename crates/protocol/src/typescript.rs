@@ -143,6 +143,7 @@ pub fn protocol_ts() -> String {
     o.message::<voice::VoiceText>();
     o.plain::<voice::DeviceState>();
     o.message::<voice::VoiceState>();
+    o.message::<voice::Played>();
     o.message::<voice::Closed>();
     // Notifications.
     o.plain::<notifications::NotificationId>();

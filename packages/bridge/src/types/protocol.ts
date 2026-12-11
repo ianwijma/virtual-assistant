@@ -698,6 +698,20 @@ winding_down?: boolean,
  */
 notification_arrived?: boolean, };
 
+export type Played = { 
+/**
+ * The samples played so far.
+ */
+samples_played: number, 
+/**
+ * The delay of the output device, in milliseconds.
+ */
+output_delay_ms: number, 
+/**
+ * The device has stopped playing.
+ */
+playback_stopped: boolean, };
+
 export type Closed = Record<string, never>;
 
 export type NotificationId = string;
@@ -2436,6 +2450,7 @@ export type Messages = {
   "voice.typed": Typed,
   "voice.text": VoiceText,
   "voice.state": VoiceState,
+  "voice.played": Played,
   "voice.closed": Closed,
   "notifications.delivered": NotificationDelivered,
   "notifications.changed": NotificationChanged,
