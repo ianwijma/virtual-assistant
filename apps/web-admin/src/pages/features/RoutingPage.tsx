@@ -4,7 +4,6 @@ import {
   Chip,
   List,
   ListColumn,
-  Row,
   Segmented,
   Select,
   SettingsField,
@@ -152,14 +151,15 @@ export function RoutingView({ draft, onChange }: ViewProps<PersonRouting>) {
         </SettingsLine>
       </SettingsGroup>
       <List kind="inset">
-        <Row
-          title="When no rule matches"
-          description={
-            draft.fallbackDeviceName
+        {/* A row cuts a long line short; this sentence wraps on a phone. */}
+        <div className="flex flex-col px-pad py-2">
+          <span className="type-body-strong">When no rule matches</span>
+          <span className="type-label text-text-2">
+            {draft.fallbackDeviceName
               ? `A notification that matches no rule goes to ${draft.fallbackDeviceName}.`
-              : "A notification that matches no rule goes only into the history."
-          }
-        />
+              : "A notification that matches no rule goes only into the history."}
+          </span>
+        </div>
       </List>
     </>
   );
@@ -183,8 +183,10 @@ function RoutingBody(
     person ? `${person.personName}'s routing` : "The routing",
   ]);
   return (
-    <div className="relative flex min-w-0 gap-4">
+    // At the width of a phone (the frame's 599 px) the list stacks above the page.
+    <div className="relative flex min-w-0 gap-4 max-[599px]:flex-col">
       <ListColumn
+        className="max-[599px]:max-h-60 max-[599px]:w-full"
         title="People"
         groups={[
           {
