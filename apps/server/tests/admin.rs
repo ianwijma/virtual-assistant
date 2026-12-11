@@ -316,7 +316,8 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
     let _: SetupSaved = w
         .admin
         .ask(&SetupSpeech {
-            provider: "local".to_string(),
+            speech_to_text_provider: "local".to_string(),
+            text_to_speech_provider: "local".to_string(),
             language: "en".to_string(),
             voice: "amy".to_string(),
         })
