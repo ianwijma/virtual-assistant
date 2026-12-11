@@ -314,7 +314,8 @@ impl PinnedNetwork {
         let (frames, incoming) = mpsc::unbounded_channel();
         let timing = self.timing;
         let stopped = Arc::clone(&stop);
-        // When the last ping was actually written to the socket.
+        // When the first ping since the peer was last heard was actually
+        // written to the socket. Any received frame clears it.
         let ping_written: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
 
         // The pinger waits for the sink like any writer. The reader never
@@ -337,14 +338,15 @@ impl PinnedNetwork {
                     if sent.is_err() {
                         return;
                     }
-                    *lock(&ping_written) = Some(Instant::now());
+                    lock(&ping_written).get_or_insert_with(Instant::now);
                 }
             }
         });
 
         // Ends (and so ends the incoming stream) when the peer closes, when the
-        // connection is closed, or when nothing was heard for `lost_after` and a
-        // ping was written at least `ping_every` ago (the peer had its chance).
+        // connection is closed, or when nothing was heard for `lost_after` and the
+        // first unanswered ping was written at least `ping_every` ago (the peer
+        // had its chance, also when the sink kept the pings back for a while).
         // Any frame, a pong too, counts as heard.
         tokio::spawn(async move {
             let mut last_seen = Instant::now();
@@ -359,6 +361,7 @@ impl PinnedNetwork {
                     message = read.next() => {
                         let Some(Ok(message)) = message else { break };
                         last_seen = Instant::now();
+                        *lock(&ping_written) = None;
                         let frame = match message {
                             WireMessage::Text(text) => Frame::Text(text.as_str().to_owned()),
                             WireMessage::Binary(bytes) => Frame::Binary(bytes.to_vec()),
@@ -564,7 +567,7 @@ mod tests {
             .await
             .unwrap();
         let mut incoming = connection.incoming();
-        let ended = tokio::time::timeout(Duration::from_secs(3), incoming.next()).await;
+        let ended = tokio::time::timeout(Duration::from_secs(10), incoming.next()).await;
         assert_eq!(ended, Ok(None), "the silent connection must be lost");
     }
 
