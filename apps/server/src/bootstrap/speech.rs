@@ -322,10 +322,11 @@ pub fn spawn_speech_engine_reloads(
                         // no stale pair. Loops already running keep their engines.
                         voice.clear_engines();
                     }
-                    // A failed build is tried again at the next notice.
-                    if complete {
-                        attempted = Some(wanted);
-                    }
+                    // A failed build is tried again at the next notice. An incomplete
+                    // build may have changed the installed engines or cleared the voice
+                    // slot, so the earlier fingerprint no longer describes what runs:
+                    // a revert to those settings must rebuild.
+                    attempted = if complete { Some(wanted) } else { None };
                 }
                 Err(error) => tracing::warn!("no speech engine: {error}"),
             }
