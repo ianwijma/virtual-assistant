@@ -68,6 +68,8 @@ enum Incoming {
     Speech(Vec<u8>),
     /// The device's new state.
     State(DeviceState),
+    /// The connection to the server ended.
+    SessionEnded,
 }
 
 /// Where the connection hands over what the server sends. It never blocks,
@@ -81,6 +83,12 @@ impl VoiceInbox {
     /// A binary message from the server.
     pub fn on_server_binary(&self, bytes: Vec<u8>) {
         let _ = self.incoming.unbounded_send(Incoming::Speech(bytes));
+    }
+
+    /// The connection to the server ended. It comes through the same channel
+    /// as the speech, so it keeps its order with it.
+    pub fn on_session_ended(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::SessionEnded);
     }
 
     /// A text message from the server. Only a `voice.state` is used.
@@ -157,6 +165,10 @@ struct Playback {
     queued: u64,
     /// Speech is being played.
     playing: bool,
+    /// An answer is under way: speech arrived and no other state or end of
+    /// the connection has ended it. It stays true when the speaker has
+    /// drained, and over a talk-over pause (`Listening`).
+    in_answer: bool,
     /// Samples of the same answer played before a talk-over pause. The
     /// speaker's own count starts from 0 after a stop, but the server counts
     /// from the start of each answer, and after a pause (the device is
@@ -242,6 +254,7 @@ async fn on_incoming(
                 eprintln!("heem: could not play speech: {error}");
                 return;
             }
+            playback.in_answer = true;
             playback.queued += samples.len() as u64;
             playback.queued_not_heard.extend(samples);
             if !playback.playing {
@@ -252,24 +265,42 @@ async fn on_incoming(
         Incoming::State(DeviceState::Speaking) => {}
         Incoming::State(state) => {
             // A state other than `Speaking` is the boundary between answers.
-            let total = playback.carried + sound_out.position().samples_played;
-            if playback.playing {
+            if playback.in_answer {
+                // First stop the speaker, so nothing more is heard, then
+                // acknowledge the stop with what was played. The server may
+                // owe this report (it asked for the stop); when it did not,
+                // the report is harmless: the server keeps the larger count.
+                let total = playback.carried + sound_out.position().samples_played;
+                sound_out.stop().await;
                 link.send_played(Played {
                     samples_played: total,
                     output_delay_ms: 0,
                     playback_stopped: true,
                 })
                 .await;
+                playback.emptied();
+                // A pause to listen keeps the same answer, which may go on
+                // from whole frames. Any other state ends it.
+                if state == DeviceState::Listening {
+                    playback.carried = total / FRAME_SAMPLES as u64 * FRAME_SAMPLES as u64;
+                } else {
+                    playback.carried = 0;
+                    playback.in_answer = false;
+                }
+            } else {
+                // No answer: this only resets the speaker's count.
+                sound_out.stop().await;
+                playback.emptied();
+                playback.carried = 0;
             }
-            // This resets the speaker's count, and is harmless when it is empty.
+        }
+        Incoming::SessionEnded => {
+            // The connection is gone, so nothing is reported: the server
+            // cuts the answer when the connection closes.
             sound_out.stop().await;
             playback.emptied();
-            // A pause to listen: the same answer may go on from whole frames.
-            playback.carried = if state == DeviceState::Listening {
-                total / FRAME_SAMPLES as u64 * FRAME_SAMPLES as u64
-            } else {
-                0
-            };
+            playback.carried = 0;
+            playback.in_answer = false;
         }
     }
 }
@@ -313,12 +344,13 @@ async fn on_microphone_frame(
     if heard >= playback.queued {
         // Everything queued so far has been heard. The answer may go on, with
         // gaps in its speech, so the speaker is not stopped and the count is
-        // kept: more speech of the same answer counts on from here. Only a
+        // kept: more speech of the same answer counts on from here. This is
+        // progress, not a stop: the server finishes the answer from it. Only a
         // state other than `Speaking` ends the answer.
         link.send_played(Played {
             samples_played: playback.carried + heard,
             output_delay_ms: 0,
-            playback_stopped: true,
+            playback_stopped: false,
         })
         .await;
         playback.playing = false;
