@@ -99,13 +99,31 @@ impl Conversations {
                 ))
                 .catch_unwind();
                 tokio::select! {
-                    outcome = turn => outcome,
-                    // The pieces were dropped: the answer is cancelled.
-                    _ = piece_sender.closed() => return,
+                    biased;
+                    outcome = turn => Some(outcome),
+                    // The pieces were dropped: the model turn is cancelled, but
+                    // what was heard is still saved below.
+                    _ = piece_sender.closed() => None,
                 }
             };
-            let failed = !matches!(outcome, Ok(Ok(())));
-            conversations.end_turn(&from, out, conversation.clone(), outcome, "a spoken turn");
+            let (failed, reminder) = match outcome {
+                Some(outcome) => {
+                    let failed = !matches!(outcome, Ok(Ok(())));
+                    let reminder = conversations.end_turn(
+                        &from,
+                        out,
+                        conversation.clone(),
+                        outcome,
+                        "a spoken turn",
+                    );
+                    (failed, reminder)
+                }
+                None => (false, None),
+            };
+            // The reminder is its own sentence, spoken after the answer.
+            if let Some(sentence) = reminder {
+                let _ = piece_sender.send(format!(" {sentence}"));
+            }
             // The pieces end here.
             drop(piece_sender);
             // A failed turn saved its sentence already.
@@ -119,13 +137,27 @@ impl Conversations {
                 AnswerOutcome::Completed { answer_text } => answer_text,
                 AnswerOutcome::Interrupted { heard_text } => heard_text,
             };
-            if !heard_text.is_empty() {
-                let saved = conversations
-                    .store
-                    .append(&conversation, entry(&from, ChatRole::Assistant, heard_text));
+            // The reminder is saved once, after the answer, and only when it was heard.
+            let (answer_heard, reminder_heard) = match reminder {
+                Some(sentence) if heard_text.ends_with(sentence) => (
+                    heard_text[..heard_text.len() - sentence.len()]
+                        .trim_end()
+                        .to_string(),
+                    Some(sentence),
+                ),
+                _ => (heard_text, None),
+            };
+            if !answer_heard.is_empty() {
+                let saved = conversations.store.append(
+                    &conversation,
+                    entry(&from, ChatRole::Assistant, answer_heard),
+                );
                 if let Err(error) = saved {
                     tracing::warn!("what was heard of a spoken answer was not saved: {error}");
                 }
+            }
+            if let Some(sentence) = reminder_heard {
+                conversations.save_reminder(&conversation, &from.actor.device, sentence);
             }
             let _ = saved_sender.send(());
         });

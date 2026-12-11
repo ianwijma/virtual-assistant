@@ -114,6 +114,9 @@ impl Conversations {
     }
 
     /// The end of every turn: a failure is shown and saved, and the device goes idle.
+    /// A spoken turn (`skip_final_answer`) is given the reminder sentence back,
+    /// neither saved nor sent: the caller speaks it after the answer and saves it
+    /// after what was heard.
     pub(super) fn end_turn(
         &self,
         from: &TurnOrigin,
@@ -121,7 +124,8 @@ impl Conversations {
         conversation: Option<String>,
         outcome: std::thread::Result<Result<(), PortError>>,
         what: &str,
-    ) {
+    ) -> Option<&'static str> {
+        let mut spoken_reminder = None;
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
@@ -147,12 +151,18 @@ impl Conversations {
         } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
             && let Some(sentence) =
                 hook.turn_ended(conversation, from.actor.person.as_ref(), out.asked_approval)
-            && let Some(line) = self.save_reminder(conversation, &from.actor.device, sentence)
         {
-            // Its own new line, right after the answer.
-            out.reminder_text(line, sentence);
+            if out.skip_final_answer {
+                spoken_reminder = Some(sentence);
+            } else if let Some(line) =
+                self.save_reminder(conversation, &from.actor.device, sentence)
+            {
+                // Its own new line, right after the answer.
+                out.reminder_text(line, sentence);
+            }
         }
         out.state(DeviceState::Idle);
+        spoken_reminder
     }
 
     /// Save a fixed sentence as the assistant's entry of the turn, so the next
