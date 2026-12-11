@@ -63,11 +63,14 @@ impl Conversations {
     /// assistant, the same history and tools. A failed turn yields the fixed
     /// sentence as its answer, so it is spoken. The turn keeps the conversation
     /// until [`SpokenEnding::finish`] is called or the turn is dropped.
+    /// `tag_section` is the offer's text from `TagOffer::prompt_section()`, added
+    /// to the instructions of this turn; empty adds nothing (decision 1430).
     pub async fn spoken(
         self: &Arc<Self>,
         from: TurnOrigin,
         assistant: AssistantId,
         request_text: String,
+        tag_section: String,
     ) -> Result<SpokenTurn, PortError> {
         let (piece_sender, piece_receiver) = mpsc::unbounded_channel::<String>();
         let (outcome_sender, outcome_receiver) = oneshot::channel::<AnswerOutcome>();
@@ -94,6 +97,7 @@ impl Conversations {
                 let turn = AssertUnwindSafe(conversations.converse(
                     &from,
                     &typed,
+                    &tag_section,
                     &mut out,
                     &mut conversation,
                 ))

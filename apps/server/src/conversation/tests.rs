@@ -891,16 +891,14 @@ async fn a_spoken_turn_streams_pieces_and_keeps_only_what_was_heard() {
         ))
         .unwrap();
     let providers = AiProviders::new(vault);
-    providers.insert(
-        "scripted",
-        Arc::new(ScriptedAiProvider::new(vec![vec![
-            AiEvent::Text("First clause.".to_string()),
-            AiEvent::Text(" Second clause.".to_string()),
-            AiEvent::Done {
-                stop: StopReason::Finished,
-            },
-        ]])),
-    );
+    let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("First clause.".to_string()),
+        AiEvent::Text(" Second clause.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    providers.insert("scripted", ai.clone());
     let conversations = Arc::new(Conversations::new(
         database,
         clock,
@@ -911,11 +909,20 @@ async fn a_spoken_turn_streams_pieces_and_keeps_only_what_was_heard() {
     let origin = person_origin();
 
     let turn = conversations
-        .spoken(origin.clone(), assistant.id.clone(), "Hello".to_string())
+        .spoken(
+            origin.clone(),
+            assistant.id.clone(),
+            "Hello".to_string(),
+            "TAG-SECTION-MARK".to_string(),
+        )
         .await
         .unwrap();
     let pieces: Vec<String> = turn.pieces.collect().await;
     assert_eq!(pieces, ["First clause.", " Second clause."]);
+    // The offer's tag section is part of the instructions of the spoken turn.
+    let requests = ai.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].messages[0].text.contains("TAG-SECTION-MARK"));
     turn.ending
         .finish(AnswerOutcome::Interrupted {
             heard_text: "First clause.".to_string(),
@@ -988,6 +995,7 @@ async fn pieces_dropped_mid_answer_still_save_what_was_heard() {
             origin.clone(),
             setup.assistant.id.clone(),
             "Hello".to_string(),
+            String::new(),
         )
         .await
         .unwrap();
@@ -1031,6 +1039,7 @@ async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() 
             origin.clone(),
             setup.assistant.id.clone(),
             "Time".to_string(),
+            String::new(),
         )
         .await
         .unwrap();
@@ -1102,6 +1111,7 @@ async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard()
             origin.clone(),
             setup.assistant.id.clone(),
             "Time".to_string(),
+            String::new(),
         )
         .await
         .unwrap();
@@ -1166,6 +1176,7 @@ async fn a_spoken_reminder_comes_once_after_the_answer_as_its_own_sentence() {
             origin.clone(),
             setup.assistant.id.clone(),
             "Water".to_string(),
+            String::new(),
         )
         .await
         .unwrap();
