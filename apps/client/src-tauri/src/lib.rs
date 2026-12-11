@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use fake_core::FakeCore;
 use heem_bridge::Bridge;
 use heem_bridge::native_network::PinnedNetwork;
-use heem_bridge::relay::{RelayCore, connection_url};
+use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
 use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
@@ -151,14 +151,15 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
 struct VoiceTaps {
     text: Option<TextTap>,
     binary: Option<BinaryTap>,
-    /// Told when a connection ends, so the speech stops with it.
+    /// Told when a connection is signed in or ends, so audio goes out only
+    /// after sign-in and the speech stops with the connection.
     session: Option<SessionTap>,
     capabilities: Option<Capabilities>,
 }
 
 type TextTap = Box<dyn Fn(&str) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
-type SessionTap = Box<dyn Fn() + Send + Sync>;
+type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
 
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
@@ -184,7 +185,7 @@ fn desktop_voice_taps() -> (
     let taps = VoiceTaps {
         text: Some(Box::new(move |text| text_inbox.on_server_text(text))),
         binary: Some(Box::new(move |bytes| inbox.on_server_binary(bytes))),
-        session: Some(Box::new(move || session_inbox.on_session_ended())),
+        session: Some(Box::new(move |event| session_inbox.on_session_event(event))),
         capabilities: Some(Capabilities {
             screen: true,
             text_input: true,
@@ -265,7 +266,7 @@ fn relay_core_with(
         core = core.with_binary_observer(binary);
     }
     if let Some(session) = voice.session {
-        core = core.with_session_observer(move |_| session());
+        core = core.with_session_observer(session);
     }
     if let Some(capabilities) = voice.capabilities {
         core = core.with_capabilities(capabilities);
