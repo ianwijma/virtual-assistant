@@ -820,6 +820,62 @@ mod tests {
         assert_eq!(settled, vec![NotificationId("n2".into())]);
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(235_000)));
 
+        // A timer that rang from a device's own copy is Done, and still takes a
+        // minute or a restart (decision 619).
+        assert!(book.rang(&id, Timestamp(235_000), vec![ring("n3")], &cal));
+        book.acknowledged(&NotificationId("n3".into()), Timestamp(236_000))
+            .unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Done);
+        book.extend(&id, Some(Timestamp(300_000)), None, Timestamp(240_000))
+            .unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(300_000)));
+        assert!(book.rang(&id, Timestamp(300_000), vec![ring("n4")], &cal));
+        book.acknowledged(&NotificationId("n4".into()), Timestamp(301_000))
+            .unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Done);
+        book.restart(&id, None, Timestamp(310_000)).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(Timestamp(355_000)));
+
+        // Clearing the weekdays of a repeating alarm that rings leaves no later
+        // occurrence: the stop makes it Done, and it never rings again.
+        let repeating = book
+            .set(
+                &actor(),
+                NewTimer {
+                    repeat_days: vec![crate::notifications::schedule::Weekday::Thursday],
+                    ..new(TimerKind::Alarm, Some(480), None)
+                },
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        let due = repeating.next_due_at.unwrap();
+        let alarm_ring = RingRecord {
+            timer_id: repeating.id.clone(),
+            due_at: due,
+            ..ring("n9")
+        };
+        assert!(book.rang(&repeating.id, due, vec![alarm_ring], &cal));
+        assert_eq!(book.get(&repeating.id).unwrap().state, TimerState::Ringing);
+        let clear = TimerEdit {
+            repeat_days: Some(Vec::new()),
+            ..TimerEdit::default()
+        };
+        book.edit(&repeating.id, &clear, None, None, due, &cal)
+            .unwrap();
+        assert_eq!(book.get(&repeating.id).unwrap().next_due_at, None);
+        book.stop_occurrence(&repeating.id, due, due, &cal).unwrap();
+        let stopped = book.get(&repeating.id).unwrap();
+        assert_eq!(stopped.state, TimerState::Done);
+        assert_eq!(stopped.next_due_at, None);
+        assert!(
+            book.due(Timestamp(100 * 86_400_000))
+                .iter()
+                .all(|timer| timer.id != repeating.id)
+        );
+
         // An alarm has none of these, but a new time of day works out its next due again.
         let alarm = book
             .set(

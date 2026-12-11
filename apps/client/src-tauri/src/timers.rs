@@ -108,6 +108,16 @@ impl DeviceTimerStore for BatchTimers {
     }
 
     fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError> {
+        // The store holds a number up to i64::MAX. An event with a larger one is
+        // skipped, so one bad event cannot hold back the events after it.
+        let storable = |value: Option<u64>| value.is_none_or(|value| i64::try_from(value).is_ok());
+        if !storable(timer.duration_ms) || !storable(timer.remaining_ms) {
+            eprintln!(
+                "heem: timer {} skipped: a length the store cannot hold",
+                timer.timer_id.0
+            );
+            return Ok(());
+        }
         self.timers
             .lock()
             .unwrap_or_else(|e| e.into_inner())

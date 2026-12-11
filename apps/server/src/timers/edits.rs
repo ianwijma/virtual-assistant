@@ -2,7 +2,10 @@
 //! minute, restart and a hand edit.
 
 use heem_core::notifications::LocalCalendar;
-use heem_core::timers::{TimerBook, TimerError, TimerId, timer_edit_from_changed};
+use heem_core::timers::{
+    Timer, TimerBook, TimerError, TimerId, TimerState, timer_edit_from_changed,
+    timer_extended_payload, timer_paused_payload, timer_restarted_payload, timer_resumed_payload,
+};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::notifications::NotificationId;
 use heem_protocol::timers::{
@@ -45,6 +48,81 @@ impl Edit {
             Edit::Restarted(restarted) => &restarted.timer_id,
         };
         TimerId(id.0.clone())
+    }
+
+    /// Whether the change fits the timer as it stands now: the lengths and
+    /// times can be stored, the state-specific values are given, and a minute
+    /// added agrees with the due time or the time left it comes with.
+    pub(super) fn fits(&self, timer: &Timer) -> bool {
+        const MAX: u64 = i64::MAX as u64;
+        match self {
+            Edit::Paused(paused) => paused.remaining_ms <= MAX,
+            Edit::Resumed(_) | Edit::Restarted(_) => true,
+            Edit::Extended(extended) => {
+                let Ok(added) = i64::try_from(extended.added_ms) else {
+                    return false;
+                };
+                match timer.state {
+                    TimerState::Running => match (extended.next_due_at, timer.next_due_at) {
+                        (Some(due), Some(old)) => old.0.checked_add(added) == Some(due.0),
+                        _ => false,
+                    },
+                    TimerState::Paused => extended.remaining_ms.is_some_and(|left| {
+                        left <= MAX
+                            && timer
+                                .remaining_ms
+                                .unwrap_or(0)
+                                .checked_add(extended.added_ms)
+                                == Some(left)
+                    }),
+                    TimerState::Ringing | TimerState::Done => extended.next_due_at.is_some(),
+                }
+            }
+            Edit::Changed(changed) => {
+                if changed.duration_ms.is_some_and(|length| length > MAX)
+                    || changed.remaining_ms.is_some_and(|left| left > MAX)
+                {
+                    return false;
+                }
+                if changed.duration_ms.is_none() {
+                    return true;
+                }
+                match timer.state {
+                    TimerState::Running => changed.next_due_at.is_some(),
+                    TimerState::Paused => changed.remaining_ms.is_some(),
+                    TimerState::Ringing | TimerState::Done => true,
+                }
+            }
+        }
+    }
+
+    /// The payload to log once the change is made: the due time and the time
+    /// left of the timer as the server now holds it, so devices and server
+    /// agree. None when it cannot be written.
+    pub(super) fn effective(&self, after: &Timer) -> Option<serde_json::Value> {
+        match self {
+            Edit::Paused(_) => serde_json::to_value(timer_paused_payload(after)?).ok(),
+            Edit::Resumed(_) => serde_json::to_value(timer_resumed_payload(after)?).ok(),
+            Edit::Restarted(_) => serde_json::to_value(timer_restarted_payload(after)?).ok(),
+            Edit::Extended(extended) => {
+                serde_json::to_value(timer_extended_payload(after, extended.added_ms)).ok()
+            }
+            Edit::Changed(changed) => {
+                let mut changed = changed.clone();
+                match after.state {
+                    TimerState::Running | TimerState::Ringing => {
+                        changed.next_due_at = after.next_due_at;
+                        changed.remaining_ms = None;
+                    }
+                    TimerState::Paused => {
+                        changed.next_due_at = None;
+                        changed.remaining_ms = after.remaining_ms;
+                    }
+                    TimerState::Done => {}
+                }
+                serde_json::to_value(changed).ok()
+            }
+        }
     }
 
     /// Make the change in the book. Returns the notifications of the rings it

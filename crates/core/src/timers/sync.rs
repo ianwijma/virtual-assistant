@@ -56,6 +56,7 @@ impl ViewTimer {
         if let Some(minute) = changed.minute_of_day {
             self.set.minute_of_day = Some(minute);
         }
+        let repeat_cleared = changed.repeat_days.as_ref().is_some_and(Vec::is_empty);
         if let Some(days) = changed.repeat_days {
             self.set.repeat_days = days;
         }
@@ -82,6 +83,9 @@ impl ViewTimer {
                     if self.state == TimerState::Running {
                         self.remaining_ms = None;
                     }
+                } else if repeat_cleared && self.state == TimerState::Ringing {
+                    // No repeat is left: no occurrence follows the one that rings.
+                    self.next_due_at = None;
                 }
             }
             TimerState::Done => {}
@@ -118,8 +122,19 @@ impl ViewTimer {
             } else {
                 TimerState::Done
             };
-        } else if self.is_latest_ring(due_at) {
+        } else if self.is_latest_ring(due_at) && self.occurrence_is_current() {
             self.next_due_at = next_due_at;
+        }
+    }
+
+    /// Whether a report about the latest occurrence that rang may still change
+    /// the timer. Not after a pause, nor after a restart of a timer, which
+    /// waits for its own due time now.
+    fn occurrence_is_current(&self) -> bool {
+        match self.state {
+            TimerState::Paused => false,
+            TimerState::Running => self.set.kind != TimerKind::Timer,
+            TimerState::Ringing | TimerState::Done => true,
         }
     }
 
@@ -249,7 +264,7 @@ impl TimerView {
                     if !timer.stopped_due_at.contains(&stopped.due_at) {
                         timer.stopped_due_at.push(stopped.due_at);
                     }
-                    if timer.is_latest_ring(stopped.due_at)
+                    if (timer.is_latest_ring(stopped.due_at) && timer.occurrence_is_current())
                         || timer.next_due_at == Some(stopped.due_at)
                     {
                         timer.next_due_at = stopped.next_due_at;

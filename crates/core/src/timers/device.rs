@@ -133,6 +133,7 @@ impl DeviceTimer {
         if let Some(minute) = changed.minute_of_day {
             self.minute_of_day = Some(minute);
         }
+        let repeat_cleared = changed.repeat_days.as_ref().is_some_and(Vec::is_empty);
         if let Some(days) = changed.repeat_days {
             self.repeat_days = days.into_iter().map(core_weekday).collect();
         }
@@ -152,6 +153,9 @@ impl DeviceTimer {
             TimerState::Running | TimerState::Ringing => {
                 if let Some(due) = changed.next_due_at {
                     self.next_due_at = Some(due);
+                } else if repeat_cleared && self.timer_state == TimerState::Ringing {
+                    // No repeat is left: no occurrence follows the one that rings.
+                    self.next_due_at = None;
                 }
             }
             TimerState::Done => {}
@@ -170,6 +174,18 @@ impl DeviceTimer {
     /// device computed itself. An event about an occurrence older than one the
     /// device already rang is ignored.
     fn adopt_server_next(&mut self, due_at: Timestamp, next_due_at: Option<Timestamp>) {
+        // A report about an old occurrence does not touch a newer state: a
+        // pause, or a restart that is waiting for its own due time.
+        let current = match self.timer_state {
+            TimerState::Paused => false,
+            TimerState::Running => {
+                self.timer_kind != TimerKind::Timer || self.next_due_at == Some(due_at)
+            }
+            TimerState::Ringing | TimerState::Done => true,
+        };
+        if !current {
+            return;
+        }
         self.note_rung(due_at);
         if self.last_rang_due_at != Some(due_at) {
             return;
@@ -615,6 +631,57 @@ mod tests {
         let timer = store.load_timers().unwrap().remove(0);
         assert_eq!(timer.next_due_at, Some(server_next));
         assert_eq!(timer.last_rang_due_at, Some(first));
+    }
+
+    #[test]
+    fn a_late_stop_of_an_old_occurrence_keeps_a_newer_pause() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        timers
+            .rang_locally(
+                &TimerId("a".into()),
+                Timestamp(60_000),
+                Timestamp(60_010),
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+        // Another device restarted it and paused the new countdown.
+        let event = |seq: u64, kind: &str, data: serde_json::Value| LogEvent {
+            seq: Seq(seq),
+            kind: kind.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: Timestamp(61_000),
+            data,
+        };
+        let id = || heem_protocol::ids::TimerId("a".into());
+        let restarted = TimerRestarted {
+            timer_id: id(),
+            next_due_at: Timestamp(121_000),
+        };
+        let paused = TimerPaused {
+            timer_id: id(),
+            remaining_ms: 50_000,
+        };
+        let stopped = TimerStopped {
+            timer_id: id(),
+            due_at: Timestamp(60_000),
+            next_due_at: None,
+        };
+        for (seq, kind, data) in [
+            (2, TIMER_RESTARTED, serde_json::to_value(restarted).unwrap()),
+            (3, TIMER_PAUSED, serde_json::to_value(paused).unwrap()),
+            (4, TIMER_STOPPED, serde_json::to_value(stopped).unwrap()),
+        ] {
+            timers
+                .apply(&event(seq, kind, data), Timestamp(62_000), &CAL)
+                .unwrap();
+        }
+        let timer = store.load_timers().unwrap().remove(0);
+        assert_eq!(timer.timer_state, TimerState::Paused);
+        assert_eq!(timer.remaining_ms, Some(50_000));
     }
 
     #[test]

@@ -523,6 +523,9 @@ impl TimerService {
                 }
                 // A state or kind that does not allow the change is refused, with
                 // the reason in the log; the timer stays as it is.
+                if !edit.fits(&timer) {
+                    return Ok(invalid());
+                }
                 settle = match edit.apply(&mut book, now, self.calendar.as_ref()) {
                     Ok(settled) => settled,
                     Err(refusal) => {
@@ -534,8 +537,14 @@ impl TimerService {
                 if let (TimerState::Running, Some(due)) = (timer.state, timer.next_due_at)
                     && book.get(&id).and_then(|after| after.next_due_at) != Some(due)
                 {
-                    mark = Some(FlightMark::Settled((id, due)));
+                    mark = Some(FlightMark::Settled((id.clone(), due)));
                 }
+                // The log keeps what the server now holds, so every device
+                // ends up with the same due time and time left.
+                let Some(effective) = book.get(&id).and_then(|after| edit.effective(after)) else {
+                    return Ok(invalid());
+                };
+                event.data = effective;
                 events.push((log.clone(), event));
             }
             _ => return Ok(invalid()),

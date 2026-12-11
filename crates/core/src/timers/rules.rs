@@ -99,7 +99,9 @@ impl Timer {
                         .saturating_add(EXTRA_MINUTE_MS)
                 }));
             }
-            TimerState::Ringing => {
+            // A timer rung from a device's own copy is Done when its ring is
+            // reported, so a finished timer takes the minute like a ringing one.
+            TimerState::Ringing | TimerState::Done => {
                 self.state = TimerState::Running;
                 self.next_due_at = Some(match due {
                     Some(due) => due,
@@ -107,17 +109,13 @@ impl Timer {
                 });
                 self.remaining_ms = None;
             }
-            TimerState::Done => return Err(invalid("a finished timer cannot be extended")),
         }
         Ok(())
     }
 
-    /// Start a timer again at its full length, from running, paused or ringing.
+    /// Start a timer again at its full length, from any state.
     pub fn restart(&mut self, due: Option<Timestamp>, now: Timestamp) -> Result<(), TimerError> {
         self.need_countdown()?;
-        if self.state == TimerState::Done {
-            return Err(invalid("a finished timer cannot be restarted"));
-        }
         let due = match (due, self.duration_ms) {
             (Some(due), _) => due,
             (None, Some(length)) => after(now, length)?,
@@ -204,21 +202,28 @@ impl Timer {
             if timer.state == TimerState::Running
                 || (timer.state == TimerState::Ringing && timer.next_due_at.is_some())
             {
-                timer.next_due_at = Some(match due {
-                    Some(due) => due,
-                    None => first_due(
-                        &NewTimer {
-                            kind: timer.kind,
-                            label: String::new(),
-                            duration_ms: None,
-                            minute_of_day: timer.minute_of_day,
-                            repeat_days: timer.repeat_days.clone(),
-                            ring_on: None,
-                        },
-                        now,
-                        cal,
-                    )?,
-                });
+                timer.next_due_at =
+                    if timer.state == TimerState::Ringing && timer.repeat_days.is_empty() {
+                        // No repeat is left, so no later occurrence follows the one
+                        // that rings now.
+                        None
+                    } else {
+                        Some(match due {
+                            Some(due) => due,
+                            None => first_due(
+                                &NewTimer {
+                                    kind: timer.kind,
+                                    label: String::new(),
+                                    duration_ms: None,
+                                    minute_of_day: timer.minute_of_day,
+                                    repeat_days: timer.repeat_days.clone(),
+                                    ring_on: None,
+                                },
+                                now,
+                                cal,
+                            )?,
+                        })
+                    };
             }
         }
         *self = timer;
