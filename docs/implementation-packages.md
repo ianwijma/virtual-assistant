@@ -1557,13 +1557,13 @@ A building thread. A device package: the desktop app never turns on the `device-
 - Echo cancelling (Echo cancelling) between the reply that plays and the microphone.
 - The audio frames to and from the server over the app's connection, on Voice wired in the server.
 - A small wiring pull request to S4's `src-tauri` for the app's start-up.
-- The microphone stays off in the app until the desktop settings work adds the listening setting (decision 1451); "Done when" is shown by tests with listening switched on.
+- The microphone stays off in the app until "Desktop listening setting" adds the listening setting (decision 1451).
 
 Owns: `apps/client/src-tauri/src/voice`.
 
 Needs: S4 Desktop shell, S8 Speech parts, Echo cancelling, Voice wired in the server.
 
-Done when: On the desktop app with a test server, recorded speech played into the microphone with the wake word gets the assistant's reply on the speaker; the reply's own sound does not wake it again; and "stop" said while it plays interrupts it.
+Done when: In a test with the real speech models that runs through the desktop app's own start-up wiring against a test server, with listening switched on by the test, recorded speech played into the microphone with the wake word gets the assistant's reply on the speaker; the reply's own sound does not wake it again; and "stop" said while it plays interrupts it. Showing this in the running app belongs to "Desktop listening setting" (decisions 1451 and 1453).
 
 Design: [desktop](design/technical/clients/desktop.md), [voice](design/technical/voice/README.md).
 
