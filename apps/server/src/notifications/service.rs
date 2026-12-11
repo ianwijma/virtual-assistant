@@ -452,6 +452,14 @@ fn wrap<M: Message>(id: MessageId, message: &M) -> Result<Envelope, serde_json::
 
 #[async_trait::async_trait]
 impl NotificationSender for NotificationService {
+    fn has_notification(&self, notification_id: &NotificationId) -> bool {
+        self.hub
+            .lock()
+            .unwrap()
+            .notification(notification_id)
+            .is_some()
+    }
+
     async fn settle(&self, notification_id: &NotificationId) -> Result<(), PortError> {
         self.acknowledge_item(notification_id);
         Ok(())

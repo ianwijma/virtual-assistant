@@ -6,6 +6,7 @@
 use heem_core::notifications::{LocalCalendar, Weekday};
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, NewEvent};
+use heem_core::timers::book::next_repeat_after;
 use heem_core::timers::events::{
     ApplyContext, TimerEvent, apply, entry, key_timer_id, log_of, timer_key, weekday_from_number,
     weekday_number,
@@ -176,6 +177,27 @@ fn rang_of(
     Ok(found.map(|seq| Seq(seq as u64)))
 }
 
+/// Whether the only event of a record after `based_on` is a `timer.rang`. Such a ring is
+/// for the due time the timer had at `based_on`, the one a device rang when it stops it.
+fn only_ring_since(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    record_key: &str,
+    based_on: Version,
+) -> rusqlite::Result<bool> {
+    let mut statement = transaction.prepare(
+        "SELECT kind FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
+         ORDER BY seq LIMIT 2",
+    )?;
+    let after: Vec<String> = statement
+        .query_map(
+            params![log_key(log), record_key, based_on.0 as i64],
+            |row| row.get(0),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(after.as_slice() == ["timer.rang"])
+}
+
 /// A refusal that shows the timer as it stands, when it is in this log.
 fn standing(transaction: &Transaction<'_>, log: &LogId, id: &str) -> rusqlite::Result<Appended> {
     let Some(timer) = load_timer(transaction, id)? else {
@@ -333,9 +355,28 @@ fn record_in(
             {
                 based_on = version;
             }
+            // A stop made while cut off is based on the version from before the ring the
+            // device made itself: that ring (or the server's, for the same due) is stored
+            // first and raised the version. A ring is the only change in between, so the
+            // stop stands. Any other newer change refuses it.
+            if based_on != version
+                && matches!(parsed, TimerEvent::Stopped(_))
+                && only_ring_since(transaction, log, &record_key, based_on)?
+            {
+                based_on = version;
+            }
             if based_on != version {
                 return standing(transaction, log, &real_id);
             }
+            event.based_on = Some(based_on);
+        }
+        // The server works out a ring's next repeat, whoever rang. A device says it rang;
+        // the server's calendar says when it rings again.
+        if let TimerEvent::Rang(rang) = &mut parsed {
+            if let Some(device) = &pushing_device {
+                rang.rang_on_device_id = Some(device.clone());
+            }
+            rang.next_due_at = next_repeat_after(timer, rang.rang_at, context.calendar);
         }
     }
 

@@ -65,16 +65,21 @@ impl DeviceTimers {
                 if row.timer_version >= version {
                     return Ok(());
                 }
-                // Our own ring: the row says it already, the server's word is the same.
-                if let TimerEvent::Rang(_) = other
+                // Our own ring: the row says it already, and the server's next repeat
+                // is the one that stands.
+                if let TimerEvent::Rang(rang) = &other
                     && row.timer_state == TimerState::Ringing
                 {
                     row.timer_version = version;
+                    if rang.next_due_at.is_some() {
+                        row.next_due_at = rang.next_due_at;
+                    }
                     return self.store.put(row).await;
                 }
                 let timer = to_timer(&row);
-                // The server worked out what the event leaves out; the calendar is a
-                // stand-in that is only asked when an event carries no due time.
+                // The server worked out what the event leaves out, repeats included. The
+                // calendar is a stand-in that is only asked when an event carries no due
+                // time, such as a hand edit of a repeating alarm.
                 let calendar = FixedOffsetCalendar { offset_minutes: 0 };
                 let log = log_of(&timer);
                 let context = ApplyContext {
@@ -198,6 +203,7 @@ impl DeviceTimers {
             due_at,
             rang_on_device_id: Some(self.device.clone()),
             rang_at: now,
+            next_due_at: None,
         })
         .map_err(|error| PortError::refused(format!("device timers: {error}")))?;
         self.store.put(row).await?;
@@ -211,11 +217,31 @@ impl DeviceTimers {
         })
     }
 
+    /// A ring that arrived by notification: the row says it rang and is ringing, and
+    /// nothing is queued, so `due()` does not ring it again. The server wrote this ring
+    /// itself; its event brings the version and the next repeat.
+    pub async fn rang_by_notification(
+        &self,
+        ring: &TimerRing,
+        _now: Timestamp,
+    ) -> Result<(), PortError> {
+        let Some(mut row) = self.store.get(&ring.timer_id).await? else {
+            return Ok(());
+        };
+        row.rang_here_for_due_at = Some(ring.due_at);
+        if row.timer_state == TimerState::Running && row.next_due_at == Some(ring.due_at) {
+            row.timer_state = TimerState::Ringing;
+            row.next_due_at = None;
+            row.remaining_ms = None;
+        }
+        self.store.put(row).await
+    }
+
     /// The person stopped the ringing timer on this device. The row is done, or running on
     /// to its next repeat, and the `timer.stopped` change for the outbox is returned. It is
-    /// based on the version the device saw. A repeating timer the server rang first has its
-    /// next repeat from that ring; one this device rang leaves it to the server, which knows
-    /// the calendar.
+    /// based on the version the device saw. The change never names a next due time: the
+    /// device does not work out repeats, so the server's own next repeat (from its ring)
+    /// stands.
     pub async fn stop(&self, timer_id: &TimerId, _now: Timestamp) -> Result<Change, PortError> {
         let mut row = self
             .store
@@ -227,16 +253,18 @@ impl DeviceTimers {
                 "device timers: only a ringing timer can be stopped",
             ));
         }
-        let next_due_at = row.next_due_at;
-        match next_due_at {
-            Some(_) => row.timer_state = TimerState::Running,
-            None => row.timer_state = TimerState::Done,
+        // A repeating alarm runs on; the server's event brings its due time when it returns.
+        let repeats = !row.repeat_weekdays.is_empty() && row.minute_of_day.is_some();
+        if row.next_due_at.is_some() || repeats {
+            row.timer_state = TimerState::Running;
+        } else {
+            row.timer_state = TimerState::Done;
         }
         let log = log_of_row(&row);
         let based_on = row.timer_version;
         let data = serde_json::to_value(TimerStopped {
             timer_id: timer_id.clone(),
-            next_due_at,
+            next_due_at: None,
         })
         .map_err(|error| PortError::refused(format!("device timers: {error}")))?;
         self.store.put(row).await?;
@@ -333,6 +361,11 @@ fn presuppose(timer: &mut Timer, event: &TimerEvent) {
             timer.remaining_ms = None;
         }
         TimerEvent::Resumed(_) => timer.state = TimerState::Paused,
+        // The server paused or lengthened it while the device showed it ringing: the
+        // server wins, and the timer was running as it saw it.
+        TimerEvent::Paused(_) | TimerEvent::Extended(_) if timer.state == TimerState::Ringing => {
+            timer.state = TimerState::Running;
+        }
         TimerEvent::Paused(_)
         | TimerEvent::Extended(_)
         | TimerEvent::Restarted(_)

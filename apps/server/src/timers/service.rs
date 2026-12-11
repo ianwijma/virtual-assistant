@@ -240,9 +240,9 @@ impl TimerService {
             if targets.is_empty() {
                 continue;
             }
-            // The ring is written first, with the ids of the notifications it will send. If
-            // the server stops after that, a device that reconnects still gets the queued
-            // ring, and the next tick does not ring this due again.
+            // The ring is written first, with the ids of the notifications it will send, so
+            // the next tick does not ring this due again. If the server stops before the
+            // send, the tick after the restart sends it (`resend_unsent_rings`).
             let due_at = timer.next_due_at.unwrap_or(now);
             let rings: Vec<RingRecord> = targets
                 .iter()
@@ -286,13 +286,52 @@ impl TimerService {
                     }),
                     notification_id: Some(ring.notification_id),
                 };
-                // The ring stays written when the send fails: it is not rung twice.
+                // The ring stays written when the send fails: it is not rung twice, and the
+                // next tick sends it again (`resend_unsent_rings`).
                 if let Err(error) = self.notifications.send(&actor, request).await {
                     tracing::error!("cannot send the ring of timer {}: {error}", timer.id.0);
                 }
             }
         }
+        self.resend_unsent_rings().await;
         wrote
+    }
+
+    /// A ring is written before it is sent. When the send failed, or the server stopped
+    /// between the two, the timer stays ringing with no notification: send it again, with
+    /// the id the ring row holds, so a repeat creates nothing twice (decisions 1176, 1182).
+    /// Runs on every tick, so also after a restart.
+    async fn resend_unsent_rings(&self) {
+        let open = self.book.lock().unwrap().open_rings();
+        for (timer, ring) in open {
+            if self.notifications.has_notification(&ring.notification_id) {
+                continue;
+            }
+            let Some(device) = &ring.device else {
+                continue;
+            };
+            let actor = Actor {
+                device: timer.set_on.clone(),
+                person: timer.set_by.clone(),
+                role: None,
+            };
+            let (title, body, kind) = words(&timer);
+            let request = SendRequest {
+                target: SendTarget::Device(device.0.clone()),
+                title,
+                body,
+                announcement: false,
+                kind,
+                timer_ring: Some(TimerRing {
+                    timer_id: heem_protocol::ids::TimerId(timer.id.0.clone()),
+                    due_at: ring.due_at,
+                }),
+                notification_id: Some(ring.notification_id.clone()),
+            };
+            if let Err(error) = self.notifications.send(&actor, request).await {
+                tracing::error!("cannot send the ring of timer {}: {error}", timer.id.0);
+            }
+        }
     }
 }
 

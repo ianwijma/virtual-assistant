@@ -547,6 +547,19 @@ impl TimerBook {
             .collect()
     }
 
+    /// The rings of timers that are ringing now (not reminders, which are over as they
+    /// ring), each with its timer.
+    pub fn open_rings(&self) -> Vec<(Timer, RingRecord)> {
+        self.rings
+            .iter()
+            .filter_map(|ring| {
+                let timer = self.timers.iter().find(|timer| timer.id == ring.timer_id)?;
+                (timer.state == TimerState::Ringing && timer.kind != TimerKind::Reminder)
+                    .then(|| (timer.clone(), ring.clone()))
+            })
+            .collect()
+    }
+
     /// A device connected.
     pub fn device_connected(&mut self, device: &DeviceId) {
         self.connected.insert(device.clone());

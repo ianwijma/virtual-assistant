@@ -47,4 +47,10 @@ pub trait NotificationSender: SendOutsideWasm + SyncOutsideWasm {
     async fn settle(&self, _notification_id: &NotificationId) -> Result<(), PortError> {
         Ok(())
     }
+
+    /// Whether a notification with this id exists. A sender that keeps no notifications
+    /// says yes, so nobody sends again what it cannot find.
+    fn has_notification(&self, _notification_id: &NotificationId) -> bool {
+        true
+    }
 }

@@ -396,7 +396,11 @@ pub fn apply(
             restart_timer(&mut timer, Some(restarted.next_due_at), now)?
         }
         TimerEvent::Rang(rang) => {
-            let next = next_repeat_after(&timer, rang.rang_at, context.calendar);
+            // The server's own next repeat stands when the event carries it.
+            let next = match rang.next_due_at {
+                Some(next) => Some(next),
+                None => next_repeat_after(&timer, rang.rang_at, context.calendar),
+            };
             rang_timer(&mut timer, rang.due_at, next)?
         }
         TimerEvent::Stopped(stopped) => stop_timer(&mut timer, stopped.next_due_at)?,
