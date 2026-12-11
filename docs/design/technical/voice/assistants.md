@@ -160,8 +160,8 @@ conversation with a start and an end, which the server tracks.
   shows the same controls as a personal one.
 - **Mute** mutes the microphone for the assistant, and the character
   looks muted. The device mutes and tells the server, which holds mute as
-  a state of the conversation. Every screen of the call shows that it is
-  muted.
+  a state of the conversation. Silence while muted does not close a
+  conversation, and every screen of the call shows that it is muted.
 - **End** ends the conversation.
 - **Chat** changes the view only. The figure folds into a header above the
   conversation as live text, with a field to type in. The call goes on:
@@ -241,5 +241,14 @@ is used.
 - During a call, is the wake word ever needed again, after an answer or
   after a listen that heard nothing? Suggested answer: no, the device
   listens without it for the whole call, until the call ends.
+- The design says talking to an assistant, by voice or by typing, is a
+  call, and the owner decided a call has no close timer. Is a
+  conversation started by the wake word (or by typing) also a call
+  without a close timer, or does only a conversation started with
+  `call.start` have no close timer? Suggested answer: only a
+  conversation started with `call.start` is a call without a close
+  timer; a conversation started by the wake word or by typing still
+  closes 30 seconds after the last speech, and silence while muted still
+  does not close it.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
