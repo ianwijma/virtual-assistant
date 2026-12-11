@@ -1638,6 +1638,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "heem-echo"
+version = "0.0.1-rc.3"
+dependencies = [
+ "heem-core",
+ "heem-protocol",
+ "sonora",
+]
+
+[[package]]
 name = "heem-figure"
 version = "0.0.1-rc.3"
 dependencies = [
@@ -1724,6 +1733,7 @@ dependencies = [
  "cpal",
  "futures",
  "heem-core",
+ "heem-echo",
  "heem-protocol",
  "hound",
  "ort",
@@ -1732,7 +1742,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "sherpa-onnx",
- "sonora",
 ]
 
 [[package]]
