@@ -17,6 +17,7 @@ mod setup_speech;
 mod speech;
 #[cfg(test)]
 mod testing;
+mod timers_lists;
 mod vault;
 
 use std::collections::HashSet;
@@ -157,6 +158,7 @@ impl Admin {
             "rooms.list" | "rooms.rename" | "rooms.remove" => self.handle_rooms(actor, envelope),
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
+            "timers.list" | "lists.list" => self.handle_timers_lists(actor, envelope),
             _ => Ok(false),
         }
     }

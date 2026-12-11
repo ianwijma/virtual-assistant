@@ -14,6 +14,7 @@ use heem_core::timers::events::{
 use heem_core::timers::{RingRecord, Timer, TimerId, TimerKind, TimerRecords, TimerState};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::notifications::NotificationId;
+use heem_protocol::timers::TimerEntry;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -107,6 +108,20 @@ impl SqliteTimerStore {
             }
             transaction.commit()?;
             Ok(last)
+        })
+    }
+
+    /// Every timer, household and private, as the admin reads them, each with its version.
+    pub fn entries(&self) -> Result<Vec<TimerEntry>, PortError> {
+        self.db.with(|connection| {
+            load_timers(connection, None)?
+                .iter()
+                .map(|timer| {
+                    let version =
+                        current_version(connection, &log_of(timer), &timer_key(&timer.id.0))?;
+                    Ok(entry(timer, version))
+                })
+                .collect()
         })
     }
 

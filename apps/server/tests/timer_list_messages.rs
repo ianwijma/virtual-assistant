@@ -620,3 +620,136 @@ async fn a_cut_off_device_that_rang_and_stopped_a_timer_lands_both_on_reconnect(
         assert!(timers.drops_ring(&ring).await.unwrap());
     }
 }
+
+#[tokio::test]
+async fn an_admin_reads_every_timer_and_list_and_each_read_of_a_members_things_is_logged() {
+    use heem_protocol::admin_logs::{
+        AdminAccessKind, AdminAccessListed, ListAdminAccess, LogFilter,
+    };
+    use heem_protocol::lists::{ListsList, ListsListed};
+    use heem_protocol::permission::PermissionDenied;
+    use heem_protocol::timers::{TimersList, TimersListed};
+
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let granted_admin = admin.sign_in_personal(&sink, "admin@example.org").await;
+    let member_id = admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut member = TestClient::connect(&server).await;
+    member.hello(None).await;
+    let granted_member = member.sign_in_personal(&sink, "member@example.org").await;
+
+    // The admin sets a household timer and adds an item to Shopping.
+    let shopping = ListId("list-shopping".to_string());
+    let result: PushResult = admin
+        .ask(&Push {
+            changes: vec![
+                timer_set_change("h-timer", "tmp-h", &granted_admin, "Eggs"),
+                add_item_change(
+                    ChangeId("h-item".to_string()),
+                    LogId::Household,
+                    &shopping,
+                    "item-1",
+                    "milk",
+                ),
+            ],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+
+    // The member sets a private reminder and makes a private list.
+    let mut private_timer =
+        timer_set_change("m-timer", "tmp-m", &granted_member, "Secret reminder");
+    private_timer.log = LogId::Person(member_id.clone());
+    private_timer.data["owner_person_id"] = json!(member_id.0);
+    private_timer.data["set_by_person_id"] = json!(member_id.0);
+    private_timer.data["timer_kind"] = json!("reminder");
+    private_timer.data["duration_ms"] = serde_json::Value::Null;
+    private_timer.data["minute_of_day"] = json!(600);
+    private_timer.data["next_due_at"] = serde_json::Value::Null;
+    let private_list = Change {
+        change: ChangeId("m-list".to_string()),
+        log: LogId::Person(member_id.clone()),
+        record_key: Some("list:list-private".to_string()),
+        based_on: None,
+        kind: "list.created".to_string(),
+        data: json!({
+            "list_id": "list-private",
+            "list_name": "Gifts",
+            "list_kind": "checklist",
+        }),
+    };
+    let result: PushResult = member
+        .ask(&Push {
+            changes: vec![private_timer, private_list],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+
+    // The admin reads the timers: household and private.
+    let (timers, _): (TimersListed, _) = {
+        admin.send(&TimersList {}).await;
+        admin.expect().await
+    };
+    assert_eq!(timers.timers.len(), 2, "{timers:?}");
+    let household = timers.timers.iter().find(|t| t.label == "Eggs").unwrap();
+    assert_eq!(household.owner_person_id, None);
+    assert!(household.timer_version.0 > 0);
+    let private = timers
+        .timers
+        .iter()
+        .find(|t| t.label == "Secret reminder")
+        .unwrap();
+    assert_eq!(private.owner_person_id.as_ref(), Some(&member_id));
+
+    // And the lists: Shopping with its item, and the member's list.
+    let lists: ListsListed = admin.ask(&ListsList {}).await;
+    let shopping_entry = lists
+        .lists
+        .iter()
+        .find(|l| l.list_name == "Shopping")
+        .unwrap();
+    assert_eq!(shopping_entry.owner_person_id, None);
+    assert_eq!(shopping_entry.list_items.len(), 1);
+    assert_eq!(shopping_entry.list_items[0].item_text, "milk");
+    let gifts = lists.lists.iter().find(|l| l.list_name == "Gifts").unwrap();
+    assert_eq!(gifts.owner_person_id.as_ref(), Some(&member_id));
+
+    // One access-log entry per read, for the member only.
+    let access: AdminAccessListed = admin
+        .ask(&ListAdminAccess {
+            filter: LogFilter {
+                person: Some(member_id.clone()),
+                ..LogFilter::default()
+            },
+            before: None,
+        })
+        .await;
+    for kind in ["timers.list", "lists.list"] {
+        let found: Vec<_> = access
+            .entries
+            .iter()
+            .filter(|entry| entry.request_type == kind)
+            .collect();
+        assert_eq!(found.len(), 1, "{kind}: {access:?}");
+        assert_eq!(found[0].accessed_person, member_id);
+        assert_eq!(found[0].access_kind, AdminAccessKind::Read);
+    }
+
+    // A member may read neither.
+    for kind in ["timers.list", "lists.list"] {
+        let id = if kind == "timers.list" {
+            member.send(&TimersList {}).await
+        } else {
+            member.send(&ListsList {}).await
+        };
+        let (_, envelope) = member.expect::<PermissionDenied>().await;
+        assert_eq!(envelope.re, Some(id), "{kind} is refused");
+    }
+}

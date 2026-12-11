@@ -13,6 +13,7 @@ use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::Owner;
 use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::lists::{ListEntry, ListItemEntry};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::db::event_log::append_in;
@@ -162,6 +163,52 @@ impl SqliteListStore {
         })
     }
 
+    /// Every list, household and private, with its items and version, as the admin reads
+    /// them.
+    pub fn entries(&self) -> Result<Vec<ListEntry>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT list_id, list_name, list_kind, owner_person_id FROM lists
+                 ORDER BY created_at, list_id",
+            )?;
+            let summaries = statement
+                .query_map([], summary_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut items = connection.prepare(
+                "SELECT item_id, item_text, ticked, added_by_person_id, added_at FROM list_items
+                 WHERE list_id = ?1 ORDER BY position",
+            )?;
+            let mut entries = Vec::new();
+            for summary in summaries {
+                let log = match &summary.owner {
+                    Owner::Household => LogId::Household,
+                    Owner::Person(person) => LogId::Person(person.clone()),
+                };
+                let list_items = items
+                    .query_map(params![summary.id.0], |row| {
+                        Ok(ListItemEntry {
+                            item_id: row.get(0)?,
+                            item_text: row.get(1)?,
+                            ticked: row.get::<_, i64>(2)? != 0,
+                            added_by_person_id: row.get::<_, Option<String>>(3)?.map(PersonId),
+                            added_at: Timestamp(row.get(4)?),
+                        })
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let list_version = current_version_of(connection, &log, &list_key(&summary.id))?;
+                entries.push(ListEntry {
+                    list_id: summary.id,
+                    list_name: summary.name,
+                    list_kind: kind_name(summary.kind).to_string(),
+                    owner_person_id: owner_of_log(&log).cloned(),
+                    list_version,
+                    list_items,
+                });
+            }
+            Ok(entries)
+        })
+    }
+
     /// One list, wherever it lives.
     pub fn list(&self, list: &ListId) -> Result<Option<ListSummary>, PortError> {
         self.db.with(|connection| {
@@ -196,6 +243,22 @@ impl SqliteListStore {
                 .collect()
         })
     }
+}
+
+/// The version of a record in a log now, `Version(0)` when it has none.
+fn current_version_of(
+    connection: &rusqlite::Connection,
+    log: &LogId,
+    record_key: &str,
+) -> rusqlite::Result<Version> {
+    let current: Option<i64> = connection
+        .query_row(
+            "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
+            params![log_key(log), record_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(Version(current.unwrap_or(0) as u64))
 }
 
 /// The version of a record in a log now, `Version(0)` when it has none.
