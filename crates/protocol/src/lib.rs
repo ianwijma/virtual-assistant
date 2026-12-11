@@ -11,6 +11,7 @@ pub mod figure;
 pub mod health;
 pub mod ids;
 pub mod layouts;
+pub mod lists;
 pub mod notifications;
 pub mod people;
 pub mod permission;
@@ -20,6 +21,7 @@ pub mod session;
 pub mod setup;
 pub mod signin;
 pub mod sync;
+pub mod timers;
 pub mod typescript;
 pub mod voice;
 

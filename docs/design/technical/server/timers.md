@@ -61,6 +61,42 @@ Status: draft. Only the outline is decided.
   item: only they see it and can cancel it. A reminder set when nobody
   was recognised goes to the household devices, so everyone sees it and
   can cancel it. Timers and alarms stay household things.
+- **The logs of timers.** The events of a timer or an alarm go in the
+  household log. The events of a reminder go in the log of the person who
+  set it, or in the household log when nobody was recognised.
+- **A timer's id is made by the device that sets it by hand,** as a UUID,
+  so a device can set a timer offline. The server makes the id for a timer
+  an assistant sets by a tool. A `timer.set` is a change that makes a
+  record.
+- **Which devices hold their own copy of timers:** every device with a
+  device store, which are the desktop client and the household tablet, not
+  the web clients. The device kind decides: a household device, or a
+  personal device whose stated form is `desktop`, since the stored kind is
+  only personal or household.
+- **A device that holds its own copy rings a due timer by itself.** The
+  server does not queue a timer ring for it. The ring still falls back to
+  the setter's phone. When the device's `timer.rang_on_device` arrives,
+  the server acknowledges its other rings of that occurrence, which is the
+  timer id and its due time. The device's report on reconnect settles the
+  server's other rings of that occurrence.
+- **A device that holds its own copy always rings from its own copy,**
+  also while it is connected. The server never sends it a timer ring. It
+  falls back to other devices only when that device is not connected. The
+  owner's words: "the device's timer, because you are at the device".
+- **The desktop app rings timers from its own copy.** The package "Timer
+  and list messages" wires the device tables, the event apply, the due
+  runner and the `timer.rang_on_device` report into the desktop app, in a
+  small pull request of its own.
+- **The due time of a duration timer set on a device is the device's
+  start time (`started_at`) plus the duration,** so the person gets the
+  countdown they saw, also when the device was offline.
+- **After a restart the server waits 30 seconds for devices to
+  reconnect,** then rings only the occurrences that fell due while it was
+  down and that no device has reported. The 30 seconds are a constant in
+  the timers service.
+- **A device keeps timers in tables of its own in the device store:**
+  `timers` and `timer_repeat_days`. They are added in the package "Timer
+  and list messages", in a small pull request of its own.
 - **An alarm or a timer that a person set always rings.** The sound
   setting that turns the end sound off covers the other sounds only, since
   a silent alarm fails at its one job.
@@ -79,6 +115,11 @@ Status: draft. Only the outline is decided.
   The sync of timers to clients moves from it to "Timer and list
   messages", which adds the timer and list protocol messages before the
   lists and timers screens (decisions 1196 and 1209).
+- **The relay also sends the outbox while connected.** The package "Timer
+  and list messages" changes `crates/bridge` in one more small pull
+  request, so a ring from the device's own copy reaches the server at
+  once, not at the next reconnect (decision 1399). See
+  [work packages](../../../implementation-packages.md).
 
 ## Open questions
 
@@ -92,3 +133,10 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others. The sync itself is Timer and list messages'.
+- How does a timer that the desktop app rings from its own copy reach the
+  person? The app emits a `heem-timers:ringing` event that nothing shows
+  or plays yet. Options: (a) the page plays the alarm sound on repeat and
+  opens the lists and timers area with the ringing timer first, built by
+  the lists and timers screens package; (b) an OS notification with the
+  alarm sound; (c) both. For the lists and timers screens thread; the
+  pull requests of "Timer and list messages" do not wait for it.

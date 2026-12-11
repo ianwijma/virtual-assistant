@@ -321,6 +321,16 @@ components that its version knows.
 - Whether a device is personal or a household device is not a
   capability: it is set at pairing.
 
+## Timers and lists on the wire
+
+- A device that holds its own copy of timers is one with a device store:
+  the desktop client and the household tablet, not the web clients. The
+  device kind decides, so `hello` carries nothing extra for it. See
+  [timers](timers.md).
+- The admin read messages for timers and lists are in `timers.rs` and
+  `lists.rs`. They are request and reply, not sync, and the server
+  handles them in `apps/server/src/admin`.
+
 ## Open questions
 
 - Whether audio on the same connection is fast enough, or needs a
