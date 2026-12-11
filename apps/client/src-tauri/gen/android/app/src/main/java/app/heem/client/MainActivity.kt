@@ -1,9 +1,13 @@
 package app.heem.client
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityCompat
+import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.ScriptHandler
@@ -51,6 +55,37 @@ class MainActivity : TauriActivity() {
       applyInsets()
       insets
     }
+
+    startVoiceService()
+  }
+
+  // The voice service needs the microphone; notifications need their own
+  // permission. The service starts once the microphone is allowed.
+  private fun startVoiceService() {
+    val missing = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+      .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+    if (missing.isEmpty()) {
+      VoiceService.start(this)
+    } else {
+      ActivityCompat.requestPermissions(this, missing.toTypedArray(), VOICE_PERMISSIONS)
+    }
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == VOICE_PERMISSIONS &&
+      checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    ) {
+      VoiceService.start(this)
+    }
+  }
+
+  private companion object {
+    const val VOICE_PERMISSIONS = 1
   }
 
   override fun onWebViewCreate(webView: WebView) {
