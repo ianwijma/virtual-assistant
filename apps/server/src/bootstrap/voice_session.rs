@@ -6,13 +6,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
+use futures::StreamExt;
 use heem_core::character::{TagOffer, figure_tags_from_manifest};
-use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
+use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner};
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
@@ -508,6 +509,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         // A `listen` tag left from an earlier answer does not count for this one.
         self.state_sink.take_listen_heard();
         self.link.take_stopped_while_thinking();
+        let generation = self.state_sink.generation();
         let device = &self.origin.actor.device;
         // The assistant whose wake phrase was heard answers; the session's own is the fallback.
         let assistant = self
@@ -563,6 +565,16 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 .await;
             return Err(PortError::unavailable("the voice session is closed"));
         }
+        if self.state_sink.generation() != generation {
+            // The call ended while the answer was being made: it belongs to no conversation.
+            turn.ending
+                .finish(AnswerOutcome::Interrupted {
+                    heard_text: String::new(),
+                })
+                .await;
+            return Err(PortError::unavailable("the call ended"));
+        }
+        self.state_sink.open_turn();
         *self.pending.lock().unwrap() = Some(turn.ending);
         let still_thinking = {
             let mut summoner = self.summoner.lock().unwrap();
@@ -572,8 +584,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if still_thinking {
             self.tick_while_thinking();
         }
+        // The pieces of a turn of an ended call stop, so the answer is not made on.
+        let sink = self.state_sink.clone();
+        let pieces = boxed(
+            turn.pieces
+                .take_while(move |_| std::future::ready(sink.generation() == generation)),
+        );
         Ok(AnswerStart {
-            pieces: turn.pieces,
+            pieces,
             voice,
             tag_offer: Some(offer),
         })
@@ -585,7 +603,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let keep_listening = self.state_sink.take_listen_heard();
         let interrupted = matches!(outcome, AnswerOutcome::Interrupted { .. });
         let thinking = self.summoner.lock().unwrap().state(device) == SummoningState::Thinking;
-        if self.link.is_closed() {
+        if self.state_sink.close_turn() {
+            // The turn of an ended call: the summoner belongs to a later conversation.
+        } else if self.link.is_closed() {
             // The connection closed: the summoner has the device Idle, and it stays so.
         } else if interrupted && self.link.take_talked_over_early() {
             // The check already took the talk-over; the stop report only came now.
@@ -1073,9 +1093,13 @@ pub struct DeviceStateSink {
     last_sent: Mutex<(DeviceState, bool, bool)>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
-    /// The call ended and `voice.closed` was sent: the turn that was running says nothing
-    /// more while the summoner stays Idle.
-    call_ended: AtomicBool,
+    /// Counts the ended calls. A turn remembers the count it began under.
+    generation: AtomicU64,
+    /// A turn the loop has begun and not yet finished.
+    turn_open: AtomicBool,
+    /// The call ended while a turn was still open: everything the loop sends is dropped
+    /// until the loop finishes that turn, whatever starts in between.
+    draining: AtomicBool,
     /// The sink the session sends through, set once the tags are attached.
     upper: OnceLock<Arc<dyn VoiceSink>>,
 }
@@ -1093,7 +1117,9 @@ impl DeviceStateSink {
             summoner,
             last_sent: Mutex::new((DeviceState::Idle, false, false)),
             listen_heard: AtomicBool::new(false),
-            call_ended: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+            turn_open: AtomicBool::new(false),
+            draining: AtomicBool::new(false),
             upper: OnceLock::new(),
         }
     }
@@ -1142,23 +1168,35 @@ impl DeviceStateSink {
         }
     }
 
-    /// Whether the output of the turn that was running when the call ended is to be
-    /// dropped. It is, until the summoner leaves Idle again (a new conversation).
+    /// The count of ended calls now.
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// The loop began a turn.
+    fn open_turn(&self) {
+        self.turn_open.store(true, Ordering::SeqCst);
+    }
+
+    /// The loop finished a turn. Returns whether it was one of an ended call, whose
+    /// output was dropped and which must not touch the summoner.
+    fn close_turn(&self) -> bool {
+        self.turn_open.store(false, Ordering::SeqCst);
+        self.draining.swap(false, Ordering::SeqCst)
+    }
+
+    /// Whether the output is of a turn of an ended call.
     fn drops_late_output(&self) -> bool {
-        if !self.call_ended.load(Ordering::SeqCst) {
-            return false;
-        }
-        let idle = self.summoner.lock().unwrap().state(&self.device) == SummoningState::Idle;
-        if !idle {
-            self.call_ended.store(false, Ordering::SeqCst);
-        }
-        idle
+        self.draining.load(Ordering::SeqCst)
     }
 
     /// Tell the device the conversation has closed. Nothing of the turn that was running
-    /// follows it.
+    /// follows it, until the loop finishes that turn.
     fn send_closed(&self) {
-        self.call_ended.store(true, Ordering::SeqCst);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        if self.turn_open.load(Ordering::SeqCst) {
+            self.draining.store(true, Ordering::SeqCst);
+        }
         if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
             match self.upper.get() {
                 Some(upper) => upper.send(envelope),
@@ -1818,5 +1856,22 @@ mod tests {
         assert_eq!(muted_sent(&sent), vec![true, false]);
         let last = sent.0.lock().unwrap().last().cloned().unwrap();
         assert_eq!(last.kind, Closed::TYPE);
+    }
+
+    #[test]
+    fn output_of_an_ended_calls_turn_is_dropped_until_the_loop_finishes_it() {
+        let (check, _, sink, sent) = rig();
+        let link = check.link();
+        sink.open_turn();
+        link.end_call();
+        // A new conversation may start while the old turn still speaks.
+        let count = sent.0.lock().unwrap().len();
+        sink.send_binary(vec![1, 2, 3]);
+        sink.send(state_message(DeviceState::Speaking));
+        assert_eq!(sent.0.lock().unwrap().len(), count);
+        // The loop finishes the old turn: the new conversation's output passes.
+        assert!(sink.close_turn());
+        sink.send(state_message(DeviceState::Speaking));
+        assert_eq!(sent.0.lock().unwrap().len(), count + 1);
     }
 }
