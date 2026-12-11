@@ -131,6 +131,7 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
                 devices: devices.into_iter().collect(),
             },
         },
+        listen_after_wake_ms: None,
     }
 }
 
@@ -735,6 +736,7 @@ mod tests {
             voice_id: None,
             figure: None,
             devices,
+            listen_after_wake_ms: None,
         }
     }
 

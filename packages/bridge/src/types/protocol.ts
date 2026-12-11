@@ -1179,7 +1179,12 @@ figure?: FigureChoice,
 /**
  * The devices it is on.
  */
-devices: DeviceChoice, };
+devices: DeviceChoice, 
+/**
+ * How long, in milliseconds, it listens after its wake word. Absent
+ * means the default of 8 seconds.
+ */
+listen_after_wake_ms?: number, };
 
 export type AssistantRecord = { 
 /**
@@ -1237,7 +1242,12 @@ figure?: FigureChoice,
 /**
  * The devices it is on.
  */
-devices: DeviceChoice, };
+devices: DeviceChoice, 
+/**
+ * How long, in milliseconds, it listens after its wake word. Absent
+ * means no stored row: the default of 8 seconds applies.
+ */
+listen_after_wake_ms?: number, };
 
 export type SettingOwner = { "type": "household" } | { "type": "person", 
 /**
