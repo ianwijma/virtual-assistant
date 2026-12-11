@@ -119,9 +119,9 @@ struct State {
     retry_url: Option<String>,
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
-    /// A connection became ready since `run` last looked: it resets the
-    /// reconnect wait.
-    was_ready: bool,
+    /// The server signed this device in since `run` last looked: it resets
+    /// the reconnect wait. A server that only accepts the hello does not.
+    was_signed_in: bool,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -565,7 +565,7 @@ impl RelayCore {
     /// `session.connect`. A relay made with [`new`](Self::new) first connects
     /// to its start address. After a connection that the server signed in is
     /// lost, the relay tries that server again after a wait (1 s, doubling to
-    /// 30 s, again from 1 s after a connection got ready). A new
+    /// 30 s, again from 1 s after the server signed the device in). A new
     /// `session.connect` replaces that server and ends the wait. A server
     /// that never signed in is not tried again.
     pub async fn run(&self, ui: Ui) {
@@ -576,6 +576,14 @@ impl RelayCore {
             let id = lock(&self.state).wire_ids.next();
             if let Ok(envelope) = Envelope::new(id, &PageLocation { location }) {
                 let _ = ui.forward(&envelope);
+            }
+        }
+        // A device already signed in to its start server is retried even when
+        // the very first dial fails (the phone boots before Wi-Fi).
+        if let Some(address) = &self.address {
+            let mut state = lock(&self.state);
+            if state.credentials.contains_key(address) {
+                state.retry_url = Some(address.clone());
             }
         }
         let mut next: Option<Target> = self
@@ -595,7 +603,7 @@ impl RelayCore {
             if next.is_none() {
                 // The connection ended. Go to the server the UI has asked
                 // for, else try the last signed-in server again after a wait.
-                if std::mem::take(&mut lock(&self.state).was_ready) {
+                if std::mem::take(&mut lock(&self.state).was_signed_in) {
                     wait = RECONNECT_FIRST_WAIT;
                 }
                 if let Ok(request) = inbox.try_recv() {
@@ -726,7 +734,6 @@ impl RelayCore {
                 } else if state.waiting.is_empty() {
                     state.ready = Some(Arc::clone(&connection));
                     state.session = Some(session_id);
-                    state.was_ready = true;
                     became_ready = true;
                     break;
                 } else {
@@ -811,6 +818,7 @@ impl RelayCore {
                         if open {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
+                            state.was_signed_in = true;
                         }
                         first
                     };
@@ -1539,6 +1547,58 @@ mod tests {
                     turns(1).await;
                 };
                 assert_eq!(text(again.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// The first dial fails, later ones reach the fake network.
+    struct FailFirstNetwork {
+        inner: FakeNetwork,
+        dials: Mutex<u32>,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for FailFirstNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            {
+                let mut dials = self.dials.lock().unwrap();
+                *dials += 1;
+                if *dials == 1 {
+                    return Err(heem_core::ports::PortError::unavailable("no route"));
+                }
+            }
+            self.inner.connect(address).await
+        }
+    }
+
+    #[test]
+    fn a_kept_sign_in_is_retried_after_a_failed_first_dial() {
+        let network = Arc::new(FailFirstNetwork {
+            inner: FakeNetwork::new(),
+            dials: Mutex::new(0),
+        });
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection").with_credential(
+                "wss://example/connection",
+                None,
+                Credential("kept".into()),
+            ),
+        );
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = loop {
+                    if let Some(server) = network.inner.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(server.recv().await).kind, "session.hello");
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
