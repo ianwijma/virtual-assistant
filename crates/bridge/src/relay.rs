@@ -281,6 +281,16 @@ impl SessionSender {
         self.connection.send(Frame::Binary(bytes)).await.is_ok()
     }
 
+    /// End this session: close its connection when it is still the ready one.
+    /// The relay then ends the session as for any lost connection, and
+    /// retries the last signed-in server. Does nothing for an older session.
+    /// Closing is bounded, so a stalled write cannot hold it.
+    pub async fn end_session(&self) {
+        if self.is_ready(&lock(&self.state)) {
+            close_in_time(&*self.connection).await;
+        }
+    }
+
     /// Send a message with a new wire id. False when the connection is no
     /// longer the ready one, or the send failed.
     pub async fn send_message<M: Message>(&self, message: &M) -> bool {
@@ -1496,6 +1506,38 @@ mod tests {
                 wait_until(|| lock(&relay.state).ready.is_none()).await;
                 assert!(!handle.send_message(&Ping {}).await);
                 assert!(!handle.send_binary(vec![1]).await);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn ending_a_session_through_its_handle_ends_it_and_the_relay_dials_again() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                let handle = relay.session_sender().unwrap();
+                handle.end_session().await;
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                assert!(!handle.send_message(&Ping {}).await);
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(again.recv().await).kind, "session.hello");
+                // A handle of the ended session ends nothing of the new one.
+                handle.end_session().await;
+                turns(5).await;
+                assert!(lock(&relay.state).session.is_some());
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
