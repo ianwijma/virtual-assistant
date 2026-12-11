@@ -1244,7 +1244,7 @@ A building thread.
 
 - Assistants: their identity, brain and abilities, and which modules each has.
 - The AI providers page, with the two risks of a Claude subscription.
-- The Speech page: provider, language, voice, the sensitivity of the wake word, and a test of each.
+- The Speech page: the speech to text provider and the text to speech provider (`speech_to_text_provider`, `text_to_speech_provider`), language, voice, the sensitivity of the wake word, and a test of each.
 - The server part stores what these pages change: wake phrases, voice and character on the assistant (Assistant voice and character), and speech settings through Settings. The messages and handlers are Admin backend's.
 - The first-run set-up's speech pane sends `setup.speech` (Admin backend), in a small pull request to S6's `apps/web-admin/src/setup`.
 - Assigning an assistant to a person or a device, on Admin backend's messages.

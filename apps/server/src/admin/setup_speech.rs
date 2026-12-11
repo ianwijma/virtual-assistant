@@ -5,7 +5,8 @@
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_core::settings::{
-    SPEECH_LANGUAGE, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER,
+    LOCAL_SPEECH_PROVIDER, SPEECH_LANGUAGE, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
+    TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::Envelope;
 use heem_protocol::admin::SetupSpeech;
@@ -32,11 +33,25 @@ impl Admin {
             self.reply(actor, re, &refused);
             return Ok(true);
         }
+        // A provider the server cannot run refuses the step before anything is stored.
+        let unsupported = [
+            &message.speech_to_text_provider,
+            &message.text_to_speech_provider,
+        ]
+        .into_iter()
+        .find(|provider| provider.as_str() != LOCAL_SPEECH_PROVIDER);
+        if let Some(provider) = unsupported {
+            let not_supported = SetupRefused {
+                reason: SetupRefusedReason::ProviderNotSupported,
+                detail: Some(format!("the speech provider {provider} is not supported")),
+            };
+            self.reply(actor, re, &not_supported);
+            return Ok(true);
+        }
         let owner = SettingOwner::Household;
-        // The set-up's speech step names one provider; it is kept for both sides.
         let values = [
-            (SPEECH_TO_TEXT_PROVIDER, message.provider.clone()),
-            (TEXT_TO_SPEECH_PROVIDER, message.provider),
+            (SPEECH_TO_TEXT_PROVIDER, message.speech_to_text_provider),
+            (TEXT_TO_SPEECH_PROVIDER, message.text_to_speech_provider),
             (SPEECH_LANGUAGE, message.language),
             (SPEECH_VOICE, message.voice),
         ]
@@ -62,7 +77,8 @@ mod tests {
 
     fn setup() -> SetupSpeech {
         SetupSpeech {
-            provider: "local".into(),
+            speech_to_text_provider: "local".into(),
+            text_to_speech_provider: "local".into(),
             language: "en".into(),
             voice: "amy".into(),
         }
@@ -101,11 +117,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_provider_other_than_local_is_refused() {
+    async fn a_provider_other_than_local_is_refused_and_nothing_is_stored() {
         let harness = Harness::new();
         let mut cloud = setup();
-        cloud.provider = "deepgram".into();
+        cloud.text_to_speech_provider = "elevenlabs".into();
         harness.send(&harness.as_admin, cloud).await;
-        assert_eq!(harness.next().kind, "setup.refused");
+        let refused = harness.next();
+        assert_eq!(refused.kind, "setup.refused");
+        assert_eq!(refused.body["reason"], "provider_not_supported");
+        harness
+            .send(
+                &harness.as_admin,
+                ReadSettings {
+                    owner: SettingOwner::Household,
+                    setting_keys: Some(vec!["speech_language".into(), "speech_voice".into()]),
+                },
+            )
+            .await;
+        let values = harness.next();
+        assert!(
+            values.body["values"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|pair| pair["value"].is_null()),
+            "nothing is stored: {}",
+            values.body
+        );
     }
 }
