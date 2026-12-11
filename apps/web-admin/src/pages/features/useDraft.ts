@@ -79,9 +79,12 @@ export function countChanges(saved: object, draft: object): number {
  */
 export class PartialSaveError<T> extends Error {
   readonly stored: T;
-  constructor(message: string, stored: T) {
+  /** The draft with what was stored given its stored keys, when they differ. */
+  readonly draft: T | undefined;
+  constructor(message: string, stored: T, draft?: T) {
     super(message);
     this.stored = stored;
+    this.draft = draft;
   }
 }
 
@@ -161,9 +164,17 @@ export function createDraftController<T extends object>(
         });
         return true;
       } catch (error) {
+        const untouched =
+          snapshot.draft !== undefined &&
+          JSON.stringify(snapshot.draft) === sentSnapshot;
         set({
           ...(error instanceof PartialSaveError
-            ? { saved: error.stored as T }
+            ? {
+                saved: error.stored as T,
+                ...(untouched && error.draft !== undefined
+                  ? { draft: error.draft as T }
+                  : {}),
+              }
             : {}),
           problem: wordsOf(error),
           saving: false,

@@ -54,10 +54,7 @@ export type FeedbackReport = {
   sentOn: string;
   /** The person's own words. Read-only for the admin. */
   words: string;
-  appVersion: string;
-  platform: string;
-  deviceName: string;
-  /** Facts attached to the report that the admin may remove. */
+  /** Facts attached to the report that the admin may remove, the app version, platform and device among them. */
   attachedFacts: { factKey: string; label: string; value: string }[];
   logLines: { lineKey: string; text: string }[];
 };
@@ -278,12 +275,12 @@ const SEED_FEEDBACK: FeedbackReports = {
       sentOn: "2026-12-01",
       words:
         "I say the wake word from the counter and nothing happens. It works from the sofa.",
-      appVersion: "0.8.2",
-      platform: "Android 15",
-      deviceName: "Kitchen tablet",
       attachedFacts: [
-        { factKey: "fact-1", label: "Microphone", value: "Built-in, 1 of 1" },
-        { factKey: "fact-2", label: "Battery", value: "Charging, 82%" },
+        { factKey: "fact-1", label: "App version", value: "0.8.2" },
+        { factKey: "fact-2", label: "Platform", value: "Android 15" },
+        { factKey: "fact-3", label: "Device", value: "Kitchen tablet" },
+        { factKey: "fact-4", label: "Microphone", value: "Built-in, 1 of 1" },
+        { factKey: "fact-5", label: "Battery", value: "Charging, 82%" },
       ],
       logLines: [
         { lineKey: "line-1", text: "12:01:04 listen: wake word score 0.31" },
@@ -298,10 +295,12 @@ const SEED_FEEDBACK: FeedbackReports = {
       title: "Let me pick a darker wallpaper at night",
       sentOn: "2026-11-27",
       words: "The wallpaper is too bright in my room in the evening.",
-      appVersion: "0.8.1",
-      platform: "Android 14",
-      deviceName: "Daan's tablet",
-      attachedFacts: [{ factKey: "fact-1", label: "Screen", value: "10 inch" }],
+      attachedFacts: [
+        { factKey: "fact-1", label: "App version", value: "0.8.1" },
+        { factKey: "fact-2", label: "Platform", value: "Android 14" },
+        { factKey: "fact-3", label: "Device", value: "Daan's tablet" },
+        { factKey: "fact-4", label: "Screen", value: "10 inch" },
+      ],
       logLines: [],
     },
   ],

@@ -26,6 +26,10 @@ function IssuePreview(props: {
   onChange: (next: FeedbackReport) => void;
 }) {
   const { report, githubTokenSet, onChange } = props;
+  // The device chip follows the device fact: it goes when the fact is removed.
+  const deviceName = report.attachedFacts.find(
+    (fact) => fact.label === "Device",
+  )?.value;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <Surface className="flex flex-col gap-3 px-4 py-4">
@@ -33,7 +37,7 @@ function IssuePreview(props: {
           <Chip kind={report.kind === "bug" ? "danger" : "accent"}>
             {KIND_WORDS[report.kind]}
           </Chip>
-          <Chip>{report.deviceName}</Chip>
+          {deviceName ? <Chip>{deviceName}</Chip> : null}
           <Chip>{`From ${report.senderName}`}</Chip>
         </div>
         <h2 className="type-heading m-0">{report.title}</h2>
@@ -47,9 +51,6 @@ function IssuePreview(props: {
         sentence="Remove a fact that should not be in the issue."
       >
         <List kind="inset">
-          <Row title="App version" end={<span>{report.appVersion}</span>} />
-          <Row title="Platform" end={<span>{report.platform}</span>} />
-          <Row title="Device" end={<span>{report.deviceName}</span>} />
           {report.attachedFacts.map((fact) => (
             <Row
               key={fact.factKey}
