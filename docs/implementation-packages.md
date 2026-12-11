@@ -745,7 +745,7 @@ A building thread. The backend that the lists and timers screens and the four ca
 - Their sync to clients: each change is an event in the owner's or the household's log, and a client catches up from its position, as S1 does for every log. Where Lists already carries its entries in the log, this package adds only what is missing.
 - The real timers service built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
-- The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
+- The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs). This package builds and tests the core part only, with a test device. Hooking it into the Tauri app is done by Shared screens: lists and timers.
 - An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
 - Pause, resume, "+1 minute", restart and editing a timer by hand.
 
@@ -1048,6 +1048,7 @@ A building thread.
 - Offline edits wait in the outbox of the device store (Device store).
 - Mounted in the desktop app beside the other shared screens, in the place Shared screens in the desktop app made for them.
 - Snooze of a ringing alarm and of a due reminder, on the messages of Timers follow-up.
+- Hooking the device-side firing of timers into the app: the code that feeds synced timer events into `DeviceTimers`, polls what is due and rings with `SoundOut`. Timer and list messages builds and tests the core part only.
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 

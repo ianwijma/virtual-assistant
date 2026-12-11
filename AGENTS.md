@@ -108,6 +108,8 @@ How to ask:
   always type their own answer.
 - A question about what a person sees, or how it moves, comes with a
   preview. See [Previews](#previews).
+- Tables are not put to the owner as a question. The thread chooses
+  them, and the owner reviews them in the pull request.
 - The owner often dictates. An answer can be loose or misheard. Record an
   unclear answer as a reading under "To confirm", on a line that starts
   "Reading: ...", not as a suggested answer. Write the reading into the

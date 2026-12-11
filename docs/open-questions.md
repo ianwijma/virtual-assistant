@@ -276,56 +276,6 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
-Timer and list messages:
-
-34. A timer set on a device while home is out of reach has a temporary id.
-    How is it remapped to the real id? a) The device pushes `timer.set`
-    with the temporary id. The server makes the real id and keeps the
-    pair (device, temporary id) to real id in a table of its own. It
-    writes the event with both ids and maps later changes from that
-    device that still use the temporary id. The device renames its row
-    and its queued changes when the event arrives. b) The same without a
-    server table: the device holds back later changes until the set is
-    accepted, and the server reports the real id in the push result. That
-    needs a new field in the sync contract.
-    Suggested answer: a). No sync contract change, and a pause made
-    offline after the set still lands.
-    (from 2. Next) [timers]
-
-35. Who calls the device-side firing in the Tauri app? That code feeds
-    synced timer events into `DeviceTimers`, polls what is due and rings
-    with `SoundOut`. a) The Shared screens: lists and timers package, as
-    decision 1344 does for lists. b) This package.
-    Suggested answer: a). This package's "Done when" uses a test device.
-    (from 2. Next) [packages]
-
-36. A hand edit of a running timer's length: when does the new length
-    apply? a) From now: due is now plus the new length minus the time
-    already run, at least 0. b) At the next restart; the current
-    countdown is kept. c) The edit restarts the timer at the new length.
-    An alarm or reminder whose time or weekdays change gets its next due
-    recomputed; there is no choice there.
-    Suggested answer: c). It is simple and visible on the card.
-    (from 2. Next) [timers]
-
-37. The tables this package adds or changes: are the names and columns
-    approved? Server migration 27 (timers): new `timer_states`
-    (`timer_state`), rows running, paused, ringing, done. `timers`
-    rebuilt with `timer_state` referencing it and a new `remaining_ms`.
-    `timer_rings` gets `due_at` and an index on `(timer_id, due_at)`. New
-    `timer_temporary_ids` (`timer_id`, `set_on_device_id`,
-    `temporary_timer_id`, unique per device and temporary id). Server
-    migration 28 (notifications): new `notification_timer_rings`
-    (`notification_id`, `timer_id`, `due_at`). Client migration 03
-    (timers): new `device_timers` (id, kind, label, owner, set by, set on
-    device, ring on device, duration, minute of day, state, next due,
-    remaining, rang-here due, version, created at) and
-    `device_timer_repeat_days` (`timer_id`, `weekday`). `lists`,
-    `list_items` and `admin_access_entries` stay as they are.
-    Suggested answer: approved as listed. The temporary-id table is built
-    only if question 34 is a).
-    (from 2. Next) [timers], [storage]
-
 ## 1. Now
 
 None at the moment.
