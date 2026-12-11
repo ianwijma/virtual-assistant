@@ -329,7 +329,12 @@ async fn voice_loop(
             _ = (&mut tick).fuse() => Wake::Tick,
         };
         match wake {
-            Wake::Frame(None) => return,
+            // The microphone ended (unplugged): capture stops, the speech and
+            // its reports go on.
+            Wake::Frame(None) => {
+                microphone = None;
+                canceller = None;
+            }
             Wake::Frame(Some(frame)) => {
                 let heard = speech.sound_out.position().samples_played;
                 let far_end = speech.far_end.frame(heard);
@@ -373,11 +378,12 @@ async fn voice_loop(
                 canceller = None;
             }
             Wake::Event(Some(Incoming::Speech(bytes))) => {
-                let Some(frame) = decode_frame(&bytes) else {
-                    continue;
-                };
-                let commands = speech.machine.on_audio(frame.samples.len());
-                speech.carry_out(commands, Some(frame)).await;
+                // A frame of the wrong size is not played, but the answer has
+                // started: a later stop must still be reported.
+                let frame = decode_frame(&bytes);
+                let samples = frame.as_ref().map_or(0, |frame| frame.samples.len());
+                let commands = speech.machine.on_audio(samples);
+                speech.carry_out(commands, frame).await;
             }
             Wake::Event(Some(Incoming::State(state))) => {
                 let commands = speech.machine.on_server_state(state);

@@ -728,7 +728,7 @@ impl RelayCore {
             }
             // The host hears of the end first: closing may take long.
             self.tell_host(SessionEvent::Ended(session_id));
-            connection.close().await;
+            close_in_time(&*connection).await;
             return Some(target);
         }
         {
@@ -748,7 +748,7 @@ impl RelayCore {
         }
         // The host hears of the end first: closing may take long.
         self.tell_host(SessionEvent::Ended(session_id));
-        connection.close().await;
+        close_in_time(&*connection).await;
         self.connect_failed(
             ui,
             connect_id,
@@ -895,6 +895,16 @@ impl RelayCore {
         // A UI reply to a server message keeps its `re`: it is a server id.
         envelope.to_json().ok()
     }
+}
+
+/// How long closing a connection may take. A stalled socket write holds the
+/// lock that closing needs; after this the connection is just dropped.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Close a connection, but not for longer than `CLOSE_TIMEOUT`.
+async fn close_in_time(connection: &dyn Connection) {
+    let close = std::pin::pin!(connection.close());
+    let _ = select(close, Delay::new(CLOSE_TIMEOUT)).await;
 }
 
 /// What cut the work of a connection short.
