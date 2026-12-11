@@ -445,6 +445,18 @@ are not gates.
   soon as the connection is open, also during set-up before sign-in.
   Suggested answer: a). No room audio leaves the device before the
   household knows it; "Desktop voice" is built this way.
+- How does the desktop's microphone get switched on? The design has
+  push-to-talk as the default and always-listening off until a person
+  turns it on, only while the computer is unlocked, but the desktop app
+  has no stored listening setting, no push-to-talk key and no lock
+  check, and no package lists them. "Desktop voice" keeps the
+  microphone off until something switches it on; only its tests do.
+  Options: a) the desktop settings work builds the stored setting,
+  push-to-talk and the lock check, and until then the microphone stays
+  off in the app; b) "Desktop voice" also adds a start-up switch for
+  development only, not stored, so the voice can be tried in the real
+  app now; c) "Desktop voice" builds the setting, push-to-talk and the
+  lock check itself.
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
