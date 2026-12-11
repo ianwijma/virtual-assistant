@@ -279,7 +279,9 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     // The oldest decision is past the first 200: it loads when the end of
     // the list is scrolled into view.
     const oldest = admin.getByText("Older decision 209", { exact: true });
-    await expect(admin.getByText("Older decision 100")).toBeVisible();
+    await expect(
+      admin.getByText("Older decision 100", { exact: true }),
+    ).toBeVisible();
     await expect(oldest).toBeHidden();
     await expect(async () => {
       await admin.getByTestId("logs-end").scrollIntoViewIfNeeded();
