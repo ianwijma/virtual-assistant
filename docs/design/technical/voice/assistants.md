@@ -201,18 +201,16 @@ is used.
 | Recordings of each wake word when a person enrols | 5; a new wake word asks for new recordings |
 | Sentences a person reads when they enrol | About 5, some 20 seconds in all |
 
+- **Where the listening time after a lone wake word is kept.** The
+  settings table holds only household, person and device values, so this
+  setting has a table of its own, `assistant_listening_windows`, in a
+  migration folder of Voice wired in the server: one row per assistant,
+  `assistant_id` (the key, refers to `assistants`) and
+  `listen_after_wake_ms`. An assistant with no row listens 8 seconds.
+  The window after "keep listening" can be added later as a column.
+
 ## Open questions
 
-- Where is the assistant's setting "how long a device listens for the
-  request after a lone wake word" stored? The settings table takes only
-  household, person and device values, so it needs a new table. Until
-  then the server uses 8 seconds as a fixed default.
-  Suggested answer: a table of the summoning module,
-  `assistant_listening_windows`, in a migration folder of its own: one
-  row per assistant, `assistant_id` (text, primary key, refers to
-  `assistants`, deleted with it) and `listen_after_wake_ms` (integer,
-  above 0). A missing row means 8 seconds. The window after "keep
-  listening" can be added later as a second column.
 - Reading: an admin's own assistant is a personal assistant like any other.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
