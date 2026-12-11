@@ -496,11 +496,23 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         {
             Ok(turn) => turn,
             Err(error) => {
-                self.summoner.lock().unwrap().on_answer_failed(device);
-                self.state_sink.refresh();
+                // A closed session no longer owns the device: the summoner is not touched.
+                if !self.link.is_closed() {
+                    self.summoner.lock().unwrap().on_answer_failed(device);
+                    self.state_sink.refresh();
+                }
                 return Err(error);
             }
         };
+        if self.link.is_closed() {
+            // The reply came after a reconnect: it must not move the new connection's turn.
+            turn.ending
+                .finish(AnswerOutcome::Interrupted {
+                    heard_text: String::new(),
+                })
+                .await;
+            return Err(PortError::unavailable("the voice session is closed"));
+        }
         *self.pending.lock().unwrap() = Some(turn.ending);
         let still_thinking = {
             let mut summoner = self.summoner.lock().unwrap();
@@ -901,6 +913,10 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn check(&self, heard_text: &str) -> SummonVerdict {
+        // An old session after a reconnect: its late words must not wake or move the device.
+        if self.link.is_closed() {
+            return SummonVerdict::NotForAssistant;
+        }
         if is_stop_word(heard_text) {
             self.link.stop_word();
             return SummonVerdict::NotForAssistant;
