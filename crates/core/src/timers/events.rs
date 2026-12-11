@@ -240,6 +240,7 @@ pub fn rang_event(timer: &Timer, due_at: Timestamp, rang_at: Timestamp) -> Timer
         due_at,
         rang_on_device_id: None,
         rang_at,
+        next_due_at: None,
     })
 }
 
