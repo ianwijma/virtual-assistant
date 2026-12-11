@@ -106,6 +106,9 @@ Status: draft. Only the outline is decided.
 - **A hand edit of a running timer's length restarts the timer** at the
   new length. An alarm or reminder whose time or weekdays change gets its
   next due recomputed.
+- **A hand edit of the length of a paused timer leaves it paused,** with
+  the new length. It starts counting when it is resumed (decision 1407,
+  completing decision 1391).
 - **The tables of the Timer and list messages package.** Server
   migration 27 (notifications): new `notification_timer_rings`
   (`notification_id`, `timer_id`, `due_at`). Server migration 28
@@ -132,11 +135,6 @@ Status: draft. Only the outline is decided.
   They come in a small pull request of their own.
 
 ## Open questions
-
-- What does a new length on a paused timer do? Decision 1391 only covers
-  a running timer. a) It stays paused with the new length. b) It starts
-  running at the new length.
-  Suggested answer: a), it stays paused with the new length.
 
 - The follow-up timers package has no recorded "Owns" and "Done when" in
   the work packages. What are they?

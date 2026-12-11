@@ -1502,3 +1502,4 @@ points through the question input.
 | 1391 | A hand edit of a running timer's length restarts the timer at the new length. Decided on 11 December 2026 | [timers](design/technical/server/timers.md) |
 | 1392 | The tables of Timer and list messages are approved as listed in the timers design, including `timer_temporary_ids`. Decided on 11 December 2026 | [timers](design/technical/server/timers.md) |
 | 1393 | Tables are not put to the owner as a question. The thread chooses them, and the owner reviews them in the pull request. Decided on 11 December 2026 | [AGENTS.md](../AGENTS.md) |
+| 1407 | A hand edit of the length of a paused timer leaves it paused with the new length; it starts counting when it is resumed. This completes decision 1391. Decided on 11 December 2026 | [timers](design/technical/server/timers.md) |
