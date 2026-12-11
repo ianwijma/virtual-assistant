@@ -1220,6 +1220,40 @@ fn a_stale_label_edit_does_not_bring_back_the_deadline_that_rang() {
 }
 
 #[test]
+fn a_stop_older_than_another_devices_change_or_ahead_of_the_history_is_refused() {
+    let g = gated();
+    let due_at = START + 50_000;
+    // Another device edits the label on the set (version 1), then the kitchen
+    // server rings, before the kitchen's stop arrives.
+    let edit = NewEvent {
+        change: Some(ChangeId("label".to_owned())),
+        kind: "timer.changed".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(1)),
+        by: None,
+        data: json!({ "timer_id": ID1, "label": "tea" }),
+    };
+    assert!(matches!(g.push("hall", edit), Appended::Stored(_)));
+    block_on(g.timers.tick());
+    assert!(!g.sent().is_empty());
+    let stop = |based_on| NewEvent {
+        change: Some(ChangeId(format!("stop-{based_on}"))),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(based_on)),
+        by: None,
+        data: json!({ "timer_id": ID1, "due_at": due_at }),
+    };
+    // Based on the set, behind the label edit: refused. A guess ahead of the
+    // history is refused too.
+    assert!(is_refused(&g.push("kitchen", stop(1))));
+    assert!(is_refused(&g.push("kitchen", stop(99))));
+    let held = listed(&g);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].label, "tea");
+}
+
+#[test]
 fn one_more_minute_queued_before_the_ring_is_accepted_after_a_fallback_ring() {
     let g = gated();
     let due_at = START + 50_000;

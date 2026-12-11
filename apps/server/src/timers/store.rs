@@ -190,6 +190,31 @@ impl SqliteTimerStore {
         })
     }
 
+    /// Whether the record has a change after `based_on` other than its own
+    /// `timer.set` and the rings of the occurrence due at `due_at`.
+    pub fn changed_beyond_rings(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        based_on: Version,
+        due_at: Timestamp,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let found: Option<i64> = connection
+                .query_row(
+                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
+                     AND kind <> 'timer.set' \
+                     AND NOT (kind IN ('timer.rang', 'timer.rang_on_device') \
+                              AND json_extract(event_json, '$.due_at') = ?4) \
+                     LIMIT 1",
+                    params![log_key(log), record_key, based_on.0 as i64, due_at.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(found.is_some())
+        })
+    }
+
     /// Replace what is saved with `records`, and add `events` to their logs, in
     /// one transaction.
     ///

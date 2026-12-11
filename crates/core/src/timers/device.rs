@@ -21,7 +21,7 @@ use crate::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use super::events::{core_weekday, timer_from_set};
 use super::model::{Timer, TimerId, TimerKind, TimerState};
 use super::schedule::next_repeat;
-use super::sync::rang_on_device_change;
+use super::sync::{rang_on_device_change, stop_timer_change};
 
 /// One timer, alarm or reminder as the device holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,6 +226,15 @@ pub struct LocalRing {
     /// The timer as it must be saved after the ring.
     pub timer_after: DeviceTimer,
     /// The `timer.rang_on_device` change for the outbox.
+    pub change: Change,
+}
+
+/// A local stop that is worked out but not yet written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalStop {
+    /// The timer as it must be saved after the stop.
+    pub timer_after: DeviceTimer,
+    /// The `timer.stopped` change for the outbox.
     pub change: Change,
 }
 
@@ -451,6 +460,52 @@ impl DeviceTimers {
         let ring = self.plan_local_ring(timer_id, due_at, now, change, cal)?;
         self.store.save_timer(&ring.timer_after)?;
         Ok(ring.change)
+    }
+
+    /// Work out what stopping the ringing occurrence due at `due_at` does, and
+    /// write nothing. It is refused unless this device rang that occurrence, or
+    /// saw it rung. The change carries no next due time, so the server's own
+    /// value for a repeat stands, and it is based on the version the device
+    /// holds (`Version(0)` for a timer set offline that the server has not
+    /// confirmed). The row is done, or running on its next repeat. It returns
+    /// `None`, a stop that changes nothing, when the timer has moved on since
+    /// that occurrence rang: a pause, or a restart or edit that left it
+    /// waiting for a new due time.
+    pub fn plan_local_stop(
+        &self,
+        timer_id: &TimerId,
+        due_at: Timestamp,
+        change: ChangeId,
+    ) -> Result<Option<LocalStop>, PortError> {
+        let mut timer = self
+            .find(timer_id)?
+            .ok_or_else(|| PortError::not_found("that timer is not on this device"))?;
+        if timer.last_rang_due_at != Some(due_at) {
+            return Err(PortError::refused("that occurrence is not ringing here"));
+        }
+        let still_that_occurrence = match timer.timer_state {
+            TimerState::Ringing | TimerState::Done => true,
+            // Only a repeat waits for its next occurrence after a ring.
+            TimerState::Running => !timer.repeat_days.is_empty(),
+            TimerState::Paused => false,
+        };
+        if !still_that_occurrence {
+            return Ok(None);
+        }
+        timer.timer_state = if timer.next_due_at.is_some() {
+            TimerState::Running
+        } else {
+            TimerState::Done
+        };
+        let stopped = TimerStopped {
+            timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
+            due_at,
+            next_due_at: None,
+        };
+        Ok(Some(LocalStop {
+            change: stop_timer_change(change, LogId::Household, timer.version, &stopped),
+            timer_after: timer,
+        }))
     }
 
     /// A ring or stop the server logged: the device adopts the server's next

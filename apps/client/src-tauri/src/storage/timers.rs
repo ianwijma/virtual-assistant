@@ -271,6 +271,48 @@ impl DeviceStore {
         transaction.commit().map_err(port_error)?;
         Ok(true)
     }
+
+    /// Writes a local stop in one transaction: the timer as it is after the
+    /// stop, and the stop in the outbox. Writes nothing and returns false
+    /// when this store no longer holds the sign-in `generation`, or when the
+    /// stored timer is no longer the `before` the stop was worked out from
+    /// (same ring, state and version).
+    #[cfg_attr(not(test), expect(dead_code, reason = "`stop_timer` calls it"))]
+    pub fn stop_locally(
+        &self,
+        before: &DeviceTimer,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        if !still_signed_in_as(&transaction, generation)? {
+            return Ok(false);
+        }
+        let unchanged = transaction
+            .query_row(
+                "SELECT 1 FROM timers WHERE timer_id = ?1 AND timer_state = ?2 \
+                 AND version = ?3 AND last_rang_due_at IS ?4",
+                params![
+                    before.timer_id.0,
+                    before.timer_state.as_str(),
+                    to_sql_integer(before.version.0)?,
+                    before.last_rang_due_at.map(|at| at.0)
+                ],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(port_error)?
+            .is_some();
+        if !unchanged {
+            return Ok(false);
+        }
+        save_timer_in(&transaction, timer_after)?;
+        insert_outbox_change(&transaction, change)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
+    }
 }
 
 /// Whether the store still holds this sign-in (id and time), read inside the caller's transaction.

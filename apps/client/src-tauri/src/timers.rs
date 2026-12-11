@@ -13,8 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use heem_bridge::tauri::EVENT as BRIDGE_EVENT;
 use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar};
-use heem_core::ports::PortError;
 use heem_core::ports::storage::ReadPositionStore;
+use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
@@ -184,6 +184,48 @@ impl DesktopTimers {
             });
         }
         Ok(())
+    }
+
+    /// Stops the occurrence of a timer that was due at `due_at`, the one the
+    /// caller's Stop button belongs to. The timer row and the stop change are
+    /// written in one store transaction, so a restart before the relay sends it
+    /// loses nothing. Returns false and writes nothing when that occurrence is
+    /// not the one rung here now (the timer has not rung here, or a later ring
+    /// came since), has moved on, or the sign-in changed. The screens package
+    /// calls this from its Stop button.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Stop button calls it"))]
+    pub fn stop_timer(&self, timer_id: &TimerId, due_at: Timestamp) -> Result<bool, PortError> {
+        let Some(generation) = self.store.signed_in_generation()? else {
+            return Ok(false);
+        };
+        let Some(before) = self
+            .store
+            .load_timers()?
+            .into_iter()
+            .find(|timer| &timer.timer_id == timer_id)
+        else {
+            return Ok(false);
+        };
+        if before.last_rang_due_at != Some(due_at) {
+            return Ok(false);
+        }
+        let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
+        // The same occurrence always has the same change id, so a resend is harmless.
+        let change_id = ChangeId(format!("stop-{}-{}", timer_id.0, due_at.0));
+        let stop = match timers.plan_local_stop(timer_id, due_at, change_id) {
+            Ok(Some(stop)) => stop,
+            // Another repeat rang, or the timer went, between the two reads:
+            // that occurrence is not the one ringing here any more.
+            Ok(None) => return Ok(false),
+            Err(error)
+                if matches!(error.kind, PortErrorKind::Refused | PortErrorKind::NotFound) =>
+            {
+                return Ok(false);
+            }
+            Err(error) => return Err(error),
+        };
+        self.store
+            .stop_locally(&before, &stop.timer_after, &stop.change, &generation)
     }
 
     /// Takes one log's new events into the timer copy: works out the rows in
@@ -373,6 +415,33 @@ mod tests {
             runner.step(Timestamp(71_000), &CAL).await.unwrap();
             assert_eq!(sink.0.lock().unwrap().len(), 1);
             assert_eq!(OutboxStore::waiting(&*store).await.unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_stop_is_stored_with_its_outbox_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(async {
+            // A stop before the timer rang changes nothing.
+            let due_at = Timestamp(60_000);
+            assert!(!runner.stop_timer(&TimerId("a".into()), due_at).unwrap());
+
+            runner.step(Timestamp(70_000), &CAL).await.unwrap();
+            // A stop meant for another occurrence changes nothing.
+            assert!(
+                !runner
+                    .stop_timer(&TimerId("a".into()), Timestamp(1_000))
+                    .unwrap()
+            );
+            assert!(runner.stop_timer(&TimerId("a".into()), due_at).unwrap());
+
+            let timers = store.load_timers().unwrap();
+            assert_eq!(timers[0].timer_state, heem_core::timers::TimerState::Done);
+            let waiting = OutboxStore::waiting(&*store).await.unwrap();
+            assert_eq!(waiting.len(), 2);
+            assert_eq!(waiting[1].kind, heem_protocol::timers::TIMER_STOPPED);
+            assert_eq!(waiting[1].record_key.as_deref(), Some("timer:a"));
         });
     }
 
