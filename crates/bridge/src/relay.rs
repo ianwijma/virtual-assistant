@@ -85,6 +85,13 @@ struct SentPush {
 /// How often the relay looks for new changes in the outbox while connected.
 const OUTBOX_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
+/// The wait before the first try to reconnect to the start address. It
+/// doubles on each failed try, and starts again after a connection got ready.
+const RECONNECT_FIRST_WAIT: Duration = Duration::from_secs(1);
+
+/// The longest wait between tries to reconnect to the start address.
+const RECONNECT_LONGEST_WAIT: Duration = Duration::from_secs(30);
+
 /// How many outbox checks (about 10 s) a push waits for its result. Then its
 /// changes are sent again; their change ids make the resend idempotent on the
 /// server. Steps are counted, not wall time, so it works the same on wasm.
@@ -108,6 +115,9 @@ struct State {
     session: Option<SessionId>,
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
+    /// A connection became ready since `run` last looked: it resets the
+    /// reconnect wait.
+    was_ready: bool,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -439,8 +449,9 @@ impl RelayCore {
     /// connection is closed. When a connection cannot be made, or drops, the
     /// UI gets `session.connect_failed` and the relay waits for the next
     /// `session.connect`. A relay made with [`new`](Self::new) first connects
-    /// to its start address, and ends when that connection ends, unless the UI
-    /// has already asked for another.
+    /// to its start address, and when that connection is lost it tries it
+    /// again after a wait (1 s, doubling to 30 s, again from 1 s after a
+    /// connection got ready), unless the UI has asked for another server.
     pub async fn run(&self, ui: Ui) {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
             return;
@@ -455,6 +466,7 @@ impl RelayCore {
             .address
             .clone()
             .map(|address| (address, None, lock(&self.state).attempt));
+        let mut wait = RECONNECT_FIRST_WAIT;
         loop {
             let target = match next.take() {
                 Some(target) => target,
@@ -464,12 +476,26 @@ impl RelayCore {
                 },
             };
             let start = target.1.is_none();
+            let again = target.clone();
             next = self.session(target, &ui, &mut inbox).await;
             if next.is_none() && start {
-                // The start address is done. Go on only if the UI has asked for another.
-                match inbox.try_recv() {
-                    Ok(request) => next = Some(self.accept(request)),
-                    Err(_) => break,
+                // The start address was lost. Go to the server the UI has
+                // asked for, else try the start address again after a wait.
+                if std::mem::take(&mut lock(&self.state).was_ready) {
+                    wait = RECONNECT_FIRST_WAIT;
+                }
+                if let Ok(request) = inbox.try_recv() {
+                    next = Some(self.accept(request));
+                    continue;
+                }
+                match select(Delay::new(wait), inbox.next()).await {
+                    Either::Left(_) => {
+                        wait = (wait * 2).min(RECONNECT_LONGEST_WAIT);
+                        lock(&self.state).connecting = true;
+                        next = Some(again);
+                    }
+                    Either::Right((Some(request), _)) => next = Some(self.accept(request)),
+                    Either::Right((None, _)) => break,
                 }
             }
         }
@@ -578,6 +604,7 @@ impl RelayCore {
                 } else if state.waiting.is_empty() {
                     state.ready = Some(Arc::clone(&connection));
                     state.session = Some(session_id);
+                    state.was_ready = true;
                     break;
                 } else {
                     let envelope = state.waiting.remove(0);
@@ -1013,7 +1040,6 @@ mod tests {
     use std::sync::Mutex;
 
     use futures::executor::block_on;
-    use futures::join;
     use heem_core::fakes::FakeNetwork;
     use heem_protocol::Message;
     use heem_protocol::health::{Ping, Pong};
@@ -1119,8 +1145,9 @@ mod tests {
                 server.send(reply(2, queued.id.0, Pong::TYPE)).unwrap();
                 server.send(reply(3, live.id.0, Pong::TYPE)).unwrap();
                 network.cut();
+                wait_until(|| got.lock().unwrap().len() == 4).await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         let got = got.lock().unwrap();
@@ -1176,7 +1203,7 @@ mod tests {
                 wait_until(|| !heard.lock().unwrap().is_empty()).await;
                 network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         assert_eq!(*heard.lock().unwrap(), vec![vec![1, 2, 3]]);
@@ -1200,8 +1227,9 @@ mod tests {
                 wait_until(|| lock(&relay.state).ready.is_some()).await;
                 assert!(events.lock().unwrap().is_empty());
                 network.cut();
+                wait_until(|| *ended.lock().unwrap() == 1).await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         assert_eq!(
@@ -1304,6 +1332,37 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_start_connection_is_tried_again() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                network.cut();
+                // The relay waits one second, then connects again.
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    let tries = std::cell::Cell::new(0);
+                    wait_until(|| {
+                        tries.set(tries.get() + 1);
+                        tries.get() > 1
+                    })
+                    .await;
+                };
+                assert_eq!(text(again.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
     fn a_waiting_relay_connects_on_session_connect_and_tells_the_host() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::waiting(network.clone()).with_credential(
@@ -1379,7 +1438,7 @@ mod tests {
                     .unwrap();
                 network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
 
             let script = async {
                 let mut server = network.take_server_end().unwrap();
@@ -1390,7 +1449,7 @@ mod tests {
                 assert_eq!(hello.credential, Some(Credential("secret".into())));
                 network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
     }
 
@@ -1727,8 +1786,9 @@ mod tests {
                     .send(Frame::Text(granted.to_json().unwrap()))
                     .unwrap();
                 network.cut();
+                wait_until(|| got.lock().unwrap().len() >= 2).await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         let got = got.lock().unwrap();
@@ -1776,8 +1836,13 @@ mod tests {
                     .send(Frame::Text(envelope.to_json().unwrap()))
                     .unwrap();
                 network.cut();
+                wait_until(|| {
+                    let state = lock(&relay.state);
+                    !state.credentials.is_empty() && state.ready.is_none()
+                })
+                .await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         // A reload: a new relay with the same stores, no new sign-in.
@@ -1797,7 +1862,7 @@ mod tests {
                 assert_eq!(hello.credential, Some(Credential("secret".into())));
                 network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
         let got = got.lock().unwrap();
         // The kept page location reaches the UI first, without `re`.
