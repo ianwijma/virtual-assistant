@@ -6,18 +6,23 @@
 #      notification shows in the Android notification shade.
 # Evidence (logs, database rows, screenshots) goes to $EVIDENCE.
 #
-# Needs: the debug x86_64 APK (built here when missing), the AVD `heem-phone`,
-# the voice models, bun, adb, sqlite3 and cargo. See the `android-voice-proof`
-# recipe in the justfile.
+# Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
+# debug x86_64 APK is built from this checkout, unless APK=<path> names one.
+# The proof has its own emulator (a free port, its own serial) and touches no
+# other emulator, adb device or process. See the `android-voice-proof` recipe in
+# the justfile.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${PROOF_DIR:-$REPO/target/android-voice-proof}"
+PROOF_BASE="${PROOF_DIR:-$REPO/target/android-voice-proof}"
+mkdir -p "$PROOF_BASE"
+OUT="$(mktemp -d "$PROOF_BASE/run.XXXXXX")" # this run's own folder; nothing is deleted
 EVIDENCE="${EVIDENCE:-$OUT/evidence}"
 MODELS="${HEEM_VOICE_MODELS:-$HOME/.cache/heem-voice-models}"
 AVD="${AVD:-heem-phone}"
 WAKE_CLIP="${WAKE_CLIP:-$MODELS/sherpa-onnx-moonshine-tiny-en-int8/test_wavs/0.wav}"
-APK="$REPO/apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
+APK_BUILT="$REPO/apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
+APK="${APK:-}"
 EMAIL="admin@example.org"
 DEVICE_NAME="proof-phone"
 HTTPS_PORT=8443
@@ -30,6 +35,26 @@ LOG="$OUT/logs"
 DB="$DATA/heem.db"
 PLAY_CLIP="$OUT/play-clip"
 PIDS=()
+SERIAL=""
+
+# Every adb call of the proof goes to the proof's own emulator.
+adb() { command adb -s "$SERIAL" "$@"; }
+
+port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+# An even console port (the emulator also takes the next one for adb) that
+# nothing listens on and that adb does not know as a device.
+pick_emulator_port() {
+  local known port
+  known="$(command adb devices | cut -f1)"
+  for port in $(seq 5554 2 5584); do
+    if port_free "$port" && port_free "$((port + 1))" && ! grep -qx "emulator-$port" <<<"$known"; then
+      echo "$port"
+      return 0
+    fi
+  done
+  return 1
+}
 
 say() { printf '\n== %s\n' "$*"; }
 shot() { adb exec-out screencap -p >"$EVIDENCE/$1.png"; }
@@ -43,11 +68,11 @@ cleanup() {
     say "KEEP_RUNNING is set: the emulator, the server and the helpers stay up"
     return
   fi
-  say "stopping the emulator, the server and the helpers"
-  adb emu kill >/dev/null 2>&1 || true
+  say "stopping the emulator, the server and the helpers this run started"
+  if [ -n "$SERIAL" ]; then adb emu kill >/dev/null 2>&1 || true; fi
   for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
   sleep 2
-  pkill -9 -x qemu-system-x86 2>/dev/null || true
+  for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
 }
 trap cleanup EXIT
 
@@ -75,17 +100,20 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$STUB_PORT") 2>/dev/null; then
   exit 1
 fi
 
-rm -rf "$OUT"
 mkdir -p "$LOG" "$EVIDENCE" "$DATA"
+echo "this run's folder: $OUT"
 chmod 700 "$DATA"
 ln -s "$MODELS" "$DATA/models"
 
 say "building the server"
 (cd "$REPO" && cargo build -p heem-server)
-if [ ! -f "$APK" ]; then
-  say "building the APK"
+if [ -z "$APK" ]; then
+  say "building the APK from this checkout"
   (cd "$REPO/apps/client" && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}')
+  APK="$APK_BUILT"
 fi
+[ -f "$APK" ] || { echo "no APK at $APK" >&2; exit 1; }
+echo "APK: $APK"
 
 say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
@@ -99,8 +127,11 @@ wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
 say "first-run set-up over the connection (mail, admin, assistant, speech, wake phrase)"
 bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 
-say "booting the emulator $AVD"
-start emulator emulator -avd "$AVD" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
+EMULATOR_PORT="$(pick_emulator_port)" || { echo "no free emulator port" >&2; exit 1; }
+SERIAL="emulator-$EMULATOR_PORT"
+say "booting the emulator $AVD as $SERIAL"
+start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
+command adb start-server >/dev/null
 wait_for 300 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
@@ -150,7 +181,13 @@ shot 01-paired
 echo "paired: $(db "select device_name from devices where device_name='$DEVICE_NAME'")"
 
 phone_id=$(db "select device_id from devices where device_name='$DEVICE_NAME'")
-heard() { [ "$(db "select count(*) from summoning_decisions where device_id='$phone_id' and reason_code='request_heard'")" -ge 1 ]; }
+BASELINE=0
+# A request_heard of this attempt, after a wake_word_heard of this attempt:
+# both newer than the highest decision the phone had before the clip.
+fresh_heard_sql() {
+  echo "select count(*) from summoning_decisions r where r.device_id='$phone_id' and r.reason_code='request_heard' and r.decision_id>$BASELINE and exists (select 1 from summoning_decisions w where w.device_id=r.device_id and w.reason_code='wake_word_heard' and w.decision_id>$BASELINE and w.decision_id<r.decision_id)"
+}
+heard() { [ "$(db "$(fresh_heard_sql)")" -ge 1 ]; }
 
 # The emulator's virtual microphone is moody: a microphone that the app opened
 # while the keyboard was in use (and sometimes any other) delivers only zeros,
@@ -168,32 +205,50 @@ for attempt in 1 2 3 4; do
   sleep 5
   adb shell dumpsys power | grep 'mWakefulness=' | tee "$EVIDENCE/screen-state.txt"
   grep -q 'mWakefulness=Asleep' "$EVIDENCE/screen-state.txt"
+  BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
   rm -f "$PLAY_CLIP"
   bun scripts/emulator-inject-audio.ts "$WAKE_CLIP" "$GRPC_PORT" "$PLAY_CLIP" >"$LOG/microphone-$attempt.log" 2>&1 &
   injector=$!
   sleep 2
-  touch "$PLAY_CLIP"
-  wait_for 30 "the clip to be played" '[ ! -e "$PLAY_CLIP" ]' || true
   heard_it=no
-  if wait_for 20 "request_heard for the phone" heard; then heard_it=yes; fi
-  kill -TERM "$injector" 2>/dev/null || true # a proper end hands the microphone back
+  if ! kill -0 "$injector" 2>/dev/null; then
+    echo "the microphone injector failed (see $LOG/microphone-$attempt.log)" >&2
+  else
+    touch "$PLAY_CLIP"
+    if ! wait_for 30 "the clip to be played" '[ ! -e "$PLAY_CLIP" ]'; then
+      echo "the injector did not play the clip in attempt $attempt" >&2
+    elif wait_for 20 "wake_word_heard then request_heard for the phone, after decision $BASELINE" heard; then
+      heard_it=yes
+    fi
+  fi
+  if kill -0 "$injector" 2>/dev/null; then
+    kill -TERM "$injector" 2>/dev/null || true # a proper end hands the microphone back
+  fi
   wait "$injector" 2>/dev/null || true
   [ "$heard_it" = yes ] && break
 done
-[ "$heard_it" = yes ]
+if [ "$heard_it" != yes ]; then
+  echo "no fresh wake_word_heard -> request_heard in 4 attempts" >&2
+  exit 1
+fi
 echo "the wake clip started a request in attempt $attempt" | tee "$EVIDENCE/attempts.txt"
 sleep 5
 
 say "evidence"
 db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$phone_id' order by decision_id" \
   | tee "$EVIDENCE/summoning_decisions.txt"
-[ "$(db "select count(*) from summoning_decisions where device_id='$phone_id' and reason_code='wake_word_heard'")" -ge 1 ]
+heard # the fresh wake_word_heard -> request_heard of the last attempt is in the table
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log"
 cp "$LOG/stub-ollama.log" "$EVIDENCE/stub-ollama.log"
 
 say "the notification (B)"
-wait_for 30 "the notification on the phone" "adb shell dumpsys notification --noredact | grep -q 'Heem proof'"
-adb shell dumpsys notification --noredact | grep -B3 -A12 'Heem proof' >"$EVIDENCE/dumpsys-notification.txt" || true
+# Only the records of the app's own package count (the dumpsys has all apps').
+app_notifications() {
+  adb shell dumpsys notification --noredact | awk '/NotificationRecord\(/{keep = ($0 ~ /pkg=app\.heem\.client/)} keep'
+}
+wait_for 30 "the notification of app.heem.client on the phone" "app_notifications | grep -q 'Heem proof'"
+app_notifications >"$EVIDENCE/dumpsys-notification.txt"
+grep -q 'Heem proof' "$EVIDENCE/dumpsys-notification.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
 adb shell cmd statusbar expand-notifications
