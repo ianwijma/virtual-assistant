@@ -471,13 +471,19 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   `failing` (the last test failed, kept in memory). A test is a
   one-token chat call to the chosen model.
 - **An admin sets a device's name and room, not its kind.** The kind
-  stays fixed, and the device page only shows it.
+  stays fixed, and the device page only shows it, read-only.
 - **An assistant's page assigns it in a group "Assigned to",** in place of
   a "Scope" group. A "Belongs to" select holds Household or one person,
   shown by email address, and a "Devices" choice has the labels "All" and
   "Chosen", with a toggle for each device when Chosen is picked. It is
   saved with the Save bar, like the other fields. See
   [the visual design](../../visual/admin-panel.md).
+- **The admin panel shows no code from a device that is already signed
+  in.** A code is used once, so after sign-in it is not needed. The
+  people and devices package proves `signin.code_for_device` in its
+  end-to-end test only, and builds no screen for it. Whether a client app
+  shows such a code to sign in a further device is left to the client
+  packages (reading, see the open questions).
 
 - **The admin's read of timers and lists** uses messages in the protocol
   files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
@@ -540,12 +546,11 @@ Admin pages: a member's own things.
 
 Admin pages: people and devices.
 
-- Where is the code from a device that is already signed in shown?
-  Suggested answer: in the client apps (phone, desktop), built by their
-  own packages. The admin panel does not show it, as this document already
-  says for a member. The people and devices package proves the message
-  (`signin.code_for_device`) in its end-to-end test only.
-- Reading: the package's "Done when" says an admin "sets its room and
-  kind". The design says the kind is fixed and only shown ("An admin sets
-  a device's name and room, not its kind"). So the admin sets name and
-  room, and the kind is shown read-only.
+- Reading: the admin panel shows no code from a signed-in device, and the
+  people and devices package builds no screen for it; it proves
+  `signin.code_for_device` in its end-to-end test only. Whether a client
+  app (phone, desktop) shows such a code to sign in a further device is
+  left to the client packages.
+  Feedback (owner, 2026-12-12): "A code is single use only. So once
+  signed in, it's not needed anymore. So we don't need to show it
+  anywhere"

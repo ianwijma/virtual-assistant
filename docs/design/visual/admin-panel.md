@@ -90,11 +90,24 @@ Status: agreed.
   [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76);
   until then the welcome shows a placeholder.
 - **The language is chosen on the welcome itself.**
-- **The page of a device also holds** its name, room and kind, vibration
+- **The page of a device also holds** its name and room, which an admin sets, and its kind, which is
+  only shown, vibration
   on a phone, the size of the chat's text, and what it is signed in as.
 - **The page of a person holds** their name, photo, email address, role,
   accent, devices and assistants. "Invite a person" opens a sheet for an
   email address and a role.
+- **An admin removes and restores a person on the person's page.**
+  "Remove this person" is in the danger section at the foot of the page,
+  and asks first in a sheet "Remove <name>?" with Cancel and Remove.
+  Removed people sit in a group "Removed" at the bottom of the People
+  list. A removed person's page says Removed and offers "Restore".
+- **An admin gives a person a sign-in code in person** with the row "Give
+  a sign-in code" on the person's page. It opens a sheet with the
+  six-digit code in code boxes and "Valid until HH:MM".
+- **"Invite a household device" opens a sheet** with "Devices it may add"
+  (1 by default) and "Make invite". The sheet then shows the code in code
+  boxes and "Type this code on the new device.". Open invites are a group
+  "Invites" in the Devices list, each with "Withdraw".
 - **The pictures of a gallery change every 5 minutes at first,** set per
   gallery from one minute to a day. Photos in the common formats can be
   added; they are scaled down and cropped to fill the screen, with the
@@ -248,21 +261,3 @@ Status: agreed.
   [summoning](../technical/voice/summoning.md#open-questions).
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-
-Admin pages: people and devices.
-
-- Where does an admin remove and restore a person (needs preview)?
-  Suggested answer: "Remove this person" in the danger section at the foot
-  of the person's page, asking first in a sheet "Remove <name>?" with
-  Cancel and Remove. Removed people sit in a group "Removed" at the bottom
-  of the People list, and a removed person's page says Removed and offers
-  "Restore".
-- Where does an admin give a person a sign-in code in person (needs
-  preview)?
-  Suggested answer: a row "Give a sign-in code" on the person's page opens
-  a sheet with the six-digit code in code boxes and "Valid until HH:MM".
-- What does "Invite a household device" ask and show (needs preview)?
-  Suggested answer: a sheet with "Devices it may add" (1 by default) and
-  "Make invite", which then shows the code in code boxes and "Type this
-  code on the new device.". Open invites are a group "Invites" in the
-  Devices list, each with "Withdraw".

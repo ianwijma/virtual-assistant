@@ -147,6 +147,8 @@ Waiting lasts until an admin decides:
   announces itself again.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
+- **"Reject" on a waiting device in the admin panel sends
+  `devices.revoke`.**
 - **A device that an admin does not approve** is told with
   `signin.refused` and the reason `not_approved`, and its connection is
   closed.
@@ -279,9 +281,11 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- Where is the code from a device that is already signed in shown?
-  Suggested answer: in the client apps (phone, desktop), built by their
-  own packages. The admin panel does not show it. The people and devices
-  package proves the message (`signin.code_for_device`) in its end-to-end
-  test only.
-- Reading: "Reject" on a waiting device sends `devices.revoke`.
+- Reading: the admin panel shows no code from a signed-in device, and the
+  people and devices package builds no screen for it; it proves
+  `signin.code_for_device` in its end-to-end test only. Whether a client
+  app (phone, desktop) shows such a code to sign in a further device is
+  left to the client packages.
+  Feedback (owner, 2026-12-12): "A code is single use only. So once
+  signed in, it's not needed anymore. So we don't need to show it
+  anywhere"

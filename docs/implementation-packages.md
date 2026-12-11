@@ -1229,17 +1229,18 @@ Design: [web-admin](design/technical/clients/web-admin.md), [server](design/tech
 A building thread.
 
 - People and roles, a person's page with their photo, inviting a person, and removing and restoring a person.
-- Devices and a device's page, with its name, room and kind, and the settings of a household tablet.
+- Devices and a device's page, with its name and room, which an admin sets, its kind, which is only shown, and the settings of a household tablet.
 - The household device invites, and the devices waiting for approval.
-- The two codes given in person: a code from a device that is already
-  signed in, and a code an admin issues.
+- The codes given in person: a code an admin issues, with a screen. A code
+  from a device that is already signed in has no admin screen; it is
+  proven in the end-to-end test only.
 - Its backend is the people and devices messages the server already handles, and those Admin backend adds: `devices.list`, a device's page, a person's page and role, `devices.invite_list` and the two sign-in codes, stored by Sign-in codes kept. A household tablet's settings are written through Admin backend's settings messages. This package writes no protocol or server code. Its pages run on the real server.
 
 Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
 
 Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Sign-in codes kept, Admin backend, Admin panel on the real server.
 
-Done when: Against the real server, an admin invites a person, uploads their photo, removes and restores them, opens a device's page, renames it and sets its room and kind, and approves a waiting household device. A person can sign in with a code from a signed-in device or from an admin.
+Done when: Against the real server, an admin invites a person, uploads their photo, removes and restores them, opens a device's page, renames it and sets its room (its kind is shown, not set), and approves a waiting household device. A person can sign in with a code from an admin; a code from a signed-in device is proven in the end-to-end test, with no admin screen for it.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [pairing](design/technical/server/pairing.md).
 
