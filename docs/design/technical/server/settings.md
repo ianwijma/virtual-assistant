@@ -435,12 +435,6 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Reading: the owner calls the text-to-speech provider "speech provider"
-  and suggested ("maybe") a setting named `listen_provider` for speech to
-  text. The keys of #302, `text_to_speech_provider` and
-  `speech_to_text_provider`, already hold the two providers apart; the
-  reading is that the owner's names are the meaning, not new keys, and
-  the keys stay as #302 named them. [settings], [web admin]
 - Which admin page holds that field?
   Suggested answer: the Speech page, in a new group "Conversation".
 - What are the label and unit of that field?
