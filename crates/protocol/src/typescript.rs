@@ -8,8 +8,8 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, character, devices, figure, figure_files, health, ids,
-    layouts, notifications, people, permission, reference, rooms, session, setup, signin, sync,
-    voice,
+    layouts, lists, notifications, people, permission, reference, rooms, session, setup, signin,
+    sync, timers, voice,
 };
 
 const HEADER: &str = "\
@@ -61,6 +61,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
     o.plain::<ids::ListId>();
+    o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();
@@ -274,6 +275,27 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SignInCodeIssued>();
     o.message::<admin::CreateAdminLink>();
     o.message::<admin::AdminLinkCreated>();
+    // Lists.
+    o.plain::<lists::ListCreated>();
+    o.plain::<lists::ListItemAdded>();
+    o.plain::<lists::ListItemChanged>();
+    o.plain::<lists::ListKindChanged>();
+    o.message::<lists::HouseholdListsRead>();
+    o.plain::<lists::HouseholdListLine>();
+    o.plain::<lists::HouseholdList>();
+    o.message::<lists::HouseholdLists>();
+    // Timers.
+    o.plain::<timers::TimerKind>();
+    o.plain::<timers::TimerState>();
+    o.plain::<timers::Weekday>();
+    o.plain::<timers::TimerSet>();
+    o.plain::<timers::TimerCancelled>();
+    o.plain::<timers::TimerRang>();
+    o.plain::<timers::TimerStopped>();
+    o.plain::<timers::TimerRangOnDevice>();
+    o.message::<timers::HouseholdTimersRead>();
+    o.plain::<timers::HouseholdTimer>();
+    o.message::<timers::HouseholdTimers>();
     o.message::<admin::SignInLink>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();

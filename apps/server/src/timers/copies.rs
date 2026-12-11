@@ -1,0 +1,86 @@
+//! Which devices keep their own copy of the timers, and how the server settles a ring.
+
+use heem_core::ports::permission::Actor;
+use heem_core::timers::TimerCopyHolders;
+use heem_protocol::ids::DeviceId;
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationId, NotificationOwner,
+};
+use heem_protocol::{Envelope, MessageId};
+use rusqlite::OptionalExtension;
+
+use crate::db::Database;
+use crate::notifications::NotificationService;
+
+/// The devices that hold their own copy, read from the identity tables.
+///
+/// Reading (open question 32): a household device, or a personal device whose
+/// stated form is `desktop`. A revoked device holds nothing.
+pub struct TableCopyHolders {
+    db: Database,
+}
+
+impl TableCopyHolders {
+    /// Read the copy holders from this database.
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+}
+
+impl TimerCopyHolders for TableCopyHolders {
+    fn holds_own_copy(&self, device: &DeviceId) -> bool {
+        let found = self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT 1 FROM devices d \
+                     LEFT JOIN device_forms f ON f.device_id = d.device_id \
+                     WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
+                       AND (d.device_kind = 'household' \
+                            OR (d.device_kind = 'personal' AND f.device_form = 'desktop'))",
+                    [&device.0],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()
+        });
+        match found {
+            Ok(found) => found.is_some(),
+            Err(error) => {
+                tracing::error!("cannot read which devices hold their own timers: {error}");
+                false
+            }
+        }
+    }
+}
+
+/// Settles the notification of a ring that a device already rang itself.
+pub trait RingSettler: Send + Sync {
+    /// Acknowledge the notification, as its owner would.
+    fn acknowledge(&self, notification: &NotificationId);
+}
+
+impl RingSettler for NotificationService {
+    fn acknowledge(&self, notification: &NotificationId) {
+        let Some(item) = self.notification(notification) else {
+            return;
+        };
+        let person = match item.owner {
+            NotificationOwner::Person { person } => Some(person),
+            NotificationOwner::Household => None,
+        };
+        let actor = Actor {
+            device: DeviceId(String::new()),
+            person,
+            role: None,
+        };
+        let acted = NotificationActed {
+            notification_id: notification.clone(),
+            action: NotificationAction::Acknowledge,
+        };
+        match Envelope::new(MessageId(0), &acted) {
+            Ok(envelope) => {
+                self.handle(&actor, &envelope);
+            }
+            Err(error) => tracing::error!("cannot settle a ring: {error}"),
+        }
+    }
+}

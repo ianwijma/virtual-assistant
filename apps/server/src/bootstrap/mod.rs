@@ -3,6 +3,7 @@
 mod approvals;
 mod notifications;
 mod routes;
+mod speech;
 mod state;
 mod voice;
 
@@ -174,6 +175,18 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     load_notification_settings(&state);
     load_voice_settings(&state);
 
+    // Without models the server still starts: the speech tests are refused.
+    let models = speech::models_dir(&state.config.data_dir);
+    state
+        .admin
+        .set_voice_loader(speech::voice_loader(models.clone()));
+    let speech_reloads = speech::spawn_speech_engine_reloads(
+        state.database.clone(),
+        state.admin.clone(),
+        models,
+        state.settings.household_settings_written(),
+    );
+
     let https_handle = Handle::new();
     let http_handle = Handle::new();
     let https_server = axum_server::from_tcp_rustls(
@@ -188,9 +201,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     let background_tasks = vec![
         spawn_notification_ticks(state.clone()),
+        spawn_timer_ticks(state.clone()),
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
+        speech_reloads,
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
@@ -249,6 +264,20 @@ pub fn load_voice_settings(state: &AppState) {
         &notifications::TableDirectory::new(state.database.clone()),
         &state.wake_sensitivity,
     );
+}
+
+/// Every second: ring the timers that are due.
+fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            interval.tick().await;
+            // A ring is a new event: the followers read it now.
+            if state.timers.tick().await {
+                state.connections.wake_all();
+            }
+        }
+    })
 }
 
 /// Every minute: read the settings again, let time pass for notifications, and

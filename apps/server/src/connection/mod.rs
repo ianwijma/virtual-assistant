@@ -84,7 +84,8 @@ async fn serve(state: AppState, host: Option<String>, mut socket: WebSocket) {
     // Forget the connection first, so nothing is queued to it any more, then say
     // goodbye (bounded too: the device may have stopped reading).
     state.connections.remove(connection, |device| {
-        state.notifications.device_disconnected(device)
+        state.notifications.device_disconnected(device);
+        state.timers.device_disconnected(device);
     });
     // A grant whose write failed, and every grant still queued, stays approved
     // in the waiting devices table: the device is granted when it is back.

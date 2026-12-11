@@ -316,6 +316,11 @@ Who may approve what an assistant asks is in
 
 The settings model is in [settings](settings.md).
 
+## Admin reads of private data
+
+For now an admin's read of timers and lists includes other people's
+private reminders and private lists.
+
 ## Open questions
 
 - Reading: a desktop that always listens does so only while the computer

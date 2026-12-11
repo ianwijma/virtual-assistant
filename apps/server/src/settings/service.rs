@@ -12,6 +12,7 @@ use heem_core::settings::{
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
+use tokio::sync::watch;
 
 use super::store::SqliteSettingStore;
 use crate::audit::{SettingChangeEntry, SqliteAuditLog};
@@ -130,6 +131,9 @@ pub struct SettingsService {
     event_log: Arc<dyn EventLog>,
     clock: Arc<dyn Clock>,
     device_owners: Arc<dyn DeviceOwners>,
+    /// How many times a household setting was written. It changes after each
+    /// committed household write, so another part can follow it.
+    household_settings_written: watch::Sender<u64>,
 }
 
 impl SettingsService {
@@ -146,6 +150,21 @@ impl SettingsService {
             event_log,
             clock,
             device_owners,
+            household_settings_written: watch::Sender::new(0),
+        }
+    }
+
+    /// Follow the household's settings: the receiver sees a change after each
+    /// committed write of a household setting, by any path (a save, a device's
+    /// sync, an undo).
+    pub fn household_settings_written(&self) -> watch::Receiver<u64> {
+        self.household_settings_written.subscribe()
+    }
+
+    fn note_written(&self, owner: &SettingOwner) {
+        if matches!(owner, SettingOwner::Household) {
+            self.household_settings_written
+                .send_modify(|count| *count = count.wrapping_add(1));
         }
     }
 
@@ -249,6 +268,7 @@ impl SettingsService {
                     let old = self.values.value(&write.owner, &write.setting_key)?;
                     let has_earlier = old.is_some();
                     self.values.put(&write.owner, &write.setting_key, &cells)?;
+                    self.note_written(&write.owner);
                     self.audit.record(&SettingChangeEntry {
                         setting_change_id: 0,
                         change: write.change.clone(),
@@ -349,6 +369,7 @@ impl SettingsService {
             }
         };
         self.values.put(&entry.owner, &entry.setting_key, &cells)?;
+        self.note_written(&entry.owner);
         let undo_id = self.audit.record(&SettingChangeEntry {
             setting_change_id: 0,
             change,

@@ -128,6 +128,25 @@ pub struct RingRecord {
     pub notification_id: NotificationId,
     /// The device it was sent to. None when it went to a person.
     pub device: Option<DeviceId>,
+    /// The occurrence it rang for: the time the timer was due.
+    pub due_at: Timestamp,
     /// When it rang.
+    pub rang_at: Timestamp,
+    /// When its notification was settled: acknowledged, or settled by a
+    /// device's report or a stop. None while it is open. The record stays
+    /// after settling, so the occurrence stays known.
+    pub settled_at: Option<Timestamp>,
+}
+
+/// One occurrence of a timer that a device rang from its own copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceRingRecord {
+    /// The timer that rang.
+    pub timer_id: TimerId,
+    /// The occurrence it rang for: the time the timer was due.
+    pub due_at: Timestamp,
+    /// The device that rang it.
+    pub device: DeviceId,
+    /// When the device rang it.
     pub rang_at: Timestamp,
 }

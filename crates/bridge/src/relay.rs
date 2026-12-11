@@ -12,21 +12,24 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::future::{Either, select};
+use futures_timer::Delay;
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
-use heem_protocol::ids::Credential;
+use heem_protocol::ids::{ChangeId, Credential};
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
     Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
-use heem_protocol::sync::{Events, PushResult};
+use heem_protocol::sync::{Events, Push, PushResult};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
@@ -52,7 +55,43 @@ struct SyncRun {
     /// The sign-in generation when the connection began. A later
     /// `ForgetSignIn` changes it, and sync then handles nothing more.
     generation: u64,
+    /// The pushes sent on this connection that no answer has settled yet, by
+    /// their wire id. A change is in flight while one of them holds it, and
+    /// the periodic outbox check does not send it again.
+    pushes: HashMap<MessageId, SentPush>,
+    /// Outbox checks left before the outbox is sent again, after the server
+    /// denied a whole push.
+    retry_wait_steps: u32,
 }
+
+impl SyncRun {
+    /// Whether a sent push that is not answered yet holds this change.
+    fn in_flight(&self, change: &ChangeId) -> bool {
+        self.pushes
+            .values()
+            .any(|push| push.change_ids.contains(change))
+    }
+}
+
+/// A push sent on the connection that waits for its answer.
+struct SentPush {
+    /// The changes it carried that no push result has answered yet.
+    change_ids: Vec<ChangeId>,
+    /// Outbox checks that have passed since it was sent.
+    waited_steps: u32,
+}
+
+/// How often the relay looks for new changes in the outbox while connected.
+const OUTBOX_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How many outbox checks (about 10 s) a push waits for its result. Then its
+/// changes are sent again; their change ids make the resend idempotent on the
+/// server. Steps are counted, not wall time, so it works the same on wasm.
+const PUSH_ANSWER_WAIT_STEPS: u32 = 10;
+
+/// How many outbox checks (about 10 s) the relay waits after the server
+/// denied a whole push before it sends the outbox again.
+const PUSH_RETRY_WAIT_STEPS: u32 = 10;
 
 #[derive(Default)]
 struct State {
@@ -110,6 +149,8 @@ pub struct RelayCore {
     sync: Option<Arc<SyncClient>>,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
+    /// How often the outbox is checked while connected.
+    outbox_interval: Duration,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
@@ -149,6 +190,7 @@ impl RelayCore {
             last_page_store: None,
             sync: None,
             server_message_observer: None,
+            outbox_interval: OUTBOX_CHECK_INTERVAL,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
         }
@@ -435,11 +477,18 @@ impl RelayCore {
             generation: lock(&self.state).sign_in_generation,
             ..SyncRun::default()
         };
+        let mut outbox_check = Delay::new(self.outbox_interval);
         loop {
-            let frame = match select(incoming.next(), inbox.next()).await {
-                Either::Left((Some(frame), _)) => frame,
-                Either::Left((None, _)) => break,
-                Either::Right((Some(request), _)) => {
+            let next = select(select(incoming.next(), inbox.next()), &mut outbox_check).await;
+            let frame = match next {
+                Either::Right(_) => {
+                    outbox_check.reset(self.outbox_interval);
+                    self.send_waiting(&*connection, &mut sync_run).await;
+                    continue;
+                }
+                Either::Left((Either::Left((Some(frame), _)), _)) => frame,
+                Either::Left((Either::Left((None, _)), _)) => break,
+                Either::Left((Either::Right((Some(request), _)), _)) => {
                     // The UI asked for another server: leave this one.
                     let target = self.accept(request);
                     {
@@ -450,7 +499,7 @@ impl RelayCore {
                     connection.close().await;
                     return Some(target);
                 }
-                Either::Right((None, _)) => break,
+                Either::Left((Either::Right((None, _)), _)) => break,
             };
             let Frame::Text(text) = frame else { continue };
             if let Some(observer) = &self.server_message_observer {
@@ -486,7 +535,9 @@ impl RelayCore {
                         .is_ok();
                 }
             }
-            if let Some(wire) = envelope.re {
+            // Sync needs the server's `re` (the wire id of the relay's own push).
+            let wire_re = envelope.re;
+            if let Some(wire) = wire_re {
                 // `signin.waiting` is not the last answer to a `signin.register`:
                 // the grant or refusal follows, so the mapping stays for it.
                 let mut state = lock(&self.state);
@@ -499,6 +550,7 @@ impl RelayCore {
             let _ = ui.forward(&envelope);
             // A grant that could not be kept starts no sync.
             if kept {
+                envelope.re = wire_re;
                 self.sync_step(&*connection, &envelope, &mut sync_run).await;
             }
         }
@@ -541,31 +593,108 @@ impl RelayCore {
             if let Ok((follow, push)) = sync.on_connected().await {
                 self.send_new(connection, &follow).await;
                 if let Some(push) = push {
-                    self.send_new(connection, &push).await;
+                    self.send_push(connection, push, run).await;
                 }
             }
         } else if !run.started {
             // Not signed in: nothing of sync is sent or handled.
         } else if let Some(Ok(events)) = envelope.decode::<Events>() {
             match sync.on_events(events).await {
-                Ok(Some(read_to)) => self.send_new(connection, &read_to).await,
+                Ok(Some(read_to)) => {
+                    self.send_new(connection, &read_to).await;
+                }
                 Ok(None) => {}
                 Err(_) => run.stopped = true,
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
+            if let Some(re) = envelope.re {
+                run.pushes.remove(&re);
+            }
+            for answered in result
+                .accepted
+                .iter()
+                .map(|accepted| &accepted.change)
+                .chain(result.refused.iter().map(|refused| &refused.change))
+            {
+                for push in run.pushes.values_mut() {
+                    push.change_ids.retain(|change| change != answered);
+                }
+            }
+            run.pushes.retain(|_, push| !push.change_ids.is_empty());
             let _ = sync.on_push_result(result).await;
+        } else if envelope.is::<PermissionDenied>()
+            && let Some(re) = envelope.re
+            && run.pushes.remove(&re).is_some()
+        {
+            // The whole push was denied: its changes stay in the outbox and
+            // are sent again after a wait.
+            run.retry_wait_steps = PUSH_RETRY_WAIT_STEPS;
         }
     }
 
-    /// Send a message the relay made itself, with a new wire id.
-    async fn send_new<M: Message>(&self, connection: &dyn Connection, message: &M) {
-        let id = lock(&self.state).wire_ids.next();
-        if let Some(text) = Envelope::new(id, message)
-            .ok()
-            .and_then(|envelope| envelope.to_json().ok())
-        {
-            let _ = connection.send(Frame::Text(text)).await;
+    /// Send the changes that wait in the outbox and are not in flight on this
+    /// connection, as one push. Runs about once a second while connected, so a
+    /// change added after the first push does not wait for a reconnect.
+    ///
+    /// Each run is one step: a push with no answer after
+    /// [`PUSH_ANSWER_WAIT_STEPS`] is given up and its changes go again, and
+    /// after a denied push nothing is sent for [`PUSH_RETRY_WAIT_STEPS`].
+    async fn send_waiting(&self, connection: &dyn Connection, run: &mut SyncRun) {
+        let Some(sync) = &self.sync else { return };
+        if !run.started || run.stopped {
+            return;
         }
+        if lock(&self.state).sign_in_generation != run.generation {
+            run.stopped = true;
+            return;
+        }
+        for push in run.pushes.values_mut() {
+            push.waited_steps += 1;
+        }
+        run.pushes
+            .retain(|_, push| push.waited_steps < PUSH_ANSWER_WAIT_STEPS);
+        if run.retry_wait_steps > 0 {
+            run.retry_wait_steps -= 1;
+            return;
+        }
+        let Ok(waiting) = sync.waiting().await else {
+            return;
+        };
+        let changes: Vec<_> = waiting
+            .into_iter()
+            .filter(|change| !run.in_flight(&change.change))
+            .collect();
+        if changes.is_empty() {
+            return;
+        }
+        self.send_push(connection, Push { changes }, run).await;
+    }
+
+    /// Send a push and track it until it is answered. A push that could not
+    /// be sent is not tracked, so its changes go again on the next step.
+    async fn send_push(&self, connection: &dyn Connection, push: Push, run: &mut SyncRun) {
+        if let Some(id) = self.send_new(connection, &push).await {
+            run.pushes.insert(
+                id,
+                SentPush {
+                    change_ids: push.changes.into_iter().map(|c| c.change).collect(),
+                    waited_steps: 0,
+                },
+            );
+        }
+    }
+
+    /// Send a message the relay made itself, with a new wire id. Gives that
+    /// id, or none when the message could not be made or sent.
+    async fn send_new<M: Message>(
+        &self,
+        connection: &dyn Connection,
+        message: &M,
+    ) -> Option<MessageId> {
+        let id = lock(&self.state).wire_ids.next();
+        let text = Envelope::new(id, message).ok()?.to_json().ok()?;
+        connection.send(Frame::Text(text)).await.ok()?;
+        Some(id)
     }
 
     /// Give a UI envelope its wire id and note the UI's id. Gives the JSON text.
@@ -1364,6 +1493,216 @@ mod tests {
                 assert!(stores.outbox.waiting().await.unwrap().is_empty());
             };
             run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_change_added_while_connected_is_pushed_once_until_it_is_answered() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_protocol::ids::{ChangeId, LogId, Seq};
+        use heem_protocol::sync::{Accepted, Change, Follow, Push, PushResult};
+
+        let stores = memory_sync_stores();
+        let network = Arc::new(FakeNetwork::new());
+        let mut relay = RelayCore::new(network.clone(), "wss://example/connection")
+            .with_sync(SyncClient::new(stores.clone()));
+        relay.outbox_interval = Duration::from_millis(20);
+        let relay = Arc::new(relay);
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let change = |id: &str| Change {
+            change: ChangeId(id.to_owned()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: "timer.rang_on_device".to_owned(),
+            data: serde_json::json!({}),
+        };
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}}"#
+                            .to_owned(),
+                    ))
+                    .unwrap();
+                assert!(text(server.recv().await).is::<Follow>());
+
+                // Added after the connect: the next check pushes it.
+                stores.outbox.add(change("c1")).await.unwrap();
+                let push = text(server.recv().await).decode::<Push>().unwrap().unwrap();
+                assert_eq!(push.changes, vec![change("c1")]);
+
+                // Several checks pass before the answer: nothing is sent again.
+                Delay::new(Duration::from_millis(100)).await;
+                let result = PushResult {
+                    accepted: vec![Accepted {
+                        change: ChangeId("c1".to_owned()),
+                        seq: Seq(1),
+                    }],
+                    refused: Vec::new(),
+                };
+                let body = serde_json::to_string(&result).unwrap();
+                server
+                    .send(Frame::Text(format!(
+                        r#"{{"type":"sync.push_result","id":2,"body":{body}}}"#
+                    )))
+                    .unwrap();
+                server
+                    .send(Frame::Text(format!(
+                        r#"{{"type":"{}","id":3,"body":{{}}}}"#,
+                        Pong::TYPE
+                    )))
+                    .unwrap();
+                wait_until(|| got.lock().unwrap().iter().any(|e| e.is::<Pong>())).await;
+                assert!(stores.outbox.waiting().await.unwrap().is_empty());
+
+                // The next frame is the push of the next change alone: the
+                // first was not sent a second time in between.
+                stores.outbox.add(change("c2")).await.unwrap();
+                let push = text(server.recv().await).decode::<Push>().unwrap().unwrap();
+                assert_eq!(push.changes, vec![change("c2")]);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// A connection that keeps what the relay sends. It fails the next
+    /// `failed_pushes` sends of a push.
+    #[derive(Default)]
+    struct StepConnection {
+        sent: Mutex<Vec<Envelope>>,
+        failed_pushes: Mutex<u32>,
+    }
+
+    #[async_trait::async_trait]
+    impl Connection for StepConnection {
+        async fn send(&self, frame: Frame) -> Result<(), heem_core::ports::PortError> {
+            let envelope = text(Some(frame));
+            let mut failed = self.failed_pushes.lock().unwrap();
+            if *failed > 0 && envelope.is::<Push>() {
+                *failed -= 1;
+                return Err(heem_core::ports::PortError::unavailable("send failed"));
+            }
+            self.sent.lock().unwrap().push(envelope);
+            Ok(())
+        }
+
+        fn incoming(&self) -> heem_core::ports::Stream<'static, Frame> {
+            futures::stream::empty().boxed()
+        }
+
+        async fn close(&self) {}
+    }
+
+    impl StepConnection {
+        /// The wire id and the change ids of every push sent so far.
+        fn pushes(&self) -> Vec<(MessageId, Vec<ChangeId>)> {
+            self.sent
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|envelope| {
+                    let push = envelope.decode::<Push>()?.ok()?;
+                    let changes = push.changes.into_iter().map(|c| c.change).collect();
+                    Some((envelope.id, changes))
+                })
+                .collect()
+        }
+    }
+
+    /// A relay with sync whose outbox holds the change `c1`, signed in on
+    /// `connection`: it has sent the follow and tried the first push.
+    async fn signed_in_with_one_change(connection: &StepConnection) -> (RelayCore, SyncRun) {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_protocol::ids::LogId;
+        use heem_protocol::sync::Change;
+
+        let stores = memory_sync_stores();
+        stores
+            .outbox
+            .add(Change {
+                change: ChangeId("c1".to_owned()),
+                log: LogId::Household,
+                record_key: None,
+                based_on: None,
+                kind: "timer.rang_on_device".to_owned(),
+                data: serde_json::json!({}),
+            })
+            .await
+            .unwrap();
+        let relay = RelayCore::new(Arc::new(FakeNetwork::new()), "wss://example/connection")
+            .with_sync(SyncClient::new(stores));
+        let welcome = Envelope::from_json(
+            r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}}"#,
+        )
+        .unwrap();
+        let mut run = SyncRun::default();
+        relay.sync_step(connection, &welcome, &mut run).await;
+        (relay, run)
+    }
+
+    #[test]
+    fn a_push_without_an_answer_is_sent_again_after_the_wait() {
+        block_on(async {
+            let connection = StepConnection::default();
+            let (relay, mut run) = signed_in_with_one_change(&connection).await;
+            assert_eq!(connection.pushes().len(), 1);
+            for _ in 1..PUSH_ANSWER_WAIT_STEPS {
+                relay.send_waiting(&connection, &mut run).await;
+            }
+            assert_eq!(connection.pushes().len(), 1);
+            relay.send_waiting(&connection, &mut run).await;
+            let pushes = connection.pushes();
+            assert_eq!(pushes.len(), 2);
+            assert_eq!(pushes[1].1, vec![ChangeId("c1".to_owned())]);
+        });
+    }
+
+    #[test]
+    fn a_failed_send_is_retried_on_the_next_step() {
+        block_on(async {
+            let connection = StepConnection {
+                failed_pushes: Mutex::new(1),
+                ..StepConnection::default()
+            };
+            let (relay, mut run) = signed_in_with_one_change(&connection).await;
+            assert!(connection.pushes().is_empty());
+            relay.send_waiting(&connection, &mut run).await;
+            let pushes = connection.pushes();
+            assert_eq!(pushes.len(), 1);
+            assert_eq!(pushes[0].1, vec![ChangeId("c1".to_owned())]);
+        });
+    }
+
+    #[test]
+    fn a_denied_push_is_retried_after_the_wait() {
+        use heem_protocol::permission::PermissionDenied;
+
+        block_on(async {
+            let connection = StepConnection::default();
+            let (relay, mut run) = signed_in_with_one_change(&connection).await;
+            let (push_id, _) = connection.pushes()[0].clone();
+            let mut denied = Envelope::new(
+                MessageId(2),
+                &PermissionDenied {
+                    reason: "not allowed".to_owned(),
+                },
+            )
+            .unwrap();
+            denied.re = Some(push_id);
+            relay.sync_step(&connection, &denied, &mut run).await;
+            for _ in 0..PUSH_RETRY_WAIT_STEPS {
+                relay.send_waiting(&connection, &mut run).await;
+            }
+            assert_eq!(connection.pushes().len(), 1);
+            relay.send_waiting(&connection, &mut run).await;
+            let pushes = connection.pushes();
+            assert_eq!(pushes.len(), 2);
+            assert_eq!(pushes[1].1, vec![ChangeId("c1".to_owned())]);
         });
     }
 

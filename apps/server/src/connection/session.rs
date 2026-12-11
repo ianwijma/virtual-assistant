@@ -16,7 +16,9 @@ use heem_protocol::devices::{
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
-use heem_protocol::notifications::{NotificationActed, NotificationAction};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationOwner, Section,
+};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
@@ -334,7 +336,50 @@ impl Session {
             if self.answer_approval(&actor, &envelope).await? {
                 return Ok(());
             }
-            if self.state.notifications.handle(&actor, &envelope) {
+            // Only an acknowledgment that really settled the notification stops
+            // its timer: the service also "consumes" a refused action.
+            let watched = envelope
+                .decode::<NotificationActed>()
+                .and_then(Result::ok)
+                .filter(|acted| matches!(acted.action, NotificationAction::Acknowledge))
+                .map(|acted| acted.notification_id);
+            let was_settled = |state: &AppState, id: &_| {
+                state
+                    .notifications
+                    .notification(id)
+                    .is_none_or(|n| n.section == Section::Settled)
+            };
+            // Read once, before the service acts. `may_acknowledge` mirrors the
+            // hub's rule for an acknowledgment (the household's: anyone; a
+            // person's: only that person; never one that needs an answer), so a
+            // refused acknowledgment can never stop a timer, whatever the owner
+            // does to the notification at the same moment.
+            let before = watched
+                .as_ref()
+                .and_then(|id| self.state.notifications.notification(id));
+            let open_before = before
+                .as_ref()
+                .is_some_and(|n| n.section != Section::Settled);
+            let may_acknowledge = before.as_ref().is_some_and(|n| {
+                !n.needs_answer
+                    && match &n.owner {
+                        NotificationOwner::Household => true,
+                        NotificationOwner::Person { person } => {
+                            actor.person.as_ref() == Some(person)
+                        }
+                    }
+            });
+            let accepted = self.state.notifications.handle(&actor, &envelope);
+            let acknowledged = open_before
+                && may_acknowledge
+                && accepted
+                && watched
+                    .as_ref()
+                    .is_some_and(|id| was_settled(&self.state, id));
+            if self.state.timers.handle(&envelope, acknowledged) {
+                self.state.connections.wake_all();
+            }
+            if accepted {
                 return Ok(());
             }
             if self.state.admin.handle(&actor, &envelope).await? {
@@ -680,7 +725,7 @@ impl Session {
     /// From now on this connection is that registered device.
     fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
-        let positions: Arc<dyn Positions> = self.state.event_log.clone();
+        let positions: Arc<dyn Positions> = self.state.positions.clone();
         self.sync = Some(SyncSession::new(
             log,
             positions,
@@ -698,6 +743,7 @@ impl Session {
             tracing::warn!("a device's form could not be kept: {error}");
         }
         self.state.notifications.device_connected(&device);
+        self.state.timers.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 

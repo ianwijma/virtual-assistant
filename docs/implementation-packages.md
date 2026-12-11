@@ -739,16 +739,18 @@ Design: [feedback](design/technical/server/feedback.md).
 
 ### Timer and list messages
 
-A building thread. The backend that the lists and timers screens and the four cards need: the protocol has no timers or lists file, and the running server uses `FakeLists` (`apps/server/src/bootstrap/state.rs`).
+A building thread. The backend that the lists and timers screens and the four cards need: the protocol has no timers or lists file.
 
 - The protocol messages for timers, alarms and reminders, and for lists and their entries, each in a file of its own: `crates/protocol/src/timers.rs` and `crates/protocol/src/lists.rs`, in a small protocol pull request of their own.
 - Their sync to clients: each change is an event in the owner's or the household's log, and a client catches up from its position, as S1 does for every log. Where Lists already carries its entries in the log, this package adds only what is missing.
-- The real timers and lists built in the running server in place of `FakeLists`, through a small wiring pull request, since the server's start-up is owned by S2.
+- The real timers built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
 - An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
 
-Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers and lists wiring only).
+Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only), `apps/client/src-tauri` (the desktop app's timers: the device tables, the event apply, the due runner and the `timer.rang_on_device` report only, decision 1398), `crates/bridge` (the relay's live sending of the outbox only, decision 1399).
+
+This thread may also write in the server folders of Timers, Admin and S2 (`apps/server/src/timers`, `apps/server/src/admin`, `apps/server/src/connection`, a new migration folder) and in the device store folder, in small pull requests named per folder. The device store gets the tables `timers` and `timer_repeat_days` in a small pull request of its own.
 
 Needs: Timers and reminders, Lists, S1 Storage and sync, S2 Server, identity and pairing.
 
@@ -968,7 +970,7 @@ A building thread. A backend package: the server names an assistant's figure by 
 
 - The message that tells a device the figure of each of its assistants: id, version, hash and choices, from the assistant record (Assistant voice and character).
 - The figure's zip served by hash over the server's HTTPS, and kept by the device in its store, so it is fetched once.
-- A shipped figure handed to the core is used without a fetch; the app itself ships none and fetches each figure once (decision 1386).
+- A shipped figure handed to the core is used without a fetch; the app itself ships none and fetches each figure once (decision 1413).
 - The message in a file of its own (`crates/protocol/src/figure_files.rs`); the server part in `apps/server/src/figures`; the device side in `crates/core/src/figures`.
 
 - Telling a device its figures on connect needs a hook in the connection, and serving the zip needs an HTTPS route in S2's `apps/server/src/bootstrap/routes.rs`; both by small wiring pull requests of their own, which rebase on whichever dispatch change landed first.
@@ -1244,7 +1246,7 @@ A building thread.
 
 - Assistants: their identity, brain and abilities, and which modules each has.
 - The AI providers page, with the two risks of a Claude subscription.
-- The Speech page: provider, language, voice, the sensitivity of the wake word, and a test of each.
+- The Speech page: the speech to text provider and the text to speech provider (`speech_to_text_provider`, `text_to_speech_provider`), language, voice, the sensitivity of the wake word, and a test of each.
 - The server part stores what these pages change: wake phrases, voice and character on the assistant (Assistant voice and character), and speech settings through Settings. The messages and handlers are Admin backend's.
 - The first-run set-up's speech pane sends `setup.speech` (Admin backend), in a small pull request to S6's `apps/web-admin/src/setup`.
 - Assigning an assistant to a person or a device, on Admin backend's messages.
@@ -1528,7 +1530,9 @@ Design: [voice](design/technical/voice/README.md), [reply-tags](design/technical
 
 A building thread. A backend package: the running server builds no speech engine (text to speech or speech to text), so the voice test and the transcription test of Admin backend fail outside tests (`apps/server/src/bootstrap/state.rs`).
 
-- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_provider`, `speech_language`, `speech_voice`), with the provider's key read from the vault.
+- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_to_text_provider`, `text_to_speech_provider`, `speech_language`, `speech_voice`), local engines only. No vault key is read here; a cloud engine comes with a package of its own. The model files are in `<data_dir>/models/`. When no engine can be built, the server still starts and logs a warning.
+- The split of the single `speech_provider` setting into `speech_to_text_provider` and `text_to_speech_provider` is a small pull request of its own, merged before this package's pull request.
+- The settings store's write notice (a notice after each committed household settings write) is a small pull request of its own, merged before this package's pull request.
 - The engines are handed to the admin handlers of Admin backend, so its voice test and transcription test run on the real engines.
 - A change to a speech setting takes effect on the engines without a restart.
 - A small wiring pull request for the server's start-up, which S2 owns; it rebases on whichever dispatch change landed first.
@@ -1537,7 +1541,7 @@ Owns: `apps/server/src/bootstrap` (the speech engines wiring only), `apps/server
 
 Needs: S2 Server, identity and pairing, S8 Speech parts, Settings and audit log, Admin backend.
 
-Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test of recorded speech returns its text; neither fails for want of an engine.
+Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test, which speaks a fixed sentence with the household's voice, returns that sentence's text; neither fails for want of an engine. That test uses the local Piper and Moonshine engines, is marked ignored, and is run by hand where the models are.
 
 Design: [settings](design/technical/server/settings.md), [voice](design/technical/voice/README.md), [ai-providers](design/technical/server/ai-providers.md).
 

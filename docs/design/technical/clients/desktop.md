@@ -339,7 +339,7 @@ used; see [Glass over the desktop](#glass-over-the-desktop).
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
 client. See [the figure framework](../figure/README.md). The app bundles
-no figures: each is fetched once from the server and kept (decision 1386).
+no figures: each is fetched once from the server and kept (decision 1413).
 
 The list's size, 100,000 items, is an example and not a requirement. It
 may be lowered now that the UI is a web UI.
@@ -417,6 +417,13 @@ are not gates.
 
 ## Open questions
 
+- How does a timer that the desktop app rings from its own copy reach the
+  person? The app emits a `heem-timers:ringing` event that nothing shows
+  or plays yet. Options: (a) the page plays the alarm sound on repeat and
+  opens the lists and timers area with the ringing timer first; (b) an OS
+  notification with the alarm sound; (c) both. For the lists and timers
+  screens thread; the pull requests of "Timer and list messages" do not
+  wait for it. See [timers](../server/timers.md).
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account

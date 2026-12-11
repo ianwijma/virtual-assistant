@@ -171,6 +171,6 @@ The idle screen, the clock and the cached glance bars keep working. An
 assistant that is opened says in one line that it cannot reach home. A
 timer set on the tablet runs on it and is sent when home is back.
 
-## Open questions
-
-None at the moment.
+A timer the tablet rang by itself while offline is reported on
+reconnect, and the server does not ring it again. See
+[timers](../server/timers.md).

@@ -280,7 +280,7 @@ already. It is kept by the hash of that file, as in
   their own.
 - **The client app ships no figures.** It fetches each figure once from
   the server, by its hash, and keeps it. The core keeps a path for
-  shipped figures, and the app passes none (decision 1386). The
+  shipped figures, and the app passes none (decision 1413). The
   package's "a shipped figure is used without a fetch" is met by that
   core path and the server's live test; until a figure is fetched, a
   first start, or a device that cannot reach home, shows the figure's

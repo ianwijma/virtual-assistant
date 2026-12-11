@@ -1,0 +1,161 @@
+//! The timers as log events: record keys, payloads and the timer a payload makes.
+
+use heem_protocol::ids::{LogId, Timestamp};
+use heem_protocol::timers as wire;
+
+use crate::lists::valid_id;
+use crate::notifications::schedule::{LocalCalendar, Weekday};
+
+use super::book::TimerError;
+use super::model::{NewTimer, Timer, TimerId, TimerKind, TimerState};
+use super::schedule::first_due;
+
+/// The record key of a timer in the event logs.
+pub fn timer_key(id: &TimerId) -> String {
+    format!("timer:{}", id.0)
+}
+
+impl Timer {
+    /// The log this timer's events belong to. Timers and alarms are the
+    /// household's. A reminder is its setter's, or the household's when nobody
+    /// was recognised.
+    pub fn log(&self) -> LogId {
+        match (self.kind, &self.set_by) {
+            (TimerKind::Reminder, Some(person)) => LogId::Person(person.clone()),
+            _ => LogId::Household,
+        }
+    }
+}
+
+fn wire_kind(kind: TimerKind) -> wire::TimerKind {
+    match kind {
+        TimerKind::Timer => wire::TimerKind::Timer,
+        TimerKind::Alarm => wire::TimerKind::Alarm,
+        TimerKind::Reminder => wire::TimerKind::Reminder,
+    }
+}
+
+fn core_kind(kind: wire::TimerKind) -> TimerKind {
+    match kind {
+        wire::TimerKind::Timer => TimerKind::Timer,
+        wire::TimerKind::Alarm => TimerKind::Alarm,
+        wire::TimerKind::Reminder => TimerKind::Reminder,
+    }
+}
+
+fn wire_weekday(day: Weekday) -> wire::Weekday {
+    match day {
+        Weekday::Monday => wire::Weekday::Monday,
+        Weekday::Tuesday => wire::Weekday::Tuesday,
+        Weekday::Wednesday => wire::Weekday::Wednesday,
+        Weekday::Thursday => wire::Weekday::Thursday,
+        Weekday::Friday => wire::Weekday::Friday,
+        Weekday::Saturday => wire::Weekday::Saturday,
+        Weekday::Sunday => wire::Weekday::Sunday,
+    }
+}
+
+pub(super) fn core_weekday(day: wire::Weekday) -> Weekday {
+    match day {
+        wire::Weekday::Monday => Weekday::Monday,
+        wire::Weekday::Tuesday => Weekday::Tuesday,
+        wire::Weekday::Wednesday => Weekday::Wednesday,
+        wire::Weekday::Thursday => Weekday::Thursday,
+        wire::Weekday::Friday => Weekday::Friday,
+        wire::Weekday::Saturday => Weekday::Saturday,
+        wire::Weekday::Sunday => Weekday::Sunday,
+    }
+}
+
+/// The `timer.set` payload that describes a timer as it stands.
+pub fn timer_set_payload(timer: &Timer) -> wire::TimerSet {
+    wire::TimerSet {
+        timer_id: heem_protocol::ids::TimerId(timer.id.0.clone()),
+        kind: wire_kind(timer.kind),
+        label: timer.label.clone(),
+        set_by: timer.set_by.clone(),
+        set_on: timer.set_on.clone(),
+        ring_on: timer.ring_on.clone(),
+        duration_ms: timer.duration_ms,
+        minute_of_day: timer.minute_of_day,
+        repeat_days: timer.repeat_days.iter().map(|d| wire_weekday(*d)).collect(),
+        // A duration timer counts from when it was set, so a device that reads
+        // the event later still gets the same due time.
+        started_at: (timer.kind == TimerKind::Timer).then_some(timer.created_at),
+        next_due_at: timer.next_due_at,
+    }
+}
+
+/// The timer a device made by hand, from its `timer.set` payload.
+///
+/// The due time of a duration timer is when the device started it plus the
+/// duration. An alarm or reminder is due when the payload says, else at its next
+/// time of day.
+pub fn timer_from_set(
+    set: &wire::TimerSet,
+    now: Timestamp,
+    cal: &dyn LocalCalendar,
+) -> Result<Timer, TimerError> {
+    if !valid_id(&set.timer_id.0) {
+        return Err(TimerError::Invalid("a timer id cannot be used".into()));
+    }
+    let kind = core_kind(set.kind);
+    let repeat_days: Vec<Weekday> = set.repeat_days.iter().map(|d| core_weekday(*d)).collect();
+    let next_due_at = match kind {
+        TimerKind::Timer => {
+            let duration = set
+                .duration_ms
+                .filter(|ms| *ms > 0)
+                .ok_or_else(|| TimerError::Invalid("a timer needs a duration".into()))?;
+            let started = set.started_at.unwrap_or(now);
+            i64::try_from(duration)
+                .ok()
+                .and_then(|ms| started.0.checked_add(ms))
+                .map(Timestamp)
+                .ok_or_else(|| TimerError::Invalid("that duration is too long".into()))?
+        }
+        TimerKind::Alarm | TimerKind::Reminder => {
+            let minute = set
+                .minute_of_day
+                .filter(|minute| *minute < 1440)
+                .ok_or_else(|| TimerError::Invalid("an alarm or reminder needs a time".into()))?;
+            match set.next_due_at {
+                Some(at) => at,
+                None => first_due(
+                    &NewTimer {
+                        kind,
+                        label: set.label.clone(),
+                        duration_ms: None,
+                        minute_of_day: Some(minute),
+                        repeat_days: repeat_days.clone(),
+                        ring_on: None,
+                    },
+                    now,
+                    cal,
+                )?,
+            }
+        }
+    };
+    let ring_on = match kind {
+        TimerKind::Reminder => None,
+        _ => Some(set.ring_on.clone().unwrap_or_else(|| set.set_on.clone())),
+    };
+    Ok(Timer {
+        id: TimerId(set.timer_id.0.clone()),
+        kind,
+        label: set.label.clone(),
+        set_by: set.set_by.clone(),
+        set_on: set.set_on.clone(),
+        ring_on,
+        duration_ms: set.duration_ms.filter(|_| kind == TimerKind::Timer),
+        minute_of_day: set.minute_of_day.filter(|_| kind != TimerKind::Timer),
+        repeat_days: if kind == TimerKind::Timer {
+            Vec::new()
+        } else {
+            repeat_days
+        },
+        state: TimerState::Running,
+        next_due_at: Some(next_due_at),
+        created_at: now,
+    })
+}
