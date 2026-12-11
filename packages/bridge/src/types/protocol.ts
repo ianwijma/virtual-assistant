@@ -2025,7 +2025,7 @@ lists: Array<HouseholdList>, };
 
 export type TimerKind = "timer" | "alarm" | "reminder";
 
-export type TimerState = "running" | "ringing" | "done";
+export type TimerState = "running" | "paused" | "ringing" | "done";
 
 export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
 
@@ -2137,6 +2137,94 @@ device: DeviceId,
  */
 rang_at: Timestamp, };
 
+export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device", 
+/**
+ * The device it rings on.
+ */
+device_id: DeviceId, };
+
+export type TimerChanged = { 
+/**
+ * The timer that is edited.
+ */
+timer_id: TimerId, 
+/**
+ * The new label.
+ */
+label?: string, 
+/**
+ * The new length of a timer, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The new local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The new weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days?: Array<Weekday>, 
+/**
+ * Where it rings now.
+ */
+ring_on?: TimerRingPlace, 
+/**
+ * When it rings next after the edit. Absent when it will not ring.
+ */
+next_due_at?: Timestamp, 
+/**
+ * The time left of a paused timer after the edit.
+ */
+remaining_ms?: number, };
+
+export type TimerPaused = { 
+/**
+ * The timer that is paused.
+ */
+timer_id: TimerId, 
+/**
+ * The time left when it was paused, in milliseconds.
+ */
+remaining_ms: number, };
+
+export type TimerResumed = { 
+/**
+ * The timer that is resumed.
+ */
+timer_id: TimerId, 
+/**
+ * When it rings now.
+ */
+next_due_at: Timestamp, };
+
+export type TimerExtended = { 
+/**
+ * The timer that got more time.
+ */
+timer_id: TimerId, 
+/**
+ * The time added, in milliseconds.
+ */
+added_ms: number, 
+/**
+ * When it rings now. Set when the timer is running.
+ */
+next_due_at?: Timestamp, 
+/**
+ * The time left. Set when the timer is paused.
+ */
+remaining_ms?: number, };
+
+export type TimerRestarted = { 
+/**
+ * The timer that is restarted.
+ */
+timer_id: TimerId, 
+/**
+ * When it rings now: its full length from the restart.
+ */
+next_due_at: Timestamp, };
+
 export type HouseholdTimersRead = Record<string, never>;
 
 export type HouseholdTimer = { 
@@ -2147,7 +2235,11 @@ timer: TimerSet,
 /**
  * Where it is in its life.
  */
-state: TimerState, };
+state: TimerState, 
+/**
+ * The time left of a paused timer, in milliseconds.
+ */
+remaining_ms?: number, };
 
 export type HouseholdTimers = { 
 /**

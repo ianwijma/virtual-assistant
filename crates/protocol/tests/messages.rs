@@ -1,11 +1,12 @@
 //! A few checks on the wire shape of the messages.
 
-use heem_protocol::ids::{LogId, PersonId};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
 };
+use heem_protocol::timers::{TimerChanged, TimerPaused, TimerRingPlace, TimerState, Weekday};
 use heem_protocol::{Envelope, Message, MessageIds};
 
 #[test]
@@ -68,6 +69,51 @@ fn setup_messages_wire_shape() {
     assert_eq!(mail.security, MailSecurity::StartTls);
     assert_eq!(SetupSaved::TYPE, "setup.saved");
     assert_eq!(serde_json::to_string(&SetupSaved {}).unwrap(), "{}");
+}
+
+#[test]
+fn timer_changed_wire_shape() {
+    let changed = TimerChanged {
+        timer_id: TimerId("t".into()),
+        label: Some("tea".into()),
+        duration_ms: None,
+        minute_of_day: None,
+        repeat_days: Some(vec![Weekday::Monday]),
+        ring_on: Some(TimerRingPlace::Device {
+            device_id: DeviceId("d".into()),
+        }),
+        next_due_at: None,
+        remaining_ms: Some(5),
+    };
+    let json = serde_json::to_string(&changed).unwrap();
+    assert_eq!(
+        json,
+        r#"{"timer_id":"t","label":"tea","repeat_days":["monday"],"ring_on":{"kind":"device","device_id":"d"},"remaining_ms":5}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<TimerChanged>(&json).unwrap(),
+        changed
+    );
+    assert_eq!(
+        serde_json::to_string(&TimerRingPlace::SetOnDevice).unwrap(),
+        r#"{"kind":"set_on_device"}"#
+    );
+}
+
+#[test]
+fn timer_paused_wire_shape() {
+    let paused = TimerPaused {
+        timer_id: TimerId("t".into()),
+        remaining_ms: 60000,
+    };
+    assert_eq!(
+        serde_json::to_string(&paused).unwrap(),
+        r#"{"timer_id":"t","remaining_ms":60000}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&TimerState::Paused).unwrap(),
+        r#""paused""#
+    );
 }
 
 #[test]

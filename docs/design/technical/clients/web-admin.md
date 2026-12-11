@@ -394,6 +394,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   household data.
 - **The admin read includes other people's private reminders and private
   lists,** since an admin can read all data for now.
+- **Each admin read of timers and lists that returns another person's
+  private reminders or private lists writes one access-log entry for
+  each such person,** with the read message as `request_type`, like the
+  other admin listings (see [the access log](#the-access-log)). The
+  admin's own and the household's things are not logged.
 
 ## Open questions
 

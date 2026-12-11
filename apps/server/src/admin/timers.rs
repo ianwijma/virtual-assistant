@@ -1,5 +1,5 @@
 //! The admin's read of every timer, alarm and reminder. Admins only. Private
-//! reminders are included (decisions 1385, 1386).
+//! reminders are included (decision 1393).
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
@@ -43,6 +43,8 @@ impl Admin {
                     TimerState::Ringing => WireState::Ringing,
                     TimerState::Done => WireState::Done,
                 },
+                // The core has no paused state yet.
+                remaining_ms: None,
             })
             .collect();
         self.reply(actor, envelope.id, &HouseholdTimers { timers });
