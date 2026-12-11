@@ -40,7 +40,7 @@ use crate::identity::Identity;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
 use crate::vault::Vault;
-pub use speech::SpeechEngines;
+pub use speech::{SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
 /// that is not here yet.
@@ -78,6 +78,8 @@ pub struct Admin {
     failing_providers: Mutex<HashSet<String>>,
     /// The engines the speech tests run through, once the server gives them.
     speech_engines: Mutex<Option<SpeechEngines>>,
+    /// Loads a voice that is not saved yet, for a voice test.
+    voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
 }
 
@@ -109,6 +111,7 @@ impl Admin {
             access_log,
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
+            voice_loader: Mutex::new(None),
             vault,
             feedback,
             sign_in_codes,

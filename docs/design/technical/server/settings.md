@@ -176,6 +176,24 @@ engines only for now:
   `local`, speech to text is Moonshine, and `speech_voice` is a Piper
   voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
   to speech, and `speech_language` stays shared.
+- **The set-up message carries both providers.** `setup.speech` has
+  `speech_to_text_provider` and `text_to_speech_provider`, and no single
+  provider field. An unsupported provider is refused with
+  `provider_not_supported` before anything is stored.
+- **A provider that is not set builds no engine for that side.** The
+  voice test and the transcription test refuse with `service_failed`
+  until a provider is saved.
+- **Any committed write of a household setting reaches the speech
+  engines at once.** That holds for the admin panel's save, a device's
+  sync and an undo from the audit log. The settings store sends a write
+  notice (`SettingsService::household_settings_written`, a watch channel
+  that changes after each committed household write), and the engines
+  reload in the background. A reload reads the current settings when it
+  starts, and one runs at a time.
+- **When a rebuild fails, the loaded engines stay.** After a speech
+  setting is saved the server builds the engines again. If that fails,
+  the engines already in use stay, a warning is logged, and the save
+  succeeds.
 - **The split lands in a small pull request of its own,** merged before
   the pull request of "Speech engines in the server". It touches
   `crates/core/src/settings`, `apps/server/migrations` and the set-up

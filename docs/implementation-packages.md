@@ -1532,6 +1532,7 @@ A building thread. A backend package: the running server builds no speech engine
 
 - The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_to_text_provider`, `text_to_speech_provider`, `speech_language`, `speech_voice`), local engines only. No vault key is read here; a cloud engine comes with a package of its own. The model files are in `<data_dir>/models/`. When no engine can be built, the server still starts and logs a warning.
 - The split of the single `speech_provider` setting into `speech_to_text_provider` and `text_to_speech_provider` is a small pull request of its own, merged before this package's pull request.
+- The settings store's write notice (a notice after each committed household settings write) is a small pull request of its own, merged before this package's pull request.
 - The engines are handed to the admin handlers of Admin backend, so its voice test and transcription test run on the real engines.
 - A change to a speech setting takes effect on the engines without a restart.
 - A small wiring pull request for the server's start-up, which S2 owns; it rebases on whichever dispatch change landed first.
@@ -1540,7 +1541,7 @@ Owns: `apps/server/src/bootstrap` (the speech engines wiring only), `apps/server
 
 Needs: S2 Server, identity and pairing, S8 Speech parts, Settings and audit log, Admin backend.
 
-Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test of recorded speech returns its text; neither fails for want of an engine. That test uses the local Piper and Moonshine engines, is marked ignored, and is run by hand where the models are.
+Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test, which speaks a fixed sentence with the household's voice, returns that sentence's text; neither fails for want of an engine. That test uses the local Piper and Moonshine engines, is marked ignored, and is run by hand where the models are.
 
 Design: [settings](design/technical/server/settings.md), [voice](design/technical/voice/README.md), [ai-providers](design/technical/server/ai-providers.md).
 
