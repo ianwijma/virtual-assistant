@@ -58,18 +58,27 @@ export async function setUp(page: Page, server: TestServer) {
  * Asks the server as the person signed in on the page, through a second core
  * on the same sign-in: the panel has no page for these requests yet.
  */
-export function ask<T extends keyof Messages>(
+export async function ask<T extends keyof Messages>(
   page: Page,
   type: T,
   body: Messages[T],
 ) {
+  // A worker started while the page is still loading or navigating can lose
+  // its script request: wait until the page is loaded first.
+  await page.waitForLoadState("load");
   return page.evaluate(
     (request) =>
       new Promise<Envelope>((resolve, reject) => {
         const core = new Worker("/heem-bridge-worker.js", { type: "module" });
-        core.addEventListener("error", ({ message }) =>
-          reject(new Error(`the second core failed: ${message}`)),
-        );
+        // A plain Event (the worker script did not load) has no message.
+        core.addEventListener("error", (event) => {
+          core.terminate();
+          reject(
+            new Error(
+              `the second core failed: ${"message" in event ? event.message : "the worker script did not load"}`,
+            ),
+          );
+        });
         core.addEventListener("message", ({ data }) => {
           if (typeof data?.failed === "string") {
             reject(new Error(`the second core failed: ${data.error}`));

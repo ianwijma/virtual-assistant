@@ -14,12 +14,12 @@ const PHOTO = Buffer.from(
 );
 
 /** With HEEM_E2E_SHOTS set, saves a screenshot of the page there. */
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, fullPage = false) {
   const folder = process.env.HEEM_E2E_SHOTS;
   if (!folder) return;
   // Let a sheet finish opening before the picture is taken.
   await page.waitForTimeout(700);
-  await page.screenshot({ path: join(folder, `${name}.png`) });
+  await page.screenshot({ path: join(folder, `${name}.png`), fullPage });
 }
 
 type Seen = { seen: Envelope[]; worker: Worker };
@@ -228,9 +228,49 @@ test("people and devices on a real server", async ({ browser }) => {
     await shot(admin, "waiting-device-page");
     await admin.getByRole("button", { name: "Approve" }).click();
     await waitFor(admin, "tablet", "signin.granted");
+    // The waiting row is gone and the tablet is in the signed-in list.
     await expect(
-      admin.getByRole("button", { name: /^Kitchen tablet/ }),
-    ).toBeVisible();
+      admin.getByRole("button", { name: /^Kitchen tablet.*Waiting/ }),
+    ).toBeHidden();
+    const approvedRow = admin.getByRole("button", {
+      name: /^Kitchen tablet.*(Online|Offline)/,
+    });
+    await expect(approvedRow).toBeVisible();
+
+    // The approved tablet's own settings save on the real server.
+    await approvedRow.click();
+    await admin.getByRole("combobox", { name: "Light and dark" }).click();
+    await admin.getByRole("option", { name: "By time" }).click();
+    await expect(admin.getByText("Dark from")).toBeVisible();
+    await expect(admin.getByText("Light from")).toBeVisible();
+    await admin.getByRole("radio", { name: "Figure asleep" }).click();
+    await expect(admin.getByText("Conversation closes after")).toBeVisible();
+    await shot(admin, "tablet-settings", true);
+    const saveTablet = admin.getByRole("button", {
+      name: "Save",
+      exact: true,
+    });
+    await saveTablet.click();
+    await expect(saveTablet).toBeHidden();
+    expect(await admin.getByRole("alert").allTextContents()).toEqual([]);
+    await expect(
+      admin.getByRole("radio", { name: "Figure asleep" }),
+    ).toHaveAttribute("aria-checked", "true");
+    // The server holds what was saved.
+    const tablets = await ask(admin, "devices.list", {});
+    const tablet = (tablets.body as Messages["devices.listed"]).devices.find(
+      (one) => one.name === "Kitchen tablet",
+    );
+    const stored = await ask(admin, "settings.read", {
+      owner: { type: "device", device: tablet?.device ?? "" },
+    });
+    const values = (stored.body as Messages["settings.values"]).values;
+    expect(
+      Object.fromEntries(values.map((one) => [one.setting_key, one.value])),
+    ).toMatchObject({
+      light_and_dark: "time_of_day",
+      night_screen: { night_screen: "figure_asleep" },
+    });
 
     // The invited person signs in with a code the admin gave from their page.
     // The card's own mail request replaces an earlier code, so the code is
