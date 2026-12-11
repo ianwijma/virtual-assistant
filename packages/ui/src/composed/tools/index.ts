@@ -1,12 +1,24 @@
 // The 15 composed components of the tools, one folder each.
 export * from "./accent-picker/AccentPicker";
-export { type AccentColours, readyPairs } from "./accent-picker/accent-picker";
+export {
+  type AccentColours,
+  isSamePair,
+  readyPairs,
+} from "./accent-picker/accent-picker";
 export * from "./action-panel/ActionPanel";
 export * from "./audit-log/AuditLog";
 export * from "./character-card/CharacterCard";
 export * from "./clipboard-item/ClipboardItem";
 export * from "./colour-wheel/ColourWheel";
-export { mainColour, secondColour } from "./colour-wheel/colour-wheel";
+export {
+  hueOfHex,
+  type LightAndDarkColour,
+  lightDarkCss,
+  mainColour,
+  mainColourPair,
+  secondColour,
+  secondColourPair,
+} from "./colour-wheel/colour-wheel";
 export * from "./device-preview/DevicePreview";
 export * from "./image-gallery/ImageGallery";
 export * from "./launcher-foot/LauncherFoot";

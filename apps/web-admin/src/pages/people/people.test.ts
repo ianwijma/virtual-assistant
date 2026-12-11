@@ -34,6 +34,51 @@ describe("the people api", () => {
     ]);
   });
 
+  it("writeAccent sends the four hex colours and reads them back", async () => {
+    const colours = {
+      first: { light: "#0f7b8a", dark: "#2a9db0" },
+      second: { light: "#f2c14e", dark: "#f0c987" },
+    };
+    const { bridge, sent } = fakeBridge([
+      { type: "settings.written", body: { denied: [] } },
+      {
+        type: "settings.values",
+        body: {
+          values: [
+            {
+              setting_key: "accent",
+              value: {
+                accent_name: "own",
+                accent_own_first_light_colour: "#0f7b8a",
+                accent_own_first_dark_colour: "#2a9db0",
+                accent_own_second_light_colour: "#f2c14e",
+                accent_own_second_dark_colour: "#f0c987",
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const api = createPeopleApi(bridge, options);
+    await api.writeAccent("p1", { name: "own", colours });
+    expect(sent[0].body).toMatchObject({
+      values: [
+        {
+          setting_key: "accent",
+          value: {
+            accent_name: "own",
+            accent_own_first_light_colour: "#0f7b8a",
+            accent_own_first_dark_colour: "#2a9db0",
+            accent_own_second_light_colour: "#f2c14e",
+            accent_own_second_dark_colour: "#f0c987",
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(sent[0].body)).not.toContain("_first_colour");
+    expect(await api.readAccent("p1")).toEqual({ name: "own", colours });
+  });
+
   it("throws a line when the server denies it", async () => {
     const { bridge } = fakeBridge([{ type: "permission.denied", body: {} }]);
     await expect(

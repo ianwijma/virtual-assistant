@@ -1234,7 +1234,7 @@ A building thread.
 - The codes given in person: a code an admin issues, with a screen. A code
   from a device that is already signed in has no admin screen; it is
   proven in the end-to-end test only.
-- A self-made accent on a person's Accent page waits for the server to store a light and dark pair ([issue #364](https://github.com/ianwijma/virtual-assistant/issues/364)).
+- A self-made accent on a person's Accent page sends four hex colours, a light and a dark one for each of the first and second colour; it merges after the server pull request ([issue #364](https://github.com/ianwijma/virtual-assistant/issues/364)).
 - Its backend is the people and devices messages the server already handles, and those Admin backend adds: `devices.list`, a device's page, a person's page and role, `devices.invite_list` and the two sign-in codes, stored by Sign-in codes kept. A household tablet's settings are written through Admin backend's settings messages. This package writes no protocol or server code. Its pages run on the real server.
 
 Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.

@@ -5,6 +5,7 @@ import type {
   PersonRecord,
   Role,
 } from "@heem/bridge";
+import type { LightAndDarkColour } from "@heem/ui";
 import { nameOf } from "../member/memberCalls";
 
 /** A person of the household, as the people list and the person page show them. */
@@ -59,7 +60,10 @@ export type PeopleApi = {
 };
 
 /** An accent as stored: a built-in name, or "own" with its two colours. */
-export type StoredAccent = { name: string; colors?: [string, string] };
+export type StoredAccent = {
+  name: string;
+  colours?: { first: LightAndDarkColour; second: LightAndDarkColour };
+};
 
 /**
  * The device credential the core kept in the tab's storage (`heem.tab`, key
@@ -123,14 +127,27 @@ function detailOf(record: PersonRecord): PersonDetail {
 function accentOf(value: unknown): StoredAccent | undefined {
   const stored = (value ?? {}) as {
     accent_name?: unknown;
-    accent_own_first_colour?: unknown;
-    accent_own_second_colour?: unknown;
+    accent_own_first_light_colour?: unknown;
+    accent_own_first_dark_colour?: unknown;
+    accent_own_second_light_colour?: unknown;
+    accent_own_second_dark_colour?: unknown;
   };
   if (typeof stored.accent_name !== "string") return undefined;
-  const first = stored.accent_own_first_colour;
-  const second = stored.accent_own_second_colour;
-  return typeof first === "string" && typeof second === "string"
-    ? { name: stored.accent_name, colors: [first, second] }
+  const firstLight = stored.accent_own_first_light_colour;
+  const firstDark = stored.accent_own_first_dark_colour;
+  const secondLight = stored.accent_own_second_light_colour;
+  const secondDark = stored.accent_own_second_dark_colour;
+  return typeof firstLight === "string" &&
+    typeof firstDark === "string" &&
+    typeof secondLight === "string" &&
+    typeof secondDark === "string"
+    ? {
+        name: stored.accent_name,
+        colours: {
+          first: { light: firstLight, dark: firstDark },
+          second: { light: secondLight, dark: secondDark },
+        },
+      }
     : { name: stored.accent_name };
 }
 
@@ -231,10 +248,15 @@ export function createPeopleApi(
             value: accent
               ? {
                   accent_name: accent.name,
-                  ...(accent.colors
+                  ...(accent.colours
                     ? {
-                        accent_own_first_colour: accent.colors[0],
-                        accent_own_second_colour: accent.colors[1],
+                        accent_own_first_light_colour:
+                          accent.colours.first.light,
+                        accent_own_first_dark_colour: accent.colours.first.dark,
+                        accent_own_second_light_colour:
+                          accent.colours.second.light,
+                        accent_own_second_dark_colour:
+                          accent.colours.second.dark,
                       }
                     : {}),
                 }
