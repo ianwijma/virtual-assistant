@@ -73,6 +73,18 @@ export function countChanges(saved: object, draft: object): number {
   return count;
 }
 
+/**
+ * A save that stored only a part of the draft. `stored` is what the server
+ * holds now: it becomes the saved value, and the draft keeps the rest pending.
+ */
+export class PartialSaveError<T> extends Error {
+  readonly stored: T;
+  constructor(message: string, stored: T) {
+    super(message);
+    this.stored = stored;
+  }
+}
+
 function wordsOf(error: unknown): string {
   return error instanceof Error ? error.message : "Could not save. Try again.";
 }
@@ -149,7 +161,13 @@ export function createDraftController<T extends object>(
         });
         return true;
       } catch (error) {
-        set({ problem: wordsOf(error), saving: false });
+        set({
+          ...(error instanceof PartialSaveError
+            ? { saved: error.stored as T }
+            : {}),
+          problem: wordsOf(error),
+          saving: false,
+        });
         return false;
       }
     },
