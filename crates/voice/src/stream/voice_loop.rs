@@ -5,7 +5,7 @@ use futures::{FutureExt, SinkExt, StreamExt, select_biased};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech};
 use heem_core::ports::{Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 
@@ -77,7 +77,6 @@ pub enum LoopState {
 pub struct VoiceLoop {
     stt: Arc<dyn SpeechToText>,
     tts: Arc<dyn TextToSpeech>,
-    voice: Voice,
     stt_settings: SttSettings,
     assistant: Arc<dyn VoiceAssistant>,
     summon_check: Arc<dyn SummonCheck>,
@@ -92,7 +91,6 @@ impl VoiceLoop {
     pub fn new(
         stt: Arc<dyn SpeechToText>,
         tts: Arc<dyn TextToSpeech>,
-        voice: Voice,
         stt_settings: SttSettings,
         assistant: Arc<dyn VoiceAssistant>,
         summon_check: Arc<dyn SummonCheck>,
@@ -103,7 +101,6 @@ impl VoiceLoop {
         Self {
             stt,
             tts,
-            voice,
             stt_settings,
             assistant,
             summon_check,
@@ -724,12 +721,12 @@ impl Runner {
 
     async fn begin_answer(&mut self, request_text: String) -> Flow {
         self.mark(TimelineStep::AssistantAsked);
-        let Ok(pieces) = self.config.assistant.answer(request_text).await else {
+        let Ok(start) = self.config.assistant.answer(request_text).await else {
             return self.end_request(true).await;
         };
+        let pieces = start.pieces;
         let (clauses_tx, clauses_rx) = mpsc::unbounded();
-        let voice = self.config.voice.clone();
-        let Ok(chunks) = self.config.tts.speak(voice, boxed(clauses_rx)).await else {
+        let Ok(chunks) = self.config.tts.speak(start.voice, boxed(clauses_rx)).await else {
             return self.end_request(true).await;
         };
         self.pieces = Some(pieces);
