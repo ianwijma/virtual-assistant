@@ -248,10 +248,11 @@ impl VoiceWiring {
     pub fn start_call(
         &self,
         device: &DeviceId,
+        connection: ConnectionId,
         assistant: AssistantId,
         person: Option<PersonId>,
     ) -> bool {
-        let Some(link) = self.link_of(device) else {
+        let Some(link) = self.link_of(device, connection) else {
             return false;
         };
         link.start_call(assistant, person);
@@ -259,9 +260,9 @@ impl VoiceWiring {
     }
 
     /// Mute or unmute the device's conversation, and tell the device. `false` when the
-    /// device has no voice session.
-    pub fn set_muted(&self, device: &DeviceId, muted: bool) -> bool {
-        let Some(link) = self.link_of(device) else {
+    /// connection has no voice session.
+    pub fn set_muted(&self, device: &DeviceId, connection: ConnectionId, muted: bool) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
             return false;
         };
         link.set_muted(muted);
@@ -269,19 +270,24 @@ impl VoiceWiring {
     }
 
     /// End the device's call: the conversation closes, mute is cleared, speech stops and
-    /// the device is sent `voice.closed`. `false` when the device has no voice session,
-    /// so nothing could be sent.
-    pub fn end_call(&self, device: &DeviceId) -> bool {
-        let Some(link) = self.link_of(device) else {
+    /// the device is sent `voice.closed`. `false` when the connection has no voice
+    /// session, so nothing could be sent.
+    pub fn end_call(&self, device: &DeviceId, connection: ConnectionId) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
             return false;
         };
         link.end_call();
         true
     }
 
-    fn link_of(&self, device: &DeviceId) -> Option<Arc<SessionLink>> {
+    /// The session of the device, when `connection` is the one that owns it: a late
+    /// control from an older connection never touches a newer one's call.
+    fn link_of(&self, device: &DeviceId, connection: ConnectionId) -> Option<Arc<SessionLink>> {
         let sessions = self.sessions.lock().unwrap();
-        sessions.get(device).map(|(_, link)| link.clone())
+        match sessions.get(device) {
+            Some((owner, link)) if *owner == connection => Some(link.clone()),
+            _ => None,
+        }
     }
 
     /// Guests are allowed for this owner (the household or a device), unless its
@@ -673,20 +679,24 @@ impl SessionLink {
     /// `take_request`, the way it does after a wake phrase alone. No listen timer runs: a
     /// call never ends for silence.
     fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) {
-        self.cancel_listen_timer();
-        self.summoner.lock().unwrap().on_call_started(
+        // A busy summoner ignores the start: its own listen timer must keep running.
+        let started = self.summoner.lock().unwrap().on_call_started(
             &self.device,
             assistant,
             person.map(Speaker::Person),
         );
+        if started {
+            self.cancel_listen_timer();
+        }
         self.state_sink.refresh();
     }
 
-    /// Mute or unmute the conversation and tell the device.
+    /// Mute or unmute the conversation and tell the device. A turn in progress keeps the
+    /// state the device was told: only the mute changes.
     fn set_muted(&self, muted: bool) {
         self.summoner.lock().unwrap().set_muted(&self.device, muted);
         self.muted.store(muted, Ordering::SeqCst);
-        self.state_sink.refresh();
+        self.state_sink.refresh_muted();
     }
 
     /// End the call: the summoner closes the conversation and clears mute. Going Idle is
@@ -1063,6 +1073,9 @@ pub struct DeviceStateSink {
     last_sent: Mutex<(DeviceState, bool, bool)>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
+    /// The call ended and `voice.closed` was sent: the turn that was running says nothing
+    /// more while the summoner stays Idle.
+    call_ended: AtomicBool,
     /// The sink the session sends through, set once the tags are attached.
     upper: OnceLock<Arc<dyn VoiceSink>>,
 }
@@ -1080,6 +1093,7 @@ impl DeviceStateSink {
             summoner,
             last_sent: Mutex::new((DeviceState::Idle, false, false)),
             listen_heard: AtomicBool::new(false),
+            call_ended: AtomicBool::new(false),
             upper: OnceLock::new(),
         }
     }
@@ -1111,8 +1125,40 @@ impl DeviceStateSink {
         }
     }
 
-    /// Tell the device the conversation has closed.
+    /// Tell the device the mute, with the state and wind-down it was last told.
+    fn refresh_muted(&self) {
+        let Some(upper) = self.upper.get() else {
+            return;
+        };
+        let (state, winding_down, _) = *self.last_sent.lock().unwrap();
+        let message = VoiceState {
+            state,
+            muted: false, // the real flag is set in `send`
+            winding_down,
+            notification_arrived: false,
+        };
+        if let Ok(envelope) = Envelope::new(MessageId(0), &message) {
+            upper.send(envelope);
+        }
+    }
+
+    /// Whether the output of the turn that was running when the call ended is to be
+    /// dropped. It is, until the summoner leaves Idle again (a new conversation).
+    fn drops_late_output(&self) -> bool {
+        if !self.call_ended.load(Ordering::SeqCst) {
+            return false;
+        }
+        let idle = self.summoner.lock().unwrap().state(&self.device) == SummoningState::Idle;
+        if !idle {
+            self.call_ended.store(false, Ordering::SeqCst);
+        }
+        idle
+    }
+
+    /// Tell the device the conversation has closed. Nothing of the turn that was running
+    /// follows it.
     fn send_closed(&self) {
+        self.call_ended.store(true, Ordering::SeqCst);
         if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
             match self.upper.get() {
                 Some(upper) => upper.send(envelope),
@@ -1140,10 +1186,16 @@ impl DeviceStateSink {
 
 impl VoiceSink for DeviceStateSink {
     fn send_binary(&self, bytes: Vec<u8>) {
+        if self.drops_late_output() {
+            return;
+        }
         self.inner.send_binary(bytes);
     }
 
     fn send(&self, mut envelope: Envelope) {
+        if envelope.kind != Closed::TYPE && self.drops_late_output() {
+            return;
+        }
         if envelope.kind == TagEvent::TYPE {
             if let Some(Ok(event)) = envelope.decode::<TagEvent>()
                 && event.tag == "listen"

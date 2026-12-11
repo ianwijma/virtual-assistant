@@ -471,13 +471,13 @@ impl Summoner {
         device: &DeviceId,
         assistant: AssistantId,
         speaker: Option<Speaker>,
-    ) {
+    ) -> bool {
         if !matches!(
             self.state(device),
             SummoningState::Idle | SummoningState::FollowUp
         ) {
             self.ignore(device, SummoningReason::CallStartIgnoredBusy);
-            return;
+            return false;
         }
         let slot = self.slot(device);
         slot.assistant = Some(assistant);
@@ -491,6 +491,7 @@ impl Summoner {
             SummoningState::Listening,
             SummoningReason::CallStarted,
         );
+        true
     }
 
     /// The answer is ready. Without a speaker yet it waits for one. The policy
@@ -639,6 +640,12 @@ impl Summoner {
         // Mute and the call are memory only: a closed connection drops them.
         if let Some(slot) = self.slots.get_mut(device) {
             slot.muted = false;
+            // A call's conversation closes with its connection, at once.
+            if slot.call {
+                slot.conversation_open = false;
+                slot.winding_down = false;
+                slot.last_speech_ms = 0;
+            }
             slot.call = false;
         }
         if self.state(device) == SummoningState::Idle {

@@ -84,6 +84,8 @@ struct Heard {
     states: Vec<VoiceState>,
     texts: Vec<VoiceText>,
     closed: bool,
+    /// Messages and frames of speech that came after `voice.closed`.
+    after_closed: usize,
 }
 
 impl Heard {
@@ -118,13 +120,17 @@ async fn collect(
         };
         match client.next_frame(left).await {
             Received::Envelope(envelope) => note(heard, &envelope),
-            Received::Binary(_) => {}
+            Received::Binary(_) => heard.after_closed += usize::from(heard.closed),
             Received::Quiet | Received::Closed => return,
         }
     }
 }
 
 fn note(heard: &mut Heard, envelope: &Envelope) {
+    if heard.closed {
+        heard.after_closed += 1;
+        return;
+    }
     if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
         heard.states.push(state);
     } else if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
@@ -285,5 +291,11 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
     })
     .await;
     assert!(heard.closed, "voice.closed arrives");
+    // The answer was still being spoken: nothing of it follows `voice.closed`.
+    collect(&mut client, &mut heard, Duration::from_millis(800), |_| {
+        false
+    })
+    .await;
+    assert_eq!(heard.after_closed, 0, "nothing follows voice.closed");
     server.shutdown().await;
 }

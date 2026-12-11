@@ -869,7 +869,11 @@ impl Session {
         if self.voice_session.is_none() {
             self.start_voice_session(Some(assistant.clone()));
         }
-        if !self.state.voice.start_call(&device, assistant, person) {
+        if !self
+            .state
+            .voice
+            .start_call(&device, self.connection, assistant, person)
+        {
             self.deny(re, "voice is not available");
         }
     }
@@ -885,7 +889,7 @@ impl Session {
         if self.voice_session.is_none() {
             self.start_voice_session(None);
         }
-        if !self.state.voice.set_muted(&device, muted) {
+        if !self.state.voice.set_muted(&device, self.connection, muted) {
             self.deny(re, "voice is not available");
         }
     }
@@ -897,7 +901,11 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
-        if !self.state.voice.end_call(&principal.device) {
+        if !self
+            .state
+            .voice
+            .end_call(&principal.device, self.connection)
+        {
             self.send(&Closed {});
         }
     }
