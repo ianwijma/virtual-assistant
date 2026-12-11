@@ -43,6 +43,16 @@ The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
 and clipboard in milestone 3, once their backends are merged.
 
+- **The wallpaper, backup, email and clipboard page code stays in pull
+  request 168 on the typed fake and is not wired into the frame.** "Admin
+  pages: features of milestone 3" wires those pages to the real messages
+  (decision 1458).
+- **The timers and lists pages finish read-only in "Admin pages:
+  features".** The real server has only the admin reads
+  `timers.household_read` and `lists.household_read`. Admin writes for
+  them, if any, come with the design of those pages. "Save a change" with
+  the save bar holds for the routing and feedback pages (decision 1459).
+
 ## What it keeps in the browser
 
 The admin panel keeps no household data and no system setting in the
@@ -448,23 +458,3 @@ Admin pages: a member's own things.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- What happens to the wallpaper, backup, email and clipboard pages that
-  pull request #168 built on the fake? Decision 1202 and the package
-  "Admin pages: features of milestone 3" say that package adds them;
-  decision 1450 keeps the pages on a typed fake until their protocol
-  exists; open questions on the Email and Clipboard pages say their
-  placeholders stay in pull request #168.
-  Suggested answer: Their code stays in pull request #168 on the fake,
-  not wired into the frame; Admin pages: features of milestone 3 wires
-  them to the real messages.
-- The real server has only the admin reads timers.household_read and
-  lists.household_read; no admin message changes a timer, an alarm or a
-  list. The Done when of Admin pages: features asks the timers and lists
-  pages to save a change with the save bar. Which package adds the admin
-  writes, and does Admin pages: features wait for them?
-  Suggested answer: The timers and lists pages finish read-only in Admin
-  pages: features (in line with the reading that people's content is
-  shown read-only on a feature page); their admin writes, if any, come
-  with the design of those pages (the open questions on the Timers and
-  Lists admin pages). The Done when's "save a change" holds for the
-  routing and feedback pages.

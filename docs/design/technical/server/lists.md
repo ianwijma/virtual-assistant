@@ -86,14 +86,3 @@ Status: draft. Only the outline is decided.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- The real server has only the admin reads timers.household_read and
-  lists.household_read; no admin message changes a timer, an alarm or a
-  list. The Done when of Admin pages: features asks the timers and lists
-  pages to save a change with the save bar. Which package adds the admin
-  writes, and does Admin pages: features wait for them?
-  Suggested answer: The timers and lists pages finish read-only in Admin
-  pages: features (in line with the reading that people's content is
-  shown read-only on a feature page); their admin writes, if any, come
-  with the design of those pages (the open questions on the Timers and
-  Lists admin pages). The Done when's "save a change" holds for the
-  routing and feedback pages.

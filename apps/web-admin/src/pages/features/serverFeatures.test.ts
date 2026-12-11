@@ -91,6 +91,52 @@ describe("the server features interface", () => {
     });
   });
 
+  it("routing: saving quiet hours keeps the windows the page did not edit", async () => {
+    const weekend = {
+      weekdays: ["saturday", "sunday"],
+      start_minute: 60,
+      end_minute: 600,
+    };
+    const weekdays = {
+      weekdays: ["monday", "tuesday"],
+      start_minute: 1350,
+      end_minute: 420,
+    };
+    const { bridge, sent } = fakeBridge({
+      "people.list": PEOPLE,
+      "devices.list": DEVICES,
+      "settings.read": {
+        type: "settings.values",
+        body: {
+          owner: { type: "household" },
+          values: [
+            {
+              setting_key: "quiet_hours",
+              value: { windows: [weekdays, weekend] },
+            },
+          ],
+        },
+      },
+      "settings.write": { type: "settings.written", body: { denied: [] } },
+    });
+    const features = createServerFeaturesInterface(bridge);
+    const routing = await features.loadRouting("ian@home.example");
+    await features.saveRouting("ian@home.example", {
+      ...routing,
+      quietFrom: "21:00",
+    });
+    const write = sent.find((one) => one.type === "settings.write");
+    expect(write?.body).toEqual({
+      owner: { type: "person", person: "p1" },
+      values: [
+        {
+          setting_key: "quiet_hours",
+          value: { windows: [{ ...weekdays, start_minute: 1260 }, weekend] },
+        },
+      ],
+    });
+  });
+
   it("routing: a denied key is an error line", async () => {
     const { bridge } = fakeBridge({
       "people.list": PEOPLE,
