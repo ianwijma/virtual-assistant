@@ -227,12 +227,22 @@ async function shot(page: Page, name: string) {
 }
 
 /** A screenshot at the width of a phone, then back to the desktop width. */
-async function phoneShot(page: Page, name: string, visibleText: string) {
+async function phoneShot(
+  page: Page,
+  name: string,
+  visibleText: string,
+  edit?: () => Promise<void>,
+) {
   if (!SHOTS) return;
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
   await expect(page.getByText(visibleText).first()).toBeVisible();
   await shot(page, `${name}-375`);
+  if (edit) {
+    // An edit makes the save bar show: it must fit in the width.
+    await edit();
+    await shot(page, `${name}-375-dirty`);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();
   await expect(page.getByText(visibleText).first()).toBeVisible();
@@ -278,7 +288,10 @@ test("the features pages show and save on a real server", async ({
       page.getByRole("button", { name: "Remove the rule for Everything" }),
     ).toBeVisible();
     await shot(page, "routing");
-    await phoneShot(page, "routing", "Quiet hours");
+    await phoneShot(page, "routing", "Quiet hours", async () => {
+      await page.getByRole("button", { name: "Add a rule" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+    });
 
     // Feedback: a report is filed in the server's database (no model here),
     // then one fact and one log line are trimmed and saved.
