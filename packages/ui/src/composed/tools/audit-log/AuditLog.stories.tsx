@@ -93,7 +93,6 @@ const undid: Entry = {
   to: "Hey Juno",
   when: "Alex · 09:31",
   kind: "undo",
-  reason: "An undo. Change it again to redo.",
 };
 const undoneWake: Entry = { ...wakeWord, kind: "undone" };
 const undoJo: Entry = {
@@ -103,7 +102,6 @@ const undoJo: Entry = {
   to: "Admin",
   when: "Alex · 10:02",
   kind: "undo",
-  reason: "An undo. Change it again to redo.",
 };
 
 const noop = () => {};
@@ -477,7 +475,7 @@ export const CanAnUndoBeUndone: Story = {
   name: "Can an undo be undone?",
   render: () => (
     <OnBackdrop align="top">
-      <One caption="An undo entry" entries={[undoJo]} />
+      <One caption="An undo entry has its own Undo" entries={[undoJo]} />
     </OnBackdrop>
   ),
 };
