@@ -1098,7 +1098,7 @@ async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard()
     );
     let conversations = Arc::new(setup.conversations);
     let origin = person_origin();
-    let mut turn = conversations
+    let turn = conversations
         .spoken(
             origin.clone(),
             setup.assistant.id.clone(),
