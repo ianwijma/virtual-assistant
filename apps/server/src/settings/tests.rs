@@ -645,3 +645,28 @@ fn glance_bar_lists_round_trip_and_are_replaced() {
         );
     });
 }
+
+#[test]
+fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
+    block_on(async {
+        let (service, _db, actor) = admin_service();
+        let written = service.household_settings_written();
+        assert!(!written.has_changed().unwrap());
+
+        let invalid = service
+            .save(&actor, vec![write("w1", "no_such_setting", json!(1), None)])
+            .await
+            .unwrap();
+        assert_eq!(invalid.invalid.len(), 1);
+        assert!(!written.has_changed().unwrap());
+
+        service
+            .save(
+                &actor,
+                vec![write("w2", "interface_language", json!("nl"), None)],
+            )
+            .await
+            .unwrap();
+        assert!(written.has_changed().unwrap());
+    });
+}
