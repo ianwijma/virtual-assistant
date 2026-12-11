@@ -125,13 +125,11 @@ the device speaks.
   is open. Speech that is only overheard shows no state at all, not even
   "thinking", and is not answered. The server's summoner answers the
   question; the loop reaches it through an interface of its own.
-- **"A conversation is open" means a window the summoner opened.**
-  Speech gets through without the wake word only right after the wake
-  word (the Listening state), in the follow-up state (after a reply with
-  "keep listening", or after a spoken notification), and when the person
-  talks over the answer. A finished answer without "keep listening" ends
-  it, and the next request needs the wake word again, as
-  [reply tags](reply-tags.md#follow-up-without-the-wake-word) says.
+- **"A conversation is open" means a call is on.** Every conversation is
+  a call that stays open until the person ends it, and inside it no wake
+  word is needed for any request. Outside a call, speech gets through
+  without the wake word only right after the wake word (the Listening
+  state) and in the follow-up state after a spoken notification.
 - **A lone wake word listens for 8 seconds.** After a wake word with
   nothing after it, the device stays Listening for the request. When
   nothing is said within that time, the server's voice start-up ends it

@@ -266,9 +266,8 @@ own.
   [speaker identification](../voice/speaker-identification.md).
 - **The state of the assistant,** such as listening, thinking or
   speaking, so that a device can show its character, and when a
-  conversation is about to close and has closed. The server decides
-  when a conversation closes, after a time without speech, 30 seconds at
-  first. The device shows no countdown. See
+  conversation has closed. Every conversation is a call and closes only
+  when the person ends it. See
   [character](../voice/character.md).
 - **Mute.** The person mutes the microphone on the device, and the
   character looks muted. The device tells the server, which holds mute

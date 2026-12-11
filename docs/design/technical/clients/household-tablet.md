@@ -110,9 +110,10 @@ and a column beside it for what was said and any card. The controls are
 Mute, Chat, End and the field to type. See
 [the clients](README.md).
 
-- **The conversation closes** after 30 seconds without speech, and the
-  idle screen returns. The time is set for the whole server, and may also
-  be set per device.
+- **The conversation closes** when the person ends it with End, and the
+  idle screen returns. Nothing closes it on silence. What becomes of the
+  close-time setting is an open question in
+  [summoning](../voice/summoning.md#open-questions).
 - **No countdown is shown.** The character winds down before it closes.
 - **The column is empty until something is said,** with one quiet line.
 - **A question to approve that is not answered** stays in Notifications,

@@ -140,30 +140,21 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 
 ## How a conversation closes
 
-- **A conversation on a personal device closes the same way as on a
-  household device:** 30 seconds after the last speech, with the same
-  winding down.
-- **It closes after a time without speech.** The time is 30 seconds at
-  first. It is set once for the server, and a device can have its own.
-  An admin sets it, since household devices are managed by admins. The
-  time counts from the last speech, of the person or the assistant, and
-  typing counts too. It runs only while the device is idle or in
-  follow-up.
-- **A call does not close on silence.** It has no close timer and ends
-  only when the person ends it. See [assistants](assistants.md).
-- **The server holds the timer,** as it holds every state.
-- **The character winds down first.** Shortly before the time runs out
-  the server sends a winding-down state, and the device shows the
-  character winding down. No countdown is shown. The winding down is the
-  only sign. The time is 5 seconds for now.
+- **Every conversation is a call.** One started by the wake word, by
+  typing or by `call.start` stays open until the person ends it. Nothing
+  closes it on silence. See [assistants](assistants.md).
+- **No wake word is needed inside a conversation.** For the whole call
+  the assistant listens without a wake word, for every request. How a
+  conversation started by the wake word ends on a device with no End
+  button, and whether the household speaker then answers everything said
+  in the room, are open questions below.
+- **The server holds the state,** as it holds every state.
 - **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
   Notifications. See
   [notifications and routing](../server/notifications-and-routing.md).
-- **Closing does not end the memory.** The assistant remembers the
-  conversation for the person who started it, for two minutes by
-  default, so that the next wake word from that person carries on.
-  Another person who speaks next does not get that memory. The time is a
-  separate setting. See [assistants](assistants.md).
+- **The close time, the winding down and the memory after a close** were
+  made for a conversation that closes on silence. What becomes of them
+  is an open question below.
 
 ## Sounds of a conversation
 
@@ -212,19 +203,32 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Who sets the time after which a conversation on a personal device
+  closes? The design says the close time is set by an admin, since
+  household devices are managed by admins. Personal devices now close
+  too, and the text does not say who sets their time. For now a personal
+  device uses the same time as a household device. (Open until the
+  question on the close-time setting below is answered.)
 - How long before a conversation closes does the character start winding
   down? The design says "shortly before". Until the final time is set
   after it is seen on a device, the server wiring passes 5 seconds.
+  (Open until the question on the winding-down state below is answered.)
+- How does a conversation started by the wake word end on a device with
+  no End button, such as a household speaker? a) A spoken end ("stop",
+  "goodbye") only. b) A spoken end, or after a long silence set by an
+  admin. c) Never by itself: the device's own control ends it.
+- Does "a call never needs the wake word again" hold for a conversation
+  started by the wake word too, so a household speaker answers
+  everything said in the room until the conversation ends? a) Yes. b) No:
+  a wake-word conversation keeps a short follow-up window and needs the
+  wake word after it.
+- What becomes of the close-time setting, the winding-down state and the
+  two-minute memory after a close, now that nothing closes on silence?
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept, and is speech without a wake word on
   an idle device stored at all? Every event is now one row, and nothing
   is deleted. The access log and the settings audit log are decided
   together with this.
-- Who sets the time after which a conversation on a personal device
-  closes? The design says the close time is set by an admin, since
-  household devices are managed by admins. Personal devices now close
-  too, and the text does not say who sets their time. For now a personal
-  device uses the same time as a household device.
 - The design counts a wake that the person cancelled as a false wake.
   Summoning has no cancel path yet, so that kind is never recorded as a
   false wake in the summoning log. When is it added?

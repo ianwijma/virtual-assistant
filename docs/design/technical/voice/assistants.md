@@ -63,13 +63,11 @@ device. A household can have several, each a distinct character.
   speaker's own devices, on household devices and on other people's
   devices. The other person does not have to accept for now; that can be
   added later.
-- **A conversation is remembered for a short time only.** Closing a
-  conversation does not end its memory. The assistant remembers the
-  conversation for the person who started it, for two minutes by
-  default, on any device of the household where their voice is
-  recognised. A household device closes the conversation sooner, as set
-  out in [summoning](summoning.md), and the next wake word still carries
-  on from the memory.
+- **A conversation is remembered for a short time only.** The assistant
+  remembers the conversation for the person who started it, for two
+  minutes by default, on any device of the household where their voice is
+  recognised. What this means now that nothing closes on silence is an
+  open question in [summoning](summoning.md#open-questions).
 - **That memory is kept in memory, forgotten on restart.** After a
   restart of the server the next request starts fresh. The conversation's
   entries are stored anyway.
@@ -173,9 +171,10 @@ conversation with a start and an end, which the server tracks.
   assistant says, never the person's words. The server therefore sends
   the text the assistant speaks apart from the transcript of the person.
   The device remembers whether the line is switched on.
-- **A call has no close timer.** It never closes on silence and ends only
-  when the person ends it with End. A conversation started by the wake
-  word on a household device closes after a time without speech. See
+- **Every conversation is a call.** One started by the wake word, by
+  typing or with `call.start` stays open until the person ends it, with
+  End or `call.end`. It never closes on silence. For the whole call the
+  assistant listens without a wake word, for every request. See
   [summoning](summoning.md).
 - **The device sends three messages for a call:** `call.start`, which
   names the assistant, `call.mute`, with `muted` true or false, and
@@ -238,17 +237,5 @@ is used.
   as its speaker; on a household device the speaker is not known at the
   start, and the request is identified as after a wake word. This is how
   typed text already finds its person.
-- During a call, is the wake word ever needed again, after an answer or
-  after a listen that heard nothing? Suggested answer: no, the device
-  listens without it for the whole call, until the call ends.
-- The design says talking to an assistant, by voice or by typing, is a
-  call, and the owner decided a call has no close timer. Is a
-  conversation started by the wake word (or by typing) also a call
-  without a close timer, or does only a conversation started with
-  `call.start` have no close timer? Suggested answer: only a
-  conversation started with `call.start` is a call without a close
-  timer; a conversation started by the wake word or by typing still
-  closes 30 seconds after the last speech, and silence while muted still
-  does not close it.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
