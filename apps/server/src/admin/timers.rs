@@ -40,11 +40,11 @@ impl Admin {
                 timer: timer_set_payload(&timer),
                 state: match timer.state {
                     TimerState::Running => WireState::Running,
+                    TimerState::Paused => WireState::Paused,
                     TimerState::Ringing => WireState::Ringing,
                     TimerState::Done => WireState::Done,
                 },
-                // The core has no paused state yet.
-                remaining_ms: None,
+                remaining_ms: timer.remaining_ms,
             })
             .collect();
         self.reply(actor, envelope.id, &HouseholdTimers { timers });

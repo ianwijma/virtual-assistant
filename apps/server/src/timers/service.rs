@@ -13,8 +13,8 @@ use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::{
     DeviceRingRecord, NewTimer, NoOwnCopies, RingPlan, RingRecord, Timer, TimerBook,
-    TimerCopyHolders, TimerError, TimerId, TimerKind, Timers, plan_ring, timer_from_set, timer_key,
-    timer_set_payload,
+    TimerCopyHolders, TimerError, TimerId, TimerKind, TimerState, Timers, plan_ring,
+    timer_from_set, timer_key, timer_set_payload,
 };
 use heem_protocol::Envelope;
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
@@ -22,12 +22,14 @@ use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind,
 };
 use heem_protocol::timers::{
-    self as wire, TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED,
-    TimerCancelled, TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+    self as wire, TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
+    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled,
+    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
 };
 use serde::Serialize;
 
 use super::copies::RingSettler;
+use super::edits::Edit;
 use super::store::SqliteTimerStore;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
@@ -346,8 +348,9 @@ impl TimerService {
                 if timer.log() != *log {
                     return Ok(invalid());
                 }
-                // The change must be based on exactly the version the record has now.
-                if event.based_on != Some(state.version) {
+                // The change must be based on exactly the version the record has now,
+                // or on the one before the sender's own ring report.
+                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
                     return Ok(Appended::Refused {
                         current: serde_json::to_value(timer_set_payload(&timer)).ok(),
                         version: state.version,
@@ -461,6 +464,17 @@ impl TimerService {
                     return Ok(invalid());
                 }
                 if let Some(seq) = self.store.stopped_seq(log, &record_key, pushed.due_at)? {
+                    // A person stopping what a device rang: the finished timer
+                    // is no longer one that nobody stopped.
+                    // A version beyond the record's own is a guess, not a stop
+                    // of what the device saw.
+                    if event
+                        .based_on
+                        .is_none_or(|based_on| based_on <= state.version)
+                        && book.stopped_after_device_ring(&id, pushed.due_at)
+                    {
+                        self.commit(&mut live, book, &Events::new())?;
+                    }
                     return Ok(Appended::Duplicate(seq));
                 }
                 let Some(notifications) =
@@ -480,6 +494,83 @@ impl TimerService {
                 settle = notifications;
                 mark = Some(FlightMark::Settled((id, pushed.due_at)));
             }
+            TIMER_CHANGED | TIMER_PAUSED | TIMER_RESUMED | TIMER_EXTENDED | TIMER_RESTARTED => {
+                let Some(mut edit) = Edit::parse(&event.kind, &event.data) else {
+                    return Ok(invalid());
+                };
+                // Based on an older version: the device's due time and time
+                // left are from before its own ring, and must not come back.
+                let outdated = event
+                    .based_on
+                    .is_some_and(|based_on| based_on < state.version);
+                let id = edit.timer_id();
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).cloned() else {
+                    return Ok(Appended::Refused {
+                        current: None,
+                        version: state.version,
+                    });
+                };
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // A reminder is private to the person who set it.
+                if timer.kind == TimerKind::Reminder
+                    && timer.set_by.is_some()
+                    && event.by != timer.set_by
+                {
+                    return Ok(invalid());
+                }
+                // The change must be based on exactly the version the record has now,
+                // or on the one before the sender's own ring report.
+                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(&timer)).ok(),
+                        version: state.version,
+                    });
+                }
+                if let Edit::Changed(wire::TimerChanged {
+                    ring_on: Some(wire::TimerRingPlace::Device { device_id }),
+                    ..
+                }) = &edit
+                    && self.directory.find_device(&device_id.0).as_ref() != Some(device_id)
+                {
+                    return Ok(invalid());
+                }
+                // A state or kind that does not allow the change is refused, with
+                // the reason in the log; the timer stays as it is.
+                if !edit.fits(&timer) {
+                    return Ok(invalid());
+                }
+                // A hand edit applies only what it names: the server works out
+                // the schedule itself, and what it does not change stays.
+                if outdated && let Edit::Changed(changed) = &mut edit {
+                    changed.next_due_at = None;
+                    changed.remaining_ms = None;
+                }
+                settle = match edit.apply(&mut book, now, self.calendar.as_ref()) {
+                    Ok(settled) => settled,
+                    Err(refusal) => {
+                        tracing::debug!("timer {} change refused: {refusal}", id.0);
+                        return Ok(invalid());
+                    }
+                };
+                // A ring being sent for the occurrence this change moved is stale.
+                if let (TimerState::Running, Some(due)) = (timer.state, timer.next_due_at)
+                    && book.get(&id).and_then(|after| after.next_due_at) != Some(due)
+                {
+                    mark = Some(FlightMark::Settled((id.clone(), due)));
+                }
+                // The log keeps what the server now holds, so every device
+                // ends up with the same due time and time left.
+                let Some(effective) = book.get(&id).and_then(|after| edit.effective(after)) else {
+                    return Ok(invalid());
+                };
+                event.data = effective;
+                events.push((log.clone(), event));
+            }
             _ => return Ok(invalid()),
         }
         let appended = self.commit(&mut live, book, &events)?;
@@ -493,6 +584,31 @@ impl TimerService {
             self.settle(&settle);
         }
         Ok(answer)
+    }
+
+    /// Whether a change is based on the record as it stands: its version now, or
+    /// the version before the sender's own ring report and the stop that
+    /// followed it, which the sender could not have seen.
+    fn based_on_current(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        device: &DeviceId,
+        event: &mut NewEvent,
+        version: Version,
+    ) -> Result<bool, PortError> {
+        let current = match event.based_on {
+            Some(based_on) if based_on == version => true,
+            Some(based_on) if based_on < version => self
+                .store
+                .only_own_ring_since(log, record_key, based_on, device)?,
+            _ => false,
+        };
+        // The log takes the change on the version it is at now.
+        if current {
+            event.based_on = Some(version);
+        }
+        Ok(current)
     }
 
     /// Tell a ring being sent what a stored change did to its occurrence.

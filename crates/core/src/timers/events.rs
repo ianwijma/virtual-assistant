@@ -7,7 +7,7 @@ use crate::lists::valid_id;
 use crate::notifications::schedule::{LocalCalendar, Weekday};
 
 use super::book::TimerError;
-use super::model::{NewTimer, Timer, TimerId, TimerKind, TimerState};
+use super::model::{NewTimer, Timer, TimerEdit, TimerId, TimerKind, TimerState};
 use super::schedule::first_due;
 
 /// The record key of a timer in the event logs.
@@ -156,6 +156,87 @@ pub fn timer_from_set(
         },
         state: TimerState::Running,
         next_due_at: Some(next_due_at),
+        remaining_ms: None,
+        finished_by_device_ring: false,
         created_at: now,
+    })
+}
+
+fn wire_id(id: &TimerId) -> heem_protocol::ids::TimerId {
+    heem_protocol::ids::TimerId(id.0.clone())
+}
+
+/// The edit a `timer.changed` payload asks for.
+pub fn timer_edit_from_changed(changed: &wire::TimerChanged) -> TimerEdit {
+    TimerEdit {
+        label: changed.label.clone(),
+        ring_on: changed.ring_on.as_ref().map(|place| match place {
+            wire::TimerRingPlace::SetOnDevice => None,
+            wire::TimerRingPlace::Device { device_id } => Some(device_id.clone()),
+        }),
+        duration_ms: changed.duration_ms,
+        minute_of_day: changed.minute_of_day,
+        repeat_days: changed
+            .repeat_days
+            .as_ref()
+            .map(|days| days.iter().map(|day| core_weekday(*day)).collect()),
+    }
+}
+
+/// The `timer.changed` payload for `edit`, with the timer as it stands after it.
+pub fn timer_changed_payload(timer: &Timer, edit: &TimerEdit) -> wire::TimerChanged {
+    wire::TimerChanged {
+        timer_id: wire_id(&timer.id),
+        label: edit.label.clone(),
+        duration_ms: edit.duration_ms,
+        minute_of_day: edit.minute_of_day,
+        repeat_days: edit
+            .repeat_days
+            .as_ref()
+            .map(|days| days.iter().map(|day| wire_weekday(*day)).collect()),
+        ring_on: edit.ring_on.as_ref().map(|place| match place {
+            None => wire::TimerRingPlace::SetOnDevice,
+            Some(device) => wire::TimerRingPlace::Device {
+                device_id: device.clone(),
+            },
+        }),
+        next_due_at: timer.next_due_at,
+        remaining_ms: timer.remaining_ms,
+    }
+}
+
+/// The `timer.paused` payload of a timer that is paused.
+pub fn timer_paused_payload(timer: &Timer) -> Option<wire::TimerPaused> {
+    Some(wire::TimerPaused {
+        timer_id: wire_id(&timer.id),
+        remaining_ms: timer
+            .remaining_ms
+            .filter(|_| timer.state == TimerState::Paused)?,
+    })
+}
+
+/// The `timer.resumed` payload of a timer that is running again.
+pub fn timer_resumed_payload(timer: &Timer) -> Option<wire::TimerResumed> {
+    Some(wire::TimerResumed {
+        timer_id: wire_id(&timer.id),
+        next_due_at: timer.next_due_at?,
+    })
+}
+
+/// The `timer.extended` payload of a timer that got `added_ms` more time.
+pub fn timer_extended_payload(timer: &Timer, added_ms: u64) -> wire::TimerExtended {
+    wire::TimerExtended {
+        timer_id: wire_id(&timer.id),
+        added_ms,
+        next_due_at: timer.next_due_at,
+        remaining_ms: timer.remaining_ms,
+    }
+}
+
+/// The `timer.restarted` payload of a timer that was started again.
+pub fn timer_restarted_payload(timer: &Timer) -> Option<wire::TimerRestarted> {
+    Some(wire::TimerRestarted {
+        timer_id: wire_id(&timer.id),
+        next_due_at: timer.next_due_at?,
     })
 }

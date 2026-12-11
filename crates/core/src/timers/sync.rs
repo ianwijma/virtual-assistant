@@ -4,8 +4,10 @@
 use heem_protocol::ids::{ChangeId, LogId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
-    TIMER_CANCELLED, TIMER_RANG, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED, TimerCancelled,
-    TimerKind, TimerRang, TimerRangOnDevice, TimerSet, TimerState, TimerStopped,
+    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
+    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged,
+    TimerExtended, TimerKind, TimerPaused, TimerRang, TimerRangOnDevice, TimerRestarted,
+    TimerResumed, TimerSet, TimerState, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -26,6 +28,8 @@ pub struct ViewTimer {
     /// The occurrence the timer waits for, as the server counts it: it moves
     /// on to the next repeat when an occurrence rings. None when there is none.
     pub next_due_at: Option<Timestamp>,
+    /// The time left of a paused timer. None unless the timer is paused.
+    pub remaining_ms: Option<u64>,
     /// The occurrences that rang, by the moment they were due.
     pub rang_due_at: Vec<Timestamp>,
     /// The occurrences that were stopped, by the moment they were due.
@@ -33,6 +37,61 @@ pub struct ViewTimer {
 }
 
 impl ViewTimer {
+    /// The timer counts down to `due`.
+    fn run_until(&mut self, due: Timestamp) {
+        self.state = TimerState::Running;
+        self.next_due_at = Some(due);
+        self.remaining_ms = None;
+    }
+
+    /// Take a hand edit in. The next due time and the time left are the ones
+    /// the editing device worked out.
+    fn change(&mut self, changed: TimerChanged) {
+        if let Some(label) = changed.label {
+            self.set.label = label;
+        }
+        if let Some(length) = changed.duration_ms {
+            self.set.duration_ms = Some(length);
+        }
+        if let Some(minute) = changed.minute_of_day {
+            self.set.minute_of_day = Some(minute);
+        }
+        let repeat_cleared = changed.repeat_days.as_ref().is_some_and(Vec::is_empty);
+        if let Some(days) = changed.repeat_days {
+            self.set.repeat_days = days;
+        }
+        match changed.ring_on {
+            Some(heem_protocol::timers::TimerRingPlace::SetOnDevice) => {
+                self.set.ring_on = Some(self.set.set_on.clone());
+            }
+            Some(heem_protocol::timers::TimerRingPlace::Device { device_id }) => {
+                self.set.ring_on = Some(device_id);
+            }
+            None => {}
+        }
+        match self.state {
+            TimerState::Paused => {
+                if changed.remaining_ms.is_some() {
+                    self.remaining_ms = changed.remaining_ms;
+                }
+            }
+            TimerState::Running | TimerState::Ringing => {
+                if changed.next_due_at.is_some() {
+                    self.next_due_at = changed.next_due_at;
+                    // A running timer restarted by the edit is running; a ringing
+                    // repeat keeps ringing until it is stopped.
+                    if self.state == TimerState::Running {
+                        self.remaining_ms = None;
+                    }
+                } else if repeat_cleared && self.state == TimerState::Ringing {
+                    // No repeat is left: no occurrence follows the one that rings.
+                    self.next_due_at = None;
+                }
+            }
+            TimerState::Done => {}
+        }
+    }
+
     fn finish_occurrence(&mut self) {
         self.state = if self.next_due_at.is_none() {
             TimerState::Done
@@ -63,8 +122,19 @@ impl ViewTimer {
             } else {
                 TimerState::Done
             };
-        } else if self.is_latest_ring(due_at) {
+        } else if self.is_latest_ring(due_at) && self.occurrence_is_current() {
             self.next_due_at = next_due_at;
+        }
+    }
+
+    /// Whether a report about the latest occurrence that rang may still change
+    /// the timer. Not after a pause, nor after a restart of a timer, which
+    /// waits for its own due time now.
+    fn occurrence_is_current(&self) -> bool {
+        match self.state {
+            TimerState::Paused => false,
+            TimerState::Running => self.set.kind != TimerKind::Timer,
+            TimerState::Ringing | TimerState::Done => true,
         }
     }
 
@@ -140,6 +210,7 @@ impl TimerView {
                     set,
                     version,
                     state: TimerState::Running,
+                    remaining_ms: None,
                     rang_due_at: Vec::new(),
                     stopped_due_at: Vec::new(),
                 });
@@ -193,12 +264,65 @@ impl TimerView {
                     if !timer.stopped_due_at.contains(&stopped.due_at) {
                         timer.stopped_due_at.push(stopped.due_at);
                     }
-                    if timer.is_latest_ring(stopped.due_at)
+                    if (timer.is_latest_ring(stopped.due_at) && timer.occurrence_is_current())
                         || timer.next_due_at == Some(stopped.due_at)
                     {
                         timer.next_due_at = stopped.next_due_at;
                         timer.finish_occurrence();
                     }
+                }
+            }
+            TIMER_PAUSED => {
+                let Ok(paused) = serde_json::from_value::<TimerPaused>(event.data.clone()) else {
+                    return;
+                };
+                if let Some(timer) = self.timer_mut(&paused.timer_id.0) {
+                    timer.version = version;
+                    timer.state = TimerState::Paused;
+                    timer.next_due_at = None;
+                    timer.remaining_ms = Some(paused.remaining_ms);
+                }
+            }
+            TIMER_RESUMED => {
+                let Ok(resumed) = serde_json::from_value::<TimerResumed>(event.data.clone()) else {
+                    return;
+                };
+                if let Some(timer) = self.timer_mut(&resumed.timer_id.0) {
+                    timer.version = version;
+                    timer.run_until(resumed.next_due_at);
+                }
+            }
+            TIMER_RESTARTED => {
+                let Ok(restarted) = serde_json::from_value::<TimerRestarted>(event.data.clone())
+                else {
+                    return;
+                };
+                if let Some(timer) = self.timer_mut(&restarted.timer_id.0) {
+                    timer.version = version;
+                    timer.run_until(restarted.next_due_at);
+                }
+            }
+            TIMER_EXTENDED => {
+                let Ok(extended) = serde_json::from_value::<TimerExtended>(event.data.clone())
+                else {
+                    return;
+                };
+                if let Some(timer) = self.timer_mut(&extended.timer_id.0) {
+                    timer.version = version;
+                    match (extended.next_due_at, extended.remaining_ms) {
+                        (Some(due), _) => timer.run_until(due),
+                        (None, Some(left)) => timer.remaining_ms = Some(left),
+                        (None, None) => {}
+                    }
+                }
+            }
+            TIMER_CHANGED => {
+                let Ok(changed) = serde_json::from_value::<TimerChanged>(event.data.clone()) else {
+                    return;
+                };
+                if let Some(timer) = self.timer_mut(&changed.timer_id.0) {
+                    timer.version = version;
+                    timer.change(changed);
                 }
             }
             _ => {}
@@ -254,6 +378,109 @@ pub fn cancel_timer_change(
         kind: TIMER_CANCELLED.to_string(),
         data: serde_json::to_value(cancelled).unwrap_or_default(),
     }
+}
+
+/// A change to a timer that was already set. It must be based on the version the
+/// device holds.
+fn edit_change(
+    change: ChangeId,
+    log: LogId,
+    id: &heem_protocol::ids::TimerId,
+    based_on: Version,
+    kind: &str,
+    data: serde_json::Value,
+) -> Change {
+    Change {
+        change,
+        log,
+        record_key: Some(timer_key(&TimerId(id.0.clone()))),
+        based_on: Some(based_on),
+        kind: kind.to_string(),
+        data,
+    }
+}
+
+/// The change that edits a timer by hand.
+pub fn change_timer_change(
+    change: ChangeId,
+    log: LogId,
+    based_on: Version,
+    changed: &TimerChanged,
+) -> Change {
+    let data = serde_json::to_value(changed).unwrap_or_default();
+    edit_change(
+        change,
+        log,
+        &changed.timer_id,
+        based_on,
+        TIMER_CHANGED,
+        data,
+    )
+}
+
+/// The change that pauses a timer.
+pub fn pause_timer_change(
+    change: ChangeId,
+    log: LogId,
+    based_on: Version,
+    paused: &TimerPaused,
+) -> Change {
+    let data = serde_json::to_value(paused).unwrap_or_default();
+    edit_change(change, log, &paused.timer_id, based_on, TIMER_PAUSED, data)
+}
+
+/// The change that resumes a paused timer.
+pub fn resume_timer_change(
+    change: ChangeId,
+    log: LogId,
+    based_on: Version,
+    resumed: &TimerResumed,
+) -> Change {
+    let data = serde_json::to_value(resumed).unwrap_or_default();
+    edit_change(
+        change,
+        log,
+        &resumed.timer_id,
+        based_on,
+        TIMER_RESUMED,
+        data,
+    )
+}
+
+/// The change that gives a timer more time.
+pub fn extend_timer_change(
+    change: ChangeId,
+    log: LogId,
+    based_on: Version,
+    extended: &TimerExtended,
+) -> Change {
+    let data = serde_json::to_value(extended).unwrap_or_default();
+    edit_change(
+        change,
+        log,
+        &extended.timer_id,
+        based_on,
+        TIMER_EXTENDED,
+        data,
+    )
+}
+
+/// The change that restarts a timer at its full length.
+pub fn restart_timer_change(
+    change: ChangeId,
+    log: LogId,
+    based_on: Version,
+    restarted: &TimerRestarted,
+) -> Change {
+    let data = serde_json::to_value(restarted).unwrap_or_default();
+    edit_change(
+        change,
+        log,
+        &restarted.timer_id,
+        based_on,
+        TIMER_RESTARTED,
+        data,
+    )
 }
 
 /// The change that tells the server a device rang a timer itself. A ring is a

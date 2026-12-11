@@ -7,15 +7,17 @@ use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_protocol::ids::{DeviceId, LogId, Seq, Version};
 use heem_protocol::sync::LogEvent;
 use heem_protocol::timers::{
-    TIMER_CANCELLED, TIMER_EVENT_PREFIX, TIMER_RANG_ON_DEVICE, TIMER_SET, TIMER_STOPPED,
+    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EVENT_PREFIX, TIMER_EXTENDED, TIMER_PAUSED,
+    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED,
 };
 
 use super::service::TimerService;
 
 /// An event log with the timer events a device pushes sent to the timer service.
 ///
-/// A device may push `timer.set`, `timer.cancelled`, `timer.rang_on_device` and
-/// `timer.stopped`. The service applies them to its timers and writes them to
+/// A device may push `timer.set`, `timer.cancelled`, `timer.rang_on_device`,
+/// `timer.stopped`, `timer.changed`, `timer.paused`, `timer.resumed`,
+/// `timer.extended` and `timer.restarted`. The service applies them to its timers and writes them to
 /// the log in one transaction. `timer.rang` is the server's alone, and a
 /// `timer:` record key belongs to timer events only. Everything else goes to the
 /// inner log.
@@ -49,7 +51,8 @@ impl EventLog for TimersEventLog {
         event: NewEvent,
     ) -> Result<Appended, PortError> {
         match event.kind.as_str() {
-            TIMER_SET | TIMER_CANCELLED | TIMER_RANG_ON_DEVICE | TIMER_STOPPED => {
+            TIMER_SET | TIMER_CANCELLED | TIMER_RANG_ON_DEVICE | TIMER_STOPPED | TIMER_CHANGED
+            | TIMER_PAUSED | TIMER_RESUMED | TIMER_EXTENDED | TIMER_RESTARTED => {
                 self.timers.device_change(device, log, event)
             }
             _ if is_timer_event(&event) => Ok(refused()),

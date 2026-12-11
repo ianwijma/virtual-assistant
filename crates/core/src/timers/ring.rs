@@ -149,6 +149,8 @@ mod tests {
             repeat_days: Vec::new(),
             state: TimerState::Running,
             next_due_at: Some(Timestamp(60_000)),
+            remaining_ms: None,
+            finished_by_device_ring: false,
             created_at: Timestamp(0),
         }
     }

@@ -38,6 +38,7 @@ fn a_timer_round_trips_with_its_repeat_days() {
         repeat_days: vec![Weekday::Monday, Weekday::Friday],
         started_at: None,
         next_due_at: Some(Timestamp(1_700_000_000_000)),
+        remaining_ms: None,
         timer_state: TimerState::Running,
         last_rang_due_at: None,
         version: Version(4),
@@ -46,6 +47,13 @@ fn a_timer_round_trips_with_its_repeat_days() {
     assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
 
     alarm.repeat_days = vec![Weekday::Sunday];
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    // A paused timer keeps the time left, and has no next due time.
+    alarm.timer_state = TimerState::Paused;
+    alarm.next_due_at = None;
+    alarm.remaining_ms = Some(45_000);
     store.save_timer(&alarm).unwrap();
     assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
 
@@ -73,6 +81,7 @@ fn forgetting_the_sign_in_removes_saved_timers() {
         repeat_days: vec![Weekday::Monday],
         started_at: None,
         next_due_at: Some(Timestamp(1_700_000_000_000)),
+        remaining_ms: None,
         timer_state: TimerState::Running,
         last_rang_due_at: None,
         version: Version(1),
