@@ -1,0 +1,289 @@
+import type { Role } from "@heem/bridge";
+import {
+  Avatar,
+  Banner,
+  Button,
+  Code,
+  PageHead,
+  Row,
+  Segmented,
+  SettingsGroup,
+  Sheet,
+  SheetLayer,
+} from "@heem/ui";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
+
+/** What the open sheet is for. */
+type Open = { kind: "remove" } | { kind: "code"; issued: IssuedCode };
+
+const PHOTO_TYPES = "image/jpeg,image/png,image/webp";
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
+function timeOf(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** A sheet over the whole panel: the dimmed layer fills the window. */
+function Layer(props: { onDismiss: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-[0px] z-[10]">
+      <SheetLayer onDismiss={props.onDismiss}>{props.children}</SheetLayer>
+    </div>
+  );
+}
+
+export type PersonPageProps = {
+  api: PeopleApi;
+  /** The id of the person whose page this is. */
+  person: string;
+  /** The photo address, when the person has one. */
+  photo?: string;
+  /** Called after a role, removal or restore, so the list can be read again. */
+  onChanged: () => void;
+  /** Called after a photo was uploaded, so the photo can be fetched again. */
+  onPhotoUploaded: (person: string) => void;
+};
+
+/** One person: their details, and what an admin may do with them. */
+export function PersonPage(props: PersonPageProps) {
+  const { api, person, photo, onChanged, onPhotoUploaded } = props;
+  const [detail, setDetail] = useState<PersonDetail>();
+  const [accent, setAccent] = useState<string>();
+  const [problem, setProblem] = useState("");
+  const [open, setOpen] = useState<Open | undefined>();
+  const [working, setWorking] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(() => {
+    api.getPerson(person).then(
+      (found) => setDetail(found),
+      (error: unknown) => setProblem(messageOf(error)),
+    );
+  }, [api, person]);
+
+  useEffect(() => {
+    setDetail(undefined);
+    setAccent(undefined);
+    setProblem("");
+    setOpen(undefined);
+    load();
+    // The accent is a nicety: when it cannot be read, "Follows the household" shows.
+    api.readAccent(person).then(setAccent, () => undefined);
+  }, [api, person, load]);
+
+  const run = (job: () => Promise<void>, after?: () => void) => {
+    setWorking(true);
+    setProblem("");
+    job().then(
+      () => {
+        setWorking(false);
+        after?.();
+        load();
+        onChanged();
+      },
+      (error: unknown) => {
+        setWorking(false);
+        setProblem(messageOf(error));
+      },
+    );
+  };
+
+  if (!detail) {
+    return problem ? <Banner kind="error">{problem}</Banner> : null;
+  }
+  const { name, role, removed } = detail;
+  const roleWord = role === "admin" ? "Admin" : "Member";
+  const count = detail.devices.length;
+
+  const upload = (file: File | undefined) => {
+    if (!file) return;
+    run(
+      () => api.uploadPhoto(person, file),
+      () => onPhotoUploaded(person),
+    );
+  };
+
+  const giveCode = () => {
+    setWorking(true);
+    setProblem("");
+    api.issueSignInCode(detail.email).then(
+      (issued) => {
+        setWorking(false);
+        setOpen({ kind: "code", issued });
+      },
+      (error: unknown) => {
+        setWorking(false);
+        setProblem(messageOf(error));
+      },
+    );
+  };
+
+  return (
+    <>
+      <PageHead
+        path={["People", name]}
+        leading={
+          <Avatar size={64} name={name} photo={photo}>
+            {name.slice(0, 1).toUpperCase()}
+          </Avatar>
+        }
+        title={name}
+        sentence={roleWord}
+      />
+      {problem ? <Banner kind="error">{problem}</Banner> : null}
+      {removed ? (
+        <Banner
+          action={
+            <Button
+              kind="primary"
+              size="small"
+              disabled={working}
+              onClick={() => run(() => api.restore(person))}
+            >
+              Restore
+            </Button>
+          }
+        >
+          Removed
+        </Banner>
+      ) : null}
+      <SettingsGroup
+        heading="Person"
+        sentence="A person is marked by a ring in their accent, with their photo or their initial."
+      >
+        <Row title="Name" description={name} />
+        <Row
+          title="Photo"
+          description={photo ? "Set" : "None, the initial is shown"}
+          end={
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                hidden
+                accept={PHOTO_TYPES}
+                data-testid="photo-input"
+                onChange={(event) => {
+                  upload(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+              <Button
+                kind="quiet"
+                disabled={working}
+                onClick={() => fileInput.current?.click()}
+              >
+                Upload photo
+              </Button>
+            </>
+          }
+        />
+        <Row title="Email" description={detail.email} />
+        <Row
+          title="Role"
+          end={
+            <Segmented
+              disabled={working || removed}
+              value={role}
+              onValueChange={(next) =>
+                run(() => api.setRole(person, next as Role))
+              }
+              options={[
+                { value: "member", label: "Member" },
+                { value: "admin", label: "Admin" },
+              ]}
+            />
+          }
+        />
+        <Row title="Accent" description={accent ?? "Follows the household"} />
+        <Row
+          title="Devices"
+          description={`${count} ${count === 1 ? "device" : "devices"}`}
+        />
+        {/* Provisional: an admin gives a sign-in code from the person's page (Q2). */}
+        {removed ? null : (
+          <Row
+            title="Give a sign-in code"
+            description="For a person who cannot get the mailed code."
+            onClick={giveCode}
+            disabled={working}
+          />
+        )}
+      </SettingsGroup>
+      {/* Provisional: removing is a sheet with Cancel and Remove, not a typed word (Q1). */}
+      {removed ? null : (
+        <SettingsGroup heading="Remove">
+          <Row
+            danger
+            title="Remove this person"
+            description="Takes them out of the household. An admin can restore them."
+            onClick={() => setOpen({ kind: "remove" })}
+          />
+        </SettingsGroup>
+      )}
+      {open?.kind === "remove" ? (
+        <Layer onDismiss={() => setOpen(undefined)}>
+          <Sheet
+            kind="form"
+            title={`Remove ${name}?`}
+            onClose={() => setOpen(undefined)}
+            actions={
+              <>
+                <Button onClick={() => setOpen(undefined)}>Cancel</Button>
+                <Button
+                  kind="danger"
+                  disabled={working}
+                  onClick={() =>
+                    run(
+                      () => api.remove(person),
+                      () => setOpen(undefined),
+                    )
+                  }
+                >
+                  Remove
+                </Button>
+              </>
+            }
+          >
+            <p className="type-body m-[0]">
+              Takes them out of the household. An admin can restore them.
+            </p>
+          </Sheet>
+        </Layer>
+      ) : null}
+      {open?.kind === "code" ? (
+        <Layer onDismiss={() => setOpen(undefined)}>
+          <Sheet
+            kind="form"
+            title={`Sign-in code for ${name}`}
+            onClose={() => setOpen(undefined)}
+            actions={<Button onClick={() => setOpen(undefined)}>Done</Button>}
+          >
+            <Code
+              readOnly
+              aria-label="Sign-in code"
+              length={open.issued.code.length}
+              value={open.issued.code}
+            />
+            <p className="type-body m-[0]">
+              Valid until {timeOf(open.issued.validUntil)}
+            </p>
+          </Sheet>
+        </Layer>
+      ) : null}
+    </>
+  );
+}
