@@ -61,67 +61,12 @@ pub struct VoiceEngines {
     pub speech_gate: Arc<dyn Fn() -> Box<dyn SpeechGate> + Send + Sync>,
 }
 
-/// The engines the server holds now, shared with the running voice loops.
-type SharedEngines = Arc<Mutex<Option<VoiceEngines>>>;
-
-fn no_engines() -> PortError {
-    PortError::other("the speech engines were removed")
-}
-
-/// The speech to text of a running loop: each turn's stream is opened on the engine the
-/// server holds then, so a replaced engine is used from the next turn and a removed one
-/// ends the listening.
-struct CurrentSpeechToText(SharedEngines);
-
-#[async_trait::async_trait]
-impl SpeechToText for CurrentSpeechToText {
-    async fn transcribe(
-        &self,
-        settings: SttSettings,
-        audio: heem_core::ports::Stream<'static, heem_protocol::audio::AudioFrame>,
-    ) -> Result<
-        heem_core::ports::Stream<'static, heem_core::ports::speech_to_text::SttEvent>,
-        PortError,
-    > {
-        let engine = self
-            .0
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|engines| engines.speech_to_text.clone())
-            .ok_or_else(no_engines)?;
-        engine.transcribe(settings, audio).await
-    }
-}
-
-/// The text to speech of a running loop: each answer is spoken by the engine the server
-/// holds when it starts.
-struct CurrentTextToSpeech(SharedEngines);
-
-#[async_trait::async_trait]
-impl TextToSpeech for CurrentTextToSpeech {
-    async fn speak(
-        &self,
-        voice: Voice,
-        clauses: heem_core::ports::Stream<'static, heem_core::ports::text_to_speech::Clause>,
-    ) -> Result<
-        heem_core::ports::Stream<'static, heem_core::ports::text_to_speech::SpeechChunk>,
-        PortError,
-    > {
-        let engine = self
-            .0
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|engines| engines.text_to_speech.clone())
-            .ok_or_else(no_engines)?;
-        engine.speak(voice, clauses).await
-    }
-}
-
 /// What the server needs to start a voice loop for a device, and the engines it runs on.
 pub struct VoiceWiring {
-    engines: SharedEngines,
+    engines: Mutex<Option<VoiceEngines>>,
+    /// Counts the changes of the voice slot (new engines or cleared). A session started
+    /// at an older count is stale.
+    slot_changes: AtomicU64,
     database: Database,
     clock: Arc<dyn Clock>,
     assistants: Arc<AssistantStore>,
@@ -147,7 +92,8 @@ impl VoiceWiring {
         wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     ) -> Self {
         Self {
-            engines: Arc::new(Mutex::new(None)),
+            engines: Mutex::new(None),
+            slot_changes: AtomicU64::new(0),
             settings: SqliteSettingStore::new(database.clone()),
             database,
             clock,
@@ -186,13 +132,29 @@ impl VoiceWiring {
     /// Give the server its speech engines. They are kept in memory only.
     pub fn set_engines(&self, engines: VoiceEngines) {
         *self.engines.lock().unwrap() = Some(engines);
+        self.slot_changes.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Take the engines away: a provider was cleared or a side is missing, so a new
-    /// voice session must not start on a stale pair. Loops already running stop hearing
-    /// and speaking from their next turn on.
+    /// voice session must not start on a stale pair. Loops already running keep theirs
+    /// until the connection recycles them (see [`Self::stale_and_idle`]).
     pub fn clear_engines(&self) {
         *self.engines.lock().unwrap() = None;
+        self.slot_changes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// How many times the voice slot has changed. A connection notes it before it starts
+    /// a session; a later change makes that session stale.
+    pub fn slot_changes(&self) -> u64 {
+        self.slot_changes.load(Ordering::SeqCst)
+    }
+
+    /// Whether a session started at `started_at` (a [`Self::slot_changes`] count) runs on
+    /// engines the slot no longer holds, and the device is between requests. Only then
+    /// may it be closed: a request is never cut off.
+    pub fn stale_and_idle(&self, device: &DeviceId, started_at: u64) -> bool {
+        self.slot_changes() != started_at
+            && self.summoner.lock().unwrap().state(device) == SummoningState::Idle
     }
 
     /// Enrolment over the voice store and the matcher. `None` when there are no engines.
@@ -276,8 +238,8 @@ impl VoiceWiring {
             link,
         ));
         let parts = VoiceParts {
-            stt: Arc::new(CurrentSpeechToText(self.engines.clone())),
-            tts: Arc::new(CurrentTextToSpeech(self.engines.clone())),
+            stt: engines.speech_to_text,
+            tts: engines.text_to_speech,
             stt_settings: SttSettings {
                 language: self.household_text(SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
                 early_end_ms: EARLY_END_MS,
