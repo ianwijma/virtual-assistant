@@ -756,6 +756,67 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
     setup.server.shutdown().await;
 }
 
+// A voice slot that changed marks the running loop stale: once the device is idle, the next
+// frame closes it and starts a new one on the engines now held.
+#[tokio::test]
+async fn a_stale_loop_is_recycled_at_the_next_frame_when_idle() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it", "Hey Jeff, old engine"]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut first = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut first,
+        Duration::from_secs(5),
+        |heard| {
+            heard
+                .texts
+                .iter()
+                .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+    setup
+        .client
+        .send(&Played {
+            samples_played: 10_000_000,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    collect(
+        &mut setup.client,
+        &mut first,
+        Duration::from_secs(3),
+        |heard| heard.states.last() == Some(&DeviceState::Idle),
+    )
+    .await;
+
+    // Cleared, then restored with another recogniser.
+    setup.server.state.voice.clear_engines();
+    setup.server.state.voice.set_engines(VoiceEngines {
+        speech_to_text: Arc::new(ScriptedStt::new(vec!["Hey Jeff, new engine"])),
+        text_to_speech: Arc::new(FakeTextToSpeech::new()),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speech_gate: Arc::new(|| Box::new(LoudnessGate)),
+    });
+    say(&mut setup.client, 6, 4).await;
+    let mut second = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut second,
+        Duration::from_secs(5),
+        |heard| {
+            heard
+                .texts
+                .iter()
+                .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+    assert_eq!(second.heard_text(), "new engine", "{:?}", second.texts);
+    setup.server.shutdown().await;
+}
+
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
 // device goes Idle: the word is not the start of a request (decision 1432).
 #[tokio::test]
