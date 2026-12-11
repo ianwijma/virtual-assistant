@@ -1,0 +1,68 @@
+/// <reference types="node" />
+// A tiny stand-in for Ollama's `/api/chat`, for the Android voice proof.
+// The first chat request that offers `notifications.send` (and has no tool
+// result yet) is answered with a call of that tool, with the arguments in
+// STUB_TOOL_ARGS (JSON). Every other request is answered with a short text.
+// `POST /arm` makes the next such request call the tool again.
+//
+//   STUB_PORT=11434 STUB_TOOL_ARGS='{"person":"Admin","title":"Hello"}' bun scripts/stub-ollama.ts
+
+// The server reaches it at Ollama's default address, 127.0.0.1:11434.
+const port = Number(process.env.STUB_PORT ?? 11434);
+const toolArgs = JSON.parse(
+  process.env.STUB_TOOL_ARGS ?? '{"person":"admin","title":"Heem proof"}',
+);
+let armed = 1;
+
+type Message = { role: string; content?: string };
+type Tool = { function: { name: string } };
+
+function lines(...objects: unknown[]) {
+  return objects.map((object) => `${JSON.stringify(object)}\n`).join("");
+}
+
+Bun.serve({
+  hostname: "127.0.0.1",
+  port,
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/arm") {
+      armed += 1;
+      return new Response("armed\n");
+    }
+    if (url.pathname !== "/api/chat")
+      return new Response("{}", { status: 404 });
+    const body = (await request.json()) as {
+      messages?: Message[];
+      tools?: Tool[];
+    };
+    const messages = body.messages ?? [];
+    const offersTool = (body.tools ?? []).some(
+      (tool) => tool.function.name === "notifications.send",
+    );
+    const answered = messages.some((message) => message.role === "tool");
+    const callTool = offersTool && !answered && armed > 0;
+    console.log(
+      `[stub-ollama] chat: ${messages.length} messages, tool offered=${offersTool}, answered=${answered}, calling=${callTool}`,
+    );
+    const piece = (content: string, extra: object = {}) => ({
+      model: "stub",
+      created_at: new Date().toISOString(),
+      message: { role: "assistant", content, ...extra },
+      done: false,
+    });
+    const end = { ...piece(""), done: true, done_reason: "stop" };
+    let text: string;
+    if (callTool) {
+      armed -= 1;
+      const call = { name: "notifications.send", arguments: toolArgs };
+      text = lines(piece("", { tool_calls: [{ function: call }] }), end);
+    } else {
+      text = lines(piece("Done. "), piece("I sent it."), end);
+    }
+    return new Response(text, {
+      headers: { "content-type": "application/x-ndjson" },
+    });
+  },
+});
+console.log(`[stub-ollama] listening on 127.0.0.1:${port}`);
