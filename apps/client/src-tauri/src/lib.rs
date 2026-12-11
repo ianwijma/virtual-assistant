@@ -1,9 +1,13 @@
 //! The Heem app (desktop and Android): the page talks to the bridge, and the
 //! bridge to the real relay core, which talks to the server over a TLS
-//! connection pinned to the server's key. A fake core that answers by rules
-//! stands in for screenshot walks (`HEEM_CLIENT_WALK`) and for
-//! `HEEM_CLIENT_FAKE=1`.
+//! connection pinned to the server's key. The set-up page finds servers on
+//! the home network with a running search (`discovery_start` and
+//! `discovery_stop`, with the servers as events). A fake core that
+//! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
+//! for `HEEM_CLIENT_FAKE=1`.
 
+#[cfg(desktop)]
+mod discovery;
 mod fake_core;
 mod figures;
 mod storage;
@@ -30,8 +34,12 @@ use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The page, for `HEEM_CLIENT_WALK`: the page walks itself through the
 /// screens, for screenshots. Empty or `1` is the plain walk, anything else
-/// names a variant, such as `refused` or `household`.
+/// names a variant, such as `refused` or `household`. In development builds
+/// only: a release always opens the plain page.
 fn page() -> String {
+    if !cfg!(debug_assertions) {
+        return "index.html".to_owned();
+    }
     match std::env::var("HEEM_CLIENT_WALK") {
         Err(_) => "index.html".to_owned(),
         Ok(walk) if walk.is_empty() || walk == "1" => "index.html?walk".to_owned(),
@@ -39,10 +47,12 @@ fn page() -> String {
     }
 }
 
-/// Whether the fake core answers: for a walk, or when asked for.
+/// Whether the fake core answers: for a walk, or when asked for. In
+/// development builds only: a release always uses the real core.
 fn use_fake_core() -> bool {
-    std::env::var_os("HEEM_CLIENT_WALK").is_some()
-        || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1")
+    cfg!(debug_assertions)
+        && (std::env::var_os("HEEM_CLIENT_WALK").is_some()
+            || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1"))
 }
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -198,7 +208,7 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
             let bridge = if fake {
@@ -215,12 +225,25 @@ pub fn run() {
                 .decorations(true);
             window.build()?;
             Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            heem_bridge::tauri::bridge_send,
-            heem_bridge::tauri::bridge_ready,
-            heem_bridge::tauri::bridge_closed
-        ])
+        });
+    // Finding servers is the desktop's own; Android uses the system's API.
+    #[cfg(desktop)]
+    let builder = builder.manage(discovery::Searching::default());
+    #[cfg(desktop)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        heem_bridge::tauri::bridge_send,
+        heem_bridge::tauri::bridge_ready,
+        heem_bridge::tauri::bridge_closed,
+        discovery::discovery_start,
+        discovery::discovery_stop
+    ]);
+    #[cfg(mobile)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        heem_bridge::tauri::bridge_send,
+        heem_bridge::tauri::bridge_ready,
+        heem_bridge::tauri::bridge_closed
+    ]);
+    builder
         .run(tauri::generate_context!())
         .expect("error while running Heem");
 }
