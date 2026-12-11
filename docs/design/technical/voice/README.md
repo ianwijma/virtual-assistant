@@ -73,7 +73,7 @@ project works and is the starting point here. The detail is in
   [the protocol](../server/protocol.md#playback-position-and-stopping-speech)),
   so speech needs no clause number. A device sends microphone audio only
   once the server has signed the device in on that connection, never
-  during set-up before sign-in (decision 1450).
+  during set-up before sign-in (decision 1460).
 - **Narrow, streaming interfaces:** each provider takes a stream and
   returns a stream, and stops at once when interrupted.
 - **Answering early:** the assistant starts preparing an answer at the

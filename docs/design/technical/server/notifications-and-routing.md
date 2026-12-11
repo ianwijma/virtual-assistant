@@ -196,6 +196,11 @@ approvals and questions from an assistant. How it looks is in
   [modules](../modules/README.md).
 - An admin can view and change a person's routing, to help when
   notifications do not arrive.
+- **The Routing admin page** is a list of people. For each person it shows
+  their rules, with What, When and Where as chips and How as Silently,
+  With a sound or Spoken aloud. An admin adds and removes a rule, and sets
+  quiet hours from and to in half-hour steps. The fallback line is
+  read-only. Household source rules come as a later step.
 - The system does not rely on guessing the nearest device, because that is
   unreliable.
 
@@ -275,6 +280,11 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
+- Does an admin change another person's notification routing, or only
+  view it? The work package "Admin pages: features" says view and change,
+  and the Routing page is built that way. The owner later said that
+  notifications for other people should not be configured in the admin
+  panel. Until answered, the page stays as built.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
