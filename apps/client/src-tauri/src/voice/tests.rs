@@ -4,6 +4,7 @@
 //! in real time.
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -27,7 +28,11 @@ use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::{RunningServer, ServerConfig, start};
+use heem_voice::audio::{f32_to_i16, i16_to_f32, read_wav, resample};
 use heem_voice::stream::LoudnessGate;
+use heem_voice::stt::LocalSpeechToText;
+use heem_voice::tts::{KokoroVoice, LocalTextToSpeech};
+use heem_voice::vad::SpeechDetector;
 use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
@@ -189,6 +194,8 @@ struct RoomState {
     played_since_stop: u64,
     /// Samples played over the whole run.
     played_total: u64,
+    /// Of those, the samples that are not near silence.
+    loud_played: u64,
     /// The last frames the speaker played, newest at the back.
     recent: VecDeque<Vec<i16>>,
     /// What the person will say, the samples not yet heard by the microphone.
@@ -225,6 +232,16 @@ impl Room {
         self.state().played_total
     }
 
+    /// The person plays this recording into the microphone, then is silent.
+    fn person_plays(&self, samples: &[i16]) {
+        self.state().person.extend(samples.iter().copied());
+    }
+
+    /// The person's sound that the microphone has not heard yet.
+    fn person_pending(&self) -> usize {
+        self.state().person.len()
+    }
+
     /// How often the speaker was stopped.
     fn stops(&self) -> usize {
         self.state().stops
@@ -239,6 +256,7 @@ fn room_tick(room: &Mutex<RoomState>) -> AudioFrame {
     let mut played: Vec<i16> = state.to_play.drain(..take).collect();
     state.played_since_stop += take as u64;
     state.played_total += take as u64;
+    state.loud_played += played.iter().filter(|s| s.unsigned_abs() > 100).count() as u64;
     played.resize(FRAME_SAMPLES, 0);
     state.recent.push_back(played);
     while state.recent.len() > 3 {
@@ -353,6 +371,16 @@ impl VoiceLink for RecordingLink {
     }
 }
 
+/// What a desk's server runs on: the wake phrase, the scripted answers (the
+/// AI provider is always scripted), the speech engines, and where the text of
+/// every heard turn is noted.
+struct Script {
+    wake_phrase: &'static str,
+    answers: Vec<Vec<AiEvent>>,
+    engines: VoiceEngines,
+    heard: Arc<Mutex<Vec<String>>>,
+}
+
 /// A server with a signed-in desktop whose voice runs on a fake room.
 struct Desk {
     server: RunningServer,
@@ -387,6 +415,49 @@ impl Desk {
         hold_after_first: Option<Duration>,
         listening: bool,
     ) -> Self {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let text = |piece: &str| AiEvent::Text(piece.to_string());
+        let answer = |pieces: &[&str]| {
+            let mut events: Vec<AiEvent> = pieces.iter().map(|piece| text(piece)).collect();
+            events.push(AiEvent::Done {
+                stop: StopReason::Finished,
+            });
+            events
+        };
+        let script = Script {
+            wake_phrase: "Hey Jeff",
+            answers: vec![
+                answer(&[
+                    "It is half past three. ",
+                    "Enjoy the rest of the afternoon. ",
+                    "The sun is out today, and the garden looks lovely.",
+                ]),
+                answer(&["Tomorrow looks sunny."]),
+            ],
+            engines: VoiceEngines {
+                speech_to_text: Arc::new(LoudnessStt {
+                    heard: heard.clone(),
+                }),
+                text_to_speech: Arc::new(NoisySpeech {
+                    speech: FakeTextToSpeech::new(),
+                    hold_after_first,
+                }),
+                speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+                speech_gate: Arc::new(|| Box::new(LoudnessGate)),
+            },
+            heard,
+        };
+        Self::start_scripted(echo, listening, script).await
+    }
+
+    /// A desk on the given engines and scripted answers.
+    async fn start_scripted(echo: EchoCancelling, listening: bool, script: Script) -> Self {
+        let Script {
+            wake_phrase,
+            answers,
+            engines,
+            heard,
+        } = script;
         let data = tempfile::tempdir().unwrap();
         let mut config = ServerConfig::new(data.path());
         config.https_port = 0;
@@ -400,45 +471,19 @@ impl Desk {
             .assistants
             .create(NewAssistant {
                 wake_phrases: vec![AssistantWakePhrase {
-                    phrase: "Hey Jeff".to_string(),
+                    phrase: wake_phrase.to_string(),
                     other_spellings: Vec::new(),
                 }],
                 ..NewAssistant::default_household("Jeff", "scripted", "test-model")
             })
             .unwrap();
-        let text = |piece: &str| AiEvent::Text(piece.to_string());
-        let answer = |pieces: &[&str]| {
-            let mut events: Vec<AiEvent> = pieces.iter().map(|piece| text(piece)).collect();
-            events.push(AiEvent::Done {
-                stop: StopReason::Finished,
-            });
-            events
-        };
-        let provider = Arc::new(ScriptedAiProvider::new(vec![
-            answer(&[
-                "It is half past three. ",
-                "Enjoy the rest of the afternoon. ",
-                "The sun is out today, and the garden looks lovely.",
-            ]),
-            answer(&["Tomorrow looks sunny."]),
-        ]));
+        let provider = Arc::new(ScriptedAiProvider::new(answers));
         server
             .state
             .conversations
             .providers()
             .insert("scripted", provider);
-        let heard = Arc::new(Mutex::new(Vec::new()));
-        server.state.voice.set_engines(VoiceEngines {
-            speech_to_text: Arc::new(LoudnessStt {
-                heard: heard.clone(),
-            }),
-            text_to_speech: Arc::new(NoisySpeech {
-                speech: FakeTextToSpeech::new(),
-                hold_after_first,
-            }),
-            speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
-            speech_gate: Arc::new(|| Box::new(LoudnessGate)),
-        });
+        server.state.voice.set_engines(engines);
 
         let room = Room::default();
         let (inbox, switch, voice): (VoiceInbox, ListeningSwitch, DesktopVoice) =
@@ -769,6 +814,265 @@ async fn stop_said_in_a_gap_of_the_speech_ends_the_answer() {
     assert!(
         !desk.link.stop_reports().is_empty(),
         "the stop was reported"
+    );
+    desk.server.shutdown().await;
+}
+
+/// Passes the real recogniser's audio through and notes the text of every
+/// turn it ends.
+struct NotingStt {
+    inner: LocalSpeechToText,
+    heard: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl SpeechToText for NotingStt {
+    async fn transcribe(
+        &self,
+        settings: SttSettings,
+        audio: Stream<'static, AudioFrame>,
+    ) -> Result<Stream<'static, SttEvent>, PortError> {
+        let events = self.inner.transcribe(settings, audio).await?;
+        let heard = self.heard.clone();
+        Ok(boxed(events.inspect(move |event| {
+            if let SttEvent::EndOfTurn { text } = event {
+                heard.lock().unwrap().push(text.clone());
+            }
+        })))
+    }
+}
+
+/// Speak a text with a Kokoro voice, at the audio rate.
+fn speak_with(models: &Path, voice: &str, text: &str) -> Vec<i16> {
+    let kokoro = KokoroVoice::load(&models.join("kokoro-en-v0_19"), voice).unwrap();
+    let spoken = kokoro.speak(text).unwrap();
+    f32_to_i16(&resample(&spoken.samples, spoken.sample_rate, 16_000))
+}
+
+/// The seconds since `start`, for the log.
+fn at(start: Instant) -> String {
+    format!("{:5.1}s", start.elapsed().as_secs_f32())
+}
+
+// The real speech parts: the recording is a real person's voice (the model's
+// own test clip), the speech to text is Moonshine, the speech gate is Silero,
+// and the answer is spoken by Kokoro. Still fake: the AI provider (scripted,
+// no paid calls) and the speaker matcher (`FakeSpeakerMatcher`). The "stop"
+// is NOT a recording: no recording of it exists here, so Kokoro speaks it in a
+// different voice from the assistant's.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs models: see crates/voice/README.md"]
+async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
+    let models = PathBuf::from(
+        std::env::var_os("HEEM_VOICE_MODELS")
+            .expect("set HEEM_VOICE_MODELS (see crates/voice/README.md)"),
+    );
+    let moonshine = models.join("sherpa-onnx-moonshine-tiny-en-int8");
+    let silero = models.join("silero_vad.onnx");
+    let wav = read_wav(&moonshine.join("test_wavs/0.wav")).unwrap();
+    let recording = f32_to_i16(&resample(
+        &i16_to_f32(&wav.samples),
+        wav.sample_rate,
+        16_000,
+    ));
+    // Moonshine hears this voice's "Stop." as "Stop" (the server acts on a
+    // lone "stop"); it hears am_adam's as "Stop it".
+    let stop = speak_with(&models, "am_michael", "Stop.");
+    // Without the quiet before and after the word.
+    let loud = |s: &i16| s.unsigned_abs() > 1_000;
+    let first = stop.iter().position(loud).unwrap_or(0);
+    let last = stop.iter().rposition(loud).unwrap_or(stop.len() - 1);
+    // The person is nearer the microphone than the speaker's echo is: scale
+    // the word to a clear level. (One run in seven lost the word at Kokoro's
+    // own level, so the recogniser heard nothing.)
+    let stop = &stop[first..=last];
+    let peak = stop.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(1);
+    let stop: Vec<i16> = stop
+        .iter()
+        .map(|s| (i32::from(*s) * 20_000 / peak) as i16)
+        .collect();
+    eprintln!(
+        "recording {:.1}s, stop {:.1}s",
+        recording.len() as f32 / 16_000.0,
+        stop.len() as f32 / 16_000.0
+    );
+
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let kokoro = KokoroVoice::load(&models.join("kokoro-en-v0_19"), "af_bella").unwrap();
+    let engines = VoiceEngines {
+        speech_to_text: Arc::new(NotingStt {
+            inner: LocalSpeechToText::new(&moonshine, &silero).unwrap(),
+            heard: heard.clone(),
+        }),
+        text_to_speech: Arc::new(LocalTextToSpeech::with_kokoro(kokoro)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speech_gate: Arc::new(move || {
+            Box::new(SpeechDetector::new(&silero).expect("the speech gate loads"))
+        }),
+    };
+    // Both answers contain the wake phrase, so their echo would wake it again
+    // if the device did not take it out of the microphone.
+    let answer = |pieces: &[&str]| {
+        let mut events: Vec<AiEvent> = pieces
+            .iter()
+            .map(|piece| AiEvent::Text((*piece).to_string()))
+            .collect();
+        events.push(AiEvent::Done {
+            stop: StopReason::Finished,
+        });
+        events
+    };
+    let script = Script {
+        wake_phrase: "After early nightfall",
+        answers: vec![
+            answer(&[
+                "After early nightfall the lamps come on. ",
+                "They glow yellow along the whole street. ",
+                "The quarter looks calm and quiet at that hour, ",
+                "and the people go home one after another.",
+            ]),
+            answer(&[
+                "After early nightfall the lamps come on again. ",
+                "They glow yellow along the whole street, and the shops close one by one. ",
+                "The quarter looks calm and quiet at that hour. ",
+                "The people go home one after another, and the night goes on for a long time.",
+            ]),
+        ],
+        engines,
+        heard: heard.clone(),
+    };
+    let desk = Desk::start_scripted(EchoCancelling::On, true, script).await;
+    let start = Instant::now();
+    // The recogniser sometimes ends a turn with no words (a breath, a click of
+    // the echo); that is not a request, so it is left out.
+    let heard_now = || {
+        let mut texts = desk.heard();
+        texts.retain(|text| !text.trim().is_empty());
+        texts
+    };
+
+    // Phase A: the recording wakes it, the reply plays, its echo wakes nothing.
+    desk.room.person_plays(&recording);
+    assert!(
+        wait_for(Duration::from_secs(30), || desk.room.played_total()
+            > 2 * ONE_SECOND)
+        .await,
+        "the reply plays: {:?}, heard {:?}",
+        desk.states(),
+        heard_now()
+    );
+    eprintln!(
+        "[{}] reply audio arrived, heard {:?}",
+        at(start),
+        heard_now()
+    );
+    assert!(
+        desk.room.state().loud_played > ONE_SECOND / 2,
+        "the reply is sound, not silence"
+    );
+    assert!(
+        wait_for(Duration::from_secs(60), || desk.answer_over()
+            && desk.speaker_caught_up())
+        .await,
+        "the reply plays out: {:?}, heard {:?}",
+        desk.states(),
+        heard_now()
+    );
+    let reply_samples = desk.room.played_total();
+    eprintln!(
+        "[{}] reply over after {:.1}s of speech, states {:?}",
+        at(start),
+        reply_samples as f32 / 16_000.0,
+        desk.states()
+    );
+    assert!(reply_samples > 5 * ONE_SECOND, "a real, long reply");
+    let heard_at_end = heard_now();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    eprintln!("[{}] A heard {:?}", at(start), heard_now());
+    assert_eq!(
+        heard_now(),
+        heard_at_end,
+        "nothing new was heard after the reply"
+    );
+    assert_eq!(
+        heard_now().len(),
+        1,
+        "only the recording was heard: {:?}",
+        heard_now()
+    );
+    assert!(
+        heard_now()[0].to_lowercase().contains("nightfall"),
+        "the recording was recognised: {:?}",
+        heard_now()
+    );
+    let states = desk.states_while_answering();
+    assert!(
+        !states.contains(&DeviceState::Listening),
+        "the reply's echo did not wake it: {states:?}"
+    );
+    assert!(
+        matches!(
+            desk.states().last(),
+            Some(DeviceState::Idle | DeviceState::FollowUp)
+        ),
+        "at rest: {:?}",
+        desk.states()
+    );
+
+    // Phase B: wake it again, and say "stop" while the second reply plays.
+    let played_before = desk.room.played_total();
+    let states_before = desk.states().len();
+    desk.room.person_plays(&recording);
+    assert!(
+        wait_for(Duration::from_secs(30), || desk.room.played_total()
+            // The echo canceller needs about 5 s of playback to learn the
+            // room (see crates/voice/src/echo/tests.rs), so the stop comes later.
+            > played_before + 7 * ONE_SECOND
+            && desk.states()[states_before..]
+                .contains(&DeviceState::Speaking))
+        .await,
+        "the second reply plays: {:?}, heard {:?}",
+        desk.states(),
+        heard_now()
+    );
+    assert_eq!(desk.room.person_pending(), 0, "the recording was heard");
+    let stops_before = desk.room.stops();
+    let reports_before = desk.link.stop_reports().len();
+    let playing_since = desk.room.played_total();
+    eprintln!("[{}] second reply playing, saying stop", at(start));
+    desk.room.person_plays(&stop);
+    let left_speaking = || desk.states().last() != Some(&DeviceState::Speaking);
+    assert!(
+        wait_for(Duration::from_secs(10), left_speaking).await,
+        "the server leaves Speaking: {:?}, heard {:?}",
+        desk.states(),
+        heard_now()
+    );
+    eprintln!(
+        "[{}] left Speaking: {:?}, heard {:?}",
+        at(start),
+        desk.states().last(),
+        heard_now()
+    );
+    assert!(
+        wait_for(Duration::from_secs(5), || desk.link.stop_reports().len()
+            > reports_before)
+        .await,
+        "the device says it stopped"
+    );
+    assert!(desk.room.stops() > stops_before, "the speaker was stopped");
+    let played = desk.room.played_total();
+    assert!(
+        played >= playing_since,
+        "the speaker played on until it stopped"
+    );
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(desk.room.played_total(), played, "nothing plays after it");
+    eprintln!(
+        "[{}] stop reports {:?}, states {:?}",
+        at(start),
+        desk.link.stop_reports(),
+        desk.states()
     );
     desk.server.shutdown().await;
 }
