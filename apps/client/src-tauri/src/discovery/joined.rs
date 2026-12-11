@@ -14,14 +14,14 @@ use heem_protocol::session::Welcome;
 use heem_protocol::setup::SetupSaved;
 use heem_protocol::signin::{CodeSent, Granted, SignInAccepted, WaitingForApproval};
 use heem_protocol::{Envelope, Message};
-use heem_server::pairing::announce::SERVICE_TYPE;
 use heem_server::{ServerConfig, start};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
-use super::find_servers_for;
+// The discovery's own service type, so a drift from the server's fails here.
+use super::{SERVICE_TYPE, find_servers_for};
 
 const WAIT: Duration = Duration::from_secs(10);
 const EMAIL: &str = "admin@example.org";
