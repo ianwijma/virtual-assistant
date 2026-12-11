@@ -742,7 +742,7 @@ recordings: Array<EnrolmentRecording>, };
 
 export type Done = Record<string, never>;
 
-export type Refused = { 
+export type EnrolmentRefused = { 
 /**
  * Why the recordings are not accepted.
  */
@@ -2490,7 +2490,7 @@ export type Messages = {
   "voice.closed": Closed,
   "enrolment.submit": Submit,
   "enrolment.done": Done,
-  "enrolment.refused": Refused,
+  "enrolment.refused": EnrolmentRefused,
   "enrolment.delete": Delete,
   "notifications.delivered": NotificationDelivered,
   "notifications.changed": NotificationChanged,

@@ -54,12 +54,12 @@ impl Message for Done {
 
 /// Server to device: the recordings are not accepted. Answers `enrolment.submit`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct Refused {
+pub struct EnrolmentRefused {
     /// Why the recordings are not accepted.
     pub reason: String,
 }
 
-impl Message for Refused {
+impl Message for EnrolmentRefused {
     const TYPE: &'static str = "enrolment.refused";
 }
 
