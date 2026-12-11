@@ -817,6 +817,29 @@ async fn a_stale_loop_is_recycled_at_the_next_frame_when_idle() {
     setup.server.shutdown().await;
 }
 
+// A speech reload that finds no engines to build leaves a slot someone else filled alone.
+#[tokio::test]
+async fn a_reload_without_engines_leaves_engines_installed_by_others() {
+    use heem_protocol::admin::{SettingOwner, SettingValue, SettingsWritten, WriteSettings};
+    let mut setup = setup(vec!["Hey Jeff, what time is it"]).await;
+    let before = setup.server.state.voice.slot_changes();
+    // A speech setting without a provider: the reload runs and builds no engines.
+    let _: SettingsWritten = setup
+        .client
+        .ask(&WriteSettings {
+            owner: SettingOwner::Household,
+            values: vec![SettingValue {
+                setting_key: "speech_voice".to_string(),
+                value: serde_json::json!("en_US-ljspeech-medium"),
+            }],
+        })
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(setup.server.state.voice.slot_changes(), before);
+    assert!(setup.server.state.voice.enrolment().is_some());
+    setup.server.shutdown().await;
+}
+
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
 // device goes Idle: the word is not the start of a request (decision 1432).
 #[tokio::test]
