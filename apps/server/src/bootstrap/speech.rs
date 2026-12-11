@@ -246,8 +246,7 @@ pub fn spawn_speech_engine_reloads(
                     {
                         if voice_models.is_none() {
                             let dir = models_dir.clone();
-                            match tokio::task::spawn_blocking(move || load_voice_models(&dir))
-                                .await
+                            match tokio::task::spawn_blocking(move || load_voice_models(&dir)).await
                             {
                                 Ok(Ok(models)) => voice_models = Some(models),
                                 Ok(Err(reason)) => {
