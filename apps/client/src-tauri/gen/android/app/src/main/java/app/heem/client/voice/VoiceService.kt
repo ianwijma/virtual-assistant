@@ -12,6 +12,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -188,6 +189,9 @@ class VoiceService : Service() {
   // only zeros for a while (the emulator's does after a reply plays) is
   // released and opened again; the wait doubles while it stays silent, so a
   // muted microphone does not loop, and starts over once sound returns.
+  // This only runs on the Android emulator: it works around the emulator's
+  // audio HAL delivering only zeros after playback. Real devices never
+  // reopen the capture.
   private fun listen() {
     var silenceMillis = SILENCE_MILLIS
     while (running) {
@@ -246,7 +250,7 @@ class VoiceService : Service() {
           if (frame.any { it != 0.toByte() }) {
             heardSound = true
             lastSound = now
-          } else if (now - lastSound >= silenceMillis) {
+          } else if (ON_EMULATOR && now - lastSound >= silenceMillis) {
             return heardSound
           }
           // One snapshot, so the generation and the head are of the same run.
@@ -554,6 +558,13 @@ class VoiceService : Service() {
     private const val FRAME_BYTES = 640
     private const val FRAME_SAMPLES = 320
     private const val SILENCE_MILLIS = 3_000L
+
+    // The standard emulator checks; only there is the all-zero watchdog on.
+    private val ON_EMULATOR: Boolean =
+      Build.HARDWARE == "ranchu" ||
+        Build.HARDWARE == "goldfish" ||
+        Build.FINGERPRINT.startsWith("generic") ||
+        Build.FINGERPRINT.contains("emulator")
     private const val SILENCE_MAX_MILLIS = 30_000L
     private const val REPORT_MILLIS = 100L
     private const val POLL_MILLIS = 20L
