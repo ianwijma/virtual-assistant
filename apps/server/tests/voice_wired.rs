@@ -263,11 +263,19 @@ async fn wake_word_speech_gets_a_spoken_reply() {
 #[tokio::test]
 async fn lone_wake_word_returns_to_idle() {
     let mut setup = setup(vec!["Hey Jeff", ""]).await;
+    // The only assistant listens for 300 ms after its wake word.
     setup
         .server
         .state
-        .voice
-        .set_listen_after_wake(Duration::from_millis(300));
+        .database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
+                 SELECT assistant_id, 300 FROM assistants",
+                [],
+            )
+        })
+        .unwrap();
     say(&mut setup.client, 6, 4).await;
     let mut heard = Heard::default();
     collect(
