@@ -98,7 +98,8 @@ A device's settings hold:
 
 In the admin panel, the device page of a household tablet holds, in
 Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
-is "By time", "Dark from" and "Light from". In "Cards and figure" it holds
+is "By time", "Dark from" and "Light from". With no hours stored, the
+page starts with dark from 21:00 and light from 07:00. In "Cards and figure" it holds
 "Conversation closes after" (30 seconds by default, following the
 household) and "Pinned areas". The wallpaper gallery is set by the
 wallpapers package. See

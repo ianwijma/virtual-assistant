@@ -95,7 +95,8 @@ Status: agreed.
   on a phone, the size of the chat's text, and what it is signed in as.
 - **The page of a household tablet also holds** in Display a "Night
   screen" choice (Clock / Figure asleep) and, when "Light and dark" is "By
-  time", two time fields "Dark from" and "Light from"; in "Cards and
+  time", two time fields "Dark from" and "Light from" (with no hours
+  stored, the page starts with dark from 21:00 and light from 07:00); in "Cards and
   figure" a row "Conversation closes after" in seconds (30 by default,
   following the household); and "Pinned areas" as drawn in the agreed
   mockup ([admin.html](mockups/admin.html), Kitchen tablet). The wallpaper
