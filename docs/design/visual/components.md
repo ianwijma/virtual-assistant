@@ -1138,6 +1138,19 @@ dark, built from [components.css](examples/components.css).
   does not make the button work. Drawn on [the danger section
   page](components/composed/danger-section.html).
   (from 6. Visual design, Tokens and components)
+- How is an accent made on the colour wheel ("Make your own") stored?
+  The wheel makes each colour as a light and dark pair
+  (`light-dark(oklch(...), oklch(...))`,
+  `packages/ui/src/composed/tools/colour-wheel/colour-wheel.ts`), but the
+  settings store keeps each accent colour as one `#RRGGBB`
+  (`crates/core/src/settings/catalogue.rs`, `is_colour`), and no
+  conversion exists. Until this is answered, saving an own accent made
+  on the wheel is refused by the server; the ready pairs and Shuffle
+  work.
+  Suggested answer: Store the light-mode colour as `#RRGGBB` (the
+  wheel's oklch converted to sRGB); each theme derives its dark variant
+  from that hex, as the built-in accents do.
+  (from 2. Next)
 
 ### Work for the components thread
 
