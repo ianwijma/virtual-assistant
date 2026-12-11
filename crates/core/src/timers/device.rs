@@ -152,7 +152,11 @@ impl DeviceTimer {
             }
             TimerState::Running | TimerState::Ringing => {
                 if let Some(due) = changed.next_due_at {
-                    self.next_due_at = Some(due);
+                    // A stale edit may carry an occurrence this device already
+                    // rang: it does not bring that deadline back.
+                    if self.last_rang_due_at.is_none_or(|last| due > last) {
+                        self.next_due_at = Some(due);
+                    }
                 } else if repeat_cleared {
                     // No repeat is left: no occurrence follows the one that rings,
                     // whether this device still shows it ringing or already moved
@@ -733,6 +737,53 @@ mod tests {
         assert_eq!(timer.next_due_at, None);
         assert_eq!(timer.timer_state, TimerState::Done);
         assert!(timers.due(Timestamp(5 * DAY_MS)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_stale_label_edit_does_not_bring_back_a_deadline_the_device_rang() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let first = Timestamp(DAY_MS + EIGHT_MS);
+        let second = Timestamp(2 * DAY_MS + EIGHT_MS);
+        for (due, change) in [(first, "c1"), (second, "c2")] {
+            timers
+                .rang_locally(
+                    &TimerId("a".into()),
+                    due,
+                    due,
+                    ChangeId(change.into()),
+                    &CAL,
+                )
+                .unwrap();
+        }
+        // The server echoes a label edit made between the two rings: it still
+        // holds the first occurrence as the next due time.
+        let changed = TimerChanged {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            label: Some("wake up".into()),
+            duration_ms: None,
+            minute_of_day: None,
+            repeat_days: None,
+            ring_on: None,
+            next_due_at: Some(first),
+            remaining_ms: None,
+        };
+        let event = LogEvent {
+            seq: Seq(2),
+            kind: TIMER_CHANGED.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: first,
+            data: serde_json::to_value(changed).unwrap(),
+        };
+        timers.apply(&event, Timestamp(second.0 + 1), &CAL).unwrap();
+        let timer = store.load_timers().unwrap().remove(0);
+        assert_eq!(timer.label, "wake up");
+        assert_eq!(timer.next_due_at, Some(Timestamp(3 * DAY_MS + EIGHT_MS)));
+        assert!(timers.due(Timestamp(second.0 + 1)).unwrap().is_empty());
     }
 
     #[test]
