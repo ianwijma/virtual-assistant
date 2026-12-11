@@ -187,6 +187,7 @@ export function App(props: { bridge: Bridge }) {
       );
     case "people":
     case "person":
+    case "feature":
       return (
         <Frame
           bridge={bridge}
@@ -196,6 +197,7 @@ export function App(props: { bridge: Bridge }) {
             person,
             role,
             personId: route.screen === "person" ? route.id : undefined,
+            featureName: route.screen === "feature" ? route.name : undefined,
           }}
         />
       );

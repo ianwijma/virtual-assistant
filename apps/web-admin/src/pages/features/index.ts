@@ -27,6 +27,9 @@ export {
 } from "./features";
 export { createServerFeaturesInterface } from "./serverFeatures";
 
+/** The pages the admin panel shows today (milestone 2); the rest wait for their packages. */
+const SHOWN_FEATURE_PAGES = ["routing", "feedback", "timers", "lists"];
+
 export type FeaturePageEntry = {
   /** The page's key, as in a kept page location. */
   name: string;
@@ -96,3 +99,8 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
     Page: ClipboardPage,
   },
 ];
+
+/** The pages the admin panel shows today, in the same order. */
+export const SHOWN_PAGES: FeaturePageEntry[] = FEATURE_PAGES.filter((page) =>
+  SHOWN_FEATURE_PAGES.includes(page.name),
+);

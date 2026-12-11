@@ -130,6 +130,11 @@ const cases: [string, StartInput, Route][] = [
     { ...signed, location: "people/abc" },
     { screen: "person", id: "abc" },
   ],
+  [
+    "signed in admin, stored features page",
+    { ...signed, location: "features/routing" },
+    { screen: "feature", name: "routing" },
+  ],
 ];
 
 test.each(cases)("start route: %s", (_name, input, route) => {
