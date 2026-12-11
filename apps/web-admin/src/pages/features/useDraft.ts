@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+
+/** What `useDraft` gives a page. `saved` and `draft` are undefined until the load is done. */
+export type DraftState<T> = {
+  /** What the server holds. */
+  saved: T | undefined;
+  /** What the admin is editing. */
+  draft: T | undefined;
+  setDraft: (next: T) => void;
+  /** How many fields or list records differ from `saved`. */
+  changeCount: number;
+  /** True while the save waits for the server's acknowledgement. */
+  saving: boolean;
+  /** A sentence about what went wrong, or an empty string. */
+  problem: string;
+  /** Resolves with true when the server stored the draft. */
+  save: () => Promise<boolean>;
+  discard: () => void;
+  /**
+   * Applies a change that was already made on the server (an action that acts
+   * at once) to both the saved value and the draft, so the save bar does not
+   * count it and other unsaved edits stay.
+   */
+  applyToBoth: (change: (value: T) => T) => void;
+  /** Shows what went wrong with an action that acts at once, in the page banner. */
+  showProblem: (error: unknown) => void;
+};
+
+/** The field that names a list record: the first one whose name ends in "Key". */
+function recordKey(record: unknown, position: number): string {
+  if (typeof record === "object" && record !== null) {
+    for (const [field, value] of Object.entries(record)) {
+      if (field.endsWith("Key")) return String(value);
+    }
+  }
+  return `position-${position}`;
+}
+
+/**
+ * The number of top-level fields that differ (one each), and for a list field
+ * the number of records added, removed or changed, matched by their key.
+ */
+export function countChanges(saved: object, draft: object): number {
+  const savedFields = saved as Record<string, unknown>;
+  const draftFields = draft as Record<string, unknown>;
+  const fields = new Set([
+    ...Object.keys(savedFields),
+    ...Object.keys(draftFields),
+  ]);
+  let count = 0;
+  for (const field of fields) {
+    const before = savedFields[field];
+    const after = draftFields[field];
+    if (Array.isArray(before) && Array.isArray(after)) {
+      const beforeByKey = new Map(
+        before.map((record, at) => [recordKey(record, at), record]),
+      );
+      const afterByKey = new Map(
+        after.map((record, at) => [recordKey(record, at), record]),
+      );
+      for (const [key, record] of afterByKey) {
+        const was = beforeByKey.get(key);
+        if (was === undefined || JSON.stringify(was) !== JSON.stringify(record))
+          count += 1;
+      }
+      for (const key of beforeByKey.keys()) {
+        if (!afterByKey.has(key)) count += 1;
+      }
+    } else if (JSON.stringify(before) !== JSON.stringify(after)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function wordsOf(error: unknown): string {
+  return error instanceof Error ? error.message : "Could not save. Try again.";
+}
+
+/** The state of one draft, as the controller hands it out. */
+export type DraftSnapshot<T> = Omit<
+  DraftState<T>,
+  "setDraft" | "save" | "discard" | "applyToBoth" | "showProblem"
+>;
+
+/**
+ * The state transitions of a draft, without React: load once, edit a copy,
+ * save the copy. `useDraft` is a thin wrapper around it.
+ */
+export function createDraftController<T extends object>(
+  load: () => Promise<T>,
+  save: (draft: T) => Promise<T>,
+) {
+  let snapshot: DraftSnapshot<T> = {
+    saved: undefined,
+    draft: undefined,
+    changeCount: 0,
+    saving: false,
+    problem: "",
+  };
+  const listeners = new Set<() => void>();
+
+  const set = (next: Partial<Omit<DraftSnapshot<T>, "changeCount">>): void => {
+    const merged = { ...snapshot, ...next };
+    snapshot = {
+      ...merged,
+      changeCount:
+        merged.saved === undefined || merged.draft === undefined
+          ? 0
+          : countChanges(merged.saved, merged.draft),
+    };
+    for (const listener of listeners) listener();
+  };
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async load(): Promise<void> {
+      try {
+        const loaded = await load();
+        set({ saved: loaded, draft: structuredClone(loaded) });
+      } catch (error) {
+        set({ problem: wordsOf(error) });
+      }
+    },
+    setDraft(next: T): void {
+      set({ draft: next });
+    },
+    async save(): Promise<boolean> {
+      const sent = snapshot.draft;
+      if (sent === undefined || snapshot.saving) return false;
+      const sentSnapshot = JSON.stringify(sent);
+      set({ saving: true, problem: "" });
+      try {
+        const stored = await save(sent);
+        // An edit made while the save was pending stays in the draft.
+        const untouched =
+          snapshot.draft !== undefined &&
+          JSON.stringify(snapshot.draft) === sentSnapshot;
+        set({
+          saved: stored,
+          draft: untouched ? structuredClone(stored) : snapshot.draft,
+          saving: false,
+        });
+        return true;
+      } catch (error) {
+        set({ problem: wordsOf(error), saving: false });
+        return false;
+      }
+    },
+    discard(): void {
+      if (snapshot.saved !== undefined) {
+        set({ draft: structuredClone(snapshot.saved), problem: "" });
+      } else {
+        set({ problem: "" });
+      }
+    },
+    applyToBoth(change: (value: T) => T): void {
+      const { saved, draft } = snapshot;
+      if (saved === undefined || draft === undefined) return;
+      set({
+        saved: change(structuredClone(saved)),
+        draft: change(structuredClone(draft)),
+      });
+    },
+    showProblem(error: unknown): void {
+      set({ problem: wordsOf(error) });
+    },
+  };
+}
+
+/**
+ * Loads a value, lets a page edit a copy of it, and saves the copy. The save
+ * resolves when the server has stored it; the stored value then becomes the
+ * saved one. A new `reloadKey` drops the draft and loads again: guard that
+ * with `useLeaveGuard` when there are changes.
+ */
+export function useDraft<T extends object>(
+  load: () => Promise<T>,
+  save: (draft: T) => Promise<T>,
+  reloadKey = "",
+): DraftState<T> {
+  // The functions of the page are new on every render: the latest are kept here.
+  const latest = useRef({ load, save });
+  latest.current = { load, save };
+  const controller = useMemo(
+    () =>
+      createDraftController<T>(
+        () => latest.current.load(),
+        (draft) => latest.current.save(draft),
+      ),
+    [reloadKey],
+  );
+  useEffect(() => {
+    void controller.load();
+  }, [controller]);
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+  );
+  return {
+    ...snapshot,
+    setDraft: controller.setDraft,
+    save: controller.save,
+    discard: controller.discard,
+    applyToBoth: controller.applyToBoth,
+    showProblem: controller.showProblem,
+  };
+}

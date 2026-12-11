@@ -72,3 +72,17 @@ Status: draft. Only the outline is decided.
 - **The thread that builds the lists screen in the client** copies
   synced list changes into the device's list tables, as its first step.
   That code sits in the client's sync path, outside the lists folders.
+
+## Open questions
+
+- What does the read-only view of people's content on a feature page
+  leave out? The owner's example: a birthday gift list that the admin
+  should not see. See
+  [web-admin](../clients/web-admin.md#open-questions).
+- The Lists admin page is not designed. A page built on a reading stays
+  in pull request #168 as a placeholder: household lists only (private
+  lists are not shown); an admin renames a list and removes an entry.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.

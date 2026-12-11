@@ -159,3 +159,10 @@ Status: draft. Only the outline is decided.
   the lists and timers screens package; (b) an OS notification with the
   alarm sound; (c) both. For the lists and timers screens thread; the
   pull requests of "Timer and list messages" do not wait for it.
+- The Timers admin page is not designed. A page built on a reading stays
+  in pull request #168 as a placeholder: household alarms (rename, switch
+  on or off), and running timers shown read-only.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.

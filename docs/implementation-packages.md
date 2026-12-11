@@ -1658,6 +1658,7 @@ A building thread.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
 - History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/clipboard.rs`), with the admin messages the clipboard page of Admin pages: features of milestone 3 needs: the retention setting and how much history is kept. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
@@ -1678,6 +1679,7 @@ A building thread.
 - A reply sent over SMTP only after it is read back and approved.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 - The admin messages the email page of Admin pages: features of milestone 3 needs: the mailboxes watched, their notification level and the kept period, set and read, with the account credential going to the vault and never sent back. In a file of their own (`crates/protocol/src/email.rs`), handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
@@ -1696,6 +1698,7 @@ A building thread.
 - Galleries, upload and scaled copies.
 - Assigning a wallpaper to a device or person.
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/wallpapers.rs`): the upload, the galleries and their pictures, and the assignment, which the wallpaper page of Admin pages: features of milestone 3 uses, and the wallpaper a device is sent. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 

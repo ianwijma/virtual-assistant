@@ -217,6 +217,15 @@ are a plain list under the search field.
   and how often the pictures change: every 5 minutes at first, set per
   gallery from one minute to a day. See
   [wallpapers](../server/wallpapers.md).
+- **The pages of the features** (routing, feedback, wallpapers, backups,
+  timers, lists, email and clipboard) are in
+  `apps/web-admin/src/pages/features`. Until the protocol has the
+  messages of a feature, its page runs on a typed in-memory fake
+  (`FeaturesInterface`). The thread that adds the protocol file of a
+  feature replaces the fake of its page with the real messages.
+- **The feedback reports with the issue preview, the wallpaper
+  galleries and the list of backup copies stay on the admin feature
+  pages.** They are admin work.
 
 ## The request timeline
 
@@ -422,3 +431,20 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
+
+- Reading: a feature page in the admin panel is mainly for configuration
+  and for admin tasks, such as creating and managing wallpaper galleries.
+  Content that belongs to people is not managed there; that happens
+  through the clients. A feature page may show such content read-only, so
+  an admin can see what people are doing.
+- What does the read-only view of people's content on a feature page
+  leave out? The owner's example: a birthday gift list that the admin
+  should not see. It belongs to the design of the timers, lists, email
+  and clipboard pages. See also [lists](../server/lists.md#open-questions).
+- The Timers admin page is not designed. A page built on this reading
+  stays in pull request #168 as a placeholder: household alarms (rename,
+  switch on or off), and running timers shown read-only.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.
