@@ -84,6 +84,16 @@ fn sample_setting(setting: &SettingDefinition, scope: SettingScope) -> Value {
     ]});
     match setting.shape {
         SettingShape::Columns([only]) => sample(only.column_type),
+        SettingShape::Columns(_) if setting.key == "accent" && scope == SettingScope::Person => {
+            json!({
+                "accent_name": "own",
+                "accent_own_first_light_colour": "#112233",
+                "accent_own_first_dark_colour": "#223344",
+                "accent_own_second_light_colour": "#445566",
+                "accent_own_second_dark_colour": "#556677"
+            })
+        }
+        SettingShape::Columns(_) if setting.key == "accent" => accent("tide"),
         SettingShape::Columns(_) => Value::Object(
             setting
                 .columns_at(scope)
@@ -562,7 +572,10 @@ fn an_own_accent_is_refused_for_the_household_and_kept_for_a_person() {
         });
         let not_hex = json!({
             "accent_name": "own",
-            "accent_own_first_dark_colour": "teal"
+            "accent_own_first_light_colour": "#112233",
+            "accent_own_first_dark_colour": "teal",
+            "accent_own_second_light_colour": "#445566",
+            "accent_own_second_dark_colour": "#556677"
         });
         let refused = service
             .save(
