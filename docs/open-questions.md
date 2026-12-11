@@ -274,7 +274,7 @@ Admin pages: a member's own things (suggested answers):
 
 Admin pages: people and devices (suggested answers and readings):
 
-89. Reading: the admin panel shows no code from a signed-in device, and
+90. Reading: the admin panel shows no code from a signed-in device, and
     the people and devices package builds no screen for it; it proves
     `signin.code_for_device` in its end-to-end test only. Whether a client
     app (phone, desktop) shows such a code to sign in a further device is
