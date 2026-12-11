@@ -5,6 +5,7 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+#[cfg(desktop)]
 mod discovery;
 mod fake_core;
 mod figures;
@@ -200,7 +201,7 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
             let bridge = if fake {
@@ -217,13 +218,22 @@ pub fn run() {
                 .decorations(true);
             window.build()?;
             Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            heem_bridge::tauri::bridge_send,
-            heem_bridge::tauri::bridge_ready,
-            heem_bridge::tauri::bridge_closed,
-            discovery::find_servers
-        ])
+        });
+    // Finding servers is the desktop's own; Android uses the system's API.
+    #[cfg(desktop)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        heem_bridge::tauri::bridge_send,
+        heem_bridge::tauri::bridge_ready,
+        heem_bridge::tauri::bridge_closed,
+        discovery::find_servers
+    ]);
+    #[cfg(mobile)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        heem_bridge::tauri::bridge_send,
+        heem_bridge::tauri::bridge_ready,
+        heem_bridge::tauri::bridge_closed
+    ]);
+    builder
         .run(tauri::generate_context!())
         .expect("error while running Heem");
 }
