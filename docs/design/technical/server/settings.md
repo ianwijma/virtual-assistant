@@ -183,10 +183,13 @@ engines only for now:
 - **A provider that is not set builds no engine for that side.** The
   voice test and the transcription test refuse with `service_failed`
   until a provider is saved.
-- **A saved speech setting is picked up by a reload in the background.**
-  A change that does not come through the admin panel's save, such as a
-  device's sync or an undo from the audit log, is picked up within a
-  minute.
+- **Any committed write of a household setting reaches the speech
+  engines at once.** That holds for the admin panel's save, a device's
+  sync and an undo from the audit log. The settings store sends a write
+  notice (`SettingsService::household_settings_written`, a watch channel
+  that changes after each committed household write), and the engines
+  reload in the background. A reload reads the current settings when it
+  starts, and one runs at a time.
 - **When a rebuild fails, the loaded engines stay.** After a speech
   setting is saved the server builds the engines again. If that fails,
   the engines already in use stay, a warning is logged, and the save
@@ -427,11 +430,6 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Reading: a speech setting not saved through the admin panel (a device's
-  sync, an undo from the audit log) reaches the engines through a check
-  every minute. The alternative is a shared notification after each
-  committed settings write, in the settings store, outside this package's
-  folders.
 - Which admin page holds that field?
   Suggested answer: the Speech page, in a new group "Conversation".
 - What are the label and unit of that field?
