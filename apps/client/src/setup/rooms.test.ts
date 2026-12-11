@@ -21,6 +21,7 @@ test("canonicalRoom prefers the exact name over a case-insensitive one", () => {
   const rooms = ["Study", "study"];
   expect(canonicalRoom(rooms, "study")).toBe("study");
   expect(canonicalRoom(rooms, "STUDY")).toBe("Study");
+  expect(canonicalRoom(rooms, " study ")).toBe("study");
   expect(canonicalRoom(rooms, " nursery ")).toBe("nursery");
 });
 

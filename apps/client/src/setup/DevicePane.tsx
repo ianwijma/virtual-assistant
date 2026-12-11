@@ -28,14 +28,17 @@ export function DevicePane(props: {
   const [room, setRoom] = useState(
     import.meta.env.DEV && walk && !roomsWalk ? "Living room" : "",
   );
-  // The server's rooms; null while they load, so a typed room is not
-  // registered before the exact names are known.
+  // The server's rooms; null until they arrive, even late. Continue waits
+  // for them, but not longer than 5 seconds.
   const [rooms, setRooms] = useState<string[] | null>(null);
+  const [roomsWaitOver, setRoomsWaitOver] = useState(false);
   useEffect(() => {
     let current = true;
     findRooms(bridge).then((found) => current && setRooms(found));
+    const timer = setTimeout(() => setRoomsWaitOver(true), 5000);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [bridge]);
   const [busy, setBusy] = useState(false);
@@ -92,7 +95,9 @@ export function DevicePane(props: {
       title="Name this device"
       lead="Its name and room tell your devices apart."
       onBack={props.onBack}
-      continueOff={deviceName.trim() === "" || rooms === null}
+      continueOff={
+        deviceName.trim() === "" || (rooms === null && !roomsWaitOver)
+      }
       waiting={busy}
       onContinue={finish}
     >
