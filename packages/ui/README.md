@@ -6,7 +6,7 @@ screens from these components.
 - `src/styles.css` is the one style entry: Tailwind, the generated
   tokens, the Tailwind theme and the bundled fonts.
 - `src/motion.ts` gives the timings of the motion tokens to Motion.
-- `src/core` holds the 25 core components, one folder each.
+- `src/core` holds the 26 core components, one folder each.
 - `src/composed/conversation` holds the 10 composed components for
   notifications and the conversation, one folder each.
 
@@ -38,6 +38,7 @@ name in `docs/design/visual/components/core`.
 | Search | `search` | `Search`, `Highlight`, `SearchResults` |
 | Segmented | `segmented` | `Segmented` |
 | Select | `select` | `Select` |
+| Selector | `selector` | `Selector`, its types `SelectorProvider`, `SelectorEntry`, `SelectorEntryKey`, and `sameEntry` |
 | Slider | `slider` | `Slider` |
 | Surface | `surface` | `Backdrop`, `Glass`, `Surface`, `Scrim` |
 | Swatch | `swatch` | `Swatch`, `SwatchRow`, `SwatchPairs`, `ColourWell` |
