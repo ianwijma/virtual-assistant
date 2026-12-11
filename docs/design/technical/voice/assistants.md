@@ -233,9 +233,5 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
-- Reading: a call started on a personal device has that device's person
-  as its speaker; on a household device the speaker is not known at the
-  start, and the request is identified as after a wake word. This is how
-  typed text already finds its person.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
