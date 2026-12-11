@@ -44,6 +44,7 @@ fmt-check:
 # Lint Rust and TypeScript.
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p heem-bridge --features android-voice --all-targets -- -D warnings
     bunx biome lint .
 
 # Type-check every TypeScript package.
