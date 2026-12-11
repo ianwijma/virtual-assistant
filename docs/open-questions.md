@@ -347,6 +347,14 @@ Admin pages: a member's own things (suggested answers):
    devices now close too, and the text does not say who sets their time.
    For now a personal device uses the same time as a household device.
    [summoning]
+85. Who speaks a notification that arrives "spoken" (a notification with
+   `Arrival::Spoken`, an announcement)? The server sends
+   `notifications.delivered` with the arrival, and no design file says
+   whether the server also speaks it over the voice path or the device
+   speaks it itself. For now the phone only shows it, on the audible
+   notification channel, and does not speak it. Suggested answer: the
+   server speaks it over the voice path, like any answer, so every
+   device with a voice path needs nothing of its own. [notifications]
 
 ### The harness and memory
 
