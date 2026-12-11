@@ -88,9 +88,9 @@ Status: agreed.
   hours that can be set.
 - **For the dark, a tablet's settings hold which of the two screens is
   used and the hours.**
-- **The time before a conversation closes is 30 seconds at first.**
-- **The character shows that the conversation is about to close,** by
-  winding down.
+- **The close time and the winding down are an open question.** Nothing
+  closes a conversation on silence now. See
+  [summoning](../technical/voice/summoning.md#open-questions).
 - **The shelf holds up to three glance bars, the most pressing ones:**
   alarms first, then urgent items such as approvals and notifications
   that need attention, then one or two household lists chosen for this
@@ -107,8 +107,9 @@ Status: agreed.
   on the chip with the name, or saying so, reports the match as wrong. It
   does not offer other people to choose from. See
   [speaker identification](../technical/voice/speaker-identification.md).
-- **No countdown is shown before a conversation closes.** The character
-  winding down is the sign.
+- **No countdown is shown.** Whether the character winds down is an
+  open question in
+  [summoning](../technical/voice/summoning.md#open-questions).
 - **A question to approve that is not answered** when the conversation
   stops counts silently as No if it is personal. Any other approval stays
   in Notifications, under what needs attention, until it is answered.

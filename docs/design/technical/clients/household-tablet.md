@@ -114,7 +114,9 @@ Mute, Chat, End and the field to type. See
   idle screen returns. Nothing closes it on silence. What becomes of the
   close-time setting is an open question in
   [summoning](../voice/summoning.md#open-questions).
-- **No countdown is shown.** The character winds down before it closes.
+- **No countdown is shown.** Whether the character winds down at all is
+  an open question in
+  [summoning](../voice/summoning.md#open-questions).
 - **The column is empty until something is said,** with one quiet line.
 - **A question to approve that is not answered** stays in Notifications,
   under what needs attention, when its sheet closes with the conversation.
