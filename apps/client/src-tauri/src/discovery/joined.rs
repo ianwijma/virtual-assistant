@@ -201,12 +201,10 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
             .await
             .unwrap()
             .into_iter()
-            .find(|found| {
-                found.fingerprint.as_deref() == Some(server.server_key_fingerprint.as_str())
-            })
+            .find(|found| found.fingerprint == server.server_key_fingerprint)
             .expect("the announced server is found");
     let address = found.address.as_str();
-    let fingerprint = found.fingerprint.as_deref();
+    let fingerprint = Some(found.fingerprint.as_str());
 
     // The admin sets the mail account up and signs in, as the panel does.
     let admin_dir = tempfile::tempdir().unwrap();
@@ -262,13 +260,30 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
         .ask("devices.approve", serde_json::to_value(approve).unwrap())
         .await;
 
-    // The desktop under test: a fresh app folder, confirms its email, lists the rooms.
+    // The desktop under test: a fresh app folder, confirms its email, lists the
+    // rooms and registers in the listed room.
     let desktop_dir = tempfile::tempdir().unwrap();
     let mut desktop = Ui::start(desktop_dir.path());
     desktop.connect(address, fingerprint).await;
     desktop.sign_in(&sink).await;
     let listed: RoomsListed = desktop.ask("rooms.list", json!({})).await;
-    assert!(listed.rooms.iter().any(|room| room.room_name == "Kitchen"));
+    let kitchen_room = listed
+        .rooms
+        .iter()
+        .find(|room| room.room_name == "Kitchen")
+        .expect("the Kitchen room is listed");
+    let _: Granted = desktop
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "personal",
+                "form": "desktop",
+                "name": "Study desk",
+                "room": kitchen_room.room_name,
+                "capabilities": { "screen": true, "text_input": true },
+            }),
+        )
+        .await;
 
     server.shutdown().await;
 }

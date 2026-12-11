@@ -3,9 +3,10 @@
 //! answer within a short wait, and picks one.
 
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-use mdns_sd::{ServiceDaemon, ServiceEvent};
+use mdns_sd::{ScopedIp, ServiceDaemon, ServiceEvent};
 use serde::Serialize;
 
 /// The service type the server announces.
@@ -19,9 +20,31 @@ pub struct FoundServer {
     pub household_name: String,
     /// `host:port`, as `session.connect` takes it.
     pub address: String,
-    /// The fingerprint of the server's key, when the announcement has one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fingerprint: Option<String>,
+    /// The fingerprint of the server's key, from the announcement.
+    pub fingerprint: String,
+}
+
+/// The address to connect to, as the host part of `host:port`. A LAN IPv4
+/// address first, then a global IPv6 one (in brackets; the connector strips
+/// them), then link-local or loopback ones. An IPv6 link-local address is
+/// skipped: it needs a scope id.
+fn pick_address(addresses: &[IpAddr]) -> Option<String> {
+    let rank = |address: &IpAddr| match address {
+        IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local() => Some(0),
+        IpAddr::V6(v6) if !v6.is_loopback() && (v6.segments()[0] & 0xffc0) != 0xfe80 => Some(1),
+        IpAddr::V4(v4) if !v4.is_loopback() => Some(2),
+        IpAddr::V4(_) => Some(3),
+        IpAddr::V6(v6) if v6.is_loopback() => Some(4),
+        IpAddr::V6(_) => None,
+    };
+    addresses
+        .iter()
+        .filter_map(|address| rank(address).map(|rank| (rank, address)))
+        .min()
+        .map(|(_, address)| match address {
+            IpAddr::V4(v4) => v4.to_string(),
+            IpAddr::V6(v6) => format!("[{v6}]"),
+        })
 }
 
 /// Browses for `service_type` for `wait` and returns the servers that
@@ -50,18 +73,17 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         match events.recv_timeout(left) {
             Ok(ServiceEvent::ServiceResolved(info)) => {
-                // An IPv4 address is used, so `host:port` needs no brackets or
-                // scope id. A LAN address first: loopback and link-local
-                // addresses rarely reach the server from another machine.
-                let addresses = info.get_addresses_v4();
-                let Some(address) = addresses
+                let addresses: Vec<IpAddr> = info
+                    .get_addresses()
                     .iter()
-                    .filter(|address| !address.is_loopback() && !address.is_link_local())
-                    .min()
-                    .or_else(|| addresses.iter().filter(|a| !a.is_loopback()).min())
-                    .or_else(|| addresses.iter().min())
-                    .copied()
-                else {
+                    .map(ScopedIp::to_ip_addr)
+                    .collect();
+                let Some(address) = pick_address(&addresses) else {
+                    continue;
+                };
+                // Only a pinned server is offered: trust on first use is for
+                // a typed address, not for an announcement without a key.
+                let Some(fingerprint) = info.get_property_val_str("fp").map(str::to_owned) else {
                     continue;
                 };
                 let fullname = info.get_fullname().to_string();
@@ -77,9 +99,12 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
                 let found = FoundServer {
                     household_name,
                     address: format!("{address}:{}", info.get_port()),
-                    fingerprint: info.get_property_val_str("fp").map(str::to_owned),
+                    fingerprint,
                 };
                 by_service.insert(fullname, found);
+            }
+            Ok(ServiceEvent::ServiceRemoved(_, fullname)) => {
+                by_service.remove(&fullname);
             }
             Ok(_) => {}
             Err(_) => break,
@@ -136,7 +161,7 @@ mod tests {
             .iter()
             .find(|server| server.household_name == household)
             .expect("the announced server is found");
-        assert_eq!(server.fingerprint.as_deref(), Some("test-fingerprint"));
+        assert_eq!(server.fingerprint, "test-fingerprint");
         assert!(server.address.ends_with(":8443"), "{}", server.address);
     }
 
@@ -147,6 +172,6 @@ mod tests {
     fn finds_a_running_server() {
         let found = find_servers_for(SERVICE_TYPE, Duration::from_secs(5));
         println!("{found:?}");
-        assert!(found.iter().any(|server| server.fingerprint.is_some()));
+        assert!(!found.is_empty());
     }
 }
