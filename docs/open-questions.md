@@ -635,7 +635,7 @@ detail.
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 89. Which screen holds the desktop's listening switch and push-to-talk
    key? The package "Desktop listening setting" builds the setting
-   (decision 1462), but no document describes a screen for it. [desktop]
+   (decision 1470), but no document describes a screen for it. [desktop]
    [visual desktop]
 
 ### The mockups

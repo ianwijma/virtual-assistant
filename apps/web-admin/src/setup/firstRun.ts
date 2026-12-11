@@ -133,6 +133,8 @@ export type Opened = {
   /** The signed-in person and their role, from the welcome or the grant. */
   person?: string;
   role?: Role;
+  /** After a reload: the features page that was open, by its key. */
+  featureName?: string;
   /** What the set-up learned; only right after the set-up. */
   household?: Household;
 };
