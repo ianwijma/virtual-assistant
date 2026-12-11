@@ -179,8 +179,15 @@ fn android_voice_taps() -> VoiceTaps {
     VoiceTaps {
         text: Some(Box::new(heem_bridge::android_voice::server_text)),
         binary: Some(Box::new(heem_bridge::android_voice::server_binary)),
-        // What was queued for a connection is never sent on the next one.
-        session: Some(Box::new(|_| heem_bridge::android_voice::session_ended())),
+        // Audio is queued and sent for one connection only, through its own
+        // handle: what was queued for a connection is never sent on the next.
+        session: Some(Box::new(|event| match event {
+            SessionEvent::Started(sender) => {
+                heem_bridge::android_voice::session_started(sender);
+            }
+            SessionEvent::Ended(_) => heem_bridge::android_voice::session_ended(),
+            SessionEvent::SignedIn(_) => {}
+        })),
         capabilities: Some(Capabilities {
             screen: true,
             text_input: true,
