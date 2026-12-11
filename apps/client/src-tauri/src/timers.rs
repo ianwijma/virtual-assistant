@@ -186,6 +186,37 @@ impl DesktopTimers {
         Ok(())
     }
 
+    /// Stops the ringing occurrence of a timer. The timer row and the stop
+    /// change are written in one store transaction, so a restart before the
+    /// relay sends it loses nothing. Returns false and writes nothing when the
+    /// timer has not rung here, has moved on since, or the sign-in changed.
+    /// The screens package calls this from its Stop button.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Stop button calls it"))]
+    pub fn stop_timer(&self, timer_id: &TimerId) -> Result<bool, PortError> {
+        let Some(generation) = self.store.signed_in_generation()? else {
+            return Ok(false);
+        };
+        let Some(before) = self
+            .store
+            .load_timers()?
+            .into_iter()
+            .find(|timer| &timer.timer_id == timer_id)
+        else {
+            return Ok(false);
+        };
+        let Some(due_at) = before.last_rang_due_at else {
+            return Ok(false);
+        };
+        let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
+        // The same occurrence always has the same change id, so a resend is harmless.
+        let change_id = ChangeId(format!("stop-{}-{}", timer_id.0, due_at.0));
+        let Some(stop) = timers.plan_local_stop(timer_id, due_at, change_id)? else {
+            return Ok(false);
+        };
+        self.store
+            .stop_locally(&before, &stop.timer_after, &stop.change, &generation)
+    }
+
     /// Takes one log's new events into the timer copy: works out the rows in
     /// memory, then writes them and the log's apply position in one
     /// transaction. False when the store no longer holds the sign-in `generation`.
@@ -373,6 +404,26 @@ mod tests {
             runner.step(Timestamp(71_000), &CAL).await.unwrap();
             assert_eq!(sink.0.lock().unwrap().len(), 1);
             assert_eq!(OutboxStore::waiting(&*store).await.unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_stop_is_stored_with_its_outbox_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(async {
+            // A stop before the timer rang changes nothing.
+            assert!(!runner.stop_timer(&TimerId("a".into())).unwrap());
+
+            runner.step(Timestamp(70_000), &CAL).await.unwrap();
+            assert!(runner.stop_timer(&TimerId("a".into())).unwrap());
+
+            let timers = store.load_timers().unwrap();
+            assert_eq!(timers[0].timer_state, heem_core::timers::TimerState::Done);
+            let waiting = OutboxStore::waiting(&*store).await.unwrap();
+            assert_eq!(waiting.len(), 2);
+            assert_eq!(waiting[1].kind, heem_protocol::timers::TIMER_STOPPED);
+            assert_eq!(waiting[1].record_key.as_deref(), Some("timer:a"));
         });
     }
 

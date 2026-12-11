@@ -473,6 +473,7 @@ async fn a_timer_rung_and_stopped_offline_is_done_on_the_server() {
         .unwrap();
     let stop = timers
         .plan_local_stop(&timer_id, due_at, ChangeId("a-stop".into()))
+        .unwrap()
         .unwrap();
     assert_eq!(
         stop.timer_after.timer_state,
@@ -534,6 +535,7 @@ async fn a_timer_set_rung_and_stopped_offline_lands_in_one_push() {
         .unwrap();
     let stop = timers
         .plan_local_stop(&timer_id, due_at, ChangeId("b-stop".into()))
+        .unwrap()
         .unwrap();
     assert_eq!(stop.change.based_on, Some(Version(0)));
     let changes = vec![

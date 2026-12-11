@@ -467,18 +467,30 @@ impl DeviceTimers {
     /// saw it rung. The change carries no next due time, so the server's own
     /// value for a repeat stands, and it is based on the version the device
     /// holds (`Version(0)` for a timer set offline that the server has not
-    /// confirmed). The row is done, or running on its next repeat.
+    /// confirmed). The row is done, or running on its next repeat. It returns
+    /// `None`, a stop that changes nothing, when the timer has moved on since
+    /// that occurrence rang: a pause, or a restart or edit that left it
+    /// waiting for a new due time.
     pub fn plan_local_stop(
         &self,
         timer_id: &TimerId,
         due_at: Timestamp,
         change: ChangeId,
-    ) -> Result<LocalStop, PortError> {
+    ) -> Result<Option<LocalStop>, PortError> {
         let mut timer = self
             .find(timer_id)?
             .ok_or_else(|| PortError::not_found("that timer is not on this device"))?;
         if timer.last_rang_due_at != Some(due_at) {
             return Err(PortError::refused("that occurrence is not ringing here"));
+        }
+        let still_that_occurrence = match timer.timer_state {
+            TimerState::Ringing | TimerState::Done => true,
+            // Only a repeat waits for its next occurrence after a ring.
+            TimerState::Running => !timer.repeat_days.is_empty(),
+            TimerState::Paused => false,
+        };
+        if !still_that_occurrence {
+            return Ok(None);
         }
         timer.timer_state = if timer.next_due_at.is_some() {
             TimerState::Running
@@ -490,10 +502,10 @@ impl DeviceTimers {
             due_at,
             next_due_at: None,
         };
-        Ok(LocalStop {
+        Ok(Some(LocalStop {
             change: stop_timer_change(change, LogId::Household, timer.version, &stopped),
             timer_after: timer,
-        })
+        }))
     }
 
     /// A ring or stop the server logged: the device adopts the server's next
