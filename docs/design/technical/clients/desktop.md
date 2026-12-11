@@ -446,8 +446,9 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
-- Which package builds the desktop's listening setting, push-to-talk
-  and lock check (decision 1451)?
+- Which screen holds the desktop's listening switch and push-to-talk
+  key? The package "Desktop listening setting" builds the setting
+  (decision 1452), but no document describes a screen for it.
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
