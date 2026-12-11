@@ -198,3 +198,7 @@ Status: agreed.
   is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- How does an admin reach older entries of a log on screen? The backend
+  returns the newest 200 entries and a `before` cursor.
+  Suggested answer: a "Show older" button at the end of the list loads
+  the next 200 entries below the ones shown.

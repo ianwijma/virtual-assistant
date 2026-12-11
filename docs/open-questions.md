@@ -276,6 +276,14 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
+Admin pages: logs:
+
+34. How does an admin reach older entries of a log on screen? The backend
+    returns the newest 200 entries and a `before` cursor.
+    Suggested answer: a "Show older" button at the end of the list loads
+    the next 200 entries below the ones shown.
+    (from 2. Next, Admin pages: logs) [visual admin panel], [web admin]
+
 ## 1. Now
 
 ## 2. Next

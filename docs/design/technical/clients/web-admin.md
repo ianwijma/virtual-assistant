@@ -433,3 +433,10 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
+
+Admin pages: logs.
+
+- How does an admin reach older entries of a log on screen? The backend
+  returns the newest 200 entries and a `before` cursor.
+  Suggested answer: a "Show older" button at the end of the list loads
+  the next 200 entries below the ones shown.
