@@ -94,6 +94,51 @@ impl SqliteTimerStore {
         })
     }
 
+    /// Whether a device's change, based on `based_on`, only missed the report of
+    /// that device's own ring of the record and the server's stop of it. Any
+    /// other event since then (an edit, a pause, another device's ring) makes
+    /// the change stale.
+    pub fn only_own_ring_since(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        based_on: Version,
+        device: &DeviceId,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT kind, json_extract(event_json, '$.due_at'), \
+                 json_extract(event_json, '$.device') FROM events \
+                 WHERE log = ?1 AND record_key = ?2 AND seq > ?3 ORDER BY seq",
+            )?;
+            let since = statement
+                .query_map(
+                    params![log_key(log), record_key, based_on.0 as i64],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, Option<i64>>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let rang: Vec<Option<i64>> = since
+                .iter()
+                .filter(|(kind, _, _)| kind == "timer.rang_on_device")
+                .map(|(_, due_at, _)| *due_at)
+                .collect();
+            Ok(!rang.is_empty()
+                && since
+                    .iter()
+                    .all(|(kind, due_at, ring_device)| match kind.as_str() {
+                        "timer.rang_on_device" => ring_device.as_deref() == Some(&device.0),
+                        "timer.stopped" => rang.contains(due_at),
+                        _ => false,
+                    }))
+        })
+    }
+
     /// Where the log holds the report of `device` for this occurrence.
     pub fn device_ring_seq(
         &self,
@@ -170,8 +215,9 @@ impl SqliteTimerStore {
                 transaction.execute(
                     "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id, \
                      set_on_device_id, ring_on_device_id, duration_ms, minute_of_day, \
-                     timer_state, next_due_at, remaining_ms, created_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                     timer_state, next_due_at, remaining_ms, finished_by_device_ring, \
+                     created_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                     params![
                         timer.id.0,
                         timer.kind.as_str(),
@@ -184,6 +230,7 @@ impl SqliteTimerStore {
                         timer.state.as_str(),
                         timer.next_due_at.map(|at| at.0),
                         timer.remaining_ms.map(|ms| ms as i64),
+                        timer.finished_by_device_ring,
                         timer.created_at.0,
                     ],
                 )?;
@@ -242,7 +289,8 @@ fn bad_text(column: usize, text: &str) -> rusqlite::Error {
 fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
     let mut statement = connection.prepare(
         "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id, \
-         ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, created_at \
+         ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, \
+         finished_by_device_ring, created_at \
          FROM timers ORDER BY created_at, timer_id",
     )?;
     let mut days = connection
@@ -273,7 +321,8 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
             state: TimerState::parse(&state_text).ok_or_else(|| bad_text(8, &state_text))?,
             next_due_at: row.get::<_, Option<i64>>(9)?.map(Timestamp),
             remaining_ms: row.get::<_, Option<i64>>(10)?.map(|ms| ms as u64),
-            created_at: Timestamp(row.get(11)?),
+            finished_by_device_ring: row.get(11)?,
+            created_at: Timestamp(row.get(12)?),
             id: TimerId(id),
         });
     }

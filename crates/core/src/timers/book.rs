@@ -256,8 +256,10 @@ impl TimerBook {
             .iter_mut()
             .find(|timer| timer.id == record.timer_id)?;
         let mut stopped = false;
+        let mut moved_on = false;
         if timer.next_due_at == Some(record.due_at) {
             move_on(timer, record.due_at, cal);
+            moved_on = true;
         } else if !notifications.is_empty()
             && timer.state == TimerState::Ringing
             && timer.kind != TimerKind::Reminder
@@ -269,6 +271,10 @@ impl TimerBook {
                 TimerState::Running
             };
             stopped = true;
+        }
+        // Done by this ring, and nobody has stopped it yet.
+        if (moved_on || stopped) && timer.state == TimerState::Done {
+            timer.finished_by_device_ring = true;
         }
         let known = self.device_rings.iter().any(|ring| {
             ring.timer_id == record.timer_id
@@ -328,6 +334,7 @@ impl TimerBook {
             state: TimerState::Running,
             next_due_at: Some(next_due_at),
             remaining_ms: None,
+            finished_by_device_ring: false,
             created_at: now,
         };
         self.timers.push(timer.clone());
@@ -555,6 +562,7 @@ impl TimerBook {
                 TimerState::Running
             };
         }
+        timer.finished_by_device_ring = false;
         Some(Acknowledged {
             timer_id: ring.timer_id,
             due_at: ring.due_at,
@@ -581,6 +589,7 @@ impl TimerBook {
         self.get(id)?;
         let notifications = self.settle_occurrence(id, due_at, now);
         let timer = self.timers.iter_mut().find(|timer| &timer.id == id)?;
+        timer.finished_by_device_ring = false;
         if rung {
             if !notifications.is_empty()
                 && timer.kind != TimerKind::Reminder
@@ -599,6 +608,26 @@ impl TimerBook {
             return None;
         }
         Some(notifications)
+    }
+
+    /// Someone stopped an occurrence a device had rung and reported: the stop
+    /// changes nothing else, but the finished timer is no longer one that nobody
+    /// stopped. Only the latest reported occurrence counts. True when the timer
+    /// changed.
+    pub fn stopped_after_device_ring(&mut self, id: &TimerId, due_at: Timestamp) -> bool {
+        let latest = self
+            .device_rings
+            .iter()
+            .filter(|ring| &ring.timer_id == id)
+            .map(|ring| ring.due_at)
+            .max();
+        match self.timers.iter_mut().find(|timer| &timer.id == id) {
+            Some(timer) if timer.finished_by_device_ring && latest == Some(due_at) => {
+                timer.finished_by_device_ring = false;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// A device connected.
@@ -820,23 +849,57 @@ mod tests {
         assert_eq!(settled, vec![NotificationId("n2".into())]);
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(235_000)));
 
-        // A timer that rang from a device's own copy is Done, and still takes a
-        // minute or a restart (decision 619).
-        assert!(book.rang(&id, Timestamp(235_000), vec![ring("n3")], &cal));
-        book.acknowledged(&NotificationId("n3".into()), Timestamp(236_000))
+        // A timer that rang from a device's own copy and that nobody stopped is
+        // Done, and still takes a minute or a restart (decision 619).
+        let device_ring = |due_at| DeviceRingRecord {
+            timer_id: id.clone(),
+            due_at: Timestamp(due_at),
+            device: DeviceId("kitchen".into()),
+            rang_at: Timestamp(due_at),
+        };
+        book.device_rang(device_ring(235_000), Timestamp(235_500), &cal)
             .unwrap();
         assert_eq!(book.timers[0].state, TimerState::Done);
         book.extend(&id, Some(Timestamp(300_000)), None, Timestamp(240_000))
             .unwrap();
         assert_eq!(book.timers[0].state, TimerState::Running);
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(300_000)));
-        assert!(book.rang(&id, Timestamp(300_000), vec![ring("n4")], &cal));
-        book.acknowledged(&NotificationId("n4".into()), Timestamp(301_000))
+        book.device_rang(device_ring(300_000), Timestamp(300_500), &cal)
             .unwrap();
-        assert_eq!(book.timers[0].state, TimerState::Done);
         book.restart(&id, None, Timestamp(310_000)).unwrap();
         assert_eq!(book.timers[0].state, TimerState::Running);
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(355_000)));
+
+        // A timer that was stopped takes neither (a reading).
+        assert!(book.rang(&id, Timestamp(355_000), vec![ring("n3")], &cal));
+        book.acknowledged(&NotificationId("n3".into()), Timestamp(356_000))
+            .unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Done);
+        assert!(book.extend(&id, None, None, Timestamp(357_000)).is_err());
+        assert!(book.restart(&id, None, Timestamp(357_000)).is_err());
+        // A device ring that a person then stops counts as stopped too.
+        let mut book2 = self::book();
+        let timer = book2
+            .set(
+                &actor(),
+                new(TimerKind::Timer, None, Some(45_000)),
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        let ringing = DeviceRingRecord {
+            timer_id: timer.id.clone(),
+            due_at: Timestamp(45_000),
+            device: DeviceId("kitchen".into()),
+            rang_at: Timestamp(45_000),
+        };
+        book2.device_rang(ringing, Timestamp(45_500), &cal).unwrap();
+        assert!(book2.stopped_after_device_ring(&timer.id, Timestamp(45_000)));
+        assert!(
+            book2
+                .extend(&timer.id, None, None, Timestamp(46_000))
+                .is_err()
+        );
 
         // Clearing the weekdays of a repeating alarm that rings leaves no later
         // occurrence: the stop makes it Done, and it never rings again.

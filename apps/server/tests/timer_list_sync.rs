@@ -551,6 +551,92 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
 }
 
 #[tokio::test]
+async fn one_more_minute_queued_after_the_devices_own_ring_is_accepted() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    a.invite_person("b@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.sign_in_personal(&sink, "b@example.org").await;
+    b.send(&follow_from(0)).await;
+
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let timers = DeviceTimers::new(
+        Arc::new(MemoryDeviceTimerStore::new()),
+        granted_a.device.clone(),
+    );
+    let set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000002",
+        granted_a.person.clone(),
+        &granted_a.device,
+        1000,
+    );
+    let set_seq = push_seq(
+        &mut a,
+        set_timer_change(ChangeId("a-timer".into()), LogId::Household, &set),
+    )
+    .await;
+    // The device holds the timer at the version of its set event.
+    a.send(&follow_from(0)).await;
+    for event in events_until(&mut a, &["timer.set"]).await {
+        timers.apply(&event, now(), &calendar).unwrap();
+    }
+
+    // Offline, the device rings its own copy and queues one more minute, based on
+    // the version it held before its own ring.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let timer_id = TimerId(set.timer_id.0.clone());
+    let due_at = timers.due(now()).unwrap()[0]
+        .next_due_at
+        .expect("a due timer has a due time");
+    let rang = timers
+        .rang_locally(
+            &timer_id,
+            due_at,
+            now(),
+            ChangeId("a-rang".into()),
+            &calendar,
+        )
+        .unwrap();
+    let extend = extend_timer_change(
+        ChangeId("a-extend".into()),
+        LogId::Household,
+        Version(set_seq.0),
+        &TimerExtended {
+            timer_id: set.timer_id.clone(),
+            added_ms: 60_000,
+            next_due_at: Some(Timestamp(now().0 + 60_000)),
+            remaining_ms: None,
+        },
+    );
+    let result: PushResult = a
+        .ask(&Push {
+            changes: vec![rang, extend],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+
+    // A second client sees the ring and the extra minute, and the timer runs again.
+    events_until(
+        &mut b,
+        &["timer.set", "timer.rang_on_device", "timer.extended"],
+    )
+    .await;
+    assert_eq!(
+        server_timer(&server, &set.timer_id.0).state,
+        heem_core::timers::TimerState::Running
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

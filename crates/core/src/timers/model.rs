@@ -104,6 +104,10 @@ pub struct Timer {
     pub next_due_at: Option<Timestamp>,
     /// The time left of a paused timer, in milliseconds. None unless paused.
     pub remaining_ms: Option<u64>,
+    /// True when it is Done because a device rang it from its own copy and
+    /// nobody stopped it. Only then does a finished timer take "+1 minute" or
+    /// "Restart" (a reading, see the timers design).
+    pub finished_by_device_ring: bool,
     /// When it was set.
     pub created_at: Timestamp,
 }

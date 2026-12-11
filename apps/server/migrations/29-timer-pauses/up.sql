@@ -35,6 +35,9 @@ CREATE TABLE timers (
     next_due_at INTEGER,
     -- The time left while the timer is paused, in milliseconds. Null otherwise.
     remaining_ms INTEGER,
+    -- 1 when the timer is done because a device rang it from its own copy and
+    -- nobody stopped it. Only then does a done timer take "+1 minute" or "Restart".
+    finished_by_device_ring INTEGER NOT NULL DEFAULT 0 CHECK (finished_by_device_ring IN (0, 1)),
     -- When it was set, in milliseconds since 1970.
     created_at INTEGER NOT NULL
 );

@@ -157,6 +157,7 @@ pub fn timer_from_set(
         state: TimerState::Running,
         next_due_at: Some(next_due_at),
         remaining_ms: None,
+        finished_by_device_ring: false,
         created_at: now,
     })
 }

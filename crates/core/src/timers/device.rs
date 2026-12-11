@@ -153,9 +153,14 @@ impl DeviceTimer {
             TimerState::Running | TimerState::Ringing => {
                 if let Some(due) = changed.next_due_at {
                     self.next_due_at = Some(due);
-                } else if repeat_cleared && self.timer_state == TimerState::Ringing {
-                    // No repeat is left: no occurrence follows the one that rings.
+                } else if repeat_cleared {
+                    // No repeat is left: no occurrence follows the one that rings,
+                    // whether this device still shows it ringing or already moved
+                    // on to the next repeat. The server's schedule wins.
                     self.next_due_at = None;
+                    if self.timer_state == TimerState::Running {
+                        self.timer_state = TimerState::Done;
+                    }
                 }
             }
             TimerState::Done => {}
@@ -682,6 +687,52 @@ mod tests {
         let timer = store.load_timers().unwrap().remove(0);
         assert_eq!(timer.timer_state, TimerState::Paused);
         assert_eq!(timer.remaining_ms, Some(50_000));
+    }
+
+    #[test]
+    fn clearing_the_repeat_after_a_server_ring_leaves_no_later_occurrence() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let first = Timestamp(DAY_MS + EIGHT_MS);
+        let rang = TimerRang {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at: first,
+            notification_id: heem_protocol::notifications::NotificationId("n1".into()),
+            rang_at: first,
+            next_due_at: Some(Timestamp(2 * DAY_MS + EIGHT_MS)),
+        };
+        let changed = TimerChanged {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            label: None,
+            duration_ms: None,
+            minute_of_day: None,
+            repeat_days: Some(Vec::new()),
+            ring_on: None,
+            // The alarm still rings, so the server holds no next occurrence.
+            next_due_at: None,
+            remaining_ms: None,
+        };
+        for (seq, kind, data) in [
+            (2, TIMER_RANG, serde_json::to_value(rang).unwrap()),
+            (3, TIMER_CHANGED, serde_json::to_value(changed).unwrap()),
+        ] {
+            let event = LogEvent {
+                seq: Seq(seq),
+                kind: kind.into(),
+                record_key: Some("timer:a".into()),
+                by: None,
+                at: first,
+                data,
+            };
+            timers.apply(&event, Timestamp(first.0 + 1), &CAL).unwrap();
+        }
+        let timer = store.load_timers().unwrap().remove(0);
+        assert_eq!(timer.next_due_at, None);
+        assert_eq!(timer.timer_state, TimerState::Done);
+        assert!(timers.due(Timestamp(5 * DAY_MS)).unwrap().is_empty());
     }
 
     #[test]

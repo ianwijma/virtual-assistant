@@ -348,8 +348,9 @@ impl TimerService {
                 if timer.log() != *log {
                     return Ok(invalid());
                 }
-                // The change must be based on exactly the version the record has now.
-                if event.based_on != Some(state.version) {
+                // The change must be based on exactly the version the record has now,
+                // or on the one before the sender's own ring report.
+                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
                     return Ok(Appended::Refused {
                         current: serde_json::to_value(timer_set_payload(&timer)).ok(),
                         version: state.version,
@@ -463,6 +464,11 @@ impl TimerService {
                     return Ok(invalid());
                 }
                 if let Some(seq) = self.store.stopped_seq(log, &record_key, pushed.due_at)? {
+                    // A person stopping what a device rang: the finished timer
+                    // is no longer one that nobody stopped.
+                    if book.stopped_after_device_ring(&id, pushed.due_at) {
+                        self.commit(&mut live, book, &Events::new())?;
+                    }
                     return Ok(Appended::Duplicate(seq));
                 }
                 let Some(notifications) =
@@ -506,8 +512,9 @@ impl TimerService {
                 {
                     return Ok(invalid());
                 }
-                // The change must be based on exactly the version the record has now.
-                if event.based_on != Some(state.version) {
+                // The change must be based on exactly the version the record has now,
+                // or on the one before the sender's own ring report.
+                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
                     return Ok(Appended::Refused {
                         current: serde_json::to_value(timer_set_payload(&timer)).ok(),
                         version: state.version,
@@ -560,6 +567,31 @@ impl TimerService {
             self.settle(&settle);
         }
         Ok(answer)
+    }
+
+    /// Whether a change is based on the record as it stands: its version now, or
+    /// the version before the sender's own ring report and the stop that
+    /// followed it, which the sender could not have seen.
+    fn based_on_current(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        device: &DeviceId,
+        event: &mut NewEvent,
+        version: Version,
+    ) -> Result<bool, PortError> {
+        let current = match event.based_on {
+            Some(based_on) if based_on == version => true,
+            Some(based_on) if based_on < version => self
+                .store
+                .only_own_ring_since(log, record_key, based_on, device)?,
+            _ => false,
+        };
+        // The log takes the change on the version it is at now.
+        if current {
+            event.based_on = Some(version);
+        }
+        Ok(current)
     }
 
     /// Tell a ring being sent what a stored change did to its occurrence.

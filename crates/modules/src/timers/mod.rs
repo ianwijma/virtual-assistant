@@ -308,6 +308,7 @@ mod tests {
                 state: heem_core::timers::TimerState::Running,
                 next_due_at: Some(Timestamp(1000)),
                 remaining_ms: None,
+                finished_by_device_ring: false,
                 created_at: Timestamp(0),
             })
         }

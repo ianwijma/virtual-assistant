@@ -100,9 +100,14 @@ impl Timer {
                 }));
             }
             // A timer rung from a device's own copy is Done when its ring is
-            // reported, so a finished timer takes the minute like a ringing one.
+            // reported, so it takes the minute like a ringing one. A timer that
+            // was stopped does not (a reading, see the timers design).
+            TimerState::Done if !self.finished_by_device_ring => {
+                return Err(invalid("a timer that was stopped cannot be extended"));
+            }
             TimerState::Ringing | TimerState::Done => {
                 self.state = TimerState::Running;
+                self.finished_by_device_ring = false;
                 self.next_due_at = Some(match due {
                     Some(due) => due,
                     None => after(now, EXTRA_MINUTE_MS)?,
@@ -116,12 +121,16 @@ impl Timer {
     /// Start a timer again at its full length, from any state.
     pub fn restart(&mut self, due: Option<Timestamp>, now: Timestamp) -> Result<(), TimerError> {
         self.need_countdown()?;
+        if self.state == TimerState::Done && !self.finished_by_device_ring {
+            return Err(invalid("a timer that was stopped cannot be restarted"));
+        }
         let due = match (due, self.duration_ms) {
             (Some(due), _) => due,
             (None, Some(length)) => after(now, length)?,
             (None, None) => return Err(invalid("this timer has no length")),
         };
         self.state = TimerState::Running;
+        self.finished_by_device_ring = false;
         self.next_due_at = Some(due);
         self.remaining_ms = None;
         Ok(())
