@@ -159,6 +159,11 @@ impl Summoner {
         self.slots.get(device)?.speaker.as_ref()
     }
 
+    /// The assistant the device's current turn is with. `None` when the device is Idle.
+    pub fn assistant(&self, device: &DeviceId) -> Option<&AssistantId> {
+        self.slots.get(device)?.assistant.as_ref()
+    }
+
     /// A conversation is open on the device.
     pub fn conversation_open(&self, device: &DeviceId) -> bool {
         self.slots
