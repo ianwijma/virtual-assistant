@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -183,8 +184,25 @@ class VoiceService : Service() {
     return (raw - state.headBase) and HEAD_MASK
   }
 
-  // Reads the microphone in exact 640-byte frames.
+  // Reads the microphone in exact 640-byte frames. A microphone that delivers
+  // only zeros for a while (the emulator's does after a reply plays) is
+  // released and opened again; the wait doubles while it stays silent, so a
+  // muted microphone does not loop, and starts over once sound returns.
   private fun listen() {
+    var silenceMillis = SILENCE_MILLIS
+    while (running) {
+      val heardSound = listenOnce(silenceMillis)
+      if (!running) return
+      silenceMillis =
+        if (heardSound) SILENCE_MILLIS else minOf(silenceMillis * 2, SILENCE_MAX_MILLIS)
+      Log.w(TAG, "microphone gave only zeros, opening it again (next wait ${silenceMillis} ms)")
+    }
+  }
+
+  // One microphone, until the service stops or it was silent for the given
+  // time. Returns whether any sound came in before it went silent.
+  private fun listenOnce(silenceMillis: Long): Boolean {
+    var heardSound = false
     val minimum = AudioRecord.getMinBufferSize(
       SAMPLE_RATE,
       AudioFormat.CHANNEL_IN_MONO,
@@ -201,16 +219,17 @@ class VoiceService : Service() {
     } catch (error: SecurityException) {
       Log.e(TAG, "microphone not allowed", error)
       workerFailed()
-      return
+      return false
     }
     try {
       if (record.state != AudioRecord.STATE_INITIALIZED) {
         Log.e(TAG, "microphone not available")
         workerFailed()
-        return
+        return false
       }
       record.startRecording()
       val frame = ByteArray(FRAME_BYTES)
+      var lastSound = SystemClock.elapsedRealtime()
       while (running) {
         var filled = 0
         while (filled < FRAME_BYTES && running) {
@@ -218,11 +237,18 @@ class VoiceService : Service() {
           if (read < 0) {
             Log.e(TAG, "microphone read failed: $read")
             workerFailed()
-            return
+            return false
           }
           filled += read
         }
         if (filled == FRAME_BYTES) {
+          val now = SystemClock.elapsedRealtime()
+          if (frame.any { it != 0.toByte() }) {
+            heardSound = true
+            lastSound = now
+          } else if (now - lastSound >= silenceMillis) {
+            return heardSound
+          }
           // One snapshot, so the generation and the head are of the same run.
           // No track yet: generation 0 is never current, the frame is only sent.
           val state = trackState
@@ -235,6 +261,7 @@ class VoiceService : Service() {
       if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
       record.release()
     }
+    return heardSound
   }
 
   private fun buildTrack(): AudioTrack {
@@ -526,6 +553,8 @@ class VoiceService : Service() {
     private const val SAMPLE_RATE = 16_000
     private const val FRAME_BYTES = 640
     private const val FRAME_SAMPLES = 320
+    private const val SILENCE_MILLIS = 3_000L
+    private const val SILENCE_MAX_MILLIS = 30_000L
     private const val REPORT_MILLIS = 100L
     private const val POLL_MILLIS = 20L
     private const val WRITE_RETRY_MILLIS = 5L
