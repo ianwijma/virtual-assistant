@@ -1069,8 +1069,9 @@ impl RelayCore {
     }
 }
 
-/// How long closing a connection may take. A stalled socket write holds the
-/// lock that closing needs; after this the connection is just dropped.
+/// How long closing a connection may take, whatever the `Connection` does (the
+/// native one bounds it by its write deadline too); after this the connection is
+/// just dropped.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Close a connection, but not for longer than `CLOSE_TIMEOUT`.
