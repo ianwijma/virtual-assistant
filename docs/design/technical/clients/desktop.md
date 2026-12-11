@@ -440,6 +440,11 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
+- When may a device first send microphone audio to the server? a) Only
+  once the server has signed the device in on that connection. b) As
+  soon as the connection is open, also during set-up before sign-in.
+  Suggested answer: a). No room audio leaves the device before the
+  household knows it; "Desktop voice" is built this way.
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
