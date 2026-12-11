@@ -16,7 +16,9 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::VoiceText;
-use heem_voice::stream::{AnswerOutcome, InterruptionSettings, LoudnessGate, VoiceAssistant};
+use heem_voice::stream::{
+    AnswerOutcome, InterruptionSettings, LoudnessGate, SummonCheck, SummonVerdict, VoiceAssistant,
+};
 use heem_voice::tts::timings::{estimate_timings, tag_time_ms};
 use tokio::sync::mpsc;
 
@@ -40,6 +42,18 @@ impl VoiceSink for CollectingSink {
 
     fn send(&self, envelope: Envelope) {
         let _ = self.0.send(Sent::Message(envelope));
+    }
+}
+
+/// Every heard turn is for the assistant.
+struct AlwaysForAssistant;
+
+#[async_trait::async_trait]
+impl SummonCheck for AlwaysForAssistant {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
     }
 }
 
@@ -139,6 +153,7 @@ async fn run(
             end_ms: 700,
         },
         assistant: Arc::new(ScriptedPieces(pieces)),
+        summon_check: Arc::new(AlwaysForAssistant),
         gate: Box::new(LoudnessGate),
         clock: Arc::new(FakeClock::new(Timestamp(0))),
         interruption: InterruptionSettings {

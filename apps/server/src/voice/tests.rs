@@ -19,8 +19,8 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_voice::stream::{
-    AnswerOutcome, InterruptionSettings, LoudnessGate, RequestTimeline, TimelineStep,
-    VoiceAssistant,
+    AnswerOutcome, InterruptionSettings, LoudnessGate, RequestTimeline, SummonCheck, SummonVerdict,
+    TimelineStep, VoiceAssistant,
 };
 use tokio::sync::mpsc;
 
@@ -43,6 +43,18 @@ impl VoiceSink for CollectingSink {
 
     fn send(&self, envelope: Envelope) {
         let _ = self.0.send(Sent::Message(envelope));
+    }
+}
+
+/// Every heard turn is for the assistant.
+struct AlwaysForAssistant;
+
+#[async_trait::async_trait]
+impl SummonCheck for AlwaysForAssistant {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
     }
 }
 
@@ -201,6 +213,7 @@ fn device_with(
                 end_ms: 700,
             },
             assistant: Arc::new(ScriptedAssistant(outcome_tx)),
+            summon_check: Arc::new(AlwaysForAssistant),
             gate: Box::new(LoudnessGate),
             clock: Arc::new(FakeClock::new(Timestamp(0))),
             // Small numbers, so the test stays short.
