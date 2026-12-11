@@ -483,6 +483,26 @@ pub fn restart_timer_change(
     )
 }
 
+/// The change that stops a ringing occurrence. It is based on the version the
+/// device holds: `Version(0)` for a timer the device set and has not yet seen
+/// back from the server.
+pub fn stop_timer_change(
+    change: ChangeId,
+    log: LogId,
+    based_on: Version,
+    stopped: &TimerStopped,
+) -> Change {
+    let data = serde_json::to_value(stopped).unwrap_or_default();
+    edit_change(
+        change,
+        log,
+        &stopped.timer_id,
+        based_on,
+        TIMER_STOPPED,
+        data,
+    )
+}
+
 /// The change that tells the server a device rang a timer itself. A ring is a
 /// fact, not an edit, so it is based on no version.
 pub fn rang_on_device_change(change: ChangeId, log: LogId, rang: &TimerRangOnDevice) -> Change {

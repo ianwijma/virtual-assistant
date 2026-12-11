@@ -477,6 +477,21 @@ impl TimerService {
                     }
                     return Ok(Appended::Duplicate(seq));
                 }
+                // The stop must be based on the version the device held. Newer
+                // events are fine when they are only the timer's own set and
+                // rings of this occurrence: the server rang first, or the
+                // device's report landed first. Any other newer change refuses it.
+                let based_on = event.based_on.unwrap_or(Version(0));
+                if state.version > based_on
+                    && self
+                        .store
+                        .changed_beyond_rings(log, &record_key, based_on, pushed.due_at)?
+                {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(timer)).ok(),
+                        version: state.version,
+                    });
+                }
                 let Some(notifications) =
                     book.stop_occurrence(&id, pushed.due_at, now, self.calendar.as_ref())
                 else {

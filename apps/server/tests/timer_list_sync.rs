@@ -366,6 +366,193 @@ async fn a_cut_off_device_fires_its_due_timer_and_it_does_not_ring_again() {
     server.shutdown().await;
 }
 
+/// A desktop device signs in as a member, and everything it pushes later comes
+/// from its own copy of the timers.
+async fn desktop_member(
+    server: &heem_server::RunningServer,
+    sink: &SmtpSink,
+) -> (TestClient, Granted) {
+    let mut admin = TestClient::connect(server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(sink).await;
+    admin.sign_in_personal(sink, ADMIN_EMAIL).await;
+    admin.invite_person("d@example.org", Role::Member).await;
+    let mut d = TestClient::connect(server).await;
+    d.hello(None).await;
+    let granted: Granted = d.sign_in_personal(sink, "d@example.org").await;
+    (d, granted)
+}
+
+/// Push `changes` in one push from a reconnected device. Waits a while after
+/// the answer and asserts that no timer ring was delivered meanwhile.
+async fn push_offline_changes(
+    server: &heem_server::RunningServer,
+    granted: &Granted,
+    after: u64,
+    changes: Vec<Change>,
+) -> PushResult {
+    let mut d = TestClient::connect(server).await;
+    d.hello(Some(&granted.credential)).await;
+    d.send(&follow_from(after)).await;
+    let push_id: MessageId = d.send(&Push { changes }).await;
+    let mut received: Vec<Envelope> = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let result = loop {
+        let envelope = envelope_before(&mut d, deadline)
+            .await
+            .expect("the push is answered")
+            .expect("the device stays connected");
+        received.push(envelope.clone());
+        if envelope.re == Some(push_id)
+            && let Some(Ok(result)) = envelope.decode::<PushResult>()
+        {
+            break result;
+        }
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while let Some(next) = envelope_before(&mut d, deadline).await {
+        received.push(next.expect("the device stays connected"));
+    }
+    for envelope in &received {
+        if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            assert_ne!(
+                delivered.notification.kind,
+                NotificationKind::Timer,
+                "the timer rang: {delivered:?}"
+            );
+        }
+    }
+    result
+}
+
+#[tokio::test]
+async fn a_timer_rung_and_stopped_offline_is_done_on_the_server() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut d, granted) = desktop_member(&server, &sink).await;
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let timers = DeviceTimers::new(
+        Arc::new(MemoryDeviceTimerStore::new()),
+        granted.device.clone(),
+    );
+    d.send(&follow_from(0)).await;
+    let seen = events_until(&mut d, &["list.created"]).await;
+
+    // The device has the timer, then loses the connection.
+    let set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000003",
+        granted.person.clone(),
+        &granted.device,
+        1000,
+    );
+    push_accepted(
+        &mut d,
+        set_timer_change(ChangeId("a-timer".into()), LogId::Household, &set),
+    )
+    .await;
+    let echo = events_until(&mut d, &["timer.set"]).await;
+    for event in &echo {
+        timers.apply(event, now(), &calendar).unwrap();
+    }
+    let last = echo.last().unwrap().seq.0.max(seen.last().unwrap().seq.0);
+    drop(d);
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+
+    // Offline it rings its own copy, and the person stops it.
+    let timer_id = TimerId(set.timer_id.0.clone());
+    let due_at = timers.due(now()).unwrap()[0].next_due_at.unwrap();
+    let rang = timers
+        .rang_locally(
+            &timer_id,
+            due_at,
+            now(),
+            ChangeId("a-rang".into()),
+            &calendar,
+        )
+        .unwrap();
+    let stop = timers
+        .plan_local_stop(&timer_id, due_at, ChangeId("a-stop".into()))
+        .unwrap();
+    assert_eq!(
+        stop.timer_after.timer_state,
+        heem_core::timers::TimerState::Done
+    );
+
+    let result = push_offline_changes(&server, &granted, last, vec![rang, stop.change]).await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+    assert_eq!(
+        server_timer(&server, &set.timer_id.0).state,
+        heem_core::timers::TimerState::Done
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_timer_set_rung_and_stopped_offline_lands_in_one_push() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (d, granted) = desktop_member(&server, &sink).await;
+    drop(d);
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let timers = DeviceTimers::new(
+        Arc::new(MemoryDeviceTimerStore::new()),
+        granted.device.clone(),
+    );
+
+    // The device made the id, set the timer in the past of its own clock, rang
+    // it and stopped it, without ever reaching the server.
+    let mut set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000004",
+        granted.person.clone(),
+        &granted.device,
+        1000,
+    );
+    set.started_at = Some(Timestamp(now().0 - 5000));
+    let local_set = LogEvent {
+        seq: Seq(0),
+        kind: "timer.set".into(),
+        record_key: Some(format!("timer:{}", set.timer_id.0)),
+        by: None,
+        at: now(),
+        data: serde_json::to_value(&set).unwrap(),
+    };
+    timers.apply(&local_set, now(), &calendar).unwrap();
+    let timer_id = TimerId(set.timer_id.0.clone());
+    let due_at = timers.due(now()).unwrap()[0].next_due_at.unwrap();
+    let rang = timers
+        .rang_locally(
+            &timer_id,
+            due_at,
+            now(),
+            ChangeId("b-rang".into()),
+            &calendar,
+        )
+        .unwrap();
+    let stop = timers
+        .plan_local_stop(&timer_id, due_at, ChangeId("b-stop".into()))
+        .unwrap();
+    assert_eq!(stop.change.based_on, Some(Version(0)));
+    let changes = vec![
+        set_timer_change(ChangeId("b-set".into()), LogId::Household, &set),
+        rang,
+        stop.change,
+    ];
+
+    let result = push_offline_changes(&server, &granted, 0, changes).await;
+    assert_eq!(result.accepted.len(), 3, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+    assert_eq!(
+        server_timer(&server, &set.timer_id.0).state,
+        heem_core::timers::TimerState::Done
+    );
+
+    server.shutdown().await;
+}
+
 #[tokio::test]
 async fn an_admin_reads_the_household_timers_and_lists() {
     let folder = tempfile::tempdir().unwrap();
