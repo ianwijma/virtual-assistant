@@ -672,6 +672,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             key={devicesState.chosen}
             api={devicesApi}
             device={devicesState.chosen}
+            connected={
+              devicesState.devices.find(
+                (one) => one.device === devicesState.chosen,
+              )?.connected
+            }
             onChanged={devicesState.reload}
             onRemoved={leaveDevice}
           />
