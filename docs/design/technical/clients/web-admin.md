@@ -462,12 +462,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-- Reading: the owner calls the text-to-speech provider "speech provider"
-  and suggested ("maybe") a setting named `listen_provider` for speech to
-  text. The keys of #302, `text_to_speech_provider` and
-  `speech_to_text_provider`, already hold the two providers apart; the
-  reading is that the owner's names are the meaning, not new keys, and
-  the keys stay as #302 named them. [settings], [web admin]
 - Where do the interruption numbers that
   [settings](../server/settings.md) says only an admin changes (2000 ms,
   500 ms and 4000 ms) go later, and how do they relate to the silence
