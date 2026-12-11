@@ -137,8 +137,8 @@ impl Timer {
     }
 
     /// Edit a timer by hand. A new length on a running timer restarts it at that
-    /// length (decision 1428). On a paused timer it stays paused, with the new
-    /// length left (decision 1429). A new time of day or new weekdays work out
+    /// length (decision 1442). On a paused timer it stays paused, with the new
+    /// length left (decision 1443). A new time of day or new weekdays work out
     /// the next due time again, also of a ringing repeat. `due` and `remaining`
     /// are what the device worked out.
     pub fn edit(
