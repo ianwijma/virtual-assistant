@@ -840,6 +840,23 @@ async fn a_reload_without_engines_leaves_engines_installed_by_others() {
     setup.server.shutdown().await;
 }
 
+// The install lands after the worker noted the slot: the compare and clear is one step, so
+// the newer engines stay, and only a clear at the current revision takes effect.
+#[tokio::test]
+async fn a_clear_at_an_old_revision_leaves_newer_engines() {
+    let setup = setup(vec!["Hey Jeff, what time is it"]).await;
+    let voice = &setup.server.state.voice;
+    let noted = voice.slot_changes();
+    // Someone installs after the worker read `noted`.
+    let installed = voice.set_engines(fake_engines());
+    assert_eq!(installed, noted + 1);
+    assert_eq!(voice.clear_if_revision(noted), None);
+    assert!(voice.enrolment().is_some());
+    assert_eq!(voice.clear_if_revision(installed), Some(installed + 1));
+    assert!(voice.enrolment().is_none());
+    setup.server.shutdown().await;
+}
+
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
 // device goes Idle: the word is not the start of a request (decision 1432).
 #[tokio::test]
