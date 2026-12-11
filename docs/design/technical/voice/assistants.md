@@ -221,5 +221,26 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
+- Reading: a muted call does not close for silence (decision 548,
+  "Silence while muted does not close a conversation"), and the close
+  timer starts again from the moment the call is unmuted, as if speech
+  happened then.
+- What are the three device messages of a call called, and what do they
+  carry? a) `call.start` naming the assistant, as `voice.typed` does;
+  `call.mute` with `muted` true or false; `call.end` with nothing. b) the
+  same in the voice area: `voice.call_start`, `voice.mute`,
+  `voice.call_end`. c) as a), but `call.start` names no assistant and the
+  server picks the device's assistant.
+- Who is the speaker of a call started with a button? a) the same as for
+  typed text. b) found by speaker identification on the first request, as
+  after a wake word.
+- What does a started call do first? a) the assistant listens at once for
+  a request, as a desktop shortcut does, with no wake word. b) it opens in
+  follow-up: it listens without the wake word and closes after the usual
+  time without speech.
+- What does Mute do to a turn already in progress? a) the turn goes on;
+  only the sound after Mute is not taken. b) Mute ends the request being
+  heard, as if the person stopped talking. c) Mute cancels the turn being
+  heard.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
