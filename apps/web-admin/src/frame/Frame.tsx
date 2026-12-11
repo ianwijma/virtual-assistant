@@ -476,9 +476,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           </BackLink>
         ) : null}
         {rail ? signOutBanner : null}
-        {destination === "Devices" ? null : (
-          <h2 className="type-heading px-3">{destination}</h2>
-        )}
+        <h2 className="type-heading px-3">{destination}</h2>
         {destination === "People" && onServer ? (
           <>
             {peopleState.problem ? (
