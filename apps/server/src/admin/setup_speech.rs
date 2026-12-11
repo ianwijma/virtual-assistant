@@ -4,7 +4,9 @@
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
-use heem_core::settings::{SPEECH_LANGUAGE, SPEECH_PROVIDER, SPEECH_VOICE, SettingOwner};
+use heem_core::settings::{
+    SPEECH_LANGUAGE, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER,
+};
 use heem_protocol::Envelope;
 use heem_protocol::admin::SetupSpeech;
 use heem_protocol::setup::{SetupRefused, SetupRefusedReason, SetupSaved};
@@ -31,8 +33,10 @@ impl Admin {
             return Ok(true);
         }
         let owner = SettingOwner::Household;
+        // The set-up's speech step names one provider; it is kept for both sides.
         let values = [
-            (SPEECH_PROVIDER, message.provider),
+            (SPEECH_TO_TEXT_PROVIDER, message.provider.clone()),
+            (TEXT_TO_SPEECH_PROVIDER, message.provider),
             (SPEECH_LANGUAGE, message.language),
             (SPEECH_VOICE, message.voice),
         ]
@@ -78,7 +82,8 @@ mod tests {
                 ReadSettings {
                     owner: SettingOwner::Household,
                     setting_keys: Some(vec![
-                        "speech_provider".into(),
+                        "speech_to_text_provider".into(),
+                        "text_to_speech_provider".into(),
                         "speech_language".into(),
                         "speech_voice".into(),
                     ]),
@@ -92,6 +97,15 @@ mod tests {
             .iter()
             .map(|pair| pair["value"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(stored, ["local", "en", "amy"]);
+        assert_eq!(stored, ["local", "local", "en", "amy"]);
+    }
+
+    #[tokio::test]
+    async fn a_provider_other_than_local_is_refused() {
+        let harness = Harness::new();
+        let mut cloud = setup();
+        cloud.provider = "deepgram".into();
+        harness.send(&harness.as_admin, cloud).await;
+        assert_eq!(harness.next().kind, "setup.refused");
     }
 }
