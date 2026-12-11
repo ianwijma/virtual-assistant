@@ -1,6 +1,7 @@
 //! Starting a device's voice loop: the engines the server holds, the assistant that answers
 //! through the conversation, and the check that says whether heard speech is for the assistant.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -1082,6 +1083,19 @@ const THINKING_POLL_EVERY: Duration = Duration::from_millis(50);
 /// How many looks make up the longest wait: the speaker wait of 2 s and a second.
 const THINKING_POLLS: u32 = 60;
 
+thread_local! {
+    /// The thread is sending a message the server made, not the voice loop.
+    static SENDING_OWN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Send a message the server made through the session's sink. The sinks run on the
+/// sending thread, so the flag marks it for the drop check of the device sink.
+fn send_own(upper: &Arc<dyn VoiceSink>, envelope: Envelope) {
+    let before = SENDING_OWN.with(|flag| flag.replace(true));
+    upper.send(envelope);
+    SENDING_OWN.with(|flag| flag.set(before));
+}
+
 /// The sink of one device. It tells the summoner's state to the device in place of the
 /// voice loop's `Listening`, drops a state the device already has, and hears whether the
 /// answer asked to keep listening.
@@ -1147,7 +1161,7 @@ impl DeviceStateSink {
         };
         // The id is given by the sink the tags made.
         if let Ok(envelope) = Envelope::new(MessageId(0), &message) {
-            upper.send(envelope);
+            send_own(upper, envelope);
         }
     }
 
@@ -1164,7 +1178,7 @@ impl DeviceStateSink {
             notification_arrived: false,
         };
         if let Ok(envelope) = Envelope::new(MessageId(0), &message) {
-            upper.send(envelope);
+            send_own(upper, envelope);
         }
     }
 
@@ -1185,9 +1199,10 @@ impl DeviceStateSink {
         self.draining.swap(false, Ordering::SeqCst)
     }
 
-    /// Whether the output is of a turn of an ended call.
+    /// Whether the output is of a turn of an ended call. What the server itself sends
+    /// (see `send_own`) is never of such a turn.
     fn drops_late_output(&self) -> bool {
-        self.draining.load(Ordering::SeqCst)
+        self.draining.load(Ordering::SeqCst) && !SENDING_OWN.with(Cell::get)
     }
 
     /// Tell the device the conversation has closed. Nothing of the turn that was running
@@ -1869,6 +1884,10 @@ mod tests {
         sink.send_binary(vec![1, 2, 3]);
         sink.send(state_message(DeviceState::Speaking));
         assert_eq!(sent.0.lock().unwrap().len(), count);
+        // The server's own messages of the new conversation pass the drain.
+        link.set_muted(true);
+        assert_eq!(sent.0.lock().unwrap().len(), count + 1);
+        let count = count + 1;
         // The loop finishes the old turn: the new conversation's output passes.
         assert!(sink.close_turn());
         sink.send(state_message(DeviceState::Speaking));
