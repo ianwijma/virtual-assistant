@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::fakes::MemoryDeviceTimerStore;
-use heem_core::lists::{ListView, add_item_change};
+use heem_core::lists::{ListEditor, ListView, add_item_change};
 use heem_core::notifications::schedule::FixedOffsetCalendar;
 use heem_core::timers::sync::{
     TimerView, extend_timer_change, pause_timer_change, resume_timer_change, set_timer_change,
@@ -427,6 +427,19 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .await
         .unwrap();
 
+    // A list private to the member.
+    server
+        .state
+        .lists
+        .create_list(
+            &actor,
+            "Gifts",
+            heem_core::ports::lists::ListKind::Checklist,
+            heem_core::ports::permission::Owner::Person(member_id.clone()),
+        )
+        .await
+        .unwrap();
+
     let timers: HouseholdTimers = admin.ask(&HouseholdTimersRead {}).await;
     let ids: Vec<&str> = timers
         .timers
@@ -444,6 +457,24 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .expect("Shopping");
     assert_eq!(shopping.lines.len(), 1);
     assert_eq!(shopping.lines[0].item_text, "milk");
+    assert!(lists.lists.iter().any(|list| list.list_name == "Gifts"));
+
+    // Each read of the member's private items wrote one access entry.
+    let access: heem_protocol::admin_logs::AdminAccessListed = admin
+        .ask(&heem_protocol::admin_logs::ListAdminAccess {
+            filter: heem_protocol::admin_logs::LogFilter::default(),
+            before: None,
+        })
+        .await;
+    for request_type in ["timers.household_read", "lists.household_read"] {
+        let rows: Vec<_> = access
+            .entries
+            .iter()
+            .filter(|entry| entry.request_type == request_type)
+            .collect();
+        assert_eq!(rows.len(), 1, "{request_type}: {rows:?}");
+        assert_eq!(rows[0].accessed_person, member_id);
+    }
 
     server.shutdown().await;
 }
