@@ -284,18 +284,8 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 /// setting does not load the models again; after a failed build the next
 /// notice tries again. One build runs at a time;
 /// notices that come during a build coalesce into one.
-pub fn spawn_speech_engine_reloads(
-    database: Database,
-    admin: Arc<Admin>,
-    models_dir: PathBuf,
-    written: watch::Receiver<u64>,
-) -> JoinHandle<()> {
-    spawn_reloads(database, admin, None, models_dir, written)
-}
-
-/// The same task, which also hands the engines to the voice loop slot.
-// wired in the next pull request
-#[allow(dead_code)]
+///
+/// The engines also go to the voice loop slot.
 pub fn spawn_speech_engine_reloads_with_voice(
     database: Database,
     admin: Arc<Admin>,
