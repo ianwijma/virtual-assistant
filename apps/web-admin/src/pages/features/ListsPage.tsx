@@ -11,7 +11,14 @@ import type { FeaturesInterface, HouseholdLists } from "./features";
 import { useDraft } from "./useDraft";
 
 /** The household lists: rename a list, remove an entry. */
-export function ListsView({ draft, onChange }: ViewProps<HouseholdLists>) {
+export function ListsView({
+  draft,
+  onChange,
+  readOnly = false,
+}: ViewProps<HouseholdLists> & {
+  /** The server has no message to change them: show, do not edit. */
+  readOnly?: boolean;
+}) {
   const renameList = (listKey: string, name: string) =>
     onChange({
       lists: draft.lists.map((list) =>
@@ -35,13 +42,15 @@ export function ListsView({ draft, onChange }: ViewProps<HouseholdLists>) {
     <>
       {draft.lists.map((list) => (
         <SettingsGroup key={list.listKey} heading={list.name}>
-          <SettingsLine>
-            <Field
-              label="Name"
-              value={list.name}
-              onValueChange={(name) => renameList(list.listKey, name)}
-            />
-          </SettingsLine>
+          {readOnly ? null : (
+            <SettingsLine>
+              <Field
+                label="Name"
+                value={list.name}
+                onValueChange={(name) => renameList(list.listKey, name)}
+              />
+            </SettingsLine>
+          )}
           {list.entries.length === 0 ? (
             <p className="type-body text-text-2">This list is empty.</p>
           ) : (
@@ -53,14 +62,18 @@ export function ListsView({ draft, onChange }: ViewProps<HouseholdLists>) {
                   title={entry.text}
                   description={entry.done ? "Done" : undefined}
                   end={
-                    <Button
-                      kind="quiet"
-                      size="small"
-                      aria-label={`Remove ${entry.text} from ${list.name}`}
-                      onClick={() => removeEntry(list.listKey, entry.entryKey)}
-                    >
-                      Remove
-                    </Button>
+                    readOnly ? undefined : (
+                      <Button
+                        kind="quiet"
+                        size="small"
+                        aria-label={`Remove ${entry.text} from ${list.name}`}
+                        onClick={() =>
+                          removeEntry(list.listKey, entry.entryKey)
+                        }
+                      >
+                        Remove
+                      </Button>
+                    )
                   }
                 />
               ))}
@@ -89,7 +102,13 @@ export function ListsPage(props: PageProps<FeaturesInterface>) {
       state={state}
       onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => <ListsView draft={draft} onChange={onChange} />}
+      {(draft, onChange) => (
+        <ListsView
+          draft={draft}
+          onChange={onChange}
+          readOnly={!features.canEdit.lists}
+        />
+      )}
     </FeaturePage>
   );
 }

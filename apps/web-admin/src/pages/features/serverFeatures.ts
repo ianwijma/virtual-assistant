@@ -1,0 +1,586 @@
+import type {
+  Bridge,
+  DevicesListed,
+  Envelope,
+  ListedDevice,
+  ReportPreviewed,
+  ReportsListed,
+  HouseholdLists as ServerLists,
+  HouseholdTimers as ServerTimers,
+  SettingsValues,
+  SettingsWritten,
+  Weekday,
+} from "@heem/bridge";
+import { listPeopleOnServer } from "../../setup/firstRun";
+import { refusalLine } from "../member/memberCalls";
+import {
+  createFakeFeaturesInterface,
+  type FeaturesInterface,
+  type FeedbackReport,
+  type FeedbackReports,
+  type HouseholdList,
+  type HouseholdTimer,
+  type PersonRouting,
+  type RoutingHow,
+  type RoutingPerson,
+  type RoutingRule,
+  type RoutingTarget,
+} from "./features";
+
+// The real-server features interface for routing, feedback, timers and lists.
+// Wallpapers, backups, email and clipboard stay on the fake.
+
+/** The answer's body, or a rejection with one line when it is another reply. */
+async function ask(
+  bridge: Bridge,
+  type: Parameters<Bridge["request"]>[0],
+  body: Parameters<Bridge["request"]>[1],
+  expected: string,
+): Promise<unknown> {
+  const answer: Envelope = await bridge.request(type, body);
+  if (answer.type !== expected) {
+    throw new Error(
+      refusalLine(answer) ?? "The server did not answer as expected.",
+    );
+  }
+  return answer.body;
+}
+
+// Routing.
+
+type ServerTarget = { device: string } | { person: string };
+type ServerRule = {
+  rule_id: string;
+  owner: { type: "household" } | { type: "person"; person: string };
+  what: "everything" | { source: { source_name: string } };
+  when: "always" | { schedule: unknown };
+  targets: ServerTarget[];
+  arrival: "silent" | "sound" | "spoken";
+};
+type Window = {
+  weekdays: Weekday[];
+  start_minute: number;
+  end_minute: number;
+};
+
+const RULES_KEY = "notification_routing_rules";
+const QUIET_KEY = "quiet_hours";
+const ALL_DAYS: Weekday[] = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
+const HOW_OF_ARRIVAL: Record<ServerRule["arrival"], RoutingHow> = {
+  silent: "silently",
+  sound: "sound",
+  spoken: "spoken",
+};
+const ARRIVAL_OF_HOW: Record<RoutingHow, ServerRule["arrival"]> = {
+  silently: "silent",
+  sound: "sound",
+  spoken: "spoken",
+};
+
+/** Minutes since midnight as "HH:MM". */
+export function timeOfMinute(minute: number): string {
+  const wrapped = ((minute % 1440) + 1440) % 1440;
+  const hours = String(Math.floor(wrapped / 60)).padStart(2, "0");
+  const minutes = String(wrapped % 60).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+function minuteOfTime(time: string): number {
+  const [hours = "0", minutes = "0"] = time.split(":");
+  return Number(hours) * 60 + Number(minutes);
+}
+
+/** The server rule as the page shows it. Rules of other owners are not shown. */
+export function routingRuleOf(
+  rule: ServerRule,
+  deviceById: Map<string, ListedDevice>,
+  nameOfPerson: (personId: string) => string,
+  ownerId: string,
+): RoutingRule {
+  const where: RoutingTarget[] = rule.targets.map((target) => {
+    if ("person" in target) {
+      return {
+        targetKind: "person",
+        targetName: nameOfPerson(target.person),
+      };
+    }
+    const device = deviceById.get(target.device);
+    return {
+      targetKind:
+        device?.kind === "personal" && device.person === ownerId
+          ? "own-devices"
+          : "household-devices",
+      targetName: device?.name ?? target.device,
+    };
+  });
+  return {
+    ruleKey: rule.rule_id,
+    what:
+      rule.what === "everything" ? "Everything" : rule.what.source.source_name,
+    when: rule.when === "always" ? "Always" : "On a schedule",
+    where,
+    how: HOW_OF_ARRIVAL[rule.arrival],
+  };
+}
+
+async function readSetting(
+  bridge: Bridge,
+  owner: object,
+  settingKey: string,
+): Promise<unknown> {
+  const body = (await ask(
+    bridge,
+    "settings.read",
+    { owner, setting_keys: [settingKey] } as never,
+    "settings.values",
+  )) as SettingsValues;
+  return body.values.find((one) => one.setting_key === settingKey)?.value;
+}
+
+async function writeSetting(
+  bridge: Bridge,
+  owner: object,
+  settingKey: string,
+  value: unknown,
+): Promise<void> {
+  const body = (await ask(
+    bridge,
+    "settings.write",
+    { owner, values: [{ setting_key: settingKey, value }] } as never,
+    "settings.written",
+  )) as SettingsWritten;
+  if (body.denied.length > 0) {
+    throw new Error(`The server did not accept: ${body.denied.join(", ")}.`);
+  }
+}
+
+async function listDevices(bridge: Bridge): Promise<ListedDevice[]> {
+  const body = (await ask(
+    bridge,
+    "devices.list",
+    {},
+    "devices.listed",
+  )) as DevicesListed;
+  return body.devices;
+}
+
+type WindowsValue = { windows?: Window[] } | null | undefined;
+
+function quietOf(value: unknown): { quietFrom: string; quietTo: string } {
+  const first = (value as WindowsValue)?.windows?.[0];
+  return {
+    quietFrom: timeOfMinute(first?.start_minute ?? 0),
+    quietTo: timeOfMinute(first?.end_minute ?? 0),
+  };
+}
+
+function createRouting(bridge: Bridge) {
+  async function context(personEmail: string) {
+    const people = (await listPeopleOnServer(bridge)).flatMap((one) =>
+      one.id === undefined
+        ? []
+        : [{ id: one.id, name: one.name, email: one.email }],
+    );
+    const person = people.find((one) => one.email === personEmail);
+    if (!person) throw new Error("The server does not know this person.");
+    const devices = await listDevices(bridge);
+    return { people, person, devices };
+  }
+  const allRules = async () =>
+    ((await readSetting(bridge, { type: "household" }, RULES_KEY)) ??
+      []) as ServerRule[];
+  const ownedBy = (rule: ServerRule, personId: string) =>
+    rule.owner.type === "person" && rule.owner.person === personId;
+
+  async function load(personEmail: string): Promise<PersonRouting> {
+    const { people, person, devices } = await context(personEmail);
+    const deviceById = new Map(devices.map((one) => [one.device, one]));
+    const nameOfPerson = (id: string) =>
+      people.find((one) => one.id === id)?.name ?? id;
+    const rules = (await allRules())
+      .filter((rule) => ownedBy(rule, person.id))
+      .map((rule) => routingRuleOf(rule, deviceById, nameOfPerson, person.id));
+    const quiet = quietOf(
+      await readSetting(
+        bridge,
+        { type: "person", person: person.id },
+        QUIET_KEY,
+      ),
+    );
+    return {
+      personName: person.name,
+      fallbackDeviceName:
+        devices.find((one) => one.person === person.id)?.name ?? "",
+      ...quiet,
+      rules,
+    };
+  }
+
+  /** A new rule from the page: its names become device and person ids. */
+  function newRule(
+    rule: RoutingRule,
+    person: { id: string },
+    people: { id: string; name: string }[],
+    devices: ListedDevice[],
+    taken: Set<string>,
+  ): ServerRule {
+    const targets = rule.where.flatMap((target): ServerTarget[] => {
+      if (target.targetKind === "person") {
+        const found = people.find((one) => one.name === target.targetName);
+        if (!found) throw new Error(`No person called ${target.targetName}.`);
+        return [{ person: found.id }];
+      }
+      const named = devices.find((one) => one.name === target.targetName);
+      if (named) return [{ device: named.device }];
+      const own = devices.filter((one) => one.person === person.id);
+      if (target.targetKind === "own-devices" && own.length > 0) {
+        return own.map((one) => ({ device: one.device }));
+      }
+      throw new Error(`No device called ${target.targetName}.`);
+    });
+    let ruleId = `${person.id}:${rule.ruleKey}`;
+    while (taken.has(ruleId)) ruleId += "x";
+    taken.add(ruleId);
+    return {
+      rule_id: ruleId,
+      owner: { type: "person", person: person.id },
+      what:
+        rule.what === "Everything"
+          ? "everything"
+          : { source: { source_name: rule.what } },
+      when: "always",
+      targets,
+      arrival: ARRIVAL_OF_HOW[rule.how],
+    };
+  }
+
+  async function save(
+    personEmail: string,
+    routing: PersonRouting,
+  ): Promise<PersonRouting> {
+    const { people, person, devices } = await context(personEmail);
+    const fresh = await allRules();
+    const taken = new Set(fresh.map((rule) => rule.rule_id));
+    const owned = fresh.filter((rule) => ownedBy(rule, person.id));
+    const nextOwned = routing.rules.map((rule) => {
+      const raw = owned.find((one) => one.rule_id === rule.ruleKey);
+      return raw
+        ? { ...raw, arrival: ARRIVAL_OF_HOW[rule.how] }
+        : newRule(rule, person, people, devices, taken);
+    });
+    if (JSON.stringify(nextOwned) !== JSON.stringify(owned)) {
+      const others = fresh.filter((rule) => !ownedBy(rule, person.id));
+      await writeSetting(bridge, { type: "household" }, RULES_KEY, [
+        ...others,
+        ...nextOwned,
+      ]);
+    }
+    const personOwner = { type: "person", person: person.id };
+    const quiet = quietOf(await readSetting(bridge, personOwner, QUIET_KEY));
+    if (
+      quiet.quietFrom !== routing.quietFrom ||
+      quiet.quietTo !== routing.quietTo
+    ) {
+      const start = minuteOfTime(routing.quietFrom);
+      const end = minuteOfTime(routing.quietTo) % 1440;
+      await writeSetting(bridge, personOwner, QUIET_KEY, {
+        windows:
+          start === end
+            ? []
+            : [{ weekdays: ALL_DAYS, start_minute: start, end_minute: end }],
+      });
+    }
+    return load(personEmail);
+  }
+
+  return {
+    async listRoutingPeople(): Promise<RoutingPerson[]> {
+      return (await listPeopleOnServer(bridge)).map((one) => ({
+        personEmail: one.email,
+        personName: one.name,
+      }));
+    },
+    loadRouting: load,
+    saveRouting: save,
+  };
+}
+
+// Feedback.
+
+type ParsedBody = {
+  words: string;
+  facts: { label: string; value: string }[];
+  logs: string[];
+};
+
+/** The issue text as the server builds it: words, facts and log lines. */
+export function parseIssueBody(body: string): ParsedBody {
+  const [head = "", ...sections] = body.split("\n## ");
+  const parsed: ParsedBody = {
+    words: head.split("\n\n").slice(1).join("\n\n").trim(),
+    facts: [],
+    logs: [],
+  };
+  for (const section of sections) {
+    if (section.startsWith("Attached automatically")) {
+      for (const line of section.split("\n")) {
+        if (!line.startsWith("- ")) continue;
+        const at = line.indexOf(": ");
+        parsed.facts.push({
+          label: line.slice(2, at),
+          value: line.slice(at + 2),
+        });
+      }
+    } else if (section.startsWith("Recent logs")) {
+      const fenced = section.split("```\n")[1] ?? "";
+      parsed.logs = fenced.replace(/\n$/, "").split("\n").filter(Boolean);
+    }
+  }
+  return parsed;
+}
+
+/** The date of a timestamp in milliseconds, as "2026-12-01". */
+function dayOf(timestamp: number): string {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function createFeedback(bridge: Bridge) {
+  // The preview lists only what is not removed. The server numbers the
+  // attachments from 0 and keeps removed ones, so the positions removed in this
+  // session are kept here to give the visible ones their real position.
+  const removedPositions = new Map<string, Set<number>>();
+  const removedOf = (reportKey: string) => {
+    const known = removedPositions.get(reportKey) ?? new Set<number>();
+    removedPositions.set(reportKey, known);
+    return known;
+  };
+  const positionsOf = (reportKey: string, count: number) => {
+    const removed = removedOf(reportKey);
+    const positions: number[] = [];
+    for (let at = 0; positions.length < count; at += 1) {
+      if (!removed.has(at)) positions.push(at);
+    }
+    return positions;
+  };
+
+  async function load(): Promise<FeedbackReports> {
+    const listed = (await ask(
+      bridge,
+      "feedback.list",
+      {},
+      "feedback.reports",
+    )) as ReportsListed;
+    const open = listed.reports.filter((one) => one.status !== "sent");
+    const reports = await Promise.all(
+      open.map(async (one): Promise<FeedbackReport> => {
+        const preview = (await ask(
+          bridge,
+          "feedback.preview",
+          { report_key: one.report_key },
+          "feedback.previewed",
+        )) as ReportPreviewed;
+        const parsed = parseIssueBody(preview.body);
+        const positions = positionsOf(
+          one.report_key,
+          parsed.facts.length + parsed.logs.length,
+        );
+        const fixed = (label: string) =>
+          parsed.facts.find((fact) => fact.label === label)?.value ?? "";
+        return {
+          reportKey: one.report_key,
+          kind: one.kind === "bug_report" ? "bug" : "idea",
+          senderName: one.filed_by_name,
+          title: preview.title,
+          sentOn: dayOf(one.filed_at),
+          words: parsed.words,
+          appVersion: fixed("App version"),
+          platform: fixed("Platform"),
+          deviceName: fixed("Device"),
+          attachedFacts: parsed.facts.flatMap((fact, at) =>
+            ["App version", "Platform", "Device"].includes(fact.label)
+              ? []
+              : [
+                  {
+                    factKey: `fact-${positions[at]}`,
+                    label: fact.label,
+                    value: fact.value,
+                  },
+                ],
+          ),
+          logLines: parsed.logs.map((text, at) => ({
+            lineKey: `line-${positions[parsed.facts.length + at]}`,
+            text,
+          })),
+        };
+      }),
+    );
+    // The server has no read for the token: Send is not offered yet.
+    return { reports, githubTokenSet: false };
+  }
+
+  const positionOfKey = (key: string) => Number(key.split("-")[1]);
+
+  async function save(feedback: FeedbackReports): Promise<FeedbackReports> {
+    const fresh = await load();
+    for (const report of fresh.reports) {
+      const draft = feedback.reports.find(
+        (one) => one.reportKey === report.reportKey,
+      );
+      if (!draft) continue;
+      const removed = removedOf(report.reportKey);
+      const gone = (
+        before: { factKey?: string; lineKey?: string }[],
+        after: { factKey?: string; lineKey?: string }[],
+      ) =>
+        before
+          .map((one) => one.factKey ?? one.lineKey ?? "")
+          .filter(
+            (key) => !after.some((one) => (one.factKey ?? one.lineKey) === key),
+          )
+          .map(positionOfKey);
+      const factPositions = gone(report.attachedFacts, draft.attachedFacts);
+      const linePositions = gone(report.logLines, draft.logLines);
+      for (const position of factPositions) {
+        await ask(
+          bridge,
+          "feedback.remove_attachment",
+          { report_key: report.reportKey, position },
+          "feedback.edited",
+        );
+        removed.add(position);
+      }
+      if (draft.logLines.length === 0 && linePositions.length > 0) {
+        await ask(
+          bridge,
+          "feedback.remove_logs",
+          { report_key: report.reportKey },
+          "feedback.edited",
+        );
+        for (const position of linePositions) removed.add(position);
+      } else {
+        for (const position of linePositions) {
+          await ask(
+            bridge,
+            "feedback.remove_attachment",
+            { report_key: report.reportKey, position },
+            "feedback.edited",
+          );
+          removed.add(position);
+        }
+      }
+    }
+    return load();
+  }
+
+  return { loadFeedback: load, saveFeedback: save };
+}
+
+// Timers and lists.
+
+function weekdayWords(days: Weekday[]): string {
+  const names = days.map((day) => day[0]?.toUpperCase() + day.slice(1));
+  return names.length === 0 ? "" : ` on ${names.join(", ")}`;
+}
+
+function minutesWords(milliseconds: number): string {
+  const minutes = Math.max(1, Math.round(milliseconds / 60_000));
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+
+function createHousehold(bridge: Bridge) {
+  return {
+    async loadTimers() {
+      const people = await listPeopleOnServer(bridge);
+      const devices = new Map(
+        (await listDevices(bridge)).map((one) => [one.device, one.name]),
+      );
+      const body = (await ask(
+        bridge,
+        "timers.household_read",
+        {},
+        "timers.household",
+      )) as ServerTimers;
+      const timers: HouseholdTimer[] = body.timers.flatMap(
+        ({ timer, state, remaining_ms }) => {
+          // The page has timers and alarms only: reminders are not shown.
+          if (timer.kind === "reminder") return [];
+          const setFor =
+            timer.kind === "alarm"
+              ? `${timeOfMinute(timer.minute_of_day ?? 0)}${weekdayWords(timer.repeat_days)}`
+              : state === "paused"
+                ? `${minutesWords(remaining_ms ?? 0)} left, paused`
+                : minutesWords(timer.duration_ms ?? 0);
+          const deviceId = timer.ring_on ?? timer.set_on;
+          return [
+            {
+              timerKey: timer.timer_id,
+              kind: timer.kind,
+              label: timer.label,
+              personName:
+                people.find((one) => one.id === timer.set_by)?.name ?? "",
+              deviceName: devices.get(deviceId) ?? deviceId,
+              setFor,
+              enabled: state !== "done",
+            },
+          ];
+        },
+      );
+      return { timers };
+    },
+    async loadLists() {
+      const body = (await ask(
+        bridge,
+        "lists.household_read",
+        {},
+        "lists.household",
+      )) as ServerLists;
+      const lists: HouseholdList[] = body.lists
+        // Private lists are not shown here.
+        .filter((list) => list.owner === undefined)
+        .map((list) => ({
+          listKey: list.list_id,
+          name: list.list_name,
+          entries: list.lines.map((line) => ({
+            entryKey: line.item_id,
+            text: line.item_text,
+            done: line.ticked,
+          })),
+        }));
+      return { lists };
+    },
+  };
+}
+
+const NO_WRITE = "The server has no message to change this yet.";
+
+/**
+ * The features of the real server: routing, feedback, timers and lists. The
+ * other pages stay on the fake. Timers and lists are read-only: the server has
+ * no admin write message for them.
+ */
+export function createServerFeaturesInterface(
+  bridge: Bridge,
+): FeaturesInterface {
+  const household = createHousehold(bridge);
+  return {
+    ...createFakeFeaturesInterface(),
+    canEdit: { timers: false, lists: false },
+    ...createRouting(bridge),
+    ...createFeedback(bridge),
+    ...household,
+    async saveTimers() {
+      throw new Error(NO_WRITE);
+    },
+    async saveLists() {
+      throw new Error(NO_WRITE);
+    },
+  };
+}

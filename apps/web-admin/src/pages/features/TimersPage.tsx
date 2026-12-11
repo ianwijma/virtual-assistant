@@ -12,9 +12,12 @@ export function TimersView({
   draft,
   onChange,
   saved,
+  readOnly = false,
 }: ViewProps<HouseholdTimers> & {
   /** What the server holds: the accessible names use the saved labels. */
   saved?: HouseholdTimers;
+  /** The server has no message to change them: show, do not edit. */
+  readOnly?: boolean;
 }) {
   // A label being typed (or cleared) does not rename the controls.
   const nameOf = (alarm: HouseholdTimer) =>
@@ -33,7 +36,11 @@ export function TimersView({
     <>
       <SettingsGroup
         heading="Alarms"
-        sentence="Switch an alarm off or rename it."
+        sentence={
+          readOnly
+            ? "The alarms that are set."
+            : "Switch an alarm off or rename it."
+        }
       >
         {alarms.length === 0 ? (
           <p className="type-body text-text-2">No alarms are set.</p>
@@ -44,23 +51,29 @@ export function TimersView({
                 key={alarm.timerKey}
                 dimmed={!alarm.enabled}
                 title={
-                  <Field
-                    aria-label={`Name of the alarm ${nameOf(alarm)}`}
-                    value={alarm.label}
-                    onValueChange={(label) =>
-                      changeTimer(alarm.timerKey, { label })
-                    }
-                  />
+                  readOnly ? (
+                    alarm.label || alarm.setFor
+                  ) : (
+                    <Field
+                      aria-label={`Name of the alarm ${nameOf(alarm)}`}
+                      value={alarm.label}
+                      onValueChange={(label) =>
+                        changeTimer(alarm.timerKey, { label })
+                      }
+                    />
+                  )
                 }
                 description={`${alarm.setFor}, ${alarm.personName} on ${alarm.deviceName}`}
                 end={
-                  <Toggle
-                    aria-label={`Alarm ${nameOf(alarm)}`}
-                    checked={alarm.enabled}
-                    onCheckedChange={(enabled) =>
-                      changeTimer(alarm.timerKey, { enabled })
-                    }
-                  />
+                  readOnly ? undefined : (
+                    <Toggle
+                      aria-label={`Alarm ${nameOf(alarm)}`}
+                      checked={alarm.enabled}
+                      onCheckedChange={(enabled) =>
+                        changeTimer(alarm.timerKey, { enabled })
+                      }
+                    />
+                  )
                 }
               />
             ))}
@@ -101,7 +114,12 @@ export function TimersPage(props: PageProps<FeaturesInterface>) {
       onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => (
-        <TimersView draft={draft} onChange={onChange} saved={state.saved} />
+        <TimersView
+          draft={draft}
+          onChange={onChange}
+          saved={state.saved}
+          readOnly={!features.canEdit.timers}
+        />
       )}
     </FeaturePage>
   );

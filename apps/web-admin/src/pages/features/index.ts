@@ -25,6 +25,7 @@ export {
   createFakeFeaturesInterface,
   type FeaturesInterface,
 } from "./features";
+export { createServerFeaturesInterface } from "./serverFeatures";
 
 export type FeaturePageEntry = {
   /** The page's key, as in a kept page location. */

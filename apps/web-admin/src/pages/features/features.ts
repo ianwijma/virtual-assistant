@@ -153,6 +153,8 @@ export type ClipboardDefaults = {
 };
 
 export interface FeaturesInterface {
+  /** Pages the server has no write message for show their data read-only. */
+  canEdit: { timers: boolean; lists: boolean };
   listRoutingPeople(): Promise<RoutingPerson[]>;
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
@@ -481,6 +483,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const clipboard = makeStore(SEED_CLIPBOARD);
 
   return {
+    canEdit: { timers: true, lists: true },
     async listRoutingPeople() {
       return structuredClone(SEED_PEOPLE);
     },
