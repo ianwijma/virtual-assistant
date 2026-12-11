@@ -1292,13 +1292,14 @@ A building thread.
 - The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
 - A page for each other feature of the system: timers, lists, email and clipboard.
 - Held: pull requests 167 and 168 were built on the mock. They wait until Admin backend is merged; then this thread wires the pages to the real server and finishes.
-- This package finishes with the routing, feedback, timers and lists pages. The wallpaper, backup, email and clipboard pages read backends of milestone 3; Admin pages: features of milestone 3 adds them (decision 1202).
+- This package finishes with the routing, feedback, timers and lists pages. The wallpaper, backup, email and clipboard pages read backends of milestone 3; Admin pages: features of milestone 3 adds them (decision 1202). Their page code stays in pull request 168 on the fake and is not wired into the frame (decision 1458).
+- The timers and lists pages finish read-only: the real server has only their admin reads, and any admin writes come with the design of those pages (decision 1459).
 
 Owns: `apps/web-admin/src/pages/features`.
 
 Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server, Timer and list messages.
 
-Done when: Against the real server, the routing, feedback, timers and lists pages each show their data and save a change with the save bar.
+Done when: Against the real server, the routing, feedback, timers and lists pages each show their data, and the routing and feedback pages save a change with the save bar (decision 1459).
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [server](design/technical/server/README.md).
 
@@ -1659,6 +1660,7 @@ A building thread.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
 - History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
+- The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/clipboard.rs`), with the admin messages the clipboard page of Admin pages: features of milestone 3 needs: the retention setting and how much history is kept. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
@@ -1679,6 +1681,7 @@ A building thread.
 - A reply sent over SMTP only after it is read back and approved.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
+- The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - The admin messages the email page of Admin pages: features of milestone 3 needs: the mailboxes watched, their notification level and the kept period, set and read, with the account credential going to the vault and never sent back. In a file of their own (`crates/protocol/src/email.rs`), handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
@@ -1697,6 +1700,7 @@ A building thread.
 - Galleries, upload and scaled copies.
 - Assigning a wallpaper to a device or person.
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
+- The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/wallpapers.rs`): the upload, the galleries and their pictures, and the assignment, which the wallpaper page of Admin pages: features of milestone 3 uses, and the wallpaper a device is sent. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 

@@ -43,6 +43,16 @@ The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
 and clipboard in milestone 3, once their backends are merged.
 
+- **The wallpaper, backup, email and clipboard page code stays in pull
+  request 168 on the typed fake and is not wired into the frame.** "Admin
+  pages: features of milestone 3" wires those pages to the real messages
+  (decision 1458).
+- **The timers and lists pages finish read-only in "Admin pages:
+  features".** The real server has only the admin reads
+  `timers.household_read` and `lists.household_read`. Admin writes for
+  them, if any, come with the design of those pages. "Save a change" with
+  the save bar holds for the routing and feedback pages (decision 1459).
+
 ## What it keeps in the browser
 
 The admin panel keeps no household data and no system setting in the
@@ -217,6 +227,15 @@ are a plain list under the search field.
   and how often the pictures change: every 5 minutes at first, set per
   gallery from one minute to a day. See
   [wallpapers](../server/wallpapers.md).
+- **The pages of the features** (routing, feedback, wallpapers, backups,
+  timers, lists, email and clipboard) are in
+  `apps/web-admin/src/pages/features`. Until the protocol has the
+  messages of a feature, its page runs on a typed in-memory fake
+  (`FeaturesInterface`). The thread that adds the protocol file of a
+  feature replaces the fake of its page with the real messages.
+- **The feedback reports with the issue preview, the wallpaper
+  galleries and the list of backup copies stay on the admin feature
+  pages.** They are admin work.
 
 ## The request timeline
 
@@ -438,3 +457,21 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
+
+- Reading: a feature page in the admin panel is mainly for configuration
+  and for admin tasks, such as creating and managing wallpaper galleries.
+  Content that belongs to people is not managed there; that happens
+  through the clients. A feature page may show such content read-only, so
+  an admin can see what people are doing.
+- What does the read-only view of people's content on a feature page
+  leave out? The owner's example: a birthday gift list that the admin
+  should not see. It belongs to the design of the timers, lists, email
+  and clipboard pages. See also [lists](../server/lists.md#open-questions).
+- The Timers admin page is not designed. A page built on this reading
+  stays in pull request #168 as a read-only placeholder (decision 1459):
+  household alarms and running timers are shown, nothing is written.
+  Changing alarms waits for the approved design.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.
