@@ -213,7 +213,6 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const member = opened.role === "member";
   // Only an admin on the real server asks for the people and devices.
   const peopleState = usePeople(peopleApi, onServer && !member);
-  const devicesState = useDevices(devicesApi, onServer && !member);
   const [sheet, setSheet] = useState<"person" | "device">();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
@@ -232,6 +231,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         ? undefined
         : SHOWN_PAGES.find((page) => page.name === opened.featureName)
             ?.title) ?? landingFor(member ? "member" : "admin"),
+  );
+  // While the Devices destination is open, the waiting list is read again
+  // every few seconds.
+  const devicesState = useDevices(
+    devicesApi,
+    onServer && !member,
+    destination === "Devices",
   );
   // The first admin is chosen on arrival (the mock's people, by email).
   const [mockChosen, setMockChosen] = useState<string | undefined>(
@@ -632,6 +638,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           />
         ) : destination === "People" && onServer && person ? (
           <PersonPage
+            key={person.id}
             api={peopleApi}
             person={person.id}
             photo={peopleState.photos[person.id]}
@@ -655,12 +662,14 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           </>
         ) : destination === "Devices" && waitingChosen ? (
           <WaitingDevicePage
+            key={waitingChosen.device}
             api={devicesApi}
             waiting={waitingChosen}
             onDecided={leaveDevice}
           />
         ) : destination === "Devices" && devicesState.chosen ? (
           <DevicePage
+            key={devicesState.chosen}
             api={devicesApi}
             device={devicesState.chosen}
             onChanged={devicesState.reload}
