@@ -52,10 +52,11 @@ impl Message for Done {
     const TYPE: &'static str = "enrolment.done";
 }
 
-/// Server to device: the recordings are not accepted. Answers `enrolment.submit`.
+/// Server to device: the request is refused. Answers `enrolment.submit` (the recordings are not accepted) and
+/// `enrolment.delete` (the enrolment cannot be deleted).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct EnrolmentRefused {
-    /// Why the recordings are not accepted.
+    /// Why the request is refused.
     pub reason: String,
 }
 

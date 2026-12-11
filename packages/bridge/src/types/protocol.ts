@@ -744,7 +744,7 @@ export type Done = Record<string, never>;
 
 export type EnrolmentRefused = { 
 /**
- * Why the recordings are not accepted.
+ * Why the request is refused.
  */
 reason: string, };
 
