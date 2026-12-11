@@ -1528,7 +1528,8 @@ Design: [voice](design/technical/voice/README.md), [reply-tags](design/technical
 
 A building thread. A backend package: the running server builds no speech engine (text to speech or speech to text), so the voice test and the transcription test of Admin backend fail outside tests (`apps/server/src/bootstrap/state.rs`).
 
-- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_provider`, `speech_language`, `speech_voice`), local engines only. No vault key is read here; a cloud engine comes with a package of its own. The model files are in `<data_dir>/models/`. When no engine can be built, the server still starts and logs a warning.
+- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_to_text_provider`, `text_to_speech_provider`, `speech_language`, `speech_voice`), local engines only. No vault key is read here; a cloud engine comes with a package of its own. The model files are in `<data_dir>/models/`. When no engine can be built, the server still starts and logs a warning.
+- The split of the single `speech_provider` setting into `speech_to_text_provider` and `text_to_speech_provider` is a small pull request of its own, merged before this package's pull request.
 - The engines are handed to the admin handlers of Admin backend, so its voice test and transcription test run on the real engines.
 - A change to a speech setting takes effect on the engines without a restart.
 - A small wiring pull request for the server's start-up, which S2 owns; it rebases on whichever dispatch change landed first.

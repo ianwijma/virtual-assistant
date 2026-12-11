@@ -157,8 +157,8 @@ default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
 
 The speech settings have these keys, each value JSON:
-`speech_provider`, `speech_language` and `speech_voice` (household; text
-columns of `household_settings`); `wake_word_threshold` (household and
+`speech_to_text_provider`, `text_to_speech_provider`, `speech_language`
+and `speech_voice` (household; text columns of `household_settings`); `wake_word_threshold` (household and
 device; a number from 0 to 1); and `interruption_numbers` (household;
 `{interruption_pause_after_ms, interruption_silence_reset_ms,
 interruption_resume_after_ms}`).
@@ -169,8 +169,17 @@ engines only for now:
 - **The model files are in `<data_dir>/models/`,** with the layout of
   `HEEM_VOICE_MODELS`. Downloading them stays with set-up, a later
   package.
-- **The provider is chosen per side:** one for speech to text and one for
-  text to speech.
+- **The provider is chosen per side:** `speech_to_text_provider` for
+  speech to text and `text_to_speech_provider` for text to speech. They
+  replace the single `speech_provider`. Each takes `local` only for now,
+  and any other name is refused until a cloud engine exists. With
+  `local`, speech to text is Moonshine, and `speech_voice` is a Piper
+  voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
+  to speech, and `speech_language` stays shared.
+- **The split lands in a small pull request of its own,** merged before
+  the pull request of "Speech engines in the server". It touches
+  `crates/core/src/settings`, `apps/server/migrations` and the set-up
+  handler in `apps/server/src/admin`.
 - **No vault key is read for speech.** A cloud engine comes with a
   package of its own, with its key.
 - **When no engine can be built** (models missing, unknown provider), the
@@ -272,7 +281,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
 | How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |
 | The feedback repository | household | `feedback_repository` | `TEXT`. See [feedback](feedback.md) |
-| The speech provider, language and voice | household (migration `21-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
+| The speech to text provider, the text to speech provider, the language and the voice | household (migration `21-speech-settings`, split by a migration of its own) | `speech_to_text_provider`, `text_to_speech_provider`, `speech_language`, `speech_voice` | `TEXT` each; a provider takes `local` only |
 
 ## The four pinned areas
 
@@ -413,25 +422,3 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-- What are the two provider settings called, and which values do they
-  take? From the package "Speech engines in the server", after the
-  decision that the provider is chosen per side. Today one household
-  setting `speech_provider` exists, a `TEXT` column of
-  `household_settings` (`apps/server/migrations/21-speech-settings/up.sql:2`,
-  `crates/core/src/settings/catalogue.rs:398`), with no value check.
-  Suggested answer: `speech_to_text_provider` and
-  `text_to_speech_provider` replace `speech_provider` (household scope, a
-  column each). Each takes `local` only for now. With `local`, speech to
-  text is Moonshine, and `speech_voice` is a Piper voice file name or
-  `kokoro:<speaker>`. `speech_voice` belongs to text to speech, and
-  `speech_language` stays shared. Other provider names are refused until
-  a cloud engine exists.
-- Where does the split of the setting land? It touches folders the
-  package "Speech engines in the server" does not own
-  (`crates/core/src/settings`, `apps/server/migrations`, the set-up
-  handler in `apps/server/src/admin`). a) A small pull request of its own
-  for the shared interface, merged before the pull request of the
-  package, as the rule "How a contract changes" asks. b) Inside the
-  package's pull request, widening its Owns line. c) The package builds
-  on `speech_provider` as it is, and the split becomes a later package.
-  Suggested answer: a).
