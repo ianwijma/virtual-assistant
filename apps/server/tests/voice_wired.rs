@@ -527,6 +527,68 @@ async fn an_old_connections_late_end_leaves_the_new_connection_alone() {
     setup.server.shutdown().await;
 }
 
+// The device reconnects while its answer still plays, before the server sees the old socket
+// close: the new connection starts Idle, so speech without the wake word gets nothing and a
+// wake word turn is answered.
+#[tokio::test]
+async fn a_reconnect_while_the_answer_plays_starts_the_new_connection_idle() {
+    let mut setup = setup(vec![
+        "Hey Jeff, what time is it",
+        // The old connection's next recogniser, which hears nothing.
+        "",
+        // Ten frames open three recognisers: one for every three frames.
+        "we should buy milk",
+        "we should buy milk",
+        "we should buy milk",
+        "Hey Jeff, and tomorrow",
+    ])
+    .await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| heard.states.contains(&DeviceState::Speaking) && heard.binaries > 0,
+    )
+    .await;
+    assert!(heard.states.contains(&DeviceState::Speaking));
+
+    // The device reconnects while the answer plays; the old socket is still open.
+    let mut reconnected = TestClient::connect(&setup.server).await;
+    reconnected.hello(Some(&setup.credential)).await;
+    say(&mut reconnected, 6, 4).await;
+    let mut overheard = Heard::default();
+    collect(
+        &mut reconnected,
+        &mut overheard,
+        Duration::from_millis(800),
+        |_| false,
+    )
+    .await;
+    assert!(overheard.texts.is_empty(), "{:?}", overheard.texts);
+
+    // The old socket closes only now, and the new connection is left alone.
+    drop(setup.client);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    say(&mut reconnected, 6, 4).await;
+    let mut answered = Heard::default();
+    collect(
+        &mut reconnected,
+        &mut answered,
+        Duration::from_secs(5),
+        |heard| {
+            heard
+                .texts
+                .iter()
+                .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+    assert_eq!(answered.assistant_text(), "Tomorrow looks sunny.");
+    setup.server.shutdown().await;
+}
+
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
 // device goes Idle: the word is not the start of a request (decision 1414).
 #[tokio::test]
