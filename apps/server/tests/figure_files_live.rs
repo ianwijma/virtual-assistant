@@ -201,6 +201,7 @@ fn draft(name: &str, owner: AssistantOwner, figure_id: &str) -> AssistantDraft {
             choices: BTreeMap::new(),
         }),
         devices: DeviceChoice::All,
+        listen_after_wake_ms: None,
     }
 }
 

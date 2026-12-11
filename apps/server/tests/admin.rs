@@ -102,6 +102,7 @@ fn draft(name: &str, owner: AssistantOwner) -> AssistantDraft {
         voice_id: None,
         figure: None,
         devices: DeviceChoice::All,
+        listen_after_wake_ms: None,
     }
 }
 

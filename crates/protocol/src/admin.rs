@@ -116,6 +116,11 @@ pub struct AssistantDraft {
     pub figure: Option<FigureChoice>,
     /// The devices it is on.
     pub devices: DeviceChoice,
+    /// How long, in milliseconds, it listens after its wake word. Absent
+    /// means the default of 8 seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub listen_after_wake_ms: Option<u32>,
 }
 
 /// An assistant, as the server keeps it.
@@ -155,6 +160,11 @@ pub struct AssistantRecord {
     pub figure: Option<FigureChoice>,
     /// The devices it is on.
     pub devices: DeviceChoice,
+    /// How long, in milliseconds, it listens after its wake word. Absent
+    /// means no stored row: the default of 8 seconds applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub listen_after_wake_ms: Option<u32>,
 }
 
 /// Whose settings are read or written.
@@ -1277,6 +1287,7 @@ mod tests {
             devices: DeviceChoice::Chosen {
                 devices: vec![DeviceId("d1".into())],
             },
+            listen_after_wake_ms: None,
         }
     }
 
