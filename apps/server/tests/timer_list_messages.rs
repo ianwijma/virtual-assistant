@@ -70,4 +70,10 @@ async fn a_timer_the_tool_sets_rings_on_the_device_as_a_timer_notification() {
     .await
     .expect("the timer rings");
     assert_eq!(delivered.notification.kind, NotificationKind::Timer);
+    let ring = delivered
+        .notification
+        .timer_ring
+        .expect("the ring names its timer");
+    assert!(!ring.timer_id.0.is_empty());
+    assert!(ring.due_at.0 > 0);
 }

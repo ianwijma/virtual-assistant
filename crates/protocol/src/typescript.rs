@@ -151,6 +151,7 @@ pub fn protocol_ts() -> String {
     o.plain::<notifications::Section>();
     o.plain::<notifications::Arrival>();
     o.plain::<notifications::ForwardOrigin>();
+    o.plain::<notifications::TimerRing>();
     o.plain::<notifications::Notification>();
     o.plain::<notifications::NotificationAction>();
     o.plain::<notifications::SourceRequest>();

@@ -92,6 +92,7 @@ impl Tool for SendTool {
             body: args["body"].as_str().unwrap_or_default().to_string(),
             announcement: self.announcement,
             kind: NotificationKind::Notification,
+            timer_ring: None,
         };
         let id = self.sender.send(&ctx.actor, request).await?;
         Ok(json!({ "notification": id }))

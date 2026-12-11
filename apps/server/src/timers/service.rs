@@ -15,7 +15,9 @@ use heem_core::timers::{
 };
 use heem_protocol::Envelope;
 use heem_protocol::ids::DeviceId;
-use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationKind};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationKind, TimerRing,
+};
 
 use super::store::SqliteTimerStore;
 use crate::db::Database;
@@ -139,6 +141,10 @@ impl TimerService {
                     body: body.clone(),
                     announcement: false,
                     kind,
+                    timer_ring: Some(TimerRing {
+                        timer_id: heem_protocol::ids::TimerId(timer.id.0.clone()),
+                        due_at: timer.next_due_at.unwrap_or(now),
+                    }),
                 };
                 match self.notifications.send(&actor, request).await {
                     Ok(notification_id) => rings.push(RingRecord {

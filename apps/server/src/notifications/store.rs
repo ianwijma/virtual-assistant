@@ -4,9 +4,10 @@ use heem_core::notifications::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
 };
 use heem_core::ports::PortError;
-use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, ForwardOrigin, Notification, NotificationId, NotificationOwner, SourceActionRequested,
+    TimerRing,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -146,6 +147,13 @@ fn insert_notification(
             ],
         )?;
     }
+    if let Some(ring) = &n.timer_ring {
+        transaction.execute(
+            "INSERT INTO notification_timer_rings (notification_id, timer_id, due_at) \
+             VALUES (?1, ?2, ?3)",
+            params![n.notification_id.0, ring.timer_id.0, ring.due_at.0],
+        )?;
+    }
     for person in &n.seen_by {
         transaction.execute(
             "INSERT OR IGNORE INTO notification_seen_marks (notification_id, person_id) \
@@ -202,6 +210,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             answer_text,
             forwarded_from,
             waiting_for_source,
+            timer_ring: timer_ring_of(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -280,6 +289,22 @@ fn forwarded_source_of(
         Some((origin, waiting)) => (Some(origin), waiting),
         None => (None, false),
     })
+}
+
+/// The timer and due time a notification rings for, if it is a timer's ring.
+fn timer_ring_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<TimerRing>> {
+    connection
+        .query_row(
+            "SELECT timer_id, due_at FROM notification_timer_rings WHERE notification_id = ?1",
+            [id],
+            |row| {
+                Ok(TimerRing {
+                    timer_id: TimerId(row.get(0)?),
+                    due_at: Timestamp(row.get(1)?),
+                })
+            },
+        )
+        .optional()
 }
 
 /// The people in one of the two tables that hold a person per notification.

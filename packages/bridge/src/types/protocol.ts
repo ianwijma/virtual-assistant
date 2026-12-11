@@ -728,6 +728,16 @@ application: string,
  */
 source_key: string, };
 
+export type TimerRing = { 
+/**
+ * The timer that rang.
+ */
+timer_id: TimerId, 
+/**
+ * The due time the timer rang for.
+ */
+due_at: Timestamp, };
+
 export type Notification = { 
 /**
  * The id of the notification.
@@ -784,7 +794,11 @@ forwarded_from?: ForwardOrigin,
 /**
  * Whether an action for the source device waits until that device is back.
  */
-waiting_for_source: boolean, };
+waiting_for_source: boolean, 
+/**
+ * The timer and due time, when it is the ring of a timer.
+ */
+timer_ring?: TimerRing, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**

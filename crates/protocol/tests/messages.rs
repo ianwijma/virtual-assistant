@@ -2,7 +2,10 @@
 
 use heem_protocol::ids::{DeviceId, ListId, LogId, PersonId, TimerId, Timestamp, Version};
 use heem_protocol::lists::{ListEntry, ListItemEntry, ListsList, ListsListed};
-use heem_protocol::notifications::NotificationAction;
+use heem_protocol::notifications::{
+    Notification, NotificationAction, NotificationId, NotificationKind, NotificationOwner, Section,
+    TimerRing,
+};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
@@ -171,6 +174,39 @@ fn timer_changed_ring_place_json() {
     assert_eq!(
         serde_json::from_str::<TimerChanged>(&json).unwrap(),
         changed
+    );
+}
+
+#[test]
+fn notification_with_timer_ring_json() {
+    let notification = Notification {
+        notification_id: NotificationId("n1".into()),
+        owner: NotificationOwner::Household,
+        kind: NotificationKind::Timer,
+        source_name: "assistant".into(),
+        title: "Eggs".into(),
+        body: "Time is up".into(),
+        arrived_at: Timestamp(3000),
+        section: Section::NeedsAttention,
+        needs_answer: false,
+        seen_by: vec![],
+        snoozed_until: None,
+        answer_text: None,
+        forwarded_from: None,
+        waiting_for_source: false,
+        timer_ring: Some(TimerRing {
+            timer_id: TimerId("t1".into()),
+            due_at: Timestamp(2000),
+        }),
+    };
+    let json = serde_json::to_string(&notification).unwrap();
+    assert_eq!(
+        json,
+        r#"{"notification_id":"n1","owner":{"type":"household"},"kind":"timer","source_name":"assistant","title":"Eggs","body":"Time is up","arrived_at":3000,"section":"needs_attention","needs_answer":false,"seen_by":[],"waiting_for_source":false,"timer_ring":{"timer_id":"t1","due_at":2000}}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<Notification>(&json).unwrap(),
+        notification
     );
 }
 

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{DeviceId, PersonId, Timestamp};
+use crate::ids::{DeviceId, PersonId, TimerId, Timestamp};
 
 /// A notification's id. An opaque string made by the server.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -79,6 +79,15 @@ pub struct ForwardOrigin {
     pub source_key: String,
 }
 
+/// The timer, and the due time, that a ring notification is for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerRing {
+    /// The timer that rang.
+    pub timer_id: TimerId,
+    /// The due time the timer rang for.
+    pub due_at: Timestamp,
+}
+
 /// One notification.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Notification {
@@ -116,6 +125,10 @@ pub struct Notification {
     pub forwarded_from: Option<ForwardOrigin>,
     /// Whether an action for the source device waits until that device is back.
     pub waiting_for_source: bool,
+    /// The timer and due time, when it is the ring of a timer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub timer_ring: Option<TimerRing>,
 }
 
 /// What a person does with a notification.
