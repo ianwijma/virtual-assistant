@@ -32,12 +32,14 @@ pub struct FoundServer {
     pub protocol_compatible: bool,
 }
 
-/// Whether the announced protocol major (the TXT `v`) works with this app. A
-/// missing or unreadable one does not.
+/// Whether the announced protocol major (the TXT `v`) works with this app.
+/// Only a readable major that the rule rejects does not: a missing or
+/// unreadable one is left to `session.hello` to check.
 fn protocol_compatible(version: Option<&str>) -> bool {
-    version
-        .and_then(|text| text.parse::<u16>().ok())
-        .is_some_and(ProtocolVersion::works_with_major)
+    match version.and_then(|text| text.parse::<u16>().ok()) {
+        Some(major) => ProtocolVersion::works_with_major(major),
+        None => true,
+    }
 }
 
 /// A key fingerprint: a SHA-256 as 64 lowercase hex characters.
@@ -318,13 +320,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_current_protocol_major_is_compatible() {
+    fn only_a_readable_other_protocol_major_is_incompatible() {
         let major = PROTOCOL_VERSION.major;
         assert!(protocol_compatible(Some(&major.to_string())));
         assert!(!protocol_compatible(Some(&(major + 1).to_string())));
-        assert!(!protocol_compatible(None));
-        assert!(!protocol_compatible(Some("")));
-        assert!(!protocol_compatible(Some("x")));
+        // Left to `session.hello`.
+        assert!(protocol_compatible(None));
+        assert!(protocol_compatible(Some("")));
+        assert!(protocol_compatible(Some("x")));
     }
 
     // Needs multicast on a network interface, like the server's own mDNS tests.
