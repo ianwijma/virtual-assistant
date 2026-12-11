@@ -292,7 +292,6 @@ class VoiceService : Service() {
     private var answerLive = false
     // Samples the track accepted since its last flush.
     private var written = 0L
-    private var drainedReported = false
     private var writing = false
     // Set when the track could not be brought back; speech is dropped until
     // the next state change.
@@ -388,7 +387,6 @@ class VoiceService : Service() {
       answerBase = finalPosition
       written = 0
       speaking = false
-      drainedReported = false
     }
 
     // The session ended: flush the track and forget the answer; no report, the
@@ -401,7 +399,6 @@ class VoiceService : Service() {
       answerLive = false
       written = 0
       speaking = false
-      drainedReported = false
       stopReportOwed = false
       previousState = STATE_IDLE
       broken = false
@@ -430,7 +427,6 @@ class VoiceService : Service() {
             audio = replacement
             answerBase = played
             written = 0
-            drainedReported = false
             startNewRun()
             if (speaking) audio.play()
             if (!feed(replay, 0, stopGen).dead) return true
@@ -464,7 +460,6 @@ class VoiceService : Service() {
           unplayed += chunk
           written += accepted / 2
           offset += accepted
-          drainedReported = false
         } else {
           Thread.sleep(WRITE_RETRY_MILLIS)
         }
@@ -495,23 +490,26 @@ class VoiceService : Service() {
       }
     }
 
-    // Progress about every 100 ms while playing, and once with the full
-    // position when the track has played everything it was given. Never a
-    // stop: that is only the acknowledgement in `stop`.
+    // Progress about every 100 ms while playing. When the track has played
+    // everything it was given, the full position goes on being sent at the same
+    // pace until the server leaves `speaking` (`stop`/`cut` zero `written`), so
+    // a report the bridge dropped is made up. Progress is a maximum on the
+    // server, so repeating it is harmless. Never a stop: that is only the
+    // acknowledgement in `stop`.
     fun tick() {
       trimUnplayed()
-      if (written == 0L || drainedReported || broken) return
-      val head = head()
+      if (written == 0L || broken) return
       val now = System.nanoTime() / 1_000_000
+      if (now - lastReport < REPORT_MILLIS) return
+      val head = head()
       if (head >= written && !writing && events.isEmpty()) {
         reportPlayed(answerBase + written, 0, false)
-        drainedReported = true
-      } else if (now - lastReport >= REPORT_MILLIS) {
+      } else {
         val played = minOf(head, written)
         val delayMillis = (written - played) * 1000 / SAMPLE_RATE
         reportPlayed(answerBase + played, delayMillis, false)
-        lastReport = now
       }
+      lastReport = now
     }
 
     private fun reportPlayed(samples: Long, delayMillis: Long, stopped: Boolean) {
