@@ -140,21 +140,29 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 
 ## How a conversation closes
 
-- **Every conversation is a call.** One started by the wake word, by
-  typing or by `call.start` stays open until the person ends it. Nothing
-  closes it on silence. See [assistants](assistants.md).
-- **No wake word is needed inside a conversation.** For the whole call
-  the assistant listens without a wake word, for every request. How a
-  conversation started by the wake word ends on a device with no End
-  button, and whether the household speaker then answers everything said
-  in the room, are open questions below.
+- **A call started with a button (`call.start`) stays open until the
+  person ends it.** For the whole call the assistant listens without a
+  wake word. Whether the setting below also applies to it is an open
+  question. See [assistants](assistants.md).
+- **A conversation started by the wake word ends** by a spoken end
+  ("stop", "goodbye", which the assistant answers with the `[[end]]`
+  tag), by a long silence with no reply, or with an End button where the
+  device has one (a reading). How long the silence is, and who sets it,
+  is an open question below.
+- **How it goes on is a setting per household,** with an override per
+  device (a reading). "Continuous": it stays open and listens without the
+  wake word until a long silence or a spoken end. "The assistant
+  decides", the default: after each answer the conversation ends, unless
+  the reply carries the keep-listening tag, `[[listen]]` (see [reply
+  tags](reply-tags.md#follow-up-without-the-wake-word)), as for a
+  knock-knock joke.
 - **The server holds the state,** as it holds every state.
 - **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
   Notifications. See
   [notifications and routing](../server/notifications-and-routing.md).
-- **The close time, the winding down and the memory after a close** were
-  made for a conversation that closes on silence. What becomes of them
-  is an open question below.
+- **There is no close-time setting, no winding-down state and no
+  two-minute memory after a close** (a reading). They were made for a
+  conversation that closes after a fixed time of silence.
 
 ## Sounds of a conversation
 
@@ -203,27 +211,45 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Reading: a conversation started by the wake word ends by a spoken end
+  ("stop", "goodbye", which the assistant answers with the `[[end]]`
+  tag), by a long silence with no reply, or with an End button where the
+  device has one.
+- Reading: how a wake-word conversation goes on is a setting per
+  household, with an override per device. "Continuous": it stays open and
+  listens without the wake word until a long silence or a spoken end.
+  "The assistant decides" (the default): after each answer the
+  conversation ends, unless the reply carries the keep-listening tag,
+  `[[listen]]` (decisions 87 and 88), as for a knock-knock joke. This
+  agrees with 88 and 1429 and adds the continuous mode; it narrows 1455
+  for wake-word conversations in the default mode.
+- Reading: the close-time setting, the winding-down state and the
+  two-minute memory after a close are removed.
 - Who sets the time after which a conversation on a personal device
   closes? The design says the close time is set by an admin, since
   household devices are managed by admins. Personal devices now close
   too, and the text does not say who sets their time. For now a personal
-  device uses the same time as a household device. (Open until the
-  question on the close-time setting below is answered.)
+  device uses the same time as a household device. Falls away if the
+  reading on removing the close time stands.
 - How long before a conversation closes does the character start winding
   down? The design says "shortly before". Until the final time is set
   after it is seen on a device, the server wiring passes 5 seconds.
-  (Open until the question on the winding-down state below is answered.)
-- How does a conversation started by the wake word end on a device with
-  no End button, such as a household speaker? a) A spoken end ("stop",
-  "goodbye") only. b) A spoken end, or after a long silence set by an
-  admin. c) Never by itself: the device's own control ends it.
-- Does "a call never needs the wake word again" hold for a conversation
-  started by the wake word too, so a household speaker answers
-  everything said in the room until the conversation ends? a) Yes. b) No:
-  a wake-word conversation keeps a short follow-up window and needs the
-  wake word after it.
-- What becomes of the close-time setting, the winding-down state and the
-  two-minute memory after a close, now that nothing closes on silence?
+  Falls away if the reading on removing the close time stands.
+- Does the household/device setting also apply to a call started with a
+  button (`call.start`), or does a button call always stay open until
+  End, as decision 1454 and the built Call messages do? a) A button call
+  always stays open until End. b) The setting applies to button calls
+  too.
+- How long is the "long silence" that ends a conversation, and who sets
+  it, now that the close-time setting is removed? a) One fixed time in
+  the code. b) A setting per household with an override per device, next
+  to the conversation mode. c) Per assistant, like the other timings
+  (decision 160).
+- In the continuous mode, may anyone in the room answer without the wake
+  word, as after "keep listening" (decision 99), or only the person who
+  started? a) Anyone. b) Only the person who started, checked by voice.
+  Suggested answer: a) Anyone, as after "keep listening" (decisions 99
+  and 754).
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept, and is speech without a wake word on
   an idle device stored at all? Every event is now one row, and nothing

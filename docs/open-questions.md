@@ -234,12 +234,14 @@ the owner.
 27. Which admin page holds the field for "How long a conversation is
     remembered"?
     Suggested answer: the Speech page, in a new group "Conversation".
+    Falls away if the reading on removing the close time stands.
     (from decision 1273, issue #198) [visual admin panel], [settings]
 
 28. What are the label and unit of that field?
     Suggested answer: the label "How long a conversation is remembered",
     a number in minutes, from 1 to 60. A preview picture is made before
     this is asked.
+    Falls away if the reading on removing the close time stands.
     (from decision 1273, issue #198) [visual admin panel], [settings]
 
 29. Reading: a false wake counts at the time the summoner logs it (the
@@ -276,47 +278,68 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
+34. Reading: a conversation started by the wake word ends by a spoken end
+    ("stop", "goodbye", which the assistant answers with the `[[end]]`
+    tag), by a long silence with no reply, or with an End button where
+    the device has one. (from 2. Next) [summoning]
+
+35. Reading: how a wake-word conversation goes on is a setting per
+    household, with an override per device. "Continuous": it stays open
+    and listens without the wake word until a long silence or a spoken
+    end. "The assistant decides" (the default): after each answer the
+    conversation ends, unless the reply carries the keep-listening tag,
+    `[[listen]]` (decisions 87 and 88), as for a knock-knock joke. This
+    agrees with 88 and 1429 and adds the continuous mode; it narrows 1455
+    for wake-word conversations in the default mode. (from 2. Next)
+    [summoning]
+
+36. Reading: the close-time setting, the winding-down state and the
+    two-minute memory after a close are removed. (from 2. Next)
+    [summoning]
+
 ## 1. Now
 
 ## 2. Next
 
 ### Summoning
 
-34. How does a conversation started by the wake word end on a device with
-   no End button, such as a household speaker? a) A spoken end ("stop",
-   "goodbye") only. b) A spoken end, or after a long silence set by an
-   admin. c) Never by itself: the device's own control ends it.
-   [summoning]
-35. Does "a call never needs the wake word again" hold for a conversation
-   started by the wake word too, so a household speaker answers
-   everything said in the room until the conversation ends? a) Yes.
-   b) No: a wake-word conversation keeps a short follow-up window and
-   needs the wake word after it. [summoning]
-36. What becomes of the close-time setting, the winding-down state and the
-   two-minute memory after a close, now that nothing closes on silence?
-   [summoning]
-37. For the Summoning / Voice loop thread: the summoning code still closes
-   wake-word and typed conversations after 30 seconds and needs the wake
-   word after a follow-up; decisions 1454 and 1455 ask that every
-   conversation stay open until ended. Built so far only for
-   conversations started with `call.start` (package Call messages).
-   [summoning]
+37. For the Summoning / Voice loop thread: build how a wake-word or typed
+   conversation goes on and ends from the readings on the conversation
+   mode, the ways a conversation ends and removing the close time (To
+   confirm; not yet confirmed by the owner). The code still closes them
+   after 30 seconds. Button calls (`call.start`) are built in package
+   Call messages and stay open until End. [summoning]
+38. Does the household/device setting also apply to a call started with a
+   button (`call.start`), or does a button call always stay open until
+   End, as decision 1454 and the built Call messages do? a) A button call
+   always stays open until End. b) The setting applies to button calls
+   too. [summoning]
+39. How long is the "long silence" that ends a conversation, and who sets
+   it, now that the close-time setting is removed? a) One fixed time in
+   the code. b) A setting per household with an override per device, next
+   to the conversation mode. c) Per assistant, like the other timings
+   (decision 160). [summoning]
+40. In the continuous mode, may anyone in the room answer without the wake
+   word, as after "keep listening" (decision 99), or only the person who
+   started? a) Anyone. b) Only the person who started, checked by voice.
+   Suggested answer: a) Anyone, as after "keep listening" (decisions 99
+   and 754). [summoning]
 
 ### Described screens
 
-38. Which base components does the catalog hold at the first release, and
+41. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-39. How is what a person enters in a composed card checked and sent back to
+42. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-40. The advanced line of a conversation shows "Tools: ..." (decision 675),
+43. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
-41. Which component is the assistant's card on top of the Overview? The
+44. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
@@ -331,13 +354,13 @@ Admin pages: a member's own things (suggested answers):
 
 ### Data and settings
 
-42. Sealed data and a password manager, after the first release: data
+45. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-43. How often is a ping sent, and after how long without an answer does a
+46. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-44. Where does an archived conversation show, and how long after it is
+47. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -345,60 +368,62 @@ Admin pages: a member's own things (suggested answers):
 
 ### Voice and the character
 
-45. Which default strictness replaces the interim one after a test in a
+48. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-46. Which default wake word sensitivity replaces the interim one after a
+49. Which default wake word sensitivity replaces the interim one after a
    test in a real room? Until then it is 0.8. Set during the build, after
    that test. [wake word]
-47. How long before a conversation closes does the character start
+50. How long before a conversation closes does the character start
    winding down? The design says "shortly before". Until the final time
    is set after it is seen on a device, the server wiring passes 5
-   seconds. [summoning]
-48. How long are the rows of the summoning log, the access-log entries
+   seconds. Falls away if the reading on removing the close time stands.
+   [summoning]
+51. How long are the rows of the summoning log, the access-log entries
    and the settings audit entries kept, and is speech without a wake
    word on an idle device stored at all? Every event is now one row, and
    nothing is deleted. The access log and the settings audit log are
    decided together with this. [summoning], [identity], [settings]
-49. Who sets the time after which a conversation on a personal device
+52. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
    For now a personal device uses the same time as a household device.
+   Falls away if the reading on removing the close time stands.
    [summoning]
 
 ### The harness and memory
 
-50. After the first release: may an assistant search a person's past
+53. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-51. After the first release: does "remember this for me" go to memory
+54. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-52. Is there a memory of the household, who may add to it, and may guests
+55. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-53. Does an assistant say when it uses something it remembered, such as
+56. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-54. After the first release: may a household install outside tool
+57. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-55. May a person have an answer remembered ("always allow this"), and for
+58. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-56. After the first release: may a household add skills, and who may: an
+59. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-57. Skills with scripts: are they wanted at all, given that they need a
+60. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-58. After the first release: is a fast model put in front of a slow one,
+61. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-59. Is there a limit to what one person, or one piece of background work,
+62. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
 
-60. How does a timer that the desktop app rings from its own copy reach
+63. How does a timer that the desktop app rings from its own copy reach
    the person? The app emits a `heem-timers:ringing` event, and nothing
    shows or plays it yet. The design has the alarm sound, repeated while
    it rings, and a ringing timer first in the lists and timers area, but
@@ -412,16 +437,16 @@ Admin pages: a member's own things (suggested answers):
 
 ### Described screens, tokens and the repository
 
-61. Where the translations live, when a second language is added. English
+64. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-62. Which web address does the project use? heem.com, heem.app, heem.nl
+65. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-63. How does the core wait, for a time-out or the next ping, without a
+66. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -456,7 +481,7 @@ product, not a complete study.
 
 ### Data and settings
 
-64. Whether audio on the same connection is fast enough, or needs a
+67. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -469,7 +494,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-65. Which small model finds the wake word in a stream, after the first
+68. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -480,19 +505,19 @@ product, not a complete study.
 
 ### The harness
 
-66. How a local model on a small box fares with our own loop, and whether
+69. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-67. Which share of what a household says the fast path can handle. Home
+70. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-68. How fast a small box reads the kept memories at the start of a
+71. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Clients
 
-69. How does music reach the media player of the composed cards from
+72. How does music reach the media player of the composed cards from
     self-hosted media servers (Plex, Jellyfin, and open-source
     self-hostable music servers), from YouTube and from Spotify? Which
     can be integrated, through which interface, and do each one's terms
@@ -502,16 +527,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-70. Can a model repair a screen well enough from one mistake per round,
+73. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-71. Does `@a2ui/react` draw a surface whose components come from two
+74. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-72. Do passkeys work with the server's own certificate? They need a secure
+75. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-73. What does the renderer cost in time against plain React? This is
+76. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -527,7 +552,7 @@ detail.
 
 ### The glass
 
-74. Can the launcher find out how bright the windows behind it are? This
+77. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -538,7 +563,7 @@ detail.
 
 ### Shape, spacing and icons
 
-75. Which icons are added to the set? Builders missed: a phone (a call),
+78. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -546,7 +571,7 @@ detail.
 
 ### Motion and sound
 
-76. How does a sheet close: which duration and which easing? The approved
+79. How does a sheet close: which duration and which easing? The approved
    sheet page says it shrinks back into what opened it, and with reduced
    motion only fades, but gives no duration or easing for closing. The
    motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -558,21 +583,21 @@ detail.
 
 ### Tokens and components
 
-78. Should the tablet's welcome step have the languages and the language
+80. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-79. Should a bar over text be more solid where glass cannot be blurred?
+81. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. Note: the tab bar page says without blur the bar is
    "flat, almost solid glass", but its style sets a solid ground. Built
    for now: the solid ground, as drawn. Which holds? Drawn on [the tab
    bar page](design/visual/components/composed/tab-bar.html).
    [components]
-80. Who gives the media player its items, and does a video ever have a
+82. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
-81. Do spaces at the start or end of the typed word count? The approved
+83. Do spaces at the start or end of the typed word count? The approved
    danger section page decides capitals (they do not count) but draws no
    spaces. Built for now: the typed text is used as it is, so " Reset"
    does not make the button work. Drawn on [the danger section
@@ -584,20 +609,20 @@ detail.
 
 ### The clients
 
-82. How does a person reach the settings of the voice page, which has no
+84. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-83. What fills the last place of the idle tablet's shelf? The glance bar
+85. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-84. What does the All chip open in the launcher? The launcher head page
+86. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-85. How does a person get from the idle screen of a household tablet to
+87. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-86. Which four areas does a household tablet have at first? The tablet
+88. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 

@@ -63,24 +63,22 @@ device. A household can have several, each a distinct character.
   speaker's own devices, on household devices and on other people's
   devices. The other person does not have to accept for now; that can be
   added later.
-- **A conversation is remembered for a short time only.** The assistant
-  remembers the conversation for the person who started it, for two
-  minutes by default, on any device of the household where their voice is
-  recognised. What this means now that nothing closes on silence is an
-  open question in [summoning](summoning.md#open-questions).
+- **There is no two-minute memory after a close.** It was made for a
+  conversation that closes on silence, and is removed (a reading, see
+  [summoning](summoning.md#open-questions)). The assistant remembers a
+  conversation while it is open.
 - **That memory is kept in memory, forgotten on restart.** After a
   restart of the server the next request starts fresh. The conversation's
   entries are stored anyway.
 - **The text of a conversation is kept and listed in the chat,** apart
   from what the assistant remembers. A conversation is not deleted by
   default, and a person can always continue an old one: it starts again
-  from its kept text, and the short memory above works as before (two
-  minutes at first, at most an hour). An option, off by default, archives
+  from its kept text. An option, off by default, archives
   a conversation that has not been touched for a month, or for a time
   that can be set, and deletes it later. Only an admin switches it on,
   and it holds for the whole household. A new conversation starts with
   the "New conversation" button, or by itself when the person speaks or
-  types after the earlier one is no longer remembered. See
+  types after the earlier one has ended. See
   [the talking screens](../../visual/talking-screens.md).
 - **The memory belongs to a person.** Another person who speaks next does
   not get it: the assistant does not know what they mean. For example,
@@ -91,19 +89,11 @@ device. A household can have several, each a distinct character.
 - **Guests share one memory.** A guest is treated as one user, since
   one guest cannot be told apart from another: all guests share one
   memory for the whole household. A recognised person does not get it,
-  and a guest does not get a person's. It uses the household's value
-  for how long a conversation is remembered: guests have no memory time
-  of their own.
-- **The time can be set, up to one hour at most for now.** It is set for
-  each person, with a value for the whole household as the fallback.
-  The order is the person's value, then the household's, then the
-  2-minute default. There is no value for a device. A guest, or a speaker
-  who is not recognised, gets the household's value, and the server's own
-  check that a conversation has stopped uses the value of the
-  conversation's person. The range is 1 second to 1 hour, and a changed
-  value takes effect at once. See
-  [settings](../server/settings.md#how-long-a-conversation-is-remembered).
-  With a few minutes no compacting is needed.
+  and a guest does not get a person's.
+- **The "how long a conversation is remembered" setting is removed,** as
+  the close time is (a reading, see [summoning](summoning.md#open-questions)).
+  The text in [settings](../server/settings.md#how-long-a-conversation-is-remembered)
+  follows when the readings are confirmed.
 - **Long-term memory comes after the first release.** An assistant keeps
   a fact when a person asks it to remember, or when it proposes one and
   the person agrees. A person sees, changes and removes their memories
@@ -171,11 +161,15 @@ conversation with a start and an end, which the server tracks.
   assistant says, never the person's words. The server therefore sends
   the text the assistant speaks apart from the transcript of the person.
   The device remembers whether the line is switched on.
-- **Every conversation is a call.** One started by the wake word, by
-  typing or with `call.start` stays open until the person ends it, with
-  End or `call.end`. It never closes on silence. For the whole call the
-  assistant listens without a wake word, for every request. See
-  [summoning](summoning.md).
+- **A call started with a button (`call.start`) or by typing stays open
+  until the person ends it,** with End or `call.end`. For the whole call
+  the assistant listens without a wake word, for every request.
+- **A conversation started by the wake word** goes on as the household
+  setting says (a reading): in "Continuous" it stays open until a long
+  silence or a spoken end; in "The assistant decides", the default, it
+  ends after each answer unless the reply carries `[[listen]]`. It also
+  ends with End where the device has one. See
+  [summoning](summoning.md#how-a-conversation-closes).
 - **The device sends three messages for a call:** `call.start`, which
   names the assistant, `call.mute`, with `muted` true or false, and
   `call.end`. The server answers with `voice.state`, `voice.text` and
@@ -205,8 +199,8 @@ is used.
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | How long a device listens for the request after a lone wake word | 8 seconds |
-| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set per person, with the household's value as the fallback |
-| The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
+| How a wake-word conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
+| The long silence that ends a wake-word conversation | Not set yet. See the open questions in [summoning](summoning.md#open-questions) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
