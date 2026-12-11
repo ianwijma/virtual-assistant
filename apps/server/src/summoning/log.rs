@@ -74,6 +74,10 @@ pub enum SummoningReason {
     ConnectionClosed,
     /// The call was ended from the device.
     CallEnded,
+    /// A call was started from the device.
+    CallStarted,
+    /// A call start came while the device was busy.
+    CallStartIgnoredBusy,
 }
 
 impl SummoningReason {
@@ -113,6 +117,8 @@ impl SummoningReason {
             Self::SpeakerMatchTimedOut => "speaker_match_timed_out",
             Self::ConnectionClosed => "connection_closed",
             Self::CallEnded => "call_ended",
+            Self::CallStarted => "call_started",
+            Self::CallStartIgnoredBusy => "call_start_ignored_busy",
         }
     }
 
@@ -162,6 +168,8 @@ impl SummoningReason {
             }
             Self::ConnectionClosed => "the device's connection closed".to_string(),
             Self::CallEnded => "the call was ended".to_string(),
+            Self::CallStarted => "call started, listening".to_string(),
+            Self::CallStartIgnoredBusy => "call start ignored, device busy".to_string(),
         }
     }
 }

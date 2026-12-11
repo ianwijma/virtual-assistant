@@ -418,23 +418,70 @@ fn open_conversation_on(summoner: &mut Summoner, clock: &FakeClock, hall: &Devic
 }
 
 #[test]
-fn a_muted_conversation_stays_open_and_unmuting_restarts_the_close_timer() {
-    let (mut summoner, clock, _log) = setup();
+fn a_call_listens_at_once_and_never_closes_for_silence() {
+    let (mut summoner, clock, log) = setup();
     let hall = device("hall");
-    open_conversation_on(&mut summoner, &clock, &hall);
-    summoner.set_muted(&hall, true);
-    assert!(summoner.muted(&hall));
+    summoner.on_call_started(&hall, heem(), Some(Speaker::Person(person())));
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+    assert!(summoner.conversation_open(&hall));
+    assert_eq!(
+        log.entries().last().unwrap().reason,
+        SummoningReason::CallStarted
+    );
 
-    clock.advance(60_000);
+    // The preset person stays when the match comes.
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &no_guests());
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+    summoner.on_request_end(&hall, true);
+    summoner.on_answer_ready(&hall, &no_guests());
+    summoner.on_speaking_done(&hall, false);
+
+    // Muted or not, silence neither winds down nor closes the call.
+    summoner.set_muted(&hall, true);
+    clock.advance(600_000);
     summoner.tick();
     assert!(summoner.conversation_open(&hall));
     assert!(!summoner.winding_down(&hall));
-
     summoner.set_muted(&hall, false);
-    clock.advance(29_000);
     summoner.tick();
     assert!(summoner.conversation_open(&hall));
-    clock.advance(1_000);
+
+    summoner.on_call_ended(&hall);
+    assert!(!summoner.conversation_open(&hall));
+}
+
+#[test]
+fn a_call_on_a_household_device_has_no_speaker_until_it_is_identified() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_call_started(&hall, heem(), None);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.speaker(&hall), None);
+    summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &no_guests());
+    assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+}
+
+#[test]
+fn a_call_start_while_busy_is_ignored() {
+    let (mut summoner, _clock, log) = setup();
+    let hall = device("hall");
+    summoner.on_typed(&hall, heem(), Speaker::Person(person()));
+    summoner.on_call_started(&hall, heem(), None);
+    assert_eq!(summoner.state(&hall), SummoningState::Thinking);
+    assert_eq!(
+        log.entries().last().unwrap().reason,
+        SummoningReason::CallStartIgnoredBusy
+    );
+}
+
+#[test]
+fn a_closed_connection_ends_the_call_so_the_conversation_can_close() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    summoner.on_call_started(&hall, heem(), None);
+    summoner.on_connection_closed(&hall);
+    clock.advance(30_000);
     summoner.tick();
     assert!(!summoner.conversation_open(&hall));
 }

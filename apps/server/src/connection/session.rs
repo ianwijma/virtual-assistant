@@ -11,6 +11,7 @@ use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
+use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -20,7 +21,7 @@ use heem_protocol::enrolment::{
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
+use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationOwner, Section,
@@ -43,7 +44,7 @@ use heem_protocol::signin::{
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
-use heem_protocol::voice::{Played, Typed};
+use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
@@ -183,34 +184,39 @@ impl Session {
     /// speak; otherwise the frame is dropped.
     pub fn on_binary(&mut self, bytes: &[u8]) {
         if self.voice_session.is_none() {
-            self.start_voice_session();
+            self.start_voice_session(None);
         }
         if let Some(voice_session) = &self.voice_session {
             voice_session.on_binary(bytes);
         }
     }
 
-    /// Start the voice loop with the first assistant of this device.
-    fn start_voice_session(&mut self) {
+    /// Start the voice loop, with `assistant` or else the first assistant of this device.
+    /// A named assistant is a call: it is tried at once, not after the retry wait.
+    fn start_voice_session(&mut self, assistant: Option<AssistantId>) {
         let Some(principal) = &self.principal else {
             return;
         };
-        if self
-            .voice_tried_at
-            .is_some_and(|tried| tried.elapsed() < VOICE_RETRY)
+        if assistant.is_none()
+            && self
+                .voice_tried_at
+                .is_some_and(|tried| tried.elapsed() < VOICE_RETRY)
         {
             return;
         }
         self.voice_tried_at = Some(Instant::now());
-        let assistant = match self.state.assistants.assigned_to(&principal.device) {
-            Ok(assigned) => match assigned.into_iter().next() {
-                Some(first) => first.assistant,
-                None => return,
+        let assistant = match assistant {
+            Some(assistant) => assistant,
+            None => match self.state.assistants.assigned_to(&principal.device) {
+                Ok(assigned) => match assigned.into_iter().next() {
+                    Some(first) => first.assistant,
+                    None => return,
+                },
+                Err(error) => {
+                    tracing::warn!("the assistants of a device could not be read: {error}");
+                    return;
+                }
             },
-            Err(error) => {
-                tracing::warn!("the assistants of a device could not be read: {error}");
-                return;
-            }
         };
         let actor = match self
             .state
@@ -591,6 +597,21 @@ impl Session {
                     self.on_typed(re, &typed)?;
                 }
             }
+            StartCall::TYPE => {
+                if let Some(Ok(start)) = envelope.decode::<StartCall>() {
+                    self.on_call_start(re, start.assistant);
+                }
+            }
+            MuteCall::TYPE => {
+                if let Some(Ok(mute)) = envelope.decode::<MuteCall>() {
+                    self.on_call_mute(re, mute.muted);
+                }
+            }
+            EndCall::TYPE => {
+                if envelope.decode::<EndCall>().is_some_and(|end| end.is_ok()) {
+                    self.on_call_end(re);
+                }
+            }
             WireSubmit::TYPE => {
                 if let Some(Ok(submit)) = envelope.decode::<WireSubmit>() {
                     self.on_enrolment_submit(re, submit);
@@ -833,6 +854,52 @@ impl Session {
         // A full queue ignores the message.
         let _ = turns.queue.try_send(pending);
         Ok(())
+    }
+
+    /// Start a call: the device listens at once, without the wake word. The voice loop
+    /// starts here when the device has not sent sound yet. A personal device's person
+    /// speaks the call; a household device's speaker is identified as after a wake word.
+    fn on_call_start(&mut self, re: MessageId, assistant: AssistantId) {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let device = principal.device.clone();
+        let person = principal.person.clone();
+        if self.voice_session.is_none() {
+            self.start_voice_session(Some(assistant.clone()));
+        }
+        if !self.state.voice.start_call(&device, assistant, person) {
+            self.deny(re, "voice is not available");
+        }
+    }
+
+    /// Mute or unmute the call. The voice loop starts here when it has not yet, so the
+    /// mute holds for the sound that follows.
+    fn on_call_mute(&mut self, re: MessageId, muted: bool) {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let device = principal.device.clone();
+        if self.voice_session.is_none() {
+            self.start_voice_session(None);
+        }
+        if !self.state.voice.set_muted(&device, muted) {
+            self.deny(re, "voice is not available");
+        }
+    }
+
+    /// End the call. Without a voice loop there is nothing to close, but the device is
+    /// still told the conversation is closed.
+    fn on_call_end(&mut self, re: MessageId) {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        if !self.state.voice.end_call(&principal.device) {
+            self.send(&Closed {});
+        }
     }
 
     // Session

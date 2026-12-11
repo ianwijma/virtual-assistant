@@ -72,9 +72,11 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
-    /// The device's sound is not taken. It belongs to the conversation, and the
-    /// silence of a muted conversation does not close it.
+    /// The device's sound is not taken. It belongs to the conversation.
     muted: bool,
+    /// The conversation is a call: it never closes for silence, only when the
+    /// person ends it. Memory only.
+    call: bool,
     /// The wake that started the turn and when it was heard. It marks that a
     /// wake was detected, so a wake with nothing said is logged as a false
     /// wake. Cleared once something is said after it.
@@ -100,6 +102,7 @@ impl DeviceSlot {
             winding_down: false,
             close_after_ms: None,
             muted: false,
+            call: false,
             wake: None,
         }
     }
@@ -312,7 +315,7 @@ impl Summoner {
             .iter()
             .filter(|(_, slot)| {
                 slot.conversation_open
-                    && !slot.muted
+                    && !slot.call
                     && matches!(slot.state, SummoningState::Idle | SummoningState::FollowUp)
             })
             .map(|(device, _)| device.clone())
@@ -373,6 +376,7 @@ impl Summoner {
                 // A refused request does not leave its conversation open.
                 if slot.conversation_opened_by_turn {
                     slot.conversation_open = false;
+                    slot.call = false;
                     slot.winding_down = false;
                     slot.last_speech_ms = 0;
                 }
@@ -454,6 +458,37 @@ impl Summoner {
         slot.speaker = Some(speaker);
         self.open_conversation(device);
         self.change(device, SummoningState::Thinking, SummoningReason::Typed);
+    }
+
+    /// A call was started from the device. As with a shortcut, the device listens
+    /// at once and the next speech is the request, with no wake word. The speaker
+    /// is the device's person, when it has one; otherwise the voice is identified
+    /// as after a wake word. The call never closes for silence.
+    pub fn on_call_started(
+        &mut self,
+        device: &DeviceId,
+        assistant: AssistantId,
+        speaker: Option<Speaker>,
+    ) {
+        if !matches!(
+            self.state(device),
+            SummoningState::Idle | SummoningState::FollowUp
+        ) {
+            self.ignore(device, SummoningReason::CallStartIgnoredBusy);
+            return;
+        }
+        let slot = self.slot(device);
+        slot.assistant = Some(assistant);
+        // A preset person is the speaker of the whole call: a later match keeps it.
+        slot.keep_speaker = speaker.is_some();
+        slot.speaker = speaker;
+        slot.call = true;
+        self.open_conversation(device);
+        self.change(
+            device,
+            SummoningState::Listening,
+            SummoningReason::CallStarted,
+        );
     }
 
     /// The answer is ready. Without a speaker yet it waits for one. The policy
@@ -598,9 +633,10 @@ impl Summoner {
     /// listening end with the state. Nothing changes, and nothing is logged,
     /// when the device is already Idle.
     pub fn on_connection_closed(&mut self, device: &DeviceId) {
-        // Mute is memory only: a closed connection drops it.
+        // Mute and the call are memory only: a closed connection drops them.
         if let Some(slot) = self.slots.get_mut(device) {
             slot.muted = false;
+            slot.call = false;
         }
         if self.state(device) == SummoningState::Idle {
             return;
@@ -623,14 +659,9 @@ impl Summoner {
         self.slots.get(device).is_some_and(|slot| slot.muted)
     }
 
-    /// Mute or unmute the device's conversation. While muted the conversation
-    /// does not close for silence; unmuting restarts its close timer from now.
-    /// A turn in progress is not changed.
+    /// Mute or unmute the device's conversation. A turn in progress is not changed.
     pub fn set_muted(&mut self, device: &DeviceId, muted: bool) {
-        let was_muted = std::mem::replace(&mut self.slot(device).muted, muted);
-        if was_muted && !muted {
-            self.refresh_conversation(device);
-        }
+        self.slot(device).muted = muted;
     }
 
     /// The call was ended: the device goes Idle, the conversation closes and
@@ -638,6 +669,7 @@ impl Summoner {
     pub fn on_call_ended(&mut self, device: &DeviceId) {
         let slot = self.slot(device);
         slot.muted = false;
+        slot.call = false;
         slot.conversation_open = false;
         slot.winding_down = false;
         slot.last_speech_ms = 0;

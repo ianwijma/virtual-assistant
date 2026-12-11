@@ -31,7 +31,7 @@ use crate::conversation::{Conversations, SpokenEnding, TurnOrigin};
 use crate::db::Database;
 use crate::enrolment::{DatabaseVoiceStore, Enrolment};
 use crate::settings::SqliteSettingStore;
-use crate::summoning::{GuestPolicy, Summoner, SummoningState};
+use crate::summoning::{GuestPolicy, Speaker, Summoner, SummoningState};
 use crate::tags::{TagLogContext, attach};
 use crate::voice::{VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
 
@@ -241,10 +241,25 @@ impl VoiceWiring {
         Some(VoiceSession::start(parts, tagged_sink).with_muted(muted))
     }
 
+    /// Start a call on the device: it listens at once and the next speech is the request,
+    /// with no wake word, and the device is told. `person` is the person of a personal
+    /// device, who then speaks the whole call; a household device identifies the voice as
+    /// after a wake word. `false` when the device has no voice session.
+    pub fn start_call(
+        &self,
+        device: &DeviceId,
+        assistant: AssistantId,
+        person: Option<PersonId>,
+    ) -> bool {
+        let Some(link) = self.link_of(device) else {
+            return false;
+        };
+        link.start_call(assistant, person);
+        true
+    }
+
     /// Mute or unmute the device's conversation, and tell the device. `false` when the
     /// device has no voice session.
-    // wired by the connection in the next pull request
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_muted(&self, device: &DeviceId, muted: bool) -> bool {
         let Some(link) = self.link_of(device) else {
             return false;
@@ -256,8 +271,6 @@ impl VoiceWiring {
     /// End the device's call: the conversation closes, mute is cleared, speech stops and
     /// the device is sent `voice.closed`. `false` when the device has no voice session,
     /// so nothing could be sent.
-    // wired by the connection in the next pull request
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn end_call(&self, device: &DeviceId) -> bool {
         let Some(link) = self.link_of(device) else {
             return false;
@@ -654,6 +667,19 @@ impl SessionLink {
             stopped_while_thinking: AtomicBool::new(false),
             muted: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Start a call: the summoner listens at once, so the next speech goes to
+    /// `take_request`, the way it does after a wake phrase alone. No listen timer runs: a
+    /// call never ends for silence.
+    fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) {
+        self.cancel_listen_timer();
+        self.summoner.lock().unwrap().on_call_started(
+            &self.device,
+            assistant,
+            person.map(Speaker::Person),
+        );
+        self.state_sink.refresh();
     }
 
     /// Mute or unmute the conversation and tell the device.
