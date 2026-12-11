@@ -192,7 +192,10 @@ impl VoiceWiring {
             .unwrap()
             .insert(device.clone(), (connection, link.clone()));
         if let Some((_, earlier)) = earlier {
+            // The old connection's own end and its turn's finish now do nothing, so the
+            // summoner is reset here, as for a closed connection.
             earlier.close();
+            self.summoner.lock().unwrap().on_connection_closed(&device);
         }
         let voice_assistant = Arc::new(ConversationVoiceAssistant::new(
             self.conversations.clone(),
