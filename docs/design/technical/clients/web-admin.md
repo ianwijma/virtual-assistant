@@ -230,6 +230,13 @@ a person said.
   that run at the same time overlap.
 - **A screen that an assistant composed** is recorded in it. See
   [A2UI](../a2ui.md).
+- **Clicking a row of the Requests log opens the page of that request,**
+  with its bars. It is part of "Admin pages: logs".
+- **The Audit log has no "Kind of thing" filter chip** until the backend
+  can filter by kind. All four logs filter by person, device and time.
+  The time filter offers Any time, Today, Last 7 days, Last 30 days and a
+  custom range. The four logs sit flat in the side bar after Vault. See
+  [the admin panel](../../visual/admin-panel.md).
 - **A request row shows the device name** where the mockup shows the
   request's first words, because the stored timeline holds no words.
 - **A timeline step is a point in time.** A step's bar length is the time
@@ -426,20 +433,3 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
-
-Admin pages: logs.
-
-- The mockup's "Kind of thing" filter chip on the Audit log has no
-  backend filter (the backend filters by time, person and device). Is it
-  left out for now?
-  Suggested answer: leave the chip out until the backend can filter by
-  kind; all four logs show Person, Device and time.
-- Opening one request from the Requests log (the one-request bars page of
-  the mockup) is not built: a row shows its bars in the list and a click
-  does nothing. Is it part of "Admin pages: logs"?
-  Suggested answer: the one-request page is a follow-up, not part of
-  "Admin pages: logs".
-- Reading: a request row shows the device name where the mockup shows the
-  request's first words, because the stored timeline holds no words.
-- Reading: a timeline step is a point in time; a step's bar length is the
-  time until the next step, and the last step has no length.

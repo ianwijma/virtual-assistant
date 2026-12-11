@@ -276,48 +276,6 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
-Admin pages: logs:
-
-34. What do the Summoning log and the Admin access log look like? The
-    mockup shows only the Audit log and the Requests log.
-    Suggested answer: they use the same page as the Audit log: the filter
-    chips, day labels and inset list rows. A summoning row shows the
-    reason, then time · device · state change · person. An access row
-    shows who read whose things, then time and device.
-    (from 2. Next, Admin pages: logs) [visual admin panel]
-
-35. Which time ranges does the time filter of the logs offer?
-    Suggested answer: Any time, Today, Last 7 days, Last 30 days.
-    (from 2. Next, Admin pages: logs) [visual admin panel]
-
-36. The mockup's "Kind of thing" filter chip on the Audit log has no
-    backend filter (the backend filters by time, person and device). Is it
-    left out for now?
-    Suggested answer: leave the chip out until the backend can filter by
-    kind; all four logs show Person, Device and time.
-    (from 2. Next, Admin pages: logs) [admin panel]
-
-37. The mockup groups the logs under a "Logs" heading in the side bar, and
-    the frame has no groups yet. Where do the four logs sit?
-    Suggested answer: the four logs sit flat in the side bar after Vault
-    for now; the group heading comes with the frame's own work.
-    (from 2. Next, Admin pages: logs) [visual admin panel]
-
-38. Opening one request from the Requests log (the one-request bars page
-    of the mockup) is not built: a row shows its bars in the list and a
-    click does nothing. Is it part of "Admin pages: logs"?
-    Suggested answer: the one-request page is a follow-up, not part of
-    "Admin pages: logs".
-    (from 2. Next, Admin pages: logs) [admin panel]
-
-39. Reading: a request row shows the device name where the mockup shows
-    the request's first words, because the stored timeline holds no words.
-    (from 2. Next, Admin pages: logs) [admin panel]
-
-40. Reading: a timeline step is a point in time; a step's bar length is
-    the time until the next step, and the last step has no length.
-    (from 2. Next, Admin pages: logs) [admin panel]
-
 ## 1. Now
 
 ## 2. Next

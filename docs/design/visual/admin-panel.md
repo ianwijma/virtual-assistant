@@ -124,6 +124,16 @@ Status: agreed.
   who and when, and Undo at its end or the reason where it cannot be
   undone. Filter chips above are for the person, the kind of thing and
   the time, and a label marks each day.
+- **The Summoning log and the Admin access log use the same page as the
+  audit log:** the filter chips, day labels and inset list rows. A
+  summoning row shows the reason, then time · device · state change ·
+  person. An access row shows who read whose things, then time and device.
+- **The time filter of the logs offers** Any time, Today, Last 7 days,
+  Last 30 days, and a custom range with a start and an end date.
+- **The Audit log has no "Kind of thing" filter chip** until the backend
+  can filter by kind. All four logs filter by person, device and time.
+- **The four logs sit flat in the side bar after Vault** for now. The
+  "Logs" group heading comes with the frame's own work.
 - **The gallery of pictures is a grid with an add tile at its end;** the
   devices that use it show as chips, and removing a gallery is among the
   dangerous actions at the end of its page.
@@ -188,15 +198,3 @@ Status: agreed.
   is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- What do the Summoning log and the Admin access log look like? The
-  mockup shows only the Audit log and the Requests log.
-  Suggested answer: they use the same page as the Audit log: the filter
-  chips, day labels and inset list rows. A summoning row shows the
-  reason, then time · device · state change · person. An access row
-  shows who read whose things, then time and device.
-- Which time ranges does the time filter of the logs offer?
-  Suggested answer: Any time, Today, Last 7 days, Last 30 days.
-- The mockup groups the logs under a "Logs" heading in the side bar, and
-  the frame has no groups yet. Where do the four logs sit?
-  Suggested answer: the four logs sit flat in the side bar after Vault
-  for now; the group heading comes with the frame's own work.
