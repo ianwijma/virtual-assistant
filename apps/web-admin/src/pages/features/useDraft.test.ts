@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { createFakeFeaturesInterface } from "./features";
+import { createDraftController } from "./useDraft";
+
+const IAN = "ian@home.example";
+
+async function routingController() {
+  const features = createFakeFeaturesInterface();
+  const controller = createDraftController(
+    () => features.loadRouting(IAN),
+    (routing) => features.saveRouting(IAN, routing),
+  );
+  await controller.load();
+  return { features, controller };
+}
+
+describe("createDraftController", () => {
+  it("loads, counts a change, saves it to the fake and counts zero", async () => {
+    const { features, controller } = await routingController();
+    const loaded = controller.getSnapshot();
+    expect(loaded.changeCount).toBe(0);
+    if (!loaded.draft) throw new Error("not loaded");
+
+    controller.setDraft({ ...loaded.draft, quietFrom: "21:00" });
+    expect(controller.getSnapshot().changeCount).toBe(1);
+
+    expect(await controller.save()).toBe(true);
+    expect((await features.loadRouting(IAN)).quietFrom).toBe("21:00");
+    expect(controller.getSnapshot().changeCount).toBe(0);
+    expect(controller.getSnapshot().saving).toBe(false);
+  });
+
+  it("discard restores the saved value", async () => {
+    const { controller } = await routingController();
+    const draft = controller.getSnapshot().draft;
+    if (!draft) throw new Error("not loaded");
+    controller.setDraft({ ...draft, quietTo: "05:00" });
+    controller.discard();
+    expect(controller.getSnapshot().changeCount).toBe(0);
+    expect(controller.getSnapshot().draft?.quietTo).toBe(draft.quietTo);
+  });
+
+  it("keeps an edit made while the save is pending", async () => {
+    const features = createFakeFeaturesInterface();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const controller = createDraftController(
+      () => features.loadRouting(IAN),
+      async (routing) => {
+        await gate;
+        return features.saveRouting(IAN, routing);
+      },
+    );
+    await controller.load();
+    const draft = controller.getSnapshot().draft;
+    if (!draft) throw new Error("not loaded");
+
+    controller.setDraft({ ...draft, quietFrom: "21:00" });
+    const saving = controller.save();
+    expect(controller.getSnapshot().saving).toBe(true);
+    controller.setDraft({ ...draft, quietFrom: "21:00", quietTo: "05:00" });
+    release();
+    await saving;
+
+    const after = controller.getSnapshot();
+    expect(after.saved?.quietFrom).toBe("21:00");
+    expect(after.draft?.quietTo).toBe("05:00");
+    expect(after.changeCount).toBe(1);
+  });
+
+  it("applyToBoth leaves the save bar empty and keeps other edits", async () => {
+    const features = createFakeFeaturesInterface();
+    const controller = createDraftController(
+      () => features.loadWallpapers(),
+      (wallpapers) => features.saveWallpapers(wallpapers),
+    );
+    await controller.load();
+    const draft = controller.getSnapshot().draft;
+    if (!draft) throw new Error("not loaded");
+    const first = draft.galleries[0];
+    if (!first) throw new Error("no gallery");
+    controller.setDraft({
+      ...draft,
+      galleries: draft.galleries.map((gallery) =>
+        gallery.galleryKey === first.galleryKey
+          ? { ...gallery, changeEveryMinutes: 1440 }
+          : gallery,
+      ),
+    });
+
+    const second = draft.galleries[1];
+    if (!second) throw new Error("no second gallery");
+    await features.removeWallpaperGallery(second.galleryKey);
+    controller.applyToBoth((value) => ({
+      ...value,
+      galleries: value.galleries.filter(
+        (gallery) => gallery.galleryKey !== second.galleryKey,
+      ),
+    }));
+
+    const after = controller.getSnapshot();
+    expect(after.draft?.galleries).toHaveLength(1);
+    expect(after.changeCount).toBe(1);
+  });
+});
