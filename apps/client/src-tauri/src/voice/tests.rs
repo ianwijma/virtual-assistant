@@ -31,7 +31,10 @@ use heem_voice::stream::LoudnessGate;
 use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
-use super::{DesktopVoice, EchoCancelling, VoiceInbox, VoiceLink, desktop_voice};
+use super::{
+    DesktopVoice, EchoCancelling, Incoming, ListeningSwitch, Outbox, Outgoing, Playback,
+    VoiceInbox, VoiceLink, desktop_voice, on_incoming,
+};
 use crate::discovery::joined::{SmtpSink, Ui};
 
 /// Frames of speech the fake speech maker gives for each word.
@@ -197,6 +200,8 @@ struct RoomState {
     stops: usize,
     /// What the speaker had played since its last stop, at each stop.
     played_at_stop: Vec<u64>,
+    /// How often the microphone was opened.
+    opens: usize,
 }
 
 /// The room: a speaker that plays in real time, and a microphone that hears
@@ -261,6 +266,7 @@ fn room_tick(room: &Mutex<RoomState>) -> AudioFrame {
 #[async_trait::async_trait]
 impl SoundIn for Room {
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError> {
+        self.state().opens += 1;
         let mut interval = tokio::time::interval(Duration::from_millis(20));
         interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
         Ok(boxed(futures::stream::unfold(
@@ -284,13 +290,17 @@ impl SoundOut for Room {
         Ok(())
     }
 
-    async fn stop(&self) {
+    async fn stop(&self) -> PlaybackPosition {
         let mut state = self.state();
         state.to_play.clear();
         let played = state.played_since_stop;
         state.played_at_stop.push(played);
         state.played_since_stop = 0;
         state.stops += 1;
+        PlaybackPosition {
+            samples_played: played,
+            output_delay_ms: 0,
+        }
     }
 
     fn position(&self) -> PlaybackPosition {
@@ -313,6 +323,8 @@ struct RecordingLink {
     relay: Arc<RelayCore>,
     room: Room,
     played: Mutex<Vec<Report>>,
+    /// Binary messages sent to the server.
+    binaries: AtomicUsize,
 }
 
 impl RecordingLink {
@@ -331,6 +343,7 @@ impl RecordingLink {
 #[async_trait::async_trait]
 impl VoiceLink for RecordingLink {
     async fn send_binary(&self, bytes: Vec<u8>) -> bool {
+        self.binaries.fetch_add(1, Ordering::SeqCst);
         self.relay.send_binary(bytes).await
     }
 
@@ -348,6 +361,7 @@ struct Desk {
     server: RunningServer,
     room: Room,
     link: Arc<RecordingLink>,
+    switch: ListeningSwitch,
     /// What the server said about the device's state, in order.
     states: Arc<Mutex<Vec<DeviceState>>>,
     /// Frames of speech the server sent.
@@ -367,6 +381,15 @@ impl Desk {
     /// `hold_after_first`: how long the speech maker holds back each clause
     /// after the first.
     async fn start_holding(echo: EchoCancelling, hold_after_first: Option<Duration>) -> Self {
+        Self::start_with(echo, hold_after_first, true).await
+    }
+
+    /// `listening`: whether listening is switched on at the start.
+    async fn start_with(
+        echo: EchoCancelling,
+        hold_after_first: Option<Duration>,
+        listening: bool,
+    ) -> Self {
         let data = tempfile::tempdir().unwrap();
         let mut config = ServerConfig::new(data.path());
         config.https_port = 0;
@@ -421,8 +444,11 @@ impl Desk {
         });
 
         let room = Room::default();
-        let (inbox, voice): (VoiceInbox, DesktopVoice) =
+        let (inbox, switch, voice): (VoiceInbox, ListeningSwitch, DesktopVoice) =
             desktop_voice(Arc::new(room.clone()), Arc::new(room.clone()), echo);
+        if listening {
+            switch.set(true);
+        }
         let states = Arc::new(Mutex::new(Vec::new()));
         let speech_frames = Arc::new(AtomicUsize::new(0));
         let network = Arc::new(PinnedNetwork::new(Some(
@@ -495,12 +521,14 @@ impl Desk {
             relay,
             room: room.clone(),
             played: Mutex::new(Vec::new()),
+            binaries: AtomicUsize::new(0),
         });
         tokio::spawn(voice.run(link.clone()));
         Self {
             server,
             room,
             link,
+            switch,
             states,
             speech_frames,
             heard,
@@ -604,26 +632,88 @@ async fn without_echo_cancelling_the_reply_wakes_it() {
 
     let echo_heard = || desk.heard().iter().any(|text| text == "echo");
     wait_for(Duration::from_secs(15), || {
-        echo_heard()
-            || desk
-                .states_while_answering()
-                .contains(&DeviceState::Listening)
-            || (desk.answer_over() && desk.speaker_caught_up())
+        echo_heard() || (desk.answer_over() && desk.speaker_caught_up())
     })
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
-    let woken = echo_heard()
-        || desk
-            .states_while_answering()
-            .contains(&DeviceState::Listening);
     assert!(
-        woken,
-        "the echo was heard as a turn or made a pause: {:?}, heard {:?}",
+        echo_heard(),
+        "the echo was transcribed as a turn: {:?}, heard {:?}",
         desk.states(),
         desk.heard()
     );
     desk.server.shutdown().await;
+}
+
+// Listening is off at the start: the microphone is never opened and nothing
+// reaches the server.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_listening_off_the_microphone_is_never_opened() {
+    let desk = Desk::start_with(EchoCancelling::On, None, false).await;
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    assert_eq!(desk.room.state().opens, 0, "the microphone was not opened");
+    assert_eq!(desk.link.binaries.load(Ordering::SeqCst), 0);
+    assert!(desk.heard().is_empty());
+
+    desk.switch.set(true);
+    assert!(
+        wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
+        "switching on opens the microphone"
+    );
+    desk.server.shutdown().await;
+}
+
+// One terminal report per answer: a later state does not send a second one.
+#[tokio::test]
+async fn an_answer_gets_one_stop_report() {
+    let room = Room::default();
+    let (mut outbox, mut outgoing, _session) = Outbox::new();
+    let mut playback = Playback::default();
+    let speech = || Incoming::Speech(vec![0; super::FRAME_BYTES]);
+    let acks = |outgoing: &mut futures::channel::mpsc::Receiver<(u64, Outgoing)>| {
+        let mut count = 0;
+        while let Ok((_, item)) = outgoing.try_recv() {
+            if matches!(item, Outgoing::Played(played) if played.playback_stopped) {
+                count += 1;
+            }
+        }
+        count
+    };
+
+    on_incoming(speech(), &mut playback, &room, &mut outbox).await;
+    on_incoming(
+        Incoming::State(DeviceState::Listening),
+        &mut playback,
+        &room,
+        &mut outbox,
+    )
+    .await;
+    assert_eq!(acks(&mut outgoing), 1, "the pause is acknowledged");
+    on_incoming(
+        Incoming::State(DeviceState::Thinking),
+        &mut playback,
+        &room,
+        &mut outbox,
+    )
+    .await;
+    assert_eq!(
+        acks(&mut outgoing),
+        0,
+        "no second report for the same answer"
+    );
+
+    on_incoming(speech(), &mut playback, &room, &mut outbox).await;
+    on_incoming(
+        Incoming::State(DeviceState::Idle),
+        &mut playback,
+        &room,
+        &mut outbox,
+    )
+    .await;
+    assert_eq!(acks(&mut outgoing), 1, "the next answer gets its own");
 }
 
 #[tokio::test(flavor = "multi_thread")]
