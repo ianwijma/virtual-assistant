@@ -300,10 +300,10 @@ Admin pages: a member's own things (suggested answers):
    now. [mobile] [components]
    Feedback (owner, 2026-12-09): keep the notification row for now; a
    component thread designs the card.
-38. Which package builds the desktop's listening setting, push-to-talk
-   and lock check (decision 1451)? No package owns the desktop app's
-   settings yet; the gap is listed in the work packages as "not yet
-   assigned". [desktop] [voice]
+38. Which screen holds the desktop's listening switch and push-to-talk
+   key? The package "Desktop listening setting" builds the setting
+   (decision 1452), but no document describes a screen for it. [desktop]
+   [visual desktop]
 
 ### Speech
 
