@@ -147,11 +147,14 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
 struct VoiceTaps {
     text: Option<TextTap>,
     binary: Option<BinaryTap>,
+    /// Told when a connection ends, so the speech stops with it.
+    session: Option<SessionTap>,
     capabilities: Option<Capabilities>,
 }
 
 type TextTap = Box<dyn Fn(&str) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
+type SessionTap = Box<dyn Fn() + Send + Sync>;
 
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
@@ -170,9 +173,11 @@ fn desktop_voice_taps() -> (VoiceTaps, Option<voice::DesktopVoice>) {
         voice::EchoCancelling::On,
     );
     let text_inbox = inbox.clone();
+    let session_inbox = inbox.clone();
     let taps = VoiceTaps {
         text: Some(Box::new(move |text| text_inbox.on_server_text(text))),
         binary: Some(Box::new(move |bytes| inbox.on_server_binary(bytes))),
+        session: Some(Box::new(move || session_inbox.on_session_ended())),
         capabilities: Some(Capabilities {
             screen: true,
             text_input: true,
@@ -251,6 +256,9 @@ fn relay_core_with(
     });
     if let Some(binary) = voice.binary {
         core = core.with_binary_observer(binary);
+    }
+    if let Some(session) = voice.session {
+        core = core.with_session_observer(move |_| session());
     }
     if let Some(capabilities) = voice.capabilities {
         core = core.with_capabilities(capabilities);
