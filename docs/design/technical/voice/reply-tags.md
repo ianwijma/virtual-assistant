@@ -101,6 +101,17 @@ in normal speech and is easy to cut out of text that is still arriving.
   no audio after it still fires" above, and
   [character control](character-control.md).
 
+## The offer and the prompt in the server
+
+- The server's voice start-up builds an assistant's tag offer from the
+  assistant's stored figure. An assistant with no figure is offered the
+  system tags only.
+- For now the offer reads the three figures built into the code. A
+  custom figure gets the system tags only until figure files come from
+  the data folder, which another package builds.
+- The offer's tag section is added to the instructions of the spoken
+  turn, so the model knows which tags it may write.
+
 ## Open questions
 
 None at the moment.

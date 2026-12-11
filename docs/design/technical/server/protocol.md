@@ -191,6 +191,16 @@ with four fields:
 - **The server stops speech** by sending `voice.state` with a state other
   than `speaking`. The device then drops the speech it holds.
 
+### Enrolment
+
+- `enrolment.submit` carries the recordings of a person's voice. Each is
+  a wake word with its phrase, or a sentence with its number, and holds
+  its audio frames as JSON, like `speech.voice_tested`.
+- The server answers `enrolment.done`, or `enrolment.refused { reason }`.
+- `enrolment.delete` removes the person's voiceprint and recordings.
+- Only a signed-in person sends them, for their own voice. See
+  [speaker identification](../voice/speaker-identification.md#the-enrolment-messages).
+
 ### Ids, positions and times
 
 - The id of a person, a device, an assistant or a list is a string the
