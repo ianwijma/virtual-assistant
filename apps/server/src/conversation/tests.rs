@@ -1039,6 +1039,7 @@ async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() 
             origin.clone(),
             setup.assistant.id.clone(),
             "Time".to_string(),
+            String::new(),
         )
         .await
         .unwrap();
