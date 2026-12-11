@@ -8,17 +8,22 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use heem_core::ports::speaker_match::SpeakerMatcher;
 use heem_core::ports::text_to_speech::TextToSpeech;
 use heem_core::settings::{
     LOCAL_SPEECH_PROVIDER, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
     TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::admin::ListedVoice;
+use heem_voice::speaker::LocalSpeakerMatcher;
+use heem_voice::stream::{LoudnessGate, SpeechGate};
 use heem_voice::stt::LocalSpeechToText;
 use heem_voice::tts::{KOKORO_VOICE_NAMES, KokoroVoice, LocalTextToSpeech};
+use heem_voice::vad::SpeechDetector;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use super::{VoiceEngines, VoiceWiring};
 use crate::admin::{Admin, SpeechEngines, VoiceLoader};
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
@@ -187,6 +192,38 @@ fn build_speech_engines(
     )
 }
 
+/// The model file of the speaker matcher, in the models folder.
+const SPEAKER_MODEL_FILE: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
+
+/// The model file of the speech gate, in the models folder.
+const SPEECH_GATE_MODEL_FILE: &str = "silero_vad.onnx";
+
+/// The models a voice loop needs besides speech to text and text to speech.
+struct VoiceModels {
+    speaker_matcher: Arc<dyn SpeakerMatcher>,
+    speech_gate: Arc<dyn Fn() -> Box<dyn SpeechGate> + Send + Sync>,
+}
+
+/// Load the speaker matcher and check the speech gate model loads. Blocks.
+fn load_voice_models(models_dir: &Path) -> Result<VoiceModels, String> {
+    let speaker_matcher = LocalSpeakerMatcher::new(&models_dir.join(SPEAKER_MODEL_FILE))
+        .map_err(|error| format!("cannot load the speaker matcher: {}", error.message))?;
+    let gate_model = models_dir.join(SPEECH_GATE_MODEL_FILE);
+    SpeechDetector::new(&gate_model)
+        .map_err(|error| format!("cannot load the speech gate: {}", error.message))?;
+    Ok(VoiceModels {
+        speaker_matcher: Arc::new(speaker_matcher),
+        // Each voice loop has a detector of its own, because it remembers what it heard.
+        speech_gate: Arc::new(move || match SpeechDetector::new(&gate_model) {
+            Ok(detector) => Box::new(detector) as Box<dyn SpeechGate>,
+            Err(error) => {
+                tracing::warn!("the speech gate falls back to loudness: {}", error.message);
+                Box::new(LoudnessGate)
+            }
+        }),
+    })
+}
+
 /// How the admin loads a voice that is not saved yet, for a voice test.
 pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
     Arc::new(move |voice: String| {
@@ -212,12 +249,15 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 pub fn spawn_speech_engine_reloads(
     database: Database,
     admin: Arc<Admin>,
+    voice: Arc<VoiceWiring>,
     models_dir: PathBuf,
     mut written: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
         let mut attempted: Option<Wanted> = None;
+        // Loaded once, when the first complete pair of engines exists.
+        let mut voice_models: Option<VoiceModels> = None;
         let mut first = true;
         loop {
             if !first && written.changed().await.is_err() {
@@ -237,16 +277,40 @@ pub fn spawn_speech_engine_reloads(
                 continue;
             }
             let current = admin.speech_engines();
-            let models_dir = models_dir.clone();
+            let build_dir = models_dir.clone();
             let for_build = wanted.clone();
             match tokio::task::spawn_blocking(move || {
-                build_speech_engines(&for_build, &models_dir, current)
+                build_speech_engines(&for_build, &build_dir, current)
             })
             .await
             {
                 Ok((engines, complete)) => {
-                    admin.set_speech_engines(engines);
+                    admin.set_speech_engines(engines.clone());
                     tracing::info!("the speech engines are built");
+                    if let (Some(speech_to_text), Some(text_to_speech)) =
+                        (engines.speech_to_text, engines.text_to_speech)
+                    {
+                        if voice_models.is_none() {
+                            let dir = models_dir.clone();
+                            match tokio::task::spawn_blocking(move || load_voice_models(&dir))
+                                .await
+                            {
+                                Ok(Ok(models)) => voice_models = Some(models),
+                                Ok(Err(reason)) => {
+                                    tracing::warn!("no voice loop engines: {reason}");
+                                }
+                                Err(error) => tracing::warn!("no voice loop engines: {error}"),
+                            }
+                        }
+                        if let Some(models) = &voice_models {
+                            voice.set_engines(VoiceEngines {
+                                speech_to_text,
+                                text_to_speech,
+                                speaker_matcher: models.speaker_matcher.clone(),
+                                speech_gate: models.speech_gate.clone(),
+                            });
+                        }
+                    }
                     // A failed build is tried again at the next notice.
                     if complete {
                         attempted = Some(wanted);
