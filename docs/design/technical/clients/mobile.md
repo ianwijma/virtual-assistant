@@ -202,3 +202,8 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- How often does a device try again after its connection to the server
+  drops, and does the person see it? For now the relay retries the
+  stored server after 1 s, doubling to at most 30 s, and shows nothing.
+  Options: (a) keep these numbers and show nothing; (b) these numbers,
+  and a "Reconnecting" line after 30 s without a connection.

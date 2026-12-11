@@ -406,6 +406,12 @@ Admin pages: a member's own things (suggested answers):
    timers screens thread, which settles it; the pull requests of "Timer
    and list messages" do not wait for it. [timers], [desktop]
 
+86. How often does a device try again after its connection to the server
+   drops, and does the person see it? For now the relay retries the
+   stored server after 1 s, doubling to at most 30 s, and shows nothing.
+   Options: (a) keep these numbers and show nothing; (b) these numbers,
+   and a "Reconnecting" line after 30 s without a connection. [mobile]
+
 ### Described screens, tokens and the repository
 
 58. Where the translations live, when a second language is added. English
