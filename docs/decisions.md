@@ -1557,3 +1557,4 @@ points through the question input.
 | 1446 | Confirmed (decision 1388): the device makes the id of a timer set offline. Decided on 11 December 2026 | [timers](design/technical/server/timers.md) |
 | 1447 | Confirmed (decision 1392): the admin read messages stay `timers.household_read` and `timers.household`, and `lists.household_read` and `lists.household`. Decided on 11 December 2026 | [timers](design/technical/server/timers.md), [lists](design/technical/server/lists.md) |
 | 1448 | Confirmed (decision 1389): an offline ring is settled by `timer.rang_on_device` and `timer_rings.settled_at`. Decided on 11 December 2026 | [timers](design/technical/server/timers.md) |
+| 1449 | "+1 minute" and "Restart" work on a finished timer only when a device ring finished it and nobody stopped it; never after a stop or cancel. Decided on 11 December 2026 | [timers](design/technical/server/timers.md) |

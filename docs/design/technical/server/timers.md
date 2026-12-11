@@ -104,8 +104,7 @@ Status: draft. Only the outline is decided.
   the time left (`remaining_ms`) and no next due time.
 - **"+1 minute" and "Restart" also work on a finished timer only when it
   finished by a device ring that nobody stopped; never after an explicit
-  stop or cancel** (reading, see "Open questions": it waits for the
-  owner's confirmation).
+  stop or cancel.**
 - **A hand edit of the length of a running timer restarts it at the new
   length.**
 - **A hand edit of the length of a paused timer leaves it paused with the
@@ -143,10 +142,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- Reading: "+1 minute" and "Restart" also work on a finished timer only
-  when it finished by a device ring that nobody stopped; never after an
-  explicit stop or cancel.
-  (from the Sol review of Timer and list messages extras)
 - The follow-up timers package has no recorded "Owns" and "Done when" in
   the work packages. What are they?
   Suggested answer: Owns the folders of the Timers and reminders package
