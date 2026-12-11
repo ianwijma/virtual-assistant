@@ -1523,6 +1523,110 @@ works: boolean,
  */
 detail?: string, };
 
+export type ListModels = { 
+/**
+ * The provider.
+ */
+provider_name: string, };
+
+export type ListedModel = { 
+/**
+ * The name the provider knows the model by, which an assistant's record
+ * holds, for example `openai/gpt-4o-mini`.
+ */
+model_name: string, 
+/**
+ * The name to show. The same as `model_name` when the provider gives no
+ * other.
+ */
+display_name: string, 
+/**
+ * The person who asked starred it.
+ */
+favourite: boolean, };
+
+export type ModelsListed = { 
+/**
+ * The provider.
+ */
+provider_name: string, 
+/**
+ * The models, in the provider's order.
+ */
+models: Array<ListedModel>, };
+
+export type ListVoices = Record<string, never>;
+
+export type ListedVoice = { 
+/**
+ * The id of the voice, which an assistant's record holds.
+ */
+voice_id: string, 
+/**
+ * The name to show.
+ */
+name: string, 
+/**
+ * The speech provider the voice belongs to.
+ */
+provider_name: string, 
+/**
+ * The language it speaks, for example `en`.
+ */
+language: string, 
+/**
+ * The voice can be used now. A voice in the cloud is always installed.
+ */
+installed: boolean, 
+/**
+ * How many bytes the download is. Absent when the voice is installed.
+ */
+download_bytes?: number, 
+/**
+ * The person who asked starred it.
+ */
+favourite: boolean, };
+
+export type VoicesListed = { 
+/**
+ * The voices. Empty while the server has none.
+ */
+voices: Array<ListedVoice>, };
+
+export type Favourite = { "type": "voice", 
+/**
+ * The id of the voice.
+ */
+voice_id: string, } | { "type": "model", 
+/**
+ * The provider.
+ */
+provider_name: string, 
+/**
+ * The name the provider knows the model by.
+ */
+model_name: string, };
+
+export type ListFavourites = Record<string, never>;
+
+export type AddFavourite = { 
+/**
+ * The voice or the model.
+ */
+favourite: Favourite, };
+
+export type RemoveFavourite = { 
+/**
+ * The voice or the model.
+ */
+favourite: Favourite, };
+
+export type FavouritesListed = { 
+/**
+ * The voices first, then the models; each in the order they were starred.
+ */
+favourites: Array<Favourite>, };
+
 export type TestVoice = { 
 /**
  * The voice.
@@ -2622,6 +2726,14 @@ export type Messages = {
   "ai_providers.listed": ProvidersListed,
   "ai_providers.test": TestProvider,
   "ai_providers.tested": ProviderTested,
+  "ai_providers.list_models": ListModels,
+  "ai_providers.models_listed": ModelsListed,
+  "speech.list_voices": ListVoices,
+  "speech.voices_listed": VoicesListed,
+  "favourites.list": ListFavourites,
+  "favourites.add": AddFavourite,
+  "favourites.remove": RemoveFavourite,
+  "favourites.listed": FavouritesListed,
   "speech.test_voice": TestVoice,
   "speech.voice_tested": VoiceTested,
   "speech.test_transcription": TestTranscription,

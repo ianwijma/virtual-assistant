@@ -4,8 +4,10 @@
 mod assistants;
 mod codes;
 mod devices;
+mod favourites;
 mod feedback;
 mod lists;
+mod models;
 mod modules;
 mod people;
 pub mod permit;
@@ -28,7 +30,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
-use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
+use heem_protocol::admin::{AdminRefused, AdminRefusedReason, ListedVoice};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -82,6 +84,9 @@ pub struct Admin {
     failing_providers: Mutex<HashSet<String>>,
     /// The engines the speech tests run through, once the server gives them.
     speech_engines: Mutex<Option<SpeechEngines>>,
+    /// The voices an admin can choose, once the server gives them. Kept in
+    /// memory and forgotten on restart.
+    voices: Mutex<Vec<ListedVoice>>,
     /// The lists, read for the admin. A handle on the same tables the list
     /// service uses; built here from the database and the clock.
     list_store: SqliteListStore,
@@ -121,6 +126,7 @@ impl Admin {
             access_log,
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
+            voices: Mutex::new(Vec::new()),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             voice_loader: Mutex::new(None),
@@ -146,11 +152,14 @@ impl Admin {
         match envelope.kind.as_str() {
             "assistants.list" | "assistants.get" | "assistants.create" | "assistants.change"
             | "assistants.remove" | "assistants.assign" => self.handle_assistants(actor, envelope),
-            "ai_providers.list" | "ai_providers.test" => {
+            "ai_providers.list" | "ai_providers.test" | "ai_providers.list_models" => {
                 self.handle_providers(actor, envelope).await
             }
-            "speech.test_voice" | "speech.test_transcription" => {
+            "speech.list_voices" | "speech.test_voice" | "speech.test_transcription" => {
                 self.handle_speech(actor, envelope).await
+            }
+            "favourites.list" | "favourites.add" | "favourites.remove" => {
+                self.handle_favourites(actor, envelope)
             }
             "setup.speech" => self.handle_setup_speech(actor, envelope).await,
             "modules.list" => self.handle_modules(actor, envelope),

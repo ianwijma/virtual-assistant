@@ -8,7 +8,7 @@ use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
-    AdminRefusedReason, ListProviders, ListedProvider, ProviderState, ProviderTested,
+    AdminRefusedReason, ListModels, ListProviders, ListedProvider, ProviderState, ProviderTested,
     ProvidersListed, TestProvider,
 };
 
@@ -75,6 +75,11 @@ impl Admin {
                     };
                     drop(failed);
                     self.reply(actor, re, &reply);
+                }
+            }
+            "ai_providers.list_models" => {
+                if let Some(message) = self.decode::<ListModels>(envelope) {
+                    self.list_models(actor, re, message.provider_name).await?;
                 }
             }
             _ => return Ok(false),
