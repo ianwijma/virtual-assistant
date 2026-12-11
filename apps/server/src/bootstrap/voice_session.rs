@@ -286,7 +286,7 @@ fn household_text(settings: &SqliteSettingStore, setting_key: &str, fallback: &s
 }
 
 // How long a device listens after a wake word with nothing after it, when the assistant
-// has no row in `assistant_listening_windows` (decisions 1413 and 1415).
+// has no row in `assistant_listening_windows` (decisions 1431 and 1433).
 const LISTEN_AFTER_WAKE_DEFAULT: Duration = Duration::from_secs(8);
 
 /// How long the assistant listens after a wake word with nothing after it: its row in
@@ -467,7 +467,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistant(device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
-        // Each assistant answers as itself: its voice and its figure's tags (decision 1418).
+        // Each assistant answers as itself: its voice and its figure's tags (decision 1436).
         let record = match self.assistants.get(&assistant) {
             Ok(record) => record,
             Err(error) => {
@@ -485,7 +485,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let offer = tag_offer_for(record.as_ref().and_then(|record| record.figure.as_ref()));
         let turn = match self
             .conversations
-            // The tag section comes from the answering assistant's tag offer (decision 1412).
+            // The tag section comes from the answering assistant's tag offer (decision 1430).
             .spoken(
                 self.origin.clone(),
                 assistant,
