@@ -18,6 +18,7 @@ import {
   type SpeechApi,
   type SpeechChoice,
   type SpeechVoice,
+  withSpeechDefaults,
 } from "./api";
 import { useFavourites } from "./favourites";
 import {
@@ -112,9 +113,13 @@ export function SpeechPage(props: {
       speechApi.voices(),
     ]).then(([settings, devices, listedVoices]) => {
       if (!current) return;
-      const loaded = { settings, devices };
-      setSaved(loaded);
-      setDraft(props.initialDraft ?? loaded);
+      setSaved({ settings, devices });
+      setDraft(
+        props.initialDraft ?? {
+          settings: withSpeechDefaults(settings),
+          devices,
+        },
+      );
       setVoices(listedVoices);
     });
     return () => {
@@ -342,7 +347,12 @@ export function SpeechPage(props: {
         <SaveBar
           changeCount={changeCount}
           saving={saving}
-          onDiscard={() => setDraft(saved)}
+          onDiscard={() =>
+            setDraft({
+              ...saved,
+              settings: withSpeechDefaults(saved.settings),
+            })
+          }
           onSave={save}
         />
       </SaveDock>

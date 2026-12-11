@@ -1,4 +1,4 @@
-import { Cloud, Lightning, Waveform } from "@heem/assets/icons";
+import { Cloud, HardDrives, Lightning, Waveform } from "@heem/assets/icons";
 import type { Favourite } from "@heem/bridge";
 import {
   Selector,
@@ -22,7 +22,10 @@ export const PREVIEW_SENTENCE = "Hello, this is how I sound.";
 const PROVIDER_LOOKS: Record<string, { mark: ReactNode; where: string }> = {
   piper: { mark: <Waveform />, where: "Runs on this server" },
   kokoro: { mark: <Lightning />, where: "Runs on this server" },
+  // The server reports its own voices under `local`.
+  local: { mark: <HardDrives />, where: "Runs on this server" },
 };
+const PROVIDER_NAMES: Record<string, string> = { local: "On this server" };
 const CLOUD_LOOK = { mark: <Cloud />, where: "Cloud, needs a key" };
 
 const languageTitle = (language: string) =>
@@ -36,6 +39,7 @@ function voiceProviders(voices: readonly SpeechVoice[]): SelectorProvider[] {
     return {
       id: providerName,
       name:
+        PROVIDER_NAMES[providerName] ??
         TEXT_TO_SPEECH.find((one) => one.value === providerName)?.title ??
         providerName,
       description: look.where,
