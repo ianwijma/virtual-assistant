@@ -524,6 +524,31 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         heem_core::timers::TimerState::Ringing
     );
 
+    // The owner moves it to Settled, then the other person acknowledges again:
+    // still refused, and not recorded as a stop. (The exact interleaving cannot
+    // be forced; the permission rule refuses the non-owner whatever the state.)
+    owner
+        .send(&NotificationActed {
+            notification_id: id.clone(),
+            action: NotificationAction::Move {
+                section: Section::Settled,
+            },
+        })
+        .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    other
+        .send(&NotificationActed {
+            notification_id: id.clone(),
+            action: NotificationAction::Acknowledge,
+        })
+        .await;
+    let _: (PermissionDenied, _) = other.expect::<PermissionDenied>().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        server_timer(&server, &timer.id.0).state,
+        heem_core::timers::TimerState::Ringing
+    );
+
     // But any household member may stop a timer: the other person pushes a
     // stop for the occurrence, the server accepts it, settles the owner's
     // notification and the follower sees the stop live.
