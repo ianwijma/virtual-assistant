@@ -714,6 +714,42 @@ playback_stopped: boolean, };
 
 export type Closed = Record<string, never>;
 
+export type RecordingKind = { "kind": "wake_word", 
+/**
+ * The phrase that was said.
+ */
+phrase: string, } | { "kind": "sentence", 
+/**
+ * The place of the sentence in the list of sentences.
+ */
+index: number, };
+
+export type EnrolmentRecording = { 
+/**
+ * What the recording holds.
+ */
+kind: RecordingKind, 
+/**
+ * The sound, in order.
+ */
+frames: Array<AudioFrame>, };
+
+export type Submit = { 
+/**
+ * The recordings.
+ */
+recordings: Array<EnrolmentRecording>, };
+
+export type Done = Record<string, never>;
+
+export type EnrolmentRefused = { 
+/**
+ * Why the request is refused.
+ */
+reason: string, };
+
+export type Delete = Record<string, never>;
+
 export type NotificationId = string;
 
 export type NotificationOwner = { "type": "person", 
@@ -2452,6 +2488,10 @@ export type Messages = {
   "voice.state": VoiceState,
   "voice.played": Played,
   "voice.closed": Closed,
+  "enrolment.submit": Submit,
+  "enrolment.done": Done,
+  "enrolment.refused": EnrolmentRefused,
+  "enrolment.delete": Delete,
   "notifications.delivered": NotificationDelivered,
   "notifications.changed": NotificationChanged,
   "notifications.removed": NotificationRemoved,

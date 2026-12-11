@@ -6,6 +6,7 @@ pub mod assistants;
 pub mod audio;
 pub mod character;
 pub mod devices;
+pub mod enrolment;
 mod envelope;
 pub mod figure;
 pub mod figure_files;
