@@ -149,6 +149,10 @@ pub struct RelayCore {
     sync: Option<Arc<SyncClient>>,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
+    /// Told every binary frame from the server, such as speech audio.
+    binary_observer: Option<BinaryObserver>,
+    /// What the hello says this device can do.
+    capabilities: Capabilities,
     /// How often the outbox is checked while connected.
     outbox_interval: Duration,
     connect_requests: UnboundedSender<Request>,
@@ -157,6 +161,9 @@ pub struct RelayCore {
 
 /// What the host does with the text of a message from the server.
 type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// What the host does with a binary frame from the server.
+type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 
 /// A `session.connect` of the UI: its id, the server, and its attempt number.
 type Request = (MessageId, Connect, u64);
@@ -190,6 +197,12 @@ impl RelayCore {
             last_page_store: None,
             sync: None,
             server_message_observer: None,
+            binary_observer: None,
+            capabilities: Capabilities {
+                screen: true,
+                text_input: true,
+                ..Capabilities::default()
+            },
             outbox_interval: OUTBOX_CHECK_INTERVAL,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
@@ -226,6 +239,42 @@ impl RelayCore {
     ) -> Self {
         self.server_message_observer = Some(Arc::new(observer));
         self
+    }
+
+    /// Call `observer` with every binary frame from the server, instead of
+    /// dropping it. It must not block.
+    pub fn with_binary_observer(
+        mut self,
+        observer: impl Fn(Vec<u8>) + Send + Sync + 'static,
+    ) -> Self {
+        self.binary_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// The capabilities the hello carries. The default is a screen and text input.
+    pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
+        self.capabilities = capabilities;
+        self
+    }
+
+    /// Send a binary frame on the open connection. False when there is none
+    /// or the send failed.
+    pub async fn send_binary(&self, bytes: Vec<u8>) -> bool {
+        let connection = lock(&self.state).ready.clone();
+        match connection {
+            Some(connection) => connection.send(Frame::Binary(bytes)).await.is_ok(),
+            None => false,
+        }
+    }
+
+    /// Send a message the host made, with a new wire id, on the open
+    /// connection. False when there is none or the send failed.
+    pub async fn send_message<M: Message>(&self, message: &M) -> bool {
+        let connection = lock(&self.state).ready.clone();
+        match connection {
+            Some(connection) => self.send_new(&*connection, message).await.is_some(),
+            None => false,
+        }
     }
 
     /// Load the kept sign-in into the credentials, and give the kept page location.
@@ -409,11 +458,7 @@ impl RelayCore {
                             .get(url)
                             .filter(|(pin, _)| *pin == key)
                             .map(|(_, credential)| credential.clone()),
-                        capabilities: Capabilities {
-                            screen: true,
-                            text_input: true,
-                            ..Capabilities::default()
-                        },
+                        capabilities: self.capabilities.clone(),
                     },
                 ))
             } else {
@@ -501,7 +546,15 @@ impl RelayCore {
                 }
                 Either::Left((Either::Right((None, _)), _)) => break,
             };
-            let Frame::Text(text) = frame else { continue };
+            let text = match frame {
+                Frame::Text(text) => text,
+                Frame::Binary(bytes) => {
+                    if let Some(observer) = &self.binary_observer {
+                        observer(bytes);
+                    }
+                    continue;
+                }
+            };
             if let Some(observer) = &self.server_message_observer {
                 observer(&text);
             }
@@ -784,7 +837,7 @@ mod tests {
     use futures::join;
     use heem_core::fakes::FakeNetwork;
     use heem_protocol::Message;
-    use heem_protocol::health::Pong;
+    use heem_protocol::health::{Ping, Pong};
     use heem_protocol::ids::DeviceId;
 
     use super::*;
@@ -901,6 +954,42 @@ mod tests {
         assert_eq!(got[1].re, Some(MessageId(1)));
         assert!(got[2].is::<Pong>());
         assert_eq!(got[2].re, Some(MessageId(5)));
+    }
+
+    #[test]
+    fn binary_frames_reach_the_observer_and_the_host_can_send_its_own() {
+        let network = Arc::new(FakeNetwork::new());
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_binary_observer(move |bytes| sink.lock().unwrap().push(bytes)),
+        );
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                // Not connected yet means nothing goes out; ready follows the hello.
+                while !relay.send_binary(vec![9, 8]).await {
+                    wait_until(|| lock(&relay.state).ready.is_some()).await;
+                }
+                match server.recv().await {
+                    Some(Frame::Binary(bytes)) => assert_eq!(bytes, vec![9, 8]),
+                    other => panic!("expected a binary frame, got {other:?}"),
+                }
+                assert!(relay.send_message(&Ping {}).await);
+                assert_eq!(text(server.recv().await).kind, Ping::TYPE);
+
+                server.send(Frame::Binary(vec![1, 2, 3])).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+
+        assert_eq!(*heard.lock().unwrap(), vec![vec![1, 2, 3]]);
     }
 
     #[test]
