@@ -6,7 +6,7 @@ mod routes;
 mod speech;
 mod state;
 mod voice;
-mod voice_session;
+pub(crate) mod voice_session;
 
 use std::fmt;
 use std::io;

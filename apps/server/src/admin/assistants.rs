@@ -18,6 +18,7 @@ use heem_protocol::admin::{
 use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
+use rusqlite::OptionalExtension;
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_active_own_device};
@@ -159,7 +160,53 @@ fn is_self(actor: &Actor, owner: &Option<PersonId>) -> bool {
     owner.is_some() && *owner == actor.person
 }
 
+/// Store the listening time of the assistant inside the transaction that
+/// writes the assistant; `None` removes it, so the default counts.
+fn store_listening_window(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &AssistantId,
+    listen_after_wake_ms: Option<u32>,
+) -> rusqlite::Result<()> {
+    match listen_after_wake_ms {
+        Some(milliseconds) => transaction.execute(
+            "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
+             VALUES (?1, ?2)
+             ON CONFLICT (assistant_id)
+             DO UPDATE SET listen_after_wake_ms = excluded.listen_after_wake_ms",
+            rusqlite::params![id.0, milliseconds],
+        ),
+        None => transaction.execute(
+            "DELETE FROM assistant_listening_windows WHERE assistant_id = ?1",
+            [&id.0],
+        ),
+    }
+    .map(|_| ())
+}
+
 impl Admin {
+    /// The stored listening time of the assistant, `None` when it uses the default.
+    fn listening_window_of(&self, id: &AssistantId) -> Result<Option<u32>, PortError> {
+        let stored: Option<i64> = self.database.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT listen_after_wake_ms FROM assistant_listening_windows
+                     WHERE assistant_id = ?1",
+                    [&id.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        })?;
+        Ok(stored.and_then(|milliseconds| u32::try_from(milliseconds).ok()))
+    }
+
+    /// The record of an assistant, with its stored listening time.
+    fn record_with_window(&self, assistant: Assistant) -> Result<AssistantRecord, PortError> {
+        let listen_after_wake_ms = self.listening_window_of(&assistant.id)?;
+        let mut record = record_of(assistant);
+        record.listen_after_wake_ms = listen_after_wake_ms;
+        Ok(record)
+    }
+
     pub(super) fn handle_assistants(
         &self,
         actor: &Actor,
@@ -269,8 +316,13 @@ impl Admin {
         }
         let assistants = shown
             .into_iter()
-            .map(|assistant| without_devices(record_of(assistant), &hidden))
-            .collect();
+            .map(|assistant| {
+                Ok(without_devices(
+                    self.record_with_window(assistant)?,
+                    &hidden,
+                ))
+            })
+            .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(actor, re, &AssistantsListed { assistants });
         Ok(())
     }
@@ -298,7 +350,7 @@ impl Admin {
                     re,
                     &AssistantFound {
                         assistant: without_devices(
-                            record_of(assistant),
+                            self.record_with_window(assistant)?,
                             &self.hidden_devices(actor)?,
                         ),
                     },
@@ -318,6 +370,7 @@ impl Admin {
             self.deny(actor, re, "a member may only make their own assistants");
             return Ok(());
         }
+        let listen_after_wake_ms = draft.listen_after_wake_ms;
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -329,7 +382,9 @@ impl Admin {
             );
             return Ok(());
         }
-        let created = self.assistants.create(new)?;
+        let created = self.assistants.create_with(new, |transaction, id| {
+            store_listening_window(transaction, id, listen_after_wake_ms)
+        })?;
         self.note_assistant_access(
             actor,
             &created,
@@ -340,7 +395,7 @@ impl Admin {
             actor,
             re,
             &AssistantCreated {
-                assistant: record_of(created.clone()),
+                assistant: self.record_with_window(created.clone())?,
             },
         );
         self.push_assigned(None, Some(&created.devices));
@@ -377,11 +432,15 @@ impl Admin {
             );
             return Ok(());
         }
+        let listen_after_wake_ms = draft.listen_after_wake_ms;
         let Some(mut new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
         new.devices = self.with_hidden(actor, &existing.devices, new.devices)?;
-        let Some(changed) = self.assistants.update(id, new)? else {
+        let Some(changed) = self.assistants.update_with(id, new, |transaction, id| {
+            store_listening_window(transaction, id, listen_after_wake_ms)
+        })?
+        else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
@@ -403,7 +462,7 @@ impl Admin {
             re,
             &AssistantChanged {
                 assistant: without_devices(
-                    record_of(changed.clone()),
+                    self.record_with_window(changed.clone())?,
                     &self.hidden_devices(actor)?,
                 ),
             },
@@ -528,7 +587,7 @@ impl Admin {
             re,
             &AssistantChanged {
                 assistant: without_devices(
-                    record_of(changed.clone()),
+                    self.record_with_window(changed.clone())?,
                     &self.hidden_devices(actor)?,
                 ),
             },
@@ -552,7 +611,11 @@ impl Admin {
                 .all(|name| self.module_names.contains(name)),
         };
         let name_given = !draft.name.trim().is_empty();
-        let new = if modules_known && name_given {
+        // A listening time is from 1 to 60 seconds (decision 1438).
+        let window_valid = draft
+            .listen_after_wake_ms
+            .is_none_or(|ms| (1_000..=60_000).contains(&ms));
+        let new = if modules_known && name_given && window_valid {
             new_assistant(draft).ok()
         } else {
             None
@@ -750,6 +813,56 @@ mod tests {
                 .unwrap()
                 .into(),
         )
+    }
+
+    #[tokio::test]
+    async fn a_listening_time_is_stored_returned_read_by_the_voice_start_and_removed() {
+        use crate::bootstrap::voice_session::listen_after_wake_of;
+        use std::time::Duration;
+
+        let setup = setup();
+        let id = create(
+            &setup,
+            &setup.admin,
+            draft(&setup.other, DeviceChoice::Chosen { devices: vec![] }),
+        )
+        .await;
+        let database = &setup.harness.admin.database;
+        assert_eq!(listen_after_wake_of(database, &id), Duration::from_secs(8));
+        let change = |listen_after_wake_ms| {
+            let mut changed = draft(&setup.other, DeviceChoice::Chosen { devices: vec![] });
+            changed.listen_after_wake_ms = listen_after_wake_ms;
+            ChangeAssistant {
+                assistant: id.clone(),
+                draft: changed,
+            }
+        };
+        setup.harness.send(&setup.admin, change(Some(3000))).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert_eq!(reply.body["assistant"]["listen_after_wake_ms"], 3000);
+        assert_eq!(
+            listen_after_wake_of(database, &id),
+            Duration::from_millis(3000)
+        );
+        // Nothing, under a second and over a minute are not allowed.
+        for refused in [0, 999, 60_001] {
+            setup
+                .harness
+                .send(&setup.admin, change(Some(refused)))
+                .await;
+            assert_eq!(setup.harness.next().kind, "admin.refused");
+        }
+        assert_eq!(
+            listen_after_wake_of(database, &id),
+            Duration::from_millis(3000)
+        );
+        // No value goes back to the default.
+        setup.harness.send(&setup.admin, change(None)).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert!(reply.body["assistant"]["listen_after_wake_ms"].is_null());
+        assert_eq!(listen_after_wake_of(database, &id), Duration::from_secs(8));
     }
 
     #[tokio::test]
