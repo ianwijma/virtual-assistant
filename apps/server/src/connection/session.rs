@@ -25,7 +25,8 @@ use heem_protocol::people::{
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
-    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
+    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, ProtocolVersion, Side,
+    UpdateNeeded, Welcome,
 };
 use heem_protocol::setup::{
     MailSecurity as WireMailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount,
@@ -616,7 +617,7 @@ impl Session {
     // Session
 
     fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
-        if hello.version.major != PROTOCOL_VERSION.major {
+        if !ProtocolVersion::works_with_major(hello.version.major) {
             let behind = if hello.version.major < PROTOCOL_VERSION.major {
                 Side::App
             } else {
