@@ -14,6 +14,12 @@ use super::devices::{DeviceAccess, Devices};
 use super::shares::owners_sharing_with;
 use super::{Database, log_key};
 
+/// An event log that also keeps the device positions. The event log wrappers of the
+/// modules (lists, timers) are chained over one of these.
+pub trait PositionedEventLog: EventLog + Positions {}
+
+impl<T: EventLog + Positions> PositionedEventLog for T {}
+
 /// The [`EventLog`] and [`Positions`] on top of the SQLite database.
 pub struct SqliteEventLog {
     db: Database,

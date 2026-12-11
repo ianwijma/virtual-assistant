@@ -40,7 +40,7 @@ use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
-use crate::timers::TimerService;
+use crate::timers::{TimerService, TimersEventLog};
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -148,8 +148,6 @@ impl AppState {
         let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
         let lists = Arc::new(ListService::new(list_store.clone()));
         lists.create_household_shopping()?;
-        // Devices push list events through this log, so they reach the lists tables too.
-        let event_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
         let connections = Arc::new(Registry::new());
         let notification_calendar = Arc::new(HouseholdCalendar::new());
@@ -167,6 +165,11 @@ impl AppState {
             notification_calendar.clone(),
             notifications.clone(),
         )?);
+        // Devices push list and timer events through this log, so they reach the tables too.
+        let event_log = Arc::new(ListsEventLog::new(
+            Arc::new(TimersEventLog::new(sqlite_log, timers.clone())),
+            list_store,
+        ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(

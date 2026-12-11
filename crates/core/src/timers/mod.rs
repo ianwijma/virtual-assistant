@@ -5,6 +5,7 @@
 //! book what rang. A ring is stopped by acknowledging its notification.
 
 pub mod book;
+pub mod events;
 pub mod model;
 pub mod port;
 pub mod records;
@@ -13,7 +14,7 @@ pub mod schedule;
 pub mod store;
 
 pub use book::{TimerBook, TimerError};
-pub use model::{NewTimer, RingRecord, Timer, TimerId, TimerKind, TimerState};
+pub use model::{NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState};
 pub use port::Timers;
 pub use records::TimerRecords;
 pub use ring::{RingPlan, plan_ring};

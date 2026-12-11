@@ -6,13 +6,18 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
+use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_core::timers::{TimerState, Timers};
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use heem_protocol::ids::{
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, TimerId as WireTimerId, Timestamp,
+    Version,
+};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
 };
+use heem_protocol::timers::{TimerKind as WireTimerKind, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
@@ -295,4 +300,268 @@ fn a_timer_that_fell_due_while_the_server_was_down_rings_once() {
         s.inboxes.take_of::<NotificationDelivered>("kitchen").len(),
         1
     );
+}
+
+/// The kinds and logs of the events written so far, oldest first.
+fn written(db: &Database) -> Vec<(String, String)> {
+    db.with(|c| {
+        let mut statement = c.prepare("SELECT log, kind FROM events ORDER BY rowid")?;
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    })
+    .unwrap()
+}
+
+#[test]
+fn every_change_of_a_timer_is_an_event_in_the_right_log() {
+    let s = setup();
+    let ann_on_kitchen = actor("kitchen", true);
+    set_timer(&s.timers, ann_on_kitchen.clone());
+    let tools = heem_modules::timers::tools(s.timers.clone());
+    let reminder = tools
+        .iter()
+        .find(|tool| tool.spec().name == "timers.set_reminder")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: ann_on_kitchen.clone(),
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    };
+    block_on(reminder.call(&ctx, json!({ "time": "07:30", "text": "pills" }))).unwrap();
+    let household = "household".to_owned();
+    let ann_log = "person:ann".to_owned();
+    assert_eq!(
+        written(&s.db),
+        vec![
+            (household.clone(), "timer.set".to_owned()),
+            (ann_log.clone(), "timer.set".to_owned())
+        ]
+    );
+
+    // The timer rings: one event, and the ring row remembers its due time.
+    s.clock.advance(60_000);
+    assert!(block_on(s.timers.tick()));
+    let due_at: i64 =
+        s.db.with(|c| c.query_row("SELECT due_at FROM timer_rings", [], |row| row.get(0)))
+            .unwrap();
+    assert_eq!(due_at, START + 60_000);
+    // Stopping it is an event too.
+    let delivered = s.inboxes.take_of::<NotificationDelivered>("kitchen");
+    let envelope = Envelope::new(
+        MessageId(1),
+        &NotificationActed {
+            notification_id: delivered[0].notification.notification_id.clone(),
+            action: NotificationAction::Acknowledge,
+        },
+    )
+    .unwrap();
+    assert!(s.notifications.handle(&actor("hall", false), &envelope));
+    s.timers.handle(&envelope, true);
+    let kinds: Vec<String> = written(&s.db).into_iter().map(|(_, kind)| kind).collect();
+    assert_eq!(
+        kinds,
+        ["timer.set", "timer.set", "timer.rang", "timer.stopped"]
+    );
+    assert_eq!(written(&s.db)[3].0, household);
+}
+
+fn pushed(
+    change: &str,
+    kind: &str,
+    key: &str,
+    based_on: Option<u64>,
+    data: serde_json::Value,
+) -> NewEvent {
+    NewEvent {
+        change: Some(ChangeId(change.to_owned())),
+        kind: kind.to_owned(),
+        record_key: Some(key.to_owned()),
+        based_on: based_on.map(Version),
+        by: None,
+        data,
+    }
+}
+
+#[test]
+fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
+    let s = setup();
+    let set = TimerSet {
+        timer_id: WireTimerId("tmp-1".to_owned()),
+        temporary_timer_id: Some("tmp-1".to_owned()),
+        timer_kind: WireTimerKind::Timer,
+        label: "Eggs".to_owned(),
+        owner_person_id: None,
+        set_by_person_id: None,
+        set_on_device_id: device("kitchen"),
+        ring_on_device_id: None,
+        duration_ms: Some(60_000),
+        minute_of_day: None,
+        repeat_weekdays: Vec::new(),
+        next_due_at: Some(Timestamp(START + 60_000)),
+        created_at: Timestamp(START),
+    };
+    let household = LogId::Household;
+    let stored = s
+        .timers
+        .record(
+            &household,
+            pushed(
+                "c1",
+                "timer.set",
+                "timer:tmp-1",
+                None,
+                serde_json::to_value(&set).unwrap(),
+            ),
+        )
+        .unwrap();
+    assert_eq!(stored, Appended::Stored(Seq(1)));
+    let listed = block_on(s.timers.list(&actor("kitchen", false))).unwrap();
+    assert_eq!(listed.len(), 1);
+    let real = listed[0].id.0.clone();
+    assert_ne!(real, "tmp-1");
+    let (key, stored_set): (String, String) =
+        s.db.with(|c| {
+            c.query_row(
+                "SELECT record_key, event_json FROM events WHERE seq = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(key, format!("timer:{real}"));
+    let stored_set: TimerSet = serde_json::from_str(&stored_set).unwrap();
+    assert_eq!(stored_set.timer_id.0, real);
+    assert_eq!(stored_set.temporary_timer_id.as_deref(), Some("tmp-1"));
+
+    // A resend is a duplicate. A change that still names the temporary id lands on the real timer.
+    let resend = pushed(
+        "c1",
+        "timer.set",
+        "timer:tmp-1",
+        None,
+        serde_json::to_value(&set).unwrap(),
+    );
+    assert_eq!(
+        s.timers.record(&household, resend).unwrap(),
+        Appended::Duplicate(Seq(1))
+    );
+    let paused = pushed(
+        "c2",
+        "timer.paused",
+        "timer:tmp-1",
+        Some(0),
+        json!({ "timer_id": "tmp-1", "remaining_ms": 40_000 }),
+    );
+    assert_eq!(
+        s.timers.record(&household, paused).unwrap(),
+        Appended::Stored(Seq(2))
+    );
+    let listed = block_on(s.timers.list(&actor("kitchen", false))).unwrap();
+    assert_eq!(listed[0].state, TimerState::Paused);
+    assert_eq!(listed[0].remaining_ms, Some(40_000));
+
+    // A change on a version that is not the standing one is refused, and shows the timer.
+    let stale = pushed(
+        "c3",
+        "timer.resumed",
+        &format!("timer:{real}"),
+        Some(1),
+        json!({ "timer_id": real, "next_due_at": START + 100_000 }),
+    );
+    match s.timers.record(&household, stale).unwrap() {
+        Appended::Refused { current, version } => {
+            assert_eq!(version, Version(2));
+            assert_eq!(current.unwrap()["timer_state"], "paused");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A change the state does not allow is refused too: it is paused, not running.
+    let again = pushed(
+        "c4",
+        "timer.paused",
+        &format!("timer:{real}"),
+        Some(2),
+        json!({ "timer_id": real, "remaining_ms": 1 }),
+    );
+    assert!(matches!(
+        s.timers.record(&household, again).unwrap(),
+        Appended::Refused { .. }
+    ));
+    // The right version resumes it.
+    let resumed = pushed(
+        "c5",
+        "timer.resumed",
+        &format!("timer:{real}"),
+        Some(2),
+        json!({ "timer_id": real, "next_due_at": START + 100_000 }),
+    );
+    assert_eq!(
+        s.timers.record(&household, resumed).unwrap(),
+        Appended::Stored(Seq(3))
+    );
+    // A timer is never in a person's log.
+    let elsewhere = pushed(
+        "c6",
+        "timer.cancelled",
+        &format!("timer:{real}"),
+        Some(3),
+        json!({ "timer_id": real }),
+    );
+    assert!(matches!(
+        s.timers
+            .record(&LogId::Person(ann()), elsewhere.clone())
+            .unwrap(),
+        Appended::Refused { .. }
+    ));
+    assert_eq!(
+        s.timers.record(&household, elsewhere).unwrap(),
+        Appended::Stored(Seq(4))
+    );
+    assert!(
+        block_on(s.timers.list(&actor("kitchen", false)))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn migration_28_keeps_the_timers_their_repeat_days_and_rings() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .unwrap();
+    crate::db::MIGRATIONS
+        .to_version(&mut connection, 27)
+        .unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO timers (timer_id, timer_kind, label, set_on_device_id, timer_state,
+                                 next_due_at, minute_of_day, created_at)
+             VALUES ('t1', 'alarm', 'Wake', 'kitchen', 'ringing', 5, 480, 1);
+             INSERT INTO timer_repeat_days (timer_id, weekday) VALUES ('t1', 0), ('t1', 4);
+             INSERT INTO timer_rings (notification_id, timer_id, rang_at) VALUES ('n1', 't1', 9);",
+        )
+        .unwrap();
+    crate::db::MIGRATIONS.to_latest(&mut connection).unwrap();
+    let kept: (String, String, i64, i64) = connection
+        .query_row(
+            "SELECT label, timer_state, \
+             (SELECT count(*) FROM timer_repeat_days WHERE timer_id = 't1'), \
+             (SELECT count(*) FROM timer_rings WHERE timer_id = 't1' AND due_at = 0) \
+             FROM timers WHERE timer_id = 't1'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, ("Wake".to_owned(), "ringing".to_owned(), 2, 1));
+    // A paused timer is allowed now, and the children still follow the timer.
+    connection
+        .execute("UPDATE timers SET timer_state = 'paused'", [])
+        .unwrap();
+    connection.execute("DELETE FROM timers", []).unwrap();
+    let left: i64 = connection
+        .query_row("SELECT count(*) FROM timer_rings", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, 0);
 }

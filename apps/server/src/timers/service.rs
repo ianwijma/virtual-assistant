@@ -8,18 +8,23 @@ use heem_core::notifications::{
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
+use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
+use heem_core::timers::book::next_repeat_after;
+use heem_core::timers::events::{
+    TimerEvent, cancelled_event, log_of, rang_event, set_payload, stopped_event, timer_key,
+};
 use heem_core::timers::{
     NewTimer, RingPlan, RingRecord, Timer, TimerBook, TimerError, TimerId, TimerKind, Timers,
     plan_ring,
 };
 use heem_protocol::Envelope;
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationKind, TimerRing,
 };
 
-use super::store::SqliteTimerStore;
+use super::store::{RecordContext, SqliteTimerStore};
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
@@ -60,12 +65,40 @@ impl TimerService {
         })
     }
 
-    /// Save the book. Called with the book locked, after a change. A failure is
-    /// logged: the server goes on with what it has in memory.
-    fn save(&self, book: &TimerBook) {
-        if let Err(error) = self.store.save(&book.export()) {
-            tracing::error!("cannot save the timers: {error}");
+    /// Read the book again from the tables. The tables are the truth: this runs after
+    /// every change, committed or refused. A failure is logged: the server goes on with
+    /// what it has in memory.
+    fn refresh(&self) {
+        match self.store.load() {
+            Ok(records) => self.book.lock().unwrap().reload(records),
+            Err(error) => tracing::error!("cannot read the timers: {error}"),
         }
+    }
+
+    fn context(&self) -> (Timestamp, &dyn LocalCalendar) {
+        (self.clock.now(), self.calendar.as_ref())
+    }
+
+    /// Write events of one log with the table changes they make, in one transaction,
+    /// then bring the book up to date.
+    fn write(
+        &self,
+        log: &LogId,
+        events: Vec<NewEvent>,
+        rings: &[RingRecord],
+    ) -> Result<Appended, PortError> {
+        let (now, calendar) = self.context();
+        let result = self
+            .store
+            .record_all(log, events, rings, &RecordContext { now, calendar });
+        self.refresh();
+        result
+    }
+
+    /// A change a device pushed: write it, as the event log asks. Called by the
+    /// [`TimersEventLog`](super::TimersEventLog).
+    pub fn record(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
+        self.write(log, vec![event], &[])
     }
 
     /// A device connected.
@@ -91,21 +124,31 @@ impl TimerService {
         if !matches!(acted.action, NotificationAction::Acknowledge) {
             return;
         }
-        let mut book = self.book.lock().unwrap();
-        if book.acknowledged(&acted.notification_id).is_some() {
-            self.save(&book);
+        let (now, calendar) = self.context();
+        let stopped = {
+            let mut book = self.book.lock().unwrap();
+            book.acknowledged(&acted.notification_id, now, calendar)
+                .and_then(|(id, next)| book.get(&id).map(|timer| (timer, next)))
+        };
+        let Some((timer, next_due_at)) = stopped else {
+            return;
+        };
+        let event = server_event(None, &stopped_event(&timer.id, next_due_at), &timer);
+        if let Err(error) = self.write(&log_of(&timer), vec![event], &[]) {
+            tracing::error!("cannot stop timer {}: {error}", timer.id.0);
         }
     }
 
     /// Let time pass: ring what is due. The server calls this about once a second.
-    pub async fn tick(&self) {
+    /// Returns whether it wrote events, so the caller can wake the devices.
+    pub async fn tick(&self) -> bool {
         // A tick that overlaps another would ring the same timers twice.
         if self
             .ticking
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return;
+            return false;
         }
         let _guard = TickGuard(&self.ticking);
         let now = self.clock.now();
@@ -119,6 +162,7 @@ impl TimerService {
                 })
                 .collect()
         };
+        let mut wrote = false;
         for (timer, plan) in plans {
             let actor = Actor {
                 device: timer.set_on.clone(),
@@ -152,6 +196,7 @@ impl TimerService {
                         notification_id,
                         device,
                         rang_at: now,
+                        due_at: timer.next_due_at.unwrap_or(now),
                     }),
                     Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
                 }
@@ -160,10 +205,33 @@ impl TimerService {
                 // Nothing was sent: it stays due and the next tick tries again.
                 continue;
             }
-            let mut book = self.book.lock().unwrap();
-            book.rang(&timer.id, rings, now, self.calendar.as_ref());
-            self.save(&book);
+            // A reminder is never acknowledged: it is over, or on to its next repeat, as
+            // soon as it rang.
+            let due_at = timer.next_due_at.unwrap_or(now);
+            let mut events = vec![server_event(None, &rang_event(&timer, due_at, now), &timer)];
+            if timer.kind == TimerKind::Reminder {
+                let next = next_repeat_after(&timer, now, self.calendar.as_ref());
+                events.push(server_event(None, &stopped_event(&timer.id, next), &timer));
+            }
+            match self.write(&log_of(&timer), events, &rings) {
+                Ok(Appended::Stored(_)) => wrote = true,
+                Ok(other) => tracing::warn!("timer {} rang, not recorded: {other:?}", timer.id.0),
+                Err(error) => tracing::error!("cannot record timer {}: {error}", timer.id.0),
+            }
         }
+        wrote
+    }
+}
+
+/// An event made on the server: no change id, no version.
+fn server_event(by: Option<PersonId>, event: &TimerEvent, timer: &Timer) -> NewEvent {
+    NewEvent {
+        change: None,
+        kind: event.kind().to_owned(),
+        record_key: Some(timer_key(&timer.id.0)),
+        based_on: None,
+        by,
+        data: event.data(),
     }
 }
 
@@ -213,12 +281,21 @@ impl Timers for TimerService {
             new.ring_on = Some(device);
         }
         let now = self.clock.now();
-        let mut book = self.book.lock().unwrap();
-        let timer = book
+        let timer = self
+            .book
+            .lock()
+            .unwrap()
             .set(actor, new, now, self.calendar.as_ref())
             .map_err(port_error)?;
-        self.save(&book);
-        Ok(timer)
+        let event = server_event(
+            actor.person.clone(),
+            &TimerEvent::Set(set_payload(&timer, None)),
+            &timer,
+        );
+        match self.write(&log_of(&timer), vec![event], &[])? {
+            Appended::Stored(_) | Appended::Duplicate(_) => Ok(timer),
+            Appended::Refused { .. } => Err(PortError::refused("the timer could not be saved")),
+        }
     }
 
     async fn list(&self, actor: &Actor) -> Result<Vec<Timer>, PortError> {
@@ -226,9 +303,16 @@ impl Timers for TimerService {
     }
 
     async fn cancel(&self, actor: &Actor, id: &TimerId) -> Result<(), PortError> {
-        let mut book = self.book.lock().unwrap();
-        book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
-        self.save(&book);
-        Ok(())
+        let timer = {
+            let mut book = self.book.lock().unwrap();
+            let timer = book.get(id);
+            book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
+            timer.ok_or_else(|| PortError::not_found("no such timer"))?
+        };
+        let event = server_event(actor.person.clone(), &cancelled_event(id), &timer);
+        match self.write(&log_of(&timer), vec![event], &[])? {
+            Appended::Stored(_) | Appended::Duplicate(_) => Ok(()),
+            Appended::Refused { .. } => Err(PortError::refused("the timer could not be cancelled")),
+        }
     }
 }

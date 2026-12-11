@@ -10,20 +10,20 @@ use heem_protocol::ids::{DeviceId, LogId, Seq, Version};
 use heem_protocol::sync::LogEvent;
 
 use super::store::SqliteListStore;
-use crate::db::event_log::SqliteEventLog;
+use crate::db::event_log::PositionedEventLog;
 
-/// The [`SqliteEventLog`] with the list events sent to the lists store.
+/// An event log with the list events sent to the lists store.
 ///
 /// A `list.*` event pushed by a device is written to the tables and the log together.
 /// Everything else goes straight to the inner log.
 pub struct ListsEventLog {
-    inner: Arc<SqliteEventLog>,
+    inner: Arc<dyn PositionedEventLog>,
     store: Arc<SqliteListStore>,
 }
 
 impl ListsEventLog {
     /// Wrap `inner`, with the list events going to `store`.
-    pub fn new(inner: Arc<SqliteEventLog>, store: Arc<SqliteListStore>) -> Self {
+    pub fn new(inner: Arc<dyn PositionedEventLog>, store: Arc<SqliteListStore>) -> Self {
         Self { inner, store }
     }
 }
