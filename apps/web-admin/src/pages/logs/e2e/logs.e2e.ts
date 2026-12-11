@@ -236,7 +236,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await admin.getByText("e2e-kitchen").first().click();
     await expect(admin.getByText("Speech started").first()).toBeVisible();
     await shot(admin, "request-detail");
-    await admin.getByRole("button", { name: "Back" }).click();
+    await admin.getByRole("button", { name: "Back", exact: true }).click();
     await expect(admin.getByText("e2e-hall").first()).toBeVisible();
 
     // A custom time range: from today keeps the rows, up to yesterday hides them.
