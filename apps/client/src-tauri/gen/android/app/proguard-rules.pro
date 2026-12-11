@@ -1,3 +1,10 @@
+# The generated UniFFI bindings call the Rust library through JNA, which finds
+# native methods, callbacks and structure fields by name at run time.
+-dontwarn java.awt.*
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.** { public *; }
+-keep class uniffi.** { *; }
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.
