@@ -560,8 +560,8 @@ impl RelayCore {
                 }
             };
             let Some(next) = next else {
-                connection.close().await;
                 self.session_ended();
+                connection.close().await;
                 return None;
             };
             if let Some(text) = next
@@ -595,8 +595,9 @@ impl RelayCore {
                         state.signed_in = false;
                         state.ui_ids.clear();
                     }
-                    connection.close().await;
+                    // The host hears of the end first: closing may take long.
                     self.session_ended();
+                    connection.close().await;
                     return Some(target);
                 }
                 Either::Left((Either::Right((None, _)), _)) => break,
@@ -674,15 +675,23 @@ impl RelayCore {
                 self.sync_step(&*connection, &envelope, &mut sync_run).await;
             }
         }
-        connection.close().await;
         {
             // A replaced attempt may not touch the newer connection's state.
             let mut state = lock(&self.state);
             if state.attempt == attempt {
                 state.signed_in = false;
+                if state
+                    .ready
+                    .as_ref()
+                    .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
+                {
+                    state.ready = None;
+                }
             }
         }
+        // The host hears of the end first: closing may take long.
         self.session_ended();
+        connection.close().await;
         self.connect_failed(
             ui,
             connect_id,

@@ -13,10 +13,14 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use futures::StreamExt;
-use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::mpsc::{
+    Receiver, Sender, UnboundedReceiver, UnboundedSender, channel, unbounded,
+};
+use futures::{FutureExt, StreamExt};
 use heem_bridge::relay::RelayCore;
+use heem_core::ports::Stream;
 use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
@@ -31,6 +35,10 @@ const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
 
 /// Microphone frames between two reports of how much was played: 100 ms.
 const FRAMES_PER_REPORT: u32 = 5;
+
+/// Items waiting to be sent: 1 s of microphone frames. When the socket
+/// stalls, further items are dropped rather than held up.
+const OUTGOING_CAPACITY: usize = 50;
 
 /// What the device sends to the server.
 #[async_trait::async_trait]
@@ -70,6 +78,95 @@ enum Incoming {
     State(DeviceState),
     /// The connection to the server ended.
     SessionEnded,
+    /// The person switched listening on or off.
+    Listening(bool),
+}
+
+/// Switches the microphone on and off. Listening starts off: push-to-talk is
+/// the default, and the person switches always-listening on. Nothing in the
+/// app switches it on yet, because the setting for it is not decided.
+#[derive(Clone)]
+pub struct ListeningSwitch {
+    incoming: UnboundedSender<Incoming>,
+}
+
+impl ListeningSwitch {
+    /// Open the microphone (on) or close it (off). While it is off nothing
+    /// is captured and nothing is sent.
+    pub fn set(&self, on: bool) {
+        let _ = self.incoming.unbounded_send(Incoming::Listening(on));
+    }
+}
+
+/// What the voice queues for the server.
+enum Outgoing {
+    /// One binary message: a microphone frame.
+    Binary(Vec<u8>),
+    /// A report of how much speech was played.
+    Played(Played),
+}
+
+/// The queue to the server. The voice never waits on the network: when the
+/// queue is full the item is dropped. Each item carries the number of the
+/// session it was made in, and the sender drops items of an older session.
+struct Outbox {
+    queue: Sender<(u64, Outgoing)>,
+    session: Arc<AtomicU64>,
+}
+
+impl Outbox {
+    fn new() -> (Self, Receiver<(u64, Outgoing)>, Arc<AtomicU64>) {
+        let (queue, receiver) = channel(OUTGOING_CAPACITY);
+        let session = Arc::new(AtomicU64::new(0));
+        (
+            Self {
+                queue,
+                session: session.clone(),
+            },
+            receiver,
+            session,
+        )
+    }
+
+    fn push(&mut self, item: Outgoing) {
+        let _ = self
+            .queue
+            .try_send((self.session.load(Ordering::SeqCst), item));
+    }
+
+    fn binary(&mut self, bytes: Vec<u8>) {
+        self.push(Outgoing::Binary(bytes));
+    }
+
+    fn played(&mut self, played: Played) {
+        self.push(Outgoing::Played(played));
+    }
+
+    /// The connection ended: what is queued for it is not sent.
+    fn session_ended(&self) {
+        self.session.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Send what the voice queued, in order, to the connection it was made for.
+async fn send_outgoing(
+    mut receiver: Receiver<(u64, Outgoing)>,
+    link: &dyn VoiceLink,
+    session: Arc<AtomicU64>,
+) {
+    while let Some((made_in, item)) = receiver.next().await {
+        if made_in < session.load(Ordering::SeqCst) {
+            continue;
+        }
+        match item {
+            Outgoing::Binary(bytes) => {
+                link.send_binary(bytes).await;
+            }
+            Outgoing::Played(played) => {
+                link.send_played(played).await;
+            }
+        }
+    }
 }
 
 /// Where the connection hands over what the server sends. It never blocks,
@@ -116,10 +213,13 @@ pub fn desktop_voice(
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
     echo: EchoCancelling,
-) -> (VoiceInbox, DesktopVoice) {
+) -> (VoiceInbox, ListeningSwitch, DesktopVoice) {
     let (sender, incoming) = unbounded();
     (
-        VoiceInbox { incoming: sender },
+        VoiceInbox {
+            incoming: sender.clone(),
+        },
+        ListeningSwitch { incoming: sender },
         DesktopVoice {
             sound_in,
             sound_out,
@@ -169,6 +269,9 @@ struct Playback {
     /// the connection has ended it. It stays true when the speaker has
     /// drained, and over a talk-over pause (`Listening`).
     in_answer: bool,
+    /// The one terminal report of the speech so far has been sent. A second
+    /// one would be applied by the server to the next answer.
+    acked: bool,
     /// Samples of the same answer played before a talk-over pause. The
     /// speaker's own count starts from 0 after a stop, but the server counts
     /// from the start of each answer, and after a pause (the device is
@@ -193,6 +296,13 @@ impl Playback {
 
 impl DesktopVoice {
     /// Stream the microphone and play the speech until the microphone ends.
+    /// The microphone is open only while listening is on, which it is not
+    /// at the start.
+    ///
+    /// The 20 ms clock of the voice is the microphone, so the drain report
+    /// of an answer comes only while listening is on. With listening off the
+    /// speaker still plays what the inbox gives it, and the answer's end is
+    /// reported by the state that follows it.
     pub async fn run(self, link: Arc<dyn VoiceLink>) {
         let Self {
             sound_in,
@@ -200,41 +310,122 @@ impl DesktopVoice {
             echo,
             incoming,
         } = self;
-        let microphone = match sound_in.open().await {
-            Ok(stream) => stream,
-            Err(error) => {
-                eprintln!("heem: could not open the microphone: {error}");
-                return;
-            }
+        let (outbox, outgoing, session) = Outbox::new();
+        futures::join!(
+            voice_loop(sound_in, sound_out, echo, incoming, outbox),
+            send_outgoing(outgoing, &*link, session),
+        );
+    }
+}
+
+/// Wait for the next microphone frame. Never ready while listening is off.
+async fn next_frame(microphone: &mut Option<Stream<'static, AudioFrame>>) -> Option<AudioFrame> {
+    match microphone {
+        Some(stream) => stream.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The echo canceller for a microphone that was just opened.
+fn new_canceller(echo: EchoCancelling) -> Result<Option<EchoCanceller>, String> {
+    match echo {
+        EchoCancelling::On => EchoCanceller::new()
+            .map(Some)
+            .map_err(|error| error.to_string()),
+        #[cfg(test)]
+        EchoCancelling::Off => Ok(None),
+    }
+}
+
+/// What one pass of the voice loop woke up for.
+enum Wake {
+    Frame(Option<AudioFrame>),
+    Event(Option<Incoming>),
+}
+
+async fn voice_loop(
+    sound_in: Arc<dyn SoundIn>,
+    sound_out: Arc<dyn SoundOut>,
+    echo: EchoCancelling,
+    incoming: UnboundedReceiver<Incoming>,
+    mut outbox: Outbox,
+) {
+    let mut microphone: Option<Stream<'static, AudioFrame>> = None;
+    let mut canceller: Option<EchoCanceller> = None;
+    let mut incoming = incoming.fuse();
+    let mut playback = Playback::default();
+    loop {
+        let wake = futures::select! {
+            frame = next_frame(&mut microphone).fuse() => Wake::Frame(frame),
+            event = incoming.next() => Wake::Event(event),
         };
-        let mut canceller = match echo {
-            EchoCancelling::On => match EchoCanceller::new() {
-                Ok(canceller) => Some(canceller),
-                Err(error) => {
-                    eprintln!("heem: could not start echo cancelling: {error}");
+        match wake {
+            Wake::Frame(None) => return,
+            Wake::Frame(Some(frame)) => on_microphone_frame(
+                &frame,
+                &mut playback,
+                canceller.as_mut(),
+                &*sound_out,
+                &mut outbox,
+            ),
+            Wake::Event(None) => {
+                if microphone.is_none() {
                     return;
                 }
-            },
-            #[cfg(test)]
-            EchoCancelling::Off => None,
-        };
-
-        let mut microphone = microphone.fuse();
-        let mut incoming = incoming.fuse();
-        let mut playback = Playback::default();
-        loop {
-            futures::select! {
-                frame = microphone.next() => {
-                    let Some(frame) = frame else { return };
-                    on_microphone_frame(&frame, &mut playback, canceller.as_mut(), &*sound_out, &*link).await;
+            }
+            Wake::Event(Some(Incoming::Listening(true))) => {
+                if microphone.is_some() {
+                    continue;
                 }
-                event = incoming.next() => {
-                    if let Some(event) = event {
-                        on_incoming(event, &mut playback, &*sound_out, &*link).await;
+                match (sound_in.open().await, new_canceller(echo)) {
+                    (Ok(stream), Ok(new)) => {
+                        microphone = Some(stream);
+                        canceller = new;
                     }
+                    (Err(error), _) => eprintln!("heem: could not open the microphone: {error}"),
+                    (_, Err(error)) => eprintln!("heem: could not start echo cancelling: {error}"),
                 }
             }
+            Wake::Event(Some(Incoming::Listening(false))) => {
+                microphone = None;
+                canceller = None;
+                // An answer in progress ends, as for a state other than
+                // `Speaking`.
+                stop_answer(&mut playback, &*sound_out, &mut outbox, false).await;
+            }
+            Wake::Event(Some(event)) => {
+                on_incoming(event, &mut playback, &*sound_out, &mut outbox).await;
+            }
         }
+    }
+}
+
+/// Stop the speaker. If an answer is under way and its end was not yet
+/// reported, send the one terminal report with the final position. With
+/// `keep` the answer goes on from whole frames after a talk-over pause;
+/// otherwise it ends.
+async fn stop_answer(
+    playback: &mut Playback,
+    sound_out: &dyn SoundOut,
+    outbox: &mut Outbox,
+    keep: bool,
+) {
+    let position = sound_out.stop().await;
+    let total = playback.carried + position.samples_played;
+    if playback.in_answer && !playback.acked {
+        outbox.played(Played {
+            samples_played: total,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        });
+        playback.acked = true;
+    }
+    playback.emptied();
+    if playback.in_answer && keep {
+        playback.carried = total / FRAME_SAMPLES as u64 * FRAME_SAMPLES as u64;
+    } else {
+        playback.carried = 0;
+        playback.in_answer = false;
     }
 }
 
@@ -242,9 +433,10 @@ async fn on_incoming(
     event: Incoming,
     playback: &mut Playback,
     sound_out: &dyn SoundOut,
-    link: &dyn VoiceLink,
+    outbox: &mut Outbox,
 ) {
     match event {
+        Incoming::Listening(_) => {}
         Incoming::Speech(bytes) => {
             let Some(frame) = decode_frame(&bytes) else {
                 return;
@@ -255,6 +447,7 @@ async fn on_incoming(
                 return;
             }
             playback.in_answer = true;
+            playback.acked = false;
             playback.queued += samples.len() as u64;
             playback.queued_not_heard.extend(samples);
             if !playback.playing {
@@ -265,38 +458,17 @@ async fn on_incoming(
         Incoming::State(DeviceState::Speaking) => {}
         Incoming::State(state) => {
             // A state other than `Speaking` is the boundary between answers.
-            if playback.in_answer {
-                // First stop the speaker, so nothing more is heard, then
-                // acknowledge the stop with what was played. The server may
-                // owe this report (it asked for the stop); when it did not,
-                // the report is harmless: the server keeps the larger count.
-                let total = playback.carried + sound_out.position().samples_played;
-                sound_out.stop().await;
-                link.send_played(Played {
-                    samples_played: total,
-                    output_delay_ms: 0,
-                    playback_stopped: true,
-                })
-                .await;
-                playback.emptied();
-                // A pause to listen keeps the same answer, which may go on
-                // from whole frames. Any other state ends it.
-                if state == DeviceState::Listening {
-                    playback.carried = total / FRAME_SAMPLES as u64 * FRAME_SAMPLES as u64;
-                } else {
-                    playback.carried = 0;
-                    playback.in_answer = false;
-                }
-            } else {
-                // No answer: this only resets the speaker's count.
-                sound_out.stop().await;
-                playback.emptied();
-                playback.carried = 0;
-            }
+            // The speaker is stopped first, so nothing more is heard, and the
+            // answer's one stop report names what was played. A pause to
+            // listen keeps the same answer, which may go on from whole
+            // frames. Any other state ends it.
+            stop_answer(playback, sound_out, outbox, state == DeviceState::Listening).await;
         }
         Incoming::SessionEnded => {
             // The connection is gone, so nothing is reported: the server
-            // cuts the answer when the connection closes.
+            // cuts the answer when the connection closes. What is queued for
+            // the old connection is not sent.
+            outbox.session_ended();
             sound_out.stop().await;
             playback.emptied();
             playback.carried = 0;
@@ -306,12 +478,12 @@ async fn on_incoming(
 }
 
 /// One microphone frame, which is also the 20 ms clock of the voice.
-async fn on_microphone_frame(
+fn on_microphone_frame(
     frame: &AudioFrame,
     playback: &mut Playback,
     canceller: Option<&mut EchoCanceller>,
     sound_out: &dyn SoundOut,
-    link: &dyn VoiceLink,
+    outbox: &mut Outbox,
 ) {
     let heard = sound_out.position().samples_played;
     if heard < playback.last_heard {
@@ -336,7 +508,7 @@ async fn on_microphone_frame(
         None => frame.clone(),
     };
     // With no connection the frame is dropped.
-    link.send_binary(encode_frame(&cleaned)).await;
+    outbox.binary(encode_frame(&cleaned));
 
     if !playback.playing {
         return;
@@ -347,12 +519,11 @@ async fn on_microphone_frame(
         // kept: more speech of the same answer counts on from here. This is
         // progress, not a stop: the server finishes the answer from it. Only a
         // state other than `Speaking` ends the answer.
-        link.send_played(Played {
+        outbox.played(Played {
             samples_played: playback.carried + heard,
             output_delay_ms: 0,
             playback_stopped: false,
-        })
-        .await;
+        });
         playback.playing = false;
         playback.frames_since_report = 0;
         return;
@@ -360,11 +531,10 @@ async fn on_microphone_frame(
     playback.frames_since_report += 1;
     if playback.frames_since_report >= FRAMES_PER_REPORT {
         playback.frames_since_report = 0;
-        link.send_played(Played {
+        outbox.played(Played {
             samples_played: playback.carried + heard,
             output_delay_ms: 0,
             playback_stopped: false,
-        })
-        .await;
+        });
     }
 }
