@@ -209,6 +209,11 @@ pub struct TimerRang {
     pub rang_on_device_id: Option<DeviceId>,
     /// When it rang.
     pub rang_at: Timestamp,
+    /// When a repeating timer is due next. The server fills it in when it stores the
+    /// ring: a device does not work out repeats, and takes this one from the event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
 }
 
 /// Payload of `timer.stopped`.

@@ -2267,7 +2267,12 @@ rang_on_device_id?: DeviceId,
 /**
  * When it rang.
  */
-rang_at: Timestamp, };
+rang_at: Timestamp, 
+/**
+ * When a repeating timer is due next. The server fills it in when it stores the
+ * ring: a device does not work out repeats, and takes this one from the event.
+ */
+next_due_at?: Timestamp, };
 
 export type TimerStopped = { 
 /**
