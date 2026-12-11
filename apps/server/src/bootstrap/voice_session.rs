@@ -24,6 +24,7 @@ use heem_voice::stream::{
 use heem_voice::wake::{WakeSensitivity, best_match};
 
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
+use crate::connection::ConnectionId;
 use crate::conversation::{Conversations, SpokenEnding, TurnOrigin};
 use crate::db::Database;
 use crate::enrolment::{DatabaseVoiceStore, Enrolment};
@@ -70,8 +71,9 @@ pub struct VoiceWiring {
     wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     settings: SqliteSettingStore,
     listen_after_wake: Mutex<Duration>,
-    /// The running session of each device, so a closed connection can end it.
-    sessions: Mutex<HashMap<DeviceId, Arc<SessionLink>>>,
+    /// The running session of each device and the connection it belongs to, so a closed
+    /// connection can end it, and only its own.
+    sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
 }
 
 impl VoiceWiring {
@@ -104,12 +106,23 @@ impl VoiceWiring {
     /// has the device Idle, and nothing the session still does may change that.
     // wired by the connection in the next pull request
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn connection_closed(&self, device: &DeviceId) {
-        let link = self.sessions.lock().unwrap().remove(device);
+    ///
+    /// Only the connection that owns the device's session ends it: the late end of an
+    /// older connection of the same device never touches a newer one.
+    pub fn connection_closed(&self, device: &DeviceId, connection: ConnectionId) {
+        let link = {
+            let mut sessions = self.sessions.lock().unwrap();
+            match sessions.get(device) {
+                Some((owner, _)) if *owner == connection => {
+                    sessions.remove(device).map(|(_, link)| link)
+                }
+                _ => None,
+            }
+        };
         if let Some(link) = link {
             link.close();
+            self.summoner.lock().unwrap().on_connection_closed(device);
         }
-        self.summoner.lock().unwrap().on_connection_closed(device);
     }
 
     /// How long a device listens after a wake word with nothing after it, for the voice
@@ -138,6 +151,7 @@ impl VoiceWiring {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn start_session(
         &self,
+        connection: ConnectionId,
         origin: TurnOrigin,
         assistant: AssistantId,
         sink: Arc<dyn VoiceSink>,
@@ -178,13 +192,13 @@ impl VoiceWiring {
         )
         .with_listen_after_wake(*self.listen_after_wake.lock().unwrap());
         let link = summon_check.link();
-        // A session that is still registered belongs to a connection that is gone.
+        // A session that is still registered belongs to an older connection of the device.
         let earlier = self
             .sessions
             .lock()
             .unwrap()
-            .insert(device.clone(), link.clone());
-        if let Some(earlier) = earlier {
+            .insert(device.clone(), (connection, link.clone()));
+        if let Some((_, earlier)) = earlier {
             earlier.close();
         }
         let voice_assistant = Arc::new(ConversationVoiceAssistant::new(
