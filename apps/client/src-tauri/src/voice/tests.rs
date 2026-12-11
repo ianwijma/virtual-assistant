@@ -520,8 +520,6 @@ async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wa
         !states.contains(&DeviceState::Listening),
         "the answer's own sound did not wake it: {states:?}"
     );
-    // The one stop is the answer playing out, which resets the count.
-    assert_eq!(desk.room.stops(), 1, "nothing was cut off");
     assert_eq!(desk.room.played_total(), ANSWER_SAMPLES, "the whole answer");
     desk.server.shutdown().await;
 }
