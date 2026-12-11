@@ -27,6 +27,7 @@ use heem_protocol::admin::{
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::{ListRooms, RoomsListed};
@@ -36,6 +37,7 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, Register, SignInAccepted, SignInCode,
     SignInEmail,
 };
+use heem_protocol::timers::HouseholdTimersRead;
 use heem_server::RunningServer;
 use serde_json::json;
 
@@ -664,6 +666,22 @@ async fn a_member_gets_only_their_own_things() {
         },
     )
     .await;
+    expect_denied(&mut w.member, &HouseholdListsRead {}).await;
+    expect_denied(&mut w.member, &HouseholdTimersRead {}).await;
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_admin_reads_every_list() {
+    let mut w = world().await;
+    let all: HouseholdLists = w.admin.ask(&HouseholdListsRead {}).await;
+    let shopping = all
+        .lists
+        .iter()
+        .find(|list| list.list_name == "Shopping")
+        .expect("the household Shopping list");
+    assert_eq!(shopping.owner, None);
+    assert_eq!(shopping.list_kind, "checklist");
     w.server.shutdown().await;
 }
 

@@ -192,6 +192,18 @@ impl TimerService {
         Ok(appended)
     }
 
+    /// Every timer, alarm and reminder, whoever set it and whatever its state.
+    /// Private reminders are included: no visibility filter. Only the admin
+    /// read may use this. Soonest first, those that will not ring again last.
+    pub fn household_timers(&self) -> Vec<Timer> {
+        let mut timers = self.book.lock().unwrap().export().timers;
+        timers.sort_by(|a, b| {
+            let key = |t: &Timer| (t.next_due_at.is_none(), t.next_due_at, t.id.clone());
+            key(a).cmp(&key(b))
+        });
+        timers
+    }
+
     /// A device connected.
     pub fn device_connected(&self, device: &DeviceId) {
         self.book.lock().unwrap().device_connected(device);
