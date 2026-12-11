@@ -152,7 +152,11 @@ impl SharedOutbox {
     async fn session_over(&self, session: SessionId) {
         futures::future::poll_fn(|cx| {
             self.waker.register(cx.waker());
-            let current = self.outbox.lock().unwrap_or_else(|e| e.into_inner()).session;
+            let current = self
+                .outbox
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .session;
             if current == Some(session) {
                 Poll::Pending
             } else {
