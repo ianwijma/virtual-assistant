@@ -131,8 +131,8 @@ impl VoiceWiring {
         let person = origin.actor.person.clone();
         let policy = GuestPolicy {
             guest_assistant: record.serves_guests,
-            guests_allowed_on_device: true,
-            guests_allowed_in_household: self.guests_allowed_in_household(),
+            guests_allowed_on_device: self.guests_allowed(&SettingOwner::Device(device.clone())),
+            guests_allowed_in_household: self.guests_allowed(&SettingOwner::Household),
         };
         let state_sink = Arc::new(DeviceStateSink::new(
             device.clone(),
@@ -193,12 +193,10 @@ impl VoiceWiring {
         Some(VoiceSession::start(parts, tagged_sink))
     }
 
-    /// Guests are allowed in the household, unless the household setting says no.
-    fn guests_allowed_in_household(&self) -> bool {
-        match self
-            .settings
-            .value(&SettingOwner::Household, GUESTS_ALLOWED)
-        {
+    /// Guests are allowed for this owner (the household or a device), unless its
+    /// setting says no.
+    fn guests_allowed(&self, owner: &SettingOwner) -> bool {
+        match self.settings.value(owner, GUESTS_ALLOWED) {
             Ok(Some(value)) => value.as_bool().unwrap_or(true),
             Ok(None) => true,
             Err(error) => {
