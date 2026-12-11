@@ -118,7 +118,9 @@ echo "APK: $APK"
 say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
-STUB_PORT="$STUB_PORT" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
+TITLE_FILE="$OUT/notification-title"
+printf 'Heem proof' >"$TITLE_FILE"
+STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
   start stub-ollama bun scripts/stub-ollama.ts
 RUST_LOG=info \
   start server target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
@@ -207,6 +209,8 @@ for attempt in 1 2 3 4; do
   grep -q 'mWakefulness=Asleep' "$EVIDENCE/screen-state.txt"
   BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
   rm -f "$PLAY_CLIP"
+  NOTIFICATION_TITLE="Heem proof attempt $attempt $(date +%s)"
+  printf '%s' "$NOTIFICATION_TITLE" >"$TITLE_FILE"
   bun scripts/emulator-inject-audio.ts "$WAKE_CLIP" "$GRPC_PORT" "$PLAY_CLIP" >"$LOG/microphone-$attempt.log" 2>&1 &
   injector=$!
   sleep 2
@@ -221,10 +225,19 @@ for attempt in 1 2 3 4; do
       heard_it=yes
     fi
   fi
+  stopped_it=no
   if kill -0 "$injector" 2>/dev/null; then
     kill -TERM "$injector" 2>/dev/null || true # a proper end hands the microphone back
+    stopped_it=yes
   fi
-  wait "$injector" 2>/dev/null || true
+  injector_status=0
+  wait "$injector" 2>/dev/null || injector_status=$?
+  # An injector that ended by itself must have ended well; one this script
+  # stopped is judged by whether the clip was played.
+  if [ "$stopped_it" = no ] && [ "$injector_status" -ne 0 ]; then
+    echo "the microphone injector exited with $injector_status in attempt $attempt" >&2
+    heard_it=no
+  fi
   [ "$heard_it" = yes ] && break
 done
 if [ "$heard_it" != yes ]; then
@@ -248,9 +261,10 @@ app_notifications() {
 }
 # Not `app_notifications | grep -q`: grep -q ends early, the pipe breaks, and
 # pipefail then reports failure although the notification is there.
-wait_for 30 "the notification of app.heem.client on the phone" "app_notifications >\"$EVIDENCE/dumpsys-notification.txt\" && grep -q 'Heem proof' \"$EVIDENCE/dumpsys-notification.txt\""
+# Only this attempt's own title counts, not one an earlier attempt posted.
+wait_for 30 "the notification '$NOTIFICATION_TITLE' of app.heem.client on the phone" "app_notifications >\"$EVIDENCE/dumpsys-notification.txt\" && grep -qF '$NOTIFICATION_TITLE' \"$EVIDENCE/dumpsys-notification.txt\""
 app_notifications >"$EVIDENCE/dumpsys-notification.txt"
-grep -q 'Heem proof' "$EVIDENCE/dumpsys-notification.txt"
+grep -qF "$NOTIFICATION_TITLE" "$EVIDENCE/dumpsys-notification.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
 adb shell cmd statusbar expand-notifications

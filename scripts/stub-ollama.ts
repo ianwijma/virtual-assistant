@@ -55,7 +55,15 @@ Bun.serve({
     let text: string;
     if (callTool) {
       armed -= 1;
-      const call = { name: "notifications.send", arguments: toolArgs };
+      // The proof gives each attempt its own title, so a notification of an
+      // earlier attempt is told apart from this one's.
+      const marker = process.env.STUB_TITLE_FILE
+        ? (await Bun.file(process.env.STUB_TITLE_FILE).text()).trim()
+        : "";
+      const call = {
+        name: "notifications.send",
+        arguments: marker ? { ...toolArgs, title: marker } : toolArgs,
+      };
       text = lines(piece("", { tool_calls: [{ function: call }] }), end);
     } else {
       text = lines(piece("Done. "), piece("I sent it."), end);
