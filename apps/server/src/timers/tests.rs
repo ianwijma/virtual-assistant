@@ -1218,3 +1218,28 @@ fn a_stale_label_edit_does_not_bring_back_the_deadline_that_rang() {
     assert_eq!(held.label, "wake");
     assert_eq!(held.next_due_at, Some(tuesday));
 }
+
+#[test]
+fn one_more_minute_queued_before_the_ring_is_accepted_after_a_fallback_ring() {
+    let g = gated();
+    let due_at = START + 50_000;
+    // The server rings the household devices, the phone among them, as a fallback.
+    block_on(g.timers.tick());
+    assert!(!g.sent().is_empty());
+    // The kitchen then reports its own ring, and pushes the minute it queued
+    // before it, based on the set (version 1).
+    assert!(matches!(
+        g.push("kitchen", pushed_rang(ID1, due_at)),
+        Appended::Stored(_)
+    ));
+    let extend = NewEvent {
+        change: Some(ChangeId("extend".to_owned())),
+        kind: "timer.extended".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(1)),
+        by: None,
+        data: json!({ "timer_id": ID1, "added_ms": 60_000, "next_due_at": due_at + 60_000 }),
+    };
+    let pushed = g.push("kitchen", extend);
+    assert!(matches!(pushed, Appended::Stored(_)), "{pushed:?}");
+}
