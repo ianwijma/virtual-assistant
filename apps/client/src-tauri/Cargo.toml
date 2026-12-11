@@ -33,6 +33,7 @@ tauri = { version = "2.13.0", features = [] }
 
 # Android uses the system's own discovery API, not mdns-sd.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
 mdns-sd = { version = "0.22.1", default-features = false }
 
 [dev-dependencies]
