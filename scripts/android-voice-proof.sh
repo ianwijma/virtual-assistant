@@ -246,7 +246,9 @@ say "the notification (B)"
 app_notifications() {
   adb shell dumpsys notification --noredact | awk '/NotificationRecord\(/{keep = ($0 ~ /pkg=app\.heem\.client/)} keep'
 }
-wait_for 30 "the notification of app.heem.client on the phone" "app_notifications | grep -q 'Heem proof'"
+# Not `app_notifications | grep -q`: grep -q ends early, the pipe breaks, and
+# pipefail then reports failure although the notification is there.
+wait_for 30 "the notification of app.heem.client on the phone" "app_notifications >\"$EVIDENCE/dumpsys-notification.txt\" && grep -q 'Heem proof' \"$EVIDENCE/dumpsys-notification.txt\""
 app_notifications >"$EVIDENCE/dumpsys-notification.txt"
 grep -q 'Heem proof' "$EVIDENCE/dumpsys-notification.txt"
 adb shell input keyevent KEYCODE_WAKEUP
