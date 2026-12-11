@@ -148,28 +148,47 @@ impl SharedOutbox {
         })
         .await
     }
+    /// Waits until `session` is no longer the one the outbox is for.
+    async fn session_over(&self, session: SessionId) {
+        futures::future::poll_fn(|cx| {
+            self.waker.register(cx.waker());
+            let current = self.outbox.lock().unwrap_or_else(|e| e.into_inner()).session;
+            if current == Some(session) {
+                Poll::Pending
+            } else {
+                Poll::Ready(())
+            }
+        })
+        .await
+    }
 }
 
 /// Send what is queued, in order, each item to the connection it was made
 /// for. An item the link refuses (an older connection, not signed in) is
-/// dropped. Only this future waits on the network.
+/// dropped. Only this future waits on the network. A send that is still
+/// waiting when its connection ends is dropped: a stalled write must not
+/// hold up the next connection.
 pub async fn send_outgoing(outbox: &SharedOutbox, link: &dyn VoiceLink) {
     loop {
         let (session, item) = outbox.next().await;
-        match item {
-            Outgoing::Mic(bytes) => {
-                link.send_binary(session, bytes).await;
+        let send = async {
+            match item {
+                Outgoing::Mic(bytes) => link.send_binary(session, bytes).await,
+                Outgoing::Report { played, .. } => link.send_played(session, played).await,
             }
-            Outgoing::Report { played, .. } => {
-                link.send_played(session, played).await;
-            }
-        }
+        };
+        let _ = futures::future::select(
+            std::pin::pin!(send),
+            std::pin::pin!(outbox.session_over(session)),
+        )
+        .await;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::future::Future;
 
     fn report(samples_played: u64, playback_stopped: bool) -> Played {
         Played {
@@ -218,6 +237,50 @@ mod tests {
             1,
             "progress reports were merged"
         );
+    }
+
+    #[test]
+    fn a_send_that_stalls_is_dropped_when_its_session_ends() {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        /// Session 1 never completes a send; others are recorded.
+        #[derive(Default)]
+        struct StalledLink {
+            sent: Mutex<Vec<(SessionId, Vec<u8>)>>,
+            started: AtomicUsize,
+        }
+        #[async_trait::async_trait]
+        impl VoiceLink for StalledLink {
+            async fn send_binary(&self, session: SessionId, bytes: Vec<u8>) -> bool {
+                self.started.fetch_add(1, Ordering::SeqCst);
+                if session == SessionId(1) {
+                    futures::future::pending().await
+                }
+                self.sent.lock().unwrap().push((session, bytes));
+                true
+            }
+            async fn send_played(&self, _: SessionId, _: Played) -> bool {
+                true
+            }
+        }
+
+        let outbox = SharedOutbox::default();
+        let link = StalledLink::default();
+        outbox.on_session_event(SessionEvent::SignedIn(SessionId(1)));
+        outbox.push_mic(vec![1]);
+
+        let mut sender = std::pin::pin!(send_outgoing(&outbox, &link));
+        let waker = futures::task::noop_waker();
+        let mut cx = std::task::Context::from_waker(&waker);
+        assert!(sender.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(link.started.load(Ordering::SeqCst), 1);
+
+        outbox.on_session_event(SessionEvent::Ended(SessionId(1)));
+        outbox.on_session_event(SessionEvent::SignedIn(SessionId(2)));
+        outbox.push_mic(vec![2]);
+        assert!(sender.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(*link.sent.lock().unwrap(), vec![(SessionId(2), vec![2])]);
     }
 
     #[test]
