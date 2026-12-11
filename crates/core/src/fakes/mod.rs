@@ -3,6 +3,7 @@
 //! They live in the library, not behind `cfg(test)`, so other crates can use them.
 
 mod clock;
+mod device_timers;
 mod event_log;
 mod last_page;
 mod list_tool;
@@ -38,6 +39,7 @@ pub fn memory_sync_stores() -> SyncStores {
 }
 
 pub use clock::FakeClock;
+pub use device_timers::MemoryDeviceTimerStore;
 pub use event_log::MemoryEventLog;
 pub use last_page::MemoryLastPage;
 pub use list_tool::ListTool;

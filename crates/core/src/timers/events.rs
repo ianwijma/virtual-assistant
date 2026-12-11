@@ -55,7 +55,7 @@ fn wire_weekday(day: Weekday) -> wire::Weekday {
     }
 }
 
-fn core_weekday(day: wire::Weekday) -> Weekday {
+pub(super) fn core_weekday(day: wire::Weekday) -> Weekday {
     match day {
         wire::Weekday::Monday => Weekday::Monday,
         wire::Weekday::Tuesday => Weekday::Tuesday,
@@ -79,6 +79,8 @@ pub fn timer_set_payload(timer: &Timer) -> wire::TimerSet {
         duration_ms: timer.duration_ms,
         minute_of_day: timer.minute_of_day,
         repeat_days: timer.repeat_days.iter().map(|d| wire_weekday(*d)).collect(),
+        // A duration timer counts from when it was set, so a device that reads
+        // the event later still gets the same due time.
         started_at: (timer.kind == TimerKind::Timer).then_some(timer.created_at),
         next_due_at: timer.next_due_at,
     }
