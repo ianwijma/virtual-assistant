@@ -276,6 +276,13 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
+34. When may a device first send microphone audio to the server? a) Only
+    once the server has signed the device in on that connection. b) As
+    soon as the connection is open, also during set-up before sign-in.
+    Suggested answer: a). No room audio leaves the device before the
+    household knows it; "Desktop voice" is built this way.
+    (from 2. Next, Clients) [desktop]
+
 ## 1. Now
 
 ## 2. Next
