@@ -715,29 +715,35 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod1 : com.sun.jna.Cal
     fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceVoiceListenerMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "showNotification")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "showNotification")
 internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `playSpeechFrame`: UniffiCallbackInterfaceVoiceListenerMethod0? = null,
     @JvmField internal var `speechStateChanged`: UniffiCallbackInterfaceVoiceListenerMethod1? = null,
-    @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
+    @JvmField internal var `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
+    @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `playSpeechFrame`: UniffiCallbackInterfaceVoiceListenerMethod0? = null,
         `speechStateChanged`: UniffiCallbackInterfaceVoiceListenerMethod1? = null,
-        `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
-    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`showNotification`,), Structure.ByValue
+        `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
+        `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
+    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`showNotification`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceVoiceListener) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `playSpeechFrame` = other.`playSpeechFrame`
         `speechStateChanged` = other.`speechStateChanged`
+        `voiceSessionEnded` = other.`voiceSessionEnded`
         `showNotification` = other.`showNotification`
     }
 
@@ -783,6 +789,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_speech_state_changed(
     ): Int
+    external fun uniffi_heem_bridge_checksum_method_voicelistener_voice_session_ended(
+    ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_show_notification(
     ): Int
     external fun ffi_heem_bridge_uniffi_contract_version(
@@ -817,17 +825,19 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_speech_state_changed(`ptr`: Long,`state`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_bridge_fn_method_voicelistener_voice_session_ended(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_show_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_listen(`listener`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_bridge_fn_func_voice_microphone_frame(`pcm`: RustBuffer.ByValue,`playbackHeadSamples`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_heem_bridge_fn_func_voice_microphone_frame(`pcm`: RustBuffer.ByValue,`trackGeneration`: Long,`playbackHeadSamples`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_playback_report(`samplesPlayed`: Long,`outputDelayMs`: Int,`playbackStopped`: Byte,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_bridge_fn_func_voice_speech_reset(uniffi_out_err: Pointer, 
+    external fun uniffi_heem_bridge_fn_func_voice_speech_reset(`trackGeneration`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_bridge_fn_func_voice_speech_written(`pcm`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_heem_bridge_fn_func_voice_speech_written(`pcm`: RustBuffer.ByValue,`trackGeneration`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_unlisten(uniffi_out_err: Pointer, 
     ): Unit
@@ -953,16 +963,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_func_voice_listen() and 0xFFFF) != 58928) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_func_voice_microphone_frame() and 0xFFFF) != 56613) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_microphone_frame() and 0xFFFF) != 60050) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_playback_report() and 0xFFFF) != 25609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_func_voice_speech_reset() and 0xFFFF) != 8319) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_speech_reset() and 0xFFFF) != 55398) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_func_voice_speech_written() and 0xFFFF) != 8434) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_speech_written() and 0xFFFF) != 49565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_unlisten() and 0xFFFF) != 19907) {
@@ -974,7 +984,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_speech_state_changed() and 0xFFFF) != 14679) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 59628) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_voice_session_ended() and 0xFFFF) != 24360) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 27888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1434,6 +1447,13 @@ public interface VoiceListener {
     fun `speechStateChanged`(`state`: kotlin.String)
     
     /**
+     * The connection's session ended: drop what is queued and stop the
+     * track, without reporting (the server's session is gone). Start a new
+     * track generation (`voice_speech_reset`).
+     */
+    fun `voiceSessionEnded`()
+    
+    /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
      */
     fun `showNotification`(`notificationId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
@@ -1596,6 +1616,23 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
 
     
     /**
+     * The connection's session ended: drop what is queued and stop the
+     * track, without reporting (the server's session is gone). Start a new
+     * track generation (`voice_speech_reset`).
+     */override fun `voiceSessionEnded`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_method_voicelistener_voice_session_ended(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
      */override fun `showNotification`(`notificationId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
         = 
@@ -1655,7 +1692,18 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod2 {
+    internal object `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`voiceSessionEnded`(
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod3 {
         override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1688,6 +1736,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
         uniffiClone,
         `playSpeechFrame`,
         `speechStateChanged`,
+        `voiceSessionEnded`,
         `showNotification`,
     )
 
@@ -1751,17 +1800,19 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
     
 
         /**
-         * One 20 ms microphone frame (640 bytes) and the speech track's playback
-         * head: the samples it has played since it started (0 when it has not).
-         * Echo is taken out, then the frame goes to the server. A frame of another
-         * size is ignored.
-         */ fun `voiceMicrophoneFrame`(`pcm`: kotlin.ByteArray, `playbackHeadSamples`: kotlin.ULong)
+         * One 20 ms microphone frame (640 bytes), the track generation the head
+         * belongs to, and the speech track's playback head: the samples it has
+         * played since it started (0 when it has not). Echo is taken out, then the
+         * frame goes to the server. A frame of another size is ignored. A frame of
+         * a stale track generation is sent, but no played speech is fed for it.
+         */ fun `voiceMicrophoneFrame`(`pcm`: kotlin.ByteArray, `trackGeneration`: kotlin.ULong, `playbackHeadSamples`: kotlin.ULong)
         = 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_heem_bridge_fn_func_voice_microphone_frame(
     
         
         FfiConverterByteArray.lower(`pcm`),
+        FfiConverterULong.lower(`trackGeneration`),
         FfiConverterULong.lower(`playbackHeadSamples`),_status)
 }
     
@@ -1783,28 +1834,32 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
     
 
         /**
-         * The speech track was flushed or restarted: its playback head starts from
-         * zero and nothing written is left to play.
-         */ fun `voiceSpeechReset`()
+         * A new track generation starts (after a flush, a recreated track or the end
+         * of a session): its playback head starts from zero and nothing written is
+         * left to play. Earlier generations are ignored from now on.
+         */ fun `voiceSpeechReset`(`trackGeneration`: kotlin.ULong)
         = 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_heem_bridge_fn_func_voice_speech_reset(
     
-        _status)
+        
+        FfiConverterULong.lower(`trackGeneration`),_status)
 }
     
     
 
         /**
          * The bytes of speech (16-bit little-endian, any length) the speech track
-         * accepted from a write. Call it with the count the write returned.
-         */ fun `voiceSpeechWritten`(`pcm`: kotlin.ByteArray)
+         * accepted from a write, with the track generation it was written to. Call
+         * it with the count the write returned. Ignored when the generation is stale.
+         */ fun `voiceSpeechWritten`(`pcm`: kotlin.ByteArray, `trackGeneration`: kotlin.ULong)
         = 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_heem_bridge_fn_func_voice_speech_written(
     
         
-        FfiConverterByteArray.lower(`pcm`),_status)
+        FfiConverterByteArray.lower(`pcm`),
+        FfiConverterULong.lower(`trackGeneration`),_status)
 }
     
     
