@@ -206,6 +206,12 @@ A shortcut also mutes the microphone for the assistant.
 
 ## Open questions
 
+- How long does a device stay Listening after the wake word when nothing
+  is said, and which part ends it? Today nothing ends it, so a lone wake
+  word keeps the device listening until the next speech.
+  Suggested answer: 8 seconds, like the window after "keep listening",
+  as a setting of the assistant with that default; the server's voice
+  start-up ends it and logs a false wake.
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
