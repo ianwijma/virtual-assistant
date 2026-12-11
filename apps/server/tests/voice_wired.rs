@@ -19,11 +19,13 @@ use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice}
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
+use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
 use heem_protocol::ids::Credential;
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
+use heem_server::enrolment::VoiceStore;
 use heem_server::voice::encode_speech;
 use heem_voice::stream::LoudnessGate;
 
@@ -819,4 +821,79 @@ async fn stop_said_while_speaking_interrupts() {
     );
     assert_eq!(heard.states.last(), Some(&DeviceState::Idle));
     setup.server.shutdown().await;
+}
+
+fn fake_engines() -> VoiceEngines {
+    VoiceEngines {
+        speech_to_text: Arc::new(ScriptedStt::new(vec![""])),
+        text_to_speech: Arc::new(FakeTextToSpeech::new()),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speech_gate: Arc::new(|| Box::new(LoudnessGate)),
+    }
+}
+
+#[tokio::test]
+async fn enrolment_is_kept_after_a_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut client = TestClient::connect(&server).await;
+    client.hello(None).await;
+    client.set_mail_account(&sink).await;
+    client.sign_in_personal(&sink, "admin@example.org").await;
+    server.state.voice.set_engines(fake_engines());
+    server
+        .state
+        .assistants
+        .create(NewAssistant {
+            wake_phrases: vec![AssistantWakePhrase {
+                phrase: "Hey Jeff".to_string(),
+                other_spellings: Vec::new(),
+            }],
+            ..NewAssistant::default_household("Jeff", "scripted", "test-model")
+        })
+        .unwrap();
+
+    // Five recordings of one wake word and the five sentences.
+    let sound = vec![AudioFrame {
+        samples: vec![1000; FRAME_SAMPLES],
+    }];
+    // Sentences only: the wake word the server asks for is missing.
+    let sentences_only = (0..5)
+        .map(|index| EnrolmentRecording {
+            kind: RecordingKind::Sentence { index },
+            frames: sound.clone(),
+        })
+        .collect();
+    let refused: EnrolmentRefused = client
+        .ask(&Submit {
+            recordings: sentences_only,
+        })
+        .await;
+    assert_eq!(refused.reason, "too few recordings");
+    let mut recordings = Vec::new();
+    for _ in 0..5 {
+        recordings.push(EnrolmentRecording {
+            kind: RecordingKind::WakeWord {
+                phrase: "Hey Jeff".to_string(),
+            },
+            frames: sound.clone(),
+        });
+    }
+    for index in 0..5 {
+        recordings.push(EnrolmentRecording {
+            kind: RecordingKind::Sentence { index },
+            frames: sound.clone(),
+        });
+    }
+    let _: Done = client.ask(&Submit { recordings }).await;
+    drop(client);
+    server.shutdown().await;
+
+    let server = start_server(folder.path()).await;
+    let people = server.state.voice_store.people_with_recordings().unwrap();
+    assert_eq!(people.len(), 1, "one person enrolled: {people:?}");
+    let found = server.state.voice_store.voiceprint(&people[0]).unwrap();
+    assert!(found.is_some(), "the voiceprint is kept");
+    server.shutdown().await;
 }
