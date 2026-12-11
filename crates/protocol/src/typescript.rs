@@ -7,8 +7,9 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, character, devices, figure, health, ids, layouts,
-    notifications, people, permission, reference, rooms, session, setup, signin, sync, voice,
+    admin, admin_logs, assistants, audio, character, devices, figure, health, ids, layouts, lists,
+    notifications, people, permission, reference, rooms, session, setup, signin, sync, timers,
+    voice,
 };
 
 const HEADER: &str = "\
@@ -289,6 +290,30 @@ pub fn protocol_ts() -> String {
     o.message::<admin_logs::SettingChangeUndone>();
     o.message::<admin_logs::ListAdminAccess>();
     o.message::<admin_logs::AdminAccessListed>();
+    // Timers.
+    o.plain::<timers::TimerKind>();
+    o.plain::<timers::TimerState>();
+    o.plain::<timers::TimerSet>();
+    o.plain::<timers::TimerChanged>();
+    o.plain::<timers::TimerPaused>();
+    o.plain::<timers::TimerResumed>();
+    o.plain::<timers::TimerExtended>();
+    o.plain::<timers::TimerRestarted>();
+    o.plain::<timers::TimerRang>();
+    o.plain::<timers::TimerStopped>();
+    o.plain::<timers::TimerCancelled>();
+    o.plain::<timers::TimerEntry>();
+    o.message::<timers::TimersList>();
+    o.message::<timers::TimersListed>();
+    // Lists.
+    o.plain::<lists::ListCreated>();
+    o.plain::<lists::ListItemAdded>();
+    o.plain::<lists::ListItemChanged>();
+    o.plain::<lists::ListKindChanged>();
+    o.plain::<lists::ListItemEntry>();
+    o.plain::<lists::ListEntry>();
+    o.message::<lists::ListsList>();
+    o.message::<lists::ListsListed>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

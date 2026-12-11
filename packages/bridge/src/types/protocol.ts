@@ -2103,6 +2103,364 @@ entries: Array<AdminAccessEntry>,
  */
 older_entries_exist: boolean, };
 
+export type TimerKind = "timer" | "alarm" | "reminder";
+
+export type TimerState = "running" | "paused" | "ringing" | "done";
+
+export type TimerSet = { 
+/**
+ * The new timer.
+ */
+timer_id: string, 
+/**
+ * What it is.
+ */
+timer_kind: TimerKind, 
+/**
+ * Its label.
+ */
+label: string, 
+/**
+ * Whose it is. None for the household.
+ */
+owner_person_id?: PersonId, 
+/**
+ * Who set it, when known.
+ */
+set_by_person_id?: PersonId, 
+/**
+ * The device it was set on.
+ */
+set_on_device_id: DeviceId, 
+/**
+ * The device that rings it. None means the device it was set on.
+ */
+ring_on_device_id?: DeviceId, 
+/**
+ * The length of a timer.
+ */
+duration_ms?: number, 
+/**
+ * The time of day of an alarm or reminder, in minutes from midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The weekdays it repeats on, 0 is Monday.
+ */
+repeat_weekdays: Array<number>, 
+/**
+ * When it is next due.
+ */
+next_due_at?: number, 
+/**
+ * When it was made.
+ */
+created_at: Timestamp, };
+
+export type TimerChanged = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * The new label.
+ */
+label?: string, 
+/**
+ * The new length.
+ */
+duration_ms?: number, 
+/**
+ * The new time of day.
+ */
+minute_of_day?: number, 
+/**
+ * The new weekdays.
+ */
+repeat_weekdays?: Array<number>, 
+/**
+ * The new device that rings it.
+ */
+ring_on_device_id?: DeviceId, 
+/**
+ * The new due time.
+ */
+next_due_at?: number, 
+/**
+ * The new time left.
+ */
+remaining_ms?: number, };
+
+export type TimerPaused = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * The time left.
+ */
+remaining_ms: number, };
+
+export type TimerResumed = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * When it is due now.
+ */
+next_due_at: number, };
+
+export type TimerExtended = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * The time added.
+ */
+added_ms: number, 
+/**
+ * The new due time, for a running or ringing timer.
+ */
+next_due_at?: number, 
+/**
+ * The new time left, for a paused timer.
+ */
+remaining_ms?: number, };
+
+export type TimerRestarted = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * When it is due now.
+ */
+next_due_at: number, };
+
+export type TimerRang = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * The due time it rang for.
+ */
+due_at: number, 
+/**
+ * The device that rang it, when a device did.
+ */
+rang_on_device_id?: DeviceId, 
+/**
+ * When it rang.
+ */
+rang_at: Timestamp, };
+
+export type TimerStopped = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * The next due time, when it repeats.
+ */
+next_due_at?: number, };
+
+export type TimerCancelled = { 
+/**
+ * The timer.
+ */
+timer_id: string, };
+
+export type TimerEntry = { 
+/**
+ * The timer.
+ */
+timer_id: string, 
+/**
+ * What it is.
+ */
+timer_kind: TimerKind, 
+/**
+ * Its label.
+ */
+label: string, 
+/**
+ * Whose it is. None for the household.
+ */
+owner_person_id?: PersonId, 
+/**
+ * Who set it, when known.
+ */
+set_by_person_id?: PersonId, 
+/**
+ * The device it was set on.
+ */
+set_on_device_id: DeviceId, 
+/**
+ * The device that rings it.
+ */
+ring_on_device_id?: DeviceId, 
+/**
+ * The length of a timer.
+ */
+duration_ms?: number, 
+/**
+ * The time of day of an alarm or reminder, in minutes from midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The weekdays it repeats on, 0 is Monday.
+ */
+repeat_weekdays: Array<number>, 
+/**
+ * When it is next due.
+ */
+next_due_at?: number, 
+/**
+ * When it was made.
+ */
+created_at: Timestamp, 
+/**
+ * Where it is in its life.
+ */
+timer_state: TimerState, 
+/**
+ * The time left, while paused.
+ */
+remaining_ms?: number, 
+/**
+ * The sequence number of the last event of the record.
+ */
+timer_version: number, };
+
+export type TimersList = Record<symbol, never>;
+
+export type TimersListed = { 
+/**
+ * The timers, alarms and reminders.
+ */
+timers: Array<TimerEntry>, };
+
+export type ListCreated = { 
+/**
+ * The new list.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type ListItemAdded = { 
+/**
+ * The list the item is added to.
+ */
+list_id: ListId, 
+/**
+ * The new item's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, };
+
+export type ListItemChanged = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item.
+ */
+item_id: string, 
+/**
+ * The new text, when it changes.
+ */
+item_text?: string, 
+/**
+ * The new tick, when it changes.
+ */
+ticked?: boolean, 
+/**
+ * For an edit of an item the device added itself and has not yet seen from the
+ * server: the change id of that add. The server accepts such an edit (based on
+ * `Version(0)`) only when this add is the one it accepted.
+ */
+added_by_change?: ChangeId, };
+
+export type ListKindChanged = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type ListItemEntry = { 
+/**
+ * The item.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, 
+/**
+ * Whether it is ticked.
+ */
+ticked: boolean, 
+/**
+ * Who added it, when known.
+ */
+added_by_person_id?: PersonId, 
+/**
+ * When it was added.
+ */
+added_at: Timestamp, };
+
+export type ListEntry = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * Whose it is. None for the household.
+ */
+owner_person_id?: PersonId, 
+/**
+ * The sequence number of the last event of the record.
+ */
+list_version: number, 
+/**
+ * Its items.
+ */
+list_items: Array<ListItemEntry>, };
+
+export type ListsList = Record<symbol, never>;
+
+export type ListsListed = { 
+/**
+ * The lists.
+ */
+lists: Array<ListEntry>, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -2244,4 +2602,8 @@ export type Messages = {
   "logs.setting_change_undone": SettingChangeUndone,
   "logs.list_admin_access": ListAdminAccess,
   "logs.admin_access": AdminAccessListed,
+  "timers.list": TimersList,
+  "timers.listed": TimersListed,
+  "lists.list": ListsList,
+  "lists.listed": ListsListed,
 };

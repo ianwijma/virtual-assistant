@@ -1,10 +1,14 @@
 //! A few checks on the wire shape of the messages.
 
-use heem_protocol::ids::{LogId, PersonId};
+use heem_protocol::ids::{DeviceId, ListId, LogId, PersonId, Timestamp};
+use heem_protocol::lists::{ListEntry, ListItemEntry, ListsList, ListsListed};
 use heem_protocol::notifications::NotificationAction;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
+};
+use heem_protocol::timers::{
+    TimerEntry, TimerKind, TimerSet, TimerState, TimersList, TimersListed,
 };
 use heem_protocol::{Envelope, Message, MessageIds};
 
@@ -68,6 +72,105 @@ fn setup_messages_wire_shape() {
     assert_eq!(mail.security, MailSecurity::StartTls);
     assert_eq!(SetupSaved::TYPE, "setup.saved");
     assert_eq!(serde_json::to_string(&SetupSaved {}).unwrap(), "{}");
+}
+
+#[test]
+fn timers_list_and_listed_round_trip() {
+    let list = TimersList {};
+    assert_eq!(TimersList::TYPE, "timers.list");
+    let envelope = Envelope::new(MessageIds::new().next(), &list).unwrap();
+    assert_eq!(
+        envelope.to_json().unwrap(),
+        r#"{"type":"timers.list","id":1,"body":{}}"#
+    );
+
+    let listed = TimersListed {
+        timers: vec![TimerEntry {
+            timer_id: "t1".into(),
+            timer_kind: TimerKind::Timer,
+            label: "pasta".into(),
+            owner_person_id: None,
+            set_by_person_id: Some(PersonId("p".into())),
+            set_on_device_id: DeviceId("d".into()),
+            ring_on_device_id: None,
+            duration_ms: Some(600_000),
+            minute_of_day: None,
+            repeat_weekdays: vec![],
+            next_due_at: None,
+            created_at: Timestamp(1000),
+            timer_state: TimerState::Paused,
+            remaining_ms: Some(5000),
+            timer_version: 3,
+        }],
+    };
+    let envelope = Envelope::new(MessageIds::new().next(), &listed).unwrap();
+    let json = envelope.to_json().unwrap();
+    assert_eq!(
+        json,
+        r#"{"type":"timers.listed","id":1,"body":{"timers":[{"timer_id":"t1","timer_kind":"timer","label":"pasta","set_by_person_id":"p","set_on_device_id":"d","duration_ms":600000,"repeat_weekdays":[],"created_at":1000,"timer_state":"paused","remaining_ms":5000,"timer_version":3}]}}"#
+    );
+    let back = Envelope::from_json(&json).unwrap();
+    assert_eq!(back.decode::<TimersListed>().unwrap().unwrap(), listed);
+}
+
+#[test]
+fn timer_set_payload_json() {
+    let set = TimerSet {
+        timer_id: "t1".into(),
+        timer_kind: TimerKind::Alarm,
+        label: "wake".into(),
+        owner_person_id: Some(PersonId("p".into())),
+        set_by_person_id: None,
+        set_on_device_id: DeviceId("d".into()),
+        ring_on_device_id: None,
+        duration_ms: None,
+        minute_of_day: Some(450),
+        repeat_weekdays: vec![0, 1],
+        next_due_at: Some(2000),
+        created_at: Timestamp(1000),
+    };
+    let json = serde_json::to_string(&set).unwrap();
+    assert_eq!(
+        json,
+        r#"{"timer_id":"t1","timer_kind":"alarm","label":"wake","owner_person_id":"p","set_on_device_id":"d","minute_of_day":450,"repeat_weekdays":[0,1],"next_due_at":2000,"created_at":1000}"#
+    );
+    assert_eq!(serde_json::from_str::<TimerSet>(&json).unwrap(), set);
+}
+
+#[test]
+fn lists_list_and_listed_round_trip() {
+    let list = ListsList {};
+    assert_eq!(ListsList::TYPE, "lists.list");
+    let envelope = Envelope::new(MessageIds::new().next(), &list).unwrap();
+    assert_eq!(
+        envelope.to_json().unwrap(),
+        r#"{"type":"lists.list","id":1,"body":{}}"#
+    );
+
+    let listed = ListsListed {
+        lists: vec![ListEntry {
+            list_id: ListId("shopping".into()),
+            list_name: "Shopping".into(),
+            list_kind: "checklist".into(),
+            owner_person_id: Some(PersonId("p".into())),
+            list_version: 2,
+            list_items: vec![ListItemEntry {
+                item_id: "i1".into(),
+                item_text: "milk".into(),
+                ticked: false,
+                added_by_person_id: None,
+                added_at: Timestamp(1000),
+            }],
+        }],
+    };
+    let envelope = Envelope::new(MessageIds::new().next(), &listed).unwrap();
+    let json = envelope.to_json().unwrap();
+    assert_eq!(
+        json,
+        r#"{"type":"lists.listed","id":1,"body":{"lists":[{"list_id":"shopping","list_name":"Shopping","list_kind":"checklist","owner_person_id":"p","list_version":2,"list_items":[{"item_id":"i1","item_text":"milk","ticked":false,"added_at":1000}]}]}}"#
+    );
+    let back = Envelope::from_json(&json).unwrap();
+    assert_eq!(back.decode::<ListsListed>().unwrap().unwrap(), listed);
 }
 
 #[test]
