@@ -390,6 +390,8 @@ Admin pages: people and devices (suggested answers and readings):
    [vault]
 46. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
+   For now the native client pings every 15 s, counts a connection lost
+   after 30 s without any frame, and gives a dial 10 s.
 47. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
