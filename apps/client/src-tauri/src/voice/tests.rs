@@ -54,23 +54,39 @@ fn speech_like_noise(seed: u32, samples: usize, amplitude: f32) -> Vec<i16> {
 
 /// A recogniser that hears loudness: speech starts after three loud frames,
 /// and the turn ends after four quiet frames that follow loud ones. So only
-/// real sound in the microphone makes a turn. The text of the n-th stream is
-/// the n-th of the script, the last one again after that.
+/// real sound in the microphone makes a turn. What the text of a turn is
+/// depends on how loud it was (see [`words_for_peak`]), so a turn is
+/// transcribed by what was said, not by when it came.
 struct LoudnessStt {
-    texts: Vec<&'static str>,
-    opened: AtomicUsize,
-    /// Turns that ended, over all streams.
-    turns: Arc<AtomicUsize>,
+    /// The text of every turn that ended, in order, over all streams.
+    heard: Arc<Mutex<Vec<String>>>,
+}
+
+/// The loudness of what the person says: a request and a stop.
+const REQUEST_AMPLITUDE: f32 = 6000.0;
+const STOP_AMPLITUDE: f32 = 12000.0;
+
+/// The text of a turn by its loudest sample. The bands are far apart so the
+/// echo canceller's change of loudness does not move a turn into another
+/// band. Anything quieter than a request is the echo of the speaker.
+fn words_for_peak(peak: i32) -> &'static str {
+    if peak > 9000 {
+        "stop"
+    } else if peak > 4000 {
+        ANSWER
+    } else {
+        "echo"
+    }
 }
 
 /// Where one recogniser stream has got to.
 struct Hearing {
     audio: Stream<'static, AudioFrame>,
-    text: String,
+    peak: i32,
     loud_frames: usize,
     quiet_frames: usize,
     queued: VecDeque<SttEvent>,
-    turns: Arc<AtomicUsize>,
+    heard: Arc<Mutex<Vec<String>>>,
 }
 
 #[async_trait::async_trait]
@@ -80,14 +96,13 @@ impl SpeechToText for LoudnessStt {
         _settings: SttSettings,
         audio: Stream<'static, AudioFrame>,
     ) -> Result<Stream<'static, SttEvent>, PortError> {
-        let opened = self.opened.fetch_add(1, Ordering::SeqCst);
         let hearing = Hearing {
             audio,
-            text: self.texts[opened.min(self.texts.len() - 1)].to_string(),
+            peak: 0,
             loud_frames: 0,
             quiet_frames: 0,
             queued: VecDeque::new(),
-            turns: self.turns.clone(),
+            heard: self.heard.clone(),
         };
         Ok(boxed(futures::stream::unfold(
             hearing,
@@ -101,16 +116,22 @@ impl SpeechToText for LoudnessStt {
                     if loud {
                         hearing.loud_frames += 1;
                         hearing.quiet_frames = 0;
+                        let loudest = frame.samples.iter().map(|s| i32::from(*s).abs()).max();
+                        hearing.peak = hearing.peak.max(loudest.unwrap_or(0));
                         if hearing.loud_frames == 3 {
                             hearing.queued.push_back(SttEvent::SpeechStarted);
                         }
                     } else if hearing.loud_frames >= 3 {
                         hearing.quiet_frames += 1;
                         if hearing.quiet_frames == 4 {
-                            hearing.turns.fetch_add(1, Ordering::SeqCst);
+                            let text = words_for_peak(hearing.peak);
+                            hearing.heard.lock().unwrap().push(text.to_string());
                             hearing.queued.push_back(SttEvent::EndOfTurn {
-                                text: hearing.text.clone(),
+                                text: text.to_string(),
                             });
+                            hearing.peak = 0;
+                            hearing.loud_frames = 0;
+                            hearing.quiet_frames = 0;
                         }
                     }
                 }
@@ -121,7 +142,11 @@ impl SpeechToText for LoudnessStt {
 
 /// A speech maker whose frames are speech-like noise, with the word times
 /// of the fake one stretched to match.
-struct NoisySpeech(FakeTextToSpeech);
+/// It can hold back every clause after the first for a while.
+struct NoisySpeech {
+    speech: FakeTextToSpeech,
+    hold_after_first: Option<Duration>,
+}
 
 #[async_trait::async_trait]
 impl TextToSpeech for NoisySpeech {
@@ -130,8 +155,14 @@ impl TextToSpeech for NoisySpeech {
         voice: Voice,
         clauses: Stream<'static, Clause>,
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
-        let chunks = self.0.speak(voice, clauses).await?;
-        Ok(boxed(chunks.map(|mut chunk| {
+        let chunks = self.speech.speak(voice, clauses).await?;
+        let hold = self.hold_after_first;
+        Ok(boxed(chunks.then(move |mut chunk| async move {
+            if let Some(hold) = hold
+                && chunk.clause >= 1
+            {
+                tokio::time::sleep(hold).await;
+            }
             let words = chunk.frames.len();
             let samples = words * FRAMES_PER_WORD * FRAME_SAMPLES;
             chunk.frames = speech_like_noise(chunk.clause + 1, samples, 3000.0)
@@ -164,6 +195,8 @@ struct RoomState {
     person: VecDeque<i16>,
     /// How often the speaker was stopped.
     stops: usize,
+    /// What the speaker had played since its last stop, at each stop.
+    played_at_stop: Vec<u64>,
 }
 
 /// The room: a speaker that plays in real time, and a microphone that hears
@@ -180,10 +213,10 @@ impl Room {
     }
 
     /// The person speaks: this much loud speech, then silence.
-    fn person_says(&self, seed: u32, frames: usize) {
+    fn person_says(&self, seed: u32, frames: usize, amplitude: f32) {
         self.state()
             .person
-            .extend(speech_like_noise(seed, frames * FRAME_SAMPLES, 6000.0));
+            .extend(speech_like_noise(seed, frames * FRAME_SAMPLES, amplitude));
     }
 
     fn played_total(&self) -> u64 {
@@ -254,6 +287,8 @@ impl SoundOut for Room {
     async fn stop(&self) {
         let mut state = self.state();
         state.to_play.clear();
+        let played = state.played_since_stop;
+        state.played_at_stop.push(played);
         state.played_since_stop = 0;
         state.stops += 1;
     }
@@ -266,10 +301,31 @@ impl SoundOut for Room {
     }
 }
 
+/// What the voice reported, and how often the speaker had been stopped when
+/// it did.
+struct Report {
+    played: Played,
+    stops_before: usize,
+}
+
 /// The relay as the voice's link, which notes what the voice reported.
 struct RecordingLink {
     relay: Arc<RelayCore>,
-    played: Mutex<Vec<Played>>,
+    room: Room,
+    played: Mutex<Vec<Report>>,
+}
+
+impl RecordingLink {
+    /// The reports that said the speech was stopped.
+    fn stop_reports(&self) -> Vec<(Played, usize)> {
+        self.played
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|report| report.played.playback_stopped)
+            .map(|report| (report.played.clone(), report.stops_before))
+            .collect()
+    }
 }
 
 #[async_trait::async_trait]
@@ -279,7 +335,10 @@ impl VoiceLink for RecordingLink {
     }
 
     async fn send_played(&self, played: Played) -> bool {
-        self.played.lock().unwrap().push(played.clone());
+        self.played.lock().unwrap().push(Report {
+            played: played.clone(),
+            stops_before: self.room.stops(),
+        });
         self.relay.send_message(&played).await
     }
 }
@@ -293,15 +352,21 @@ struct Desk {
     states: Arc<Mutex<Vec<DeviceState>>>,
     /// Frames of speech the server sent.
     speech_frames: Arc<AtomicUsize>,
-    /// Turns the recogniser heard.
-    turns: Arc<AtomicUsize>,
+    /// The text of every turn the recogniser heard, in order.
+    heard: Arc<Mutex<Vec<String>>>,
     _data: tempfile::TempDir,
     _sink: SmtpSink,
     _ui: Ui,
 }
 
 impl Desk {
-    async fn start(texts: Vec<&'static str>, echo: EchoCancelling) -> Self {
+    async fn start(echo: EchoCancelling) -> Self {
+        Self::start_holding(echo, None).await
+    }
+
+    /// `hold_after_first`: how long the speech maker holds back each clause
+    /// after the first.
+    async fn start_holding(echo: EchoCancelling, hold_after_first: Option<Duration>) -> Self {
         let data = tempfile::tempdir().unwrap();
         let mut config = ServerConfig::new(data.path());
         config.https_port = 0;
@@ -342,14 +407,15 @@ impl Desk {
             .conversations
             .providers()
             .insert("scripted", provider);
-        let turns = Arc::new(AtomicUsize::new(0));
+        let heard = Arc::new(Mutex::new(Vec::new()));
         server.state.voice.set_engines(VoiceEngines {
             speech_to_text: Arc::new(LoudnessStt {
-                texts,
-                opened: AtomicUsize::new(0),
-                turns: turns.clone(),
+                heard: heard.clone(),
             }),
-            text_to_speech: Arc::new(NoisySpeech(FakeTextToSpeech::new())),
+            text_to_speech: Arc::new(NoisySpeech {
+                speech: FakeTextToSpeech::new(),
+                hold_after_first,
+            }),
             speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
             speech_gate: Arc::new(|| Box::new(LoudnessGate)),
         });
@@ -427,6 +493,7 @@ impl Desk {
 
         let link = Arc::new(RecordingLink {
             relay,
+            room: room.clone(),
             played: Mutex::new(Vec::new()),
         });
         tokio::spawn(voice.run(link.clone()));
@@ -436,7 +503,7 @@ impl Desk {
             link,
             states,
             speech_frames,
-            turns,
+            heard,
             _data: data,
             _sink: sink,
             _ui: ui,
@@ -463,6 +530,11 @@ impl Desk {
     fn speaker_caught_up(&self) -> bool {
         let sent = self.speech_frames.load(Ordering::SeqCst) as u64;
         sent > 0 && self.room.played_total() >= sent * FRAME_SAMPLES as u64
+    }
+
+    /// The text of the turns heard so far.
+    fn heard(&self) -> Vec<String> {
+        self.heard.lock().unwrap().clone()
     }
 
     /// The server has left `Speaking` after it started.
@@ -495,8 +567,8 @@ const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * FRAME_SAMPLES) as u64;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wake_it() {
-    let desk = Desk::start(vec![ANSWER, ANSWER], EchoCancelling::On).await;
-    desk.room.person_says(77, 25);
+    let desk = Desk::start(EchoCancelling::On).await;
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
 
     assert!(
         wait_for(Duration::from_secs(15), || desk.answer_over()
@@ -514,7 +586,7 @@ async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wa
         desk.speech_frames.load(Ordering::SeqCst) >= 150,
         "a long answer was sent"
     );
-    assert_eq!(desk.turns.load(Ordering::SeqCst), 1, "one turn only");
+    assert_eq!(desk.heard(), vec![ANSWER], "only the request was heard");
     let states = desk.states_while_answering();
     assert!(
         !states.contains(&DeviceState::Listening),
@@ -527,11 +599,12 @@ async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wa
 // The control: without echo cancelling the answer's own sound is heard.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_echo_cancelling_the_reply_wakes_it() {
-    let desk = Desk::start(vec![ANSWER, ANSWER], EchoCancelling::Off).await;
-    desk.room.person_says(77, 25);
+    let desk = Desk::start(EchoCancelling::Off).await;
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
 
+    let echo_heard = || desk.heard().iter().any(|text| text == "echo");
     wait_for(Duration::from_secs(15), || {
-        desk.turns.load(Ordering::SeqCst) >= 2
+        echo_heard()
             || desk
                 .states_while_answering()
                 .contains(&DeviceState::Listening)
@@ -540,23 +613,23 @@ async fn without_echo_cancelling_the_reply_wakes_it() {
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
-    let woken = desk.turns.load(Ordering::SeqCst) >= 2
+    let woken = echo_heard()
         || desk
             .states_while_answering()
             .contains(&DeviceState::Listening);
     assert!(
         woken,
-        "the echo made a turn or a pause: {:?}, {} turns",
+        "the echo was heard as a turn or made a pause: {:?}, heard {:?}",
         desk.states(),
-        desk.turns.load(Ordering::SeqCst)
+        desk.heard()
     );
     desk.server.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_said_while_the_reply_plays_interrupts_it() {
-    let desk = Desk::start(vec![ANSWER, "stop"], EchoCancelling::On).await;
-    desk.room.person_says(77, 25);
+    let desk = Desk::start(EchoCancelling::On).await;
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
     assert!(
         wait_for(Duration::from_secs(10), || desk
             .states()
@@ -567,20 +640,17 @@ async fn stop_said_while_the_reply_plays_interrupts_it() {
         desk.states()
     );
 
-    desk.room.person_says(99, 25);
+    desk.room.person_says(99, 25, STOP_AMPLITUDE);
     assert!(
         wait_for(Duration::from_secs(10), || desk.answer_over()).await,
         "the server leaves Speaking: {:?}",
         desk.states()
     );
     assert!(
-        wait_for(Duration::from_secs(5), || desk
+        wait_for(Duration::from_secs(5), || !desk
             .link
-            .played
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|played| played.playback_stopped))
+            .stop_reports()
+            .is_empty())
         .await,
         "the device says it stopped"
     );
@@ -592,16 +662,72 @@ async fn stop_said_while_the_reply_plays_interrupts_it() {
         desk.states()
     );
     assert!(desk.room.stops() >= 1, "the speaker was stopped");
+
+    // The device's own acknowledgement: one report that the speech stopped,
+    // sent after the speaker stopped, with what the speaker had played then.
+    let stop_reports = desk.link.stop_reports();
+    assert_eq!(stop_reports.len(), 1, "one stop report: {stop_reports:?}");
+    let (report, stops_before) = &stop_reports[0];
+    assert!(*stops_before >= 1, "sent after the speaker stopped");
+    assert_eq!(report.output_delay_ms, 0);
+    assert_eq!(
+        report.samples_played,
+        desk.room.state().played_at_stop[stops_before - 1],
+        "it names what the speaker had played when it stopped"
+    );
+
     let played = desk.room.played_total();
     assert!(
         played < ANSWER_SAMPLES,
-        "the answer was cut short: {played}, {:?}, {} turns, {:?}",
+        "the answer was cut short: {played}, {:?}, heard {:?}",
         desk.states(),
-        desk.turns.load(Ordering::SeqCst),
-        desk.link.played.lock().unwrap().last(),
+        desk.heard(),
     );
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert_eq!(desk.room.played_total(), played, "nothing plays after it");
     assert!(desk.speech_frames.load(Ordering::SeqCst) > 0);
+    desk.server.shutdown().await;
+}
+
+// The speaker has drained the first clause while the rest is still on its
+// way. Stop is said in that gap. The drain is progress, not a stop, so the
+// server is not wedged: it leaves Speaking and gets to Idle.
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_said_in_a_gap_of_the_speech_ends_the_answer() {
+    let desk = Desk::start_holding(EchoCancelling::On, Some(Duration::from_secs(4))).await;
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    assert!(
+        wait_for(Duration::from_secs(10), || desk.speaker_caught_up()).await,
+        "the first clause plays out: {:?}",
+        desk.states()
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        desk.states().last() == Some(&DeviceState::Speaking),
+        "still answering in the gap: {:?}",
+        desk.states()
+    );
+    assert!(
+        desk.link.stop_reports().is_empty(),
+        "the drain is not reported as a stop"
+    );
+
+    desk.room.person_says(99, 25, STOP_AMPLITUDE);
+    assert!(
+        wait_for(Duration::from_secs(3), || desk.answer_over()).await,
+        "the server leaves Speaking: {:?}",
+        desk.states()
+    );
+    assert!(
+        wait_for(Duration::from_secs(3), || desk.states().last()
+            == Some(&DeviceState::Idle))
+        .await,
+        "the server is idle, not wedged: {:?}",
+        desk.states()
+    );
+    assert!(
+        !desk.link.stop_reports().is_empty(),
+        "the stop was reported"
+    );
     desk.server.shutdown().await;
 }
