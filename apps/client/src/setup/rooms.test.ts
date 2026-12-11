@@ -1,5 +1,5 @@
 import type { Bridge } from "@heem/bridge";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { canonicalRoom, findRooms } from "./rooms";
 
 /** A bridge whose `request` answers with the given envelope. */
@@ -15,6 +15,30 @@ test("findRooms returns the names of the rooms the server lists", async () => {
     ],
   });
   expect(await findRooms(bridge)).toEqual(["Kitchen", "Study"]);
+});
+
+test("findRooms gives the names when the server answers late", async () => {
+  vi.useFakeTimers();
+  try {
+    const bridge = {
+      request: () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                type: "rooms.listed",
+                body: { rooms: [{ room: "study", room_name: "Study" }] },
+              }),
+            6000,
+          ),
+        ),
+    } as unknown as Bridge;
+    const rooms = findRooms(bridge);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await rooms).toEqual(["Study"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("canonicalRoom prefers the exact name over a case-insensitive one", () => {

@@ -15,7 +15,7 @@ import { connectServer } from "../chat/conversation";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
-import { type FoundServer, findServers } from "./serverSearch";
+import { type FoundServer, watchServers } from "./serverSearch";
 import { useWalk, walkVariant } from "./useWalk";
 
 const STEPS = 5;
@@ -184,24 +184,23 @@ function ServerPane(props: {
   onContinue: () => void;
 }) {
   const { walk, address, onChoose, onAddressChange } = props;
-  const [found, setFound] = useState<FoundServer[] | null>(null);
+  const [found, setFound] = useState<FoundServer[]>([]);
   const [typing, setTyping] = useState(false);
+  // A server that goes away stays chosen; the parent keeps its address.
+  const chosen = useRef(address);
+  chosen.current = address;
 
-  useEffect(() => {
-    let current = true;
-    findServers(walk).then((servers) => {
-      if (!current) return;
-      setFound(servers);
-      // Walk mode picks the first server found.
-      if (walk && servers[0])
-        onChoose(servers[0].address, servers[0].fingerprint);
-    });
-    return () => {
-      current = false;
-    };
-  }, [walk, onChoose]);
+  useEffect(
+    () =>
+      watchServers(walk, (servers) => {
+        setFound(servers);
+        // Walk mode picks the first server found.
+        if (walk && servers[0] && chosen.current === "")
+          onChoose(servers[0].address, servers[0].fingerprint);
+      }),
+    [walk, onChoose],
+  );
 
-  const typed = typing || (found !== null && found.length === 0);
   const confirm = () => props.onContinue();
   useWalk(walk, address ? "chosen" : null, confirm);
 
@@ -215,25 +214,21 @@ function ServerPane(props: {
       onBack={props.onBack}
       continueOff={address.trim() === ""}
       onContinue={confirm}
-      quietLink={
-        found === null
-          ? undefined
-          : {
-              label: typed ? "Show the servers found" : "Type the address",
-              onClick: () => setTyping(!typed),
-            }
-      }
+      quietLink={{
+        label: typing ? "Show the servers found" : "Type the address",
+        onClick: () => setTyping(!typing),
+      }}
     >
-      {found === null ? (
-        <div className="flex items-center justify-center gap-2 text-text-2">
-          <Loader /> Looking for servers
-        </div>
-      ) : typed ? (
+      {typing ? (
         <Field
           label="Server address"
           value={address}
           onValueChange={onAddressChange}
         />
+      ) : found.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 text-text-2">
+          <Loader /> Looking for servers
+        </div>
       ) : (
         <List kind="inset">
           {found.map((server) => (

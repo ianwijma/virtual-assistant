@@ -28,17 +28,14 @@ export function DevicePane(props: {
   const [room, setRoom] = useState(
     import.meta.env.DEV && walk && !roomsWalk ? "Living room" : "",
   );
-  // The server's rooms; null until they arrive, even late. Continue waits
-  // for them, but not longer than 5 seconds.
-  const [rooms, setRooms] = useState<string[] | null>(null);
-  const [roomsWaitOver, setRoomsWaitOver] = useState(false);
+  // The server's rooms: none until they arrive, even late. Nothing waits
+  // for them; a room typed before they come is matched when registering.
+  const [rooms, setRooms] = useState<string[]>([]);
   useEffect(() => {
     let current = true;
     findRooms(bridge).then((found) => current && setRooms(found));
-    const timer = setTimeout(() => setRoomsWaitOver(true), 5000);
     return () => {
       current = false;
-      clearTimeout(timer);
     };
   }, [bridge]);
   const [busy, setBusy] = useState(false);
@@ -52,7 +49,7 @@ export function DevicePane(props: {
       const registered = await register(bridge, {
         kind: props.kind,
         deviceName,
-        room: canonicalRoom(rooms ?? [], room),
+        room: canonicalRoom(rooms, room),
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
       else setApproval(true);
@@ -95,9 +92,7 @@ export function DevicePane(props: {
       title="Name this device"
       lead="Its name and room tell your devices apart."
       onBack={props.onBack}
-      continueOff={
-        deviceName.trim() === "" || (rooms === null && !roomsWaitOver)
-      }
+      continueOff={deviceName.trim() === ""}
       waiting={busy}
       onContinue={finish}
     >
@@ -108,7 +103,7 @@ export function DevicePane(props: {
         onValueChange={setDeviceName}
       />
       <RoomField
-        rooms={rooms ?? []}
+        rooms={rooms}
         value={room}
         onValueChange={setRoom}
         openAtStart={roomsWalk}
