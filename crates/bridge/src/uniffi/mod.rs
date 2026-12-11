@@ -16,7 +16,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, Either, select};
+use futures_timer::Delay;
 use heem_echo::EchoCanceller;
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
@@ -41,6 +42,9 @@ const MAX_QUEUED_REPORTS: usize = 16;
 
 /// A playback report that waited longer than this is dropped at send.
 const MAX_REPORT_AGE: Duration = Duration::from_secs(2);
+
+/// A write that takes longer than this is abandoned.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Notifications held while no listener is registered.
 const MAX_HELD_NOTIFICATIONS: usize = 32;
@@ -108,25 +112,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// What waits to be sent. Playback reports go first, so a stop report never
-/// sits behind microphone audio. Every item carries the session generation
-/// it was queued in; an item of an earlier session is never sent.
+/// sits behind microphone audio. The queues hold only the live session's
+/// items: a session start or end empties them, and nothing is queued between
+/// sessions.
 #[derive(Default)]
 struct Queues {
-    reports: VecDeque<(Instant, u64, Played)>,
-    sound: VecDeque<(Instant, u64, Vec<u8>)>,
-    /// The current session; `session_ended` moves it on.
-    generation: u64,
-    /// The handle of the live session. None between sessions: nothing is
-    /// queued then.
+    reports: VecDeque<(Instant, Played)>,
+    sound: VecDeque<(Instant, Vec<u8>)>,
+    /// The handle of the live session. None between sessions.
     session: Option<SessionSender>,
     closed: bool,
 }
 
-/// The queues and the wake-up of the task that sends them.
+/// The queues and the wake-ups of the task that sends them.
 #[derive(Default)]
 struct Outbox {
     queues: Mutex<Queues>,
     wake: Notify,
+    /// Told when the live session changes, for a write that waits on it.
+    session_changed: Notify,
 }
 
 impl Outbox {
@@ -136,8 +140,7 @@ impl Outbox {
             if queues.session.is_none() {
                 return;
             }
-            let generation = queues.generation;
-            queues.sound.push_back((Instant::now(), generation, bytes));
+            queues.sound.push_back((Instant::now(), bytes));
             while queues.sound.len() > MAX_QUEUED_FRAMES {
                 queues.sound.pop_front();
             }
@@ -151,17 +154,14 @@ impl Outbox {
             if queues.session.is_none() {
                 return;
             }
-            let generation = queues.generation;
-            queues
-                .reports
-                .push_back((Instant::now(), generation, played));
+            queues.reports.push_back((Instant::now(), played));
             // A progress report is replaced by a newer one; a stop report is
             // never dropped while its session lives.
             while queues.reports.len() > MAX_QUEUED_REPORTS {
                 match queues
                     .reports
                     .iter()
-                    .position(|(_, _, report)| !report.playback_stopped)
+                    .position(|(_, report)| !report.playback_stopped)
                 {
                     Some(index) => queues.reports.remove(index),
                     None => break,
@@ -173,27 +173,36 @@ impl Outbox {
 
     /// A session started: items are queued for it and sent through `sender`.
     fn start_session(&self, sender: SessionSender) {
-        let mut queues = lock(&self.queues);
-        queues.generation += 1;
-        queues.sound.clear();
-        queues.reports.clear();
-        queues.session = Some(sender);
+        self.replace_session(Some(sender));
     }
 
-    /// A session ended: nothing queued before now is sent, not even an item
-    /// the sender already took and has not yet sent. Nothing is queued until
-    /// the next session starts.
+    /// A session ended: what was queued is dropped, and a write of that
+    /// session that is still waiting is abandoned (`session_over`). Nothing
+    /// is queued until the next session starts.
     fn end_session(&self) {
-        let mut queues = lock(&self.queues);
-        queues.generation += 1;
-        queues.session = None;
-        queues.sound.clear();
-        queues.reports.clear();
+        self.replace_session(None);
     }
 
-    /// Whether an item taken in `generation` may still be sent.
-    fn is_current(&self, generation: u64) -> bool {
-        lock(&self.queues).generation == generation
+    fn replace_session(&self, session: Option<SessionSender>) {
+        {
+            let mut queues = lock(&self.queues);
+            queues.session = session;
+            queues.sound.clear();
+            queues.reports.clear();
+        }
+        self.session_changed.notify_waiters();
+    }
+
+    /// Waits until `sender`'s session is no longer the live one.
+    async fn session_over(&self, sender: &SessionSender) {
+        loop {
+            let mut changed = std::pin::pin!(self.session_changed.notified());
+            changed.as_mut().enable();
+            if lock(&self.queues).session.as_ref() != Some(sender) {
+                return;
+            }
+            changed.await;
+        }
     }
 
     fn close(&self) {
@@ -201,31 +210,46 @@ impl Outbox {
         self.wake.notify_one();
     }
 
-    /// The next item to send with the generation it was queued in and the
-    /// handle of its session, reports first. Microphone frames and progress
-    /// reports that waited too long are dropped; a stop report never expires.
-    /// `Err` when the outbox is closed.
-    fn take_next(&self) -> Result<Option<(u64, SessionSender, Outgoing)>, ()> {
+    /// The next item to send with the handle of its session, reports first.
+    /// Microphone frames and progress reports that waited too long are
+    /// dropped; a stop report never expires. `Err` when the outbox is closed.
+    fn take_next(&self) -> Result<Option<(SessionSender, Outgoing)>, ()> {
         let mut queues = lock(&self.queues);
         if queues.closed {
             return Err(());
         }
-        let current = queues.generation;
         let Some(session) = queues.session.clone() else {
             return Ok(None);
         };
-        while let Some((queued_at, generation, played)) = queues.reports.pop_front() {
-            let fresh = played.playback_stopped || queued_at.elapsed() <= MAX_REPORT_AGE;
-            if fresh && generation == current {
-                return Ok(Some((generation, session, Outgoing::Played(played))));
+        while let Some((queued_at, played)) = queues.reports.pop_front() {
+            if played.playback_stopped || queued_at.elapsed() <= MAX_REPORT_AGE {
+                return Ok(Some((session, Outgoing::Played(played))));
             }
         }
-        while let Some((queued_at, generation, bytes)) = queues.sound.pop_front() {
-            if queued_at.elapsed() <= MAX_FRAME_AGE && generation == current {
-                return Ok(Some((generation, session, Outgoing::Sound(bytes))));
+        while let Some((queued_at, bytes)) = queues.sound.pop_front() {
+            if queued_at.elapsed() <= MAX_FRAME_AGE {
+                return Ok(Some((session, Outgoing::Sound(bytes))));
             }
         }
         Ok(None)
+    }
+}
+
+/// Send one item with the handle of its session. The write is abandoned when
+/// that session ends or the write takes longer than `WRITE_TIMEOUT`, so a
+/// dead socket never holds up the next session's audio. False when the item
+/// was not sent.
+async fn send_item(outbox: &Outbox, sink: &Sink, session: SessionSender, item: Outgoing) -> bool {
+    let over = async {
+        select(
+            std::pin::pin!(outbox.session_over(&session)),
+            Delay::new(WRITE_TIMEOUT),
+        )
+        .await;
+    };
+    match select(sink(session.clone(), item), std::pin::pin!(over)).await {
+        Either::Left((sent, _)) => sent,
+        Either::Right(_) => false,
     }
 }
 
@@ -372,12 +396,8 @@ impl Hub {
             loop {
                 match sending.take_next() {
                     Err(()) => break,
-                    Ok(Some((generation, session, item))) => {
-                        // The session may have ended since the item was taken.
-                        if !sending.is_current(generation) {
-                            continue;
-                        }
-                        if !sink(session, item).await {
+                    Ok(Some((session, item))) => {
+                        if !send_item(&sending, &sink, session, item).await {
                             tracing::debug!("a voice item was not sent");
                         }
                     }
@@ -787,9 +807,9 @@ mod tests {
         });
         assert!(matches!(
             outbox.take_next(),
-            Ok(Some((_, _, Outgoing::Played(played)))) if played.samples_played == 5
+            Ok(Some((_, Outgoing::Played(played)))) if played.samples_played == 5
         ));
-        let Ok(Some((_, _, Outgoing::Sound(first)))) = outbox.take_next() else {
+        let Ok(Some((_, Outgoing::Sound(first)))) = outbox.take_next() else {
             panic!("no sound");
         };
         assert_eq!(first, vec![3]);
@@ -800,7 +820,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stop_report_survives_age_and_overflow_and_a_stale_item_is_not_sent() {
+    fn a_stop_report_survives_age_and_overflow() {
         let outbox = Outbox::default();
         outbox.start_session(live_sender());
         let stopped = |samples_played| Played {
@@ -824,15 +844,40 @@ mod tests {
                 entry.0 = old;
             }
         }
-        let Ok(Some((generation, _, Outgoing::Played(played)))) = outbox.take_next() else {
+        let Ok(Some((_, Outgoing::Played(played)))) = outbox.take_next() else {
             panic!("the stop report was lost");
         };
         assert!(played.playback_stopped && played.samples_played == 7);
         assert!(matches!(outbox.take_next(), Ok(None)));
-        // A taken item is not sent once the session has ended.
-        assert!(outbox.is_current(generation));
-        outbox.end_session();
-        assert!(!outbox.is_current(generation));
+    }
+
+    #[test]
+    fn a_write_that_waits_is_abandoned_when_its_session_ends_or_times_out() {
+        let outbox = Arc::new(Outbox::default());
+        let hanging: Sink = Arc::new(|_, _| Box::pin(futures::future::pending()));
+        let sound = || Outgoing::Sound(vec![1]);
+
+        // The session ends while the write waits: the sender goes on at once.
+        let sender = live_sender();
+        outbox.start_session(sender.clone());
+        let ending = outbox.clone();
+        let ended = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            ending.end_session();
+        });
+        let started = Instant::now();
+        let sent = futures::executor::block_on(send_item(&outbox, &hanging, sender, sound()));
+        ended.join().unwrap();
+        assert!(!sent);
+        assert!(started.elapsed() < WRITE_TIMEOUT);
+
+        // The session lives on but the write never finishes: the timeout.
+        let sender = live_sender();
+        outbox.start_session(sender.clone());
+        let started = Instant::now();
+        let sent = futures::executor::block_on(send_item(&outbox, &hanging, sender, sound()));
+        assert!(!sent);
+        assert!(started.elapsed() >= WRITE_TIMEOUT);
     }
 
     #[test]
@@ -850,7 +895,7 @@ mod tests {
 
         outbox.start_session(live_sender());
         outbox.push_sound(vec![4]);
-        let Ok(Some((_, _, Outgoing::Sound(bytes)))) = outbox.take_next() else {
+        let Ok(Some((_, Outgoing::Sound(bytes)))) = outbox.take_next() else {
             panic!("no sound");
         };
         assert_eq!(bytes, vec![4]);
