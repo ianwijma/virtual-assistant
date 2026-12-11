@@ -24,7 +24,11 @@ import {
   Search,
 } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
-import { createFakeFeaturesInterface, FEATURE_PAGES } from "../pages/features";
+import {
+  createFakeFeaturesInterface,
+  createServerFeaturesInterface,
+  SHOWN_PAGES,
+} from "../pages/features";
 import { destinationsFor, landingFor } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
 import {
@@ -52,7 +56,7 @@ const DESTINATIONS = [
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
   { name: "Vault", icon: Key, summary: "The secrets the server uses." },
-  ...FEATURE_PAGES.map((page) => ({
+  ...SHOWN_PAGES.map((page) => ({
     name: page.title,
     icon: page.icon,
     summary: page.summary,
@@ -106,7 +110,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     () =>
       (member
         ? undefined
-        : FEATURE_PAGES.find((page) => page.name === opened.featureName)
+        : SHOWN_PAGES.find((page) => page.name === opened.featureName)
             ?.title) ?? landingFor(member ? "member" : "admin"),
   );
   // The first admin is chosen on arrival.
@@ -139,7 +143,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // A features page is kept as "features/<page key>". Another destination
   // without a kept place of its own yet clears it back to "people", so a
   // reload does not return to a features page left earlier.
-  const keptFeature = FEATURE_PAGES.find(
+  const keptFeature = SHOWN_PAGES.find(
     (page) => page.title === destination,
   )?.name;
   useEffect(() => {
@@ -192,12 +196,18 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
   const shown = destinations.find((one) => one.name === destination);
-  // The features pages run against their fake until the protocol has them.
-  const features = useMemo(() => createFakeFeaturesInterface(), []);
+  // The built panel talks to the real server; the dev mock runs on the fake.
+  const features = useMemo(
+    () =>
+      onServer
+        ? createServerFeaturesInterface(bridge)
+        : createFakeFeaturesInterface(),
+    [bridge, onServer],
+  );
   // A features page brings its own list: the frame shows it in one wide column.
   const featurePage = member
     ? undefined
-    : FEATURE_PAGES.find((page) => page.title === destination);
+    : SHOWN_PAGES.find((page) => page.title === destination);
   // With two columns the third level (a person) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
