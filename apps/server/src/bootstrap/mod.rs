@@ -6,6 +6,7 @@ mod routes;
 mod speech;
 mod state;
 mod voice;
+mod voice_session;
 
 use std::fmt;
 use std::io;
@@ -27,6 +28,7 @@ pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
 pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
+pub use voice_session::{SummonerCheck, VoiceEngines, VoiceWiring};
 
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;

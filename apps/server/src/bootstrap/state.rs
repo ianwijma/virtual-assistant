@@ -22,6 +22,7 @@ use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
 use super::voice::{build_summoner, default_wake_sensitivity};
+use super::voice_session::VoiceWiring;
 use crate::access_log::AccessLog;
 use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
@@ -130,6 +131,8 @@ pub struct AppState {
     pub summoner: Arc<Mutex<Summoner>>,
     /// How easily each device wakes. Read from the settings at start and every minute.
     pub wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
+    /// Starts a device's voice loop, and holds the speech engines it runs on.
+    pub voice: Arc<VoiceWiring>,
 }
 
 impl AppState {
@@ -268,15 +271,27 @@ impl AppState {
             clock.clone(),
             summoning_log.clone(),
         )));
+        let voice_store = Arc::new(DatabaseVoiceStore::new(database.clone()));
+        let wake_sensitivity = Arc::new(RwLock::new(default_wake_sensitivity()));
+        let voice = Arc::new(VoiceWiring::new(
+            database.clone(),
+            clock.clone(),
+            assistants.clone(),
+            conversations.clone(),
+            summoner.clone(),
+            voice_store.clone(),
+            wake_sensitivity.clone(),
+        ));
         Ok(Self {
+            voice,
             admin,
             access_log,
             admin_logs,
-            voice_store: Arc::new(DatabaseVoiceStore::new(database.clone())),
+            voice_store,
             wrong_match_log: Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone())),
             summoning_log,
             summoner,
-            wake_sensitivity: Arc::new(RwLock::new(default_wake_sensitivity())),
+            wake_sensitivity,
             settings,
             layouts,
             notifications,
