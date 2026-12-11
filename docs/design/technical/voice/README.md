@@ -123,6 +123,15 @@ the device speaks.
   is open. Speech that is only overheard shows no state at all, not even
   "thinking", and is not answered. The server's summoner answers the
   question; the loop reaches it through an interface of its own.
+- **"A conversation is open" means a window the summoner opened.**
+  Reading: speech gets through without the wake word only right after
+  the wake word (the Listening state), in the follow-up state (after a
+  reply with "keep listening", or after a spoken notification), and when
+  the person talks over the answer. A finished answer without "keep
+  listening" ends it, and the next request needs the wake word again, as
+  [reply tags](reply-tags.md#follow-up-without-the-wake-word) says. This
+  is listed under "To confirm" in
+  [open questions](../../../open-questions.md#to-confirm).
 - **A spoken turn streams.** The conversations part has a spoken turn
   that answers in text pieces as they come, the way the voice loop
   speaks them. The server's start-up joins the voice loop to it.
@@ -171,3 +180,8 @@ These are targets to tune against, not gates.
   is that match, and which package builds it? The Echo cancelling
   package built only the canceller in `crates/voice/src/echo`; the match
   works on recognised text, which is the voice loop's part.
+  Found in Voice wired in the server: while the answer plays, sound
+  reaches the recogniser only after 2000 ms of speech (decision 1100),
+  so a short "stop" never interrupts. Its real-server test proves only
+  talking over the answer; the "stop" part of its "Done when" waits for
+  this answer.

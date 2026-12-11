@@ -197,7 +197,7 @@ with four fields:
   a wake word with its phrase, or a sentence with its number, and holds
   its audio frames as JSON, like `speech.voice_tested`.
 - The server answers `enrolment.done`, or `enrolment.refused { reason }`.
-- `enrolment.delete` removes the person's voiceprint.
+- `enrolment.delete` removes the person's voiceprint and recordings.
 - Only a signed-in person sends them, for their own voice. See
   [speaker identification](../voice/speaker-identification.md#the-enrolment-messages).
 

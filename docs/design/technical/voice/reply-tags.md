@@ -103,4 +103,11 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 ## Open questions
 
-None at the moment.
+- Who builds an assistant's tag offer from its figure's manifest, and
+  puts the tag section into the model's prompt? Today the running server
+  offers no figure tags, and the model is never told about any tag.
+  Suggested answer: Voice wired in the server builds the offer at
+  start-up from the assistant's stored figure (with no figure, the
+  system tags only), and a small pull request to
+  `apps/server/src/conversation` adds the offer's tag section to the
+  instructions of the spoken turn.
