@@ -7,12 +7,12 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
 use heem_core::character::{TagOffer, figure_tags_from_manifest};
+use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
-use heem_core::ports::PortError;
 use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner};
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
@@ -176,6 +176,7 @@ impl VoiceWiring {
             device.clone(),
             assistant.clone(),
             self.assistants.clone(),
+            self.database.clone(),
             self.summoner.clone(),
             self.wake_sensitivity.clone(),
             SpeakerOfRequest {
@@ -183,8 +184,7 @@ impl VoiceWiring {
                 policy,
             },
             state_sink.clone(),
-        )
-        .with_listen_after_wake(listen_after_wake_of(&self.database, &assistant));
+        );
         let link = summon_check.link();
         // A session that is still registered belongs to an older connection of the device.
         let earlier = self
@@ -205,8 +205,8 @@ impl VoiceWiring {
             self.summoner.clone(),
             policy,
             state_sink.clone(),
-            offer.prompt_section(),
-            self.voice_for(&record),
+            self.assistants.clone(),
+            self.database.clone(),
             link,
         ));
         let parts = VoiceParts {
@@ -253,29 +253,34 @@ impl VoiceWiring {
         }
     }
 
-    /// The assistant's voice, else the household's, else the default.
-    fn voice_for(&self, assistant: &Assistant) -> Voice {
-        let id = assistant
-            .voice_id
-            .clone()
-            .unwrap_or_else(|| self.household_text(SPEECH_VOICE, DEFAULT_SPEECH_VOICE));
-        Voice {
-            id,
-            language: assistant.language.clone(),
-        }
-    }
-
     /// A text setting of the household, or `fallback` when it is not set.
     fn household_text(&self, setting_key: &str, fallback: &str) -> String {
-        match self.settings.value(&SettingOwner::Household, setting_key) {
-            Ok(Some(value)) => value
-                .as_str()
-                .map_or_else(|| fallback.to_string(), str::to_string),
-            Ok(None) => fallback.to_string(),
-            Err(error) => {
-                tracing::warn!(%error, setting_key, "cannot read a speech setting");
-                fallback.to_string()
-            }
+        household_text(&self.settings, setting_key, fallback)
+    }
+}
+
+/// The assistant's voice, else the household's, else the default.
+fn voice_for(settings: &SqliteSettingStore, assistant: &Assistant) -> Voice {
+    let id = assistant
+        .voice_id
+        .clone()
+        .unwrap_or_else(|| household_text(settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE));
+    Voice {
+        id,
+        language: assistant.language.clone(),
+    }
+}
+
+/// A text setting of the household, or `fallback` when it is not set.
+fn household_text(settings: &SqliteSettingStore, setting_key: &str, fallback: &str) -> String {
+    match settings.value(&SettingOwner::Household, setting_key) {
+        Ok(Some(value)) => value
+            .as_str()
+            .map_or_else(|| fallback.to_string(), str::to_string),
+        Ok(None) => fallback.to_string(),
+        Err(error) => {
+            tracing::warn!(%error, setting_key, "cannot read a speech setting");
+            fallback.to_string()
         }
     }
 }
@@ -358,10 +363,10 @@ struct ConversationVoiceAssistant {
     state_sink: Arc<DeviceStateSink>,
     /// The spoken turn that waits to be finished.
     pending: Mutex<Option<SpokenEnding>>,
-    /// The tags the model may write, added to the instructions of every spoken turn.
-    tag_section: String,
-    /// The voice every answer of this session is spoken in.
-    voice: Voice,
+    /// Where the answering assistant's voice and figure are read, for each answer.
+    assistants: Arc<AssistantStore>,
+    /// Holds the household's speech settings, the voice of an assistant with none of its own.
+    settings: SqliteSettingStore,
     /// What the session shares with its check: the listen timer and the closed flag.
     link: Arc<SessionLink>,
 }
@@ -375,8 +380,8 @@ impl ConversationVoiceAssistant {
         summoner: Arc<Mutex<Summoner>>,
         policy: GuestPolicy,
         state_sink: Arc<DeviceStateSink>,
-        tag_section: String,
-        voice: Voice,
+        assistants: Arc<AssistantStore>,
+        database: Database,
         link: Arc<SessionLink>,
     ) -> Self {
         Self {
@@ -387,8 +392,8 @@ impl ConversationVoiceAssistant {
             policy,
             state_sink,
             pending: Mutex::new(None),
-            tag_section,
-            voice,
+            assistants,
+            settings: SqliteSettingStore::new(database),
             link,
         }
     }
@@ -462,14 +467,30 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistant(device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
+        // Each assistant answers as itself: its voice and its figure's tags (decision 1418).
+        let record = match self.assistants.get(&assistant) {
+            Ok(record) => record,
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the answering assistant");
+                None
+            }
+        };
+        let voice = match &record {
+            Some(record) => voice_for(&self.settings, record),
+            None => Voice {
+                id: household_text(&self.settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE),
+                language: household_text(&self.settings, SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
+            },
+        };
+        let offer = tag_offer_for(record.as_ref().and_then(|record| record.figure.as_ref()));
         let turn = match self
             .conversations
-            // The tag section comes from the startup's tag offer (decision 1412).
+            // The tag section comes from the answering assistant's tag offer (decision 1412).
             .spoken(
                 self.origin.clone(),
                 assistant,
                 request_text,
-                self.tag_section.clone(),
+                offer.prompt_section(),
             )
             .await
         {
@@ -489,11 +510,10 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if still_thinking {
             self.tick_while_thinking();
         }
-        // The session's voice and offer, as before; the tags wrapper holds the offer.
         Ok(AnswerStart {
             pieces: turn.pieces,
-            voice: self.voice.clone(),
-            tag_offer: None,
+            voice,
+            tag_offer: Some(offer),
         })
     }
 
@@ -552,9 +572,10 @@ pub struct SessionLink {
     device: DeviceId,
     summoner: Arc<Mutex<Summoner>>,
     state_sink: Arc<DeviceStateSink>,
-    /// How long the device listens with nothing said: after a wake word alone, and after a
-    /// talk-over.
-    listen_wait: Duration,
+    /// Holds the listening time of each assistant, read when the listen timer starts.
+    database: Database,
+    /// The assistant of the session, whose time counts when the summoner names none.
+    session_assistant: AssistantId,
     /// Counts the starts and the cancels of the listen timer, so a timer knows whether it
     /// is still the one that waits.
     listen_count: AtomicU64,
@@ -572,13 +593,15 @@ impl SessionLink {
         device: DeviceId,
         summoner: Arc<Mutex<Summoner>>,
         state_sink: Arc<DeviceStateSink>,
-        listen_wait: Duration,
+        database: Database,
+        session_assistant: AssistantId,
     ) -> Self {
         Self {
             device,
             summoner,
             state_sink,
-            listen_wait,
+            database,
+            session_assistant,
             listen_count: AtomicU64::new(0),
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
@@ -630,9 +653,18 @@ impl SessionLink {
     /// from this same start, nothing was said. The wake is false and the device goes Idle.
     fn start_listen_timer(self: &Arc<Self>) {
         let start = self.listen_count.fetch_add(1, Ordering::SeqCst) + 1;
+        // The assistant that was woken sets the time, read now so a change by the admin counts.
+        let woken = self
+            .summoner
+            .lock()
+            .unwrap()
+            .assistant(&self.device)
+            .cloned()
+            .unwrap_or_else(|| self.session_assistant.clone());
+        let listen_wait = listen_after_wake_of(&self.database, &woken);
         let link = self.clone();
         tokio::spawn(async move {
-            tokio::time::sleep(link.listen_wait).await;
+            tokio::time::sleep(listen_wait).await;
             if link.listen_count.load(Ordering::SeqCst) != start || link.is_closed() {
                 return;
             }
@@ -714,10 +746,12 @@ pub struct SummonerCheck {
 
 impl SummonerCheck {
     /// A check for one device and one assistant.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         device: DeviceId,
         assistant: AssistantId,
         assistants: Arc<AssistantStore>,
+        database: Database,
         summoner: Arc<Mutex<Summoner>>,
         wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
         speaker: SpeakerOfRequest,
@@ -727,7 +761,8 @@ impl SummonerCheck {
             device.clone(),
             summoner.clone(),
             state_sink.clone(),
-            LISTEN_AFTER_WAKE_DEFAULT,
+            database,
+            assistant.clone(),
         ));
         Self {
             device,
@@ -739,17 +774,6 @@ impl SummonerCheck {
             state_sink,
             link,
         }
-    }
-
-    /// Change how long the device listens after a wake word with nothing after it.
-    pub fn with_listen_after_wake(mut self, listen_after_wake: Duration) -> Self {
-        self.link = Arc::new(SessionLink::new(
-            self.device.clone(),
-            self.summoner.clone(),
-            self.state_sink.clone(),
-            listen_after_wake,
-        ));
-        self
     }
 
     /// What this check shares with the answer side of its session.
@@ -1198,10 +1222,8 @@ mod tests {
         Arc<Sent>,
     ) {
         let clock = Arc::new(RunningClock(std::time::Instant::now()));
-        let assistants = Arc::new(AssistantStore::new(
-            Database::open_in_memory().unwrap(),
-            clock.clone(),
-        ));
+        let database = Database::open_in_memory().unwrap();
+        let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
         let mut new = NewAssistant::default_household("Jeff", "openrouter", "model");
         new.wake_phrases.push(AssistantWakePhrase {
             phrase: "hey jeff".into(),
@@ -1226,6 +1248,7 @@ mod tests {
             kitchen(),
             made.id,
             assistants,
+            database,
             summoner.clone(),
             Arc::new(RwLock::new(WakeSensitivity::new(0.8))),
             SpeakerOfRequest {
@@ -1239,6 +1262,21 @@ mod tests {
             state_sink.clone(),
         );
         (check, summoner, state_sink, sent)
+    }
+
+    /// Store the listening time of the check's own assistant.
+    fn set_listening_window(check: &SummonerCheck, milliseconds: i64) {
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
+                     VALUES (?1, ?2)",
+                    rusqlite::params![check.assistant.0, milliseconds],
+                )
+            })
+            .unwrap();
     }
 
     fn for_assistant(text: &str) -> SummonVerdict {
@@ -1412,7 +1450,7 @@ mod tests {
     async fn a_lone_wake_word_ends_idle_with_a_false_wake() {
         let log = Arc::new(RecordingLog::default());
         let (check, summoner, _, sent) = rig_with_log(Some(PersonId("ian".into())), log.clone());
-        let check = check.with_listen_after_wake(Duration::from_millis(30));
+        set_listening_window(&check, 30);
         assert_eq!(
             check.check("Hey Jeff").await,
             SummonVerdict::NotForAssistant
@@ -1433,7 +1471,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_after_the_wake_word_is_not_cut_by_the_time_out() {
         let (check, summoner, _, _) = rig();
-        let check = check.with_listen_after_wake(Duration::from_millis(30));
+        set_listening_window(&check, 30);
         check.check("Hey Jeff").await;
         assert_eq!(check.check("what time").await, for_assistant("what time"));
         tokio::time::sleep(Duration::from_millis(150)).await;
