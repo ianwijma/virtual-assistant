@@ -85,11 +85,11 @@ struct SentPush {
 /// How often the relay looks for new changes in the outbox while connected.
 const OUTBOX_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The wait before the first try to reconnect to the start address. It
+/// The wait before the first try to reconnect to the signed-in server. It
 /// doubles on each failed try, and starts again after a connection got ready.
 const RECONNECT_FIRST_WAIT: Duration = Duration::from_secs(1);
 
-/// The longest wait between tries to reconnect to the start address.
+/// The longest wait between tries to reconnect to the signed-in server.
 const RECONNECT_LONGEST_WAIT: Duration = Duration::from_secs(30);
 
 /// How many outbox checks (about 10 s) a push waits for its result. Then its
@@ -113,6 +113,10 @@ struct State {
     signed_in: bool,
     /// The number of the open connection, set with `ready`.
     session: Option<SessionId>,
+    /// The `wss` URL of the last connection the server signed in. After a
+    /// lost connection `run` dials it again. An explicit `session.connect`
+    /// and `ForgetSignIn` clear it, so a server never signed in is not retried.
+    retry_url: Option<String>,
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
     /// A connection became ready since `run` last looked: it resets the
@@ -242,7 +246,8 @@ impl Eq for SessionSender {}
 
 impl SessionSender {
     /// A handle on `connection`, ready and signed in, for tests of the host.
-    #[cfg(all(test, feature = "android-voice"))]
+    #[cfg(test)]
+    #[allow(dead_code)] // used by the UniFFI module's tests, in the next pull request
     pub(crate) fn for_test(connection: Arc<dyn Connection>) -> Self {
         let session = SessionId(1);
         let state = State {
@@ -558,9 +563,11 @@ impl RelayCore {
     /// connection is closed. When a connection cannot be made, or drops, the
     /// UI gets `session.connect_failed` and the relay waits for the next
     /// `session.connect`. A relay made with [`new`](Self::new) first connects
-    /// to its start address, and when that connection is lost it tries it
-    /// again after a wait (1 s, doubling to 30 s, again from 1 s after a
-    /// connection got ready), unless the UI has asked for another server.
+    /// to its start address. After a connection that the server signed in is
+    /// lost, the relay tries that server again after a wait (1 s, doubling to
+    /// 30 s, again from 1 s after a connection got ready). A new
+    /// `session.connect` replaces that server and ends the wait. A server
+    /// that never signed in is not tried again.
     pub async fn run(&self, ui: Ui) {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
             return;
@@ -584,12 +591,10 @@ impl RelayCore {
                     None => break,
                 },
             };
-            let start = target.1.is_none();
-            let again = target.clone();
             next = self.session(target, &ui, &mut inbox).await;
-            if next.is_none() && start {
-                // The start address was lost. Go to the server the UI has
-                // asked for, else try the start address again after a wait.
+            if next.is_none() {
+                // The connection ended. Go to the server the UI has asked
+                // for, else try the last signed-in server again after a wait.
                 if std::mem::take(&mut lock(&self.state).was_ready) {
                     wait = RECONNECT_FIRST_WAIT;
                 }
@@ -597,11 +602,18 @@ impl RelayCore {
                     next = Some(self.accept(request));
                     continue;
                 }
+                if lock(&self.state).retry_url.is_none() {
+                    continue;
+                }
                 match select(Delay::new(wait), inbox.next()).await {
                     Either::Left(_) => {
                         wait = (wait * 2).min(RECONNECT_LONGEST_WAIT);
-                        lock(&self.state).connecting = true;
-                        next = Some(again);
+                        let mut state = lock(&self.state);
+                        // A `session.connect` may have cleared it meanwhile.
+                        if let Some(url) = state.retry_url.clone() {
+                            state.connecting = true;
+                            next = Some((url, None, state.attempt));
+                        }
                     }
                     Either::Right((Some(request), _)) => next = Some(self.accept(request)),
                     Either::Right((None, _)) => break,
@@ -798,6 +810,7 @@ impl RelayCore {
                         let first = open && !state.signed_in;
                         if open {
                             state.signed_in = true;
+                            state.retry_url = Some(url.to_owned());
                         }
                         first
                     };
@@ -1093,6 +1106,7 @@ impl Core for RelayCore {
             {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
+                state.retry_url = None;
                 state.sign_in_generation += 1;
             }
             if let Some(store) = &self.sign_in_store {
@@ -1119,6 +1133,7 @@ impl Core for RelayCore {
                     state.ready = None;
                     state.session = None;
                     state.signed_in = false;
+                    state.retry_url = None;
                     state.connecting = true;
                     state.attempt += 1;
                     state.waiting.clear();
@@ -1478,8 +1493,59 @@ mod tests {
         });
     }
 
+    /// The text of a `signin.granted`, as the server sends it.
+    fn granted_json() -> String {
+        let granted = Granted {
+            credential: Credential("secret".into()),
+            device: DeviceId("device-1".into()),
+            person: None,
+            role: None,
+        };
+        Envelope::new(MessageId(1), &granted)
+            .unwrap()
+            .to_json()
+            .unwrap()
+    }
+
+    /// Let the other futures run a few turns.
+    async fn turns(count: u32) {
+        let seen = std::cell::Cell::new(0);
+        wait_until(|| {
+            seen.set(seen.get() + 1);
+            seen.get() > count
+        })
+        .await;
+    }
+
     #[test]
-    fn a_lost_start_connection_is_tried_again() {
+    fn a_lost_signed_in_connection_is_tried_again() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                network.cut();
+                // The relay waits one second, then connects again.
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(again.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_server_that_never_signed_in_is_not_tried_again() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
         let bridge = Bridge::new(relay.clone());
@@ -1490,20 +1556,45 @@ mod tests {
                 assert_eq!(text(server.recv().await).kind, "session.hello");
                 wait_until(|| lock(&relay.state).ready.is_some()).await;
                 network.cut();
-                // The relay waits one second, then connects again.
                 wait_until(|| lock(&relay.state).ready.is_none()).await;
-                let mut again = loop {
+                // Longer than the first wait to reconnect.
+                Delay::new(RECONNECT_FIRST_WAIT * 3 / 2).await;
+                assert!(network.take_server_end().is_none());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_server_chosen_by_the_ui_is_tried_again_and_a_new_choice_preempts_the_wait() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                network.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                // A new choice goes at once, and the old server is forgotten.
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                let mut second = loop {
                     if let Some(server) = network.take_server_end() {
                         break server;
                     }
-                    let tries = std::cell::Cell::new(0);
-                    wait_until(|| {
-                        tries.set(tries.get() + 1);
-                        tries.get() > 1
-                    })
-                    .await;
+                    turns(1).await;
                 };
-                assert_eq!(text(again.recv().await).kind, "session.hello");
+                assert_eq!(text(second.recv().await).kind, "session.hello");
+                assert_eq!(
+                    lock(&relay.state).retry_url,
+                    None,
+                    "a server not yet signed in is not the one to retry"
+                );
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
@@ -1573,28 +1664,18 @@ mod tests {
             let script = async {
                 let mut server = network.take_server_end().unwrap();
                 text(server.recv().await);
-                let granted = Granted {
-                    credential: Credential("secret".into()),
-                    device: DeviceId("device-1".into()),
-                    person: None,
-                    role: None,
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                network.cut();
+                // The same relay run connects again, with the saved credential.
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
                 };
-                let envelope = Envelope::new(MessageId(1), &granted).unwrap();
-                server
-                    .send(Frame::Text(envelope.to_json().unwrap()))
-                    .unwrap();
-                network.cut();
-            };
-            run_until_done(relay.run(bridge.ui()), script).await;
-
-            let script = async {
-                let mut server = network.take_server_end().unwrap();
-                let hello = text(server.recv().await)
-                    .decode::<Hello>()
-                    .unwrap()
-                    .unwrap();
+                let hello = text(again.recv().await).decode::<Hello>().unwrap().unwrap();
                 assert_eq!(hello.credential, Some(Credential("secret".into())));
-                network.cut();
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
