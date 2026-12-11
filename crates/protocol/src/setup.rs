@@ -106,7 +106,7 @@ pub enum SetupRefusedReason {
     MailFailed,
     /// The first admin has not confirmed their email on this connection yet.
     AdminNotSignedIn,
-    /// The server cannot run this AI provider.
+    /// The server cannot run this AI or speech provider.
     ProviderNotSupported,
     /// The provider needs an API key, and neither the message nor the vault has one.
     ApiKeyMissing,
