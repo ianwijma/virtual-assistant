@@ -193,6 +193,11 @@ impl Outbox {
         self.session_changed.notify_waiters();
     }
 
+    /// Whether `sender`'s session is the live one.
+    fn is_live(&self, sender: &SessionSender) -> bool {
+        lock(&self.queues).session.as_ref() == Some(sender)
+    }
+
     /// Waits until `sender`'s session is no longer the live one.
     async fn session_over(&self, sender: &SessionSender) {
         loop {
@@ -254,7 +259,13 @@ async fn send_item(outbox: &Outbox, sink: &Sink, session: SessionSender, item: O
         )
     };
     match select(sink(session.clone(), item), std::pin::pin!(over)).await {
-        Either::Left((sent, _)) => sent,
+        Either::Left((sent, _)) => {
+            // A stop report that fails at once on the live session ends it too.
+            if !sent && is_stop_report && outbox.is_live(&session) {
+                session.end_session().await;
+            }
+            sent
+        }
         Either::Right((timed_out, _)) => {
             if timed_out && is_stop_report {
                 session.end_session().await;
@@ -939,6 +950,39 @@ mod tests {
         assert!(!futures::executor::block_on(send_item(
             &outbox,
             &hanging,
+            sender,
+            report(true)
+        )));
+        assert!(closed.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_stop_report_that_fails_at_once_ends_the_session() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let outbox = Outbox::default();
+        let failing: Sink = Arc::new(|_, _| Box::pin(async { false }));
+        let report = |playback_stopped| {
+            Outgoing::Played(Played {
+                samples_played: 1,
+                output_delay_ms: 0,
+                playback_stopped,
+            })
+        };
+        let closed = Arc::new(AtomicBool::new(false));
+        let sender = SessionSender::for_test(Arc::new(CloseSpy(closed.clone())));
+        outbox.start_session(sender.clone());
+
+        assert!(!futures::executor::block_on(send_item(
+            &outbox,
+            &failing,
+            sender.clone(),
+            report(false)
+        )));
+        assert!(!closed.load(Ordering::SeqCst));
+
+        assert!(!futures::executor::block_on(send_item(
+            &outbox,
+            &failing,
             sender,
             report(true)
         )));
