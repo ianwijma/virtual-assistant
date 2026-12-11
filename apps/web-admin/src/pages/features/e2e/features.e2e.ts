@@ -226,6 +226,18 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 }
 
+/** A screenshot at the width of a phone, then back to the desktop width. */
+async function phoneShot(page: Page, name: string, visibleText: string) {
+  if (!SHOTS) return;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.reload();
+  await expect(page.getByText(visibleText).first()).toBeVisible();
+  await shot(page, `${name}-375`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(page.getByText(visibleText).first()).toBeVisible();
+}
+
 const openPage = (page: Page, name: string) =>
   page
     .getByRole("button", { name: new RegExp(`^${name}`) })
@@ -266,6 +278,7 @@ test("the features pages show and save on a real server", async ({
       page.getByRole("button", { name: "Remove the rule for Everything" }),
     ).toBeVisible();
     await shot(page, "routing");
+    await phoneShot(page, "routing", "Quiet hours");
 
     // Feedback: a report is filed in the server's database (no model here),
     // then one fact and one log line are trimmed and saved.
@@ -276,6 +289,7 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByText("Wake word")).toBeVisible();
     await expect(page.getByText("lamp: off failed")).toBeVisible();
     await shot(page, "feedback");
+    await phoneShot(page, "feedback", "I said off twice.");
     await page
       .getByRole("button", { name: "Remove the fact Wake word" })
       .click();
