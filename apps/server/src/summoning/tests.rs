@@ -452,6 +452,36 @@ fn a_call_listens_at_once_and_never_closes_for_silence() {
 }
 
 #[test]
+fn a_call_listens_again_after_an_answer_and_needs_no_wake_word() {
+    let (mut summoner, _clock, log) = setup();
+    let hall = device("hall");
+    summoner.on_call_started(&hall, heem(), None);
+    summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &no_guests());
+    summoner.on_request_end(&hall, true);
+    summoner.on_answer_ready(&hall, &no_guests());
+    // Even with `listen`, a call has no follow-up window.
+    summoner.on_speaking_done(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert_eq!(summoner.speaker(&hall), None);
+    assert_eq!(
+        log.entries().last().unwrap().reason,
+        SummoningReason::CallListensAgain
+    );
+
+    // The next request, a failed answer and a stop word all end back at Listening.
+    summoner.on_request_end(&hall, true);
+    assert_eq!(summoner.state(&hall), SummoningState::Thinking);
+    summoner.on_answer_failed(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    summoner.on_request_end(&hall, false);
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    assert!(summoner.conversation_open(&hall));
+
+    summoner.on_call_ended(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+}
+
+#[test]
 fn a_call_on_a_household_device_has_no_speaker_until_it_is_identified() {
     let (mut summoner, _clock, _log) = setup();
     let hall = device("hall");

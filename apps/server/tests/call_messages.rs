@@ -17,7 +17,7 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
-use heem_protocol::voice::{Closed, DeviceState, Speaker, VoiceState, VoiceText};
+use heem_protocol::voice::{Closed, DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
@@ -154,12 +154,20 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
             ..NewAssistant::default_household("Jeff", "scripted", "test-model")
         })
         .unwrap();
-    let provider = Arc::new(ScriptedAiProvider::new(vec![vec![
-        AiEvent::Text("It is half past three.".to_string()),
-        AiEvent::Done {
-            stop: StopReason::Finished,
-        },
-    ]]));
+    let provider = Arc::new(ScriptedAiProvider::new(vec![
+        vec![
+            AiEvent::Text("It is half past three.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
+        vec![
+            AiEvent::Text("It is four o'clock.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
+    ]));
     server
         .state
         .conversations
@@ -228,6 +236,44 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
     assert_eq!(heard.heard_text(), "what time is it");
     assert!(
         heard.assistant_text().contains("It is half past three."),
+        "{}",
+        heard.assistant_text()
+    );
+
+    // 3b. The device has played all of it. The call listens again: a second request
+    // needs no wake word.
+    client
+        .send(&Played {
+            samples_played: 100_000_000,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    collect(&mut client, &mut heard, Duration::from_secs(5), |heard| {
+        heard
+            .states
+            .last()
+            .is_some_and(|state| state.state == DeviceState::Listening)
+    })
+    .await;
+    assert_eq!(
+        heard.states.last().map(|state| state.state),
+        Some(DeviceState::Listening),
+        "{:?}",
+        heard.states
+    );
+    say(&mut client, 6, 4).await;
+    collect(&mut client, &mut heard, Duration::from_secs(5), |heard| {
+        heard
+            .texts
+            .iter()
+            .filter(|text| text.from == Speaker::Assistant && text.done)
+            .count()
+            == 2
+    })
+    .await;
+    assert!(
+        heard.assistant_text().contains("It is four o'clock."),
         "{}",
         heard.assistant_text()
     );

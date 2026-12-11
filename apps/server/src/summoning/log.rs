@@ -78,6 +78,8 @@ pub enum SummoningReason {
     CallStarted,
     /// A call start came while the device was busy.
     CallStartIgnoredBusy,
+    /// A turn of a call ended: the call listens for the next request, with no wake word.
+    CallListensAgain,
 }
 
 impl SummoningReason {
@@ -119,6 +121,7 @@ impl SummoningReason {
             Self::CallEnded => "call_ended",
             Self::CallStarted => "call_started",
             Self::CallStartIgnoredBusy => "call_start_ignored_busy",
+            Self::CallListensAgain => "call_listens_again",
         }
     }
 
@@ -170,6 +173,7 @@ impl SummoningReason {
             Self::CallEnded => "the call was ended".to_string(),
             Self::CallStarted => "call started, listening".to_string(),
             Self::CallStartIgnoredBusy => "call start ignored, device busy".to_string(),
+            Self::CallListensAgain => "the call listens for the next request".to_string(),
         }
     }
 }

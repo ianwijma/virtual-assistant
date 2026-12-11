@@ -747,6 +747,10 @@ impl SessionLink {
     /// The device listens and nothing is said yet: when the time is up and it still listens
     /// from this same start, nothing was said. The wake is false and the device goes Idle.
     fn start_listen_timer(self: &Arc<Self>) {
+        // A call listens until it ends: no time is set.
+        if self.summoner.lock().unwrap().in_call(&self.device) {
+            return;
+        }
         let start = self.listen_count.fetch_add(1, Ordering::SeqCst) + 1;
         // The assistant that was woken sets the time, read now so a change by the admin counts.
         let woken = self
