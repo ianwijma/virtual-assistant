@@ -1,4 +1,11 @@
-import type { LogFilter } from "@heem/bridge";
+import type {
+  AdminAccessEntry,
+  LogFilter,
+  LogPagePosition,
+  RequestTimelineEntry,
+  SettingChangeLogEntry,
+  SummoningDecisionEntry,
+} from "@heem/bridge";
 
 const DAY = 86_400_000;
 
@@ -129,13 +136,15 @@ export function filterOf(
 ): LogFilter {
   const filter: LogFilter = {};
   if (chosen.range === "Custom range…") {
-    // From is the start of its local day, To the end (23:59:59.999) of its.
+    // From is the start of its local day. `until` is inclusive, so To is
+    // the last millisecond before the next local day starts.
     const from = dayOf(chosen.custom?.from ?? "");
     const to = dayOf(chosen.custom?.to ?? "");
     if (from) filter.since = from.getTime();
     if (to) {
-      to.setHours(23, 59, 59, 999);
-      filter.until = to.getTime();
+      filter.until =
+        new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).getTime() -
+        1;
     }
   }
   const since = sinceOf(chosen.range, now);
@@ -143,6 +152,40 @@ export function filterOf(
   if (chosen.person) filter.person = chosen.person;
   if (chosen.device) filter.device = chosen.device;
   return filter;
+}
+
+/** The position of a row in its log: what the next, older page starts after. */
+export function positionOf(
+  view: "requests",
+  row: RequestTimelineEntry,
+): LogPagePosition;
+export function positionOf(
+  view: "summoning",
+  row: SummoningDecisionEntry,
+): LogPagePosition;
+export function positionOf(
+  view: "audit",
+  row: SettingChangeLogEntry,
+): LogPagePosition;
+export function positionOf(
+  view: "access",
+  row: AdminAccessEntry,
+): LogPagePosition;
+export function positionOf(view: string, row: unknown): LogPagePosition {
+  if (view === "requests") {
+    const one = row as RequestTimelineEntry;
+    return { at: one.finished_at, entry_id: one.request_timeline_id };
+  }
+  if (view === "summoning") {
+    const one = row as SummoningDecisionEntry;
+    return { at: one.decided_at, entry_id: one.decision_id };
+  }
+  if (view === "audit") {
+    const one = row as SettingChangeLogEntry;
+    return { at: one.changed_at, entry_id: one.setting_change_id };
+  }
+  const one = row as AdminAccessEntry;
+  return { at: one.accessed_at, entry_id: one.admin_access_entry_id };
 }
 
 /** A setting value as short text. */

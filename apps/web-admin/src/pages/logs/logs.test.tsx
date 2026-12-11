@@ -4,6 +4,7 @@ import {
   dayLabel,
   filterOf,
   groupByDay,
+  positionOf,
   rangeLabel,
   sinceOf,
   stepsOf,
@@ -52,14 +53,14 @@ describe("log rows", () => {
     const custom = { from: "2026-12-03", to: "2026-12-10" };
     expect(filterOf({ range: "Custom range…", custom }, Date.now())).toEqual({
       since: new Date(2026, 11, 3).getTime(),
-      until: new Date(2026, 11, 10, 23, 59, 59, 999).getTime(),
+      until: new Date(2026, 11, 11).getTime() - 1,
     });
     expect(
       filterOf(
         { range: "Custom range…", custom: { from: "", to: "2026-12-10" } },
         Date.now(),
       ),
-    ).toEqual({ until: new Date(2026, 11, 10, 23, 59, 59, 999).getTime() });
+    ).toEqual({ until: new Date(2026, 11, 11).getTime() - 1 });
     expect(rangeLabel("Custom range…", custom)).toBe("3 Dec – 10 Dec");
     expect(rangeLabel("Custom range…", { from: "2026-12-03", to: "" })).toBe(
       "From 3 Dec",
@@ -71,15 +72,15 @@ describe("the fake logs api", () => {
   it("filters by person and undoes a change", async () => {
     const api = createFakeLogsApi();
     expect(
-      (await api.listTimelines({ person: "p2" })).map(
+      (await api.listTimelines({ person: "p2" })).rows.map(
         (one) => one.request_timeline_id,
       ),
     ).toEqual([1]);
-    const before = await api.listSettingChanges({});
+    const before = (await api.listSettingChanges({})).rows;
     const target = before.find((one) => one.undoable);
     expect(target).toBeDefined();
     await api.undoSettingChange(target?.setting_change_id ?? 0);
-    const after = await api.listSettingChanges({});
+    const after = (await api.listSettingChanges({})).rows;
     expect(
       after.find((one) => one.setting_change_id === target?.setting_change_id)
         ?.undone,
@@ -87,5 +88,30 @@ describe("the fake logs api", () => {
     expect(
       after.some((one) => one.undoes_setting_change_id !== undefined),
     ).toBe(true);
+  });
+
+  it("pages by 200, newest first, after the last row", async () => {
+    const now = Date.now();
+    const more = Array.from({ length: 210 }, (_, place) => ({
+      decision_id: 100 + place,
+      decided_at: now - 3 * 86_400_000 - place * 1000,
+      device: "d1",
+      from_state: "idle",
+      to_state: "listening",
+      reason_code: "wake_word",
+      reason_text: `Older decision ${place}`,
+    }));
+    const api = createFakeLogsApi(now, more);
+    const first = await api.listSummoning({});
+    expect(first.rows).toHaveLength(200);
+    expect(first.olderEntriesExist).toBe(true);
+    const last = first.rows[first.rows.length - 1];
+    if (!last) throw new Error("no rows");
+    const second = await api.listSummoning({}, positionOf("summoning", last));
+    expect(second.rows).toHaveLength(12);
+    expect(second.olderEntriesExist).toBe(false);
+    expect(second.rows[second.rows.length - 1]?.reason_text).toBe(
+      "Older decision 209",
+    );
   });
 });

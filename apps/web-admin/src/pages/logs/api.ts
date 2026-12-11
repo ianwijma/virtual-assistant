@@ -3,22 +3,40 @@ import type {
   Bridge,
   ListedDevice,
   LogFilter,
+  LogPagePosition,
   RequestTimelineEntry,
   SettingChangeLogEntry,
   SummoningDecisionEntry,
 } from "@heem/bridge";
 import { listPeopleOnServer, type Person } from "../../setup/firstRun";
 
+const PAGE_SIZE = 200;
+
+/** One page of a log, newest first, and whether older entries exist. */
+export type LogPage<T> = { rows: T[]; olderEntriesExist: boolean };
+
 /**
- * The calls of the log pages. Each list is newest first, at most 200.
- * Only the newest 200 are read: there is no paging yet (the design is silent).
+ * The calls of the log pages. Each list is newest first, 200 a page. Pass
+ * the position of the last row as `before` to read the next, older page.
  */
 export type LogsApi = {
-  listTimelines(filter: LogFilter): Promise<RequestTimelineEntry[]>;
-  listSummoning(filter: LogFilter): Promise<SummoningDecisionEntry[]>;
-  listSettingChanges(filter: LogFilter): Promise<SettingChangeLogEntry[]>;
+  listTimelines(
+    filter: LogFilter,
+    before?: LogPagePosition,
+  ): Promise<LogPage<RequestTimelineEntry>>;
+  listSummoning(
+    filter: LogFilter,
+    before?: LogPagePosition,
+  ): Promise<LogPage<SummoningDecisionEntry>>;
+  listSettingChanges(
+    filter: LogFilter,
+    before?: LogPagePosition,
+  ): Promise<LogPage<SettingChangeLogEntry>>;
   undoSettingChange(settingChangeId: number): Promise<void>;
-  listAdminAccess(filter: LogFilter): Promise<AdminAccessEntry[]>;
+  listAdminAccess(
+    filter: LogFilter,
+    before?: LogPagePosition,
+  ): Promise<LogPage<AdminAccessEntry>>;
   listPeople(): Promise<Person[]>;
   listDevices(): Promise<{ id: string; name: string }[]>;
 };
@@ -43,29 +61,50 @@ function refusal(answer: { type: string; body: unknown }): Error {
 /** The logs of the real server. Rejects with one line when it refuses. */
 export function createServerLogsApi(bridge: Bridge): LogsApi {
   return {
-    async listTimelines(filter) {
-      const answer = await bridge.request("logs.list_timelines", { filter });
+    async listTimelines(filter, before) {
+      const answer = await bridge.request("logs.list_timelines", {
+        filter,
+        ...(before ? { before } : {}),
+      });
       if (answer.type !== "logs.timelines") throw refusal(answer);
-      return (
-        (answer.body as { timelines?: RequestTimelineEntry[] }).timelines ?? []
-      );
+      const body = answer.body as {
+        timelines?: RequestTimelineEntry[];
+        older_entries_exist?: boolean;
+      };
+      return {
+        rows: body.timelines ?? [],
+        olderEntriesExist: body.older_entries_exist ?? false,
+      };
     },
-    async listSummoning(filter) {
-      const answer = await bridge.request("logs.list_summoning", { filter });
+    async listSummoning(filter, before) {
+      const answer = await bridge.request("logs.list_summoning", {
+        filter,
+        ...(before ? { before } : {}),
+      });
       if (answer.type !== "logs.summoning") throw refusal(answer);
-      return (
-        (answer.body as { decisions?: SummoningDecisionEntry[] }).decisions ??
-        []
-      );
+      const body = answer.body as {
+        decisions?: SummoningDecisionEntry[];
+        older_entries_exist?: boolean;
+      };
+      return {
+        rows: body.decisions ?? [],
+        olderEntriesExist: body.older_entries_exist ?? false,
+      };
     },
-    async listSettingChanges(filter) {
+    async listSettingChanges(filter, before) {
       const answer = await bridge.request("logs.list_setting_changes", {
         filter,
+        ...(before ? { before } : {}),
       });
       if (answer.type !== "logs.setting_changes") throw refusal(answer);
-      return (
-        (answer.body as { changes?: SettingChangeLogEntry[] }).changes ?? []
-      );
+      const body = answer.body as {
+        changes?: SettingChangeLogEntry[];
+        older_entries_exist?: boolean;
+      };
+      return {
+        rows: body.changes ?? [],
+        olderEntriesExist: body.older_entries_exist ?? false,
+      };
     },
     async undoSettingChange(settingChangeId) {
       const answer = await bridge.request("logs.undo_setting_change", {
@@ -73,12 +112,20 @@ export function createServerLogsApi(bridge: Bridge): LogsApi {
       });
       if (answer.type !== "logs.setting_change_undone") throw refusal(answer);
     },
-    async listAdminAccess(filter) {
+    async listAdminAccess(filter, before) {
       const answer = await bridge.request("logs.list_admin_access", {
         filter,
+        ...(before ? { before } : {}),
       });
       if (answer.type !== "logs.admin_access") throw refusal(answer);
-      return (answer.body as { entries?: AdminAccessEntry[] }).entries ?? [];
+      const body = answer.body as {
+        entries?: AdminAccessEntry[];
+        older_entries_exist?: boolean;
+      };
+      return {
+        rows: body.entries ?? [],
+        olderEntriesExist: body.older_entries_exist ?? false,
+      };
     },
     listPeople: () => listPeopleOnServer(bridge),
     async listDevices() {
@@ -94,7 +141,10 @@ export function createServerLogsApi(bridge: Bridge): LogsApi {
 const HOUR = 3_600_000;
 
 /** Logs in memory, for the dev mock and the tests. */
-export function createFakeLogsApi(now: number = Date.now()): LogsApi {
+export function createFakeLogsApi(
+  now: number = Date.now(),
+  moreDecisions: SummoningDecisionEntry[] = [],
+): LogsApi {
   const people: Person[] = [
     {
       id: "p1",
@@ -155,6 +205,7 @@ export function createFakeLogsApi(now: number = Date.now()): LogsApi {
       reason_code: "too_quiet",
       reason_text: "The sound was too quiet to count.",
     },
+    ...moreDecisions,
   ];
   const access: AdminAccessEntry[] = [
     {
@@ -194,41 +245,57 @@ export function createFakeLogsApi(now: number = Date.now()): LogsApi {
       undone: false,
     },
   ];
-  // Like the server: person, device and time apply to every list.
+  // Like the server: person, device and time apply to every list, the
+  // entries come newest first (ties by id), 200 a page, after `before`.
   const narrow = <T>(
     rows: T[],
     filter: LogFilter,
+    before: LogPagePosition | undefined,
     row: {
       at: (one: T) => number;
+      id: (one: T) => number;
       people: (one: T) => (string | undefined)[];
       device: (one: T) => string | undefined;
     },
-  ) =>
-    rows.filter(
-      (one) =>
-        (!filter.person || row.people(one).includes(filter.person)) &&
-        (!filter.device || row.device(one) === filter.device) &&
-        (filter.since === undefined || row.at(one) >= filter.since) &&
-        (filter.until === undefined || row.at(one) <= filter.until),
-    );
+  ): LogPage<T> => {
+    const older = rows
+      .filter(
+        (one) =>
+          (!filter.person || row.people(one).includes(filter.person)) &&
+          (!filter.device || row.device(one) === filter.device) &&
+          (filter.since === undefined || row.at(one) >= filter.since) &&
+          (filter.until === undefined || row.at(one) <= filter.until) &&
+          (!before ||
+            row.at(one) < before.at ||
+            (row.at(one) === before.at && row.id(one) < before.entry_id)),
+      )
+      .sort((a, b) => row.at(b) - row.at(a) || row.id(b) - row.id(a));
+    return {
+      rows: older.slice(0, PAGE_SIZE),
+      olderEntriesExist: older.length > PAGE_SIZE,
+    };
+  };
   return {
-    async listTimelines(filter) {
-      return narrow(timelines, filter, {
+    async listTimelines(filter, before) {
+      return narrow(timelines, filter, before, {
         at: (one) => one.finished_at,
+        id: (one) => one.request_timeline_id,
         people: (one) => [one.person],
         device: (one) => one.device,
       });
     },
-    async listSummoning(filter) {
-      return narrow(decisions, filter, {
+    async listSummoning(filter, before) {
+      return narrow(decisions, filter, before, {
         at: (one) => one.decided_at,
+        id: (one) => one.decision_id,
         people: (one) => [one.person],
         device: (one) => one.device,
       });
     },
-    async listSettingChanges(filter) {
-      return narrow(changes, filter, {
+    async listSettingChanges(filter, before) {
+      return narrow(changes, filter, before, {
         at: (one) => one.changed_at,
+        id: (one) => one.setting_change_id,
         people: (one) => [one.changed_by],
         device: (one) => one.changed_from_device,
       });
@@ -257,9 +324,10 @@ export function createFakeLogsApi(now: number = Date.now()): LogsApi {
         ),
       ];
     },
-    async listAdminAccess(filter) {
-      return narrow(access, filter, {
+    async listAdminAccess(filter, before) {
+      return narrow(access, filter, before, {
         at: (one) => one.accessed_at,
+        id: (one) => one.admin_access_entry_id,
         people: (one) => [one.admin_person, one.accessed_person],
         device: (one) => one.admin_device,
       });

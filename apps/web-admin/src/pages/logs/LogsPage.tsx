@@ -1,5 +1,7 @@
 import type {
   AdminAccessEntry,
+  LogFilter,
+  LogPagePosition,
   RequestTimelineEntry,
   SettingChangeLogEntry,
   SummoningDecisionEntry,
@@ -20,12 +22,13 @@ import {
   RequestRow,
   Row,
 } from "@heem/ui";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LogsApi } from "./api";
 import {
   type CustomRange,
   filterOf,
   groupByDay,
+  positionOf,
   rangeLabel,
   secondsLabel,
   stepsOf,
@@ -51,11 +54,57 @@ const SENTENCES: Record<LogsView, string> = {
   audit: "Every change of a setting.",
 };
 
-type Loaded =
+type Loaded = { olderEntriesExist: boolean } & (
   | { view: "requests"; rows: RequestTimelineEntry[] }
   | { view: "summoning"; rows: SummoningDecisionEntry[] }
   | { view: "access"; rows: AdminAccessEntry[] }
-  | { view: "audit"; rows: SettingChangeLogEntry[] };
+  | { view: "audit"; rows: SettingChangeLogEntry[] }
+);
+
+/** One page of the view, from the entries older than `before` when given. */
+function fetchPage(
+  api: LogsApi,
+  view: LogsView,
+  filter: LogFilter,
+  before?: LogPagePosition,
+): Promise<Loaded> {
+  if (view === "requests") {
+    return api
+      .listTimelines(filter, before)
+      .then((page) => ({ view, ...page }));
+  }
+  if (view === "summoning") {
+    return api
+      .listSummoning(filter, before)
+      .then((page) => ({ view, ...page }));
+  }
+  if (view === "access") {
+    return api
+      .listAdminAccess(filter, before)
+      .then((page) => ({ view, ...page }));
+  }
+  return api
+    .listSettingChanges(filter, before)
+    .then((page) => ({ view, ...page }));
+}
+
+/** The position of the last loaded row: where the older page starts. */
+function lastPosition(loaded: Loaded): LogPagePosition | undefined {
+  if (loaded.view === "requests") {
+    const row = loaded.rows[loaded.rows.length - 1];
+    return row && positionOf("requests", row);
+  }
+  if (loaded.view === "summoning") {
+    const row = loaded.rows[loaded.rows.length - 1];
+    return row && positionOf("summoning", row);
+  }
+  if (loaded.view === "access") {
+    const row = loaded.rows[loaded.rows.length - 1];
+    return row && positionOf("access", row);
+  }
+  const row = loaded.rows[loaded.rows.length - 1];
+  return row && positionOf("audit", row);
+}
 
 type Named = { id: string; name: string };
 
@@ -69,6 +118,8 @@ function messageOf(error: unknown): string {
 function DayInput(props: {
   label: string;
   value: string;
+  min?: string;
+  max?: string;
   onChange: (value: string) => void;
 }) {
   const id = useId();
@@ -81,6 +132,8 @@ function DayInput(props: {
         id={id}
         type="date"
         value={props.value}
+        min={props.min || undefined}
+        max={props.max || undefined}
         onChange={(event) => props.onChange(event.target.value)}
         className="h-control rounded-md border border-line border-solid bg-control px-3 text-text outline-solid outline-transparent outline-focus outline-offset-focus transition-colors duration-fast ease-standard type-body hover:bg-control-hover focus-within:outline-accent"
       />
@@ -104,6 +157,14 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const [undoProblem, setUndoProblem] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
   const [openRequest, setOpenRequest] = useState<number | undefined>();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
+  // Counts the loads of the view and filters; a page reply of an older
+  // load is dropped.
+  const latest = useRef(0);
+  const loadingOlder = useRef(false);
+  const filterUsed = useRef<LogFilter>({});
+  const settling = useRef<number[]>([]);
 
   // The names are for display only; a failure leaves the raw ids.
   useEffect(() => {
@@ -131,31 +192,89 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   // token changed is dropped, so it never sets state for an old view.
   useEffect(() => {
     let current = true;
+    // A new load drops the replies of any older-page request in flight.
+    latest.current += 1;
+    loadingOlder.current = false;
+    setLoadingMore(false);
     const filter = filterOf({ person, device, range, custom }, Date.now());
+    filterUsed.current = filter;
+    // The undone entries stay pending until this reload has landed or failed.
+    const settle = () => {
+      const ids = settling.current;
+      settling.current = [];
+      if (ids.length === 0) return;
+      setUndoing((now) => {
+        const next = new Set(now);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+    };
     const done = (next: Loaded) => {
       if (!current) return;
       setLoaded(next);
       setProblem("");
+      settle();
     };
     const failed = (error: unknown) => {
       if (!current) return;
       setProblem(messageOf(error));
+      settle();
     };
-    if (view === "requests") {
-      api.listTimelines(filter).then((rows) => done({ view, rows }), failed);
-    } else if (view === "summoning") {
-      api.listSummoning(filter).then((rows) => done({ view, rows }), failed);
-    } else if (view === "access") {
-      api.listAdminAccess(filter).then((rows) => done({ view, rows }), failed);
-    } else {
-      api
-        .listSettingChanges(filter)
-        .then((rows) => done({ view, rows }), failed);
-    }
+    fetchPage(api, view, filter).then(done, failed);
     return () => {
       current = false;
     };
   }, [api, view, person, device, range, custom, reloadToken]);
+
+  // The next, older page: only when some exist and none is on its way.
+  const loadOlder = () => {
+    const have = loaded?.view === view ? loaded : undefined;
+    const position = have && lastPosition(have);
+    if (!have || !position || !have.olderEntriesExist) return;
+    if (loadingOlder.current) return;
+    const generation = latest.current;
+    loadingOlder.current = true;
+    setLoadingMore(true);
+    fetchPage(api, have.view, filterUsed.current, position).then(
+      (page) => {
+        if (generation !== latest.current) return;
+        loadingOlder.current = false;
+        setLoadingMore(false);
+        setLoaded((now) =>
+          now && now.view === page.view
+            ? ({
+                ...now,
+                rows: [...now.rows, ...page.rows],
+                olderEntriesExist: page.olderEntriesExist,
+              } as Loaded)
+            : now,
+        );
+      },
+      () => {
+        // Nothing new is shown; the next intersection tries again.
+        if (generation !== latest.current) return;
+        loadingOlder.current = false;
+        setLoadingMore(false);
+      },
+    );
+  };
+  const loadOlderNow = useRef(loadOlder);
+  loadOlderNow.current = loadOlder;
+
+  // Reaching the end of the list loads the older page. Watching again after
+  // every page asks again when the end is still in sight.
+  const rowCount = loaded?.view === view ? loaded.rows.length : 0;
+  useEffect(() => {
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+    const watcher = new IntersectionObserver(
+      (seen) => {
+        if (seen.some((one) => one.isIntersecting)) loadOlderNow.current();
+      },
+      { rootMargin: "200px" },
+    );
+    watcher.observe(sentinel);
+    return () => watcher.disconnect();
+  }, [sentinel, rowCount]);
 
   const nameOf = (list: Named[], id: string | undefined, fallback = "") =>
     id === undefined
@@ -254,11 +373,13 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
           <DayInput
             label="From"
             value={custom.from}
+            max={custom.to}
             onChange={(from) => setCustom((now) => ({ ...now, from }))}
           />
           <DayInput
             label="To"
             value={custom.to}
+            min={custom.from}
             onChange={(to) => setCustom((now) => ({ ...now, to }))}
           />
         </div>
@@ -278,8 +399,9 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     setUndoProblem("");
     api.undoSettingChange(settingChangeId).then(
       () => {
-        stopUndoing(settingChangeId);
-        // The load effect reads the view and filters that are open now.
+        // Pending until the reload has landed; the load effect reads the
+        // view and filters that are open now.
+        settling.current.push(settingChangeId);
         setReloadToken((token) => token + 1);
       },
       (error: unknown) => {
@@ -320,6 +442,19 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
           0,
           people.findIndex((p) => p.id === one.changed_by),
         );
+        const kind = one.undone
+          ? "undone"
+          : one.undoes_setting_change_id !== undefined
+            ? "undo"
+            : "change";
+        const what =
+          one.setting_scope === "household"
+            ? `Household ${one.setting_key}`
+            : `${one.setting_key} of ${
+                one.setting_scope === "device"
+                  ? deviceName(one.owner_key)
+                  : personName(one.owner_key)
+              }`;
         return {
           id: String(one.setting_change_id),
           person: {
@@ -327,22 +462,11 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
             initial: by.charAt(0).toUpperCase(),
             accentClass: ACCENTS[index % ACCENTS.length] ?? "accent-tide",
           },
-          what:
-            one.setting_scope === "household"
-              ? `Household ${one.setting_key}`
-              : `${one.setting_key} of ${
-                  one.setting_scope === "device"
-                    ? deviceName(one.owner_key)
-                    : personName(one.owner_key)
-                }`,
+          what: kind === "undo" ? `${by} undid: ${what}` : what,
           from: valueText(one.old_value),
           to: valueText(one.new_value),
           when: `${by} · ${timeLabel(one.changed_at)}`,
-          kind: one.undone
-            ? "undone"
-            : one.undoes_setting_change_id !== undefined
-              ? "undo"
-              : "change",
+          kind,
           reason: one.undoable ? undefined : one.not_undoable_reason,
           undoing: undoing.has(one.setting_change_id),
           onUndo:
@@ -487,6 +611,15 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
       {undoProblem ? <Banner kind="error">{undoProblem}</Banner> : null}
       {chips}
       {body}
+      {shown?.olderEntriesExist ? (
+        <div
+          ref={setSentinel}
+          data-testid="logs-end"
+          className="flex min-h-px justify-center"
+        >
+          {loadingMore ? <EmptyLine>Loading older entries…</EmptyLine> : null}
+        </div>
+      ) : null}
     </>
   );
 }

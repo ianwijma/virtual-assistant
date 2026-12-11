@@ -132,6 +132,18 @@ function seedVoiceLogs(server: TestServer, ada: string) {
       "false_wake",
       "Nothing was said after the wake word.",
     );
+    // 210 older decisions, so the Summoning log has a second page.
+    for (let place = 0; place < 210; place++) {
+      decision.run(
+        Date.now() - 3 * 86_400_000 - place * 1000,
+        "e2e-hall",
+        null,
+        "idle",
+        "listening",
+        "wake_word",
+        `Older decision ${place}`,
+      );
+    }
   } finally {
     db.close();
   }
@@ -263,6 +275,16 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     ).toBeHidden();
     await expect(admin.getByText("The wake word was heard.")).toBeVisible();
     await clearFilter(admin);
+
+    // The oldest decision is past the first 200: it loads when the end of
+    // the list is scrolled into view.
+    const oldest = admin.getByText("Older decision 209", { exact: true });
+    await expect(admin.getByText("Older decision 100")).toBeVisible();
+    await expect(oldest).toBeHidden();
+    await expect(async () => {
+      await admin.getByTestId("logs-end").scrollIntoViewIfNeeded();
+      await expect(oldest).toBeVisible({ timeout: 1000 });
+    }).toPass();
 
     // Admin access: the read of the member's settings.
     await open(admin, "Admin access");
