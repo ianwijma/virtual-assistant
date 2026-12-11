@@ -1,0 +1,232 @@
+/// <reference types="node" />
+import { join } from "node:path";
+import type { Envelope, Messages } from "@heem/bridge";
+import { expect, type Page, test } from "@playwright/test";
+import { ADMIN, ask, setUp, signIn } from "../../member/e2e/panelSteps";
+import { startTestServer } from "../../member/e2e/testServer";
+
+const INVITED = "grace@example.org";
+
+// A one-pixel PNG.
+const PHOTO = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** With HEEM_E2E_SHOTS set, saves a screenshot of the page there. */
+async function shot(page: Page, name: string) {
+  const folder = process.env.HEEM_E2E_SHOTS;
+  if (folder) await page.screenshot({ path: join(folder, `${name}.png`) });
+}
+
+type Seen = { seen: Envelope[]; worker: Worker };
+
+/**
+ * Opens one more core in the page that is not signed in, as a device of its
+ * own. It stays open until the page closes: a household device must stay
+ * connected while it waits.
+ */
+function openDeviceCore(page: Page, name: string) {
+  return page.evaluate((key) => {
+    const held = window as unknown as { cores?: Record<string, Seen> };
+    const cores = held.cores ?? {};
+    held.cores = cores;
+    const worker = new Worker("/heem-bridge-worker.js", { type: "module" });
+    const seen: Envelope[] = [];
+    worker.addEventListener("message", ({ data }) => {
+      if (typeof data === "string") seen.push(JSON.parse(data));
+    });
+    cores[key] = { seen, worker };
+    worker.postMessage({ init: { tabStorage: null } });
+  }, name);
+}
+
+/** What the device core has heard so far. */
+const heard = (page: Page, name: string) =>
+  page.evaluate(
+    (key) =>
+      (window as unknown as { cores: Record<string, Seen> }).cores[key].seen,
+    name,
+  );
+
+/** Waits for a message of this type to reach the device core. */
+async function waitFor(page: Page, name: string, type: string) {
+  await expect
+    .poll(async () =>
+      (await heard(page, name)).some((one) => one.type === type),
+    )
+    .toBe(true);
+}
+
+let lastId = 100;
+
+/** Sends a message from the device core. Gives the id it was sent with. */
+async function deviceSend<T extends keyof Messages>(
+  page: Page,
+  name: string,
+  type: T,
+  body: Messages[T],
+) {
+  lastId += 1;
+  const id = lastId;
+  await page.evaluate(
+    ({ key, request }) =>
+      (window as unknown as { cores: Record<string, Seen> }).cores[
+        key
+      ].worker.postMessage(JSON.stringify(request)),
+    { key: name, request: { type, id, body } },
+  );
+  return id;
+}
+
+/** Sends a request from the device core and waits for its answer. */
+async function deviceAsk<T extends keyof Messages>(
+  page: Page,
+  name: string,
+  type: T,
+  body: Messages[T],
+) {
+  const id = await deviceSend(page, name, type, body);
+  let answer: Envelope | undefined;
+  await expect
+    .poll(async () => {
+      answer = (await heard(page, name)).find((one) => one.re === id);
+      return answer !== undefined;
+    })
+    .toBe(true);
+  return answer as Envelope;
+}
+
+test("people and devices on a real server", async ({ browser }) => {
+  const server = await startTestServer();
+  const open = async () => {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto(server.origin);
+    return page;
+  };
+  try {
+    const admin = await open();
+    await setUp(admin, server);
+    const destination = (name: string) =>
+      admin.getByRole("button", { name, exact: true }).first();
+
+    // Invite a person in the panel.
+    await expect(admin.getByText("ada", { exact: true }).first()).toBeVisible();
+    await admin.getByRole("button", { name: "Invite a person" }).click();
+    await admin.getByLabel("Email address").fill(INVITED);
+    await shot(admin, "invite-sheet");
+    await admin.getByRole("button", { name: "Send invite" }).click();
+    await admin.getByText("grace", { exact: true }).click();
+    await expect(admin.getByText(INVITED)).toBeVisible();
+
+    // A photo.
+    await admin.getByTestId("photo-input").setInputFiles({
+      name: "photo.png",
+      mimeType: "image/png",
+      buffer: PHOTO,
+    });
+    await expect(admin.getByText("Set", { exact: true })).toBeVisible();
+    await shot(admin, "people-list-and-page");
+
+    // Remove and restore.
+    await admin.getByRole("button", { name: "Remove this person" }).click();
+    await admin.getByRole("button", { name: "Remove", exact: true }).click();
+    const restore = admin.getByRole("button", {
+      name: "Restore",
+      exact: true,
+    });
+    await expect(restore).toBeVisible();
+    await shot(admin, "person-removed");
+    await restore.click();
+    await expect(restore).toBeHidden();
+
+    // The browser's own device: rename it and set its room.
+    await destination("Devices").click();
+    await admin.getByText("Chrome", { exact: true }).first().click();
+    await admin.getByLabel("Name").fill("Study laptop");
+    await admin.getByLabel("Room").fill("Study");
+    await shot(admin, "device-page");
+    await admin.getByRole("button", { name: "Save" }).click();
+    await expect(
+      admin.getByRole("button", { name: /^Study laptop/ }).first(),
+    ).toBeVisible();
+    const listed = await ask(admin, "devices.list", {});
+    expect(
+      (listed.body as Messages["devices.listed"]).devices.map((one) => [
+        one.name,
+        one.room_name,
+      ]),
+    ).toEqual([["Study laptop", "Study"]]);
+
+    // A household invite, made in the panel.
+    await admin
+      .getByRole("button", { name: "Invite a household device" })
+      .click();
+    await admin.getByRole("button", { name: "Make invite" }).click();
+    const code = await admin.getByLabel("Invite code").inputValue();
+    await shot(admin, "household-invite-with-code");
+    const invites = await ask(admin, "devices.invite_list", {});
+    expect(
+      (invites.body as Messages["devices.invites"]).invites.map(
+        (one) => one.code,
+      ),
+    ).toEqual([code]);
+    await admin.getByRole("button", { name: "Done" }).click();
+
+    // A household device uses the invite and waits.
+    await openDeviceCore(admin, "tablet");
+    await waitFor(admin, "tablet", "session.welcome");
+    // The server stays silent on a good invite (`signin.accepted` is not
+    // built yet), so the register that follows shows it was taken.
+    await deviceSend(admin, "tablet", "signin.invite", { code });
+    const registered = await deviceAsk(admin, "tablet", "signin.register", {
+      kind: "household",
+      form: "tablet",
+      name: "Kitchen tablet",
+      room: "Kitchen",
+      capabilities: { screen: true },
+    });
+    expect(registered.type).toBe("signin.waiting");
+
+    // The admin approves it in the panel.
+    await destination("People").click();
+    await destination("Devices").click();
+    await admin.getByText("Kitchen tablet", { exact: true }).first().click();
+    await expect(admin.getByText("Waiting for approval").last()).toBeVisible();
+    await shot(admin, "waiting-device-page");
+    await admin.getByRole("button", { name: "Approve" }).click();
+    await waitFor(admin, "tablet", "signin.granted");
+    await expect(
+      admin.getByRole("button", { name: /^Kitchen tablet/ }),
+    ).toBeVisible();
+
+    // The invited person signs in with a code the admin gave from their page.
+    // The card's own mail request replaces an earlier code, so the code is
+    // given after the card shows its code form.
+    await destination("People").click();
+    await admin.getByText("grace", { exact: true }).first().click();
+    const person = await open();
+    await signIn(person, server, INVITED, async () => {
+      await admin.getByRole("button", { name: "Give a sign-in code" }).click();
+      const code = await admin
+        .getByLabel("Sign-in code", { exact: true })
+        .inputValue();
+      await admin.getByRole("button", { name: "Done" }).click();
+      return code;
+    });
+    await expect(
+      person.getByRole("heading", { name: "grace", exact: true }),
+    ).toBeVisible();
+
+    // The admin's own core makes a code for another device.
+    const second = await open();
+    await signIn(second, server, ADMIN, async () => {
+      const forDevice = await ask(admin, "signin.code_for_device", {});
+      expect(forDevice.type).toBe("signin.code_issued");
+      return (forDevice.body as Messages["signin.code_issued"]).code;
+    });
+    await expect(second.getByRole("heading", { name: "People" })).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});

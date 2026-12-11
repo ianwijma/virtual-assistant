@@ -76,3 +76,4 @@ e2e: wasm-bundle
     cargo build -p heem-server --bin heem-server
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/web-admin e2e:browser
     bun run --filter @heem/web-admin e2e
+    bun run --filter @heem/web-admin e2e:people

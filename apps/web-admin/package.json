@@ -10,7 +10,8 @@
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "e2e:browser": "playwright install --only-shell chromium",
-    "e2e": "playwright test --config src/pages/member/e2e/playwright.config.ts"
+    "e2e": "playwright test --config src/pages/member/e2e/playwright.config.ts",
+    "e2e:people": "playwright test --config src/pages/people/e2e/playwright.config.ts"
   },
   "dependencies": {
     "@heem/assets": "workspace:*",
