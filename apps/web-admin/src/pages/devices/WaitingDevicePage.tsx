@@ -11,7 +11,7 @@ import {
   SettingsGrid,
   SettingsGroup,
 } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DevicesApi } from "./api";
 import { kindLabel } from "./DevicesList";
 import { problemLine } from "./SheetOverlay";
@@ -27,15 +27,26 @@ export function WaitingDevicePage(props: {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
 
+  // An answer that arrives after the page is gone is ignored.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const decide = (call: (device: string) => Promise<void>) => {
     setSending(true);
     setProblem("");
     call(waiting.device).then(
       () => {
+        if (!mounted.current) return;
         setSending(false);
         onDecided();
       },
       (error: unknown) => {
+        if (!mounted.current) return;
         setSending(false);
         setProblem(problemLine(error));
       },

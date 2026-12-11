@@ -19,8 +19,15 @@ export type DevicesState = {
   problem: string;
 };
 
+const WATCH_MILLISECONDS = 5000;
+
 /** Holds the Devices lists, so the frame needs only a few lines. */
-export function useDevices(api: DevicesApi, enabled = true): DevicesState {
+export function useDevices(
+  api: DevicesApi,
+  enabled = true,
+  /** True while the Devices destination is open: the lists reload every 5 seconds. */
+  watching = false,
+): DevicesState {
   const [devices, setDevices] = useState<ListedDevice[]>([]);
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
   const [invites, setInvites] = useState<ListedInvite[]>([]);
@@ -51,6 +58,13 @@ export function useDevices(api: DevicesApi, enabled = true): DevicesState {
   useEffect(() => {
     if (enabled) reload();
   }, [enabled, reload]);
+
+  // While the Devices destination is open, a device that asks to join shows up.
+  useEffect(() => {
+    if (!enabled || !watching) return;
+    const timer = setInterval(reload, WATCH_MILLISECONDS);
+    return () => clearInterval(timer);
+  }, [enabled, watching, reload]);
 
   const withdraw = useCallback(
     (code: string) => {

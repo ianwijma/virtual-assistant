@@ -17,7 +17,7 @@ import {
   SettingsLine,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DeviceRecord, DevicesApi } from "./api";
 import { kindIcon, kindLabel } from "./DevicesList";
 import {
@@ -61,6 +61,15 @@ export function DevicePage(props: {
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
+
+  // An answer that arrives after the page is gone is ignored.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -121,16 +130,18 @@ export function DevicePage(props: {
     // What was written so far becomes the saved state, also when a later call fails.
     let next: Draft = { ...saved, settings: { ...saved.settings } };
     const keep = () => setLoaded({ ...loaded, saved: next });
+    let listChanged = false;
     try {
       if (nameChanged) {
         await api.rename(device, draft.name.trim());
         next = { ...next, name: draft.name.trim() };
+        listChanged = true;
       }
       if (roomChanged) {
         await api.setRoom(device, draft.roomName);
         next = { ...next, roomName: draft.roomName.trim() };
+        listChanged = true;
       }
-      if (nameChanged || roomChanged) onChanged();
       if (settingChanges.length > 0) {
         const denied = await api.writeSettings(device, settingChanges);
         for (const { setting_key } of settingChanges) {
@@ -147,8 +158,10 @@ export function DevicePage(props: {
         }
       }
     } catch (error) {
-      setProblem(problemLine(error));
+      if (mounted.current) setProblem(problemLine(error));
     }
+    if (!mounted.current) return;
+    if (listChanged) onChanged();
     keep();
     setSaving(false);
   };
@@ -158,10 +171,12 @@ export function DevicePage(props: {
     setProblem("");
     api.revoke(device).then(
       () => {
+        if (!mounted.current) return;
         setRemoving(false);
         onRemoved();
       },
       (error: unknown) => {
+        if (!mounted.current) return;
         setRemoving(false);
         setProblem(problemLine(error));
       },

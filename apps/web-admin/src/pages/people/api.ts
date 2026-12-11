@@ -1,4 +1,10 @@
-import type { Bridge, Envelope, PersonRecord, Role } from "@heem/bridge";
+import type {
+  AssistantsListed,
+  Bridge,
+  Envelope,
+  PersonRecord,
+  Role,
+} from "@heem/bridge";
 import { nameOf } from "../member/memberCalls";
 
 /** A person of the household, as the people list and the person page show them. */
@@ -42,9 +48,18 @@ export type PeopleApi = {
   /** An address for the photo, or undefined when the person has none. */
   photoUrl(person: string): Promise<string | undefined>;
   issueSignInCode(email: string): Promise<IssuedCode>;
-  /** The person's own accent name, or undefined when none is set. */
-  readAccent(person: string): Promise<string | undefined>;
+  /** The person's own accent, or undefined when none is set. */
+  readAccent(person: string): Promise<StoredAccent | undefined>;
+  /** The household's accent, or undefined when none is set. */
+  readHouseholdAccent(): Promise<StoredAccent | undefined>;
+  /** Saves the person's own accent; undefined removes it, so they follow the household. */
+  writeAccent(person: string, accent: StoredAccent | undefined): Promise<void>;
+  /** The names of the assistants this person owns. */
+  listOwnedAssistants(person: string): Promise<string[]>;
 };
+
+/** An accent as stored: a built-in name, or "own" with its two colours. */
+export type StoredAccent = { name: string; colors?: [string, string] };
 
 /**
  * The device credential the core kept in the tab's storage (`heem.tab`, key
@@ -104,12 +119,19 @@ function detailOf(record: PersonRecord): PersonDetail {
   };
 }
 
-/** The accent name inside a stored accent value, whatever its shape. */
-// Provisional: the stored shape of `accent` is not documented; a string or { accent_name } is read.
-function accentNameOf(value: unknown): string | undefined {
-  if (typeof value === "string") return value;
-  const name = (value as { accent_name?: unknown } | null)?.accent_name;
-  return typeof name === "string" ? name : undefined;
+/** The accent inside a stored `accent` value: its name and, for "own", its colours. */
+function accentOf(value: unknown): StoredAccent | undefined {
+  const stored = (value ?? {}) as {
+    accent_name?: unknown;
+    accent_own_first_colour?: unknown;
+    accent_own_second_colour?: unknown;
+  };
+  if (typeof stored.accent_name !== "string") return undefined;
+  const first = stored.accent_own_first_colour;
+  const second = stored.accent_own_second_colour;
+  return typeof first === "string" && typeof second === "string"
+    ? { name: stored.accent_name, colors: [first, second] }
+    : { name: stored.accent_name };
 }
 
 /** The People calls on the real server. Each rejects with one line when refused. */
@@ -127,6 +149,20 @@ export function createPeopleApi(
   ) => {
     const answer = await bridge.request(type, body as never);
     if (answer.type !== "people.changed") throw refusal(answer);
+  };
+  const readAccentOf = async (
+    owner: { type: "household" } | { type: "person"; person: string },
+  ) => {
+    const answer = await bridge.request("settings.read", {
+      owner,
+      setting_keys: ["accent"],
+    });
+    if (answer.type !== "settings.values") throw refusal(answer);
+    const { values } = answer.body as {
+      values: { setting_key: string; value: unknown }[];
+    };
+    const found = values.find((one) => one.setting_key === "accent");
+    return found ? accentOf(found.value) : undefined;
   };
   return {
     async listPeople() {
@@ -183,17 +219,46 @@ export function createPeopleApi(
       const body = answer.body as { code: string; valid_until: number };
       return { code: body.code, validUntil: body.valid_until };
     },
-    async readAccent(person) {
-      const answer = await bridge.request("settings.read", {
+    readAccent: (person) => readAccentOf({ type: "person", person }),
+    readHouseholdAccent: () => readAccentOf({ type: "household" }),
+    async writeAccent(person, accent) {
+      const answer = await bridge.request("settings.write", {
         owner: { type: "person", person },
-        setting_keys: ["accent"],
+        values: [
+          {
+            setting_key: "accent",
+            // `null` clears the setting at this scope: the person follows the household.
+            value: accent
+              ? {
+                  accent_name: accent.name,
+                  ...(accent.colors
+                    ? {
+                        accent_own_first_colour: accent.colors[0],
+                        accent_own_second_colour: accent.colors[1],
+                      }
+                    : {}),
+                }
+              : null,
+          },
+        ],
       });
-      if (answer.type !== "settings.values") throw refusal(answer);
-      const { values } = answer.body as {
-        values: { setting_key: string; value: unknown }[];
+      if (answer.type !== "settings.written") throw refusal(answer);
+      const { denied } = answer.body as { denied: string[] };
+      if (denied.length > 0) {
+        throw new Error("The server did not save the accent.");
+      }
+    },
+    async listOwnedAssistants(person) {
+      const answer = await bridge.request("assistants.list", {});
+      if (answer.type !== "assistants.listed") throw refusal(answer);
+      const { assistants } = answer.body as {
+        assistants: AssistantsListed["assistants"];
       };
-      const found = values.find((one) => one.setting_key === "accent");
-      return found ? accentNameOf(found.value) : undefined;
+      return assistants
+        .filter(
+          (one) => one.owner.type === "person" && one.owner.person === person,
+        )
+        .map((one) => one.name);
     },
   };
 }

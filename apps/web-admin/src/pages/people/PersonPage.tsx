@@ -18,7 +18,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
+import type { IssuedCode, PeopleApi, PersonDetail, StoredAccent } from "./api";
+import { PersonAccentPage } from "./PersonAccentPage";
 
 /** What the open sheet is for. */
 type Open = { kind: "remove" } | { kind: "code"; issued: IssuedCode };
@@ -61,7 +62,9 @@ export type PersonPageProps = {
 export function PersonPage(props: PersonPageProps) {
   const { api, person, photo, onChanged, onPhotoUploaded } = props;
   const [detail, setDetail] = useState<PersonDetail>();
-  const [accent, setAccent] = useState<string>();
+  const [accent, setAccent] = useState<StoredAccent>();
+  const [assistants, setAssistants] = useState<string[]>([]);
+  const [editingAccent, setEditingAccent] = useState(false);
   const [problem, setProblem] = useState("");
   const [open, setOpen] = useState<Open | undefined>();
   const [working, setWorking] = useState(false);
@@ -69,19 +72,38 @@ export function PersonPage(props: PersonPageProps) {
 
   const load = useCallback(() => {
     api.getPerson(person).then(
-      (found) => setDetail(found),
-      (error: unknown) => setProblem(messageOf(error)),
+      (found) => mounted.current && setDetail(found),
+      (error: unknown) => mounted.current && setProblem(messageOf(error)),
     );
   }, [api, person]);
+
+  // An answer that arrives after the page is gone is ignored.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setDetail(undefined);
     setAccent(undefined);
+    setAssistants([]);
+    setEditingAccent(false);
     setProblem("");
     setOpen(undefined);
     load();
-    // The accent is a nicety: when it cannot be read, "Follows the household" shows.
-    api.readAccent(person).then(setAccent, () => undefined);
+    // The accent and the assistants are niceties: when they cannot be read,
+    // "Follows the household" and no assistants show.
+    api.readAccent(person).then(
+      (found) => mounted.current && setAccent(found),
+      () => undefined,
+    );
+    api.listOwnedAssistants(person).then(
+      (names) => mounted.current && setAssistants(names),
+      () => undefined,
+    );
   }, [api, person, load]);
 
   const run = (job: () => Promise<void>, after?: () => void) => {
@@ -89,12 +111,14 @@ export function PersonPage(props: PersonPageProps) {
     setProblem("");
     job().then(
       () => {
+        if (!mounted.current) return;
         setWorking(false);
         after?.();
         load();
         onChanged();
       },
       (error: unknown) => {
+        if (!mounted.current) return;
         setWorking(false);
         setProblem(messageOf(error));
       },
@@ -107,6 +131,22 @@ export function PersonPage(props: PersonPageProps) {
   const { name, role, removed } = detail;
   const roleWord = role === "admin" ? "Admin" : "Member";
   const count = detail.devices.length;
+
+  if (editingAccent) {
+    return (
+      <PersonAccentPage
+        api={api}
+        person={person}
+        name={name}
+        current={accent}
+        onBack={() => setEditingAccent(false)}
+        onSaved={(saved) => {
+          setAccent(saved);
+          setEditingAccent(false);
+        }}
+      />
+    );
+  }
 
   const upload = (file: File | undefined) => {
     if (!file) return;
@@ -121,10 +161,12 @@ export function PersonPage(props: PersonPageProps) {
     setProblem("");
     api.issueSignInCode(detail.email).then(
       (issued) => {
+        if (!mounted.current) return;
         setWorking(false);
         setOpen({ kind: "code", issued });
       },
       (error: unknown) => {
+        if (!mounted.current) return;
         setWorking(false);
         setProblem(messageOf(error));
       },
@@ -208,10 +250,24 @@ export function PersonPage(props: PersonPageProps) {
             />
           }
         />
-        <Row title="Accent" description={accent ?? "Follows the household"} />
+        <Row
+          title="Accent"
+          description={
+            accent
+              ? accent.name === "own"
+                ? "Their own colours"
+                : accent.name.charAt(0).toUpperCase() + accent.name.slice(1)
+              : "Follows the household"
+          }
+          onClick={removed ? undefined : () => setEditingAccent(true)}
+        />
         <Row
           title="Devices"
           description={`${count} ${count === 1 ? "device" : "devices"}`}
+        />
+        <Row
+          title="Assistants"
+          description={assistants.length > 0 ? assistants.join(", ") : "None"}
         />
         {/* Provisional: an admin gives a sign-in code from the person's page (Q2). */}
         {removed ? null : (

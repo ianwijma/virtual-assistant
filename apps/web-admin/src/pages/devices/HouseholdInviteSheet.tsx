@@ -3,6 +3,9 @@ import { useState } from "react";
 import type { DevicesApi } from "./api";
 import { problemLine, SheetOverlay } from "./SheetOverlay";
 
+/** The server counts devices in an unsigned 32-bit number. */
+const MOST_DEVICES = 4294967295;
+
 /**
  * The sheet that makes an invite for household devices. It shows the code
  * once the server has made it.
@@ -21,7 +24,7 @@ export function HouseholdInviteSheet(props: {
   const [sending, setSending] = useState(false);
 
   const count = Number(typedCount);
-  const valid = Number.isInteger(count) && count >= 1;
+  const valid = Number.isInteger(count) && count >= 1 && count <= MOST_DEVICES;
 
   const make = () => {
     setSending(true);
@@ -72,6 +75,7 @@ export function HouseholdInviteSheet(props: {
             value={typedCount}
             onValueChange={setTypedCount}
             min={1}
+            max={MOST_DEVICES}
           />
         ) : (
           <>
