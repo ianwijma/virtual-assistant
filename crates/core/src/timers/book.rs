@@ -143,6 +143,26 @@ impl TimerBook {
                     .is_some_and(|timer| timer.next_due_at == Some(due_at)))
     }
 
+    /// Whether the server knows the occurrence a device reports it rang: the
+    /// server rang it, or it is the one due next, whatever the server's clock
+    /// says. The device's report is authoritative, because the device is the
+    /// one that rang; its clock may be ahead of the server's.
+    pub fn knows_reported_occurrence(&self, id: &TimerId, due_at: Timestamp) -> bool {
+        self.rings_of(id, due_at).next().is_some()
+            || self
+                .get(id)
+                .is_some_and(|timer| timer.next_due_at == Some(due_at))
+    }
+
+    /// The notifications of the timer's ring records that are not settled yet.
+    pub fn open_ring_notifications(&self, id: &TimerId) -> Vec<NotificationId> {
+        self.rings
+            .iter()
+            .filter(|ring| &ring.timer_id == id && ring.settled_at.is_none())
+            .map(|ring| ring.notification_id.clone())
+            .collect()
+    }
+
     /// The ring records of one occurrence, settled or not.
     fn rings_of<'a>(
         &'a self,
