@@ -907,6 +907,17 @@ impl Session {
             .end_call(&principal.device, self.connection)
         {
             self.send(&Closed {});
+        } else if let Some(voice_session) = &self.voice_session {
+            // The device stopped on the Idle it was sent and drops later frames, so it
+            // never reports the end of an answer that was playing. Report all of it
+            // played, so the loop finishes that turn and the next call can begin.
+            voice_session.on_played(
+                PlaybackPosition {
+                    samples_played: u64::MAX,
+                    output_delay_ms: 0,
+                },
+                true,
+            );
         }
     }
 

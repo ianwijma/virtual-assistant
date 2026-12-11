@@ -173,6 +173,12 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
                 stop: StopReason::Finished,
             },
         ],
+        vec![
+            AiEvent::Text("It is noon.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
     ]));
     server
         .state
@@ -297,5 +303,43 @@ async fn a_call_is_started_muted_unmuted_and_ended() {
     })
     .await;
     assert_eq!(heard.after_closed, 0, "nothing follows voice.closed");
+
+    // 5. The old answer never reported its end, yet a new call starts, listens and
+    // answers.
+    client
+        .send(&StartCall {
+            assistant: assistant.id.clone(),
+        })
+        .await;
+    let mut second = Heard::default();
+    collect(&mut client, &mut second, Duration::from_secs(5), |heard| {
+        heard
+            .states
+            .iter()
+            .any(|state| state.state == DeviceState::Listening)
+    })
+    .await;
+    assert!(
+        second
+            .states
+            .iter()
+            .any(|state| state.state == DeviceState::Listening),
+        "{:?}",
+        second.states
+    );
+    say(&mut client, 6, 4).await;
+    collect(&mut client, &mut second, Duration::from_secs(5), |heard| {
+        heard
+            .texts
+            .iter()
+            .any(|text| text.from == Speaker::Assistant && text.done)
+    })
+    .await;
+    assert_eq!(second.heard_text(), "what time is it");
+    assert!(
+        second.assistant_text().contains("It is noon."),
+        "{}",
+        second.assistant_text()
+    );
     server.shutdown().await;
 }

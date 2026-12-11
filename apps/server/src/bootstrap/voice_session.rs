@@ -566,7 +566,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 .await;
             return Err(PortError::unavailable("the voice session is closed"));
         }
-        if self.state_sink.generation() != generation {
+        if !self.state_sink.open_turn(generation) {
             // The call ended while the answer was being made: it belongs to no conversation.
             turn.ending
                 .finish(AnswerOutcome::Interrupted {
@@ -575,7 +575,6 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 .await;
             return Err(PortError::unavailable("the call ended"));
         }
-        self.state_sink.open_turn();
         *self.pending.lock().unwrap() = Some(turn.ending);
         let still_thinking = {
             let mut summoner = self.summoner.lock().unwrap();
@@ -1091,9 +1090,27 @@ thread_local! {
 /// Send a message the server made through the session's sink. The sinks run on the
 /// sending thread, so the flag marks it for the drop check of the device sink.
 fn send_own(upper: &Arc<dyn VoiceSink>, envelope: Envelope) {
-    let before = SENDING_OWN.with(|flag| flag.replace(true));
+    /// Puts the flag back, also when the send panics.
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SENDING_OWN.with(|flag| flag.set(self.0));
+        }
+    }
+    let _restore = Restore(SENDING_OWN.with(|flag| flag.replace(true)));
     upper.send(envelope);
-    SENDING_OWN.with(|flag| flag.set(before));
+}
+
+/// What the sink knows of the calls and their turns.
+#[derive(Default)]
+struct TurnState {
+    /// Counts the ended calls. A turn remembers the count it began under.
+    generation: u64,
+    /// A turn the loop has begun and not yet finished.
+    turn_open: bool,
+    /// The call ended while a turn was still open: everything the loop sends is dropped
+    /// until the loop finishes that turn, whatever starts in between.
+    draining: bool,
 }
 
 /// The sink of one device. It tells the summoner's state to the device in place of the
@@ -1107,13 +1124,8 @@ pub struct DeviceStateSink {
     last_sent: Mutex<(DeviceState, bool, bool)>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
-    /// Counts the ended calls. A turn remembers the count it began under.
-    generation: AtomicU64,
-    /// A turn the loop has begun and not yet finished.
-    turn_open: AtomicBool,
-    /// The call ended while a turn was still open: everything the loop sends is dropped
-    /// until the loop finishes that turn, whatever starts in between.
-    draining: AtomicBool,
+    /// The ended calls and the turn in progress, changed together.
+    turns: Mutex<TurnState>,
     /// The sink the session sends through, set once the tags are attached.
     upper: OnceLock<Arc<dyn VoiceSink>>,
 }
@@ -1131,9 +1143,7 @@ impl DeviceStateSink {
             summoner,
             last_sent: Mutex::new((DeviceState::Idle, false, false)),
             listen_heard: AtomicBool::new(false),
-            generation: AtomicU64::new(0),
-            turn_open: AtomicBool::new(false),
-            draining: AtomicBool::new(false),
+            turns: Mutex::new(TurnState::default()),
             upper: OnceLock::new(),
         }
     }
@@ -1184,33 +1194,44 @@ impl DeviceStateSink {
 
     /// The count of ended calls now.
     fn generation(&self) -> u64 {
-        self.generation.load(Ordering::SeqCst)
+        self.turns.lock().unwrap().generation
     }
 
-    /// The loop began a turn.
-    fn open_turn(&self) {
-        self.turn_open.store(true, Ordering::SeqCst);
+    /// The loop began a turn, unless the call it began under has ended since: then
+    /// nothing opens and this returns `false`. Check and open are one step, so an end
+    /// cannot land between them.
+    fn open_turn(&self, generation: u64) -> bool {
+        let mut turns = self.turns.lock().unwrap();
+        if turns.generation != generation {
+            return false;
+        }
+        turns.turn_open = true;
+        true
     }
 
     /// The loop finished a turn. Returns whether it was one of an ended call, whose
     /// output was dropped and which must not touch the summoner.
     fn close_turn(&self) -> bool {
-        self.turn_open.store(false, Ordering::SeqCst);
-        self.draining.swap(false, Ordering::SeqCst)
+        let mut turns = self.turns.lock().unwrap();
+        turns.turn_open = false;
+        std::mem::take(&mut turns.draining)
     }
 
     /// Whether the output is of a turn of an ended call. What the server itself sends
     /// (see `send_own`) is never of such a turn.
     fn drops_late_output(&self) -> bool {
-        self.draining.load(Ordering::SeqCst) && !SENDING_OWN.with(Cell::get)
+        self.turns.lock().unwrap().draining && !SENDING_OWN.with(Cell::get)
     }
 
     /// Tell the device the conversation has closed. Nothing of the turn that was running
     /// follows it, until the loop finishes that turn.
     fn send_closed(&self) {
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        if self.turn_open.load(Ordering::SeqCst) {
-            self.draining.store(true, Ordering::SeqCst);
+        {
+            let mut turns = self.turns.lock().unwrap();
+            turns.generation += 1;
+            if turns.turn_open {
+                turns.draining = true;
+            }
         }
         if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
             match self.upper.get() {
@@ -1877,7 +1898,7 @@ mod tests {
     fn output_of_an_ended_calls_turn_is_dropped_until_the_loop_finishes_it() {
         let (check, _, sink, sent) = rig();
         let link = check.link();
-        sink.open_turn();
+        assert!(sink.open_turn(sink.generation()));
         link.end_call();
         // A new conversation may start while the old turn still speaks.
         let count = sent.0.lock().unwrap().len();
