@@ -8,6 +8,7 @@ import {
   type AuditDay,
   AuditFilters,
   AuditLog,
+  BackLink,
   Banner,
   EmptyLine,
   Label,
@@ -15,14 +16,17 @@ import {
   Menu,
   MenuItem,
   PageHead,
+  RequestPage,
   RequestRow,
   Row,
 } from "@heem/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { LogsApi } from "./api";
 import {
+  type CustomRange,
   filterOf,
   groupByDay,
+  rangeLabel,
   secondsLabel,
   stepsOf,
   TIME_RANGES,
@@ -61,6 +65,29 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
+/** A native day picker, drawn like a field. */
+function DayInput(props: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="type-label text-text-2">
+        {props.label}
+      </label>
+      <input
+        id={id}
+        type="date"
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+        className="h-control rounded-md border border-line border-solid bg-control px-3 text-text outline-solid outline-transparent outline-focus outline-offset-focus transition-colors duration-fast ease-standard type-body hover:bg-control-hover focus-within:outline-accent"
+      />
+    </div>
+  );
+}
+
 /** One of the four log views: filter chips, then the rows by day. */
 export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const { api, view } = props;
@@ -69,12 +96,14 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const [person, setPerson] = useState<string | undefined>();
   const [device, setDevice] = useState<string | undefined>();
   const [range, setRange] = useState<TimeRange>("Any time");
+  const [custom, setCustom] = useState<CustomRange>({ from: "", to: "" });
   const [openChip, setOpenChip] = useState<string | undefined>();
   const [loaded, setLoaded] = useState<Loaded | undefined>();
   const [problem, setProblem] = useState("");
-  const [undoingId, setUndoingId] = useState<number | undefined>();
+  const [undoing, setUndoing] = useState<ReadonlySet<number>>(new Set());
   const [undoProblem, setUndoProblem] = useState("");
-  const latest = useRef(0);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [openRequest, setOpenRequest] = useState<number | undefined>();
 
   // The names are for display only; a failure leaves the raw ids.
   useEffect(() => {
@@ -91,17 +120,25 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     api.listDevices().then(setDevices, () => {});
   }, [api]);
 
-  const reload = useCallback(() => {
-    latest.current += 1;
-    const mine = latest.current;
-    const filter = filterOf({ person, device, range }, Date.now());
+  // Another view or filter starts from nothing and closes the open request.
+  useEffect(() => {
+    setLoaded(undefined);
+    setProblem("");
+    setOpenRequest(undefined);
+  }, [view, person, device, range, custom]);
+
+  // Loads the view. A reply that arrives after the view, a filter or the
+  // token changed is dropped, so it never sets state for an old view.
+  useEffect(() => {
+    let current = true;
+    const filter = filterOf({ person, device, range, custom }, Date.now());
     const done = (next: Loaded) => {
-      if (mine !== latest.current) return;
+      if (!current) return;
       setLoaded(next);
       setProblem("");
     };
     const failed = (error: unknown) => {
-      if (mine !== latest.current) return;
+      if (!current) return;
       setProblem(messageOf(error));
     };
     if (view === "requests") {
@@ -115,12 +152,10 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
         .listSettingChanges(filter)
         .then((rows) => done({ view, rows }), failed);
     }
-  }, [api, view, person, device, range]);
-
-  useEffect(() => {
-    setLoaded(undefined);
-    reload();
-  }, [reload]);
+    return () => {
+      current = false;
+    };
+  }, [api, view, person, device, range, custom, reloadToken]);
 
   const nameOf = (list: Named[], id: string | undefined, fallback = "") =>
     id === undefined
@@ -133,6 +168,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     setPerson(undefined);
     setDevice(undefined);
     setRange("Any time");
+    setCustom({ from: "", to: "" });
     setOpenChip(undefined);
   };
 
@@ -145,7 +181,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
       name: "Device",
       value: device === undefined ? undefined : deviceName(device),
     },
-    { name: "Any time", value: range === "Any time" ? undefined : range },
+    { name: "Any time", value: rangeLabel(range, custom) },
   ];
 
   const choices: { label: string; chosen: boolean; pick: () => void }[] =
@@ -213,19 +249,41 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
           ))}
         </Menu>
       ) : null}
+      {range === "Custom range…" ? (
+        <div className="flex flex-wrap gap-3 px-3">
+          <DayInput
+            label="From"
+            value={custom.from}
+            onChange={(from) => setCustom((now) => ({ ...now, from }))}
+          />
+          <DayInput
+            label="To"
+            value={custom.to}
+            onChange={(to) => setCustom((now) => ({ ...now, to }))}
+          />
+        </div>
+      ) : null}
     </div>
   );
 
+  const stopUndoing = (settingChangeId: number) =>
+    setUndoing((now) => {
+      const next = new Set(now);
+      next.delete(settingChangeId);
+      return next;
+    });
+
   const undo = (settingChangeId: number) => {
-    setUndoingId(settingChangeId);
+    setUndoing((now) => new Set(now).add(settingChangeId));
     setUndoProblem("");
     api.undoSettingChange(settingChangeId).then(
       () => {
-        setUndoingId(undefined);
-        reload();
+        stopUndoing(settingChangeId);
+        // The load effect reads the view and filters that are open now.
+        setReloadToken((token) => token + 1);
       },
       (error: unknown) => {
-        setUndoingId(undefined);
+        stopUndoing(settingChangeId);
         setUndoProblem(messageOf(error));
       },
     );
@@ -286,7 +344,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
               ? "undo"
               : "change",
           reason: one.undoable ? undefined : one.not_undoable_reason,
-          undoing: undoingId === one.setting_change_id,
+          undoing: undoing.has(one.setting_change_id),
           onUndo:
             one.undoable && !one.undone
               ? () => undo(one.setting_change_id)
@@ -326,6 +384,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
                       tone: place === slowest ? "slowest" : "quick",
                     }))}
                     share={total / longest}
+                    onClick={() => setOpenRequest(one.request_timeline_id)}
                   />
                 );
               })}
@@ -381,6 +440,42 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
             </List>
           </section>
         ))}
+      </>
+    );
+  }
+
+  const opened =
+    shown?.view === "requests"
+      ? shown.rows.find((one) => one.request_timeline_id === openRequest)
+      : undefined;
+  if (opened) {
+    const total = opened.steps[opened.steps.length - 1]?.at_ms ?? 0;
+    const time = timeLabel(opened.finished_at);
+    const who = personName(opened.person);
+    return (
+      <>
+        <BackLink
+          className="self-start px-3"
+          onClick={() => setOpenRequest(undefined)}
+        >
+          Back
+        </BackLink>
+        <RequestPage
+          head={
+            <PageHead
+              path={["Requests", time]}
+              title={`${who}, ${time}`}
+              sentence={deviceName(opened.device)}
+            />
+          }
+          facts={[
+            { label: "Total", value: secondsLabel(total), mono: true },
+            { label: "Person", value: who },
+            { label: "Device", value: deviceName(opened.device) },
+          ]}
+          steps={stepsOf(opened.steps)}
+          total={Math.max(total, 1)}
+        />
       </>
     );
   }

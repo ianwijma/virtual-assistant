@@ -161,6 +161,14 @@ async function filterByPerson(page: Page, name: string) {
   await page.getByRole("option", { name, exact: true }).click();
 }
 
+/** A local day as the date input writes it, "yyyy-mm-dd". */
+function dayText(daysAgo: number) {
+  const day = new Date();
+  day.setDate(day.getDate() - daysAgo);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+}
+
 const clearFilter = (page: Page) =>
   page.getByText("Clear", { exact: true }).click();
 
@@ -224,6 +232,24 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
     await clearFilter(admin);
 
+    // The row of ada opens the page of that one request, with its steps.
+    await admin.getByText("e2e-kitchen").first().click();
+    await expect(admin.getByText("Speech started").first()).toBeVisible();
+    await shot(admin, "request-detail");
+    await admin.getByRole("button", { name: "Back" }).click();
+    await expect(admin.getByText("e2e-hall").first()).toBeVisible();
+
+    // A custom time range: from today keeps the rows, up to yesterday hides them.
+    await admin.getByRole("button", { name: "Any time", exact: true }).click();
+    await admin.getByRole("option", { name: "Custom range…" }).click();
+    await shot(admin, "time-custom-range");
+    await admin.getByLabel("From", { exact: true }).fill(dayText(0));
+    await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
+    await admin.getByLabel("To", { exact: true }).fill(dayText(1));
+    await expect(admin.getByText("e2e-kitchen")).toBeHidden();
+    await clearFilter(admin);
+    await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
+
     // Summoning: the same.
     await open(admin, "Summoning");
     await expect(admin.getByText("The wake word was heard.")).toBeVisible();
@@ -262,6 +288,16 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     const after = await read();
     expect((after.body as Messages["settings.values"]).values).toEqual([
       { setting_key: SETTING, value: true },
+    ]);
+
+    // The new undo entry has an Undo of its own: it puts the value back.
+    const undoOfUndo = admin.getByRole("button", { name: "Undo" });
+    await expect(undoOfUndo).toHaveCount(1);
+    await undoOfUndo.click();
+    await expect(admin.getByText("Undone")).toHaveCount(2);
+    const again = await read();
+    expect((again.body as Messages["settings.values"]).values).toEqual([
+      { setting_key: SETTING, value: false },
     ]);
   } finally {
     await server.stop();

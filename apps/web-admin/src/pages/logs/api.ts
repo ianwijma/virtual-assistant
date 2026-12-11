@@ -9,7 +9,10 @@ import type {
 } from "@heem/bridge";
 import { listPeopleOnServer, type Person } from "../../setup/firstRun";
 
-/** The calls of the log pages. Each list is newest first, at most 200. */
+/**
+ * The calls of the log pages. Each list is newest first, at most 200.
+ * Only the newest 200 are read: there is no paging yet (the design is silent).
+ */
 export type LogsApi = {
   listTimelines(filter: LogFilter): Promise<RequestTimelineEntry[]>;
   listSummoning(filter: LogFilter): Promise<SummoningDecisionEntry[]>;
@@ -191,20 +194,44 @@ export function createFakeLogsApi(now: number = Date.now()): LogsApi {
       undone: false,
     },
   ];
-  const byPerson = <T>(
+  // Like the server: person, device and time apply to every list.
+  const narrow = <T>(
     rows: T[],
     filter: LogFilter,
-    key: (row: T) => string | undefined,
-  ) => rows.filter((row) => !filter.person || key(row) === filter.person);
+    row: {
+      at: (one: T) => number;
+      people: (one: T) => (string | undefined)[];
+      device: (one: T) => string | undefined;
+    },
+  ) =>
+    rows.filter(
+      (one) =>
+        (!filter.person || row.people(one).includes(filter.person)) &&
+        (!filter.device || row.device(one) === filter.device) &&
+        (filter.since === undefined || row.at(one) >= filter.since) &&
+        (filter.until === undefined || row.at(one) <= filter.until),
+    );
   return {
     async listTimelines(filter) {
-      return byPerson(timelines, filter, (row) => row.person);
+      return narrow(timelines, filter, {
+        at: (one) => one.finished_at,
+        people: (one) => [one.person],
+        device: (one) => one.device,
+      });
     },
     async listSummoning(filter) {
-      return byPerson(decisions, filter, (row) => row.person);
+      return narrow(decisions, filter, {
+        at: (one) => one.decided_at,
+        people: (one) => [one.person],
+        device: (one) => one.device,
+      });
     },
     async listSettingChanges(filter) {
-      return byPerson(changes, filter, (row) => row.changed_by);
+      return narrow(changes, filter, {
+        at: (one) => one.changed_at,
+        people: (one) => [one.changed_by],
+        device: (one) => one.changed_from_device,
+      });
     },
     async undoSettingChange(settingChangeId) {
       const found = changes.find(
@@ -221,8 +248,8 @@ export function createFakeLogsApi(now: number = Date.now()): LogsApi {
           changed_at: Date.now(),
           old_value: found.new_value,
           new_value: found.old_value,
-          undoable: false,
-          not_undoable_reason: "An undo cannot be undone.",
+          undoable: true,
+          not_undoable_reason: undefined,
           undoes_setting_change_id: found.setting_change_id,
         },
         ...changes.map((one) =>
@@ -231,7 +258,11 @@ export function createFakeLogsApi(now: number = Date.now()): LogsApi {
       ];
     },
     async listAdminAccess(filter) {
-      return byPerson(access, filter, (row) => row.accessed_person);
+      return narrow(access, filter, {
+        at: (one) => one.accessed_at,
+        people: (one) => [one.admin_person, one.accessed_person],
+        device: (one) => one.admin_device,
+      });
     },
     async listPeople() {
       return people;

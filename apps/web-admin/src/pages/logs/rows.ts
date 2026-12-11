@@ -72,8 +72,42 @@ export const TIME_RANGES = [
   "Today",
   "Last 7 days",
   "Last 30 days",
+  "Custom range…",
 ] as const;
 export type TimeRange = (typeof TIME_RANGES)[number];
+
+/** The two days of a custom range, each as "yyyy-mm-dd" or empty. */
+export type CustomRange = { from: string; to: string };
+
+/** The local day of a "yyyy-mm-dd" value, or nothing when it is empty. */
+function dayOf(value: string): Date | undefined {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return undefined;
+  return new Date(year, month - 1, day);
+}
+
+/** "3 Dec" for a "yyyy-mm-dd" value. */
+function shortDay(value: string): string {
+  const date = dayOf(value);
+  if (!date) return "";
+  const month = date.toLocaleDateString("en-GB", { month: "short" });
+  return `${date.getDate()} ${month}`;
+}
+
+/** What the time chip shows: "3 Dec – 10 Dec", "From 3 Dec", "Until 10 Dec". */
+export function rangeLabel(
+  range: TimeRange,
+  custom: CustomRange,
+): string | undefined {
+  if (range === "Any time") return undefined;
+  if (range !== "Custom range…") return range;
+  const from = shortDay(custom.from);
+  const to = shortDay(custom.to);
+  if (from && to) return `${from} – ${to}`;
+  if (from) return `From ${from}`;
+  if (to) return `Until ${to}`;
+  return range;
+}
 
 /** The `since` of a time range, or nothing for any time. */
 export function sinceOf(range: TimeRange, now: number): number | undefined {
@@ -85,10 +119,25 @@ export function sinceOf(range: TimeRange, now: number): number | undefined {
 
 /** The filter the server takes, from what the chips hold. */
 export function filterOf(
-  chosen: { person?: string; device?: string; range: TimeRange },
+  chosen: {
+    person?: string;
+    device?: string;
+    range: TimeRange;
+    custom?: CustomRange;
+  },
   now: number,
 ): LogFilter {
   const filter: LogFilter = {};
+  if (chosen.range === "Custom range…") {
+    // From is the start of its local day, To the end (23:59:59.999) of its.
+    const from = dayOf(chosen.custom?.from ?? "");
+    const to = dayOf(chosen.custom?.to ?? "");
+    if (from) filter.since = from.getTime();
+    if (to) {
+      to.setHours(23, 59, 59, 999);
+      filter.until = to.getTime();
+    }
+  }
   const since = sinceOf(chosen.range, now);
   if (since !== undefined) filter.since = since;
   if (chosen.person) filter.person = chosen.person;

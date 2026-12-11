@@ -4,6 +4,7 @@ import {
   dayLabel,
   filterOf,
   groupByDay,
+  rangeLabel,
   sinceOf,
   stepsOf,
   valueText,
@@ -45,6 +46,24 @@ describe("log rows", () => {
       person: "p2",
     });
     expect(sinceOf("Last 7 days", now)).toBe(now - 7 * 86_400_000);
+  });
+
+  it("builds a custom range from local days", () => {
+    const custom = { from: "2026-12-03", to: "2026-12-10" };
+    expect(filterOf({ range: "Custom range…", custom }, Date.now())).toEqual({
+      since: new Date(2026, 11, 3).getTime(),
+      until: new Date(2026, 11, 10, 23, 59, 59, 999).getTime(),
+    });
+    expect(
+      filterOf(
+        { range: "Custom range…", custom: { from: "", to: "2026-12-10" } },
+        Date.now(),
+      ),
+    ).toEqual({ until: new Date(2026, 11, 10, 23, 59, 59, 999).getTime() });
+    expect(rangeLabel("Custom range…", custom)).toBe("3 Dec – 10 Dec");
+    expect(rangeLabel("Custom range…", { from: "2026-12-03", to: "" })).toBe(
+      "From 3 Dec",
+    );
   });
 });
 
