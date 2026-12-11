@@ -255,6 +255,10 @@ async fn write_loop(
         let Some(job) = job else { break };
         match job {
             Write::Message { message, done } => {
+                // The sender gave up (its wait ended): do not write the message late.
+                if done.as_ref().is_some_and(oneshot::Sender::is_closed) {
+                    continue;
+                }
                 let result = match tokio::time::timeout(write_within, sink.send(message)).await {
                     Ok(Ok(())) => Ok(()),
                     Ok(Err(error)) => Err(PortError::unavailable(error.to_string())),
@@ -688,6 +692,31 @@ mod tests {
         let mut incoming = connection.incoming();
         let ended = tokio::time::timeout(Duration::from_secs(10), incoming.next()).await;
         assert_eq!(ended, Ok(None), "the silent connection must be lost");
+    }
+
+    #[tokio::test]
+    async fn a_send_that_gave_up_before_the_writer_took_it_is_not_written() {
+        let (port, expected) = echo_server().await;
+        let network = PinnedNetwork::new(Some(expected));
+        let connection = network
+            .dial(&format!("wss://127.0.0.1:{port}/connection"))
+            .await
+            .unwrap();
+        let mut incoming = connection.incoming();
+        // A queued message whose sender already gave up.
+        let (done, gave_up) = oneshot::channel();
+        drop(gave_up);
+        let _ = connection.jobs.send(Write::Message {
+            message: WireMessage::text("ghost"),
+            done: Some(done),
+        });
+        connection.send(Frame::Text("real".into())).await.unwrap();
+        assert_eq!(
+            incoming.next().await,
+            Some(Frame::Text("echo: real".into()))
+        );
+        let more = tokio::time::timeout(Duration::from_millis(300), incoming.next()).await;
+        assert!(more.is_err(), "the abandoned message was written: {more:?}");
     }
 
     #[tokio::test]
