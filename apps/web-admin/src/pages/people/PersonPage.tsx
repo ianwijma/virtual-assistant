@@ -63,6 +63,8 @@ export function PersonPage(props: PersonPageProps) {
   const { api, person, photo, onChanged, onPhotoUploaded } = props;
   const [detail, setDetail] = useState<PersonDetail>();
   const [accent, setAccent] = useState<StoredAccent>();
+  // The accent read has finished; until then the editor is not opened.
+  const [accentRead, setAccentRead] = useState(false);
   const [assistants, setAssistants] = useState<string[]>([]);
   const [editingAccent, setEditingAccent] = useState(false);
   const [problem, setProblem] = useState("");
@@ -89,6 +91,7 @@ export function PersonPage(props: PersonPageProps) {
   useEffect(() => {
     setDetail(undefined);
     setAccent(undefined);
+    setAccentRead(false);
     setAssistants([]);
     setEditingAccent(false);
     setProblem("");
@@ -97,8 +100,12 @@ export function PersonPage(props: PersonPageProps) {
     // The accent and the assistants are niceties: when they cannot be read,
     // "Follows the household" and no assistants show.
     api.readAccent(person).then(
-      (found) => mounted.current && setAccent(found),
-      () => undefined,
+      (found) => {
+        if (!mounted.current) return;
+        setAccent(found);
+        setAccentRead(true);
+      },
+      () => mounted.current && setAccentRead(true),
     );
     api.listOwnedAssistants(person).then(
       (names) => mounted.current && setAssistants(names),
@@ -106,16 +113,23 @@ export function PersonPage(props: PersonPageProps) {
     );
   }, [api, person, load]);
 
-  const run = (job: () => Promise<void>, after?: () => void) => {
+  // `shared` runs after a success even when the page is gone (list and photo
+  // refresh); `local` and the page's own state only while it is still open.
+  const run = (
+    job: () => Promise<void>,
+    local?: () => void,
+    shared?: () => void,
+  ) => {
     setWorking(true);
     setProblem("");
     job().then(
       () => {
+        shared?.();
+        onChanged();
         if (!mounted.current) return;
         setWorking(false);
-        after?.();
+        local?.();
         load();
-        onChanged();
       },
       (error: unknown) => {
         if (!mounted.current) return;
@@ -133,6 +147,8 @@ export function PersonPage(props: PersonPageProps) {
   const count = detail.devices.length;
 
   if (editingAccent) {
+    // Wait for the accent read, so the editor starts from what is saved.
+    if (!accentRead) return null;
     return (
       <PersonAccentPage
         api={api}
@@ -152,6 +168,7 @@ export function PersonPage(props: PersonPageProps) {
     if (!file) return;
     run(
       () => api.uploadPhoto(person, file),
+      undefined,
       () => onPhotoUploaded(person),
     );
   };
