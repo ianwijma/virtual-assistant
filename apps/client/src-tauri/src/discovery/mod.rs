@@ -24,6 +24,14 @@ pub struct FoundServer {
     pub fingerprint: String,
 }
 
+/// A key fingerprint: a SHA-256 as 64 lowercase hex characters.
+fn is_fingerprint(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 /// The address to connect to, as the host part of `host:port`. A LAN IPv4
 /// address first, then a global IPv6 one (in brackets; the connector strips
 /// them), then link-local or loopback ones. An IPv6 link-local address is
@@ -83,7 +91,11 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
                 };
                 // Only a pinned server is offered: trust on first use is for
                 // a typed address, not for an announcement without a key.
-                let Some(fingerprint) = info.get_property_val_str("fp").map(str::to_owned) else {
+                let Some(fingerprint) = info
+                    .get_property_val_str("fp")
+                    .filter(|text| is_fingerprint(text))
+                    .map(str::to_owned)
+                else {
                     continue;
                 };
                 let fullname = info.get_fullname().to_string();
@@ -133,6 +145,18 @@ mod tests {
     use super::*;
     use mdns_sd::ServiceInfo;
 
+    const TEST_FINGERPRINT: &str =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn an_empty_or_malformed_fingerprint_is_not_one() {
+        assert!(!is_fingerprint(""));
+        assert!(!is_fingerprint(&TEST_FINGERPRINT[..63]));
+        assert!(!is_fingerprint(&TEST_FINGERPRINT.to_uppercase()));
+        assert!(!is_fingerprint(&"g".repeat(64)));
+        assert!(is_fingerprint(TEST_FINGERPRINT));
+    }
+
     // Needs multicast on a network interface, like the server's own mDNS tests.
     #[test]
     fn finds_an_announced_server() {
@@ -141,7 +165,11 @@ mod tests {
         let service_type = format!("_heemt{}._tcp.local.", std::process::id());
         let household = format!("Heem Discovery {}", std::process::id());
         let announcer = ServiceDaemon::new().unwrap();
-        let properties = [("name", household.as_str()), ("fp", "test-fingerprint"), ("v", "1")];
+        let properties = [
+            ("name", household.as_str()),
+            ("fp", TEST_FINGERPRINT),
+            ("v", "1"),
+        ];
         let service = ServiceInfo::new(
             &service_type,
             &household,
@@ -161,7 +189,7 @@ mod tests {
             .iter()
             .find(|server| server.household_name == household)
             .expect("the announced server is found");
-        assert_eq!(server.fingerprint, "test-fingerprint");
+        assert_eq!(server.fingerprint, TEST_FINGERPRINT);
         assert!(server.address.ends_with(":8443"), "{}", server.address);
     }
 

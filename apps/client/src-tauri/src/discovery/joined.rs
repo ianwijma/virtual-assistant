@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use heem_bridge::Bridge;
+use heem_protocol::admin::DevicesListed;
 use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
 use heem_protocol::rooms::RoomsListed;
 use heem_protocol::session::Welcome;
@@ -272,7 +273,7 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
         .iter()
         .find(|room| room.room_name == "Kitchen")
         .expect("the Kitchen room is listed");
-    let _: Granted = desktop
+    let granted: Granted = desktop
         .ask(
             "signin.register",
             json!({
@@ -284,6 +285,15 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
             }),
         )
         .await;
+
+    // The admin sees the new desktop in the Kitchen room.
+    let devices: DevicesListed = admin.ask("devices.list", json!({})).await;
+    let stored = devices
+        .devices
+        .iter()
+        .find(|device| device.device == granted.device)
+        .expect("the granted desktop is listed");
+    assert_eq!(stored.room_name.as_deref(), Some("Kitchen"));
 
     server.shutdown().await;
 }
