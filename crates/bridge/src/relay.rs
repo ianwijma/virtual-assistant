@@ -804,6 +804,7 @@ mod tests {
                     credential: Credential("new".into()),
                     device: DeviceId("device-1".into()),
                     person: None,
+                    role: None,
                 };
                 let envelope = Envelope::new(MessageId(1), &granted).unwrap();
                 server
@@ -841,6 +842,7 @@ mod tests {
                     credential: Credential("secret".into()),
                     device: DeviceId("device-1".into()),
                     person: None,
+                    role: None,
                 };
                 let envelope = Envelope::new(MessageId(1), &granted).unwrap();
                 server
@@ -886,6 +888,7 @@ mod tests {
                         credential: Credential(address.into()),
                         device: DeviceId("device-1".into()),
                         person: None,
+                        role: None,
                     };
                     let envelope = Envelope::new(MessageId(1), &granted).unwrap();
                     server
@@ -1184,6 +1187,7 @@ mod tests {
                     credential: Credential("new".into()),
                     device: DeviceId("device-1".into()),
                     person: None,
+                    role: None,
                 };
                 let mut granted = Envelope::new(MessageId(2), &granted).unwrap();
                 granted.re = Some(request.id);
@@ -1236,6 +1240,7 @@ mod tests {
                     credential: Credential("secret".into()),
                     device: DeviceId("device-1".into()),
                     person: None,
+                    role: None,
                 };
                 let envelope = Envelope::new(MessageId(1), &granted).unwrap();
                 server
@@ -1397,6 +1402,7 @@ mod tests {
                     credential: Credential("new".into()),
                     device: DeviceId("device-1".into()),
                     person: None,
+                    role: None,
                 };
                 let granted = Envelope::new(MessageId(3), &granted).unwrap();
                 server

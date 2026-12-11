@@ -339,7 +339,7 @@ used; see [Glass over the desktop](#glass-over-the-desktop).
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
 client. See [the figure framework](../figure/README.md). The app bundles
-no figures: each is fetched once from the server and kept (decision 1351).
+no figures: each is fetched once from the server and kept (decision 1386).
 
 The list's size, 100,000 items, is an example and not a requirement. It
 may be lowered now that the UI is a web UI.

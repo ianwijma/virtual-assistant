@@ -29,7 +29,15 @@ fulfils "a screen for every setting".
 - The installing of, and signing in to, a vendor's AI command-line tool.
 - The [vault](../server/vault.md): the names of the stored secrets, and
   setting, replacing or removing a secret. A stored secret is never
-  shown back.
+  shown back. "Vault" is a side-bar destination after Speech, with a key
+  icon, and has two columns, with no list column. Its page lists the
+  stored names in one inset list, each with "Replace" and "Remove", and
+  "Add a secret" below. A name is shown as stored, for example
+  `openrouter_api_key`; friendly labels for known names can come later.
+  "Remove" asks first, in a sheet "Remove <name>?" that says "Anything
+  that uses this secret stops working until it is set again.", with
+  Cancel and Remove. "Add a secret" with a name that is already stored
+  replaces the value without a warning, as the server's `vault.set` does.
 
 The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
@@ -77,14 +85,57 @@ state of the screen, and every visit loads from the server.
   is left out: pages, list entries, fields and actions. There is no
   separate design for a member's pages (decision 1093). The pages are
   filtered to the member's own things: the devices list, for example,
-  shows only their own devices. Some actions are not offered to a member,
-  among them creating and deleting certain things. The purpose is that a
+  shows only their own devices. The leaving-out is done by the server
+  only: it sends a member only what they may see, and the panel holds no
+  access table of its own. The panel hides only the actions that the
+  server would refuse. A member creates only their own assistants and
+  their own settings, and no cap is set on their own assistants; they do
+  not create people, household devices, invites, galleries or household
+  assistants. A member may delete their own assistants and remove their
+  own devices, and not themselves, other people or household things. A
+  member does not see or restore removed things of their own; restoring
+  is for an admin only. The panel does not offer a member a code for a
+  new device; that comes only from the client apps. A member may turn on
+  any module for their own assistant. The backup overview is hidden from
+  a member. A member lands on their own person page (their profile) after
+  sign-in. The People destination is hidden from a member; a "Profile"
+  entry in the side bar leads to their own page. The pages AI providers,
+  Speech and the AI command-line tool, the Feedback page and all logs
+  (the summoning log, the admin access log and the audit log) are hidden
+  from a member, and the server refuses a member's request for any of
+  them. A member sees only their own assistants: the household's
+  assistants are hidden from a member, and the server refuses a member's
+  request for them. A member sees the wallpaper galleries read-only and
+  may add pictures; the server refuses a member's change or removal of a
+  gallery or of another person's picture. The settings search finds only the settings that the member
+  can reach. The role comes from the server when the session starts, as
+  a `role` in the session welcome message (`session.welcome`), added in a
+  small protocol and server pull request that is merged first. The
+  server leaves the devices a member has removed out of what it sends
+  them (decisions 1352 and 1355), fixed in a small pull request in
+  Admin backend's folder. The
+  panel may know the role and shapes what it shows from it, while the
+  server stays the judge: an action that a person may not do is refused
+  by the server and shown as an error. A member's own settings page (the
+  person scope of settings) is built by the package of a member's own
+  things, in `apps/web-admin/src/pages/member`. The package is built in
+  two parts. The first part is the role, the routing of a member into
+  the panel, the removal of the refusal above, and showing a member only
+  the destinations they may reach. The second part is the member's own
+  devices, profile and assistants, built after "Admin pages: people and
+  devices" and "Admin pages: assistants, AI and speech" have merged
+  (the features page only as far as a member sees it). The
+  panel is built against the real server: there is no mock data for a
+  member, and tests sign in as a member on a test server. The role field
+  on a member's own profile page is shown read-only; only changing it is
+  forbidden. A job in CI checks that a member signs in on a real server:
+  an end-to-end job that builds the server and the panel and drives the
+  panel in a browser, added before part 1 merges. The purpose is that a
   member can set up their own things when needed, for example create
   their own assistant, also a second one. The client apps have no such
   pages, because their settings are for the device only and a person's
   own settings live in the admin panel at first (decisions 69, 1094 and
-  1095). The list of what a member may not create or delete is drawn up
-  when the package "Admin pages: a member's own things" is built.
+  1095).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
@@ -192,6 +243,38 @@ or not, and carries the reason when it cannot.
 - **Undo is not offered** for removing a person or a device, for an
   approval, for anything that was sent, or for deleted data. The entry
   says why.
+
+## The access log
+
+Every admin read or change of another person's data is in the access log.
+
+- **These admin actions write an entry:** every read or change of another
+  person's person record, devices, settings, assistants and photo (the
+  people, devices, settings, assistants and photo handlers). Household
+  things and the admin's own things are not logged. A listing that shows
+  several people's things (devices, removed people, assistants) writes
+  one entry per other person shown, with the listing's message as
+  `request_type`. `people.list` and `devices.revoke` are handled in the
+  connection dispatch (`apps/server/src/connection/session.rs`), outside
+  the admin handlers, and are not yet logged.
+- **The person filter matches both sides** in the access log: the admin
+  who acted and the person whose things were read. In the settings audit
+  log it matches who made the change, not whose setting it is. An owner
+  filter can follow.
+- **Entries are kept with no deletion for now,** in the access log and
+  the settings audit log, like the summoning log. Their retention is
+  decided together with the summoning log's, see the open question
+  below.
+
+## How a log is read
+
+- **Every log read returns at most 200 entries, newest first.** This holds
+  for the request timelines, the summoning decisions, the settings audit
+  log and the access log.
+- **The next page is asked with `before`.** The request can carry an
+  optional `before` position: the time and the entry id (as tie-break) of
+  the last entry of the previous page. The reply says whether older
+  entries exist.
 
 ## First-run setup
 
@@ -307,4 +390,23 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- How long are the rows of the summoning log, the access-log entries and
+  the settings audit entries kept? Nothing is deleted now. See the
+  summoning-log retention question in
+  [summoning](../voice/summoning.md).
+
+Admin pages: a member's own things.
+
+- Household devices in a member's Devices list (needs preview): a)
+  hidden, or b) shown read-only, in their own group?
+  Suggested answer: a). The decided example says "only their own
+  devices".
+- Guest setting on a member's own assistant (needs preview): a) left out,
+  since an own assistant is never a guest, or b) shown?
+  Suggested answer: a), once the reading that an own assistant is never a
+  guest is confirmed.
+- May a member remove a picture they added themselves to a wallpaper
+  gallery? a) Yes, only their own pictures. b) No, a member only adds;
+  removing is for an admin.
+  Suggested answer: a). It matches "a member may delete their own
+  things"; others' pictures and the galleries stay the admin's.

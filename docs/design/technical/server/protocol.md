@@ -110,6 +110,10 @@ with four fields:
 - `session.welcome` carries the server's protocol version and own
   version, the household's name, and the device and the person the
   connection belongs to.
+- The welcome also carries the person's `role`, `admin` or `member`,
+  read when the session starts. It is absent when there is no person, as
+  on a household device. A client may use it to shape what it shows; the
+  server still checks every request.
 - "Update needed" is `session.update_needed` and says which side is
   behind, the app or the server.
 - A change of capabilities during a connection is a message of its own,

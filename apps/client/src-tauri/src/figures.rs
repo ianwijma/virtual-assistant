@@ -29,7 +29,7 @@ use crate::storage::DeviceStore;
 use crate::stored_server::StoredServer;
 
 /// The figure zips that ship with the app. None: the app ships no figures
-/// (decision 1351). The one place to fill in if that changes.
+/// (decision 1386). The one place to fill in if that changes.
 fn shipped_figures() -> ShippedFigures {
     ShippedFigures::default()
 }

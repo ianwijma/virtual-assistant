@@ -709,10 +709,12 @@ Using $delegate, finish only the work package "Admin pages: features" in docs/im
 
 ### Admin pages: a member's own things
 
-Start when: these are merged: M1 The joined path, S6 Admin panel, Composed
-components: frames and settings, Composed components: tools, Admin
-backend, Admin panel on the real server. Part of stage 4. Its pull
-request 166 is held until Admin backend is merged.
+Start when, part 1: these are merged: M1 The joined path, S6 Admin panel,
+Composed components: frames and settings, Composed components: tools,
+Admin backend, Admin panel on the real server. Part 2 starts when
+"Admin pages: people and devices" and "Admin pages: assistants, AI and
+speech" are merged too. Part of stage 4. Pull request 166 holds the
+decisions and questions only.
 
 ```text
 Using $delegate, finish only the work package "Admin pages: a member's own things" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

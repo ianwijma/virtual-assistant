@@ -9,7 +9,9 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use heem_core::ports::PortError;
-use heem_protocol::ids::{Credential, PersonId};
+use heem_core::ports::permission::{Actor, Role as CoreRole};
+use heem_protocol::admin_logs::AdminAccessKind;
+use heem_protocol::ids::{Credential, DeviceId, PersonId};
 use heem_protocol::people::Role;
 use rusqlite::{OptionalExtension, params};
 
@@ -92,7 +94,7 @@ impl Admin {
     fn person_of_credential(
         &self,
         credential: Option<&str>,
-    ) -> Result<Option<(PersonId, Role)>, StatusCode> {
+    ) -> Result<Option<(PersonId, Role, DeviceId)>, StatusCode> {
         let credential = credential.ok_or(StatusCode::UNAUTHORIZED)?;
         let device = self
             .identity
@@ -107,7 +109,7 @@ impl Admin {
             .person_by_id(&person)
             .map_err(server_error)?
             .filter(|person| !person.removed);
-        Ok(person.map(|person| (person.id, person.role)))
+        Ok(person.map(|person| (person.id, person.role, device.id)))
     }
 
     /// Save a person's photo over the earlier one. The error is the HTTP status.
@@ -122,7 +124,7 @@ impl Admin {
         let caller = self.person_of_credential(credential)?;
         let allowed = caller
             .as_ref()
-            .is_some_and(|(id, role)| *role == Role::Admin || *id == person);
+            .is_some_and(|(id, role, _)| *role == Role::Admin || *id == person);
         if !allowed {
             return Err(StatusCode::FORBIDDEN);
         }
@@ -173,6 +175,15 @@ impl Admin {
         if let Some(earlier) = earlier {
             let _ = std::fs::remove_file(folder.join(earlier));
         }
+        if let Some((admin, Role::Admin, device)) = caller {
+            let actor = Actor {
+                device,
+                person: Some(admin),
+                role: Some(CoreRole::Admin),
+            };
+            self.access_log
+                .note(&actor, &person, AdminAccessKind::Change, "people.put_photo");
+        }
         Ok(())
     }
 
@@ -202,6 +213,20 @@ impl Admin {
         let (file_name, media_type) = row.ok_or(StatusCode::NOT_FOUND)?;
         let bytes = std::fs::read(self.data_dir.join("photos").join(file_name))
             .map_err(|_| StatusCode::NOT_FOUND)?;
+        // An admin looking at another person's photo is noted, as the upload is.
+        if let Some((admin, Role::Admin, device)) = self.person_of_credential(Some(credential))? {
+            let actor = Actor {
+                device,
+                person: Some(admin),
+                role: Some(CoreRole::Admin),
+            };
+            self.access_log.note(
+                &actor,
+                &PersonId(person_id.to_string()),
+                AdminAccessKind::Read,
+                "people.get_photo",
+            );
+        }
         Ok((media_type, bytes))
     }
 }

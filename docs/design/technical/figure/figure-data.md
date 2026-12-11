@@ -280,7 +280,7 @@ already. It is kept by the hash of that file, as in
   their own.
 - **The client app ships no figures.** It fetches each figure once from
   the server, by its hash, and keeps it. The core keeps a path for
-  shipped figures, and the app passes none (decision 1351).
+  shipped figures, and the app passes none (decision 1386).
 - **Every device is told its assistants' figures,** whatever its
   capabilities, whether or not it shows the character.
 - **When an admin creates, changes or removes an assistant, or changes

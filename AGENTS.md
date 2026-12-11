@@ -211,6 +211,7 @@ pull request. Each check is a recipe of its own:
 | `just test` | cargo-nextest and Vitest |
 | `just wasm` | The core built for the browser |
 | `just unused` | cargo-shear: unused dependencies |
+| `just e2e` | Playwright: signing in to the admin panel on a real server |
 
 - The tools are on the development machine. `scripts/check-tools.sh`
   lists them with their versions, and `scripts/install-tools.sh` installs
