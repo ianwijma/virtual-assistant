@@ -142,12 +142,19 @@ const shot = async (page: Page, name: string) => {
     await page.screenshot({
       path: join(SHOTS_DIR, `${name}.png`),
       fullPage: true,
+      // The side bar's highlight fades; the picture shows where it ends.
+      animations: "disabled",
     });
   }
 };
 
-const open = (page: Page, destination: string) =>
-  page.getByRole("button", { name: destination, exact: true }).click();
+/** Opens a side-bar destination and checks it is the one marked current. */
+async function open(page: Page, destination: string) {
+  const item = page.getByRole("button", { name: destination, exact: true });
+  await item.click();
+  await expect(item).toHaveAttribute("aria-current", "true");
+  await expect(page.locator("button[aria-current]")).toHaveCount(1);
+}
 
 async function filterByPerson(page: Page, name: string) {
   await page.getByRole("button", { name: "Person", exact: true }).click();
