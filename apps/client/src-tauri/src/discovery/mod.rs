@@ -1,13 +1,17 @@
 //! Finding the server on the home network. The server announces itself with
-//! mDNS as a `_heem._tcp` service. The set-up page asks for the servers that
-//! answer within a short wait, and picks one.
+//! mDNS as a `_heem._tcp` service. While the set-up page's server step is
+//! open, a search runs: servers appear as they are found and disappear when
+//! they go away.
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use mdns_sd::{ScopedIp, ServiceDaemon, ServiceEvent};
+use mdns_sd::{RecvTimeoutError, ScopedIp, ServiceDaemon, ServiceEvent};
 use serde::Serialize;
+use tauri::{AppHandle, Emitter, Runtime, State};
 
 /// The service type the server announces.
 pub const SERVICE_TYPE: &str = "_heem._tcp.local.";
@@ -59,90 +63,192 @@ fn choose_address(addresses: &[(IpAddr, u32)], port: u16) -> Option<String> {
         })
 }
 
-/// Browses for `service_type` for `wait` and returns the servers that
-/// resolved, sorted by household name. A failure of the mDNS daemon gives an
-/// empty list.
-pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> {
-    let daemon = match ServiceDaemon::new() {
-        Ok(daemon) => daemon,
-        Err(error) => {
-            eprintln!("heem: could not start the mDNS browser: {error}");
-            return Vec::new();
-        }
-    };
-    let events = match daemon.browse(service_type) {
-        Ok(events) => events,
-        Err(error) => {
-            eprintln!("heem: could not browse for servers: {error}");
-            let _ = daemon.shutdown();
-            return Vec::new();
-        }
-    };
-
-    let instance_suffix = format!(".{service_type}");
-    let mut by_service: BTreeMap<String, FoundServer> = BTreeMap::new();
-    let deadline = Instant::now() + wait;
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        match events.recv_timeout(left) {
-            Ok(ServiceEvent::ServiceResolved(info)) => {
-                let addresses: Vec<(IpAddr, u32)> = info
-                    .get_addresses()
-                    .iter()
-                    .filter_map(|address| match address {
-                        ScopedIp::V4(v4) => Some((IpAddr::V4(*v4.addr()), 0)),
-                        ScopedIp::V6(v6) => Some((IpAddr::V6(*v6.addr()), v6.scope_id().index)),
-                        _ => None,
-                    })
-                    .collect();
-                let Some(address) = choose_address(&addresses, info.get_port()) else {
-                    continue;
-                };
-                // Only a pinned server is offered: trust on first use is for
-                // a typed address, not for an announcement without a key.
-                let Some(fingerprint) = info
-                    .get_property_val_str("fp")
-                    .filter(|text| is_fingerprint(text))
-                    .map(str::to_owned)
-                else {
-                    continue;
-                };
-                let fullname = info.get_fullname().to_string();
-                let household_name = info
-                    .get_property_val_str("name")
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| {
-                        fullname
-                            .strip_suffix(&instance_suffix)
-                            .unwrap_or(&fullname)
-                            .to_owned()
-                    });
-                let found = FoundServer {
-                    household_name,
-                    address,
-                    fingerprint,
-                };
-                by_service.insert(fullname, found);
-            }
-            Ok(ServiceEvent::ServiceRemoved(_, fullname)) => {
-                by_service.remove(&fullname);
-            }
-            Ok(_) => {}
-            Err(_) => break,
-        }
-    }
-    let _ = daemon.shutdown();
-
-    let mut found: Vec<FoundServer> = by_service.into_values().collect();
-    found.sort_by(|a, b| a.household_name.cmp(&b.household_name));
-    found
+/// The servers found so far, sorted by household name.
+fn sorted(servers: &BTreeMap<String, FoundServer>) -> Vec<FoundServer> {
+    let mut list: Vec<FoundServer> = servers.values().cloned().collect();
+    list.sort_by(|a, b| a.household_name.cmp(&b.household_name));
+    list
 }
 
-/// The set-up page's search for servers on the home network.
+/// A service resolved (`Some`) or turned out unusable (`None`, which drops an
+/// earlier entry of the same name). Returns whether the list changed.
+fn found(
+    servers: &mut BTreeMap<String, FoundServer>,
+    fullname: String,
+    server: Option<FoundServer>,
+) -> bool {
+    match server {
+        Some(server) => servers.insert(fullname, server.clone()).as_ref() != Some(&server),
+        None => servers.remove(&fullname).is_some(),
+    }
+}
+
+/// A service went away. Returns whether the list changed.
+fn gone(servers: &mut BTreeMap<String, FoundServer>, fullname: &str) -> bool {
+    servers.remove(fullname).is_some()
+}
+
+/// The server a resolved service describes, if it can be connected to and is
+/// pinned.
+fn server_of(info: &mdns_sd::ResolvedService, instance_suffix: &str) -> Option<FoundServer> {
+    let addresses: Vec<(IpAddr, u32)> = info
+        .get_addresses()
+        .iter()
+        .filter_map(|address| match address {
+            ScopedIp::V4(v4) => Some((IpAddr::V4(*v4.addr()), 0)),
+            ScopedIp::V6(v6) => Some((IpAddr::V6(*v6.addr()), v6.scope_id().index)),
+            _ => None,
+        })
+        .collect();
+    let address = choose_address(&addresses, info.get_port())?;
+    // Only a pinned server is offered: trust on first use is for a typed
+    // address, not for an announcement without a key.
+    let fingerprint = info
+        .get_property_val_str("fp")
+        .filter(|text| is_fingerprint(text))
+        .map(str::to_owned)?;
+    let fullname = info.get_fullname();
+    let household_name = info
+        .get_property_val_str("name")
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            fullname
+                .strip_suffix(instance_suffix)
+                .unwrap_or(fullname)
+                .to_owned()
+        });
+    Some(FoundServer {
+        household_name,
+        address,
+        fingerprint,
+    })
+}
+
+/// A running search for servers on the home network. It calls `on_change`
+/// with the whole list whenever a server appears or goes away, until it is
+/// stopped or dropped.
+pub struct ServerSearch {
+    daemon: ServiceDaemon,
+    stopping: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl ServerSearch {
+    /// Starts browsing for `service_type`. A failure of the mDNS daemon gives
+    /// `None`.
+    pub fn start(
+        service_type: &str,
+        on_change: impl Fn(Vec<FoundServer>) + Send + 'static,
+    ) -> Option<Self> {
+        let daemon = match ServiceDaemon::new() {
+            Ok(daemon) => daemon,
+            Err(error) => {
+                eprintln!("heem: could not start the mDNS browser: {error}");
+                return None;
+            }
+        };
+        let events = match daemon.browse(service_type) {
+            Ok(events) => events,
+            Err(error) => {
+                eprintln!("heem: could not browse for servers: {error}");
+                let _ = daemon.shutdown();
+                return None;
+            }
+        };
+        let stopping = Arc::new(AtomicBool::new(false));
+        let instance_suffix = format!(".{service_type}");
+        let thread = {
+            let stopping = stopping.clone();
+            std::thread::spawn(move || {
+                let mut servers: BTreeMap<String, FoundServer> = BTreeMap::new();
+                while !stopping.load(Ordering::Relaxed) {
+                    let changed = match events.recv_timeout(Duration::from_millis(200)) {
+                        Ok(ServiceEvent::ServiceResolved(info)) => found(
+                            &mut servers,
+                            info.get_fullname().to_string(),
+                            server_of(&info, &instance_suffix),
+                        ),
+                        Ok(ServiceEvent::ServiceRemoved(_, fullname)) => {
+                            gone(&mut servers, &fullname)
+                        }
+                        Ok(_) => false,
+                        Err(RecvTimeoutError::Timeout) => false,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    };
+                    if changed && !stopping.load(Ordering::Relaxed) {
+                        on_change(sorted(&servers));
+                    }
+                }
+            })
+        };
+        Some(Self {
+            daemon,
+            stopping,
+            thread: Some(thread),
+        })
+    }
+
+    /// Ends the search and waits for its thread.
+    pub fn stop(mut self) {
+        self.finish();
+    }
+
+    fn finish(&mut self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        let _ = self.daemon.shutdown();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for ServerSearch {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
+
+/// Browses for `service_type` for `wait` and returns the servers found by
+/// then, sorted by household name. For tests.
+#[cfg(test)]
+fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> {
+    let latest = Arc::new(Mutex::new(Vec::new()));
+    let sink = latest.clone();
+    let Some(search) = ServerSearch::start(service_type, move |list| *sink.lock().unwrap() = list)
+    else {
+        return Vec::new();
+    };
+    std::thread::sleep(wait);
+    search.stop();
+    std::mem::take(&mut *latest.lock().unwrap())
+}
+
+/// The running search, kept by the app while the set-up page's server step is
+/// open.
+#[derive(Default)]
+pub struct Searching(Mutex<Option<ServerSearch>>);
+
+/// The event that carries the list of servers found, whenever it changes.
+pub const SERVERS_EVENT: &str = "discovery-servers";
+
+/// The set-up page starts the search; the list of servers comes as events.
 #[tauri::command]
-pub async fn find_servers() -> Vec<FoundServer> {
-    tauri::async_runtime::spawn_blocking(|| find_servers_for(SERVICE_TYPE, Duration::from_secs(2)))
-        .await
-        .unwrap_or_default()
+pub fn discovery_start<R: Runtime>(app: AppHandle<R>, searching: State<'_, Searching>) {
+    let mut running = searching.0.lock().unwrap();
+    if let Some(search) = running.take() {
+        search.stop();
+    }
+    *running = ServerSearch::start(SERVICE_TYPE, move |list| {
+        let _ = app.emit(SERVERS_EVENT, list);
+    });
+}
+
+/// The set-up page ends the search.
+#[tauri::command]
+pub fn discovery_stop(searching: State<'_, Searching>) {
+    if let Some(search) = searching.0.lock().unwrap().take() {
+        search.stop();
+    }
 }
 
 #[cfg(test)]
@@ -221,15 +327,63 @@ mod tests {
         .enable_addr_auto();
         announcer.register(service).unwrap();
 
-        let found = find_servers_for(&service_type, Duration::from_secs(5));
-        let _ = announcer.shutdown();
+        let (sender, lists) = std::sync::mpsc::channel();
+        let search = ServerSearch::start(&service_type, move |list| {
+            let _ = sender.send(list);
+        })
+        .expect("the search starts");
+        let has_household =
+            |list: &Vec<FoundServer>| list.iter().any(|server| server.household_name == household);
 
-        let server = found
+        // The server appears.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let list = loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let list = lists
+                .recv_timeout(left)
+                .expect("the announced server is found");
+            if has_household(&list) {
+                break list;
+            }
+        };
+        let server = list
             .iter()
             .find(|server| server.household_name == household)
-            .expect("the announced server is found");
+            .unwrap();
         assert_eq!(server.fingerprint, TEST_FINGERPRINT);
         assert!(server.address.ends_with(":8443"), "{}", server.address);
+
+        // It goes away again.
+        let fullname = format!("{household}.{service_type}");
+        let _ = announcer.unregister(&fullname).unwrap().recv();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let list = lists
+                .recv_timeout(left)
+                .expect("the server is dropped after it goes away");
+            if !has_household(&list) {
+                break;
+            }
+        }
+        search.stop();
+        let _ = announcer.shutdown();
+    }
+
+    #[test]
+    fn a_server_is_listed_when_found_and_dropped_when_gone() {
+        let server = FoundServer {
+            household_name: "Home".into(),
+            address: "192.168.1.5:8443".into(),
+            fingerprint: TEST_FINGERPRINT.into(),
+        };
+        let mut servers = BTreeMap::new();
+        assert!(found(&mut servers, "a".into(), Some(server.clone())));
+        assert!(!found(&mut servers, "a".into(), Some(server.clone())));
+        assert_eq!(sorted(&servers), vec![server]);
+        assert!(gone(&mut servers, "a"));
+        assert!(!gone(&mut servers, "a"));
+        assert!(sorted(&servers).is_empty());
     }
 
     // By hand, with a real server running on the network:

@@ -21,7 +21,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 // The discovery's own service type, so a drift from the server's fails here.
-use super::{SERVICE_TYPE, find_servers_for};
+use super::{SERVICE_TYPE, ServerSearch};
 
 const WAIT: Duration = Duration::from_secs(10);
 const EMAIL: &str = "admin@example.org";
@@ -197,13 +197,31 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
     let sink = SmtpSink::start().await;
 
     // The desktop finds the server on the network. Others may answer too.
-    let found =
-        tokio::task::spawn_blocking(|| find_servers_for(SERVICE_TYPE, Duration::from_secs(5)))
-            .await
-            .unwrap()
-            .into_iter()
-            .find(|found| found.fingerprint == server.server_key_fingerprint)
-            .expect("the announced server is found");
+    let fingerprint = server.server_key_fingerprint.clone();
+    let found = tokio::task::spawn_blocking(move || {
+        let (sender, lists) = std::sync::mpsc::channel();
+        let search = ServerSearch::start(SERVICE_TYPE, move |list| {
+            let _ = sender.send(list);
+        })
+        .expect("the search starts");
+        let deadline = std::time::Instant::now() + WAIT;
+        let found = loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let list = lists
+                .recv_timeout(left)
+                .expect("the announced server is found");
+            if let Some(found) = list
+                .into_iter()
+                .find(|found| found.fingerprint == fingerprint)
+            {
+                break found;
+            }
+        };
+        search.stop();
+        found
+    })
+    .await
+    .unwrap();
     let address = found.address.as_str();
     let fingerprint = Some(found.fingerprint.as_str());
 
