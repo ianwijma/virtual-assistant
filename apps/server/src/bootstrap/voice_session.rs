@@ -47,8 +47,8 @@ const EARLY_END_MS: u32 = 300;
 /// Pause after which the turn has ended. The same as the admin speech test.
 const END_MS: u32 = 600;
 
-/// The speech engines a voice loop runs on. Empty outside tests until the speech engines
-/// are wired in the server.
+/// The speech engines a voice loop runs on. The server hands them over once its speech
+/// engines are built (`speech::spawn_speech_engine_reloads`).
 #[derive(Clone)]
 pub struct VoiceEngines {
     /// Hears the person.
