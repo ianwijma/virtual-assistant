@@ -204,11 +204,49 @@ fn run(stt: Arc<dyn SpeechToText>, inputs: Vec<LoopInput>) -> Run {
     )
 }
 
+/// Every heard turn is for the assistant, as it is.
+struct AlwaysForAssistant;
+
+#[async_trait::async_trait]
+impl SummonCheck for AlwaysForAssistant {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+}
+
+/// "hello" is overheard; anything else is a request, with "ask: " in front.
+struct HelloIsOverheard;
+
+#[async_trait::async_trait]
+impl SummonCheck for HelloIsOverheard {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        if heard_text == "hello" {
+            SummonVerdict::NotForAssistant
+        } else {
+            SummonVerdict::ForAssistant {
+                request_text: format!("ask: {heard_text}"),
+            }
+        }
+    }
+}
+
 fn run_with(
     stt: Arc<dyn SpeechToText>,
     tts: Arc<dyn TextToSpeech>,
     pieces: Vec<&'static str>,
     inputs: Vec<LoopInput>,
+) -> Run {
+    run_checked(stt, tts, pieces, inputs, Arc::new(AlwaysForAssistant))
+}
+
+fn run_checked(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    pieces: Vec<&'static str>,
+    inputs: Vec<LoopInput>,
+    summon_check: Arc<dyn SummonCheck>,
 ) -> Run {
     let assistant = Arc::new(ScriptedAssistant {
         pieces,
@@ -230,6 +268,7 @@ fn run_with(
             end_ms: 700,
         },
         assistant.clone(),
+        summon_check,
         Box::new(LoudnessGate),
         Arc::new(FakeClock::new(Timestamp(0))),
         QUICK,
@@ -308,6 +347,63 @@ fn a_request_is_answered_and_spoken() {
     assert_eq!(steps.first(), Some(&TimelineStep::SpeechStarted));
     assert_eq!(steps.last(), Some(&TimelineStep::Finished));
     assert!(timeline.contains(TimelineStep::FirstSoundPlayed));
+}
+
+#[test]
+fn overheard_speech_shows_nothing_and_the_next_request_is_answered() {
+    let (stt, received) = RecordingStt::new(vec![SttEvent::EndOfTurn {
+        text: "computer hi".into(),
+    }]);
+    // Stream 0 hears "hello" (overheard); stream 1 hears the request.
+    let mut inputs = repeat(5, loud);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run_checked(
+        Arc::new(stt),
+        Arc::new(FakeTextToSpeech::new()),
+        vec!["One two. ", "Three four."],
+        inputs,
+        Arc::new(HelloIsOverheard),
+    );
+
+    let heard: Vec<&LoopOutput> = run
+        .outputs
+        .iter()
+        .filter(|output| matches!(output, LoopOutput::Heard { .. }))
+        .collect();
+    assert_eq!(
+        heard,
+        [&LoopOutput::Heard {
+            text: "ask: computer hi".into(),
+            done: true
+        }]
+    );
+    let states: Vec<LoopState> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::State(state) => Some(*state),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            LoopState::Listening,
+            LoopState::Thinking,
+            LoopState::Speaking,
+            LoopState::Listening
+        ]
+    );
+    let finished: Vec<&LoopOutput> = run
+        .outputs
+        .iter()
+        .filter(|output| matches!(output, LoopOutput::RequestFinished(_)))
+        .collect();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(run.calls, ["answer", "finish"]);
+    // Overheard turn, request, and the one opened after the answer.
+    assert_eq!(received.lock().unwrap().len(), 3);
 }
 
 #[test]

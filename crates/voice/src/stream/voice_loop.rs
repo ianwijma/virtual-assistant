@@ -14,6 +14,7 @@ use super::clauses::ClauseSplitter;
 use super::cut::{SpokenClause, heard_text};
 use super::gate::SpeechGate;
 use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
+use super::summon::{SummonCheck, SummonVerdict};
 use super::timeline::{RequestTimeline, TimelineStep};
 
 /// What the loop is fed.
@@ -79,6 +80,7 @@ pub struct VoiceLoop {
     voice: Voice,
     stt_settings: SttSettings,
     assistant: Arc<dyn VoiceAssistant>,
+    summon_check: Arc<dyn SummonCheck>,
     gate: Box<dyn SpeechGate>,
     clock: Arc<dyn Clock>,
     interruption: InterruptionSettings,
@@ -93,6 +95,7 @@ impl VoiceLoop {
         voice: Voice,
         stt_settings: SttSettings,
         assistant: Arc<dyn VoiceAssistant>,
+        summon_check: Arc<dyn SummonCheck>,
         gate: Box<dyn SpeechGate>,
         clock: Arc<dyn Clock>,
         interruption: InterruptionSettings,
@@ -103,6 +106,7 @@ impl VoiceLoop {
             voice,
             stt_settings,
             assistant,
+            summon_check,
             gate,
             clock,
             interruption,
@@ -522,7 +526,17 @@ impl Runner {
             }
             SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
-                self.start_answer(text.trim().to_owned()).await?;
+                match self.config.summon_check.check(text.trim()).await {
+                    SummonVerdict::ForAssistant { request_text } => {
+                        self.start_answer(request_text).await?;
+                    }
+                    SummonVerdict::NotForAssistant => {
+                        // Overheard: nothing is shown. A fresh recogniser and a
+                        // fresh timeline wait for the next turn.
+                        self.timeline = RequestTimeline::new();
+                        self.open_stt().await;
+                    }
+                }
             }
             _ => {}
         }

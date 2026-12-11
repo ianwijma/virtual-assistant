@@ -11,7 +11,8 @@ use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
-    InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, VoiceAssistant, VoiceLoop,
+    InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, SummonCheck,
+    VoiceAssistant, VoiceLoop,
 };
 
 use super::frames::{decode_microphone, encode_speech};
@@ -40,6 +41,8 @@ pub struct VoiceParts {
     pub stt_settings: SttSettings,
     /// Answers the person.
     pub assistant: Arc<dyn VoiceAssistant>,
+    /// Says whether heard speech is meant for the assistant.
+    pub summon_check: Arc<dyn SummonCheck>,
     /// Says whether someone is speaking.
     pub gate: Box<dyn SpeechGate>,
     /// Times the request.
@@ -70,6 +73,7 @@ impl VoiceSession {
             parts.voice,
             parts.stt_settings,
             parts.assistant,
+            parts.summon_check,
             parts.gate,
             parts.clock,
             parts.interruption,
