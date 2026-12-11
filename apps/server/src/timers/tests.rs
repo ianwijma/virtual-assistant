@@ -947,6 +947,20 @@ fn a_cancel_during_the_send_keeps_no_ring_and_settles_it() {
 }
 
 #[test]
+fn a_cancel_through_the_tool_during_the_send_stops_the_rest_of_the_fan_out() {
+    let g = gated();
+    g.tick_with(|| {
+        let id = heem_core::timers::TimerId(ID1.to_owned());
+        futures::FutureExt::now_or_never(g.timers.cancel(&actor("hall", false), &id))
+            .expect("the cancel does not wait")
+            .unwrap();
+    });
+    // The first send was under way; the other target is never sent the ring.
+    assert_eq!(g.sent().len(), 1);
+    assert_eq!(g.settled(), g.sent());
+}
+
+#[test]
 fn an_acknowledgment_before_the_ring_is_recorded_stops_the_timer() {
     let g = gated();
     g.tick_with(|| {

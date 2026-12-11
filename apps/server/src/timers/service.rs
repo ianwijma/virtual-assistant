@@ -611,7 +611,8 @@ impl TimerService {
                     .unwrap()
                     .get(&occurrence)
                     .is_some_and(|flight| flight.settled || flight.cancelled);
-                if ended {
+                let gone = self.book.lock().unwrap().get(&timer.id).is_none();
+                if ended || gone {
                     break;
                 }
                 let request = SendRequest {
@@ -849,6 +850,8 @@ impl Timers for TimerService {
             .collect();
         let appended = self.commit(&mut live, book, &events)?;
         stored(&appended)?;
+        // A ring being sent stops with the cancel.
+        self.mark_in_flight(&FlightMark::Cancelled(id.clone()));
         drop(live);
         self.settle(&open);
         Ok(())
