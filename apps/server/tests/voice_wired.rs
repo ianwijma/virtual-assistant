@@ -297,7 +297,7 @@ async fn wake_word_speech_gets_a_spoken_reply() {
 #[tokio::test]
 async fn lone_wake_word_returns_to_idle() {
     let mut setup = setup(vec!["Hey Jeff", ""]).await;
-    // The only assistant listens for 300 ms after its wake word.
+    // The only assistant listens for 1 second after its wake word, the least allowed.
     setup
         .server
         .state
@@ -305,7 +305,7 @@ async fn lone_wake_word_returns_to_idle() {
         .with(|connection| {
             connection.execute(
                 "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
-                 SELECT assistant_id, 300 FROM assistants",
+                 SELECT assistant_id, 1000 FROM assistants",
                 [],
             )
         })
