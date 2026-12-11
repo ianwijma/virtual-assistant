@@ -63,17 +63,16 @@ Status: draft. Only the outline is decided.
   can cancel it. Timers and alarms stay household things.
 - **The logs of timers.** The events of a timer or an alarm go in the
   household log. The events of a reminder go in the log of the person who
-  set it, or in the household log when nobody was recognised. (Reading,
-  to confirm.)
+  set it, or in the household log when nobody was recognised.
 - **A timer's id is made by the device that sets it by hand,** as a UUID,
   so a device can set a timer offline. The server makes the id for a timer
   an assistant sets by a tool. A `timer.set` is a change that makes a
   record.
 - **Which devices hold their own copy of timers:** every device with a
   device store, which are the desktop client and the household tablet, not
-  the web clients. The device kind decides. (Reading, to confirm: a
-  household device, or a personal device whose stated form is `desktop`,
-  since the stored kind is only personal or household.)
+  the web clients. The device kind decides: a household device, or a
+  personal device whose stated form is `desktop`, since the stored kind is
+  only personal or household.
 - **A device that holds its own copy rings a due timer by itself.** The
   server does not queue a timer ring for it. The ring still falls back to
   the setter's phone. When the device's `timer.rang_on_device` arrives,
@@ -82,9 +81,8 @@ Status: draft. Only the outline is decided.
   server's other rings of that occurrence.
 - **A device that holds its own copy always rings from its own copy,**
   also while it is connected. The server never sends it a timer ring. It
-  falls back to other devices only when that device is not connected.
-  (Reading, to confirm. The owner's words: "the device's timer, because
-  you are at the device".)
+  falls back to other devices only when that device is not connected. The
+  owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due
   runner and the `timer.rang_on_device` report into the desktop app, in a
@@ -135,20 +133,10 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others. The sync itself is Timer and list messages'.
-- Timer and list messages, reading: the events of a timer or an alarm go
-  in the household log; the events of a reminder go in its setter's log,
-  or in the household log when nobody was recognised. Written into the
-  design above.
-- Timer and list messages, reading: a device holds its own copy of timers
-  when it is a household device, or a personal device whose stated form
-  is `desktop`. Written into the design above.
-- Timer and list messages, reading: a device that holds its own copy
-  always rings from its own copy; the server never sends it a timer ring
-  and falls back to other devices only when it is not connected. Written
-  into the design above.
 - How does a timer that the desktop app rings from its own copy reach the
   person? The app emits a `heem-timers:ringing` event that nothing shows
   or plays yet. Options: (a) the page plays the alarm sound on repeat and
   opens the lists and timers area with the ringing timer first, built by
   the lists and timers screens package; (b) an OS notification with the
-  alarm sound; (c) both. For the lists and timers screens thread.
+  alarm sound; (c) both. For the lists and timers screens thread; the
+  pull requests of "Timer and list messages" do not wait for it.
