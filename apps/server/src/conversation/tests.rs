@@ -1079,7 +1079,6 @@ impl heem_core::ports::tool::Tool for HangingTool {
 
 #[tokio::test]
 async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard() {
-    use futures::StreamExt;
     use heem_voice::stream::AnswerOutcome;
 
     let setup = approval_setup_with(
