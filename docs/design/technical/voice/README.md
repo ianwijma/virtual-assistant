@@ -142,6 +142,11 @@ the device speaks.
   utterance is exactly a stop word ("stop"); other speech interrupts by
   the interruption numbers as before. Text that matches the reply being
   spoken stays ignored (decision 723). The voice loop does this.
+- **Each assistant answers as itself.** On a device with several
+  assistants, the assistant whose wake phrase was heard answers with its
+  own voice, its own tag offer and its own listening time. The voice
+  loop takes the voice and the tag offer for each answer, and the
+  server's start-up supplies them for the matched assistant.
 - **A spoken turn streams.** The conversations part has a spoken turn
   that answers in text pieces as they come, the way the voice loop
   speaks them. The server's start-up joins the voice loop to it.

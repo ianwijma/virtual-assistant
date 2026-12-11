@@ -208,6 +208,8 @@ is used.
   `assistant_id` (the key, refers to `assistants`) and
   `listen_after_wake_ms`. An assistant with no row listens 8 seconds.
   The window after "keep listening" can be added later as a column.
+  The assistant admin message carries it as a field of its own, and the
+  admin handler writes it to that table.
 
 ## Open questions
 
