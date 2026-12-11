@@ -201,7 +201,7 @@ is used.
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | How long a device listens for the request after a lone wake word | 8 seconds |
 | How a wake-word or typed conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
-| The long silence that ends a wake-word or typed conversation | Default not yet set. Set per household, with an override per device. See the open question in [summoning](summoning.md#open-questions) |
+| The long silence that ends a wake-word or typed conversation | 30 seconds by default. Set per household, with an override per device. Key and admin page: see the open question in [summoning](summoning.md#open-questions) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
@@ -225,8 +225,8 @@ is used.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
   assistant.
-- What is the default length of the long silence that ends a conversation,
-  and the setting's key and admin page? See
+- What are the key and the admin page of the setting for the long silence
+  that ends a conversation? See
   [summoning](summoning.md#open-questions).
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking

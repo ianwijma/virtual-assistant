@@ -277,8 +277,8 @@ Admin pages: a member's own things (suggested answers):
    close-time setting and the two-minute memory. Button calls
    (`call.start`) are built in package Call messages and stay open until
    End. [summoning]
-33. What is the default length of the long silence that ends a
-   conversation, and the setting's key and admin page? [summoning]
+33. What are the key and the admin page of the setting for the long
+   silence that ends a conversation? [summoning]
 
 ### Described screens
 

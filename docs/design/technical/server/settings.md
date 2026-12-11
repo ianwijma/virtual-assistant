@@ -125,7 +125,7 @@ stored, at which scope and what it starts as.
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| The long silence that ends a wake-word or typed conversation | Household, device | Default not yet set | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key and admin page not yet set. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key and admin page not yet set. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
@@ -398,8 +398,8 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- What is the default length of the long silence that ends a conversation,
-  and the setting's key and admin page? See
+- What are the key and the admin page of the setting for the long silence
+  that ends a conversation? See
   [summoning](../voice/summoning.md#open-questions).
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept? Nothing is deleted now. See the

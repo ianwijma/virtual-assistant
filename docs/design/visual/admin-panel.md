@@ -180,8 +180,8 @@ Status: agreed.
 
 ## Open questions
 
-- What is the default length of the long silence that ends a
-  conversation, and the setting's key and admin page? See
+- What are the key and the admin page of the setting for the long
+  silence that ends a conversation? See
   [summoning](../technical/voice/summoning.md#open-questions).
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.

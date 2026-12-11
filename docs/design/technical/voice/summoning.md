@@ -150,8 +150,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   device has one. In "the assistant decides" mode it also ends after an
   answer that carries no `[[listen]]` tag.
 - **The long silence is a setting per household,** with an override per
-  device. Its default length, key and admin page are an open question
-  below.
+  device. Its default length is 30 seconds. Its key and admin page are an
+  open question below.
 - **How it goes on is a setting per household,** with an override per
   device. It applies to wake-word and typed conversations only.
   "Continuous": it stays open and listens without the wake word until a
@@ -216,8 +216,8 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- What is the default length of the long silence that ends a conversation,
-  and the setting's key and admin page?
+- What are the key and the admin page of the setting for the long silence
+  that ends a conversation?
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept, and is speech without a wake word on
   an idle device stored at all? Every event is now one row, and nothing
