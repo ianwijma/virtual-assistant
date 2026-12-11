@@ -337,7 +337,8 @@ async fn wake_word_alone_then_the_request_gets_a_reply() {
 // decision). The recogniser hears "stop" here, so the stop listener also ends it.
 #[tokio::test]
 async fn talking_over_the_answer_interrupts() {
-    let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;
+    // Not a stop word, so this proves the talk-over path.
+    let mut setup = setup(vec!["Hey Jeff, what time is it", "and what about tomorrow"]).await;
     say(&mut setup.client, 6, 4).await;
     let mut heard = Heard::default();
     collect(
