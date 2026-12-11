@@ -230,9 +230,20 @@ impl SoundOut for DeviceSoundOut {
         Ok(())
     }
 
-    async fn stop(&self) {
-        self.shared.queue.lock().expect("sound queue lock").clear();
-        *self.shared.timeline.lock().expect("sound timeline lock") = Timeline::default();
+    async fn stop(&self) -> PlaybackPosition {
+        let mut queue = self.shared.queue.lock().expect("sound queue lock");
+        let mut timeline = self.shared.timeline.lock().expect("sound timeline lock");
+        // Everything already handed to the device is still heard, so it counts.
+        let now = Instant::now();
+        timeline.settle(now);
+        let handed: u64 = timeline.handed.iter().map(|handed| handed.samples).sum();
+        let samples_played = (timeline.heard_before + handed).max(timeline.heard_at(now));
+        queue.clear();
+        *timeline = Timeline::default();
+        PlaybackPosition {
+            samples_played,
+            output_delay_ms: 0,
+        }
     }
 
     /// `samples_played` is what the person has really heard by now, so the

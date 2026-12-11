@@ -80,11 +80,16 @@ impl SoundOut for FakeSoundOut {
         Ok(())
     }
 
-    async fn stop(&self) {
+    async fn stop(&self) -> PlaybackPosition {
         let mut queue = self.queue.lock().unwrap();
+        let samples_played = self.played(&queue);
         queue.frames.clear();
         queue.completed = 0;
         queue.started_at = None;
+        PlaybackPosition {
+            samples_played,
+            output_delay_ms: 0,
+        }
     }
 
     fn position(&self) -> PlaybackPosition {

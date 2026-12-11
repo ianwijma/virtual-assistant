@@ -144,7 +144,13 @@ item. A new feature adds commands, and they can be bound at once.
   let it listen always, or type to it. A shortcut mutes the microphone
   for the assistant.
   The wake word is detected on the server, so the desktop streams its
-  microphone while listening is on.
+  microphone while listening is on, and only once the server has signed
+  the device in (see [voice](../voice/README.md), decision 1468).
+  Push-to-talk is the default, and always listening is off until a person
+  turns it on, only while the computer is unlocked. The desktop settings
+  work builds the stored listening setting, the push-to-talk key and the
+  lock check; until then the microphone stays off in the app (decision
+  1469).
   Each person chooses. See [voice](../voice/README.md). While a person
   talks, the launcher widens: the character stands on the left at about a
   third of the width, and the conversation and the field to type are on
@@ -440,6 +446,9 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
+- Which screen holds the desktop's listening switch and push-to-talk
+  key? The package "Desktop listening setting" builds the setting
+  (decision 1470), but no document describes a screen for it.
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account

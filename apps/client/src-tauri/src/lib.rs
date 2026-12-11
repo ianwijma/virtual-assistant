@@ -15,6 +15,9 @@ mod stored_server;
 // Only a desktop starts the timers runner.
 #[cfg_attr(not(desktop), allow(dead_code))]
 mod timers;
+#[cfg(desktop)]
+#[allow(dead_code)] // started by the start-up wiring in the next pull request
+mod voice;
 
 use std::error::Error;
 use std::path::Path;

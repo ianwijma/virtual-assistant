@@ -1,0 +1,309 @@
+//! What the voice sends to the server: one queue per connection.
+//!
+//! The voice loop only puts items in. A sender future takes them out in order
+//! and does the network work, so the voice never waits on the network. The
+//! queue holds microphone frames and reports of how much speech was played,
+//! in one order, so a stop report is always sent before the microphone frames
+//! that were recorded after it.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::task::Poll;
+
+use futures::task::AtomicWaker;
+use heem_bridge::relay::{SessionEvent, SessionId};
+use heem_protocol::voice::Played;
+
+use super::VoiceLink;
+
+/// Microphone frames kept in the queue: 1 s. When the connection is slower
+/// than the microphone, the oldest frames are dropped.
+pub const MIC_FRAMES_MAX: usize = 50;
+
+/// One item for the server.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Outgoing {
+    /// A binary message: one microphone frame.
+    Mic(Vec<u8>),
+    /// A report of how much speech was played. One that must be kept (a stop
+    /// report, the report that the speech drained) is never dropped or
+    /// merged into another; the others are merged into the one queued.
+    Report { played: Played, must_keep: bool },
+}
+
+/// The queue of one connection at a time.
+#[derive(Default)]
+pub struct Outbox {
+    /// The signed-in connection the items are for. None: nothing is queued.
+    session: Option<SessionId>,
+    items: VecDeque<Outgoing>,
+}
+
+impl Outbox {
+    /// Use `session` for what is queued from now on, or none. The queue is
+    /// cleared: its items belong to the old server.
+    pub fn set_session(&mut self, session: Option<SessionId>) {
+        self.session = session;
+        self.items.clear();
+    }
+
+    /// The connection the device was signed in on, or lost.
+    pub fn on_session_event(&mut self, event: SessionEvent) {
+        match event {
+            SessionEvent::SignedIn(session) => self.set_session(Some(session)),
+            SessionEvent::Ended(session) => {
+                if self.session == Some(session) {
+                    self.set_session(None);
+                }
+            }
+        }
+    }
+
+    /// Queue a microphone frame. With no signed-in connection it is dropped:
+    /// no audio goes out before sign-in.
+    pub fn push_mic(&mut self, bytes: Vec<u8>) {
+        if self.session.is_none() {
+            return;
+        }
+        let queued = self
+            .items
+            .iter()
+            .filter(|item| matches!(item, Outgoing::Mic(_)))
+            .count();
+        if queued >= MIC_FRAMES_MAX
+            && let Some(oldest) = self
+                .items
+                .iter()
+                .position(|item| matches!(item, Outgoing::Mic(_)))
+        {
+            self.items.remove(oldest);
+        }
+        self.items.push_back(Outgoing::Mic(bytes));
+    }
+
+    /// Queue a report. With no signed-in connection it is dropped. One that
+    /// need not be kept replaces the one of its kind that is already queued.
+    pub fn push_report(&mut self, played: Played, must_keep: bool) {
+        if self.session.is_none() {
+            return;
+        }
+        if !must_keep
+            && let Some(Outgoing::Report { played: queued, .. }) =
+                self.items.iter_mut().find(|item| {
+                    matches!(
+                        item,
+                        Outgoing::Report {
+                            must_keep: false,
+                            ..
+                        }
+                    )
+                })
+        {
+            *queued = played;
+            return;
+        }
+        self.items.push_back(Outgoing::Report { played, must_keep });
+    }
+
+    /// The next item, with the connection it was made for.
+    pub fn pop(&mut self) -> Option<(SessionId, Outgoing)> {
+        let session = self.session?;
+        self.items.pop_front().map(|item| (session, item))
+    }
+}
+
+/// An outbox shared by the voice loop, which fills it, and the sender.
+#[derive(Default)]
+pub struct SharedOutbox {
+    outbox: Mutex<Outbox>,
+    waker: AtomicWaker,
+}
+
+impl SharedOutbox {
+    fn with<T>(&self, change: impl FnOnce(&mut Outbox) -> T) -> T {
+        let result = change(&mut self.outbox.lock().unwrap_or_else(|e| e.into_inner()));
+        self.waker.wake();
+        result
+    }
+
+    pub fn on_session_event(&self, event: SessionEvent) {
+        self.with(|outbox| outbox.on_session_event(event));
+    }
+
+    pub fn push_mic(&self, bytes: Vec<u8>) {
+        self.with(|outbox| outbox.push_mic(bytes));
+    }
+
+    pub fn push_report(&self, played: Played, must_keep: bool) {
+        self.with(|outbox| outbox.push_report(played, must_keep));
+    }
+
+    async fn next(&self) -> (SessionId, Outgoing) {
+        futures::future::poll_fn(|cx| {
+            self.waker.register(cx.waker());
+            match self.outbox.lock().unwrap_or_else(|e| e.into_inner()).pop() {
+                Some(item) => Poll::Ready(item),
+                None => Poll::Pending,
+            }
+        })
+        .await
+    }
+    /// Waits until `session` is no longer the one the outbox is for.
+    async fn session_over(&self, session: SessionId) {
+        futures::future::poll_fn(|cx| {
+            self.waker.register(cx.waker());
+            let current = self
+                .outbox
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .session;
+            if current == Some(session) {
+                Poll::Pending
+            } else {
+                Poll::Ready(())
+            }
+        })
+        .await
+    }
+}
+
+/// Send what is queued, in order, each item to the connection it was made
+/// for. An item the link refuses (an older connection, not signed in) is
+/// dropped. Only this future waits on the network. A send that is still
+/// waiting when its connection ends is dropped: a stalled write must not
+/// hold up the next connection.
+pub async fn send_outgoing(outbox: &SharedOutbox, link: &dyn VoiceLink) {
+    loop {
+        let (session, item) = outbox.next().await;
+        let send = async {
+            match item {
+                Outgoing::Mic(bytes) => link.send_binary(session, bytes).await,
+                Outgoing::Report { played, .. } => link.send_played(session, played).await,
+            }
+        };
+        let _ = futures::future::select(
+            std::pin::pin!(send),
+            std::pin::pin!(outbox.session_over(session)),
+        )
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::Future;
+
+    fn report(samples_played: u64, playback_stopped: bool) -> Played {
+        Played {
+            samples_played,
+            output_delay_ms: 0,
+            playback_stopped,
+        }
+    }
+
+    #[test]
+    fn a_stalled_connection_loses_old_microphone_frames_and_never_a_stop_report() {
+        let mut outbox = Outbox::default();
+        outbox.set_session(Some(SessionId(1)));
+        for n in 0..60u8 {
+            outbox.push_mic(vec![n]);
+            if n == 30 {
+                outbox.push_report(report(320, true), true);
+            }
+            if n % 10 == 0 {
+                outbox.push_report(report(u64::from(n), false), false);
+            }
+        }
+
+        let mut mic = Vec::new();
+        let mut reports = Vec::new();
+        while let Some((session, item)) = outbox.pop() {
+            assert_eq!(session, SessionId(1));
+            match item {
+                Outgoing::Mic(bytes) => mic.push(bytes[0]),
+                Outgoing::Report { played, .. } => reports.push(played),
+            }
+        }
+        assert!(mic.len() <= MIC_FRAMES_MAX);
+        assert_eq!(
+            mic,
+            (10..60).collect::<Vec<u8>>(),
+            "the oldest were dropped"
+        );
+        assert_eq!(
+            reports.iter().filter(|r| r.playback_stopped).count(),
+            1,
+            "the stop report is still there"
+        );
+        assert_eq!(
+            reports.iter().filter(|r| !r.playback_stopped).count(),
+            1,
+            "progress reports were merged"
+        );
+    }
+
+    #[test]
+    fn a_send_that_stalls_is_dropped_when_its_session_ends() {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        /// Session 1 never completes a send; others are recorded.
+        #[derive(Default)]
+        struct StalledLink {
+            sent: Mutex<Vec<(SessionId, Vec<u8>)>>,
+            started: AtomicUsize,
+        }
+        #[async_trait::async_trait]
+        impl VoiceLink for StalledLink {
+            async fn send_binary(&self, session: SessionId, bytes: Vec<u8>) -> bool {
+                self.started.fetch_add(1, Ordering::SeqCst);
+                if session == SessionId(1) {
+                    futures::future::pending().await
+                }
+                self.sent.lock().unwrap().push((session, bytes));
+                true
+            }
+            async fn send_played(&self, _: SessionId, _: Played) -> bool {
+                true
+            }
+        }
+
+        let outbox = SharedOutbox::default();
+        let link = StalledLink::default();
+        outbox.on_session_event(SessionEvent::SignedIn(SessionId(1)));
+        outbox.push_mic(vec![1]);
+
+        let mut sender = std::pin::pin!(send_outgoing(&outbox, &link));
+        let waker = futures::task::noop_waker();
+        let mut cx = std::task::Context::from_waker(&waker);
+        assert!(sender.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(link.started.load(Ordering::SeqCst), 1);
+
+        outbox.on_session_event(SessionEvent::Ended(SessionId(1)));
+        outbox.on_session_event(SessionEvent::SignedIn(SessionId(2)));
+        outbox.push_mic(vec![2]);
+        assert!(sender.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(*link.sent.lock().unwrap(), vec![(SessionId(2), vec![2])]);
+    }
+
+    #[test]
+    fn nothing_is_queued_without_a_session_and_an_end_clears_everything() {
+        let mut outbox = Outbox::default();
+        outbox.push_mic(vec![1]);
+        outbox.push_report(report(1, true), true);
+        assert!(outbox.pop().is_none());
+
+        outbox.on_session_event(SessionEvent::SignedIn(SessionId(1)));
+        outbox.push_mic(vec![1]);
+        outbox.push_report(report(1, true), true);
+        // The end of another connection changes nothing.
+        outbox.on_session_event(SessionEvent::Ended(SessionId(9)));
+        assert!(outbox.pop().is_some());
+
+        outbox.on_session_event(SessionEvent::Ended(SessionId(1)));
+        assert!(outbox.pop().is_none());
+        outbox.push_mic(vec![2]);
+        assert!(outbox.pop().is_none());
+    }
+}
