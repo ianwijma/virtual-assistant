@@ -1538,7 +1538,7 @@ Owns: `apps/server/src/bootstrap` (the speech engines wiring only), `apps/server
 
 Needs: S2 Server, identity and pairing, S8 Speech parts, Settings and audit log, Admin backend.
 
-Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test of recorded speech returns its text; neither fails for want of an engine. That test uses the local Piper and Moonshine engines, is marked ignored, and is run by hand where the models are.
+Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test, which speaks a fixed sentence with the household's voice, returns that sentence's text; neither fails for want of an engine. That test uses the local Piper and Moonshine engines, is marked ignored, and is run by hand where the models are.
 
 Design: [settings](design/technical/server/settings.md), [voice](design/technical/voice/README.md), [ai-providers](design/technical/server/ai-providers.md).
 

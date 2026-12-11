@@ -176,12 +176,21 @@ engines only for now:
   `local`, speech to text is Moonshine, and `speech_voice` is a Piper
   voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
   to speech, and `speech_language` stays shared.
-- **The set-up message still carries one provider.** `setup.speech`
-  names a single provider, and the server saves it for both sides.
-- **A provider that is not set counts as `local`.**
+- **The set-up message carries both providers.** `setup.speech` has
+  `speech_to_text_provider` and `text_to_speech_provider`, and no single
+  provider field. An unsupported provider is refused with
+  `provider_not_supported` before anything is stored.
+- **A provider that is not set builds no engine for that side.** The
+  voice test and the transcription test refuse with `service_failed`
+  until a provider is saved.
+- **A saved speech setting is picked up by a reload in the background.**
+  A change that does not come through the admin panel's save, such as a
+  device's sync or an undo from the audit log, is picked up within a
+  minute.
 - **When a rebuild fails, the loaded engines stay.** After a speech
   setting is saved the server builds the engines again. If that fails,
-  the engines already in use stay, and a warning is logged.
+  the engines already in use stay, a warning is logged, and the save
+  succeeds.
 - **The split lands in a small pull request of its own,** merged before
   the pull request of "Speech engines in the server". It touches
   `crates/core/src/settings`, `apps/server/migrations` and the set-up
@@ -418,12 +427,11 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Reading: the set-up message `setup.speech` still carries one provider,
-  which the server saves for both sides (`speech_to_text_provider` and
-  `text_to_speech_provider`).
-- Reading: a provider setting that is not set counts as `local`.
-- Reading: when rebuilding the engines after a settings change fails, the
-  engines already loaded stay in use, and a warning is logged.
+- Reading: a speech setting not saved through the admin panel (a device's
+  sync, an undo from the audit log) reaches the engines through a check
+  every minute. The alternative is a shared notification after each
+  committed settings write, in the settings store, outside this package's
+  folders.
 - Which admin page holds that field?
   Suggested answer: the Speech page, in a new group "Conversation".
 - What are the label and unit of that field?
