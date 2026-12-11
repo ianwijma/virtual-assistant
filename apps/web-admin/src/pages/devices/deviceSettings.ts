@@ -1,4 +1,4 @@
-import type { DeviceKind, SettingValue } from "@heem/bridge";
+import type { DeviceForm, DeviceKind, SettingValue } from "@heem/bridge";
 
 /** The value of one device setting: a choice, a switch or a number of seconds. */
 export type SettingState = string | boolean | number;
@@ -124,29 +124,31 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
   },
 ];
 
-const PERSONAL_GROUPS: SettingGroup[] = [
-  {
-    heading: "This phone",
-    lines: [
-      {
-        key: "vibration",
-        title: "Vibration",
-        control: "select",
-        options: [
-          { value: "on", label: "On" },
-          { value: "off_in_conversation", label: "Off in a conversation" },
-          { value: "off", label: "Off" },
-        ],
-        fallback: "on",
-      },
-      CHAT_TEXT_SIZE,
-    ],
-  },
-];
+const VIBRATION: SettingLine = {
+  key: "vibration",
+  title: "Vibration",
+  control: "select",
+  options: [
+    { value: "on", label: "On" },
+    { value: "off_in_conversation", label: "Off in a conversation" },
+    { value: "off", label: "Off" },
+  ],
+  fallback: "on",
+};
 
-/** The setting groups of a kind of device. */
-export function groupsOf(kind: DeviceKind): SettingGroup[] {
-  return kind === "household" ? HOUSEHOLD_GROUPS : PERSONAL_GROUPS;
+/**
+ * The setting groups of a kind of device. Vibration is only for a phone.
+ * Provisional: `devices.record` does not carry the form, so the page passes
+ * none yet and a personal device shows only the chat text size.
+ */
+export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
+  if (kind === "household") return HOUSEHOLD_GROUPS;
+  return [
+    {
+      heading: "Display",
+      lines: form === "phone" ? [VIBRATION, CHAT_TEXT_SIZE] : [CHAT_TEXT_SIZE],
+    },
+  ];
 }
 
 /** Every key of the groups. */

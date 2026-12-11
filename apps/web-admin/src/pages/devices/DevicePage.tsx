@@ -1,4 +1,4 @@
-import { DeviceMobile, DeviceTablet, Trash } from "@heem/assets/icons";
+import { Trash } from "@heem/assets/icons";
 import {
   Banner,
   Chip,
@@ -19,7 +19,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import type { DeviceRecord, DevicesApi } from "./api";
-import { kindLabel } from "./DevicesList";
+import { kindIcon, kindLabel } from "./DevicesList";
 import {
   changedValues,
   groupsOf,
@@ -247,7 +247,7 @@ export function DevicePage(props: {
         sentence={`${kindLabel(kind)} · ${online ? "Online" : "Offline"}`}
         leading={
           <IconBox large>
-            <Icon icon={kind === "household" ? DeviceTablet : DeviceMobile} />
+            <Icon icon={kindIcon(kind)} />
           </IconBox>
         }
         status={
