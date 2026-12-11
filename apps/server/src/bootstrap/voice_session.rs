@@ -278,6 +278,14 @@ impl VoiceWiring {
             return false;
         };
         link.end_call();
+        // The closed link is no longer the device's session: further call controls find
+        // none. A newer session's entry stays.
+        let mut sessions = self.sessions.lock().unwrap();
+        if matches!(sessions.get(device), Some((owner, current))
+            if *owner == connection && Arc::ptr_eq(current, &link))
+        {
+            sessions.remove(device);
+        }
         true
     }
 
@@ -552,10 +560,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             Ok(turn) => turn,
             Err(error) => {
                 // A closed session no longer owns the device: the summoner is not touched.
-                if !self.link.is_closed() {
-                    self.summoner.lock().unwrap().on_answer_failed(device);
-                    self.state_sink.refresh();
+                {
+                    let mut summoner = self.summoner.lock().unwrap();
+                    if self.link.is_closed() {
+                        return Err(error);
+                    }
+                    summoner.on_answer_failed(device);
                 }
+                self.state_sink.refresh();
                 return Err(error);
             }
         };
@@ -595,7 +607,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let keep_listening = self.state_sink.take_listen_heard();
         let interrupted = matches!(outcome, AnswerOutcome::Interrupted { .. });
         let thinking = self.summoner.lock().unwrap().state(device) == SummoningState::Thinking;
-        if self.link.is_closed() {
+        if self.link.is_closed_locked() {
             // The call or the connection ended: the summoner is Idle or belongs to a later
             // session, and this one leaves it.
         } else if interrupted && self.link.take_talked_over_early() {
@@ -763,6 +775,13 @@ impl SessionLink {
 
     fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
+    }
+
+    /// Whether the session is closed, read under the summoner lock where `close` sets it.
+    /// Not for a caller that holds the lock.
+    fn is_closed_locked(&self) -> bool {
+        let _summoner = self.summoner.lock().unwrap();
+        self.is_closed()
     }
 
     fn mark_talked_over_early(&self) {
@@ -1057,7 +1076,7 @@ impl SummonCheck for SummonerCheck {
 
     async fn check(&self, heard_text: &str) -> SummonVerdict {
         // An old session after a reconnect: its late words must not wake or move the device.
-        if self.link.is_closed() {
+        if self.link.is_closed_locked() {
             return SummonVerdict::NotForAssistant;
         }
         if is_stop_word(heard_text) {
