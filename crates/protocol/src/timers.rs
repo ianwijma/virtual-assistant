@@ -62,6 +62,10 @@ pub enum TimerState {
 pub struct TimerSet {
     /// The new timer.
     pub timer_id: TimerId,
+    /// The temporary id a device gave a timer it set while the server could not be reached. The server keeps it beside the real id, so the device can rename its copy (decision 1382).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub temporary_timer_id: Option<String>,
     /// What it is.
     pub timer_kind: TimerKind,
     /// Its label.

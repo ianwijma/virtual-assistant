@@ -2115,6 +2115,10 @@ export type TimerSet = {
  */
 timer_id: TimerId, 
 /**
+ * The temporary id a device gave a timer it set while the server could not be reached. The server keeps it beside the real id, so the device can rename its copy (decision 1382).
+ */
+temporary_timer_id?: string, 
+/**
  * What it is.
  */
 timer_kind: TimerKind, 

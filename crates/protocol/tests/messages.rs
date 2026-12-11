@@ -117,6 +117,7 @@ fn timers_list_and_listed_round_trip() {
 fn timer_set_payload_json() {
     let set = TimerSet {
         timer_id: TimerId("t1".into()),
+        temporary_timer_id: Some("tmp1".into()),
         timer_kind: TimerKind::Alarm,
         label: "wake".into(),
         owner_person_id: Some(PersonId("p".into())),
@@ -132,7 +133,7 @@ fn timer_set_payload_json() {
     let json = serde_json::to_string(&set).unwrap();
     assert_eq!(
         json,
-        r#"{"timer_id":"t1","timer_kind":"alarm","label":"wake","owner_person_id":"p","set_on_device_id":"d","minute_of_day":450,"repeat_weekdays":[0,1],"next_due_at":2000,"created_at":1000}"#
+        r#"{"timer_id":"t1","temporary_timer_id":"tmp1","timer_kind":"alarm","label":"wake","owner_person_id":"p","set_on_device_id":"d","minute_of_day":450,"repeat_weekdays":[0,1],"next_due_at":2000,"created_at":1000}"#
     );
     assert_eq!(serde_json::from_str::<TimerSet>(&json).unwrap(), set);
 }
