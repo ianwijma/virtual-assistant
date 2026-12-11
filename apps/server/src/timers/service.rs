@@ -1,5 +1,6 @@
 //! The timer service: the book, joined to the clock, the directory and the notifications.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -8,36 +9,129 @@ use heem_core::notifications::{
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
+use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::{
-    NewTimer, RingPlan, RingRecord, Timer, TimerBook, TimerError, TimerId, TimerKind, Timers,
-    plan_ring,
+    DeviceRingRecord, NewTimer, NoOwnCopies, RingPlan, RingRecord, Timer, TimerBook,
+    TimerCopyHolders, TimerError, TimerId, TimerKind, TimerState, Timers, plan_ring,
+    timer_from_set, timer_key, timer_set_payload,
 };
 use heem_protocol::Envelope;
-use heem_protocol::ids::DeviceId;
-use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationKind};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationId, NotificationKind,
+};
+use heem_protocol::timers::{
+    self as wire, TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
+    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled,
+    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+};
+use serde::Serialize;
 
+use super::copies::RingSettler;
+use super::edits::Edit;
 use super::store::SqliteTimerStore;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
+/// How long after a start the server holds back the occurrences that fell due
+/// while it was down, in milliseconds.
+///
+/// A device that rang one from its own copy reports it when it reconnects, and
+/// the server then does not ring it again. The 30 seconds are decided
+/// (decision 1390).
+pub const RESTART_WAIT_MS: i64 = 30_000;
+
+/// How long an acknowledgment that came before its ring was recorded is
+/// remembered, in milliseconds.
+const EARLY_ACK_MS: i64 = 60_000;
+
+/// The events of one change, each with the log it belongs to.
+type Events = Vec<(LogId, NewEvent)>;
+
+/// One occurrence of a timer: the timer and the time it was due.
+type Occurrence = (TimerId, Timestamp);
+
+/// An occurrence whose ring notifications are being sent, and what happened
+/// to it meanwhile.
+#[derive(Clone, Copy, Debug, Default)]
+struct InFlight {
+    /// A device's report or a stop settled the occurrence during the send.
+    settled: bool,
+    /// The timer was cancelled during the send.
+    cancelled: bool,
+}
+
+/// What a stored device change did to the occurrences a tick may be sending.
+enum FlightMark {
+    /// A report or a stop settled this occurrence.
+    Settled(Occurrence),
+    /// The timer was cancelled: every occurrence of it.
+    Cancelled(TimerId),
+}
+
 /// Timers for the server: one book, and the glue around it.
 ///
-/// The book is locked only for short steps, never across a send.
+/// The book is locked only for short steps, never across a send. The lock
+/// order is always `book`, then `in_flight` or `early_acks`; neither is held
+/// across an await, nor while the notification service or the settler is called.
 pub struct TimerService {
     book: Mutex<TimerBook>,
+    /// The occurrences a tick is sending rings for.
+    in_flight: Mutex<HashMap<Occurrence, InFlight>>,
+    /// Acknowledged notifications that had no ring record yet, with when the
+    /// acknowledgment came.
+    early_acks: Mutex<HashMap<NotificationId, Timestamp>>,
     store: SqliteTimerStore,
     clock: Arc<dyn Clock>,
     directory: Arc<dyn Directory>,
     calendar: Arc<dyn LocalCalendar>,
     notifications: Arc<dyn NotificationSender>,
+    copies: Arc<dyn TimerCopyHolders>,
+    settler: Option<Arc<dyn RingSettler>>,
+    started_at: Timestamp,
     ticking: AtomicBool,
+}
+
+/// A `timer.*` event of the server's own, on the timer's record.
+fn event(kind: &str, timer: &TimerId, by: Option<PersonId>, payload: &impl Serialize) -> NewEvent {
+    NewEvent {
+        change: None,
+        kind: kind.to_owned(),
+        record_key: Some(timer_key(timer)),
+        based_on: None,
+        by,
+        data: serde_json::to_value(payload).expect("a timer payload is JSON"),
+    }
+}
+
+fn wire_id(id: &TimerId) -> heem_protocol::ids::TimerId {
+    heem_protocol::ids::TimerId(id.0.clone())
+}
+
+/// Whether the id is a UUID in lowercase hyphenated form.
+fn is_uuid(id: &str) -> bool {
+    let groups: Vec<&str> = id.split('-').collect();
+    groups.len() == 5
+        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, len)| {
+            group.len() == len && group.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+        })
+}
+
+/// A change that does not fit the timers: nothing is written.
+fn invalid() -> Appended {
+    Appended::Refused {
+        current: None,
+        version: Version(0),
+    }
 }
 
 impl TimerService {
     /// A service with the timers saved in the database.
     ///
     /// Nobody is connected yet: call `device_connected` for each device that is.
+    /// No device holds its own copy and no ring is settled on a device's report
+    /// until `with_own_copies` and `with_settler` say so.
     pub fn new(
         db: Database,
         clock: Arc<dyn Clock>,
@@ -45,25 +139,71 @@ impl TimerService {
         calendar: Arc<dyn LocalCalendar>,
         notifications: Arc<dyn NotificationSender>,
     ) -> Result<Self, PortError> {
-        let store = SqliteTimerStore::new(db);
+        let store = SqliteTimerStore::new(db, clock.clone());
         let records = store.load()?;
         Ok(Self {
             book: Mutex::new(TimerBook::restore(Box::new(new_id), records)),
+            in_flight: Mutex::new(HashMap::new()),
+            early_acks: Mutex::new(HashMap::new()),
             store,
+            started_at: clock.now(),
             clock,
             directory,
             calendar,
             notifications,
+            copies: Arc::new(NoOwnCopies),
+            settler: None,
             ticking: AtomicBool::new(false),
         })
     }
 
-    /// Save the book. Called with the book locked, after a change. A failure is
-    /// logged: the server goes on with what it has in memory.
-    fn save(&self, book: &TimerBook) {
-        if let Err(error) = self.store.save(&book.export()) {
-            tracing::error!("cannot save the timers: {error}");
+    /// Say which devices hold their own copy: no ring is queued for them.
+    pub fn with_own_copies(mut self, copies: Arc<dyn TimerCopyHolders>) -> Self {
+        self.copies = copies;
+        self
+    }
+
+    /// Say how to settle a ring a device already rang itself.
+    pub fn with_settler(mut self, settler: Arc<dyn RingSettler>) -> Self {
+        self.settler = Some(settler);
+        self
+    }
+
+    /// Save a changed copy of the book and its events in one transaction, and
+    /// make the copy the live book only when the log stored every event and the
+    /// commit succeeded. On a database error the live book stays as it was.
+    /// Called with the live book locked.
+    fn commit(
+        &self,
+        live: &mut TimerBook,
+        changed: TimerBook,
+        events: &Events,
+    ) -> Result<Vec<Appended>, PortError> {
+        let appended = self
+            .store
+            .save(&changed.export(), events)
+            .inspect_err(|error| {
+                tracing::error!("cannot save the timers: {error}");
+            })?;
+        if appended
+            .iter()
+            .all(|appended| matches!(appended, Appended::Stored(_)))
+        {
+            *live = changed;
         }
+        Ok(appended)
+    }
+
+    /// Every timer, alarm and reminder, whoever set it and whatever its state.
+    /// Private reminders are included: no visibility filter. Only the admin
+    /// read may use this. Soonest first, those that will not ring again last.
+    pub fn household_timers(&self) -> Vec<Timer> {
+        let mut timers = self.book.lock().unwrap().export().timers;
+        timers.sort_by(|a, b| {
+            let key = |t: &Timer| (t.next_due_at.is_none(), t.next_due_at, t.id.clone());
+            key(a).cmp(&key(b))
+        });
+        timers
     }
 
     /// A device connected.
@@ -78,46 +218,528 @@ impl TimerService {
 
     /// Watch a message from a device. An acknowledged ring stops its timer,
     /// from any device, once the notification hub accepted the acknowledge
-    /// (`hub_accepted`). Never consumes the message.
-    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) {
+    /// (`hub_accepted`). Never consumes the message. True when a stop was
+    /// stored, so the caller wakes the followers.
+    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) -> bool {
         if !hub_accepted {
-            return;
+            return false;
         }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
-            return;
+            return false;
         };
         if !matches!(acted.action, NotificationAction::Acknowledge) {
-            return;
+            return false;
         }
-        let mut book = self.book.lock().unwrap();
-        if book.acknowledged(&acted.notification_id).is_some() {
-            self.save(&book);
+        let now = self.clock.now();
+        let mut live = self.book.lock().unwrap();
+        if !live.has_ring(&acted.notification_id) {
+            // The ring may still be on its way to its record: the tick applies
+            // the acknowledgment when it records the ring. Nothing is stored yet.
+            self.early_acks
+                .lock()
+                .unwrap()
+                .insert(acted.notification_id, now);
+            return false;
+        }
+        let mut book = live.clone();
+        let mut events = Events::new();
+        if !acknowledge_in(&mut book, &acted.notification_id, now, &mut events) {
+            return false;
+        }
+        // A failure is logged by `commit`, and the book stays as it was.
+        self.commit(&mut live, book, &events)
+            .is_ok_and(|appended| any_stored(&appended))
+    }
+
+    /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,
+    /// `timer.rang_on_device` or `timer.stopped`. It is applied to the book and
+    /// written to the log in one transaction.
+    ///
+    /// A resend is answered as a duplicate. A stale, unknown or unfitting change
+    /// is refused, with the timer as it stands, and nothing is written.
+    pub(super) fn device_change(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        mut event: NewEvent,
+    ) -> Result<Appended, PortError> {
+        let Some(record_key) = event.record_key.clone() else {
+            return Ok(invalid());
+        };
+        // The version is read under the book lock, and the log checks it again
+        // in the transaction that writes the change.
+        let mut live = self.book.lock().unwrap();
+        let state = self
+            .store
+            .record_state(log, event.change.as_ref(), &record_key)?;
+        if let Some(seq) = state.resend {
+            return Ok(Appended::Duplicate(seq));
+        }
+        let now = self.clock.now();
+        let mut book = live.clone();
+        let mut settle = Vec::new();
+        let mut events = vec![];
+        // What a ring being sent for this timer learns when the change is stored.
+        let mut mark = None;
+        match event.kind.as_str() {
+            TIMER_SET => {
+                let Ok(set) = serde_json::from_value::<TimerSet>(event.data.clone()) else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(set.timer_id.0.clone());
+                if record_key != timer_key(&id) || !is_uuid(&id.0) {
+                    return Ok(invalid());
+                }
+                if let Some(existing) = book.get(&id) {
+                    // Only what the sender may see is shown back.
+                    let current = (existing.log() == *log)
+                        .then(|| serde_json::to_value(timer_set_payload(existing)).ok())
+                        .flatten();
+                    return Ok(Appended::Refused {
+                        current,
+                        version: state.version,
+                    });
+                }
+                // The person and the device are the ones the sync server attached to the push.
+                if set.set_by != event.by || set.set_on != *device {
+                    return Ok(invalid());
+                }
+                if set.ring_on.as_ref().is_some_and(|device| {
+                    self.directory.find_device(&device.0).as_ref() != Some(device)
+                }) {
+                    return Ok(invalid());
+                }
+                // A duration timer needs the start the device counted from.
+                if set.kind == wire::TimerKind::Timer && set.started_at.is_none() {
+                    return Ok(invalid());
+                }
+                let Ok(mut timer) = timer_from_set(&set, now, self.calendar.as_ref()) else {
+                    return Ok(invalid());
+                };
+                if let (TimerKind::Timer, Some(started)) = (timer.kind, set.started_at) {
+                    timer.created_at = started;
+                }
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // The event carries the schedule as accepted, with its due time.
+                event.data = serde_json::to_value(timer_set_payload(&timer))
+                    .expect("a timer payload is JSON");
+                if book.add(timer).is_err() {
+                    return Ok(invalid());
+                }
+                events.push((log.clone(), event));
+            }
+            TIMER_CANCELLED => {
+                let Ok(cancelled) = serde_json::from_value::<TimerCancelled>(event.data.clone())
+                else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(cancelled.timer_id.0);
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).cloned() else {
+                    return Ok(Appended::Refused {
+                        current: None,
+                        version: state.version,
+                    });
+                };
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // The change must be based on exactly the version the record has now,
+                // or on the one before the sender's own ring report.
+                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(&timer)).ok(),
+                        version: state.version,
+                    });
+                }
+                let person = match log {
+                    LogId::Household => None,
+                    LogId::Person(person) => Some(person.clone()),
+                };
+                // A ring already queued would still play: it is settled once
+                // the cancel is stored.
+                settle = book.open_ring_notifications(&id);
+                if book.cancel(&id, person.as_ref()).is_err() {
+                    return Ok(invalid());
+                }
+                events.push((log.clone(), event));
+                mark = Some(FlightMark::Cancelled(id));
+            }
+            TIMER_RANG_ON_DEVICE => {
+                let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
+                else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(rang.timer_id.0.clone());
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).filter(|timer| timer.log() == *log) else {
+                    return Ok(invalid());
+                };
+                // Only a timer or alarm rings from a device's own copy, on the
+                // device it rings on, reported by that device, and only for an
+                // occurrence that is due.
+                let ring_device = timer
+                    .ring_on
+                    .clone()
+                    .unwrap_or_else(|| timer.set_on.clone());
+                if timer.kind == TimerKind::Reminder
+                    || rang.device != *device
+                    || rang.device != ring_device
+                    || !self.copies.holds_own_copy(&rang.device)
+                {
+                    return Ok(invalid());
+                }
+                if book.device_ring_known(&id, rang.due_at, &rang.device) {
+                    let Some(seq) =
+                        self.store
+                            .device_ring_seq(log, &record_key, rang.due_at, &rang.device)?
+                    else {
+                        return Ok(invalid());
+                    };
+                    // A resend heals a report whose settling did not happen:
+                    // the occurrence's open rings are settled now.
+                    let open = book.settle_occurrence(&id, rang.due_at, now);
+                    if !open.is_empty() {
+                        self.commit(&mut live, book, &Events::new())?;
+                    }
+                    self.mark_in_flight(&FlightMark::Settled((id, rang.due_at)));
+                    drop(live);
+                    self.settle(&open);
+                    return Ok(Appended::Duplicate(seq));
+                }
+                // It rang at or after the deadline, for an occurrence the server
+                // knows. The report is authoritative, because the device is the
+                // one that rang; its clock may be ahead of the server's, so
+                // neither time is compared with the server's clock.
+                if rang.rang_at < rang.due_at || !book.knows_reported_occurrence(&id, rang.due_at) {
+                    return Ok(invalid());
+                }
+                // A ring is a fact, not an edit of a version.
+                event.based_on = None;
+                let record = DeviceRingRecord {
+                    timer_id: id.clone(),
+                    due_at: rang.due_at,
+                    device: rang.device,
+                    rang_at: rang.rang_at,
+                };
+                let Some(outcome) = book.device_rang(record, now, self.calendar.as_ref()) else {
+                    return Ok(invalid());
+                };
+                mark = Some(FlightMark::Settled((id.clone(), rang.due_at)));
+                events.push((log.clone(), event));
+                // The server's own stop of the occurrence, always, with the next
+                // time as the household's calendar reckons it: the device takes
+                // that over the one it worked out itself.
+                let stopped = TimerStopped {
+                    timer_id: wire_id(&id),
+                    due_at: rang.due_at,
+                    next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
+                };
+                events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
+                settle = outcome.notifications;
+            }
+            TIMER_STOPPED => {
+                let Ok(pushed) = serde_json::from_value::<TimerStopped>(event.data.clone()) else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(pushed.timer_id.0.clone());
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).filter(|timer| timer.log() == *log) else {
+                    return Ok(invalid());
+                };
+                // A reminder is private to the person who set it. A timer or
+                // alarm is the household's: anyone may stop it.
+                if timer.kind == TimerKind::Reminder
+                    && timer.set_by.is_some()
+                    && event.by != timer.set_by
+                {
+                    return Ok(invalid());
+                }
+                if let Some(seq) = self.store.stopped_seq(log, &record_key, pushed.due_at)? {
+                    // A person stopping what a device rang: the finished timer
+                    // is no longer one that nobody stopped.
+                    // A version beyond the record's own is a guess, not a stop
+                    // of what the device saw.
+                    if event
+                        .based_on
+                        .is_none_or(|based_on| based_on <= state.version)
+                        && book.stopped_after_device_ring(&id, pushed.due_at)
+                    {
+                        self.commit(&mut live, book, &Events::new())?;
+                    }
+                    return Ok(Appended::Duplicate(seq));
+                }
+                // The stop must be based on the version the device held. Newer
+                // events are fine when they are only the timer's own set and
+                // rings of this occurrence: the server rang first, or the
+                // device's report landed first. Any other newer change refuses it.
+                // A version beyond the timer's own is stale: a guess ahead of
+                // the history cannot be checked against it.
+                let based_on = event.based_on.unwrap_or(Version(0));
+                if based_on > state.version
+                    || (state.version > based_on
+                        && self.store.changed_beyond_rings(
+                            log,
+                            &record_key,
+                            based_on,
+                            pushed.due_at,
+                        )?)
+                {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(timer)).ok(),
+                        version: state.version,
+                    });
+                }
+                let Some(notifications) =
+                    book.stop_occurrence(&id, pushed.due_at, now, self.calendar.as_ref())
+                else {
+                    return Ok(invalid());
+                };
+                // The log keeps the server's own stop, with the next occurrence.
+                let stopped = TimerStopped {
+                    timer_id: wire_id(&id),
+                    due_at: pushed.due_at,
+                    next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
+                };
+                let mut stop = self::event(TIMER_STOPPED, &id, None, &stopped);
+                stop.change = event.change.clone();
+                events.push((log.clone(), stop));
+                settle = notifications;
+                mark = Some(FlightMark::Settled((id, pushed.due_at)));
+            }
+            TIMER_CHANGED | TIMER_PAUSED | TIMER_RESUMED | TIMER_EXTENDED | TIMER_RESTARTED => {
+                let Some(mut edit) = Edit::parse(&event.kind, &event.data) else {
+                    return Ok(invalid());
+                };
+                // Based on an older version: the device's due time and time
+                // left are from before its own ring, and must not come back.
+                let outdated = event
+                    .based_on
+                    .is_some_and(|based_on| based_on < state.version);
+                let id = edit.timer_id();
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).cloned() else {
+                    return Ok(Appended::Refused {
+                        current: None,
+                        version: state.version,
+                    });
+                };
+                if timer.log() != *log {
+                    return Ok(invalid());
+                }
+                // A reminder is private to the person who set it.
+                if timer.kind == TimerKind::Reminder
+                    && timer.set_by.is_some()
+                    && event.by != timer.set_by
+                {
+                    return Ok(invalid());
+                }
+                // The change must be based on exactly the version the record has now,
+                // or on the one before the sender's own ring report.
+                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
+                    return Ok(Appended::Refused {
+                        current: serde_json::to_value(timer_set_payload(&timer)).ok(),
+                        version: state.version,
+                    });
+                }
+                if let Edit::Changed(wire::TimerChanged {
+                    ring_on: Some(wire::TimerRingPlace::Device { device_id }),
+                    ..
+                }) = &edit
+                    && self.directory.find_device(&device_id.0).as_ref() != Some(device_id)
+                {
+                    return Ok(invalid());
+                }
+                // A state or kind that does not allow the change is refused, with
+                // the reason in the log; the timer stays as it is.
+                if !edit.fits(&timer) {
+                    return Ok(invalid());
+                }
+                // A hand edit applies only what it names: the server works out
+                // the schedule itself, and what it does not change stays.
+                if outdated && let Edit::Changed(changed) = &mut edit {
+                    changed.next_due_at = None;
+                    changed.remaining_ms = None;
+                }
+                settle = match edit.apply(&mut book, now, self.calendar.as_ref()) {
+                    Ok(settled) => settled,
+                    Err(refusal) => {
+                        tracing::debug!("timer {} change refused: {refusal}", id.0);
+                        return Ok(invalid());
+                    }
+                };
+                // A ring being sent for the occurrence this change moved is stale.
+                if let (TimerState::Running, Some(due)) = (timer.state, timer.next_due_at)
+                    && book.get(&id).and_then(|after| after.next_due_at) != Some(due)
+                {
+                    mark = Some(FlightMark::Settled((id.clone(), due)));
+                }
+                // The log keeps what the server now holds, so every device
+                // ends up with the same due time and time left.
+                let Some(effective) = book.get(&id).and_then(|after| edit.effective(after)) else {
+                    return Ok(invalid());
+                };
+                event.data = effective;
+                events.push((log.clone(), event));
+            }
+            _ => return Ok(invalid()),
+        }
+        let appended = self.commit(&mut live, book, &events)?;
+        let answer = appended.into_iter().next().unwrap_or_else(invalid);
+        let stored = matches!(answer, Appended::Stored(_));
+        if let (true, Some(mark)) = (stored, &mark) {
+            self.mark_in_flight(mark);
+        }
+        drop(live);
+        if stored {
+            self.settle(&settle);
+        }
+        Ok(answer)
+    }
+
+    /// Whether a change is based on the record as it stands: its version now, or
+    /// the version before the sender's own ring report and the stop that
+    /// followed it, which the sender could not have seen.
+    fn based_on_current(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        device: &DeviceId,
+        event: &mut NewEvent,
+        version: Version,
+    ) -> Result<bool, PortError> {
+        let current = match event.based_on {
+            Some(based_on) if based_on == version => true,
+            Some(based_on) if based_on < version => self
+                .store
+                .only_own_ring_since(log, record_key, based_on, device)?,
+            _ => false,
+        };
+        // The log takes the change on the version it is at now.
+        if current {
+            event.based_on = Some(version);
+        }
+        Ok(current)
+    }
+
+    /// Tell a ring being sent what a stored change did to its occurrence.
+    /// Called with the live book locked.
+    fn mark_in_flight(&self, mark: &FlightMark) {
+        let mut in_flight = self.in_flight.lock().unwrap();
+        match mark {
+            FlightMark::Settled(occurrence) => {
+                if let Some(flight) = in_flight.get_mut(occurrence) {
+                    flight.settled = true;
+                }
+            }
+            FlightMark::Cancelled(id) => {
+                for (_, flight) in in_flight.iter_mut().filter(|((timer, _), _)| timer == id) {
+                    flight.cancelled = true;
+                }
+            }
+        }
+    }
+
+    /// Acknowledge the notifications of rings a device already rang itself.
+    fn settle(&self, notifications: &[NotificationId]) {
+        if let Some(settler) = &self.settler {
+            for notification in notifications {
+                settler.acknowledge(notification);
+            }
         }
     }
 
     /// Let time pass: ring what is due. The server calls this about once a second.
-    pub async fn tick(&self) {
+    ///
+    /// For [`RESTART_WAIT_MS`] after the start, an occurrence that fell due
+    /// before the start is held back, so a device can report that it rang it.
+    ///
+    /// True when a ring was written to the log, so the caller wakes the followers.
+    pub async fn tick(&self) -> bool {
         // A tick that overlaps another would ring the same timers twice.
         if self
             .ticking
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return;
+            return false;
         }
+        let mut stored_events = false;
         let _guard = TickGuard(&self.ticking);
         let now = self.clock.now();
+        self.early_acks
+            .lock()
+            .unwrap()
+            .retain(|_, at| at.0.saturating_add(EARLY_ACK_MS) >= now.0);
+        let waiting = now.0 < self.started_at.0.saturating_add(RESTART_WAIT_MS);
         let plans: Vec<(Timer, RingPlan)> = {
             let book = self.book.lock().unwrap();
             book.due(now)
                 .into_iter()
+                .filter(|timer| {
+                    !(waiting && timer.next_due_at.is_some_and(|due| due < self.started_at))
+                })
                 .map(|timer| {
-                    let plan = plan_ring(&timer, book.connected(), self.directory.as_ref());
+                    let plan = plan_ring(
+                        &timer,
+                        book.connected(),
+                        self.directory.as_ref(),
+                        self.copies.as_ref(),
+                    );
                     (timer, plan)
                 })
                 .collect()
         };
         for (timer, plan) in plans {
+            let Some(due_at) = timer.next_due_at else {
+                continue;
+            };
+            // The plan is a moment old: a cancel, a stop or a device's report may
+            // have settled this occurrence since, or the routing changed. Claim
+            // the occurrence while it is still due as planned; a report, a stop
+            // or a cancel that comes during the send marks the claim.
+            // Nothing is sent: the device rings it and reports it.
+            if plan == RingPlan::OwnCopy {
+                continue;
+            }
+            let occurrence = (timer.id.clone(), due_at);
+            let claimed = {
+                let book = self.book.lock().unwrap();
+                let current = book
+                    .get(&timer.id)
+                    .filter(|current| current.next_due_at == Some(due_at));
+                let still_due = current.is_some_and(|current| {
+                    !book.device_ring_reported(&timer.id, due_at)
+                        && plan_ring(
+                            current,
+                            book.connected(),
+                            self.directory.as_ref(),
+                            self.copies.as_ref(),
+                        ) == plan
+                });
+                still_due && {
+                    let mut in_flight = self.in_flight.lock().unwrap();
+                    if in_flight.contains_key(&occurrence) {
+                        false
+                    } else {
+                        in_flight.insert(occurrence.clone(), InFlight::default());
+                        true
+                    }
+                }
+            };
+            if !claimed {
+                continue;
+            }
             let actor = Actor {
                 device: timer.set_on.clone(),
                 person: timer.set_by.clone(),
@@ -125,6 +747,8 @@ impl TimerService {
             };
             let (title, body, kind) = words(&timer);
             let targets: Vec<(SendTarget, Option<DeviceId>)> = match plan {
+                // Not claimed: skipped above.
+                RingPlan::OwnCopy => Vec::new(),
                 RingPlan::Devices(devices) => devices
                     .into_iter()
                     .map(|device| (SendTarget::Device(device.0.clone()), Some(device)))
@@ -133,6 +757,19 @@ impl TimerService {
             };
             let mut rings = Vec::new();
             for (target, device) in targets {
+                // A report, a stop or a cancel accepted during an earlier send
+                // ends the occurrence: no further target is sent it. What was
+                // sent already is recorded and settled below.
+                let ended = self
+                    .in_flight
+                    .lock()
+                    .unwrap()
+                    .get(&occurrence)
+                    .is_some_and(|flight| flight.settled || flight.cancelled);
+                let gone = self.book.lock().unwrap().get(&timer.id).is_none();
+                if ended || gone {
+                    break;
+                }
                 let request = SendRequest {
                     target,
                     title: title.clone(),
@@ -145,20 +782,129 @@ impl TimerService {
                         timer_id: timer.id.clone(),
                         notification_id,
                         device,
+                        due_at,
                         rang_at: now,
+                        settled_at: None,
                     }),
                     Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
                 }
             }
-            if rings.is_empty() {
-                // Nothing was sent: it stays due and the next tick tries again.
-                continue;
-            }
-            let mut book = self.book.lock().unwrap();
-            book.rang(&timer.id, rings, now, self.calendar.as_ref());
-            self.save(&book);
+            let (to_settle, stored) = self.record_rings(&timer, occurrence, rings, now);
+            stored_events |= stored;
+            self.settle(&to_settle);
         }
+        stored_events
     }
+
+    /// Record the rings a tick sent for a claimed occurrence, and release the
+    /// claim. Returns the notifications to settle: those of an occurrence that
+    /// was cancelled or settled while they were sent; and whether an event was
+    /// stored.
+    fn record_rings(
+        &self,
+        timer: &Timer,
+        occurrence: Occurrence,
+        mut rings: Vec<RingRecord>,
+        now: Timestamp,
+    ) -> (Vec<NotificationId>, bool) {
+        let (_, due_at) = occurrence;
+        let mut live = self.book.lock().unwrap();
+        let flight = self
+            .in_flight
+            .lock()
+            .unwrap()
+            .remove(&occurrence)
+            .unwrap_or_default();
+        // Nothing was sent: it stays due and the next tick tries again.
+        if rings.is_empty() {
+            return (Vec::new(), false);
+        }
+        let notifications: Vec<NotificationId> = rings
+            .iter()
+            .map(|ring| ring.notification_id.clone())
+            .collect();
+        if flight.cancelled || live.get(&timer.id).is_none() {
+            // The timer is gone: nothing is kept, and what was sent is settled.
+            return (notifications, false);
+        }
+        let mut book = live.clone();
+        let early: Vec<NotificationId> = {
+            let mut early_acks = self.early_acks.lock().unwrap();
+            notifications
+                .iter()
+                .filter(|notification| early_acks.remove(*notification).is_some())
+                .cloned()
+                .collect()
+        };
+        if flight.settled {
+            // A report or a stop settled the occurrence during the send. The
+            // records are kept, settled, so the occurrence stays known; the
+            // timer and the log are left as the report or stop made them.
+            for ring in &mut rings {
+                ring.settled_at = Some(now);
+            }
+            book.keep_rings(rings);
+            // A failure is logged by `commit`. They are settled either way: the occurrence is.
+            let _ = self.commit(&mut live, book, &Events::new());
+            return (notifications, false);
+        }
+        // Only the planned occurrence moves on. When it was settled while the
+        // notifications went out, only their records are kept, with no event.
+        let mut events: Events = if book.rang(&timer.id, due_at, rings, self.calendar.as_ref()) {
+            // The next occurrence after this one, as the book reckons it now.
+            let next_due_at = book.get(&timer.id).and_then(|current| current.next_due_at);
+            notifications
+                .into_iter()
+                .map(|notification_id| {
+                    let rang = TimerRang {
+                        timer_id: wire_id(&timer.id),
+                        due_at,
+                        notification_id,
+                        rang_at: now,
+                        next_due_at,
+                    };
+                    (timer.log(), event(TIMER_RANG, &timer.id, None, &rang))
+                })
+                .collect()
+        } else {
+            Events::new()
+        };
+        // An acknowledgment that came before its record is applied now.
+        for notification in &early {
+            acknowledge_in(&mut book, notification, now, &mut events);
+        }
+        // A failure is logged by `commit`, and the book stays as it was.
+        let stored_events = self
+            .commit(&mut live, book, &events)
+            .is_ok_and(|appended| any_stored(&appended));
+        (Vec::new(), stored_events)
+    }
+}
+
+/// Apply an acknowledged ring notification to a staged book, and add the
+/// `timer.stopped` it calls for to `events`. False when the notification is
+/// not an open ring of the book.
+fn acknowledge_in(
+    book: &mut TimerBook,
+    notification: &NotificationId,
+    now: Timestamp,
+    events: &mut Events,
+) -> bool {
+    let Some(acknowledged) = book.acknowledged(notification, now) else {
+        return false;
+    };
+    if let (true, Some(timer)) = (acknowledged.stops, book.get(&acknowledged.timer_id)) {
+        let stopped = TimerStopped {
+            timer_id: wire_id(&acknowledged.timer_id),
+            due_at: acknowledged.due_at,
+            next_due_at: timer.next_due_at,
+        };
+        events.push((
+            timer.log(),
+            event(TIMER_STOPPED, &acknowledged.timer_id, None, &stopped),
+        ));
+    }
+    true
 }
 
 /// Clears the ticking flag when a tick ends, however it ends.
@@ -190,6 +936,25 @@ fn words(timer: &Timer) -> (String, String, NotificationKind) {
     (title, body, kind)
 }
 
+/// Whether the log stored at least one event, so the followers have news.
+fn any_stored(appended: &[Appended]) -> bool {
+    appended
+        .iter()
+        .any(|appended| matches!(appended, Appended::Stored(_)))
+}
+
+/// An error unless the log stored every event: the change was not made.
+fn stored(appended: &[Appended]) -> Result<(), PortError> {
+    if appended
+        .iter()
+        .all(|appended| matches!(appended, Appended::Stored(_)))
+    {
+        Ok(())
+    } else {
+        Err(PortError::other("the timer change was not recorded"))
+    }
+}
+
 fn port_error(error: TimerError) -> PortError {
     match error {
         TimerError::NotFound => PortError::not_found(error.to_string()),
@@ -207,11 +972,22 @@ impl Timers for TimerService {
             new.ring_on = Some(device);
         }
         let now = self.clock.now();
-        let mut book = self.book.lock().unwrap();
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
         let timer = book
             .set(actor, new, now, self.calendar.as_ref())
             .map_err(port_error)?;
-        self.save(&book);
+        let events = vec![(
+            timer.log(),
+            event(
+                TIMER_SET,
+                &timer.id,
+                actor.person.clone(),
+                &timer_set_payload(&timer),
+            ),
+        )];
+        let appended = self.commit(&mut live, book, &events)?;
+        stored(&appended)?;
         Ok(timer)
     }
 
@@ -220,9 +996,31 @@ impl Timers for TimerService {
     }
 
     async fn cancel(&self, actor: &Actor, id: &TimerId) -> Result<(), PortError> {
-        let mut book = self.book.lock().unwrap();
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
+        let log = book.get(id).map(Timer::log);
+        // A ring already queued would still play: it is settled once the
+        // cancel is stored.
+        let open = book.open_ring_notifications(id);
         book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
-        self.save(&book);
+        let events: Events = log
+            .map(|log| {
+                let cancelled = TimerCancelled {
+                    timer_id: wire_id(id),
+                };
+                (
+                    log,
+                    event(TIMER_CANCELLED, id, actor.person.clone(), &cancelled),
+                )
+            })
+            .into_iter()
+            .collect();
+        let appended = self.commit(&mut live, book, &events)?;
+        stored(&appended)?;
+        // A ring being sent stops with the cancel.
+        self.mark_in_flight(&FlightMark::Cancelled(id.clone()));
+        drop(live);
+        self.settle(&open);
         Ok(())
     }
 }

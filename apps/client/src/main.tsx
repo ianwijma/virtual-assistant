@@ -6,7 +6,9 @@ import { App } from "./App";
 import "./safe-area.css";
 
 // No StrictMode: the walk through the screens runs its steps once.
-const walk = new URLSearchParams(location.search).has("walk");
+// The walk is for development builds only.
+const walk =
+  import.meta.env.DEV && new URLSearchParams(location.search).has("walk");
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(

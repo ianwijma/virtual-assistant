@@ -14,6 +14,7 @@ futures = { workspace = true }
 getrandom = { workspace = true }
 heem-ai = { workspace = true }
 heem-core = { workspace = true }
+heem-figure = { workspace = true }
 heem-modules = { workspace = true }
 heem-protocol = { workspace = true }
 heem-voice = { workspace = true }
@@ -42,6 +43,7 @@ tracing-subscriber = { workspace = true }
 heem-bridge = { workspace = true, features = ["native-network"] }
 tokio-rustls = { workspace = true }
 tokio-tungstenite = { workspace = true }
+zip = { workspace = true }
 
 [lints]
 workspace = true

@@ -133,6 +133,23 @@ impl ServerCertVerifier for PinVerifier {
     }
 }
 
+/// A TLS client configuration that trusts only the key with this fingerprint
+/// (`None`: any well-formed certificate, as for trust on first use). The same
+/// check the pinned network makes, for an HTTPS client.
+pub fn pinned_client_config(pin: Option<String>) -> Result<rustls::ClientConfig, PortError> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = PinVerifier {
+        pin,
+        algorithms: provider.signature_verification_algorithms,
+    };
+    Ok(rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| PortError::other(e.to_string()))?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth())
+}
+
 /// Connects to `wss://host[:port]/path`, trusting only the pinned key.
 pub struct PinnedNetwork {
     pin: Mutex<Option<String>>,
@@ -182,6 +199,29 @@ fn host_and_port(address: &str) -> Result<(String, u16), PortError> {
     Ok((host.to_owned(), port))
 }
 
+/// The text without a `%scope` zone id (up to the closing `]` or the end).
+fn without_scope(text: &str) -> String {
+    match text.split_once('%') {
+        Some((before, after)) => match after.find(']') {
+            Some(end) => format!("{before}{}", &after[end..]),
+            None => before.to_owned(),
+        },
+        None => text.to_owned(),
+    }
+}
+
+/// The socket address to dial. A link-local host such as `fe80::1%2` keeps
+/// its interface index.
+fn socket_address(host: &str, port: u16) -> Result<Option<std::net::SocketAddr>, PortError> {
+    if !host.contains('%') {
+        return Ok(None);
+    }
+    let address: std::net::SocketAddrV6 = format!("[{host}]:{port}")
+        .parse()
+        .map_err(|e: std::net::AddrParseError| PortError::other(e.to_string()))?;
+    Ok(Some(std::net::SocketAddr::V6(address)))
+}
+
 #[async_trait::async_trait]
 impl Network for PinnedNetwork {
     async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
@@ -197,10 +237,13 @@ impl Network for PinnedNetwork {
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(verifier))
             .with_no_client_auth();
-        let tcp = TcpStream::connect((host.as_str(), port))
-            .await
-            .map_err(|e| PortError::unavailable(e.to_string()))?;
-        let name = ServerName::try_from(host).map_err(|e| PortError::other(e.to_string()))?;
+        let tcp = match socket_address(&host, port)? {
+            Some(socket) => TcpStream::connect(socket).await,
+            None => TcpStream::connect((host.as_str(), port)).await,
+        }
+        .map_err(|e| PortError::unavailable(e.to_string()))?;
+        let name = ServerName::try_from(without_scope(&host))
+            .map_err(|e| PortError::other(e.to_string()))?;
         let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
             .connect(name, tcp)
             .await
@@ -220,7 +263,7 @@ impl Network for PinnedNetwork {
             }
         }
 
-        let (socket, _): (Socket, _) = tokio_tungstenite::client_async(address, tls)
+        let (socket, _): (Socket, _) = tokio_tungstenite::client_async(without_scope(address), tls)
             .await
             .map_err(|e| PortError::unavailable(e.to_string()))?;
         let (write, mut read) = socket.split();
@@ -385,5 +428,29 @@ mod tests {
             ("10.0.0.2".into(), 8443)
         );
         assert!(host_and_port("ws://example.org/connection").is_err());
+    }
+
+    #[test]
+    fn a_link_local_address_keeps_its_interface_for_the_dial_only() {
+        let address = "wss://[fe80::1%2]:8443/connection";
+        let (host, port) = host_and_port(address).unwrap();
+        assert_eq!(host, "fe80::1%2");
+        let Some(std::net::SocketAddr::V6(socket)) = socket_address(&host, port).unwrap() else {
+            panic!("expected an IPv6 socket address");
+        };
+        assert_eq!(socket.scope_id(), 2);
+        assert_eq!(without_scope(&host), "fe80::1");
+        assert_eq!(without_scope(address), "wss://[fe80::1]:8443/connection");
+    }
+
+    #[test]
+    fn a_plain_address_is_unchanged() {
+        for address in [
+            "wss://10.0.0.2:8443/connection",
+            "wss://example.org/connection",
+        ] {
+            assert_eq!(without_scope(address), address);
+        }
+        assert_eq!(socket_address("10.0.0.2", 8443).unwrap(), None);
     }
 }

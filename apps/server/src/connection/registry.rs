@@ -12,6 +12,7 @@ use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::conversation::ReplySink;
+use crate::voice::VoiceSink;
 
 /// What the rest of the server asks a connection to do.
 #[derive(Debug)]
@@ -38,6 +39,8 @@ pub enum Command {
     },
     /// Send this envelope to the device. The connection numbers it.
     Send(Envelope),
+    /// Send these bytes to the device as a binary message (a frame of speech).
+    VoiceBinary(Vec<u8>),
     /// New events were stored: send the ones this device has not got.
     Wake,
     /// End the connection.
@@ -179,6 +182,28 @@ impl ConnectionSink {
     /// A sink for the connection that takes these commands.
     pub fn new(commands: UnboundedSender<Command>, registry: Arc<Registry>) -> Self {
         Self { commands, registry }
+    }
+}
+
+/// A [`VoiceSink`] that writes to one connection.
+pub struct ConnectionVoiceSink {
+    commands: UnboundedSender<Command>,
+}
+
+impl ConnectionVoiceSink {
+    /// A sink for the connection that takes these commands.
+    pub fn new(commands: UnboundedSender<Command>) -> Self {
+        Self { commands }
+    }
+}
+
+impl VoiceSink for ConnectionVoiceSink {
+    fn send_binary(&self, bytes: Vec<u8>) {
+        let _ = self.commands.send(Command::VoiceBinary(bytes));
+    }
+
+    fn send(&self, envelope: Envelope) {
+        let _ = self.commands.send(Command::Send(envelope));
     }
 }
 

@@ -70,6 +70,8 @@ pub enum SummoningReason {
     ConversationClosed,
     /// The speaker match took too long, so the voice counts as unrecognised.
     SpeakerMatchTimedOut,
+    /// The device's connection closed.
+    ConnectionClosed,
 }
 
 impl SummoningReason {
@@ -107,6 +109,7 @@ impl SummoningReason {
             Self::WindingDown => "winding_down",
             Self::ConversationClosed => "conversation_closed",
             Self::SpeakerMatchTimedOut => "speaker_match_timed_out",
+            Self::ConnectionClosed => "connection_closed",
         }
     }
 
@@ -154,6 +157,7 @@ impl SummoningReason {
             Self::SpeakerMatchTimedOut => {
                 "speaker match took too long, counts as unrecognised".to_string()
             }
+            Self::ConnectionClosed => "the device's connection closed".to_string(),
         }
     }
 }

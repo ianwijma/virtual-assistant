@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 
+use heem_protocol::figure_files::FIGURE_PACKAGE_MAX_BYTES;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -41,6 +42,9 @@ fn read_entry(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec
 impl FigurePackage {
     /// Reads a package: the manifest, the model and every clip a state names.
     pub fn from_zip(bytes: &[u8]) -> Result<Self, FigureError> {
+        if bytes.len() > FIGURE_PACKAGE_MAX_BYTES {
+            return Err(FigureError::PackageTooLarge);
+        }
         let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(zip_error)?;
         let manifest_bytes = read_entry(&mut archive, MANIFEST_FILE)?;
         let manifest_text = String::from_utf8(manifest_bytes)
@@ -206,7 +210,11 @@ pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, Fi
             return Err(FigureError::MissingFile(clip_path.clone()));
         }
     }
-    write_zip(&files)
+    let zip = write_zip(&files)?;
+    if zip.len() > FIGURE_PACKAGE_MAX_BYTES {
+        return Err(FigureError::PackageTooLarge);
+    }
+    Ok(zip)
 }
 
 /// A package of the glass-trial axolotl, for tests: its model and three clips, with a short manifest.
@@ -256,6 +264,15 @@ think = { loops = true }
 mod tests {
     use super::fixtures::*;
     use super::*;
+
+    #[test]
+    fn a_package_over_the_size_limit_is_refused() {
+        let bytes = vec![0u8; FIGURE_PACKAGE_MAX_BYTES + 1];
+        assert_eq!(
+            FigurePackage::from_zip(&bytes).unwrap_err(),
+            FigureError::PackageTooLarge
+        );
+    }
 
     #[test]
     fn a_packed_figure_reads_back() {

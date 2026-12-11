@@ -23,7 +23,7 @@ export type AiProvider = {
 /** The address Ollama listens on by default. */
 export const DEFAULT_OLLAMA_ADDRESS = "http://localhost:11434";
 
-/** One model a provider reports (decision 1392: all of them). */
+/** One model a provider reports (decision 1462: all of them). */
 export type AiModel = {
   /** The name the provider knows it by, which an assistant keeps. */
   modelName: string;

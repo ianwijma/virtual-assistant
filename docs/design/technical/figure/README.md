@@ -209,17 +209,18 @@ still talk, and the controls on the screen still show the state.
 
 | What fails | What is shown | What else happens |
 |---|---|---|
-| The figure's package is not on the device yet, or its hash does not match | The copy of the same figure that comes with the app, or the version kept before | It is fetched again in the background |
+| The figure's package is not on the device yet, or its hash does not match | The version kept before | It is fetched again in the background |
 | The figure is not on the device at all | The figure's still picture, if it is kept; otherwise the plain form, a ring that moves with the sound | Logged |
 | The figure is over the budget for this device | It is drawn more cheaply: lower resolution, no outline, a lower frame rate. Far over it, the still picture | A warning on the figure's page in the admin panel |
 | WebGL 2 cannot start in the web view | The still picture, with the mouth's movement shown by the ring | The device reports its "Character" capability as a still view, so the model is offered fewer tags. It tries again the next time the view is opened |
 | WebGL falls back to drawing in software, as can happen in WebKitGTK on Linux | The same figure, drawn more cheaply as in the row on the budget above, and then the still picture | The measured frame time decides; there is no setting for it |
 | The WebGL context is lost, such as when Android takes the graphics back in the background | Nothing, until the view is shown again | The figure is loaded again from the kept package |
 
-- **The three first figures come with the app,** in every client's
-  build. A first start, or a device that cannot reach home, has them at
-  once. A newer version on the server is fetched by its hash, as in
-  [character control](../voice/character-control.md).
+- **The app ships no figures.** A figure is fetched once from the server
+  by its hash and kept, and a newer version is fetched by its hash, as in
+  [character control](../voice/character-control.md). Until then, on a
+  first start or on a device that cannot reach home, the still picture or
+  the plain ring shows.
 - **The capability follows what the device can really show.** The
   "Character" capability in [the protocol](../server/protocol.md) already
   carries the view; drawing that fails lowers it, so that the model is

@@ -301,8 +301,6 @@ Admin pages: a member's own things (suggested answers):
 
 ## 1. Now
 
-None at the moment.
-
 ## 2. Next
 
 ### Described screens
@@ -328,26 +326,19 @@ None at the moment.
 
 ### Speech
 
-41. While the device speaks, "stop" needs a stricter match, and text
-   that matches the reply being spoken is ignored (decision 723). How
-   strict is that match, and which package builds it? The Echo
-   cancelling package built only the canceller in
-   `crates/voice/src/echo`; the match works on recognised text, which is
-   the voice loop's part. [voice]
-
 ### The harness
 
 ## 3. Later
 
 ### Data and settings
 
-42. Sealed data and a password manager, after the first release: data
+41. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-43. How often is a ping sent, and after how long without an answer does a
+42. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-44. Where does an archived conversation show, and how long after it is
+43. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -355,27 +346,27 @@ None at the moment.
 
 ### Voice and the character
 
-45. Which default strictness replaces the interim one after a test in a
+44. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-46. Which default wake word sensitivity replaces the interim one after a
+45. Which default wake word sensitivity replaces the interim one after a
    test in a real room? Until then it is 0.8. Set during the build, after
    that test. [wake word]
-47. How long before a conversation closes does the character start
+46. How long before a conversation closes does the character start
    winding down? The design says "shortly before". Until the final time
    is set after it is seen on a device, the server wiring passes 5
    seconds. [summoning]
-48. How long are the rows of the summoning log, the access-log entries
+47. How long are the rows of the summoning log, the access-log entries
    and the settings audit entries kept, and is speech without a wake
    word on an idle device stored at all? Every event is now one row, and
    nothing is deleted. The access log and the settings audit log are
    decided together with this. [summoning], [identity], [settings]
-49. Who sets the time after which a conversation on a personal device
+48. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
    For now a personal device uses the same time as a household device.
    [summoning]
-50. Where do the interruption numbers that [settings] says only an admin
+49. Where do the interruption numbers that [settings] says only an admin
    changes (2000 ms, 500 ms and 4000 ms) go later, and how do they relate
    to the silence timings of each assistant (250 ms and 600 ms, set per
    assistant)? They are not on the Speech page for now, and keep their
@@ -383,36 +374,47 @@ None at the moment.
 
 ### The harness and memory
 
-51. After the first release: may an assistant search a person's past
+50. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-52. After the first release: does "remember this for me" go to memory
+51. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-53. Is there a memory of the household, who may add to it, and may guests
+52. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-54. Does an assistant say when it uses something it remembered, such as
+53. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-55. After the first release: may a household install outside tool
+54. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-56. May a person have an answer remembered ("always allow this"), and for
+55. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-57. After the first release: may a household add skills, and who may: an
+56. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-58. Skills with scripts: are they wanted at all, given that they need a
+57. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-59. After the first release: is a fast model put in front of a slow one,
+58. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-60. Is there a limit to what one person, or one piece of background work,
+59. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
 
+60. How does a timer that the desktop app rings from its own copy reach
+   the person? The app emits a `heem-timers:ringing` event, and nothing
+   shows or plays it yet. The design has the alarm sound, repeated while
+   it rings, and a ringing timer first in the lists and timers area, but
+   not what happens when that area is not open or the window is hidden.
+   Options: (a) the page plays the alarm sound on repeat and opens the
+   lists and timers area with the ringing timer first, built by the lists
+   and timers screens package; (b) an OS notification with the alarm
+   sound, through a notification plugin; (c) both. For the lists and
+   timers screens thread, which settles it; the pull requests of "Timer
+   and list messages" do not wait for it. [timers], [desktop]
 
 ### Described screens, tokens and the repository
 

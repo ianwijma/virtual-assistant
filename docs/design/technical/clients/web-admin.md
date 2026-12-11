@@ -238,10 +238,10 @@ are a plain list under the search field.
   changes an assistant's provider, the selector shows "Choose a model"
   and Save waits until the admin picks one of the new provider's models.
   See [AI providers](../server/ai-providers.md).
-- **The Speech page** holds the provider, language and voice (chosen with
-  that selector), the
-  sensitivity of the wake word, and a button to test each. It does not
-  hold the interruption numbers for now; they keep their defaults. See
+- **The Speech page** holds the provider of each side, language and voice
+  (chosen with that selector), the sensitivity of the wake word, and a
+  button to test each. It does not hold the interruption numbers for now;
+  they keep their defaults. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
 - **The AI providers page** states two risks where a Claude subscription
@@ -437,6 +437,18 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   "Chosen", with a toggle for each device when Chosen is picked. It is
   saved with the Save bar, like the other fields. See
   [the visual design](../../visual/admin-panel.md).
+
+- **The admin's read of timers and lists** uses messages in the protocol
+  files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
+  They are request and reply, not sync, since the admin panel keeps no
+  household data.
+- **The admin read includes other people's private reminders and private
+  lists,** since an admin can read all data for now.
+- **Each admin read of timers and lists that returns another person's
+  private reminders or private lists writes one access-log entry for
+  each such person,** with the read message as `request_type`, like the
+  other admin listings (see [the access log](#the-access-log)). The
+  admin's own and the household's things are not logged.
 
 ## Open questions
 

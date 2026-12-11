@@ -1,3 +1,5 @@
+use heem_core::character::TagOffer;
+use heem_core::ports::text_to_speech::Voice;
 use heem_core::ports::{PortError, Stream};
 
 /// How an answer ended.
@@ -15,12 +17,23 @@ pub enum AnswerOutcome {
     },
 }
 
+/// The start of one answer: its text and who speaks it. Each answer carries
+/// its own voice and tag offer, as each answer is given by one assistant.
+pub struct AnswerStart {
+    /// The answer's text pieces. Dropping it cancels the answer.
+    pub pieces: Stream<'static, String>,
+    /// The voice that speaks this answer.
+    pub voice: Voice,
+    /// The reply tags this answer's assistant may use. `None` leaves the
+    /// choice to whatever wraps the assistant.
+    pub tag_offer: Option<TagOffer>,
+}
+
 /// What answers the person. The server joins it to the conversation.
 #[async_trait::async_trait]
 pub trait VoiceAssistant: Send + Sync {
-    /// Start an answer. The result is the answer's text pieces. Dropping it
-    /// cancels the answer.
-    async fn answer(&self, request_text: String) -> Result<Stream<'static, String>, PortError>;
+    /// Start an answer.
+    async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError>;
 
     /// The answer is over.
     async fn finish(&self, outcome: AnswerOutcome);

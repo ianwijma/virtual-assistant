@@ -1,14 +1,29 @@
 //! The timers' records, kept in the server's database.
 
+use std::sync::Arc;
+
 use heem_core::notifications::Weekday;
 use heem_core::ports::PortError;
-use heem_core::timers::{RingRecord, Timer, TimerId, TimerKind, TimerRecords, TimerState};
-use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_core::ports::clock::Clock;
+use heem_core::ports::event_log::{Appended, NewEvent};
+use heem_core::timers::{
+    DeviceRingRecord, RingRecord, Timer, TimerId, TimerKind, TimerRecords, TimerState,
+};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::notifications::NotificationId;
 use rusqlite::types::Type;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::db::Database;
+use crate::db::event_log::append_in;
+use crate::db::{Database, log_key};
+
+/// What a log says about a record and a change before the change is applied.
+pub struct RecordState {
+    /// Where the log already holds an event with this change id.
+    pub resend: Option<Seq>,
+    /// The version of the record now, `Version(0)` when it has none.
+    pub version: Version,
+}
 
 const WEEKDAYS: [Weekday; 7] = [
     Weekday::Monday,
@@ -26,12 +41,13 @@ const WEEKDAYS: [Weekday; 7] = [
 /// has few timers.
 pub struct SqliteTimerStore {
     db: Database,
+    clock: Arc<dyn Clock>,
 }
 
 impl SqliteTimerStore {
-    /// A store over the database.
-    pub fn new(db: Database) -> Self {
-        Self { db }
+    /// A store over the database. The clock stamps the events saved with the timers.
+    pub fn new(db: Database, clock: Arc<dyn Clock>) -> Self {
+        Self { db, clock }
     }
 
     /// Everything that was saved.
@@ -40,22 +56,198 @@ impl SqliteTimerStore {
             Ok(TimerRecords {
                 timers: load_timers(connection)?,
                 rings: load_rings(connection)?,
+                device_rings: load_device_rings(connection)?,
             })
         })
     }
 
-    /// Replace what is saved with `records`, in one transaction.
-    pub fn save(&self, records: &TimerRecords) -> Result<(), PortError> {
+    /// What `log` says about a record and a change.
+    pub fn record_state(
+        &self,
+        log: &LogId,
+        change: Option<&ChangeId>,
+        record_key: &str,
+    ) -> Result<RecordState, PortError> {
+        let key = log_key(log);
+        self.db.with(|connection| {
+            let resend: Option<i64> = match change {
+                Some(change) => connection
+                    .query_row(
+                        "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2",
+                        params![key, change.0],
+                        |row| row.get(0),
+                    )
+                    .optional()?,
+                None => None,
+            };
+            let version: Option<i64> = connection
+                .query_row(
+                    "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
+                    params![key, record_key],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(RecordState {
+                resend: resend.map(|seq| Seq(seq as u64)),
+                version: Version(version.unwrap_or(0) as u64),
+            })
+        })
+    }
+
+    /// Whether a device's change, based on `based_on`, only missed the report of
+    /// that device's own ring of the record and the server's stop of it. Any
+    /// other event since then (an edit, a pause, another device's ring) makes
+    /// the change stale.
+    pub fn only_own_ring_since(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        based_on: Version,
+        device: &DeviceId,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT kind, json_extract(event_json, '$.due_at'), \
+                 json_extract(event_json, '$.device') FROM events \
+                 WHERE log = ?1 AND record_key = ?2 AND seq > ?3 ORDER BY seq",
+            )?;
+            let since = statement
+                .query_map(
+                    params![log_key(log), record_key, based_on.0 as i64],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, Option<i64>>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let rang: Vec<Option<i64>> = since
+                .iter()
+                .filter(|(kind, _, _)| kind == "timer.rang_on_device")
+                .map(|(_, due_at, _)| *due_at)
+                .collect();
+            Ok(!rang.is_empty()
+                && since
+                    .iter()
+                    .all(|(kind, due_at, ring_device)| match kind.as_str() {
+                        "timer.rang_on_device" => ring_device.as_deref() == Some(&device.0),
+                        // The server's own ring (a fallback) and the stop of
+                        // an occurrence the device reported are not edits.
+                        "timer.rang" | "timer.stopped" => rang.contains(due_at),
+                        // A timer set offline lands in the same push, before
+                        // the ring it reports: its own set is not an edit.
+                        "timer.set" => true,
+                        _ => false,
+                    }))
+        })
+    }
+
+    /// Where the log holds the report of `device` for this occurrence.
+    pub fn device_ring_seq(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        due_at: Timestamp,
+        device: &DeviceId,
+    ) -> Result<Option<Seq>, PortError> {
+        self.db.with(|connection| {
+            let seq: Option<i64> = connection
+                .query_row(
+                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 \
+                     AND kind = 'timer.rang_on_device' \
+                     AND json_extract(event_json, '$.due_at') = ?3 \
+                     AND json_extract(event_json, '$.device') = ?4 \
+                     ORDER BY seq LIMIT 1",
+                    params![log_key(log), record_key, due_at.0, device.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(seq.map(|seq| Seq(seq as u64)))
+        })
+    }
+
+    /// Where the log holds a `timer.stopped` for this occurrence.
+    pub fn stopped_seq(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        due_at: Timestamp,
+    ) -> Result<Option<Seq>, PortError> {
+        self.db.with(|connection| {
+            let seq: Option<i64> = connection
+                .query_row(
+                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 \
+                     AND kind = 'timer.stopped' \
+                     AND json_extract(event_json, '$.due_at') = ?3 \
+                     ORDER BY seq LIMIT 1",
+                    params![log_key(log), record_key, due_at.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(seq.map(|seq| Seq(seq as u64)))
+        })
+    }
+
+    /// Whether the record has a change after `based_on` other than its own
+    /// `timer.set` and the rings of the occurrence due at `due_at`.
+    pub fn changed_beyond_rings(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        based_on: Version,
+        due_at: Timestamp,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let found: Option<i64> = connection
+                .query_row(
+                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
+                     AND kind <> 'timer.set' \
+                     AND NOT (kind IN ('timer.rang', 'timer.rang_on_device') \
+                              AND json_extract(event_json, '$.due_at') = ?4) \
+                     LIMIT 1",
+                    params![log_key(log), record_key, based_on.0 as i64, due_at.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(found.is_some())
+        })
+    }
+
+    /// Replace what is saved with `records`, and add `events` to their logs, in
+    /// one transaction.
+    ///
+    /// When the log does not store every event (a refusal or a resend), nothing
+    /// is written, rows included, and the answers say so.
+    pub fn save(
+        &self,
+        records: &TimerRecords,
+        events: &[(LogId, NewEvent)],
+    ) -> Result<Vec<Appended>, PortError> {
+        let at = self.clock.now();
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            let mut appended = Vec::new();
+            for (log, event) in events {
+                appended.push(append_in(&transaction, log, at, event)?);
+            }
+            if appended
+                .iter()
+                .any(|appended| !matches!(appended, Appended::Stored(_)))
+            {
+                // Dropped without a commit: the transaction rolls back.
+                return Ok(appended);
+            }
             // The repeat days and rings go with the timers (cascade; foreign keys are on).
             transaction.execute("DELETE FROM timers", [])?;
             for timer in &records.timers {
                 transaction.execute(
                     "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id, \
                      set_on_device_id, ring_on_device_id, duration_ms, minute_of_day, \
-                     timer_state, next_due_at, created_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                     timer_state, next_due_at, remaining_ms, finished_by_device_ring, \
+                     created_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                     params![
                         timer.id.0,
                         timer.kind.as_str(),
@@ -67,6 +259,8 @@ impl SqliteTimerStore {
                         timer.minute_of_day,
                         timer.state.as_str(),
                         timer.next_due_at.map(|at| at.0),
+                        timer.remaining_ms.map(|ms| ms as i64),
+                        timer.finished_by_device_ring,
                         timer.created_at.0,
                     ],
                 )?;
@@ -80,17 +274,32 @@ impl SqliteTimerStore {
             }
             for ring in &records.rings {
                 transaction.execute(
-                    "INSERT INTO timer_rings (notification_id, timer_id, device_id, rang_at) \
-                     VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT INTO timer_rings (notification_id, timer_id, device_id, due_at, \
+                     rang_at, settled_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         ring.notification_id.0,
                         ring.timer_id.0,
                         ring.device.as_ref().map(|device| device.0.as_str()),
+                        ring.due_at.0,
                         ring.rang_at.0,
+                        ring.settled_at.map(|at| at.0),
                     ],
                 )?;
             }
-            transaction.commit()
+            for ring in &records.device_rings {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO timer_device_rings \
+                     (timer_id, due_at, device_id, rang_at) VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        ring.timer_id.0,
+                        ring.due_at.0,
+                        ring.device.0,
+                        ring.rang_at.0
+                    ],
+                )?;
+            }
+            transaction.commit()?;
+            Ok(appended)
         })
     }
 }
@@ -110,7 +319,8 @@ fn bad_text(column: usize, text: &str) -> rusqlite::Error {
 fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
     let mut statement = connection.prepare(
         "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id, \
-         ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, created_at \
+         ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, \
+         finished_by_device_ring, created_at \
          FROM timers ORDER BY created_at, timer_id",
     )?;
     let mut days = connection
@@ -140,7 +350,9 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
             repeat_days,
             state: TimerState::parse(&state_text).ok_or_else(|| bad_text(8, &state_text))?,
             next_due_at: row.get::<_, Option<i64>>(9)?.map(Timestamp),
-            created_at: Timestamp(row.get(10)?),
+            remaining_ms: row.get::<_, Option<i64>>(10)?.map(|ms| ms as u64),
+            finished_by_device_ring: row.get(11)?,
+            created_at: Timestamp(row.get(12)?),
             id: TimerId(id),
         });
     }
@@ -149,8 +361,8 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
 
 fn load_rings(connection: &Connection) -> rusqlite::Result<Vec<RingRecord>> {
     let mut statement = connection.prepare(
-        "SELECT notification_id, timer_id, device_id, rang_at FROM timer_rings \
-         ORDER BY rang_at, notification_id",
+        "SELECT notification_id, timer_id, device_id, due_at, rang_at, settled_at \
+         FROM timer_rings ORDER BY rang_at, notification_id",
     )?;
     let rings = statement
         .query_map([], |row| {
@@ -158,9 +370,28 @@ fn load_rings(connection: &Connection) -> rusqlite::Result<Vec<RingRecord>> {
                 notification_id: NotificationId(row.get(0)?),
                 timer_id: TimerId(row.get(1)?),
                 device: row.get::<_, Option<String>>(2)?.map(DeviceId),
-                rang_at: Timestamp(row.get(3)?),
+                due_at: Timestamp(row.get(3)?),
+                rang_at: Timestamp(row.get(4)?),
+                settled_at: row.get::<_, Option<i64>>(5)?.map(Timestamp),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rings)
+}
+
+fn load_device_rings(connection: &Connection) -> rusqlite::Result<Vec<DeviceRingRecord>> {
+    let mut statement = connection.prepare(
+        "SELECT timer_id, due_at, device_id, rang_at FROM timer_device_rings \
+         ORDER BY rang_at, timer_id, device_id",
+    )?;
+    statement
+        .query_map([], |row| {
+            Ok(DeviceRingRecord {
+                timer_id: TimerId(row.get(0)?),
+                due_at: Timestamp(row.get(1)?),
+                device: DeviceId(row.get(2)?),
+                rang_at: Timestamp(row.get(3)?),
+            })
+        })?
+        .collect()
 }

@@ -27,6 +27,7 @@ use heem_protocol::admin::{
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::{ListRooms, RoomsListed};
@@ -36,6 +37,7 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, Register, SignInAccepted, SignInCode,
     SignInEmail,
 };
+use heem_protocol::timers::HouseholdTimersRead;
 use heem_server::RunningServer;
 use serde_json::json;
 
@@ -100,6 +102,7 @@ fn draft(name: &str, owner: AssistantOwner) -> AssistantDraft {
         voice_id: None,
         figure: None,
         devices: DeviceChoice::All,
+        listen_after_wake_ms: None,
     }
 }
 
@@ -279,8 +282,9 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
         .state
         .admin
         .set_speech_engines(heem_server::admin::SpeechEngines {
-            text_to_speech: Arc::new(FakeTextToSpeech::new()),
-            speech_to_text: Arc::new(FakeSpeechToText::new("hello there", 1)),
+            text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
+            speech_to_text: Some(Arc::new(FakeSpeechToText::new("hello there", 1))),
+            voice_id: None,
         });
     let written: SettingsWritten = w
         .admin
@@ -316,7 +320,8 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
     let _: SetupSaved = w
         .admin
         .ask(&SetupSpeech {
-            provider: "piper".to_string(),
+            speech_to_text_provider: "local".to_string(),
+            text_to_speech_provider: "local".to_string(),
             language: "en".to_string(),
             voice: "amy".to_string(),
         })
@@ -662,6 +667,22 @@ async fn a_member_gets_only_their_own_things() {
         },
     )
     .await;
+    expect_denied(&mut w.member, &HouseholdListsRead {}).await;
+    expect_denied(&mut w.member, &HouseholdTimersRead {}).await;
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_admin_reads_every_list() {
+    let mut w = world().await;
+    let all: HouseholdLists = w.admin.ask(&HouseholdListsRead {}).await;
+    let shopping = all
+        .lists
+        .iter()
+        .find(|list| list.list_name == "Shopping")
+        .expect("the household Shopping list");
+    assert_eq!(shopping.owner, None);
+    assert_eq!(shopping.list_kind, "checklist");
     w.server.shutdown().await;
 }
 
