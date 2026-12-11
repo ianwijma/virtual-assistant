@@ -313,9 +313,15 @@ already. It is kept by the hash of that file, as in
 **What a device keeps:**
 
 - The packages of the assistants it shows.
-- One earlier version of each, so that a failed new version falls back.
-- Anything else is removed after 30 days without use, and the store is
-  kept under 100 MB.
+- One earlier version of each, so that a failed new version falls back:
+  for each figure an assistant shows, the package in use now and the
+  most recently used (`last_used_at_ms`) other package of that figure,
+  whatever its age. Still older versions of that figure are removed.
+- Anything else is removed after 30 days without use.
+- A package being downloaded or written is never removed.
+
+The store has no size limit. The 30-day rule and the earlier-version
+rule keep it small. The limit of 50 MB per package stays.
 
 **Versions.** The rules of
 [character control](../voice/character-control.md) hold: the manifest
@@ -456,14 +462,4 @@ Assumed:
 
 ## Open questions
 
-- Which package counts as the "one earlier version" a device keeps of a
-  figure it shows?
-  Suggested answer: per figure, the package other than the assigned one
-  that was used most recently (`last_used_at_ms`). It is kept whatever
-  its age, and any other earlier version of that figure is removed
-  after 30 days without use.
-- How is the device's figure store kept under 100 MB?
-  Suggested answer: after the 30-day clean-up, while the store is over
-  100 MB, remove packages that no assistant is assigned to, least
-  recently used first, earlier versions last. An assigned package is
-  never removed, even if the store stays over.
+None at the moment.
