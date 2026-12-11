@@ -149,6 +149,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   time counts from the last speech, of the person or the assistant, and
   typing counts too. It runs only while the device is idle or in
   follow-up.
+- **A call does not close on silence.** It has no close timer and ends
+  only when the person ends it. See [assistants](assistants.md).
 - **The server holds the timer,** as it holds every state.
 - **The character winds down first.** Shortly before the time runs out
   the server sends a winding-down state, and the device shows the

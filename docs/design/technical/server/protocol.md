@@ -167,6 +167,10 @@ with four fields:
 - `voice.state` carries the state of the device with the flags muted,
   winding down and a notification arrived.
 - `voice.closed` says the conversation has closed.
+- **A call has three messages from the device:** `call.start`, which names
+  the assistant, `call.mute`, with `muted` true or false, and `call.end`.
+  The server answers with `voice.state`, `voice.text` and `voice.closed`.
+  `call.end` sends `voice.closed`.
 - A conversation has no id of its own: a device is in one conversation at
   a time.
 - A device is not told that a tool is called: it sees the reply, and the

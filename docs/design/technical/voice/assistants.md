@@ -160,9 +160,8 @@ conversation with a start and an end, which the server tracks.
   shows the same controls as a personal one.
 - **Mute** mutes the microphone for the assistant, and the character
   looks muted. The device mutes and tells the server, which holds mute as
-  a state of the conversation. Silence while muted does not close a
-  conversation on a household device, and every screen of the call shows
-  that it is muted.
+  a state of the conversation. Every screen of the call shows that it is
+  muted.
 - **End** ends the conversation.
 - **Chat** changes the view only. The figure folds into a header above the
   conversation as live text, with a field to type in. The call goes on:
@@ -174,8 +173,22 @@ conversation with a start and an end, which the server tracks.
   assistant says, never the person's words. The server therefore sends
   the text the assistant speaks apart from the transcript of the person.
   The device remembers whether the line is switched on.
-- **A household device closes the conversation** after a time without
-  speech. See [summoning](summoning.md).
+- **A call has no close timer.** It never closes on silence and ends only
+  when the person ends it with End. A conversation started by the wake
+  word on a household device closes after a time without speech. See
+  [summoning](summoning.md).
+- **The device sends three messages for a call:** `call.start`, which
+  names the assistant, `call.mute`, with `muted` true or false, and
+  `call.end`. The server answers with `voice.state`, `voice.text` and
+  `voice.closed`. See [the protocol](../server/protocol.md).
+- **A started call listens at once** for a request, as a desktop
+  shortcut does. No wake word is needed to begin.
+- **Mute leaves a turn in progress running.** Only sound after Mute is
+  dropped.
+- **The speaker of a call** is the device's person on a personal device.
+  On a household device the speaker is not known at the start, and the
+  request is identified as after a wake word. This is how typed text
+  already finds its person.
 
 ## What is taken from the earlier voice assistant
 
@@ -221,26 +234,12 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
-- Reading: a muted call does not close for silence (decision 548,
-  "Silence while muted does not close a conversation"), and the close
-  timer starts again from the moment the call is unmuted, as if speech
-  happened then.
-- What are the three device messages of a call called, and what do they
-  carry? a) `call.start` naming the assistant, as `voice.typed` does;
-  `call.mute` with `muted` true or false; `call.end` with nothing. b) the
-  same in the voice area: `voice.call_start`, `voice.mute`,
-  `voice.call_end`. c) as a), but `call.start` names no assistant and the
-  server picks the device's assistant.
-- Who is the speaker of a call started with a button? a) the same as for
-  typed text. b) found by speaker identification on the first request, as
-  after a wake word.
-- What does a started call do first? a) the assistant listens at once for
-  a request, as a desktop shortcut does, with no wake word. b) it opens in
-  follow-up: it listens without the wake word and closes after the usual
-  time without speech.
-- What does Mute do to a turn already in progress? a) the turn goes on;
-  only the sound after Mute is not taken. b) Mute ends the request being
-  heard, as if the person stopped talking. c) Mute cancels the turn being
-  heard.
+- Reading: a call started on a personal device has that device's person
+  as its speaker; on a household device the speaker is not known at the
+  start, and the request is identified as after a wake word. This is how
+  typed text already finds its person.
+- During a call, is the wake word ever needed again, after an answer or
+  after a listen that heard nothing? Suggested answer: no, the device
+  listens without it for the whole call, until the call ends.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
