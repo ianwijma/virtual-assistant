@@ -1557,6 +1557,7 @@ A building thread. A device package: the desktop app never turns on the `device-
 - Echo cancelling (Echo cancelling) between the reply that plays and the microphone.
 - The audio frames to and from the server over the app's connection, on Voice wired in the server.
 - A small wiring pull request to S4's `src-tauri` for the app's start-up.
+- The microphone stays off in the app until the desktop settings work adds the listening setting (decision 1451); "Done when" is shown by tests with listening switched on.
 
 Owns: `apps/client/src-tauri/src/voice`.
 
@@ -1959,6 +1960,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions |
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
+| No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1451) | `apps/client/src-tauri` | not yet assigned |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
 | Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
