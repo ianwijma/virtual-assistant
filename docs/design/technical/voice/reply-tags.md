@@ -101,13 +101,14 @@ in normal speech and is easy to cut out of text that is still arriving.
   no audio after it still fires" above, and
   [character control](character-control.md).
 
+## The offer and the prompt in the server
+
+- The server's voice start-up builds an assistant's tag offer from the
+  assistant's stored figure. An assistant with no figure is offered the
+  system tags only.
+- The offer's tag section is added to the instructions of the spoken
+  turn, so the model knows which tags it may write.
+
 ## Open questions
 
-- Who builds an assistant's tag offer from its figure's manifest, and
-  puts the tag section into the model's prompt? Today the running server
-  offers no figure tags, and the model is never told about any tag.
-  Suggested answer: Voice wired in the server builds the offer at
-  start-up from the assistant's stored figure (with no figure, the
-  system tags only), and a small pull request to
-  `apps/server/src/conversation` adds the offer's tag section to the
-  instructions of the spoken turn.
+None at the moment.

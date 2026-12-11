@@ -106,7 +106,9 @@ Not taken over:
 - **Android's own echo cancellation is an option per device,** since its
   quality depends on the maker.
 - **While the device speaks, "stop" needs a stricter match,** and text
-  that matches the reply being spoken is ignored.
+  that matches the reply being spoken is ignored. The match is strict:
+  the whole utterance must be exactly a stop word. See
+  [the voice loop in the server](#the-voice-loop-in-the-server).
 
 - **The echo test uses synthesised speech in place of recordings:** one
   voice as the answer the device plays and a second voice saying "stop".
@@ -124,14 +126,22 @@ the device speaks.
   "thinking", and is not answered. The server's summoner answers the
   question; the loop reaches it through an interface of its own.
 - **"A conversation is open" means a window the summoner opened.**
-  Reading: speech gets through without the wake word only right after
-  the wake word (the Listening state), in the follow-up state (after a
-  reply with "keep listening", or after a spoken notification), and when
-  the person talks over the answer. A finished answer without "keep
-  listening" ends it, and the next request needs the wake word again, as
-  [reply tags](reply-tags.md#follow-up-without-the-wake-word) says. This
-  is listed under "To confirm" in
-  [open questions](../../../open-questions.md#to-confirm).
+  Speech gets through without the wake word only right after the wake
+  word (the Listening state), in the follow-up state (after a reply with
+  "keep listening", or after a spoken notification), and when the person
+  talks over the answer. A finished answer without "keep listening" ends
+  it, and the next request needs the wake word again, as
+  [reply tags](reply-tags.md#follow-up-without-the-wake-word) says.
+- **A lone wake word listens for 8 seconds.** After a wake word with
+  nothing after it, the device stays Listening for the request. When
+  nothing is said within that time, the server's voice start-up ends it
+  and the summoner logs a false wake. The time is a setting of the
+  assistant, 8 seconds by default. See [assistants](assistants.md#settings-of-an-assistant).
+- **"Stop" while the device speaks.** While the device speaks, short
+  speech is also recognised. It interrupts at once only when the whole
+  utterance is exactly a stop word ("stop"); other speech interrupts by
+  the interruption numbers as before. Text that matches the reply being
+  spoken stays ignored (decision 723). The voice loop does this.
 - **A spoken turn streams.** The conversations part has a spoken turn
   that answers in text pieces as they come, the way the voice loop
   speaks them. The server's start-up joins the voice loop to it.
@@ -175,13 +185,4 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-- While the device speaks, "stop" needs a stricter match, and text that
-  matches the reply being spoken is ignored (decision 723). How strict
-  is that match, and which package builds it? The Echo cancelling
-  package built only the canceller in `crates/voice/src/echo`; the match
-  works on recognised text, which is the voice loop's part.
-  Found in Voice wired in the server: while the answer plays, sound
-  reaches the recogniser only after 2000 ms of speech (decision 1100),
-  so a short "stop" never interrupts. Its real-server test proves only
-  talking over the answer; the "stop" part of its "Done when" waits for
-  this answer.
+None at the moment.

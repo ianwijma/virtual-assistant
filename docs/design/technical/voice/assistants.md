@@ -192,6 +192,7 @@ is used.
 | Setting | Default |
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
+| How long a device listens for the request after a lone wake word | 8 seconds |
 | How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set per person, with the household's value as the fallback |
 | The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
@@ -202,6 +203,16 @@ is used.
 
 ## Open questions
 
+- Where is the assistant's setting "how long a device listens for the
+  request after a lone wake word" stored? The settings table takes only
+  household, person and device values, so it needs a new table. Until
+  then the server uses 8 seconds as a fixed default.
+  Suggested answer: a table of the summoning module,
+  `assistant_listening_windows`, in a migration folder of its own: one
+  row per assistant, `assistant_id` (text, primary key, refers to
+  `assistants`, deleted with it) and `listen_after_wake_ms` (integer,
+  above 0). A missing row means 8 seconds. The window after "keep
+  listening" can be added later as a second column.
 - Reading: an admin's own assistant is a personal assistant like any other.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
