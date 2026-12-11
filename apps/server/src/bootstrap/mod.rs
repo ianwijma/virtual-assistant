@@ -182,9 +182,10 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     state
         .admin
         .set_voice_loader(speech::voice_loader(models.clone()));
-    let speech_reloads = speech::spawn_speech_engine_reloads(
+    let speech_reloads = speech::spawn_speech_engine_reloads_with_voice(
         state.database.clone(),
         state.admin.clone(),
+        state.voice.clone(),
         models,
         state.settings.household_settings_written(),
     );
