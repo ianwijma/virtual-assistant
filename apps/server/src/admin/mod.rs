@@ -44,7 +44,7 @@ use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
 use crate::timers::TimerService;
 use crate::vault::Vault;
-pub use speech::SpeechEngines;
+pub use speech::{SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
 /// that is not here yet.
@@ -88,6 +88,8 @@ pub struct Admin {
     /// The timer service, set once it is built. Until then the timers read is
     /// refused.
     timers: OnceLock<Arc<TimerService>>,
+    /// Loads a voice that is not saved yet, for a voice test.
+    voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
 }
 
@@ -121,6 +123,7 @@ impl Admin {
             speech_engines: Mutex::new(None),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
+            voice_loader: Mutex::new(None),
             vault,
             feedback,
             sign_in_codes,

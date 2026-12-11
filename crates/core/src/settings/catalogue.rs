@@ -144,6 +144,9 @@ const LIGHT_AND_DARK: &[&str] = &[
 ];
 const NIGHT_SCREENS: &[&str] = &["clock", "figure_asleep"];
 const DENSITIES: &[&str] = &["compact", "roomy"];
+/// Only the local engines exist; a cloud provider's name is refused until its
+/// engine does.
+const SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
@@ -395,10 +398,16 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ]),
     },
     single!(
-        "speech_provider",
+        "speech_to_text_provider",
         HOUSEHOLD,
-        "speech_provider",
-        ColumnType::Text
+        "speech_to_text_provider",
+        ColumnType::Choice(SPEECH_PROVIDERS)
+    ),
+    single!(
+        "text_to_speech_provider",
+        HOUSEHOLD,
+        "text_to_speech_provider",
+        ColumnType::Choice(SPEECH_PROVIDERS)
     ),
     single!(
         "speech_language",

@@ -118,7 +118,7 @@ Status: draft. Only the outline is decided.
 - **The relay also sends the outbox while connected.** The package "Timer
   and list messages" changes `crates/bridge` in one more small pull
   request, so a ring from the device's own copy reaches the server at
-  once, not at the next reconnect (decision 1392). See
+  once, not at the next reconnect (decision 1399). See
   [work packages](../../../implementation-packages.md).
 
 ## Open questions
