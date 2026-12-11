@@ -13,6 +13,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use super::state::AppState;
 use crate::admin::photos::{MAX_PHOTO_BYTES, get_photo, put_photo};
 use crate::connection;
+use crate::figures::get_figure_package;
 
 /// The page for tests, and for a server with no `admin/` folder next to it.
 const TEST_PAGE: &str = include_str!("pages/test-page.html");
@@ -56,7 +57,8 @@ pub fn https_router(state: AppState) -> Router {
             "/people/{person_id}/photo",
             put(put_photo).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES)),
         )
-        .route("/people/{person_id}/photo", get(get_photo));
+        .route("/people/{person_id}/photo", get(get_photo))
+        .route("/figures/{file_name}", get(get_figure_package));
     let router = match admin_dir {
         Some(dir) => {
             let index = dir.join("index.html");

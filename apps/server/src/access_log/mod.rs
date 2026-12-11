@@ -50,6 +50,48 @@ impl AccessLog {
         }
     }
 
+    /// Note that the actor read or changed the things of every person in
+    /// `accessed_people`, all in one transaction: all entries are kept or none.
+    /// The same skip rules as `note` hold. Unlike `note`, a failed write is
+    /// returned, so the caller can refuse to send the private reply.
+    pub fn note_all<'a>(
+        &self,
+        actor: &Actor,
+        accessed_people: impl IntoIterator<Item = &'a PersonId>,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) -> Result<(), PortError> {
+        if actor.role != Some(Role::Admin) {
+            return Ok(());
+        }
+        let Some(admin_person) = &actor.person else {
+            return Ok(());
+        };
+        let accessed: Vec<&PersonId> = accessed_people
+            .into_iter()
+            .filter(|person| *person != admin_person)
+            .collect();
+        if accessed.is_empty() {
+            return Ok(());
+        }
+        let accessed_at = self.clock.now().0;
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            for person in accessed {
+                insert_entry(
+                    &transaction,
+                    accessed_at,
+                    actor,
+                    admin_person,
+                    person,
+                    kind,
+                    request_type,
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
     fn insert(
         &self,
         actor: &Actor,
@@ -59,26 +101,16 @@ impl AccessLog {
         request_type: &str,
     ) -> Result<(), PortError> {
         let accessed_at = self.clock.now().0;
-        let kind = match kind {
-            AdminAccessKind::Read => "read",
-            AdminAccessKind::Change => "change",
-        };
         self.db.with(|connection| {
-            connection.execute(
-                "INSERT INTO admin_access_entries \
-                 (accessed_at, admin_person_id, admin_device_id, accessed_person_id, \
-                  access_kind, request_type) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    accessed_at,
-                    admin_person.0,
-                    actor.device.0,
-                    accessed_person.0,
-                    kind,
-                    request_type
-                ],
-            )?;
-            Ok(())
+            insert_entry(
+                connection,
+                accessed_at,
+                actor,
+                admin_person,
+                accessed_person,
+                kind,
+                request_type,
+            )
         })
     }
 
@@ -127,6 +159,37 @@ impl AccessLog {
             Ok(split_page(entries, page_size))
         })
     }
+}
+
+/// Insert one entry on a connection or a transaction.
+fn insert_entry(
+    connection: &rusqlite::Connection,
+    accessed_at: i64,
+    actor: &Actor,
+    admin_person: &PersonId,
+    accessed_person: &PersonId,
+    kind: AdminAccessKind,
+    request_type: &str,
+) -> rusqlite::Result<()> {
+    let kind = match kind {
+        AdminAccessKind::Read => "read",
+        AdminAccessKind::Change => "change",
+    };
+    connection.execute(
+        "INSERT INTO admin_access_entries \
+         (accessed_at, admin_person_id, admin_device_id, accessed_person_id, \
+          access_kind, request_type) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            accessed_at,
+            admin_person.0,
+            actor.device.0,
+            accessed_person.0,
+            kind,
+            request_type
+        ],
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

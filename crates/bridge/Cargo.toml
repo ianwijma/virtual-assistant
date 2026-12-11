@@ -21,6 +21,7 @@ native-network = [
 [dependencies]
 async-trait.workspace = true
 futures.workspace = true
+futures-timer.workspace = true
 heem-core.workspace = true
 heem-protocol.workspace = true
 serde_json.workspace = true

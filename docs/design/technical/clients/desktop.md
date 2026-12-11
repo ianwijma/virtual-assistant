@@ -302,6 +302,22 @@ core.
   disappear, so when a person starts talking to the assistant, the device
   checks whether it has a microphone and shows a warning or an error when
   it has none.
+- **The search for servers keeps running while the server step is
+  open.** Servers appear in the list as they are found and disappear
+  when they go away. While no server is found yet, the step shows
+  "Looking for servers" with a loader, and the "Type the address" link is
+  there from the start. When the chosen server goes away, the choice is
+  cleared and Continue turns off until a server is chosen again or an
+  address is typed; a typed address is kept. A server whose record has a
+  readable `v` and whose protocol major differs is listed dimmed, not
+  choosable, with the note "Needs an update". A record with no `v`, or a `v` that is not a
+  number, is listed as normal; `session.hello` checks the version.
+  Continue on the last pane is on at once, and the room suggestions fill
+  in when the server's answer arrives. Registering before the list has
+  arrived waits for it at most 10 seconds, asking once more; without a
+  list the pane shows "Could not get the household's rooms. Try again."
+  and nothing is registered. See
+  [pairing](../server/pairing.md#the-five-steps-of-setting-up-a-device).
 
 ### Connecting to a server
 
@@ -338,7 +354,8 @@ figure: CSS `backdrop-filter`, and one canvas. The canvas is the one
 used; see [Glass over the desktop](#glass-over-the-desktop).
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
-client. See [the figure framework](../figure/README.md).
+client. See [the figure framework](../figure/README.md). The app bundles
+no figures: each is fetched once from the server and kept (decision 1413).
 
 The list's size, 100,000 items, is an example and not a requirement. It
 may be lowered now that the UI is a web UI.
@@ -416,6 +433,13 @@ are not gates.
 
 ## Open questions
 
+- How does a timer that the desktop app rings from its own copy reach the
+  person? The app emits a `heem-timers:ringing` event that nothing shows
+  or plays yet. Options: (a) the page plays the alarm sound on repeat and
+  opens the lists and timers area with the ringing timer first; (b) an OS
+  notification with the alarm sound; (c) both. For the lists and timers
+  screens thread; the pull requests of "Timer and list messages" do not
+  wait for it. See [timers](../server/timers.md).
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account

@@ -91,6 +91,22 @@ impl Message for VoiceState {
     const TYPE: &'static str = "voice.state";
 }
 
+/// Device to server: how far the device has played the speech.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Played {
+    /// The samples played so far.
+    #[ts(type = "number")]
+    pub samples_played: u64,
+    /// The delay of the output device, in milliseconds.
+    pub output_delay_ms: u32,
+    /// The device has stopped playing.
+    pub playback_stopped: bool,
+}
+
+impl Message for Played {
+    const TYPE: &'static str = "voice.played";
+}
+
 /// Server to device: the conversation has closed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]

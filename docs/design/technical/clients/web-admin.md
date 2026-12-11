@@ -203,7 +203,7 @@ are a plain list under the search field.
   the size of the chat's text, and what it is signed in as. For a
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
-- **The Speech page** holds the provider, language and voice, the
+- **The Speech page** holds the provider of each side, language and voice, the
   sensitivity of the wake word, and a button to test each. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
@@ -387,6 +387,18 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   one-token chat call to the chosen model.
 - **An admin sets a device's name and room, not its kind.** The kind
   stays fixed, and the device page only shows it.
+
+- **The admin's read of timers and lists** uses messages in the protocol
+  files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
+  They are request and reply, not sync, since the admin panel keeps no
+  household data.
+- **The admin read includes other people's private reminders and private
+  lists,** since an admin can read all data for now.
+- **Each admin read of timers and lists that returns another person's
+  private reminders or private lists writes one access-log entry for
+  each such person,** with the read message as `request_type`, like the
+  other admin listings (see [the access log](#the-access-log)). The
+  admin's own and the household's things are not logged.
 
 ## Open questions
 

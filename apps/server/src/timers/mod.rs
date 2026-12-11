@@ -11,13 +11,21 @@
 //! - call `device_connected` and `device_disconnected` where notifications get
 //!   them;
 //! - call `tick` about once a second;
-//! - give the assistants `heem_modules::timers::tools` with the service.
+//! - give the assistants `heem_modules::timers::tools` with the service;
+//! - build the service with `with_own_copies(TableCopyHolders)` and
+//!   `with_settler(NotificationService)`;
+//! - chain the event log as `TimersEventLog(ListsEventLog(SqliteEventLog))`.
 
+mod copies;
+mod edits;
+mod event_log;
 mod service;
 mod store;
 
 #[cfg(test)]
 mod tests;
 
-pub use service::TimerService;
+pub use copies::{RingSettler, TableCopyHolders};
+pub use event_log::TimersEventLog;
+pub use service::{RESTART_WAIT_MS, TimerService};
 pub use store::SqliteTimerStore;

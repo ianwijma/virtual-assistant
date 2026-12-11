@@ -1,0 +1,412 @@
+//! The timers of the device store: one table for the timers and one for their repeat days.
+
+use std::collections::HashMap;
+
+use heem_core::notifications::schedule::Weekday;
+use heem_core::ports::PortError;
+use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+use heem_core::timers::{TimerId, TimerKind, TimerState};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::sync::Change;
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::signed_in_device::SignedInGeneration;
+use super::{
+    DeviceStore, from_sql_integer, insert_outbox_change, log_id_text, port_error, to_sql_integer,
+};
+
+const WEEKDAYS: [Weekday; 7] = [
+    Weekday::Monday,
+    Weekday::Tuesday,
+    Weekday::Wednesday,
+    Weekday::Thursday,
+    Weekday::Friday,
+    Weekday::Saturday,
+    Weekday::Sunday,
+];
+
+/// The number a weekday is stored as: 0 is Monday.
+fn weekday_number(day: Weekday) -> i64 {
+    WEEKDAYS
+        .iter()
+        .position(|candidate| *candidate == day)
+        .map_or(0, |index| index as i64)
+}
+
+fn weekday_from_number(number: i64) -> Result<Weekday, PortError> {
+    usize::try_from(number)
+        .ok()
+        .and_then(|index| WEEKDAYS.get(index).copied())
+        .ok_or_else(|| PortError::other("device store: weekday out of range"))
+}
+
+/// A timer row as SQLite returns it, before its text and numbers are checked.
+struct TimerRow {
+    timer_id: String,
+    timer_kind: String,
+    label: String,
+    set_by_person_id: Option<String>,
+    set_on_device_id: String,
+    ring_on_device_id: Option<String>,
+    duration_ms: Option<i64>,
+    minute_of_day: Option<i64>,
+    started_at: Option<i64>,
+    next_due_at: Option<i64>,
+    remaining_ms: Option<i64>,
+    timer_state: String,
+    last_rang_due_at: Option<i64>,
+    version: i64,
+}
+
+impl TimerRow {
+    fn into_timer(self, repeat_days: Vec<Weekday>) -> Result<DeviceTimer, PortError> {
+        let timer_kind = TimerKind::parse(&self.timer_kind)
+            .ok_or_else(|| PortError::other("device store: unknown timer kind"))?;
+        let timer_state = TimerState::parse(&self.timer_state)
+            .ok_or_else(|| PortError::other("device store: unknown timer state"))?;
+        let minute_of_day = self
+            .minute_of_day
+            .map(|minute| {
+                u16::try_from(minute)
+                    .map_err(|_| PortError::other("device store: minute of day out of range"))
+            })
+            .transpose()?;
+        let duration_ms = self.duration_ms.map(from_sql_integer).transpose()?;
+        Ok(DeviceTimer {
+            timer_id: TimerId(self.timer_id),
+            timer_kind,
+            label: self.label,
+            set_by_person_id: self.set_by_person_id.map(PersonId),
+            set_on_device_id: DeviceId(self.set_on_device_id),
+            ring_on_device_id: self.ring_on_device_id.map(DeviceId),
+            duration_ms,
+            minute_of_day,
+            repeat_days,
+            started_at: self.started_at.map(Timestamp),
+            next_due_at: self.next_due_at.map(Timestamp),
+            remaining_ms: self.remaining_ms.map(from_sql_integer).transpose()?,
+            timer_state,
+            last_rang_due_at: self.last_rang_due_at.map(Timestamp),
+            version: Version(from_sql_integer(self.version)?),
+        })
+    }
+}
+
+impl DeviceTimerStore for DeviceStore {
+    fn load_timers(&self) -> Result<Vec<DeviceTimer>, PortError> {
+        let connection = self.lock()?;
+        let mut days_by_timer: HashMap<String, Vec<Weekday>> = HashMap::new();
+        {
+            let mut statement = connection
+                .prepare("SELECT timer_id, weekday FROM timer_repeat_days ORDER BY weekday")
+                .map_err(port_error)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(port_error)?;
+            for row in rows {
+                let (timer_id, weekday) = row.map_err(port_error)?;
+                days_by_timer
+                    .entry(timer_id)
+                    .or_default()
+                    .push(weekday_from_number(weekday)?);
+            }
+        }
+        let mut statement = connection
+            .prepare(
+                "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id,
+                        ring_on_device_id, duration_ms, minute_of_day, started_at, next_due_at,
+                        timer_state, last_rang_due_at, version, remaining_ms
+                 FROM timers ORDER BY timer_id",
+            )
+            .map_err(port_error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(TimerRow {
+                    timer_id: row.get(0)?,
+                    timer_kind: row.get(1)?,
+                    label: row.get(2)?,
+                    set_by_person_id: row.get(3)?,
+                    set_on_device_id: row.get(4)?,
+                    ring_on_device_id: row.get(5)?,
+                    duration_ms: row.get(6)?,
+                    minute_of_day: row.get(7)?,
+                    started_at: row.get(8)?,
+                    next_due_at: row.get(9)?,
+                    timer_state: row.get(10)?,
+                    last_rang_due_at: row.get(11)?,
+                    version: row.get(12)?,
+                    remaining_ms: row.get(13)?,
+                })
+            })
+            .map_err(port_error)?;
+        let mut timers = Vec::new();
+        for row in rows {
+            let row = row.map_err(port_error)?;
+            let repeat_days = days_by_timer.remove(&row.timer_id).unwrap_or_default();
+            timers.push(row.into_timer(repeat_days)?);
+        }
+        Ok(timers)
+    }
+
+    fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        save_timer_in(&transaction, timer)?;
+        transaction.commit().map_err(port_error)
+    }
+
+    fn remove_timer(&self, timer_id: &TimerId) -> Result<(), PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        remove_timer_in(&transaction, timer_id)?;
+        transaction.commit().map_err(port_error)
+    }
+}
+
+impl DeviceStore {
+    /// The seq of the last event of `log` taken into the timer copy, if any.
+    pub fn timer_applied_seq(&self, log: &LogId) -> Result<Option<Seq>, PortError> {
+        let seq: Option<i64> = self
+            .lock()?
+            .query_row(
+                "SELECT applied_seq FROM timer_applied_positions WHERE log_key = ?1",
+                params![log_id_text(log)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(port_error)?;
+        seq.map(|seq| from_sql_integer(seq).map(Seq)).transpose()
+    }
+
+    /// Writes what a batch of `log`'s events did to the timer copy: saves
+    /// `saved`, removes `removed`, and moves the log's apply position to
+    /// `applied_seq`, in one transaction. Writes nothing and returns false
+    /// when this store no longer holds the sign-in `generation`.
+    pub fn apply_timer_batch(
+        &self,
+        generation: &SignedInGeneration,
+        log: &LogId,
+        saved: &[DeviceTimer],
+        removed: &[TimerId],
+        applied_seq: Seq,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        if !still_signed_in_as(&transaction, generation)? {
+            return Ok(false);
+        }
+        for timer_id in removed {
+            remove_timer_in(&transaction, timer_id)?;
+        }
+        for timer in saved {
+            save_timer_in(&transaction, timer)?;
+        }
+        transaction
+            .execute(
+                "INSERT INTO timer_applied_positions (log_key, applied_seq) VALUES (?1, ?2) \
+                 ON CONFLICT (log_key) DO UPDATE SET applied_seq = excluded.applied_seq",
+                params![log_id_text(log), to_sql_integer(applied_seq.0)?],
+            )
+            .map_err(port_error)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
+    }
+
+    /// Writes a local ring in one transaction: the timer as it is after the
+    /// ring, and its report in the outbox. Writes nothing and returns false
+    /// when this store no longer holds the sign-in `generation`, or when the timer
+    /// no longer waits for the occurrence due at `expected_due_at`.
+    pub fn ring_locally(
+        &self,
+        expected_due_at: Timestamp,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        if !still_signed_in_as(&transaction, generation)? {
+            return Ok(false);
+        }
+        let duration_ms = timer_after.duration_ms.map(to_sql_integer).transpose()?;
+        let updated = transaction
+            .execute(
+                "UPDATE timers SET timer_kind = ?2, label = ?3, set_by_person_id = ?4,
+                    set_on_device_id = ?5, ring_on_device_id = ?6, duration_ms = ?7,
+                    minute_of_day = ?8, started_at = ?9, next_due_at = ?10, timer_state = ?11,
+                    last_rang_due_at = ?12, version = ?13, remaining_ms = ?15
+                 WHERE timer_id = ?1 AND next_due_at = ?14",
+                params![
+                    timer_after.timer_id.0,
+                    timer_after.timer_kind.as_str(),
+                    timer_after.label,
+                    timer_after
+                        .set_by_person_id
+                        .as_ref()
+                        .map(|person| &person.0),
+                    timer_after.set_on_device_id.0,
+                    timer_after
+                        .ring_on_device_id
+                        .as_ref()
+                        .map(|device| &device.0),
+                    duration_ms,
+                    timer_after.minute_of_day,
+                    timer_after.started_at.map(|at| at.0),
+                    timer_after.next_due_at.map(|at| at.0),
+                    timer_after.timer_state.as_str(),
+                    timer_after.last_rang_due_at.map(|at| at.0),
+                    to_sql_integer(timer_after.version.0)?,
+                    expected_due_at.0,
+                    timer_after.remaining_ms.map(to_sql_integer).transpose()?
+                ],
+            )
+            .map_err(port_error)?;
+        if updated == 0 {
+            return Ok(false);
+        }
+        replace_repeat_days_in(&transaction, timer_after)?;
+        insert_outbox_change(&transaction, change)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
+    }
+
+    /// Writes a local stop in one transaction: the timer as it is after the
+    /// stop, and the stop in the outbox. Writes nothing and returns false
+    /// when this store no longer holds the sign-in `generation`, or when the
+    /// stored timer is no longer the `before` the stop was worked out from
+    /// (same ring, state and version).
+    #[cfg_attr(not(test), expect(dead_code, reason = "`stop_timer` calls it"))]
+    pub fn stop_locally(
+        &self,
+        before: &DeviceTimer,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        if !still_signed_in_as(&transaction, generation)? {
+            return Ok(false);
+        }
+        let unchanged = transaction
+            .query_row(
+                "SELECT 1 FROM timers WHERE timer_id = ?1 AND timer_state = ?2 \
+                 AND version = ?3 AND last_rang_due_at IS ?4",
+                params![
+                    before.timer_id.0,
+                    before.timer_state.as_str(),
+                    to_sql_integer(before.version.0)?,
+                    before.last_rang_due_at.map(|at| at.0)
+                ],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(port_error)?
+            .is_some();
+        if !unchanged {
+            return Ok(false);
+        }
+        save_timer_in(&transaction, timer_after)?;
+        insert_outbox_change(&transaction, change)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
+    }
+}
+
+/// Whether the store still holds this sign-in (id and time), read inside the caller's transaction.
+fn still_signed_in_as(
+    connection: &Connection,
+    generation: &SignedInGeneration,
+) -> Result<bool, PortError> {
+    connection
+        .query_row(
+            "SELECT 1 FROM signed_in_device \
+             WHERE id = 1 AND device_id = ?1 AND signed_in_at = ?2",
+            params![generation.device.0, generation.signed_in_at_ms],
+            |_| Ok(()),
+        )
+        .optional()
+        .map(|row| row.is_some())
+        .map_err(port_error)
+}
+
+/// Adds or replaces a timer with its repeat days, in the caller's transaction.
+fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), PortError> {
+    let duration_ms = timer.duration_ms.map(to_sql_integer).transpose()?;
+    let version = to_sql_integer(timer.version.0)?;
+    connection
+        .execute(
+            "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id,
+                                     set_on_device_id, ring_on_device_id, duration_ms,
+                                     minute_of_day, started_at, next_due_at, timer_state,
+                                     last_rang_due_at, version, remaining_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                 ON CONFLICT (timer_id) DO UPDATE SET
+                    timer_kind = excluded.timer_kind,
+                    label = excluded.label,
+                    set_by_person_id = excluded.set_by_person_id,
+                    set_on_device_id = excluded.set_on_device_id,
+                    ring_on_device_id = excluded.ring_on_device_id,
+                    duration_ms = excluded.duration_ms,
+                    minute_of_day = excluded.minute_of_day,
+                    started_at = excluded.started_at,
+                    next_due_at = excluded.next_due_at,
+                    timer_state = excluded.timer_state,
+                    last_rang_due_at = excluded.last_rang_due_at,
+                    version = excluded.version,
+                    remaining_ms = excluded.remaining_ms",
+            params![
+                timer.timer_id.0,
+                timer.timer_kind.as_str(),
+                timer.label,
+                timer.set_by_person_id.as_ref().map(|person| &person.0),
+                timer.set_on_device_id.0,
+                timer.ring_on_device_id.as_ref().map(|device| &device.0),
+                duration_ms,
+                timer.minute_of_day,
+                timer.started_at.map(|at| at.0),
+                timer.next_due_at.map(|at| at.0),
+                timer.timer_state.as_str(),
+                timer.last_rang_due_at.map(|at| at.0),
+                version,
+                timer.remaining_ms.map(to_sql_integer).transpose()?
+            ],
+        )
+        .map_err(port_error)?;
+    replace_repeat_days_in(connection, timer)
+}
+
+/// Replaces a timer's repeat days with those of `timer`, in the caller's transaction.
+fn replace_repeat_days_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), PortError> {
+    connection
+        .execute(
+            "DELETE FROM timer_repeat_days WHERE timer_id = ?1",
+            params![timer.timer_id.0],
+        )
+        .map_err(port_error)?;
+    for day in &timer.repeat_days {
+        connection
+            .execute(
+                "INSERT OR IGNORE INTO timer_repeat_days (timer_id, weekday) VALUES (?1, ?2)",
+                params![timer.timer_id.0, weekday_number(*day)],
+            )
+            .map_err(port_error)?;
+    }
+    Ok(())
+}
+
+/// Removes a timer and its repeat days, in the caller's transaction. Repeat
+/// days go first, so this does not rely on the foreign-key pragma.
+fn remove_timer_in(connection: &Connection, timer_id: &TimerId) -> Result<(), PortError> {
+    for statement in [
+        "DELETE FROM timer_repeat_days WHERE timer_id = ?1",
+        "DELETE FROM timers WHERE timer_id = ?1",
+    ] {
+        connection
+            .execute(statement, params![timer_id.0])
+            .map_err(port_error)?;
+    }
+    Ok(())
+}

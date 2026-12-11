@@ -148,6 +148,37 @@ mod migration_tests {
     }
 
     #[test]
+    fn timer_pauses_migration_keeps_timers_and_their_rows() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", "ON").unwrap();
+        MIGRATIONS.to_version(&mut c, 28).unwrap();
+        c.execute_batch(
+            "INSERT INTO timers (timer_id, timer_kind, set_on_device_id, timer_state, created_at)
+                 VALUES ('t1', 'alarm', 'd1', 'ringing', 1);
+             INSERT INTO timer_repeat_days (timer_id, weekday) VALUES ('t1', 2);
+             INSERT INTO timer_rings (notification_id, timer_id, rang_at, due_at, settled_at)
+                 VALUES ('n1', 't1', 5, 4, 6);
+             INSERT INTO timer_device_rings (timer_id, due_at, device_id, rang_at)
+                 VALUES ('t1', 4, 'd1', 5);",
+        )
+        .unwrap();
+        MIGRATIONS.to_latest(&mut c).unwrap();
+        let count = |table: &str| -> i64 {
+            c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(count("timers"), 1);
+        assert_eq!(count("timer_repeat_days"), 1);
+        assert_eq!(count("timer_rings"), 1);
+        assert_eq!(count("timer_device_rings"), 1);
+        c.execute(
+            "UPDATE timers SET timer_state = 'paused', remaining_ms = 5 WHERE timer_id = 't1'",
+            [],
+        )
+        .unwrap();
+    }
+
+    #[test]
     fn migrations_validate() {
         MIGRATIONS.validate().unwrap();
     }

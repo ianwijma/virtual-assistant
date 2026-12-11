@@ -16,6 +16,13 @@ pub struct ProtocolVersion {
     pub minor: u16,
 }
 
+impl ProtocolVersion {
+    /// Whether this code works with a peer of that major version: the majors are equal.
+    pub const fn works_with_major(major: u16) -> bool {
+        major == PROTOCOL_VERSION.major
+    }
+}
+
 /// The protocol version this code speaks.
 pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
 

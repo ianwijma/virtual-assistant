@@ -299,8 +299,9 @@ thread, to pace how much usage the project takes; no agent starts one
 unasked.
 
 - **A thread owns folders.** The `Owns` line of its package names them.
-  It does not edit another thread's folders; it asks for a contract
-  change instead.
+  It may change another package's folders when its own work really
+  needs it, in a small change named in the pull request, without asking
+  the owner first.
 - **Small pull requests, often.** A thread that runs for days opens
   small pull requests often, so its work lands in parts. The owner
   merges them. Long-lived branches are what make parallel work collide.

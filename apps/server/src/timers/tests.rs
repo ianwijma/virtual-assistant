@@ -1,23 +1,32 @@
 //! The timer service against fake devices and the real notification service.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
-use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
+use heem_core::notifications::{
+    FixedOffsetCalendar, MemoryDirectory, NotificationSender, SendRequest,
+};
+use heem_core::ports::PortError;
+use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
-use heem_core::timers::{TimerState, Timers};
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
-use heem_protocol::notifications::{
-    NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
+use heem_core::timers::{TimerCopyHolders, TimerState, Timers};
+use heem_protocol::ids::{
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, TimerId, Timestamp, Version,
 };
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationDelivered, NotificationId, NotificationKind,
+};
+use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet, TimerStopped, Weekday};
 use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
-use super::TimerService;
-use crate::db::Database;
+use super::{RESTART_WAIT_MS, RingSettler, TimerService, TimersEventLog};
+use crate::db::devices::MemoryDevices;
+use crate::db::event_log::SqliteEventLog;
+use crate::db::{Database, log_key};
 use crate::notifications::{DeviceSender, NotificationService};
 
 const START: i64 = 1_000_000;
@@ -72,18 +81,34 @@ fn actor(device_name: &str, recognised: bool) -> Actor {
     }
 }
 
+/// The devices that hold their own copy, set by the test.
+#[derive(Default)]
+struct OwnCopies(Mutex<HashSet<DeviceId>>);
+
+impl TimerCopyHolders for OwnCopies {
+    fn holds_own_copy(&self, device: &DeviceId) -> bool {
+        self.0.lock().unwrap().contains(device)
+    }
+}
+
 struct Setup {
     timers: Arc<TimerService>,
     notifications: Arc<NotificationService>,
     inboxes: Arc<Inboxes>,
     clock: Arc<FakeClock>,
     db: Database,
+    copies: Arc<OwnCopies>,
 }
 
 impl Setup {
     /// A timer service on the same database and notifications, as after a restart.
     fn restart(&self) -> Arc<TimerService> {
-        let timers = Arc::new(timer_service(&self.db, &self.clock, &self.notifications));
+        let timers = Arc::new(timer_service(
+            &self.db,
+            &self.clock,
+            &self.notifications,
+            &self.copies,
+        ));
         for name in DEVICES {
             timers.device_connected(&device(name));
         }
@@ -100,6 +125,7 @@ fn timer_service(
     db: &Database,
     clock: &Arc<FakeClock>,
     notifications: &Arc<NotificationService>,
+    copies: &Arc<OwnCopies>,
 ) -> TimerService {
     TimerService::new(
         db.clone(),
@@ -109,6 +135,8 @@ fn timer_service(
         notifications.clone(),
     )
     .unwrap()
+    .with_own_copies(copies.clone())
+    .with_settler(notifications.clone())
 }
 
 fn directory() -> MemoryDirectory {
@@ -137,7 +165,8 @@ fn setup() -> Setup {
     for name in DEVICES {
         notifications.device_connected(&device(name));
     }
-    let timers = Arc::new(timer_service(&db, &clock, &notifications));
+    let copies = Arc::new(OwnCopies::default());
+    let timers = Arc::new(timer_service(&db, &clock, &notifications, &copies));
     for name in DEVICES {
         timers.device_connected(&device(name));
     }
@@ -147,6 +176,7 @@ fn setup() -> Setup {
         inboxes,
         clock,
         db,
+        copies,
     }
 }
 
@@ -163,6 +193,29 @@ fn set_timer(timers: &Arc<TimerService>, actor: Actor) {
         capabilities: Default::default(),
     };
     block_on(tool.call(&ctx, json!({ "duration_seconds": 60 }))).unwrap();
+}
+
+#[test]
+fn the_household_read_holds_a_private_reminder_nobody_else_sees() {
+    use heem_core::timers::{NewTimer, TimerKind as CoreKind};
+    let s = setup();
+    block_on(s.timers.set(
+        &actor("ann-phone", true),
+        NewTimer {
+            kind: CoreKind::Reminder,
+            label: "surprise".to_owned(),
+            duration_ms: None,
+            minute_of_day: Some(600),
+            repeat_days: Vec::new(),
+            ring_on: None,
+        },
+    ))
+    .unwrap();
+    let nobody = actor("kitchen", false);
+    assert!(block_on(s.timers.list(&nobody)).unwrap().is_empty());
+    let all = s.timers.household_timers();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].label, "surprise");
 }
 
 #[test]
@@ -289,10 +342,938 @@ fn a_timer_that_fell_due_while_the_server_was_down_rings_once() {
 
     s.clock.advance(600_000);
     let restarted = s.restart();
+    // It waits for the devices to reconnect first.
+    block_on(restarted.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    s.clock.advance(RESTART_WAIT_MS as u64);
     block_on(restarted.tick());
     block_on(restarted.tick());
     assert_eq!(
         s.inboxes.take_of::<NotificationDelivered>("kitchen").len(),
         1
     );
+}
+
+/// The kinds of the events in a log, in order.
+fn log_kinds(db: &Database, log: &LogId) -> Vec<String> {
+    db.with(|c| {
+        let mut statement = c.prepare("SELECT kind FROM events WHERE log = ?1 ORDER BY seq")?;
+        statement
+            .query_map([log_key(log)], |row| row.get(0))?
+            .collect()
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_set_through_the_tool_is_logged_in_the_right_log() {
+    let s = setup();
+    set_timer(&s.timers, actor("kitchen", true));
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+
+    let tools = heem_modules::timers::tools(s.timers.clone());
+    let tool = tools
+        .iter()
+        .find(|tool| tool.spec().name == "timers.set_reminder")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: actor("kitchen", true),
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    };
+    block_on(tool.call(&ctx, json!({ "time": "07:30", "text": "pills" }))).unwrap();
+    assert_eq!(log_kinds(&s.db, &LogId::Person(ann())), ["timer.set"]);
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+}
+
+const ID1: &str = "00000000-0000-4000-8000-000000000001";
+const ID2: &str = "00000000-0000-4000-8000-000000000002";
+
+/// A device's `timer.set` for a 60 second timer it started at `START`.
+fn pushed_set(id: &str) -> NewEvent {
+    let set = TimerSet {
+        timer_id: TimerId(id.to_owned()),
+        kind: TimerKind::Timer,
+        label: String::new(),
+        set_by: None,
+        set_on: device("kitchen"),
+        ring_on: Some(device("kitchen")),
+        duration_ms: Some(60_000),
+        minute_of_day: None,
+        repeat_days: Vec::new(),
+        started_at: Some(Timestamp(START - 10_000)),
+        next_due_at: None,
+    };
+    NewEvent {
+        change: Some(ChangeId(format!("change-{id}"))),
+        kind: "timer.set".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        by: None,
+        data: serde_json::to_value(set).unwrap(),
+    }
+}
+
+fn pushed_rang(id: &str, due_at: i64) -> NewEvent {
+    let rang = TimerRangOnDevice {
+        timer_id: TimerId(id.to_owned()),
+        due_at: Timestamp(due_at),
+        device: device("kitchen"),
+        rang_at: Timestamp(due_at),
+    };
+    NewEvent {
+        change: Some(ChangeId(format!("rang-{id}"))),
+        kind: "timer.rang_on_device".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        by: None,
+        data: serde_json::to_value(rang).unwrap(),
+    }
+}
+
+/// The timers' event log, pushed to from the kitchen unless a test says otherwise.
+struct PushedLog(TimersEventLog);
+
+impl PushedLog {
+    /// A change pushed by the kitchen.
+    async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
+        self.append_as("kitchen", log, event).await
+    }
+
+    async fn append_as(
+        &self,
+        pusher: &str,
+        log: &LogId,
+        event: NewEvent,
+    ) -> Result<Appended, PortError> {
+        self.0.append_from(&device(pusher), log, event).await
+    }
+}
+
+fn event_log(s: &Setup) -> PushedLog {
+    let inner = SqliteEventLog::new(
+        s.db.clone(),
+        Arc::new(MemoryDevices::new()),
+        s.clock.clone(),
+    );
+    PushedLog(TimersEventLog::new(Arc::new(inner), s.timers.clone()))
+}
+
+#[test]
+fn a_timer_a_device_made_is_accepted_once_and_then_rings() {
+    let s = setup();
+    let log = event_log(&s);
+    let first = block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    assert!(matches!(first, Appended::Stored(_)));
+    // A new change for the same id is refused, with the timer that stands.
+    let mut again = pushed_set(ID1);
+    again.change = Some(ChangeId("other".into()));
+    let second = block_on(log.append(&LogId::Household, again)).unwrap();
+    assert!(matches!(
+        second,
+        Appended::Refused {
+            current: Some(_),
+            version: Version(1)
+        }
+    ));
+    // The same change again is a resend.
+    let resend = block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    assert!(matches!(resend, Appended::Duplicate(_)));
+    // A timer event the device may not push is refused.
+    let mut rang = pushed_set("x");
+    rang.kind = "timer.rang".to_owned();
+    assert!(matches!(
+        block_on(log.append(&LogId::Household, rang)).unwrap(),
+        Appended::Refused { .. }
+    ));
+
+    // Due at its start plus its duration, 50 seconds from now, and it rings on
+    // the device it was set for.
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    assert_eq!(
+        s.inboxes.take_of::<NotificationDelivered>("kitchen").len(),
+        1
+    );
+}
+
+#[test]
+fn a_device_ring_settles_the_fallback_ring_of_the_same_occurrence() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    let log = event_log(&s);
+    set_timer(&s.timers, actor("kitchen", true));
+    s.disconnect("kitchen");
+    s.clock.advance(60_000);
+    block_on(s.timers.tick());
+    let delivered = s.inboxes.take_of::<NotificationDelivered>("ann-phone");
+    assert_eq!(delivered.len(), 1);
+    let notification = delivered[0].notification.notification_id.clone();
+    let id = block_on(s.timers.list(&actor("kitchen", true))).unwrap()[0]
+        .id
+        .0
+        .clone();
+    assert_eq!(
+        block_on(s.timers.list(&actor("kitchen", true))).unwrap()[0].state,
+        TimerState::Ringing
+    );
+
+    let due_at = START + 60_000;
+    let stored = block_on(log.append(&LogId::Household, pushed_rang(&id, due_at))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    // The timer is done and the phone's notification is settled.
+    assert!(
+        block_on(s.timers.list(&actor("kitchen", true)))
+            .unwrap()
+            .is_empty()
+    );
+    let settled = s.notifications.notification(&notification).unwrap();
+    assert_eq!(
+        settled.section,
+        heem_protocol::notifications::Section::Settled
+    );
+}
+
+#[test]
+fn another_person_stops_a_household_timer_and_settles_the_phones_ring() {
+    let s = setup();
+    let log = event_log(&s);
+    set_timer(&s.timers, actor("kitchen", true));
+    s.disconnect("kitchen");
+    s.clock.advance(60_000);
+    block_on(s.timers.tick());
+    let delivered = s.inboxes.take_of::<NotificationDelivered>("ann-phone");
+    assert_eq!(delivered.len(), 1);
+    let notification = delivered[0].notification.notification_id.clone();
+    let id = block_on(s.timers.list(&actor("kitchen", true))).unwrap()[0]
+        .id
+        .0
+        .clone();
+
+    let stop = |change: &str| NewEvent {
+        change: Some(ChangeId(change.to_owned())),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        by: Some(PersonId("bob".to_owned())),
+        data: json!({ "timer_id": id, "due_at": START + 60_000 }),
+    };
+    let stored = block_on(log.append_as("hall", &LogId::Household, stop("stop-1"))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    assert!(
+        block_on(s.timers.list(&actor("kitchen", true)))
+            .unwrap()
+            .is_empty()
+    );
+    let settled = s.notifications.notification(&notification).unwrap();
+    assert_eq!(
+        settled.section,
+        heem_protocol::notifications::Section::Settled
+    );
+    // The same occurrence again, as a new change, is a duplicate.
+    let again = block_on(log.append_as("hall", &LogId::Household, stop("stop-2"))).unwrap();
+    assert!(matches!(again, Appended::Duplicate(_)));
+    assert_eq!(
+        log_kinds(&s.db, &LogId::Household),
+        ["timer.set", "timer.rang", "timer.stopped"]
+    );
+}
+
+fn is_refused(appended: &Appended) -> bool {
+    matches!(appended, Appended::Refused { .. })
+}
+
+/// A device's reminder for 07:30, in the log of `by`.
+fn pushed_reminder(id: &str, by: Option<PersonId>) -> NewEvent {
+    let mut event = pushed_set(id);
+    let mut set: TimerSet = serde_json::from_value(event.data.clone()).unwrap();
+    set.kind = TimerKind::Reminder;
+    set.set_by = by.clone();
+    set.ring_on = None;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(450);
+    event.by = by;
+    event.data = serde_json::to_value(set).unwrap();
+    event
+}
+
+#[test]
+fn a_set_naming_another_person_or_an_unknown_device_is_refused() {
+    let s = setup();
+    let log = event_log(&s);
+    let mut other_person = pushed_set(ID1);
+    other_person.by = Some(ann());
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, other_person)).unwrap()
+    ));
+    let mut unknown = pushed_set(ID1);
+    let mut set: TimerSet = serde_json::from_value(unknown.data.clone()).unwrap();
+    set.ring_on = Some(device("nowhere"));
+    unknown.data = serde_json::to_value(set).unwrap();
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, unknown)).unwrap()
+    ));
+    // A set that names the kitchen as its device, pushed by the hall.
+    assert!(is_refused(
+        &block_on(log.append_as("hall", &LogId::Household, pushed_set(ID1))).unwrap()
+    ));
+    // The reminder of a person goes to that person's log only.
+    let reminder = pushed_reminder(ID1, Some(ann()));
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, reminder)).unwrap()
+    ));
+    assert!(log_kinds(&s.db, &LogId::Household).is_empty());
+}
+
+#[test]
+fn a_ring_report_from_the_wrong_device_or_before_it_is_due_is_refused() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    s.copies.0.lock().unwrap().insert(device("hall"));
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let due_at = START + 50_000;
+
+    let mut from_hall = pushed_rang(ID1, due_at);
+    let mut rang: TimerRangOnDevice = serde_json::from_value(from_hall.data.clone()).unwrap();
+    rang.device = device("hall");
+    from_hall.data = serde_json::to_value(rang).unwrap();
+    s.clock.advance(50_000);
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, from_hall)).unwrap()
+    ));
+
+    // The report names the kitchen, but the hall pushed it.
+    assert!(is_refused(
+        &block_on(log.append_as("hall", &LogId::Household, pushed_rang(ID1, due_at))).unwrap()
+    ));
+    // It claims to have rung before the deadline.
+    let mut before = pushed_rang(ID1, due_at);
+    let mut rang: TimerRangOnDevice = serde_json::from_value(before.data.clone()).unwrap();
+    rang.rang_at = Timestamp(due_at - 1);
+    before.data = serde_json::to_value(rang).unwrap();
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, before)).unwrap()
+    ));
+
+    // Not due yet: the clock is behind the occurrence.
+    let early = pushed_rang(ID1, due_at + 60_000);
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, early)).unwrap()
+    ));
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+
+    // The right device, for the due occurrence, is stored once.
+    let stored = block_on(log.append(&LogId::Household, pushed_rang(ID1, due_at))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    let mut again = pushed_rang(ID1, due_at);
+    again.change = Some(ChangeId("rang-again".into()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Household, again)).unwrap(),
+        Appended::Duplicate(_)
+    ));
+}
+
+#[test]
+fn a_household_set_does_not_disclose_a_private_reminder_with_the_same_id() {
+    let s = setup();
+    let log = event_log(&s);
+    let reminder = pushed_reminder(ID2, Some(ann()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Person(ann()), reminder)).unwrap(),
+        Appended::Stored(_)
+    ));
+    let mut clash = pushed_set(ID2);
+    clash.change = Some(ChangeId("clash".into()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Household, clash)).unwrap(),
+        Appended::Refused { current: None, .. }
+    ));
+    // Her own log may see it.
+    let mut own = pushed_reminder(ID2, Some(ann()));
+    own.change = Some(ChangeId("own".into()));
+    assert!(matches!(
+        block_on(log.append(&LogId::Person(ann()), own)).unwrap(),
+        Appended::Refused {
+            current: Some(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn the_logged_set_carries_the_due_time_the_server_computed() {
+    let s = setup();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let logged: String =
+        s.db.with(|c| {
+            c.query_row(
+                "SELECT event_json FROM events WHERE log = 'household'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    let set: TimerSet = serde_json::from_str(&logged).unwrap();
+    assert_eq!(set.next_due_at, Some(Timestamp(START + 50_000)));
+    assert_eq!(set.started_at, Some(Timestamp(START - 10_000)));
+}
+
+#[test]
+fn a_stale_cancel_is_refused_and_the_timer_stays() {
+    let s = setup();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    let mut cancel = pushed_set(ID1);
+    cancel.change = Some(ChangeId("cancel".into()));
+    cancel.kind = "timer.cancelled".to_owned();
+    cancel.based_on = Some(Version(0));
+    cancel.data = json!({ "timer_id": ID1 });
+    assert!(is_refused(
+        &block_on(log.append(&LogId::Household, cancel)).unwrap()
+    ));
+    let rows: i64 =
+        s.db.with(|c| c.query_row("SELECT COUNT(*) FROM timers", [], |row| row.get(0)))
+            .unwrap();
+    assert_eq!(rows, 1);
+    assert_eq!(
+        block_on(s.timers.list(&actor("kitchen", false)))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+}
+
+#[test]
+fn a_connected_device_with_its_own_copy_rings_itself_and_the_server_sends_nothing() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    block_on(s.timers.tick());
+    for name in DEVICES {
+        assert!(
+            s.inboxes.take_of::<NotificationDelivered>(name).is_empty(),
+            "{name} was sent a ring"
+        );
+    }
+    let actor = actor("kitchen", false);
+    assert_eq!(block_on(s.timers.list(&actor)).unwrap().len(), 1);
+    // The device's report finishes the timer.
+    let stored = block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    assert!(block_on(s.timers.list(&actor)).unwrap().is_empty());
+}
+
+/// A notification sender whose first send can be held open, to change things
+/// while a ring is on its way.
+#[derive(Default)]
+struct GatedSender {
+    count: Mutex<u32>,
+    /// The first send waits until this resolves.
+    gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// Every notification sent, as soon as the send starts.
+    sent: Mutex<Vec<NotificationId>>,
+}
+
+#[async_trait::async_trait]
+impl NotificationSender for GatedSender {
+    async fn send(
+        &self,
+        _actor: &Actor,
+        _request: SendRequest,
+    ) -> Result<NotificationId, PortError> {
+        let id = {
+            let mut count = self.count.lock().unwrap();
+            *count += 1;
+            NotificationId(format!("n{count}"))
+        };
+        self.sent.lock().unwrap().push(id.clone());
+        let gate = self.gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            let _ = gate.await;
+        }
+        Ok(id)
+    }
+}
+
+/// A settler that remembers what it settled.
+#[derive(Default)]
+struct RecordingSettler(Mutex<Vec<NotificationId>>);
+
+impl RingSettler for RecordingSettler {
+    fn acknowledge(&self, notification: &NotificationId) {
+        self.0.lock().unwrap().push(notification.clone());
+    }
+}
+
+struct Gated {
+    timers: TimerService,
+    sender: Arc<GatedSender>,
+    settler: Arc<RecordingSettler>,
+    clock: Arc<FakeClock>,
+    db: Database,
+}
+
+impl Gated {
+    /// A change pushed by `pusher`, straight to the service.
+    fn push(&self, pusher: &str, event: NewEvent) -> Appended {
+        self.timers
+            .device_change(&device(pusher), &LogId::Household, event)
+            .unwrap()
+    }
+
+    /// Hold the next send open. Send on the returned end to let it go.
+    fn hold_next_send(&self) -> tokio::sync::oneshot::Sender<()> {
+        let (open, gate) = tokio::sync::oneshot::channel();
+        *self.sender.gate.lock().unwrap() = Some(gate);
+        open
+    }
+
+    fn sent(&self) -> Vec<NotificationId> {
+        self.sender.sent.lock().unwrap().clone()
+    }
+
+    fn settled(&self) -> Vec<NotificationId> {
+        self.settler.0.lock().unwrap().clone()
+    }
+
+    fn acknowledge(&self, notification: &NotificationId) {
+        let envelope = Envelope::new(
+            MessageId(1),
+            &NotificationActed {
+                notification_id: notification.clone(),
+                action: NotificationAction::Acknowledge,
+            },
+        )
+        .unwrap();
+        self.timers.handle(&envelope, true);
+    }
+
+    /// Run one tick, doing `meanwhile` while its first send is held open.
+    fn tick_with(&self, meanwhile: impl FnOnce()) {
+        let open = self.hold_next_send();
+        block_on(async {
+            let mut tick = std::pin::pin!(self.timers.tick());
+            assert!(futures::poll!(&mut tick).is_pending());
+            meanwhile();
+            open.send(()).unwrap();
+            tick.await;
+        });
+    }
+}
+
+/// A device timer set on the kitchen, which holds its own copy and is away,
+/// so it falls back to the two connected household devices, hall and porch.
+/// The clock is at its due time, `START + 50_000`.
+fn gated() -> Gated {
+    gated_with(FixedOffsetCalendar { offset_minutes: 0 })
+}
+
+/// As [`gated`], with the household's calendar.
+fn gated_with(calendar: FixedOffsetCalendar) -> Gated {
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(Timestamp(START)));
+    let sender = Arc::new(GatedSender::default());
+    let settler = Arc::new(RecordingSettler::default());
+    let copies = Arc::new(OwnCopies::default());
+    copies.0.lock().unwrap().insert(device("kitchen"));
+    let timers = TimerService::new(
+        db.clone(),
+        clock.clone(),
+        Arc::new(directory().add_device(device("porch"), "Porch", None, false)),
+        Arc::new(calendar),
+        sender.clone(),
+    )
+    .unwrap()
+    .with_own_copies(copies)
+    .with_settler(settler.clone());
+    for name in ["hall", "porch", "ann-phone"] {
+        timers.device_connected(&device(name));
+    }
+    let g = Gated {
+        timers,
+        sender,
+        settler,
+        clock,
+        db,
+    };
+    assert!(matches!(
+        g.push("kitchen", pushed_set(ID1)),
+        Appended::Stored(_)
+    ));
+    g.clock.advance(50_000);
+    g
+}
+
+fn listed(g: &Gated) -> Vec<heem_core::timers::Timer> {
+    block_on(g.timers.list(&actor("kitchen", false))).unwrap()
+}
+
+#[test]
+fn a_report_during_the_fallback_send_settles_the_fallback_and_stops_the_rest() {
+    let g = gated();
+    g.tick_with(|| {
+        let report = g.push("kitchen", pushed_rang(ID1, START + 50_000));
+        assert!(matches!(report, Appended::Stored(_)));
+    });
+    // The hall's send was under way; the porch is never sent the settled occurrence.
+    assert_eq!(g.sent().len(), 1);
+    assert_eq!(g.settled(), g.sent());
+    // The report finished the timer, and no ring changed it after.
+    assert!(listed(&g).is_empty());
+    assert_eq!(
+        log_kinds(&g.db, &LogId::Household),
+        ["timer.set", "timer.rang_on_device", "timer.stopped"]
+    );
+    // The rings are kept, settled, so the occurrence stays known.
+    let open: i64 =
+        g.db.with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM timer_rings WHERE settled_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(open, 0);
+}
+
+#[test]
+fn a_cancel_during_the_send_keeps_no_ring_and_settles_it() {
+    let g = gated();
+    g.tick_with(|| {
+        let cancel = NewEvent {
+            change: Some(ChangeId("cancel".into())),
+            kind: "timer.cancelled".to_owned(),
+            record_key: Some(format!("timer:{ID1}")),
+            based_on: Some(Version(1)),
+            by: None,
+            data: json!({ "timer_id": ID1 }),
+        };
+        assert!(matches!(g.push("kitchen", cancel), Appended::Stored(_)));
+    });
+    assert_eq!(g.settled(), g.sent());
+    let rings: i64 =
+        g.db.with(|c| c.query_row("SELECT COUNT(*) FROM timer_rings", [], |row| row.get(0)))
+            .unwrap();
+    assert_eq!(rings, 0);
+}
+
+#[test]
+fn a_cancel_through_the_tool_during_the_send_stops_the_rest_of_the_fan_out() {
+    let g = gated();
+    g.tick_with(|| {
+        let id = heem_core::timers::TimerId(ID1.to_owned());
+        futures::FutureExt::now_or_never(g.timers.cancel(&actor("hall", false), &id))
+            .expect("the cancel does not wait")
+            .unwrap();
+    });
+    // The first send was under way; the other target is never sent the ring.
+    assert_eq!(g.sent().len(), 1);
+    assert_eq!(g.settled(), g.sent());
+}
+
+#[test]
+fn an_acknowledgment_before_the_ring_is_recorded_stops_the_timer() {
+    let g = gated();
+    g.tick_with(|| {
+        let first = g.sent()[0].clone();
+        g.acknowledge(&first);
+    });
+    assert!(listed(&g).is_empty());
+    assert!(g.settled().is_empty());
+    assert_eq!(
+        log_kinds(&g.db, &LogId::Household),
+        ["timer.set", "timer.rang", "timer.rang", "timer.stopped"]
+    );
+}
+
+#[test]
+fn acknowledging_one_fallback_leaves_the_other_for_a_later_report() {
+    let g = gated();
+    block_on(g.timers.tick());
+    let sent = g.sent();
+    assert_eq!(sent.len(), 2);
+    g.acknowledge(&sent[0]);
+    assert!(listed(&g).is_empty());
+    // The kitchen rang it itself, and reports it when it is back.
+    let report = g.push("kitchen", pushed_rang(ID1, START + 50_000));
+    assert!(matches!(report, Appended::Stored(_)));
+    assert_eq!(g.settled(), vec![sent[1].clone()]);
+}
+
+#[test]
+fn no_ring_is_queued_for_a_device_with_its_own_copy() {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    set_timer(&s.timers, actor("kitchen", false));
+    s.disconnect("kitchen");
+    s.disconnect("hall");
+    s.disconnect("ann-phone");
+    s.clock.advance(60_000);
+    block_on(s.timers.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    // It stays due, and rings when a household device is there.
+    s.timers.device_connected(&device("hall"));
+    s.notifications.device_connected(&device("hall"));
+    block_on(s.timers.tick());
+    assert_eq!(s.inboxes.take_of::<NotificationDelivered>("hall").len(), 1);
+}
+
+#[test]
+fn a_report_of_an_own_repeating_alarm_logs_the_servers_next_time() {
+    // A household five hours behind UTC.
+    let g = gated_with(FixedOffsetCalendar {
+        offset_minutes: -300,
+    });
+    g.timers.device_connected(&device("kitchen"));
+    let mut alarm = pushed_set(ID2);
+    let mut set: TimerSet = serde_json::from_value(alarm.data.clone()).unwrap();
+    set.kind = TimerKind::Alarm;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(8 * 60);
+    set.repeat_days = vec![
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+    alarm.data = serde_json::to_value(set).unwrap();
+    assert!(matches!(g.push("kitchen", alarm), Appended::Stored(_)));
+    let alarm_id = heem_core::timers::TimerId(ID2.to_owned());
+    let due_at = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at
+        .unwrap();
+    g.clock.set(due_at);
+
+    let report = g.push("kitchen", pushed_rang(ID2, due_at.0));
+    assert!(matches!(report, Appended::Stored(_)));
+    let next = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at;
+    assert!(next.is_some_and(|next| next > due_at));
+    let stops: Vec<TimerStopped> =
+        g.db.with(|c| {
+            let mut statement = c.prepare(
+                "SELECT event_json FROM events WHERE log = 'household' AND kind = 'timer.stopped'",
+            )?;
+            statement
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap()
+        .iter()
+        .map(|json| serde_json::from_str(json).unwrap())
+        .collect();
+    assert_eq!(stops.len(), 1);
+    assert_eq!(stops[0].due_at, due_at);
+    assert_eq!(stops[0].next_due_at, next);
+    // A later pushed stop of that occurrence is a duplicate.
+    let stop = NewEvent {
+        change: Some(ChangeId("stop".to_owned())),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{ID2}")),
+        based_on: None,
+        by: None,
+        data: json!({ "timer_id": ID2, "due_at": due_at.0 }),
+    };
+    assert!(matches!(g.push("hall", stop), Appended::Duplicate(_)));
+}
+
+#[test]
+fn a_report_from_a_device_whose_clock_runs_ahead_is_accepted() {
+    let g = gated();
+    let due_at = START + 50_000;
+    g.timers.device_connected(&device("kitchen"));
+    // The kitchen runs three seconds fast: it rang at its deadline and reports
+    // before the server's clock gets there.
+    g.clock.set(Timestamp(due_at - 3_000));
+    let report = g.push("kitchen", pushed_rang(ID1, due_at));
+    assert!(matches!(report, Appended::Stored(_)));
+    assert!(listed(&g).is_empty());
+    // Once the kitchen is away and the occurrence falls due, nothing falls back.
+    g.timers.device_disconnected(&device("kitchen"));
+    g.clock.set(Timestamp(due_at + 1_000));
+    block_on(g.timers.tick());
+    assert!(g.sent().is_empty());
+}
+
+/// Push a cancel of the gated timer from the hall, based on the version the
+/// record has now.
+fn push_cancel(g: &Gated) -> Appended {
+    let cancel = |version| NewEvent {
+        change: Some(ChangeId("cancel".into())),
+        kind: "timer.cancelled".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(version),
+        by: None,
+        data: json!({ "timer_id": ID1 }),
+    };
+    match g.push("hall", cancel(Version(0))) {
+        Appended::Refused { version, .. } => g.push("hall", cancel(version)),
+        other => other,
+    }
+}
+
+#[test]
+fn a_pushed_cancel_settles_the_queued_rings() {
+    let g = gated();
+    block_on(g.timers.tick());
+    assert_eq!(g.sent().len(), 2);
+    assert!(g.settled().is_empty());
+    assert!(matches!(push_cancel(&g), Appended::Stored(_)));
+    assert_eq!(g.settled(), g.sent());
+}
+
+#[test]
+fn a_cancel_through_the_tool_settles_the_queued_rings() {
+    let g = gated();
+    block_on(g.timers.tick());
+    assert_eq!(g.sent().len(), 2);
+    let id = heem_core::timers::TimerId(ID1.to_owned());
+    block_on(g.timers.cancel(&actor("hall", false), &id)).unwrap();
+    assert_eq!(g.settled(), g.sent());
+}
+
+#[test]
+fn a_stale_label_edit_does_not_bring_back_the_deadline_that_rang() {
+    let g = gated();
+    g.timers.device_connected(&device("kitchen"));
+    let mut alarm = pushed_set(ID2);
+    let mut set: TimerSet = serde_json::from_value(alarm.data.clone()).unwrap();
+    set.kind = TimerKind::Alarm;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(8 * 60);
+    set.repeat_days = vec![
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+    alarm.data = serde_json::to_value(set).unwrap();
+    assert!(matches!(g.push("kitchen", alarm), Appended::Stored(_)));
+    let alarm_id = heem_core::timers::TimerId(ID2.to_owned());
+    let due_at = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at
+        .unwrap();
+    g.clock.set(due_at);
+    assert!(matches!(
+        g.push("kitchen", pushed_rang(ID2, due_at.0)),
+        Appended::Stored(_)
+    ));
+    let tuesday = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at
+        .unwrap();
+    assert!(tuesday > due_at);
+
+    // A label edit from before the ring, with the deadline that rang.
+    let edit = NewEvent {
+        change: Some(ChangeId("label".to_owned())),
+        kind: "timer.changed".to_owned(),
+        record_key: Some(format!("timer:{ID2}")),
+        // The alarm's own set is the second event of the log.
+        based_on: Some(Version(2)),
+        by: None,
+        data: json!({ "timer_id": ID2, "label": "wake", "next_due_at": due_at.0 }),
+    };
+    let pushed = g.push("kitchen", edit);
+    assert!(matches!(pushed, Appended::Stored(_)), "{pushed:?}");
+    let held = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap();
+    assert_eq!(held.label, "wake");
+    assert_eq!(held.next_due_at, Some(tuesday));
+}
+
+#[test]
+fn a_stop_older_than_another_devices_change_or_ahead_of_the_history_is_refused() {
+    let g = gated();
+    let due_at = START + 50_000;
+    // Another device edits the label on the set (version 1), then the kitchen
+    // server rings, before the kitchen's stop arrives.
+    let edit = NewEvent {
+        change: Some(ChangeId("label".to_owned())),
+        kind: "timer.changed".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(1)),
+        by: None,
+        data: json!({ "timer_id": ID1, "label": "tea" }),
+    };
+    assert!(matches!(g.push("hall", edit), Appended::Stored(_)));
+    block_on(g.timers.tick());
+    assert!(!g.sent().is_empty());
+    let stop = |based_on| NewEvent {
+        change: Some(ChangeId(format!("stop-{based_on}"))),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(based_on)),
+        by: None,
+        data: json!({ "timer_id": ID1, "due_at": due_at }),
+    };
+    // Based on the set, behind the label edit: refused. A guess ahead of the
+    // history is refused too.
+    assert!(is_refused(&g.push("kitchen", stop(1))));
+    assert!(is_refused(&g.push("kitchen", stop(99))));
+    let held = listed(&g);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].label, "tea");
+}
+
+#[test]
+fn one_more_minute_queued_before_the_ring_is_accepted_after_a_fallback_ring() {
+    let g = gated();
+    let due_at = START + 50_000;
+    // The server rings the household devices, the phone among them, as a fallback.
+    block_on(g.timers.tick());
+    assert!(!g.sent().is_empty());
+    // The kitchen then reports its own ring, and pushes the minute it queued
+    // before it, based on the set (version 1).
+    assert!(matches!(
+        g.push("kitchen", pushed_rang(ID1, due_at)),
+        Appended::Stored(_)
+    ));
+    let extend = NewEvent {
+        change: Some(ChangeId("extend".to_owned())),
+        kind: "timer.extended".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(1)),
+        by: None,
+        data: json!({ "timer_id": ID1, "added_ms": 60_000, "next_due_at": due_at + 60_000 }),
+    };
+    let pushed = g.push("kitchen", extend);
+    assert!(matches!(pushed, Appended::Stored(_)), "{pushed:?}");
 }

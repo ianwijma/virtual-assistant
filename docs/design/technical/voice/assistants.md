@@ -192,6 +192,7 @@ is used.
 | Setting | Default |
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
+| How long a device listens for the request after a lone wake word | 8 seconds |
 | How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set per person, with the household's value as the fallback |
 | The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
@@ -199,6 +200,17 @@ is used.
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
 | Recordings of each wake word when a person enrols | 5; a new wake word asks for new recordings |
 | Sentences a person reads when they enrol | About 5, some 20 seconds in all |
+
+- **Where the listening time after a lone wake word is kept.** The
+  settings table holds only household, person and device values, so this
+  setting has a table of its own, `assistant_listening_windows`, in a
+  migration folder of Voice wired in the server: one row per assistant,
+  `assistant_id` (the key, refers to `assistants`) and
+  `listen_after_wake_ms`. An assistant with no row listens 8 seconds.
+  The window after "keep listening" can be added later as a column.
+  The assistant admin message carries it as a field of its own, and the
+  admin handler writes it to that table. The time is allowed from 1 to 60
+  seconds; the admin handler refuses a value outside that range.
 
 ## Open questions
 

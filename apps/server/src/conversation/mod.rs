@@ -3,6 +3,7 @@
 
 mod output;
 pub mod providers;
+mod spoken;
 pub mod store;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ use heem_protocol::voice::Typed;
 use serde_json::Value;
 
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
+pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
 
 use crate::assistants::AssistantStore;

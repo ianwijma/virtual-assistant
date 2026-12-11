@@ -48,6 +48,24 @@ impl EventLog for ListsEventLog {
         }
     }
 
+    async fn append_from(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        event: NewEvent,
+    ) -> Result<Appended, PortError> {
+        let own = event.kind.starts_with(LIST_EVENT_PREFIX)
+            || event
+                .record_key
+                .as_deref()
+                .is_some_and(|key| key.starts_with("list:"));
+        if own {
+            self.append(log, event).await
+        } else {
+            self.inner.append_from(device, log, event).await
+        }
+    }
+
     async fn read(
         &self,
         device: &DeviceId,
