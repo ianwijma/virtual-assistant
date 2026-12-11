@@ -17,6 +17,7 @@ claxon = "0.4.3"
 cmake = "0.1.58"
 cpal = "0.18.2"
 futures = { version = "0.3.34", default-features = false, features = ["alloc", "async-await", "executor", "std"] }
+futures-timer = { version = "3.0.4", features = ["wasm-bindgen"] }
 getrandom = "0.4.3"
 heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
