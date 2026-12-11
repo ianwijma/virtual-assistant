@@ -21,6 +21,10 @@ pub struct AssistantId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ListId(pub String);
 
+/// A timer's id. An opaque string.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct TimerId(pub String);
+
 /// A random id the device makes (a UUID), unique across all devices.
 /// The server uses it to recognise a resend.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]

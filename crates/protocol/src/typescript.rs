@@ -61,6 +61,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
     o.plain::<ids::ListId>();
+    o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();

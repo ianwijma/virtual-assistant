@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{ChangeId, ListId, PersonId, Timestamp};
+use crate::ids::{ChangeId, ListId, PersonId, Timestamp, Version};
 
 /// A list was made.
 pub const LIST_CREATED: &str = "list.created";
@@ -111,8 +111,7 @@ pub struct ListEntry {
     #[ts(optional)]
     pub owner_person_id: Option<PersonId>,
     /// The sequence number of the last event of the record.
-    #[ts(type = "number")]
-    pub list_version: u64,
+    pub list_version: Version,
     /// Its items.
     pub list_items: Vec<ListItemEntry>,
 }

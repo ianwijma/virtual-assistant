@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{DeviceId, PersonId, Timestamp};
+use crate::ids::{DeviceId, PersonId, TimerId, Timestamp, Version};
 
 /// A timer was set.
 pub const TIMER_SET: &str = "timer.set";
@@ -61,7 +61,7 @@ pub enum TimerState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerSet {
     /// The new timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// What it is.
     pub timer_kind: TimerKind,
     /// Its label.
@@ -92,8 +92,8 @@ pub struct TimerSet {
     pub repeat_weekdays: Vec<u8>,
     /// When it is next due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub next_due_at: Option<i64>,
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
     /// When it was made.
     pub created_at: Timestamp,
 }
@@ -102,7 +102,7 @@ pub struct TimerSet {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerChanged {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// The new label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -125,8 +125,8 @@ pub struct TimerChanged {
     pub ring_on_device_id: Option<DeviceId>,
     /// The new due time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub next_due_at: Option<i64>,
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
     /// The new time left.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
@@ -137,7 +137,7 @@ pub struct TimerChanged {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerPaused {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// The time left.
     #[ts(type = "number")]
     pub remaining_ms: u64,
@@ -147,24 +147,23 @@ pub struct TimerPaused {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerResumed {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// When it is due now.
-    #[ts(type = "number")]
-    pub next_due_at: i64,
+    pub next_due_at: Timestamp,
 }
 
 /// Payload of `timer.extended`: one more minute.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerExtended {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// The time added.
     #[ts(type = "number")]
     pub added_ms: u64,
     /// The new due time, for a running or ringing timer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub next_due_at: Option<i64>,
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
     /// The new time left, for a paused timer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
@@ -175,20 +174,18 @@ pub struct TimerExtended {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerRestarted {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// When it is due now.
-    #[ts(type = "number")]
-    pub next_due_at: i64,
+    pub next_due_at: Timestamp,
 }
 
 /// Payload of `timer.rang`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerRang {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// The due time it rang for.
-    #[ts(type = "number")]
-    pub due_at: i64,
+    pub due_at: Timestamp,
     /// The device that rang it, when a device did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -201,18 +198,18 @@ pub struct TimerRang {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerStopped {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// The next due time, when it repeats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub next_due_at: Option<i64>,
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
 }
 
 /// Payload of `timer.cancelled`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerCancelled {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
 }
 
 /// Admin to server: list every timer, alarm and reminder.
@@ -227,7 +224,7 @@ impl Message for TimersList {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerEntry {
     /// The timer.
-    pub timer_id: String,
+    pub timer_id: TimerId,
     /// What it is.
     pub timer_kind: TimerKind,
     /// Its label.
@@ -258,8 +255,8 @@ pub struct TimerEntry {
     pub repeat_weekdays: Vec<u8>,
     /// When it is next due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub next_due_at: Option<i64>,
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
     /// When it was made.
     pub created_at: Timestamp,
     /// Where it is in its life.
@@ -269,8 +266,7 @@ pub struct TimerEntry {
     #[ts(optional, type = "number")]
     pub remaining_ms: Option<u64>,
     /// The sequence number of the last event of the record.
-    #[ts(type = "number")]
-    pub timer_version: u64,
+    pub timer_version: Version,
 }
 
 /// Server to admin: every timer. Answers `timers.list`.

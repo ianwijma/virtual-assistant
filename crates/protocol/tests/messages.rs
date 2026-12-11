@@ -1,6 +1,6 @@
 //! A few checks on the wire shape of the messages.
 
-use heem_protocol::ids::{DeviceId, ListId, LogId, PersonId, Timestamp};
+use heem_protocol::ids::{DeviceId, ListId, LogId, PersonId, TimerId, Timestamp, Version};
 use heem_protocol::lists::{ListEntry, ListItemEntry, ListsList, ListsListed};
 use heem_protocol::notifications::NotificationAction;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
@@ -86,7 +86,7 @@ fn timers_list_and_listed_round_trip() {
 
     let listed = TimersListed {
         timers: vec![TimerEntry {
-            timer_id: "t1".into(),
+            timer_id: TimerId("t1".into()),
             timer_kind: TimerKind::Timer,
             label: "pasta".into(),
             owner_person_id: None,
@@ -100,7 +100,7 @@ fn timers_list_and_listed_round_trip() {
             created_at: Timestamp(1000),
             timer_state: TimerState::Paused,
             remaining_ms: Some(5000),
-            timer_version: 3,
+            timer_version: Version(3),
         }],
     };
     let envelope = Envelope::new(MessageIds::new().next(), &listed).unwrap();
@@ -116,7 +116,7 @@ fn timers_list_and_listed_round_trip() {
 #[test]
 fn timer_set_payload_json() {
     let set = TimerSet {
-        timer_id: "t1".into(),
+        timer_id: TimerId("t1".into()),
         timer_kind: TimerKind::Alarm,
         label: "wake".into(),
         owner_person_id: Some(PersonId("p".into())),
@@ -126,7 +126,7 @@ fn timer_set_payload_json() {
         duration_ms: None,
         minute_of_day: Some(450),
         repeat_weekdays: vec![0, 1],
-        next_due_at: Some(2000),
+        next_due_at: Some(Timestamp(2000)),
         created_at: Timestamp(1000),
     };
     let json = serde_json::to_string(&set).unwrap();
@@ -153,7 +153,7 @@ fn lists_list_and_listed_round_trip() {
             list_name: "Shopping".into(),
             list_kind: "checklist".into(),
             owner_person_id: Some(PersonId("p".into())),
-            list_version: 2,
+            list_version: Version(2),
             list_items: vec![ListItemEntry {
                 item_id: "i1".into(),
                 item_text: "milk".into(),

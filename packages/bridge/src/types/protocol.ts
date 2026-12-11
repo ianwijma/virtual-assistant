@@ -32,6 +32,8 @@ export type AssistantId = string;
 
 export type ListId = string;
 
+export type TimerId = string;
+
 export type ChangeId = string;
 
 export type Credential = string;
@@ -2111,7 +2113,7 @@ export type TimerSet = {
 /**
  * The new timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * What it is.
  */
@@ -2151,7 +2153,7 @@ repeat_weekdays: Array<number>,
 /**
  * When it is next due.
  */
-next_due_at?: number, 
+next_due_at?: Timestamp, 
 /**
  * When it was made.
  */
@@ -2161,7 +2163,7 @@ export type TimerChanged = {
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * The new label.
  */
@@ -2185,7 +2187,7 @@ ring_on_device_id?: DeviceId,
 /**
  * The new due time.
  */
-next_due_at?: number, 
+next_due_at?: Timestamp, 
 /**
  * The new time left.
  */
@@ -2195,7 +2197,7 @@ export type TimerPaused = {
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * The time left.
  */
@@ -2205,17 +2207,17 @@ export type TimerResumed = {
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * When it is due now.
  */
-next_due_at: number, };
+next_due_at: Timestamp, };
 
 export type TimerExtended = { 
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * The time added.
  */
@@ -2223,7 +2225,7 @@ added_ms: number,
 /**
  * The new due time, for a running or ringing timer.
  */
-next_due_at?: number, 
+next_due_at?: Timestamp, 
 /**
  * The new time left, for a paused timer.
  */
@@ -2233,21 +2235,21 @@ export type TimerRestarted = {
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * When it is due now.
  */
-next_due_at: number, };
+next_due_at: Timestamp, };
 
 export type TimerRang = { 
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * The due time it rang for.
  */
-due_at: number, 
+due_at: Timestamp, 
 /**
  * The device that rang it, when a device did.
  */
@@ -2261,23 +2263,23 @@ export type TimerStopped = {
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * The next due time, when it repeats.
  */
-next_due_at?: number, };
+next_due_at?: Timestamp, };
 
 export type TimerCancelled = { 
 /**
  * The timer.
  */
-timer_id: string, };
+timer_id: TimerId, };
 
 export type TimerEntry = { 
 /**
  * The timer.
  */
-timer_id: string, 
+timer_id: TimerId, 
 /**
  * What it is.
  */
@@ -2317,7 +2319,7 @@ repeat_weekdays: Array<number>,
 /**
  * When it is next due.
  */
-next_due_at?: number, 
+next_due_at?: Timestamp, 
 /**
  * When it was made.
  */
@@ -2333,7 +2335,7 @@ remaining_ms?: number,
 /**
  * The sequence number of the last event of the record.
  */
-timer_version: number, };
+timer_version: Version, };
 
 export type TimersList = Record<symbol, never>;
 
@@ -2447,7 +2449,7 @@ owner_person_id?: PersonId,
 /**
  * The sequence number of the last event of the record.
  */
-list_version: number, 
+list_version: Version, 
 /**
  * Its items.
  */
