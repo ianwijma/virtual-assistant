@@ -233,10 +233,11 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
 
     // Admin access: the read of the member's settings.
     await open(admin, "Admin access");
-    await expect(admin.getByText("ada read grace's things")).toBeVisible();
+    const access = admin.getByText("ada read grace's things").first();
+    await expect(access).toBeVisible();
     await shot(admin, "admin-access");
     await filterByPerson(admin, "grace");
-    await expect(admin.getByText("ada read grace's things")).toBeVisible();
+    await expect(access).toBeVisible();
     await clearFilter(admin);
 
     // Audit: the member's two changes, then undo the second.
