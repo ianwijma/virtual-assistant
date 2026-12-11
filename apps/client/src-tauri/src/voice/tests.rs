@@ -394,8 +394,80 @@ struct Desk {
     /// The text of every turn the recogniser heard, in order.
     heard: Arc<Mutex<Vec<String>>>,
     _data: tempfile::TempDir,
+    /// The app core's data folder, when the desktop runs through the app.
+    _client_data: Option<tempfile::TempDir>,
     _sink: SmtpSink,
     _ui: Ui,
+}
+
+/// A server on ports of its own with a household assistant on this wake
+/// phrase, the scripted answers and the speech engines.
+async fn start_server(
+    wake_phrase: &str,
+    answers: Vec<Vec<AiEvent>>,
+    engines: VoiceEngines,
+) -> (RunningServer, tempfile::TempDir, SmtpSink) {
+    let data = tempfile::tempdir().unwrap();
+    let mut config = ServerConfig::new(data.path());
+    config.https_port = 0;
+    config.http_port = 0;
+    config.announce_on_mdns = false;
+    let server = start(config).await.expect("the server starts");
+    let sink = SmtpSink::start().await;
+
+    server
+        .state
+        .assistants
+        .create(NewAssistant {
+            wake_phrases: vec![AssistantWakePhrase {
+                phrase: wake_phrase.to_string(),
+                other_spellings: Vec::new(),
+            }],
+            ..NewAssistant::default_household("Jeff", "scripted", "test-model")
+        })
+        .unwrap();
+    let provider = Arc::new(ScriptedAiProvider::new(answers));
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", provider);
+    server.state.voice.set_engines(engines);
+    (server, data, sink)
+}
+
+/// Set the mail account up, sign in and register the desktop, as the pages do.
+async fn register_desktop(ui: &mut Ui, sink: &SmtpSink) {
+    let _: SetupSaved = ui
+        .ask(
+            "setup.mail_account",
+            json!({
+                "host": "127.0.0.1",
+                "port": sink.port,
+                "security": "none",
+                "username": "",
+                "password": "",
+                "from_address": "heem@example.org",
+            }),
+        )
+        .await;
+    ui.sign_in(sink).await;
+    let _: Granted = ui
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "personal",
+                "form": "desktop",
+                "name": "Study desk",
+                "capabilities": {
+                    "screen": true,
+                    "text_input": true,
+                    "microphone": true,
+                    "speaker": true,
+                },
+            }),
+        )
+        .await;
 }
 
 impl Desk {
@@ -458,33 +530,7 @@ impl Desk {
             engines,
             heard,
         } = script;
-        let data = tempfile::tempdir().unwrap();
-        let mut config = ServerConfig::new(data.path());
-        config.https_port = 0;
-        config.http_port = 0;
-        config.announce_on_mdns = false;
-        let server = start(config).await.expect("the server starts");
-        let sink = SmtpSink::start().await;
-
-        server
-            .state
-            .assistants
-            .create(NewAssistant {
-                wake_phrases: vec![AssistantWakePhrase {
-                    phrase: wake_phrase.to_string(),
-                    other_spellings: Vec::new(),
-                }],
-                ..NewAssistant::default_household("Jeff", "scripted", "test-model")
-            })
-            .unwrap();
-        let provider = Arc::new(ScriptedAiProvider::new(answers));
-        server
-            .state
-            .conversations
-            .providers()
-            .insert("scripted", provider);
-        server.state.voice.set_engines(engines);
-
+        let (server, data, sink) = start_server(wake_phrase, answers, engines).await;
         let room = Room::default();
         let (inbox, switch, voice): (VoiceInbox, ListeningSwitch, DesktopVoice) =
             desktop_voice(Arc::new(room.clone()), Arc::new(room.clone()), echo);
@@ -532,36 +578,7 @@ impl Desk {
         );
         let mut ui = Ui::over(relay.clone());
         let _: (Welcome, _) = ui.expect().await;
-        let _: SetupSaved = ui
-            .ask(
-                "setup.mail_account",
-                json!({
-                    "host": "127.0.0.1",
-                    "port": sink.port,
-                    "security": "none",
-                    "username": "",
-                    "password": "",
-                    "from_address": "heem@example.org",
-                }),
-            )
-            .await;
-        ui.sign_in(&sink).await;
-        let _: Granted = ui
-            .ask(
-                "signin.register",
-                json!({
-                    "kind": "personal",
-                    "form": "desktop",
-                    "name": "Study desk",
-                    "capabilities": {
-                        "screen": true,
-                        "text_input": true,
-                        "microphone": true,
-                        "speaker": true,
-                    },
-                }),
-            )
-            .await;
+        register_desktop(&mut ui, &sink).await;
 
         let link = Arc::new(RecordingLink {
             relay,
@@ -579,6 +596,84 @@ impl Desk {
             speech_frames,
             heard,
             _data: data,
+            _client_data: None,
+            _sink: sink,
+            _ui: ui,
+        }
+    }
+
+    /// A desk whose desktop is started through the app's own wiring: the
+    /// app's `voice_taps` and its real relay core (device store, sync,
+    /// figures, pinned network), a page that connects with `session.connect`,
+    /// and the voice run on the core as `relay_bridge` does. Only the Tauri
+    /// `App` (window, timers) is left out, and listening is switched on by the
+    /// test. The core's link is wrapped in a `RecordingLink` to see the stop
+    /// reports; the taps are wrapped to see the server's states and speech.
+    async fn start_through_app(script: Script) -> Self {
+        let Script {
+            wake_phrase,
+            answers,
+            engines,
+            heard,
+        } = script;
+        let (server, data, sink) = start_server(wake_phrase, answers, engines).await;
+        let room = Room::default();
+        let (mut taps, voice, switch) = crate::voice_taps(
+            Arc::new(room.clone()),
+            Arc::new(room.clone()),
+            EchoCancelling::On,
+        );
+        let states = Arc::new(Mutex::new(Vec::new()));
+        let speech_frames = Arc::new(AtomicUsize::new(0));
+        let text = taps.text.take().expect("the app taps the text");
+        taps.text = Some(Box::new({
+            let states = states.clone();
+            move |text_in| {
+                if let Ok(envelope) = Envelope::from_json(text_in)
+                    && let Some(Ok(state)) = envelope.decode::<VoiceState>()
+                {
+                    states.lock().unwrap().push(state.state);
+                }
+                text(text_in);
+            }
+        }));
+        let binary = taps.binary.take().expect("the app taps the binary");
+        taps.binary = Some(Box::new({
+            let speech_frames = speech_frames.clone();
+            move |bytes| {
+                speech_frames.fetch_add(1, Ordering::SeqCst);
+                binary(bytes);
+            }
+        }));
+        let client_data = tempfile::tempdir().unwrap();
+        let (core, _store) =
+            crate::relay_core_with(client_data.path(), taps).expect("the app's core starts");
+        let core = Arc::new(core);
+        let link = Arc::new(RecordingLink {
+            relay: core.clone(),
+            room: room.clone(),
+            played: Mutex::new(Vec::new()),
+            binaries: AtomicUsize::new(0),
+        });
+        tokio::spawn(voice.run(link.clone()));
+        let mut ui = Ui::over(core);
+        ui.connect(
+            &format!("127.0.0.1:{}", server.https_addr.port()),
+            Some(&server.server_key_fingerprint),
+        )
+        .await;
+        register_desktop(&mut ui, &sink).await;
+        switch.set(true);
+        Self {
+            server,
+            room,
+            link,
+            switch,
+            states,
+            speech_frames,
+            heard,
+            _data: data,
+            _client_data: Some(client_data),
             _sink: sink,
             _ui: ui,
         }
@@ -941,7 +1036,7 @@ async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
         engines,
         heard: heard.clone(),
     };
-    let desk = Desk::start_scripted(EchoCancelling::On, true, script).await;
+    let desk = Desk::start_through_app(script).await;
     let start = Instant::now();
     // The recogniser sometimes ends a turn with no words (a breath, a click of
     // the echo); that is not a request, so it is left out.

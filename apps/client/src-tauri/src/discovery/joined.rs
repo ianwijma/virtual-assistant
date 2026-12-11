@@ -84,7 +84,7 @@ impl Ui {
     }
 
     /// Connect like the set-up page does, and wait for the server's welcome.
-    async fn connect(&mut self, address: &str, fingerprint: Option<&str>) {
+    pub(crate) async fn connect(&mut self, address: &str, fingerprint: Option<&str>) {
         self.send(
             "session.connect",
             json!({ "address": address, "server_key_fingerprint": fingerprint }),
