@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Envelope } from "@heem/bridge";
 import { expect, type Page, test } from "@playwright/test";
 import { startTestServer, type TestServer } from "../../member/e2e/testServer";
@@ -191,6 +192,34 @@ async function seedTimersAndLists(page: Page) {
   expect(result.accepted).toHaveLength(4);
 }
 
+/** Files a bug report straight into the server's tables: filing needs a model. */
+function seedReport(dataDir: string) {
+  const database = new DatabaseSync(join(dataDir, "heem.db"));
+  try {
+    database
+      .prepare(
+        `INSERT INTO feedback_reports (report_key, report_kind, title, words,
+           filed_by_name, filed_from_device_key, filed_at, report_status)
+         VALUES ('report-1', 'bug_report', 'The lamp stays on',
+           'I said off twice.', 'ada', 'device-1', ?, 'waiting_for_review')`,
+      )
+      .run(Date.now());
+    const attach = database.prepare(
+      `INSERT INTO feedback_attachments (report_key, attachment_position,
+         attachment_kind, fact_label, attachment_text)
+       VALUES ('report-1', ?, ?, ?, ?)`,
+    );
+    attach.run(0, "fact", "App version", "0.0.1");
+    attach.run(1, "fact", "Platform", "Linux");
+    attach.run(2, "fact", "Device", "Desktop");
+    attach.run(3, "fact", "Wake word", "heem");
+    attach.run(4, "log_line", null, "lamp: off failed");
+    attach.run(5, "log_line", null, "lamp: retry");
+  } finally {
+    database.close();
+  }
+}
+
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   await mkdir(SHOTS, { recursive: true });
@@ -238,10 +267,29 @@ test("the features pages show and save on a real server", async ({
     ).toBeVisible();
     await shot(page, "routing");
 
-    // Feedback: no report can be filed without a real model, so it is empty.
+    // Feedback: a report is filed in the server's database (no model here),
+    // then one fact and one log line are trimmed and saved.
+    seedReport(server.dataDir);
     await openPage(page, "Feedback");
-    await expect(page.getByText("No reports yet.")).toBeVisible();
+    await expect(page.getByText("The lamp stays on").first()).toBeVisible();
+    await expect(page.getByText("I said off twice.")).toBeVisible();
+    await expect(page.getByText("Wake word")).toBeVisible();
+    await expect(page.getByText("lamp: off failed")).toBeVisible();
     await shot(page, "feedback");
+    await page
+      .getByRole("button", { name: "Remove the fact Wake word" })
+      .click();
+    await page
+      .getByRole("button", { name: "Remove the log line lamp: off failed" })
+      .click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("I said off twice.")).toBeVisible();
+    await expect(page.getByText("lamp: retry")).toBeVisible();
+    await expect(page.getByText("Wake word")).toHaveCount(0);
+    await expect(page.getByText("lamp: off failed")).toHaveCount(0);
+    await shot(page, "feedback-trimmed");
 
     // Timers: the timer and the alarm come from the server.
     await openPage(page, "Timers");
