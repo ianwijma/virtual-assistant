@@ -176,6 +176,12 @@ engines only for now:
   `local`, speech to text is Moonshine, and `speech_voice` is a Piper
   voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
   to speech, and `speech_language` stays shared.
+- **The set-up message still carries one provider.** `setup.speech`
+  names a single provider, and the server saves it for both sides.
+- **A provider that is not set counts as `local`.**
+- **When a rebuild fails, the loaded engines stay.** After a speech
+  setting is saved the server builds the engines again. If that fails,
+  the engines already in use stay, and a warning is logged.
 - **The split lands in a small pull request of its own,** merged before
   the pull request of "Speech engines in the server". It touches
   `crates/core/src/settings`, `apps/server/migrations` and the set-up
@@ -412,6 +418,12 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
+- Reading: the set-up message `setup.speech` still carries one provider,
+  which the server saves for both sides (`speech_to_text_provider` and
+  `text_to_speech_provider`).
+- Reading: a provider setting that is not set counts as `local`.
+- Reading: when rebuilding the engines after a settings change fails, the
+  engines already loaded stay in use, and a warning is logged.
 - Which admin page holds that field?
   Suggested answer: the Speech page, in a new group "Conversation".
 - What are the label and unit of that field?
