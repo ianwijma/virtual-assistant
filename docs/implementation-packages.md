@@ -1961,7 +1961,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1451) | `apps/client/src-tauri` | not yet assigned |
-| No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service |
+| No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
 | Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app |

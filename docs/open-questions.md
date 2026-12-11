@@ -380,6 +380,12 @@ Admin pages: a member's own things (suggested answers):
 
 ### Clients
 
+57. Where is the address of an Ollama that runs elsewhere on the home
+   network set ([ai providers])? By default the server uses Ollama's own
+   address, `localhost:11434`. Options: a) an address field on Ollama in
+   the admin panel's provider list, stored with the household's AI
+   provider settings; b) a setting on the server only; c) both, the
+   field winning. [ai providers]
 57. How does a timer that the desktop app rings from its own copy reach
    the person? The app emits a `heem-timers:ringing` event, and nothing
    shows or plays it yet. The design has the alarm sound, repeated while

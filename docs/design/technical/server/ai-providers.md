@@ -135,4 +135,8 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Where is the address of an Ollama that runs elsewhere on the home
+  network set? By default the server uses Ollama's own address,
+  `localhost:11434`. Options: a) an address field on Ollama in the admin
+  panel's provider list, stored with the household's AI provider
+  settings; b) a setting on the server only; c) both, the field winning.
