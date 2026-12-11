@@ -15,6 +15,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::lists::{StoredList, StoredListItem};
+use super::signed_in_device::SignedInGeneration;
 use super::{DeviceStore, MIGRATIONS};
 
 #[test]
@@ -79,6 +80,27 @@ fn forgetting_the_sign_in_removes_saved_timers() {
     store.save_timer(&alarm).unwrap();
     block_on(SignInStore::forget(&*store)).unwrap();
     assert!(store.load_timers().unwrap().is_empty());
+}
+
+#[test]
+fn the_device_id_survives_a_restart_and_forget_clears_it() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    assert_eq!(store.signed_in_generation().unwrap(), None);
+    store
+        .keep_signed_in_device(&DeviceId("d1".to_string()), 5)
+        .unwrap();
+    drop(store);
+    let store = open(&path);
+    assert_eq!(
+        store.signed_in_generation().unwrap(),
+        Some(SignedInGeneration {
+            device: DeviceId("d1".to_string()),
+            signed_in_at_ms: 5
+        })
+    );
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert_eq!(store.signed_in_generation().unwrap(), None);
 }
 
 fn change(id: &str) -> Change {
