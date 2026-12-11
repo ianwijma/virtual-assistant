@@ -1,0 +1,259 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { Envelope } from "@heem/bridge";
+import { expect, type Page, test } from "@playwright/test";
+import { startTestServer, type TestServer } from "../../member/e2e/testServer";
+
+const ADMIN = "ada@example.org";
+// Where the screenshots go. Unset: nowhere.
+const SHOTS = process.env.FEATURES_SHOTS;
+
+const next = (page: Page) =>
+  page.getByRole("button", { name: "Continue" }).click();
+
+/** The first-run set-up and sign-in, through the panel's own wizard. */
+async function setUp(page: Page, server: TestServer) {
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByLabel("Host").fill("127.0.0.1");
+  await page.getByLabel("Port").fill(String(server.mail.port));
+  await page.getByRole("combobox", { name: "Security" }).click();
+  await page.getByRole("option", { name: "No encryption" }).click();
+  await page.getByLabel("From address").fill("heem@example.org");
+  await next(page);
+  await page.getByLabel("Email").fill(ADMIN);
+  const before = server.mail.countTo(ADMIN);
+  await next(page);
+  await page.getByText("Enter the code sent to").waitFor();
+  await page.locator("input").first().focus();
+  await page.keyboard.type(await server.mail.codeTo(ADMIN, before));
+  await next(page);
+  await expect(
+    page.getByRole("heading", { name: "Your household" }),
+  ).toBeVisible();
+  await page.getByLabel("Name").fill("Lovelace");
+  await next(page);
+  await page.getByLabel("Model").fill("test-model");
+  await page.getByLabel("API key").fill("not-a-real-key");
+  await next(page);
+  await expect(page.getByRole("heading", { name: "Speech" })).toBeVisible();
+  await next(page);
+  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+}
+
+/**
+ * Sends requests as the person signed in on the page, through a second core on
+ * the same sign-in, and returns every message that came back until one has
+ * the type `until` (and, for events, an event of the kind `eventKind`).
+ */
+function exchange(
+  page: Page,
+  requests: { type: string; body: unknown }[],
+  until: string,
+  eventKind?: string,
+) {
+  return page.evaluate(
+    ({ requests, until, eventKind }) =>
+      new Promise<Envelope[]>((resolve, reject) => {
+        const core = new Worker("/heem-bridge-worker.js", { type: "module" });
+        const seen: Envelope[] = [];
+        core.addEventListener("error", ({ message }) =>
+          reject(new Error(`the second core failed: ${message}`)),
+        );
+        core.addEventListener("message", ({ data }) => {
+          if (typeof data?.failed === "string") {
+            reject(new Error(`the second core failed: ${data.error}`));
+          }
+          if (typeof data !== "string") return;
+          const envelope: Envelope = JSON.parse(data);
+          if (envelope.type === "session.welcome") {
+            requests.forEach((request, at) =>
+              core.postMessage(JSON.stringify({ ...request, id: 6000 + at })),
+            );
+            return;
+          }
+          seen.push(envelope);
+          const events = (envelope.body as { events?: { kind: string }[] })
+            .events;
+          const found =
+            envelope.type === until &&
+            (eventKind === undefined ||
+              events?.some((one) => one.kind === eventKind));
+          if (found) {
+            core.terminate();
+            resolve(seen);
+          }
+        });
+        const tabStorage = sessionStorage.getItem("heem.tab");
+        core.postMessage({ init: { tabStorage } });
+      }),
+    { requests, until, eventKind },
+  );
+}
+
+/** Puts a timer, an alarm and a list entry in the household's log. */
+async function seedTimersAndLists(page: Page) {
+  const devices = (
+    await exchange(page, [{ type: "devices.list", body: {} }], "devices.listed")
+  ).at(-1);
+  const { devices: listed } = devices?.body as {
+    devices: { device: string; person?: string }[];
+  };
+  const device = listed[0]?.device;
+  expect(device).toBeTruthy();
+
+  const followed = await exchange(
+    page,
+    [
+      {
+        type: "sync.follow",
+        body: { from: [{ log: "household", after: 0 }] },
+      },
+    ],
+    "sync.events",
+    "list.created",
+  );
+  const created = followed
+    .flatMap((one) => (one.body as { events?: unknown[] }).events ?? [])
+    .map((one) => one as { kind: string; data: { list_id: string } })
+    .find((one) => one.kind === "list.created");
+  const listId = created?.data.list_id;
+  expect(listId).toBeTruthy();
+
+  const now = Date.now();
+  const timer = (
+    id: string,
+    kind: string,
+    extra: Record<string, unknown>,
+    label: string,
+  ) => ({
+    change: `seed-${id}`,
+    log: "household",
+    record_key: `timer:${id}`,
+    kind: "timer.set",
+    data: {
+      timer_id: id,
+      kind,
+      label,
+      set_by: listed[0]?.person,
+      set_on: device,
+      ring_on: device,
+      repeat_days: [],
+      ...extra,
+    },
+  });
+  const item = (id: string, text: string) => ({
+    change: `seed-${id}`,
+    log: "household",
+    record_key: `list:${listId}/item:${id}`,
+    kind: "list.item_added",
+    data: { list_id: listId, item_id: id, item_text: text },
+  });
+  const pushed = (
+    await exchange(
+      page,
+      [
+        {
+          type: "sync.push",
+          body: {
+            changes: [
+              timer(
+                "5b0f0f0e-0000-4000-8000-0000000000a1",
+                "timer",
+                { duration_ms: 600_000, started_at: now },
+                "tea",
+              ),
+              timer(
+                "5b0f0f0e-0000-4000-8000-0000000000a2",
+                "alarm",
+                {
+                  minute_of_day: 450,
+                  repeat_days: ["monday", "friday"],
+                  next_due_at: now + 3_600_000,
+                },
+                "wake up",
+              ),
+              item("item-1", "eggs"),
+              item("item-2", "oat milk"),
+            ],
+          },
+        },
+      ],
+      "sync.push_result",
+    )
+  ).at(-1);
+  const result = pushed?.body as {
+    accepted: unknown[];
+    refused: { reason?: string }[];
+  };
+  expect(result.refused.map((one) => one.reason)).toEqual([]);
+  expect(result.accepted).toHaveLength(4);
+}
+
+async function shot(page: Page, name: string) {
+  if (!SHOTS) return;
+  await mkdir(SHOTS, { recursive: true });
+  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+}
+
+const openPage = (page: Page, name: string) =>
+  page
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .first()
+    .click();
+
+test("the features pages show and save on a real server", async ({
+  browser,
+}) => {
+  const server = await startTestServer();
+  try {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto(server.origin);
+    await setUp(page, server);
+    await seedTimersAndLists(page);
+
+    // Notifications: change quiet hours and add a rule, then save.
+    await openPage(page, "Notifications");
+    await expect(page.getByText("Quiet hours", { exact: true })).toBeVisible();
+    await page.getByRole("combobox", { name: "From" }).click();
+    await page.getByRole("option", { name: "22:00" }).click();
+    await page.getByRole("combobox", { name: "To" }).click();
+    await page
+      .getByRole("option", { name: "07:00", exact: true })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Add a rule" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "From" })).toContainText(
+      "22:00",
+    );
+    await expect(page.getByRole("combobox", { name: "To" })).toContainText(
+      "07:00",
+    );
+    await expect(
+      page.getByRole("button", { name: "Remove the rule for Everything" }),
+    ).toBeVisible();
+    await shot(page, "routing");
+
+    // Feedback: no report can be filed without a real model, so it is empty.
+    await openPage(page, "Feedback");
+    await expect(page.getByText("No reports yet.")).toBeVisible();
+    await shot(page, "feedback");
+
+    // Timers: the timer and the alarm come from the server.
+    await openPage(page, "Timers");
+    await expect(page.getByText("tea", { exact: true })).toBeVisible();
+    await expect(page.getByText("wake up").first()).toBeVisible();
+    await shot(page, "timers");
+
+    // Lists: the Shopping list with its two entries.
+    await openPage(page, "Lists");
+    await expect(page.getByText("Shopping").first()).toBeVisible();
+    await expect(page.getByText("eggs")).toBeVisible();
+    await expect(page.getByText("oat milk")).toBeVisible();
+    await shot(page, "lists");
+  } finally {
+    await server.stop();
+  }
+});
