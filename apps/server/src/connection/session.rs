@@ -334,7 +334,9 @@ impl Session {
             if self.answer_approval(&actor, &envelope).await? {
                 return Ok(());
             }
-            if self.state.notifications.handle(&actor, &envelope) {
+            let (handled, accepted) = self.state.notifications.handle_reporting(&actor, &envelope);
+            self.state.timers.handle(&envelope, accepted);
+            if handled {
                 return Ok(());
             }
             if self.state.admin.handle(&actor, &envelope).await? {
@@ -695,6 +697,7 @@ impl Session {
             tracing::warn!("a device's form could not be kept: {error}");
         }
         self.state.notifications.device_connected(&device);
+        self.state.timers.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 

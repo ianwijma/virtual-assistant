@@ -10,6 +10,7 @@ use heem_core::ports::permission::PermissionCheck;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::notifications::tools as notification_tools;
+use heem_modules::timers::tools as timer_tools;
 use heem_modules::{Gateway, base_tools};
 use heem_voice::wake::WakeSensitivity;
 
@@ -39,6 +40,7 @@ use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
+use crate::timers::TimerService;
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -98,6 +100,8 @@ pub struct AppState {
     pub admin_logs: Arc<AdminLogs>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
+    /// Timers, alarms and reminders.
+    pub timers: Arc<TimerService>,
     /// The newest layout of each screen.
     pub layouts: LayoutService,
     /// The household's calendar, as notifications read it. Its zone comes from settings.
@@ -156,6 +160,13 @@ impl AppState {
             notification_calendar.clone(),
             Arc::new(RegistryDeviceSender::new(connections.clone())),
         )?);
+        let timers = Arc::new(TimerService::new(
+            database.clone(),
+            clock.clone(),
+            Arc::new(TableDirectory::new(database.clone())),
+            notification_calendar.clone(),
+            notifications.clone(),
+        )?);
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(
@@ -171,6 +182,7 @@ impl AppState {
             .into_iter()
             .chain(list_tools(lists.clone()))
             .chain(notification_tools(notifications.clone()))
+            .chain(timer_tools(timers.clone()))
             .chain(feedback_tools(feedback.clone()))
         {
             gateway.register(tool);
@@ -256,6 +268,7 @@ impl AppState {
             settings,
             layouts,
             notifications,
+            timers,
             notification_calendar,
             feedback,
             approvals,

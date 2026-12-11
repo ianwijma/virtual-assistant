@@ -99,6 +99,12 @@ impl NotificationService {
     ///
     /// A refused action is logged and answered with `permission.denied`.
     pub fn handle(&self, actor: &Actor, envelope: &Envelope) -> bool {
+        self.handle_reporting(actor, envelope).0
+    }
+
+    /// Like [`Self::handle`], and also says whether the hub accepted an action
+    /// (`notifications.acted`). Returns `(handled, accepted)`.
+    pub fn handle_reporting(&self, actor: &Actor, envelope: &Envelope) -> (bool, bool) {
         if let Some(decoded) = envelope.decode::<NotificationForwarded>() {
             match decoded {
                 Ok(message) => {
@@ -114,9 +120,10 @@ impl NotificationService {
                 }
                 Err(error) => tracing::warn!("bad notifications.forwarded: {error}"),
             }
-            return true;
+            return (true, false);
         }
         if let Some(decoded) = envelope.decode::<NotificationActed>() {
+            let mut accepted = false;
             match decoded {
                 Ok(message) => {
                     let now = self.clock.now();
@@ -132,6 +139,7 @@ impl NotificationService {
                     );
                     match result {
                         Ok(out) => {
+                            accepted = true;
                             let sends = self.envelopes(out);
                             self.save(&hub);
                             drop(hub);
@@ -146,9 +154,9 @@ impl NotificationService {
                 }
                 Err(error) => tracing::warn!("bad notifications.acted: {error}"),
             }
-            return true;
+            return (true, accepted);
         }
-        false
+        (false, false)
     }
 
     /// A device connected: send it what waited for it.

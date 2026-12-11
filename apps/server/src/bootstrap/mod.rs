@@ -191,6 +191,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
+        spawn_timer_ticks(state.clone()),
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
@@ -268,6 +269,17 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             }
             settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// Every second: ring the timers that are due.
+fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            interval.tick().await;
+            state.timers.tick().await;
         }
     })
 }
