@@ -292,6 +292,37 @@ test("people and devices on a real server", async ({ browser }) => {
       person.getByRole("heading", { name: "grace", exact: true }),
     ).toBeVisible();
 
+    // The admin makes an accent of their own for the person, and the server
+    // keeps its four colours.
+    await admin.getByRole("button", { name: /^Accent/ }).click();
+    await admin.getByText("Make your own").click();
+    const saveAccent = admin.getByRole("button", { name: "Save", exact: true });
+    await saveAccent.click();
+    await expect(saveAccent).toBeHidden();
+    expect(await admin.getByRole("alert").allTextContents()).toEqual([]);
+    const people = await ask(admin, "people.list", {});
+    const grace = (people.body as Messages["people.listed"]).people.find(
+      (one) => one.email === INVITED,
+    );
+    const accent = await ask(admin, "settings.read", {
+      owner: { type: "person", person: grace?.person ?? "" },
+      setting_keys: ["accent"],
+    });
+    const own = (
+      accent.body as Messages["settings.values"]
+    ).values.find((one) => one.setting_key === "accent")?.value as Record<
+      string,
+      unknown
+    >;
+    expect(own.accent_name).toBe("own");
+    for (const field of [
+      "accent_own_first_light_colour",
+      "accent_own_first_dark_colour",
+      "accent_own_second_light_colour",
+      "accent_own_second_dark_colour",
+    ])
+      expect(own[field]).toMatch(/^#[0-9a-f]{6}$/);
+
     // The admin's own core makes a code for another device.
     const second = await open();
     await signIn(second, server, ADMIN, async () => {
