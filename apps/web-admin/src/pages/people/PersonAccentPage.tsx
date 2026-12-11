@@ -29,6 +29,22 @@ function huesOf(colours: OwnColours | undefined): [number, number] {
     : [5, 75];
 }
 
+// The colours after a wheel move: a handle whose hue did not change keeps its stored colour.
+export function ownColoursAfter(
+  current: OwnColours | undefined,
+  hues: [number, number],
+  next: [number, number],
+): OwnColours {
+  return {
+    first:
+      current && next[0] === hues[0] ? current.first : mainColourPair(next[0]),
+    second:
+      current && next[1] === hues[1]
+        ? current.second
+        : secondColourPair(next[1]),
+  };
+}
+
 // The two colours as CSS, to draw.
 function cssOf(colours: OwnColours): AccentColours {
   return [lightDarkCss(colours.first), lightDarkCss(colours.second)];
@@ -110,10 +126,7 @@ export function PersonAccentPage(props: {
 
   // The wheel makes the person's own colours and chooses them.
   const makeOwn = (next: [number, number]) => {
-    const colours: OwnColours = {
-      first: mainColourPair(next[0]),
-      second: secondColourPair(next[1]),
-    };
+    const colours = ownColoursAfter(ownColours, hues, next);
     setHues(next);
     setOwnColours(colours);
     setFollowing(false);

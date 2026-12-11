@@ -1,6 +1,7 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import { createPeopleApi } from "./index";
+import { ownColoursAfter } from "./PersonAccentPage";
 
 /** A bridge that records the requests and answers each with the next reply. */
 function fakeBridge(replies: { type: string; body: unknown }[]) {
@@ -77,6 +78,45 @@ describe("the people api", () => {
     });
     expect(JSON.stringify(sent[0].body)).not.toContain("_first_colour");
     expect(await api.readAccent("p1")).toEqual({ name: "own", colours });
+  });
+
+  it("readAccent reads stored hex in lower case", async () => {
+    const { bridge } = fakeBridge([
+      {
+        type: "settings.values",
+        body: {
+          values: [
+            {
+              setting_key: "accent",
+              value: {
+                accent_name: "own",
+                accent_own_first_light_colour: "#0F7B8A",
+                accent_own_first_dark_colour: "#2A9DB0",
+                accent_own_second_light_colour: "#F2C14E",
+                accent_own_second_dark_colour: "#F0C987",
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(await createPeopleApi(bridge, options).readAccent("p1")).toEqual({
+      name: "own",
+      colours: {
+        first: { light: "#0f7b8a", dark: "#2a9db0" },
+        second: { light: "#f2c14e", dark: "#f0c987" },
+      },
+    });
+  });
+
+  it("the wheel keeps the stored colour of a handle that did not move", () => {
+    const current = {
+      first: { light: "#111111", dark: "#222222" },
+      second: { light: "#333333", dark: "#444444" },
+    };
+    const moved = ownColoursAfter(current, [10, 70], [10, 80]);
+    expect(moved.first).toBe(current.first);
+    expect(moved.second).not.toEqual(current.second);
   });
 
   it("throws a line when the server denies it", async () => {

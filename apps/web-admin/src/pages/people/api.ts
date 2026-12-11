@@ -144,8 +144,14 @@ function accentOf(value: unknown): StoredAccent | undefined {
     ? {
         name: stored.accent_name,
         colours: {
-          first: { light: firstLight, dark: firstDark },
-          second: { light: secondLight, dark: secondDark },
+          first: {
+            light: firstLight.toLowerCase(),
+            dark: firstDark.toLowerCase(),
+          },
+          second: {
+            light: secondLight.toLowerCase(),
+            dark: secondDark.toLowerCase(),
+          },
         },
       }
     : { name: stored.accent_name };
