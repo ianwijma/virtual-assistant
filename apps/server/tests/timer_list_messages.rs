@@ -12,7 +12,9 @@ use common::{SmtpSink, start_server};
 use heem_core::fakes::{ScriptedAiProvider, memory_sync_stores};
 use heem_core::lists::add_item_change;
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::ports::permission::Actor;
 use heem_core::sync::SyncClient;
+use heem_core::timers::Timers;
 use heem_core::timers::device::DeviceTimers;
 use heem_core::timers::store::{DeviceTimerStore, MemoryDeviceTimerStore};
 use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Timestamp, Version};
@@ -439,4 +441,48 @@ async fn a_cut_off_device_fires_its_due_timer_and_does_not_ring_again() {
     let rung = timers.get(&row.timer_id).await.unwrap().unwrap();
     assert_eq!(rung.timer_state, TimerState::Ringing);
     assert_eq!(rung.rang_here_for_due_at, Some(due_at));
+
+    // The server's timer still rings: settling the ring did not stop it.
+    let actor = Actor {
+        device: granted.device.clone(),
+        person: granted.person.clone(),
+        role: None,
+    };
+    let standing = server.state.timers.list(&actor).await.unwrap();
+    assert_eq!(standing.len(), 1);
+    assert_eq!(standing[0].state, heem_core::timers::TimerState::Ringing);
+
+    // The person stops it on the device. The device pushes `timer.stopped`; the server
+    // ends the timer (a one-off is done) and the device's copy takes the server's word.
+    let stop = timers.stop(&row.timer_id, now_ms()).await.unwrap();
+    assert_eq!(stop.kind, "timer.stopped");
+    sync.change(stop.clone()).await.unwrap();
+    device
+        .send(&Push {
+            changes: vec![stop.clone()],
+        })
+        .await;
+    let mut stop_result = None;
+    let mut stop_event = false;
+    while stop_result.is_none() || !stop_event {
+        let envelope = tokio::time::timeout(Duration::from_secs(15), device.next_envelope())
+            .await
+            .expect("the server answers the stop")
+            .expect("the connection stays open");
+        if let Some(Ok(page)) = envelope.decode::<Events>() {
+            for event in &page.events {
+                timers.apply(event).await.unwrap();
+            }
+            stop_event |= page.events.iter().any(|e| e.kind == "timer.stopped");
+            sync.on_events(page).await.unwrap();
+        } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
+            stop_result = Some(result);
+        }
+    }
+    let stop_result = stop_result.unwrap();
+    assert!(stop_result.refused.is_empty(), "{stop_result:?}");
+    assert_eq!(stop_result.accepted.len(), 1);
+    assert!(server.state.timers.list(&actor).await.unwrap().is_empty());
+    let stopped = timers.get(&row.timer_id).await.unwrap().unwrap();
+    assert_eq!(stopped.timer_state, TimerState::Done);
 }

@@ -308,6 +308,11 @@ fn record_in(
         if &log_of(timer) != log {
             return Ok(invalid());
         }
+        // A reminder is rung by the server, by the person's rules, never by a device.
+        if from_device && matches!(parsed, TimerEvent::Rang(_)) && timer.kind == TimerKind::Reminder
+        {
+            return Ok(invalid());
+        }
         // A ring only adds: it names no version, and it is idempotent per `(timer, due)`.
         // The same ring may be there already, from the tick or from another push.
         if let TimerEvent::Rang(rang) = &parsed
@@ -332,6 +337,16 @@ fn record_in(
                 return standing(transaction, log, &real_id);
             }
         }
+    }
+
+    // A device that rang a repeating timer cannot work out its next repeat. A stop with none
+    // keeps the repeat the ring already made (the server worked it out when it took the ring).
+    if let TimerEvent::Stopped(stopped) = &mut parsed
+        && stopped.next_due_at.is_none()
+        && let Some(timer) = &current
+        && !timer.repeat_days.is_empty()
+    {
+        stopped.next_due_at = timer.next_due_at;
     }
 
     let apply_context = ApplyContext {

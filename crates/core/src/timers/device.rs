@@ -12,7 +12,9 @@ use std::sync::Arc;
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, TimerId, Timestamp, Version};
 use heem_protocol::notifications::TimerRing;
 use heem_protocol::sync::{Change, LogEvent};
-use heem_protocol::timers::{TIMER_RANG, TIMER_SET, TimerKind, TimerRang, TimerSet, TimerState};
+use heem_protocol::timers::{
+    TIMER_RANG, TIMER_SET, TIMER_STOPPED, TimerKind, TimerRang, TimerSet, TimerState, TimerStopped,
+};
 
 use super::events::{
     ApplyContext, TimerEvent, apply, log_of, timer_key, weekday_numbers, weekdays_from_numbers,
@@ -81,8 +83,14 @@ impl DeviceTimers {
                     calendar: &calendar,
                 };
                 // An event the row does not fit is the server's word against a local
-                // guess: leave the row as it is.
-                if let Ok(Some(after)) = apply(Some(timer), &other, &context) {
+                // guess: the server wins, so the row takes the state the event stands on.
+                let mut applied = apply(Some(timer.clone()), &other, &context);
+                if applied.is_err() {
+                    let mut standing = timer;
+                    presuppose(&mut standing, &other);
+                    applied = apply(Some(standing), &other, &context);
+                }
+                if let Ok(Some(after)) = applied {
                     from_timer(&mut row, &after);
                     row.timer_version = version;
                     self.store.put(row).await?;
@@ -203,6 +211,45 @@ impl DeviceTimers {
         })
     }
 
+    /// The person stopped the ringing timer on this device. The row is done, or running on
+    /// to its next repeat, and the `timer.stopped` change for the outbox is returned. It is
+    /// based on the version the device saw. A repeating timer the server rang first has its
+    /// next repeat from that ring; one this device rang leaves it to the server, which knows
+    /// the calendar.
+    pub async fn stop(&self, timer_id: &TimerId, _now: Timestamp) -> Result<Change, PortError> {
+        let mut row = self
+            .store
+            .get(timer_id)
+            .await?
+            .ok_or_else(|| PortError::not_found("device timers: no timer with that id"))?;
+        if row.timer_state != TimerState::Ringing {
+            return Err(PortError::refused(
+                "device timers: only a ringing timer can be stopped",
+            ));
+        }
+        let next_due_at = row.next_due_at;
+        match next_due_at {
+            Some(_) => row.timer_state = TimerState::Running,
+            None => row.timer_state = TimerState::Done,
+        }
+        let log = log_of_row(&row);
+        let based_on = row.timer_version;
+        let data = serde_json::to_value(TimerStopped {
+            timer_id: timer_id.clone(),
+            next_due_at,
+        })
+        .map_err(|error| PortError::refused(format!("device timers: {error}")))?;
+        self.store.put(row).await?;
+        Ok(Change {
+            change: ChangeId((self.new_id)()),
+            log,
+            record_key: Some(timer_key(&timer_id.0)),
+            based_on: Some(based_on),
+            kind: TIMER_STOPPED.to_owned(),
+            data,
+        })
+    }
+
     /// Whether a ring notification is for a due this device rang already: then it is
     /// dropped and the device does not ring again (decision 1381).
     pub async fn drops_ring(&self, ring: &TimerRing) -> Result<bool, PortError> {
@@ -272,6 +319,29 @@ fn to_timer(row: &DeviceTimer) -> Timer {
         next_due_at: row.next_due_at,
         remaining_ms: row.remaining_ms,
         created_at: row.created_at,
+    }
+}
+
+/// Put a timer in the state the server's event was made from, when the device guessed
+/// otherwise: the server saw it so, and its word stands.
+fn presuppose(timer: &mut Timer, event: &TimerEvent) {
+    match event {
+        TimerEvent::Stopped(_) => timer.state = TimerState::Ringing,
+        TimerEvent::Rang(rang) => {
+            timer.state = TimerState::Running;
+            timer.next_due_at = Some(rang.due_at);
+            timer.remaining_ms = None;
+        }
+        TimerEvent::Resumed(_) => timer.state = TimerState::Paused,
+        TimerEvent::Paused(_)
+        | TimerEvent::Extended(_)
+        | TimerEvent::Restarted(_)
+        | TimerEvent::Changed(_) => {
+            if timer.state == TimerState::Done {
+                timer.state = TimerState::Running;
+            }
+        }
+        TimerEvent::Set(_) | TimerEvent::Cancelled(_) => {}
     }
 }
 

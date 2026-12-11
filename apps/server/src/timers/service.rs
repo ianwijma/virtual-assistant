@@ -21,8 +21,9 @@ use heem_core::timers::{
 use heem_protocol::Envelope;
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    NotificationActed, NotificationAction, NotificationKind, TimerRing,
+    NotificationActed, NotificationAction, NotificationId, NotificationKind, TimerRing,
 };
+use heem_protocol::timers::{TimerExtended, TimerRestarted, TimerStopped};
 
 use super::store::{RecordContext, SqliteTimerStore};
 use crate::db::Database;
@@ -106,25 +107,29 @@ impl TimerService {
     ///   and its queued deliveries are dropped, and no second `timer.rang` is written. When
     ///   the server has no ring for that due yet, the device's one is recorded and the tick
     ///   never rings that due;
-    /// - `+1 minute` and a restart: the open rings of the timer are settled.
+    /// - `+1 minute`, a restart and a stop: the open rings of the timer are settled, once,
+    ///   when the change is stored. A resend answered as a duplicate settles nothing again.
+    ///   Settling a ring does not stop the timer: it stays ringing until a stop arrives.
     pub async fn accept(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
         let pushing_device = event.device.clone().filter(|_| event.change.is_some());
         let parsed = TimerEvent::parse(&event.kind, &event.data);
         let result = self.record(log, event)?;
-        if let (Some(device), true) = (
-            pushing_device,
-            matches!(result, Appended::Stored(_) | Appended::Duplicate(_)),
-        ) {
+        let stored = matches!(result, Appended::Stored(_));
+        let duplicate = matches!(result, Appended::Duplicate(_));
+        if let Some(device) = pushing_device {
             match parsed {
-                Some(TimerEvent::Rang(rang)) => {
+                // A duplicate ring still settles: the server may have rung first.
+                Some(TimerEvent::Rang(rang)) if stored || duplicate => {
                     self.settle_rings(&device, &rang.timer_id.0, Some(rang.due_at))
                         .await;
                 }
-                Some(TimerEvent::Extended(change)) => {
-                    self.settle_rings(&device, &change.timer_id.0, None).await;
-                }
-                Some(TimerEvent::Restarted(change)) => {
-                    self.settle_rings(&device, &change.timer_id.0, None).await;
+                // A resent change answered as a duplicate has settled its rings already.
+                Some(
+                    TimerEvent::Extended(TimerExtended { timer_id, .. })
+                    | TimerEvent::Restarted(TimerRestarted { timer_id, .. })
+                    | TimerEvent::Stopped(TimerStopped { timer_id, .. }),
+                ) if stored => {
+                    self.settle_rings(&device, &timer_id.0, None).await;
                 }
                 _ => {}
             }
@@ -232,8 +237,43 @@ impl TimerService {
                     .collect(),
                 RingPlan::Person(person) => vec![(SendTarget::Person(person.0), None)],
             };
-            let mut rings = Vec::new();
-            for (target, device) in targets {
+            if targets.is_empty() {
+                continue;
+            }
+            // The ring is written first, with the ids of the notifications it will send. If
+            // the server stops after that, a device that reconnects still gets the queued
+            // ring, and the next tick does not ring this due again.
+            let due_at = timer.next_due_at.unwrap_or(now);
+            let rings: Vec<RingRecord> = targets
+                .iter()
+                .map(|(_, device)| RingRecord {
+                    timer_id: timer.id.clone(),
+                    notification_id: NotificationId(new_id()),
+                    device: device.clone(),
+                    rang_at: now,
+                    due_at,
+                })
+                .collect();
+            // A reminder is never acknowledged: it is over, or on to its next repeat, as
+            // soon as it rang.
+            let mut events = vec![server_event(None, &rang_event(&timer, due_at, now), &timer)];
+            if timer.kind == TimerKind::Reminder {
+                let next = next_repeat_after(&timer, now, self.calendar.as_ref());
+                events.push(server_event(None, &stopped_event(&timer.id, next), &timer));
+            }
+            match self.write(&log_of(&timer), events, &rings) {
+                Ok(Appended::Stored(_)) => wrote = true,
+                Ok(other) => {
+                    // A device rang it meanwhile (decision 1381): nothing is sent.
+                    tracing::warn!("timer {} rang, not recorded: {other:?}", timer.id.0);
+                    continue;
+                }
+                Err(error) => {
+                    tracing::error!("cannot record timer {}: {error}", timer.id.0);
+                    continue;
+                }
+            }
+            for ((target, _), ring) in targets.into_iter().zip(rings) {
                 let request = SendRequest {
                     target,
                     title: title.clone(),
@@ -242,52 +282,13 @@ impl TimerService {
                     kind,
                     timer_ring: Some(TimerRing {
                         timer_id: heem_protocol::ids::TimerId(timer.id.0.clone()),
-                        due_at: timer.next_due_at.unwrap_or(now),
+                        due_at,
                     }),
+                    notification_id: Some(ring.notification_id),
                 };
-                match self.notifications.send(&actor, request).await {
-                    Ok(notification_id) => rings.push(RingRecord {
-                        timer_id: timer.id.clone(),
-                        notification_id,
-                        device,
-                        rang_at: now,
-                        due_at: timer.next_due_at.unwrap_or(now),
-                    }),
-                    Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
-                }
-            }
-            if rings.is_empty() {
-                // Nothing was sent: it stays due and the next tick tries again.
-                continue;
-            }
-            // A reminder is never acknowledged: it is over, or on to its next repeat, as
-            // soon as it rang.
-            let due_at = timer.next_due_at.unwrap_or(now);
-            let mut events = vec![server_event(None, &rang_event(&timer, due_at, now), &timer)];
-            if timer.kind == TimerKind::Reminder {
-                let next = next_repeat_after(&timer, now, self.calendar.as_ref());
-                events.push(server_event(None, &stopped_event(&timer.id, next), &timer));
-            }
-            let recorded = match self.write(&log_of(&timer), events, &rings) {
-                Ok(Appended::Stored(_)) => {
-                    wrote = true;
-                    true
-                }
-                Ok(other) => {
-                    tracing::warn!("timer {} rang, not recorded: {other:?}", timer.id.0);
-                    false
-                }
-                Err(error) => {
-                    tracing::error!("cannot record timer {}: {error}", timer.id.0);
-                    false
-                }
-            };
-            if !recorded {
-                // A device rang it meanwhile (decision 1381): this ring is not wanted.
-                for ring in &rings {
-                    if let Err(error) = self.notifications.settle(&ring.notification_id).await {
-                        tracing::error!("cannot settle a ring of timer {}: {error}", timer.id.0);
-                    }
+                // The ring stays written when the send fails: it is not rung twice.
+                if let Err(error) = self.notifications.send(&actor, request).await {
+                    tracing::error!("cannot send the ring of timer {}: {error}", timer.id.0);
                 }
             }
         }

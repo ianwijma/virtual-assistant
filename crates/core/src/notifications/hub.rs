@@ -102,6 +102,9 @@ pub struct NewNotification {
     pub arrival_override: Option<Arrival>,
     /// The timer and due time, when it is the ring of a timer.
     pub timer_ring: Option<TimerRing>,
+    /// The id the caller made, so it can be written down before the notification is sent.
+    /// The hub makes one when this is empty.
+    pub notification_id: Option<NotificationId>,
 }
 
 struct Stored {
@@ -391,6 +394,7 @@ impl NotificationHub {
             }),
             arrival_override: None,
             timer_ring: None,
+            notification_id: None,
         };
         self.post(new, now, at)
     }
@@ -638,7 +642,10 @@ impl NotificationHub {
     }
 
     fn create(&mut self, new: NewNotification, now: Timestamp) -> NotificationId {
-        let id = NotificationId((self.next_id)());
+        let id = new
+            .notification_id
+            .clone()
+            .unwrap_or_else(|| NotificationId((self.next_id)()));
         let notification = Notification {
             notification_id: id.clone(),
             owner: new.owner,
@@ -966,6 +973,7 @@ mod tests {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            notification_id: None,
         }
     }
 

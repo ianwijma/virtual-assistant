@@ -228,6 +228,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            notification_id: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -253,6 +254,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            notification_id: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -285,6 +287,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            notification_id: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -438,6 +441,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: request.announcement.then_some(Arrival::Spoken),
             timer_ring: request.timer_ring.clone(),
+            notification_id: request.notification_id.clone(),
         }
     }
 }

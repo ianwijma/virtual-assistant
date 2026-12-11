@@ -29,6 +29,9 @@ pub struct SendRequest {
     pub kind: NotificationKind,
     /// The timer and due time, when it is the ring of a timer.
     pub timer_ring: Option<TimerRing>,
+    /// An id the caller made and wrote down before sending. The sender makes one when
+    /// this is empty.
+    pub notification_id: Option<NotificationId>,
 }
 
 /// Sends notifications for tools. The server fills it in.
