@@ -7,7 +7,21 @@ export type FoundServer = {
   address: string;
   /** The fingerprint of the server's key, from its announcement. */
   fingerprint: string;
+  /** Whether this app can work with the server's protocol version. */
+  protocolCompatible: boolean;
 };
+
+/** Whether the server can be chosen: the app works with its protocol version. */
+export function canChoose(server: FoundServer): boolean {
+  return server.protocolCompatible;
+}
+
+/** The first server that can be chosen, if any. */
+export function firstChoosable(
+  servers: FoundServer[],
+): FoundServer | undefined {
+  return servers.find(canChoose);
+}
 
 /**
  * Watch for the home servers on the network, for as long as the caller wants.
@@ -27,7 +41,12 @@ export function watchServers(
     const timer = setTimeout(
       () =>
         onServers([
-          { householdName: "Home", address: "heem.local", fingerprint: "walk" },
+          {
+            householdName: "Home",
+            address: "heem.local",
+            fingerprint: "walk",
+            protocolCompatible: true,
+          },
         ]),
       600,
     );

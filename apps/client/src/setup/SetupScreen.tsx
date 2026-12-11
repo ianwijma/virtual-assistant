@@ -2,6 +2,7 @@ import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
 import {
   Banner,
+  Chip,
   ChoiceCard,
   Field,
   List,
@@ -15,7 +16,12 @@ import { connectServer } from "../chat/conversation";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
-import { type FoundServer, watchServers } from "./serverSearch";
+import {
+  canChoose,
+  type FoundServer,
+  firstChoosable,
+  watchServers,
+} from "./serverSearch";
 import { useWalk, walkVariant } from "./useWalk";
 
 const STEPS = 5;
@@ -195,8 +201,9 @@ function ServerPane(props: {
       watchServers(walk, (servers) => {
         setFound(servers);
         // Walk mode picks the first server found.
-        if (walk && servers[0] && chosen.current === "")
-          onChoose(servers[0].address, servers[0].fingerprint);
+        const first = firstChoosable(servers);
+        if (walk && first && chosen.current === "")
+          onChoose(first.address, first.fingerprint);
       }),
     [walk, onChoose],
   );
@@ -231,15 +238,21 @@ function ServerPane(props: {
         </div>
       ) : (
         <List kind="inset">
-          {found.map((server) => (
-            <Row
-              key={server.address}
-              title={server.householdName}
-              description={server.address}
-              selected={server.address === address}
-              onClick={() => onChoose(server.address, server.fingerprint)}
-            />
-          ))}
+          {found.map((server) => {
+            const choosable = canChoose(server);
+            return (
+              <Row
+                key={server.address}
+                title={server.householdName}
+                description={server.address}
+                selected={choosable && server.address === address}
+                disabled={!choosable}
+                aria-disabled={!choosable || undefined}
+                end={choosable ? undefined : <Chip>Needs an update</Chip>}
+                onClick={() => onChoose(server.address, server.fingerprint)}
+              />
+            );
+          })}
         </List>
       )}
       {props.problem && (
