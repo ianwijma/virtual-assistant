@@ -18,6 +18,7 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
+use heem_protocol::ids::Credential;
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
@@ -76,6 +77,8 @@ impl SpeechToText for ScriptedStt {
 struct Setup {
     server: RunningServer,
     client: TestClient,
+    /// The device's credential, to connect again as the same device.
+    credential: Credential,
     _folder: tempfile::TempDir,
     _sink: SmtpSink,
 }
@@ -89,7 +92,7 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
     client.set_mail_account(&sink).await;
-    client.sign_in_personal(&sink, "admin@example.org").await;
+    let granted = client.sign_in_personal(&sink, "admin@example.org").await;
     server
         .state
         .assistants
@@ -107,17 +110,26 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
         })
         .unwrap();
     let answer = |piece: &str| AiEvent::Text(piece.to_string());
-    let provider = Arc::new(ScriptedAiProvider::new(vec![vec![
-        answer("It is half past three. "),
-        answer("[[smile]]"),
-        answer("[[pause:500]]"),
-        answer("Enjoy the rest of the afternoon. "),
-        answer("The sun is out today, and the garden looks lovely. "),
-        answer("Do take a long walk before it gets dark outside."),
-        AiEvent::Done {
-            stop: StopReason::Finished,
-        },
-    ]]));
+    let provider = Arc::new(ScriptedAiProvider::new(vec![
+        vec![
+            answer("It is half past three. "),
+            answer("[[smile]]"),
+            answer("[[pause:500]]"),
+            answer("Enjoy the rest of the afternoon. "),
+            answer("The sun is out today, and the garden looks lovely. "),
+            answer("Do take a long walk before it gets dark outside."),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
+        // The answer to a request that talks over the first one.
+        vec![
+            answer("Tomorrow looks sunny."),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
+    ]));
     server
         .state
         .conversations
@@ -132,6 +144,7 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     Setup {
         server,
         client,
+        credential: granted.credential,
         _folder: folder,
         _sink: sink,
     }
@@ -334,7 +347,8 @@ async fn wake_word_alone_then_the_request_gets_a_reply() {
 }
 
 // Talking over the answer for a long time interrupts it (2000 ms of sound, then the
-// decision). The recogniser hears "stop" here, so the stop listener also ends it.
+// decision). The recogniser hears the talk-over words, which are not a stop word: they
+// are the next request, and the device's stop report lets it be answered.
 #[tokio::test]
 async fn talking_over_the_answer_interrupts() {
     // Not a stop word, so this proves the talk-over path.
@@ -376,7 +390,7 @@ async fn talking_over_the_answer_interrupts() {
         heard.states
     );
 
-    // The device has stopped: from then on no speech comes.
+    // The device has stopped playing, as a device does soon after it is told.
     setup
         .client
         .send(&Played {
@@ -385,20 +399,63 @@ async fn talking_over_the_answer_interrupts() {
             playback_stopped: true,
         })
         .await;
-    let before = heard.binaries;
+    // The talk-over words are answered: a second assistant line comes.
     collect(
         &mut setup.client,
         &mut heard,
-        Duration::from_millis(500),
+        Duration::from_secs(5),
+        |heard| heard.assistant_text().contains("Tomorrow looks sunny."),
+    )
+    .await;
+    assert!(
+        heard.heard_text().contains("and what about tomorrow"),
+        "{}",
+        heard.heard_text()
+    );
+    assert!(
+        heard.assistant_text().contains("Tomorrow looks sunny."),
+        "the talk-over request is answered: {}",
+        heard.assistant_text()
+    );
+    setup.server.shutdown().await;
+}
+
+// The connection drops while the answer plays. The same device connects again: nothing is
+// left open for it, so speech without the wake word gets nothing.
+#[tokio::test]
+async fn closed_connection_mid_answer_leaves_no_window() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it", "we should buy milk"]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| heard.states.contains(&DeviceState::Speaking) && heard.binaries > 0,
+    )
+    .await;
+    assert!(heard.states.contains(&DeviceState::Speaking));
+    drop(setup.client);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let mut again = TestClient::connect(&setup.server).await;
+    again.hello(Some(&setup.credential)).await;
+    say(&mut again, 6, 4).await;
+    let mut overheard = Heard::default();
+    collect(
+        &mut again,
+        &mut overheard,
+        Duration::from_millis(800),
         |_| false,
     )
     .await;
-    assert_eq!(heard.binaries, before, "no speech after the stop");
+    assert!(overheard.texts.is_empty(), "{:?}", overheard.texts.len());
+    assert!(overheard.states.is_empty(), "{:?}", overheard.states);
     setup.server.shutdown().await;
 }
 
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
-// device goes Idle: the word is not the start of a request (decision 1387).
+// device goes Idle: the word is not the start of a request (decision 1414).
 #[tokio::test]
 async fn stop_said_while_speaking_interrupts() {
     let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;

@@ -221,7 +221,10 @@ impl Session {
             capabilities: self.capabilities.clone(),
         };
         let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
-        self.voice_session = self.state.voice.start_session(origin, assistant, sink);
+        self.voice_session =
+            self.state
+                .voice
+                .start_session(self.connection, origin, assistant, sink);
     }
 
     /// The envelopes to send now, in order.
@@ -242,6 +245,12 @@ impl Session {
         self.turns = None;
         // Dropping the voice loop closes it.
         self.voice_session = None;
+        // The summoner has the device Idle, whatever the closed loop was doing.
+        if let Some(principal) = &self.principal {
+            self.state
+                .voice
+                .connection_closed(&principal.device, self.connection);
+        }
         self.cancel_waiting();
         if self.pending_grant.take().is_some() {
             self.principal = None;
