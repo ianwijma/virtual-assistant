@@ -19,8 +19,8 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_voice::stream::{
-    AnswerOutcome, InterruptionSettings, LoudnessGate, RequestTimeline, SummonCheck, SummonVerdict,
-    TimelineStep, VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, LoudnessGate, RequestTimeline, SummonCheck,
+    SummonVerdict, TimelineStep, VoiceAssistant,
 };
 use tokio::sync::mpsc;
 
@@ -63,11 +63,18 @@ struct ScriptedAssistant(mpsc::UnboundedSender<AnswerOutcome>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(vec![
-            "One two. ".to_owned(),
-            "Three four.".to_owned(),
-        ])))
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(AnswerStart {
+            pieces: boxed(futures::stream::iter(vec![
+                "One two. ".to_owned(),
+                "Three four.".to_owned(),
+            ])),
+            voice: Voice {
+                id: "test".into(),
+                language: "en".into(),
+            },
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -203,10 +210,6 @@ fn device_with(
             stt,
             tts,
             timelines: timelines.clone(),
-            voice: Voice {
-                id: "test".into(),
-                language: "en".into(),
-            },
             stt_settings: SttSettings {
                 language: "en".into(),
                 early_end_ms: 300,

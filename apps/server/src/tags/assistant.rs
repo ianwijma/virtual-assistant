@@ -6,7 +6,7 @@ use futures::StreamExt;
 use heem_core::character::{StrippedPiece, TagOffer, TagStripper};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::character::TagMoment;
-use heem_voice::stream::{AnswerOutcome, VoiceAssistant};
+use heem_voice::stream::{AnswerOutcome, AnswerStart, VoiceAssistant};
 
 use super::TagLogContext;
 use super::ledger::AnswerTags;
@@ -130,21 +130,22 @@ impl TaggedAssistant {
 
 #[async_trait::async_trait]
 impl VoiceAssistant for TaggedAssistant {
-    async fn answer(&self, request_text: String) -> Result<Stream<'static, String>, PortError> {
-        let pieces = self.inner.answer(request_text).await?;
+    async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
+        let start = self.inner.answer(request_text).await?;
         self.ledger.lock().unwrap().reset();
+        // The answer's own offer, or the session's when it brings none.
+        let offer = start.tag_offer.map_or_else(|| self.offer.clone(), Arc::new);
         let cutting = Cutting {
-            pieces,
+            pieces: start.pieces,
             stripper: TagStripper::new(),
             ledger: self.ledger.clone(),
-            offer: self.offer.clone(),
+            offer,
             sink: self.sink.clone(),
             context: self.context.clone(),
             ended: false,
         };
-        Ok(boxed(futures::stream::unfold(
-            cutting,
-            |mut cutting| async move {
+        Ok(AnswerStart {
+            pieces: boxed(futures::stream::unfold(cutting, |mut cutting| async move {
                 loop {
                     if cutting.ended {
                         return None;
@@ -163,8 +164,10 @@ impl VoiceAssistant for TaggedAssistant {
                         return Some((text, cutting));
                     }
                 }
-            },
-        )))
+            })),
+            voice: start.voice,
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {

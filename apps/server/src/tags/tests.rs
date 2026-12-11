@@ -17,7 +17,8 @@ use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::VoiceText;
 use heem_voice::stream::{
-    AnswerOutcome, InterruptionSettings, LoudnessGate, SummonCheck, SummonVerdict, VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, LoudnessGate, SummonCheck, SummonVerdict,
+    VoiceAssistant,
 };
 use heem_voice::tts::timings::{estimate_timings, tag_time_ms};
 use tokio::sync::mpsc;
@@ -57,18 +58,32 @@ impl SummonCheck for AlwaysForAssistant {
     }
 }
 
+/// An answer of these pieces, in the voice "test", with the session's offer.
+fn answer_start(pieces: Vec<String>) -> AnswerStart {
+    answer_start_with_offer(pieces, None)
+}
+
+/// An answer of these pieces, in the voice "test", with its own offer.
+fn answer_start_with_offer(pieces: Vec<String>, tag_offer: Option<TagOffer>) -> AnswerStart {
+    AnswerStart {
+        pieces: boxed(futures::stream::iter(pieces)),
+        voice: Voice {
+            id: "test".into(),
+            language: "en".into(),
+        },
+        tag_offer,
+    }
+}
+
 /// Answers with fixed pieces.
 struct ScriptedPieces(Vec<&'static str>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedPieces {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(
-            self.0
-                .iter()
-                .map(|piece| (*piece).to_owned())
-                .collect::<Vec<_>>(),
-        )))
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(answer_start(
+            self.0.iter().map(|piece| (*piece).to_owned()).collect(),
+        ))
     }
 
     async fn finish(&self, _outcome: AnswerOutcome) {}
@@ -143,10 +158,6 @@ async fn run(
             crate::db::Database::open_in_memory().unwrap(),
             Arc::new(FakeClock::new(Timestamp(0))),
         ),
-        voice: Voice {
-            id: "test".into(),
-            language: "en".into(),
-        },
         stt_settings: SttSettings {
             language: "en".into(),
             early_end_ms: 300,
@@ -408,10 +419,10 @@ struct KeepsOutcome(Arc<Mutex<Option<AnswerOutcome>>>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for KeepsOutcome {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(vec![
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(answer_start(vec![
             "[[wave]]Hi. Bye. [[dance-wildly]]".to_owned(),
-        ])))
+        ]))
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -424,10 +435,8 @@ struct AnswersWithSilentClause(Arc<Mutex<Option<AnswerOutcome>>>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for AnswersWithSilentClause {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(vec![
-            "[[wave]]Hi. Ready.".to_owned(),
-        ])))
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(answer_start(vec!["[[wave]]Hi. Ready.".to_owned()]))
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -455,7 +464,7 @@ async fn a_completed_answer_with_a_silent_clause_keeps_the_tags_of_heard_clauses
         Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
         context,
     );
-    let mut pieces = assistant.answer("hello".into()).await.unwrap();
+    let mut pieces = assistant.answer("hello".into()).await.unwrap().pieces;
     while pieces.next().await.is_some() {}
     {
         let mut ledger = ledger.lock().unwrap();
@@ -496,7 +505,7 @@ async fn after_an_interruption_the_history_keeps_the_tags_of_heard_clauses_only(
         Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
         context,
     );
-    let mut pieces = assistant.answer("hello".into()).await.unwrap();
+    let mut pieces = assistant.answer("hello".into()).await.unwrap().pieces;
     while pieces.next().await.is_some() {}
     assistant
         .finish(AnswerOutcome::Interrupted {
@@ -516,13 +525,61 @@ struct AnswersWith(&'static str, Arc<Mutex<Option<AnswerOutcome>>>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for AnswersWith {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(vec![self.0.to_owned()])))
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(answer_start(vec![self.0.to_owned()]))
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
         *self.1.lock().unwrap() = Some(outcome);
     }
+}
+
+/// Gives a reply with a wave tag twice: the first answer offers no figure tags, the second
+/// offers the bee's.
+struct AnswersWithOwnOffers(Mutex<u32>);
+
+#[async_trait::async_trait]
+impl VoiceAssistant for AnswersWithOwnOffers {
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        let mut answers = self.0.lock().unwrap();
+        *answers += 1;
+        let figure_tags = (*answers == 2).then(|| figure_tags_from_manifest(BEE, &[]).unwrap());
+        Ok(answer_start_with_offer(
+            vec!["[[wave]]Hi.".to_owned()],
+            Some(TagOffer::new(true, figure_tags)),
+        ))
+    }
+
+    async fn finish(&self, _outcome: AnswerOutcome) {}
+}
+
+#[tokio::test]
+async fn each_answer_checks_its_tags_against_its_own_offer() {
+    let ledger = Arc::new(Mutex::new(super::AnswerTags::default()));
+    let (sent_tx, _sent) = mpsc::unbounded_channel();
+    let context = TagLogContext {
+        assistant: "test".into(),
+        figure: Some("bee".into()),
+        model: "test".into(),
+    };
+    // The session's offer would keep the wave in both answers.
+    let assistant = super::TaggedAssistant::new(
+        Arc::new(AnswersWithOwnOffers(Mutex::new(0))),
+        ledger.clone(),
+        Arc::new(TagOffer::new(
+            true,
+            Some(figure_tags_from_manifest(BEE, &[]).unwrap()),
+        )),
+        Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
+        context,
+    );
+    let mut kept_counts = Vec::new();
+    for _ in 0..2 {
+        let mut start = assistant.answer("hello".into()).await.unwrap();
+        while start.pieces.next().await.is_some() {}
+        kept_counts.push(ledger.lock().unwrap().kept().len());
+    }
+    assert_eq!(kept_counts, [0, 1]);
 }
 
 /// Give `reply`, note its `clauses` for the voice (a clause named in `silent` gets no
@@ -551,7 +608,7 @@ async fn history_after(
         Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
         context,
     );
-    let mut pieces = assistant.answer("hello".into()).await.unwrap();
+    let mut pieces = assistant.answer("hello".into()).await.unwrap().pieces;
     while pieces.next().await.is_some() {}
     {
         let mut ledger = ledger.lock().unwrap();

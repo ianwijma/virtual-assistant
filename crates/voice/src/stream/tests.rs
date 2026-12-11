@@ -42,8 +42,12 @@ struct ScriptedAssistant {
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        self.calls.lock().unwrap().push("answer");
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        let answer_number = {
+            let mut calls = self.calls.lock().unwrap();
+            calls.push("answer");
+            calls.iter().filter(|call| **call == "answer").count()
+        };
         let pieces: Vec<String> = self
             .pieces
             .iter()
@@ -52,10 +56,18 @@ impl VoiceAssistant for ScriptedAssistant {
         let flag = Arc::new(AtomicBool::new(false));
         *self.stream_dropped.lock().unwrap() = flag.clone();
         let guard = DropFlag(flag);
-        Ok(boxed(futures::stream::iter(pieces).map(move |piece| {
-            let _guard = &guard;
-            piece
-        })))
+        Ok(AnswerStart {
+            pieces: boxed(futures::stream::iter(pieces).map(move |piece| {
+                let _guard = &guard;
+                piece
+            })),
+            // Each answer has a voice of its own.
+            voice: Voice {
+                id: format!("voice-{answer_number}"),
+                language: "en".into(),
+            },
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -258,10 +270,6 @@ fn run_checked(
     let voice_loop = VoiceLoop::new(
         stt,
         tts,
-        Voice {
-            id: "test".into(),
-            language: "en".into(),
-        },
         SttSettings {
             language: "en".into(),
             early_end_ms: 300,
@@ -1013,6 +1021,48 @@ fn the_speech_start_of_an_interrupting_request_goes_to_its_own_timeline() {
             .count(),
         1
     );
+}
+
+/// Notes the voice of every answer it is asked to speak.
+struct NotesVoices {
+    voices: Arc<Mutex<Vec<String>>>,
+    inner: FakeTextToSpeech,
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for NotesVoices {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        self.voices.lock().unwrap().push(voice.id.clone());
+        self.inner.speak(voice, clauses).await
+    }
+}
+
+#[test]
+fn each_answer_is_spoken_with_its_own_voice() {
+    let (stt, _received) = RecordingStt::new(vec![SttEvent::EndOfTurn {
+        text: "wait".into(),
+    }]);
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let voices = Arc::new(Mutex::new(Vec::new()));
+    let tts = Arc::new(NotesVoices {
+        voices: voices.clone(),
+        inner: FakeTextToSpeech::new(),
+    });
+    let run = run_with(Arc::new(stt), tts, vec!["One two. ", "Three four."], inputs);
+
+    assert_eq!(
+        run.calls.iter().filter(|call| **call == "answer").count(),
+        2
+    );
+    assert_eq!(*voices.lock().unwrap(), ["voice-1", "voice-2"]);
 }
 
 #[test]
