@@ -5,6 +5,7 @@
 //! `HEEM_CLIENT_FAKE=1`.
 
 mod fake_core;
+mod figures;
 mod storage;
 mod stored_server;
 // Only a desktop starts the timers runner.
@@ -159,6 +160,12 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
     let core = core
         .with_stores(store.clone(), store.clone())
         .with_sync(sync);
+    // The figure files service acts on the figures the server tells, one
+    // message at a time in the order they came. It knows the server the app is
+    // connected to, and only with a pinned key.
+    let connection = figures::connection_source(kept.clone(), store.clone());
+    let figure_queue = figures::start(figures::FigureService::new(connection, &store));
+    let core = core.with_server_message_observer(move |text| figure_queue.push(text));
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
         let pinned = pinned.clone();

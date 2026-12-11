@@ -147,11 +147,16 @@ pub struct RelayCore {
     last_page_store: Option<Arc<dyn LastPageStore>>,
     /// The device's side of sync, when the host gives one.
     sync: Option<Arc<SyncClient>>,
+    /// Told the text of every message from the server, before it is forwarded.
+    server_message_observer: Option<ServerMessageObserver>,
     /// How often the outbox is checked while connected.
     outbox_interval: Duration,
     connect_requests: UnboundedSender<Request>,
     connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
+
+/// What the host does with the text of a message from the server.
+type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// A `session.connect` of the UI: its id, the server, and its attempt number.
 type Request = (MessageId, Connect, u64);
@@ -184,6 +189,7 @@ impl RelayCore {
             sign_in_store: None,
             last_page_store: None,
             sync: None,
+            server_message_observer: None,
             outbox_interval: OUTBOX_CHECK_INTERVAL,
             connect_requests,
             connect_inbox: Mutex::new(Some(inbox)),
@@ -208,6 +214,17 @@ impl RelayCore {
     /// messages still reach the UI. Without it the relay does no sync.
     pub fn with_sync(mut self, sync: SyncClient) -> Self {
         self.sync = Some(Arc::new(sync));
+        self
+    }
+
+    /// Call `observer` with the text of every message from the server, before
+    /// the relay forwards it. The host uses it to act on a message type the
+    /// page does not handle. It must not block.
+    pub fn with_server_message_observer(
+        mut self,
+        observer: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Self {
+        self.server_message_observer = Some(Arc::new(observer));
         self
     }
 
@@ -485,6 +502,9 @@ impl RelayCore {
                 Either::Left((Either::Right((None, _)), _)) => break,
             };
             let Frame::Text(text) = frame else { continue };
+            if let Some(observer) = &self.server_message_observer {
+                observer(&text);
+            }
             let Ok(mut envelope) = Envelope::from_json(&text) else {
                 continue;
             };

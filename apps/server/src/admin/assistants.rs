@@ -16,7 +16,6 @@ use heem_protocol::admin::{
     ModuleChoice, RemoveAssistant, WakePhrase,
 };
 use heem_protocol::admin_logs::AdminAccessKind;
-use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
 
@@ -624,15 +623,12 @@ impl Admin {
             })
             .collect();
         for device in targets {
-            match self.assistants.assigned_to(&device) {
-                Ok(assistants) => {
-                    let id = self.next_id();
-                    if let Ok(envelope) = Envelope::new(id, &AssistantsAssigned { assistants }) {
-                        self.registry.send_to_device(&device, envelope);
-                    }
-                }
-                Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
-            }
+            crate::figures::send_assistants_and_figures_to_device(
+                &self.registry,
+                &self.assistants,
+                &device,
+                || self.next_id(),
+            );
         }
     }
 }
@@ -889,6 +885,7 @@ mod tests {
         let setup = setup();
         let id = create(&setup, &setup.admin, draft(&setup.admin, DeviceChoice::All)).await;
         assert_eq!(setup.harness.next().kind, "assistants.assigned");
+        assert_eq!(setup.harness.next().kind, "figure_files.assistant_figures");
         // The connected device d1 hears of the rename.
         let mut renamed = draft(&setup.admin, DeviceChoice::All);
         renamed.name = "Renamed".into();
@@ -910,6 +907,7 @@ mod tests {
             assigned.body["assistants"][0]["wake_phrases"][0]["spellings"][1],
             "hay jeff"
         );
+        assert_eq!(setup.harness.next().kind, "figure_files.assistant_figures");
 
         setup
             .harness

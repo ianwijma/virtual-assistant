@@ -958,6 +958,40 @@ export type AudioFrame = {
  */
 samples: Array<number>, };
 
+export type FigurePackageRef = { 
+/**
+ * The figure, for example `axolotl`.
+ */
+figure_id: string, 
+/**
+ * The version of the figure.
+ */
+figure_version: string, 
+/**
+ * The SHA-256 of the package's zip, as lower-case hex.
+ */
+package_hash: string, 
+/**
+ * The choice made for each option: option name to choice name.
+ */
+choices: { [key in string]: string }, };
+
+export type AssistantFigure = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, 
+/**
+ * Its figure. `None` means the assistant shows the sound wave.
+ */
+figure: FigurePackageRef | null, };
+
+export type AssistantFigures = { 
+/**
+ * One entry per assistant on the device.
+ */
+assistants: Array<AssistantFigure>, };
+
 export type BonePose = { 
 /**
  * The humanoid bone name, for example `hips` or `head`.
@@ -2414,6 +2448,7 @@ export type Messages = {
   "character.tag": TagEvent,
   "health.ping": Ping,
   "health.pong": Pong,
+  "figure_files.assistant_figures": AssistantFigures,
   "admin.refused": AdminRefused,
   "assistants.list": ListAssistants,
   "assistants.listed": AssistantsListed,

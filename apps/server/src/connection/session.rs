@@ -9,7 +9,6 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
-use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -45,6 +44,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::registry::{Command, ConnectionId, ConnectionSink};
 use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
+use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -714,8 +714,11 @@ impl Session {
         let Some(principal) = &self.principal else {
             return Ok(());
         };
-        let assistants = self.state.assistants.assigned_to(&principal.device)?;
-        self.send(&AssistantsAssigned { assistants });
+        // One read, so the list and the figures describe the same assistants.
+        let (assigned, figures) =
+            assistants_and_figures_of_device(&self.state.assistants, &principal.device)?;
+        self.send(&assigned);
+        self.send(&figures);
         Ok(())
     }
 

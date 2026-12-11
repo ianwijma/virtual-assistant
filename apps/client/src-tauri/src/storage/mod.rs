@@ -1,6 +1,7 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+mod figure_packages;
 pub mod lists;
 pub mod signed_in_device;
 pub mod timers;
@@ -8,7 +9,7 @@ pub mod timers;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -96,9 +97,31 @@ fn make_private(_path: &Path) -> std::io::Result<()> {
 #[derive(Clone)]
 pub struct DeviceStore {
     connection: Arc<Mutex<Connection>>,
+    /// Where the zips of figure packages are kept: `figures`, next to the file.
+    figures_folder: PathBuf,
 }
 
 impl DeviceStore {
+    /// The kept sign-in, read at once. `SignInStore::kept` is this, for code
+    /// that is not async.
+    pub fn kept_now(&self) -> Result<Option<KeptSignIn>, PortError> {
+        self.lock()?
+            .query_row(
+                "SELECT server_address, server_key_fingerprint, credential \
+                 FROM kept_sign_in WHERE id = 1",
+                [],
+                |row| {
+                    Ok(KeptSignIn {
+                        address: row.get(0)?,
+                        server_key_fingerprint: row.get(1)?,
+                        credential: Credential(row.get(2)?),
+                    })
+                },
+            )
+            .optional()
+            .map_err(port_error)
+    }
+
     /// Open (or create) the file and bring it to the latest migration.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, PortError> {
         let path = path.as_ref();
@@ -121,6 +144,7 @@ impl DeviceStore {
             .map_err(|e| PortError::other(format!("device store migration: {e}")))?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            figures_folder: path.with_file_name("figures"),
         })
     }
 
@@ -372,21 +396,7 @@ impl SavedEventStore for DeviceStore {
 #[async_trait::async_trait]
 impl SignInStore for DeviceStore {
     async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
-        self.lock()?
-            .query_row(
-                "SELECT server_address, server_key_fingerprint, credential \
-                 FROM kept_sign_in WHERE id = 1",
-                [],
-                |row| {
-                    Ok(KeptSignIn {
-                        address: row.get(0)?,
-                        server_key_fingerprint: row.get(1)?,
-                        credential: Credential(row.get(2)?),
-                    })
-                },
-            )
-            .optional()
-            .map_err(port_error)
+        self.kept_now()
     }
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key

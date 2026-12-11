@@ -970,7 +970,7 @@ A building thread. A backend package: the server names an assistant's figure by 
 
 - The message that tells a device the figure of each of its assistants: id, version, hash and choices, from the assistant record (Assistant voice and character).
 - The figure's zip served by hash over the server's HTTPS, and kept by the device in its store, so it is fetched once.
-- The three figures that ship in the app are used without a fetch.
+- A shipped figure handed to the core is used without a fetch; the app itself ships none and fetches each figure once (decision 1413).
 - The message in a file of its own (`crates/protocol/src/figure_files.rs`); the server part in `apps/server/src/figures`; the device side in `crates/core/src/figures`.
 
 - Telling a device its figures on connect needs a hook in the connection, and serving the zip needs an HTTPS route in S2's `apps/server/src/bootstrap/routes.rs`; both by small wiring pull requests of their own, which rebase on whichever dispatch change landed first.

@@ -8,6 +8,7 @@ pub mod character;
 pub mod devices;
 mod envelope;
 pub mod figure;
+pub mod figure_files;
 pub mod health;
 pub mod ids;
 pub mod layouts;

@@ -452,12 +452,17 @@ impl AssistantStore {
     /// What a device is told about its assistants: the ones assigned to it and
     /// the ones on every device.
     pub fn assigned_to(&self, device: &DeviceId) -> Result<Vec<AssignedAssistant>, PortError> {
-        Ok(self
-            .for_device(device)?
-            .into_iter()
+        Ok(Self::assigned(&self.for_device(device)?))
+    }
+
+    /// What a device is told about the given assistants, which the caller read
+    /// once (for example with `for_device`).
+    pub fn assigned(assistants: &[Assistant]) -> Vec<AssignedAssistant> {
+        assistants
+            .iter()
             .map(|assistant| AssignedAssistant {
-                assistant: assistant.id,
-                name: assistant.name,
+                assistant: assistant.id.clone(),
+                name: assistant.name.clone(),
                 wake_phrases: assistant
                     .wake_phrases
                     .iter()
@@ -466,7 +471,7 @@ impl AssistantStore {
                     })
                     .collect(),
             })
-            .collect())
+            .collect()
     }
 
     /// One assistant. `None` when there is none with this id.

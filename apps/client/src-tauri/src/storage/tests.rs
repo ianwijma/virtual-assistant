@@ -144,6 +144,72 @@ fn session(log: &Arc<MemoryEventLog>, device: &str) -> SyncSession {
     )
 }
 
+#[test]
+fn figure_files_survive_a_restart_and_a_damaged_zip_is_fetched_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use heem_core::figures::port::{FetchError, FigurePackageFetch};
+    use heem_core::figures::{FigureFiles, PackageSource, ShippedFigures, package_hash};
+    use heem_protocol::figure_files::{AssistantFigure, AssistantFigures, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    struct CountingFetch(Arc<AtomicUsize>);
+
+    #[async_trait::async_trait]
+    impl FigurePackageFetch for CountingFetch {
+        async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(include_bytes!("../../../../../figures/axolotl/package/axolotl.zip").to_vec())
+        }
+    }
+
+    let zip = include_bytes!("../../../../../figures/axolotl/package/axolotl.zip");
+    let wanted = package_hash(zip);
+    let assistant_id = AssistantId("assistant-1".to_string());
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let (dir, path) = store_file();
+    let service = |path: &Path| {
+        FigureFiles::new(
+            CountingFetch(fetches.clone()),
+            DeviceStore::open(path).unwrap(),
+            ShippedFigures::default(),
+        )
+    };
+
+    let mut first = service(&path);
+    first.apply(AssistantFigures {
+        assistants: vec![AssistantFigure {
+            assistant_id: assistant_id.clone(),
+            figure: Some(FigurePackageRef {
+                figure_id: "axolotl".to_string(),
+                figure_version: "1".to_string(),
+                package_hash: wanted.clone(),
+                choices: [("colour".to_string(), "pink".to_string())].into(),
+            }),
+        }],
+    });
+    let loaded = block_on(first.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Fetched);
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    drop(first);
+
+    // A new start, without being told again.
+    let second = service(&path);
+    let figure = second.figure_of(&assistant_id).expect("figure kept");
+    assert_eq!(
+        figure.choices.get("colour").map(String::as_str),
+        Some("pink")
+    );
+    let loaded = block_on(second.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Stored);
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+    std::fs::write(dir.path().join(format!("figures/{wanted}.zip")), b"garbage").unwrap();
+    let loaded = block_on(second.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Fetched);
+    assert_eq!(fetches.load(Ordering::SeqCst), 2);
+}
+
 fn ids(changes: &[Change]) -> Vec<String> {
     changes.iter().map(|c| c.change.0.clone()).collect()
 }
@@ -526,4 +592,151 @@ fn survives_a_restart_and_catches_up() {
         assert!(client.on_push_result(result).await.unwrap().is_empty());
         assert!(client.waiting().await.unwrap().is_empty());
     });
+}
+
+#[test]
+fn the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows() {
+    use heem_core::figures::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+    use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    let (dir, path) = store_file();
+    let store = open(&path);
+    let keep = |hash_byte: &str, figure_id: &str, version: &str| {
+        let package_hash = hash_byte.repeat(32);
+        FigurePackageStore::keep(
+            &*store,
+            StoredFigurePackage {
+                package_hash: package_hash.clone(),
+                figure_id: figure_id.to_string(),
+                figure_version: version.to_string(),
+            },
+            vec![1, 2, 3],
+        );
+        package_hash
+    };
+    let assigned = keep("aa", "axolotl", "2");
+    let earlier_version = keep("bb", "axolotl", "1");
+    let old_unshown = keep("cc", "bee", "1");
+    let recent_unshown = keep("dd", "butterfly", "1");
+    store.replace_assistant_figures(&[AssistantFigure {
+        assistant_id: AssistantId("assistant-1".to_string()),
+        figure: Some(FigurePackageRef {
+            figure_id: "axolotl".to_string(),
+            figure_version: "2".to_string(),
+            package_hash: assigned.clone(),
+            choices: Default::default(),
+        }),
+    }]);
+    let now = 100 * 24 * 60 * 60 * 1000;
+    let days_ago = |days: i64| now - days * 24 * 60 * 60 * 1000;
+    for (hash, last_used) in [
+        (&assigned, days_ago(90)),
+        (&earlier_version, days_ago(90)),
+        (&old_unshown, days_ago(31)),
+        (&recent_unshown, days_ago(29)),
+    ] {
+        store
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
+                rusqlite::params![hash, last_used],
+            )
+            .unwrap();
+    }
+    let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
+
+    store.remove_unused_figure_packages_at(now, &Default::default());
+
+    assert!(store.stored(&assigned).is_some());
+    assert!(store.stored(&earlier_version).is_some());
+    assert!(store.stored(&recent_unshown).is_some());
+    assert!(store.stored(&old_unshown).is_none());
+    assert!(!file_of(&old_unshown).exists());
+    assert!(file_of(&assigned).exists());
+    assert!(file_of(&earlier_version).exists());
+    assert!(file_of(&recent_unshown).exists());
+}
+
+#[test]
+fn the_clean_up_keeps_the_package_in_use_and_one_earlier_version_of_a_shown_figure() {
+    use heem_core::figures::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+    use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    let (dir, path) = store_file();
+    let store = open(&path);
+    let keep = |hash_byte: &str, version: &str| {
+        let package_hash = hash_byte.repeat(32);
+        FigurePackageStore::keep(
+            &*store,
+            StoredFigurePackage {
+                package_hash: package_hash.clone(),
+                figure_id: "axolotl".to_string(),
+                figure_version: version.to_string(),
+            },
+            vec![1, 2, 3],
+        );
+        package_hash
+    };
+    let assigned = keep("aa", "3");
+    let earlier = keep("bb", "2");
+    let older = keep("cc", "1");
+    let in_flight = keep("dd", "0");
+    store.replace_assistant_figures(&[AssistantFigure {
+        assistant_id: AssistantId("assistant-1".to_string()),
+        figure: Some(FigurePackageRef {
+            figure_id: "axolotl".to_string(),
+            figure_version: "3".to_string(),
+            package_hash: assigned.clone(),
+            choices: Default::default(),
+        }),
+    }]);
+    let now = 1000 * 24 * 60 * 60 * 1000;
+    for (hash, last_used) in [
+        (&assigned, 1),
+        (&earlier, 3_000),
+        (&older, 2_000),
+        (&in_flight, 1_000),
+    ] {
+        store
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
+                rusqlite::params![hash, last_used],
+            )
+            .unwrap();
+    }
+    let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
+
+    store.remove_unused_figure_packages_at(now, &[in_flight.clone()].into_iter().collect());
+
+    assert!(file_of(&assigned).exists());
+    assert!(file_of(&earlier).exists());
+    assert!(file_of(&in_flight).exists());
+    assert!(!file_of(&older).exists());
+    assert!(store.stored(&older).is_none());
+    assert!(store.stored(&earlier).is_some());
+}
+
+#[test]
+fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
+    use heem_core::figures::{FigurePackageStore, StoredFigurePackage};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let package_hash = "ab".repeat(32);
+    FigurePackageStore::keep(
+        &*store,
+        StoredFigurePackage {
+            package_hash: package_hash.clone(),
+            figure_id: "axolotl".to_string(),
+            figure_version: "1".to_string(),
+        },
+        vec![1, 2, 3],
+    );
+    assert_eq!(store.stored(&package_hash), Some(vec![1, 2, 3]));
+    assert_eq!(store.stored(&"cd".repeat(32)), None);
 }
