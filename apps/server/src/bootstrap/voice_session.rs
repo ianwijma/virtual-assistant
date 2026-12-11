@@ -61,12 +61,18 @@ pub struct VoiceEngines {
     pub speech_gate: Arc<dyn Fn() -> Box<dyn SpeechGate> + Send + Sync>,
 }
 
+/// The engines the server holds, and how many times they have changed.
+struct VoiceSlot {
+    engines: Option<VoiceEngines>,
+    revision: u64,
+}
+
 /// What the server needs to start a voice loop for a device, and the engines it runs on.
 pub struct VoiceWiring {
-    engines: Mutex<Option<VoiceEngines>>,
-    /// Counts the changes of the voice slot (new engines or cleared). A session started
-    /// at an older count is stale.
-    slot_changes: AtomicU64,
+    /// The voice slot: the engines and the count of its changes (new engines or
+    /// cleared), under one lock so they never disagree. A session started at an older
+    /// count is stale.
+    slot: Mutex<VoiceSlot>,
     database: Database,
     clock: Arc<dyn Clock>,
     assistants: Arc<AssistantStore>,
@@ -92,8 +98,10 @@ impl VoiceWiring {
         wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     ) -> Self {
         Self {
-            engines: Mutex::new(None),
-            slot_changes: AtomicU64::new(0),
+            slot: Mutex::new(VoiceSlot {
+                engines: None,
+                revision: 0,
+            }),
             settings: SqliteSettingStore::new(database.clone()),
             database,
             clock,
@@ -130,23 +138,41 @@ impl VoiceWiring {
     }
 
     /// Give the server its speech engines. They are kept in memory only.
-    pub fn set_engines(&self, engines: VoiceEngines) {
-        *self.engines.lock().unwrap() = Some(engines);
-        self.slot_changes.fetch_add(1, Ordering::SeqCst);
+    /// Returns the slot's new revision.
+    pub fn set_engines(&self, engines: VoiceEngines) -> u64 {
+        let mut slot = self.slot.lock().unwrap();
+        slot.engines = Some(engines);
+        slot.revision += 1;
+        slot.revision
     }
 
     /// Take the engines away: a provider was cleared or a side is missing, so a new
     /// voice session must not start on a stale pair. Loops already running keep theirs
     /// until the connection recycles them (see [`Self::stale_and_idle`]).
-    pub fn clear_engines(&self) {
-        *self.engines.lock().unwrap() = None;
-        self.slot_changes.fetch_add(1, Ordering::SeqCst);
+    pub fn clear_engines(&self) -> u64 {
+        let mut slot = self.slot.lock().unwrap();
+        slot.engines = None;
+        slot.revision += 1;
+        slot.revision
+    }
+
+    /// Take the engines away only when the slot is still at `expected`, in one critical
+    /// section: no install can land between the check and the clear. Returns the new
+    /// revision, or `None` when the slot had changed and was left alone.
+    pub fn clear_if_revision(&self, expected: u64) -> Option<u64> {
+        let mut slot = self.slot.lock().unwrap();
+        if slot.revision != expected {
+            return None;
+        }
+        slot.engines = None;
+        slot.revision += 1;
+        Some(slot.revision)
     }
 
     /// How many times the voice slot has changed. A connection notes it before it starts
     /// a session; a later change makes that session stale.
     pub fn slot_changes(&self) -> u64 {
-        self.slot_changes.load(Ordering::SeqCst)
+        self.slot.lock().unwrap().revision
     }
 
     /// Whether a session started at `started_at` (a [`Self::slot_changes`] count) runs on
@@ -159,7 +185,7 @@ impl VoiceWiring {
 
     /// Enrolment over the voice store and the matcher. `None` when there are no engines.
     pub fn enrolment(&self) -> Option<Enrolment> {
-        let engines = self.engines.lock().unwrap().clone()?;
+        let engines = self.slot.lock().unwrap().engines.clone()?;
         Some(Enrolment::new(
             self.voice_store.clone(),
             engines.speaker_matcher,
@@ -177,7 +203,7 @@ impl VoiceWiring {
         assistant: AssistantId,
         sink: Arc<dyn VoiceSink>,
     ) -> Option<VoiceSession> {
-        let engines = self.engines.lock().unwrap().clone()?;
+        let engines = self.slot.lock().unwrap().engines.clone()?;
         let record = match self.assistants.get(&assistant) {
             Ok(Some(record)) => record,
             Ok(None) => return None,
