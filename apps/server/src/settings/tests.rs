@@ -555,9 +555,26 @@ fn an_own_accent_is_refused_for_the_household_and_kept_for_a_person() {
         let person = SettingOwner::Person(PersonId("p".to_string()));
         let own = json!({
             "accent_name": "own",
-            "accent_own_first_colour": "#112233",
-            "accent_own_second_colour": "#445566"
+            "accent_own_first_light_colour": "#112233",
+            "accent_own_first_dark_colour": "#223344",
+            "accent_own_second_light_colour": "#445566",
+            "accent_own_second_dark_colour": "#556677"
         });
+        let not_hex = json!({
+            "accent_name": "own",
+            "accent_own_first_dark_colour": "teal"
+        });
+        let refused = service
+            .save(
+                &actor,
+                vec![SettingWrite {
+                    owner: person.clone(),
+                    ..write("p0", "accent", not_hex, None)
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(refused.applied.is_empty() && refused.invalid.len() == 1);
         let saved = service
             .save(
                 &actor,

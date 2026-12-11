@@ -182,8 +182,10 @@ pub const SETTINGS: &[SettingDefinition] = &[
         scopes: HOUSEHOLD_PERSON_DEVICE,
         shape: SettingShape::Columns(&[
             column("accent_name", ColumnType::Choice(PERSON_ACCENTS)),
-            column("accent_own_first_colour", ColumnType::Colour),
-            column("accent_own_second_colour", ColumnType::Colour),
+            column("accent_own_first_light_colour", ColumnType::Colour),
+            column("accent_own_first_dark_colour", ColumnType::Colour),
+            column("accent_own_second_light_colour", ColumnType::Colour),
+            column("accent_own_second_dark_colour", ColumnType::Colour),
         ]),
     },
     single!(
@@ -816,7 +818,7 @@ mod tests {
 
     #[test]
     fn only_a_person_may_have_an_own_accent() {
-        let own = json!({"accent_name": "own", "accent_own_first_colour": "#112233"});
+        let own = json!({"accent_name": "own", "accent_own_first_light_colour": "#112233"});
         assert!(cells("accent", SettingScope::Person, own.clone()).is_ok());
         for scope in [SettingScope::Household, SettingScope::Device] {
             assert!(cells("accent", scope, json!({"accent_name": "own"})).is_err());
