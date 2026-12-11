@@ -276,31 +276,43 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
+Notifications (suggested answers):
+
+34. Who speaks a notification that arrives "spoken" (a notification with
+    `Arrival::Spoken`, an announcement)? The server sends
+    `notifications.delivered` with the arrival, and no design file says
+    whether the server also speaks it over the voice path or the device
+    speaks it itself. For now the phone only shows it, on the audible
+    notification channel, and does not speak it.
+    Suggested answer: the server speaks it over the voice path, like any
+    answer, so every device with a voice path needs nothing of its own.
+    (from 3. Later) [notifications]
+
 ## 1. Now
 
 ## 2. Next
 
 ### Described screens
 
-34. Which base components does the catalog hold at the first release, and
+35. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-35. How is what a person enters in a composed card checked and sent back to
+36. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-36. The advanced line of a conversation shows "Tools: ..." (decision 675),
+37. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
-37. Which component is the assistant's card on top of the Overview? The
+38. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
    Feedback (owner, 2026-12-09): keep the notification row for now; a
    component thread designs the card.
-38. Which package builds the desktop's listening setting, push-to-talk
+39. Which package builds the desktop's listening setting, push-to-talk
    and lock check (decision 1451)? No package owns the desktop app's
    settings yet; the gap is listed in the work packages as "not yet
    assigned". [desktop] [voice]
@@ -313,15 +325,15 @@ Admin pages: a member's own things (suggested answers):
 
 ### Data and settings
 
-39. Sealed data and a password manager, after the first release: data
+40. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-40. How often is a ping sent, and after how long without an answer does a
+41. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
    For now the native client pings every 15 s, counts a connection lost
    after 30 s without any frame, and gives a dial 10 s.
-41. Where does an archived conversation show, and how long after it is
+42. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -329,35 +341,26 @@ Admin pages: a member's own things (suggested answers):
 
 ### Voice and the character
 
-42. Which default strictness replaces the interim one after a test in a
+43. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-43. Which default wake word sensitivity replaces the interim one after a
+44. Which default wake word sensitivity replaces the interim one after a
    test in a real room? Until then it is 0.8. Set during the build, after
    that test. [wake word]
-44. How long before a conversation closes does the character start
+45. How long before a conversation closes does the character start
    winding down? The design says "shortly before". Until the final time
    is set after it is seen on a device, the server wiring passes 5
    seconds. [summoning]
-45. How long are the rows of the summoning log, the access-log entries
+46. How long are the rows of the summoning log, the access-log entries
    and the settings audit entries kept, and is speech without a wake
    word on an idle device stored at all? Every event is now one row, and
    nothing is deleted. The access log and the settings audit log are
    decided together with this. [summoning], [identity], [settings]
-46. Who sets the time after which a conversation on a personal device
+47. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
    For now a personal device uses the same time as a household device.
    [summoning]
-47. Who speaks a notification that arrives "spoken" (a notification with
-   `Arrival::Spoken`, an announcement)? The server sends
-   `notifications.delivered` with the arrival, and no design file says
-   whether the server also speaks it over the voice path or the device
-   speaks it itself. For now the phone only shows it, on the audible
-   notification channel, and does not speak it. Suggested answer: the
-   server speaks it over the voice path, like any answer, so every
-   device with a voice path needs nothing of its own. [notifications]
-
 ### The harness and memory
 
 48. After the first release: may an assistant search a person's past
