@@ -36,10 +36,15 @@ export function useDevices(
   // Which load is the newest; an older answer is dropped.
   const loadId = useRef(0);
 
-  const reload = useCallback(() => {
+  /** Loads the lists; the promise settles when this load is done. */
+  const load = useCallback((): Promise<void> => {
     loadId.current += 1;
     const mine = loadId.current;
-    Promise.all([api.listDevices(), api.listWaiting(), api.listInvites()]).then(
+    return Promise.all([
+      api.listDevices(),
+      api.listWaiting(),
+      api.listInvites(),
+    ]).then(
       ([listed, waitingListed, invitesListed]) => {
         if (mine !== loadId.current) return;
         setDevices(listed);
@@ -53,6 +58,9 @@ export function useDevices(
       },
     );
   }, [api]);
+  const reload = useCallback(() => {
+    void load();
+  }, [load]);
 
   // Not enabled (a member): nothing is asked.
   useEffect(() => {
@@ -62,9 +70,22 @@ export function useDevices(
   // While the Devices destination is open, a device that asks to join shows up.
   useEffect(() => {
     if (!enabled || !watching) return;
-    const timer = setInterval(reload, WATCH_MILLISECONDS);
-    return () => clearInterval(timer);
-  }, [enabled, watching, reload]);
+    // The next poll waits until the current load has settled.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = () => {
+      timer = setTimeout(() => {
+        load().then(() => {
+          if (!stopped) poll();
+        });
+      }, WATCH_MILLISECONDS);
+    };
+    poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [enabled, watching, load]);
 
   const withdraw = useCallback(
     (code: string) => {

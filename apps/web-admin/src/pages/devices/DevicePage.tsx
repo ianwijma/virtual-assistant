@@ -27,6 +27,7 @@ import {
   type SettingLine,
   type SettingsState,
   stateOf,
+  wireKey,
 } from "./deviceSettings";
 import { problemLine } from "./SheetOverlay";
 
@@ -43,6 +44,16 @@ type Loaded = {
 
 const ROOM_LIST_ID = "device-room-names";
 
+/** Every half hour of the day as HH:MM, and the saved time when it is not one of them. */
+function timeOptions(current: string): { value: string; label: string }[] {
+  const times = Array.from({ length: 48 }, (_, half) => {
+    const hour = String(Math.floor(half / 2)).padStart(2, "0");
+    return `${hour}:${half % 2 === 0 ? "00" : "30"}`;
+  });
+  if (!times.includes(current)) times.push(current);
+  return times.sort().map((time) => ({ value: time, label: time }));
+}
+
 /**
  * One device: its name and room, its settings by kind, and removing it. The
  * changes are saved together with the Save bar: only what changed is sent.
@@ -54,8 +65,10 @@ export function DevicePage(props: {
   onChanged: () => void;
   /** The device was removed: the caller reloads and leaves the page. */
   onRemoved: () => void;
+  /** Whether the refreshed devices list says the device is online; the loaded record's value is used until it is known. */
+  connected?: boolean;
 }) {
-  const { api, device, onChanged, onRemoved } = props;
+  const { api, device, onChanged, onRemoved, connected } = props;
   const [loaded, setLoaded] = useState<Loaded>();
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
@@ -144,15 +157,15 @@ export function DevicePage(props: {
       }
       if (settingChanges.length > 0) {
         const denied = await api.writeSettings(device, settingChanges);
-        for (const { setting_key } of settingChanges) {
-          if (!denied.includes(setting_key)) {
-            next.settings[setting_key] = draft.settings[setting_key];
+        for (const key of Object.keys(draft.settings)) {
+          if (!denied.includes(wireKey(key))) {
+            next.settings[key] = draft.settings[key];
           }
         }
         if (denied.length > 0) {
           const titles = groups
             .flatMap((group) => group.lines)
-            .filter((line) => denied.includes(line.key))
+            .filter((line) => denied.includes(wireKey(line.key)))
             .map((line) => line.title);
           setProblem(`The server did not save: ${titles.join(", ")}.`);
         }
@@ -189,6 +202,25 @@ export function DevicePage(props: {
   const renderLine = (line: SettingLine) => {
     const value = draft.settings[line.key];
     const changed = saved.settings[line.key] !== value;
+    if (
+      line.onlyWhen &&
+      draft.settings[line.onlyWhen.key] !== line.onlyWhen.value
+    ) {
+      return null;
+    }
+    if (line.control === "time") {
+      return (
+        <SettingsLine key={line.key}>
+          <Select
+            label={line.title}
+            changed={changed}
+            options={timeOptions(value as string)}
+            value={value as string}
+            onValueChange={(next) => setSetting(line.key, next)}
+          />
+        </SettingsLine>
+      );
+    }
     if (line.control === "switch") {
       return (
         <Setting
@@ -253,7 +285,7 @@ export function DevicePage(props: {
     );
   };
 
-  const online = record.device.connected;
+  const online = connected ?? record.device.connected;
   return (
     <>
       <PageHead

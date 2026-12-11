@@ -7,9 +7,11 @@ export type SettingsState = Record<string, SettingState>;
 export type SettingLine = {
   key: string;
   title: string;
-  control: "segmented" | "select" | "switch" | "seconds";
+  control: "segmented" | "select" | "switch" | "seconds" | "time";
   options?: { value: string; label: string }[];
   description?: string;
+  /** The line shows only while another line has this value. */
+  onlyWhen?: { key: string; value: SettingState };
   /**
    * Provisional: what the line shows while the server keeps no value for the
    * key. The docs name no default; these follow the mockup.
@@ -64,6 +66,30 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         fallback: "follow_device",
       },
       {
+        key: "night_starts_at",
+        title: "Dark from",
+        control: "time",
+        onlyWhen: { key: "light_and_dark", value: "time_of_day" },
+        fallback: "21:00",
+      },
+      {
+        key: "night_ends_at",
+        title: "Light from",
+        control: "time",
+        onlyWhen: { key: "light_and_dark", value: "time_of_day" },
+        fallback: "07:00",
+      },
+      {
+        key: "night_screen",
+        title: "Night screen",
+        control: "segmented",
+        options: [
+          { value: "clock", label: "Clock" },
+          { value: "figure_asleep", label: "Figure asleep" },
+        ],
+        fallback: "clock",
+      },
+      {
         key: "glass_level",
         title: "Glass",
         control: "segmented",
@@ -114,6 +140,12 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         fallback: 10,
       },
       {
+        key: "conversation_close_seconds",
+        title: "Conversation closes after",
+        control: "seconds",
+        fallback: 30,
+      },
+      {
         key: "idle_figure_changes",
         title: "Idle figure changes by itself",
         control: "switch",
@@ -151,9 +183,24 @@ export function groupsOf(kind: DeviceKind, form?: DeviceForm): SettingGroup[] {
   ];
 }
 
-/** Every key of the groups. */
+/**
+ * The night screen and its two hours are one server setting, `night_screen`,
+ * an object of three fields. The page keeps each field as a line of its own.
+ */
+const NIGHT_FIELDS = ["night_screen", "night_starts_at", "night_ends_at"];
+
+/** The key the server knows a line by. */
+export function wireKey(key: string): string {
+  return NIGHT_FIELDS.includes(key) ? "night_screen" : key;
+}
+
+/** Every key of the groups, as the server knows it. */
 export function keysOf(groups: SettingGroup[]): string[] {
-  return groups.flatMap((group) => group.lines.map((line) => line.key));
+  return [
+    ...new Set(
+      groups.flatMap((group) => group.lines.map((line) => wireKey(line.key))),
+    ),
+  ];
 }
 
 /** The state from what the server sent. A missing or mistyped value keeps the fallback. */
@@ -163,7 +210,15 @@ export function stateOf(
 ): SettingsState {
   const state: SettingsState = {};
   for (const line of groups.flatMap((group) => group.lines)) {
-    const sent = values.find((one) => one.setting_key === line.key)?.value;
+    const found = values.find(
+      (one) => one.setting_key === wireKey(line.key),
+    )?.value;
+    const sent =
+      wireKey(line.key) !== line.key &&
+      typeof found === "object" &&
+      found !== null
+        ? (found as Record<string, unknown>)[line.key]
+        : found;
     state[line.key] =
       typeof sent === typeof line.fallback
         ? (sent as SettingState)
@@ -177,7 +232,18 @@ export function changedValues(
   saved: SettingsState,
   draft: SettingsState,
 ): SettingValue[] {
-  return Object.keys(draft)
-    .filter((key) => saved[key] !== draft[key])
+  const differing = Object.keys(draft).filter(
+    (key) => saved[key] !== draft[key],
+  );
+  const changed: SettingValue[] = differing
+    .filter((key) => wireKey(key) === key)
     .map((key) => ({ setting_key: key, value: draft[key] }));
+  // All three fields go together, so one changed field does not blank the others.
+  if (differing.some((key) => wireKey(key) !== key)) {
+    changed.push({
+      setting_key: "night_screen",
+      value: Object.fromEntries(NIGHT_FIELDS.map((key) => [key, draft[key]])),
+    });
+  }
+  return changed;
 }
