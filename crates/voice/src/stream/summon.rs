@@ -15,4 +15,8 @@ pub enum SummonVerdict {
 pub trait SummonCheck: Send + Sync {
     /// Is this finished turn of speech for the assistant?
     async fn check(&self, heard_text: &str) -> SummonVerdict;
+
+    /// The person said a stop word while the device spoke, and the loop cut
+    /// the answer. Called before the assistant hears how the answer ended.
+    async fn on_stop_word(&self) {}
 }

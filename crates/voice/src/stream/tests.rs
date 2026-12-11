@@ -402,8 +402,9 @@ fn overheard_speech_shows_nothing_and_the_next_request_is_answered() {
         .collect();
     assert_eq!(finished.len(), 1);
     assert_eq!(run.calls, ["answer", "finish"]);
-    // Overheard turn, request, and the one opened after the answer.
-    assert_eq!(received.lock().unwrap().len(), 3);
+    // Overheard turn, request, the stop listener of the answer, and the one
+    // opened after the answer.
+    assert_eq!(received.lock().unwrap().len(), 4);
 }
 
 #[test]
@@ -624,8 +625,106 @@ fn the_speech_that_triggers_a_pause_reaches_the_new_recogniser() {
     assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
     let mut expected = speech;
     expected.extend(vec![AudioFrame::silence(); 10]);
-    // Stream 0 heard the request, stream 1 the speech over the answer.
-    assert_eq!(received.lock().unwrap()[1], expected);
+    // Stream 0 heard the request, stream 1 is the stop listener, stream 2
+    // heard the speech over the answer.
+    assert_eq!(received.lock().unwrap()[2], expected);
+}
+
+/// Counts the stop words the loop reports to the summon check.
+struct CountingStopWords(Mutex<usize>);
+
+#[async_trait::async_trait]
+impl SummonCheck for CountingStopWords {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+
+    async fn on_stop_word(&self) {
+        *self.0.lock().unwrap() += 1;
+    }
+}
+
+/// The stop listener (stream 1) ends its turn with `heard` after 20 frames of
+/// speech, which is less than the 25 that pause the voice.
+fn run_with_stop_listener_hearing(
+    heard: &str,
+    pieces: Vec<&'static str>,
+    played_frames: u64,
+) -> (Run, usize) {
+    let (mut stt, _received) = RecordingStt::new(vec![SttEvent::EndOfTurn { text: heard.into() }]);
+    stt.later_after = 20;
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(played_frames * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(20, loud));
+    inputs.push(stopped(played_frames * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let summon_check = Arc::new(CountingStopWords(Mutex::new(0)));
+    let run = run_checked(
+        Arc::new(stt),
+        Arc::new(FakeTextToSpeech::new()),
+        pieces,
+        inputs,
+        summon_check.clone(),
+    );
+    let stop_words = *summon_check.0.lock().unwrap();
+    (run, stop_words)
+}
+
+#[test]
+fn a_short_stop_over_the_answer_stops_it_at_once() {
+    let (run, stop_words) =
+        run_with_stop_listener_hearing(" Stop. ", vec!["One two. ", "Three four."], 2);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
+    assert_eq!(stop_words, 1);
+    // All four frames went out at once; none after the stop.
+    let stop_at = run
+        .outputs
+        .iter()
+        .position(|output| *output == LoopOutput::StopSpeech)
+        .unwrap();
+    assert!(
+        run.outputs[stop_at..]
+            .iter()
+            .all(|output| !matches!(output, LoopOutput::Speech(_)))
+    );
+    // The assistant hears what was played; "stop" is not a request.
+    assert_eq!(run.calls, ["answer", "finish"]);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Interrupted {
+            heard_text: "One two.".into()
+        }]
+    );
+    assert!(
+        !run.outputs
+            .iter()
+            .any(|output| matches!(output, LoopOutput::Heard { text, .. } if text == "stop"))
+    );
+    assert_eq!(
+        run.outputs.last(),
+        Some(&LoopOutput::State(LoopState::Listening))
+    );
+}
+
+#[test]
+fn more_than_the_stop_word_does_not_stop_the_answer() {
+    let (run, stop_words) =
+        run_with_stop_listener_hearing("stop it now", vec!["One two. ", "Three four."], 2);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(stop_words, 0);
+}
+
+#[test]
+fn a_clause_that_says_stop_is_not_stopped_by_its_own_echo() {
+    let (run, stop_words) =
+        run_with_stop_listener_hearing("stop", vec!["Please stop. ", "Go on."], 1);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(stop_words, 0);
 }
 
 #[test]
@@ -735,7 +834,9 @@ fn a_second_answer_never_starts_before_the_first_is_cut() {
 
 #[test]
 fn every_stop_is_paired_with_one_stop_report_before_anything_else_happens() {
-    // The first pause hears nothing; the second hears words.
+    // The first pause hears nothing; the second hears words. The streams are:
+    // 0 the request, 1 the stop listener, 2 pause A, 3 the stop listener
+    // again after the resume, 4 pause B.
     let (mut stt, _received) = RecordingStt::new(vec![
         SttEvent::Interim {
             text: "wait".into(),
@@ -744,7 +845,7 @@ fn every_stop_is_paired_with_one_stop_report_before_anything_else_happens() {
             text: "wait".into(),
         },
     ]);
-    stt.quiet_streams = 1;
+    stt.quiet_streams = 3;
     let frames = |count: u64| count * FRAME_SAMPLES as u64;
     let mut inputs = repeat(3, loud);
     inputs.push(played(frames(2)));
