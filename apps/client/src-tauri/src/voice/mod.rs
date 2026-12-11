@@ -390,8 +390,9 @@ async fn voice_loop(
                 speech.carry_out(commands, None).await;
             }
             Wake::Event(Some(Incoming::Session(event))) => {
+                let ended = matches!(event, SessionEvent::Ended(_));
                 speech.outbox.on_session_event(event);
-                if matches!(event, SessionEvent::Ended(_)) {
+                if ended {
                     let commands = speech.machine.on_session_ended();
                     speech.carry_out(commands, None).await;
                 }
