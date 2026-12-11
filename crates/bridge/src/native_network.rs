@@ -7,6 +7,7 @@
 //! first use). The handshake signatures are still verified.
 
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use futures::stream::SplitSink;
 use futures::{SinkExt, StreamExt};
@@ -18,7 +19,8 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
+use tokio::time::Instant;
 use tokio_rustls::client::TlsStream;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as WireMessage;
@@ -154,6 +156,29 @@ pub fn pinned_client_config(pin: Option<String>) -> Result<rustls::ClientConfig,
 pub struct PinnedNetwork {
     pin: Mutex<Option<String>>,
     provider: Arc<CryptoProvider>,
+    timing: Timing,
+}
+
+/// How long a dial may take and how a dead connection is found.
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
+    /// A WebSocket ping is sent this often.
+    pub ping_every: Duration,
+    /// A connection is lost when no frame of any kind (a pong too) arrived
+    /// for this long.
+    pub lost_after: Duration,
+    /// The dial, the TLS handshake and the WebSocket handshake together.
+    pub dial_within: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            ping_every: Duration::from_secs(15),
+            lost_after: Duration::from_secs(30),
+            dial_within: Duration::from_secs(10),
+        }
+    }
 }
 
 impl PinnedNetwork {
@@ -164,7 +189,14 @@ impl PinnedNetwork {
         Self {
             pin: Mutex::new(pinned),
             provider: Arc::new(rustls::crypto::ring::default_provider()),
+            timing: Timing::default(),
         }
+    }
+
+    /// Other ping, lost-connection and dial times than the defaults.
+    pub fn with_timing(mut self, timing: Timing) -> Self {
+        self.timing = timing;
+        self
     }
 
     /// The pinned fingerprint: the one given, or the one kept from the first connection.
@@ -225,6 +257,15 @@ fn socket_address(host: &str, port: u16) -> Result<Option<std::net::SocketAddr>,
 #[async_trait::async_trait]
 impl Network for PinnedNetwork {
     async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
+        tokio::time::timeout(self.timing.dial_within, self.dial(address))
+            .await
+            .unwrap_or_else(|_| Err(PortError::unavailable("the dial took too long")))
+    }
+}
+
+impl PinnedNetwork {
+    /// The dial, the TLS handshake and the WebSocket handshake.
+    async fn dial(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
         let (host, port) = host_and_port(address)?;
         let pin = self.pinned();
         let verifier = PinVerifier {
@@ -267,29 +308,56 @@ impl Network for PinnedNetwork {
             .await
             .map_err(|e| PortError::unavailable(e.to_string()))?;
         let (write, mut read) = socket.split();
+        let write = Arc::new(tokio::sync::Mutex::new(write));
+        let stop = Arc::new(Notify::new());
         let (frames, incoming) = mpsc::unbounded_channel();
+        let timing = self.timing;
+        let pinger = Arc::clone(&write);
+        let stopped = Arc::clone(&stop);
+        // Ends (and so ends the incoming stream) when the peer closes, when
+        // nothing at all arrived for `lost_after`, or when the connection is closed.
         tokio::spawn(async move {
-            while let Some(Ok(message)) = read.next().await {
-                let frame = match message {
-                    WireMessage::Text(text) => Frame::Text(text.as_str().to_owned()),
-                    WireMessage::Binary(bytes) => Frame::Binary(bytes.to_vec()),
-                    WireMessage::Close(_) => break,
-                    _ => continue,
-                };
-                if frames.send(frame).is_err() {
-                    break;
+            let mut pings =
+                tokio::time::interval_at(Instant::now() + timing.ping_every, timing.ping_every);
+            let mut last_seen = Instant::now();
+            loop {
+                tokio::select! {
+                    message = read.next() => {
+                        let Some(Ok(message)) = message else { break };
+                        last_seen = Instant::now();
+                        let frame = match message {
+                            WireMessage::Text(text) => Frame::Text(text.as_str().to_owned()),
+                            WireMessage::Binary(bytes) => Frame::Binary(bytes.to_vec()),
+                            WireMessage::Close(_) => break,
+                            _ => continue,
+                        };
+                        if frames.send(frame).is_err() {
+                            break;
+                        }
+                    }
+                    _ = pings.tick() => {
+                        // A write in progress is traffic of its own: skip the ping.
+                        if let Ok(mut write) = pinger.try_lock() {
+                            let ping = write.send(WireMessage::Ping(Vec::new().into()));
+                            let _ = tokio::time::timeout(timing.lost_after, ping).await;
+                        }
+                    }
+                    () = tokio::time::sleep_until(last_seen + timing.lost_after) => break,
+                    () = stopped.notified() => break,
                 }
             }
         });
         Ok(Box::new(PinnedConnection {
-            write: tokio::sync::Mutex::new(write),
+            write,
+            stop,
             incoming: Mutex::new(Some(incoming)),
         }))
     }
 }
 
 struct PinnedConnection {
-    write: tokio::sync::Mutex<SplitSink<Socket, WireMessage>>,
+    write: Arc<tokio::sync::Mutex<SplitSink<Socket, WireMessage>>>,
+    stop: Arc<Notify>,
     incoming: Mutex<Option<mpsc::UnboundedReceiver<Frame>>>,
 }
 
@@ -317,6 +385,8 @@ impl Connection for PinnedConnection {
     }
 
     async fn close(&self) {
+        // First end the incoming stream: a stalled write holds the lock below.
+        self.stop.notify_one();
         let _ = self.write.lock().await.close().await;
     }
 }
@@ -332,6 +402,12 @@ mod tests {
     /// A TLS WebSocket server that answers one text frame with "echo: <text>".
     /// Gives its port and the fingerprint of its key.
     async fn echo_server() -> (u16, String) {
+        server(false).await
+    }
+
+    /// The same, or a `silent` one that accepts the connection and then never
+    /// reads or writes again (so it never answers a ping).
+    async fn server(silent: bool) -> (u16, String) {
         let key = KeyPair::generate().unwrap();
         let certificate = rcgen::CertificateParams::new(vec!["not-the-name".into()])
             .unwrap()
@@ -365,7 +441,14 @@ mod tests {
                     let Ok(mut socket) = tokio_tungstenite::accept_async(tls).await else {
                         return;
                     };
-                    while let Some(Ok(WireMessage::Text(text))) = socket.next().await {
+                    if silent {
+                        std::future::pending::<()>().await;
+                    }
+                    // Reading also answers pings with pongs.
+                    while let Some(Ok(message)) = socket.next().await {
+                        let WireMessage::Text(text) = message else {
+                            continue;
+                        };
                         let _ = socket
                             .send(WireMessage::text(format!("echo: {}", text.as_str())))
                             .await;
@@ -414,6 +497,58 @@ mod tests {
         // Another server has another key: the kept pin refuses it.
         let (other_port, _) = echo_server().await;
         assert!(echo(&network, other_port).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_silent_peer_ends_the_connection_but_an_answering_one_stays() {
+        let timing = Timing {
+            ping_every: Duration::from_millis(50),
+            lost_after: Duration::from_millis(300),
+            dial_within: Duration::from_secs(5),
+        };
+
+        // Pings are answered by a server that reads: still open well past `lost_after`.
+        let (port, expected) = echo_server().await;
+        let network = PinnedNetwork::new(Some(expected)).with_timing(timing);
+        let connection = network
+            .connect(&format!("wss://127.0.0.1:{port}/connection"))
+            .await
+            .unwrap();
+        let mut incoming = connection.incoming();
+        let waited = tokio::time::timeout(Duration::from_millis(900), incoming.next()).await;
+        assert!(waited.is_err(), "the connection must stay open");
+        connection.send(Frame::Text("hi".into())).await.unwrap();
+        assert_eq!(incoming.next().await, Some(Frame::Text("echo: hi".into())));
+
+        // A server that never answers: the stream ends after `lost_after`.
+        let (port, expected) = server(true).await;
+        let network = PinnedNetwork::new(Some(expected)).with_timing(timing);
+        let connection = network
+            .connect(&format!("wss://127.0.0.1:{port}/connection"))
+            .await
+            .unwrap();
+        let mut incoming = connection.incoming();
+        let ended = tokio::time::timeout(Duration::from_secs(3), incoming.next()).await;
+        assert_eq!(ended, Ok(None), "the silent connection must be lost");
+    }
+
+    #[tokio::test]
+    async fn a_dial_that_never_finishes_is_given_up() {
+        // Accepts the TCP connection, then never answers the TLS handshake.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _held = listener.accept().await;
+            std::future::pending::<()>().await;
+        });
+        let network = PinnedNetwork::new(None).with_timing(Timing {
+            dial_within: Duration::from_millis(200),
+            ..Timing::default()
+        });
+        let result = network
+            .connect(&format!("wss://127.0.0.1:{port}/connection"))
+            .await;
+        assert!(result.is_err());
     }
 
     #[test]
