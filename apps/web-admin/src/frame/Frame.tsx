@@ -62,11 +62,6 @@ import {
 } from "../pages/logs";
 import { destinationsFor, landingFor } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
-import { SpeechPage } from "../pages/speech";
-import {
-  createFakeSpeechApi,
-  createServerSpeechApi,
-} from "../pages/speech/api";
 import {
   createPeopleApi,
   InviteSheet,
@@ -75,6 +70,11 @@ import {
   PersonPage,
   usePeople,
 } from "../pages/people";
+import { SpeechPage } from "../pages/speech";
+import {
+  createFakeSpeechApi,
+  createServerSpeechApi,
+} from "../pages/speech/api";
 import {
   createFakeVaultApi,
   createServerVaultApi,
