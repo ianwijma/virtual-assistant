@@ -106,6 +106,8 @@ impl Conversations {
                     _ = piece_sender.closed() => None,
                 }
             };
+            // The words of earlier steps are saved with their tool calls already.
+            let saved_with_calls = out.saved_with_calls.clone();
             let (failed, reminder) = match outcome {
                 Some(outcome) => {
                     let failed = !matches!(outcome, Ok(Ok(())));
@@ -118,7 +120,18 @@ impl Conversations {
                     );
                     (failed, reminder)
                 }
-                None => (false, None),
+                None => {
+                    // Nobody hears the rest, but the turn still counts for the
+                    // approval reminder. Nothing is sent to the dropped pieces.
+                    let _ = conversations.end_turn(
+                        &from,
+                        out,
+                        conversation.clone(),
+                        Ok(Ok(())),
+                        "a dropped spoken turn",
+                    );
+                    (false, None)
+                }
             };
             // The reminder is its own sentence, spoken after the answer.
             if let Some(sentence) = reminder {
@@ -146,6 +159,12 @@ impl Conversations {
                     Some(sentence),
                 ),
                 _ => (heard_text, None),
+            };
+            // Only the heard part that is not saved with a tool call yet.
+            let answer_heard = match answer_heard.strip_prefix(saved_with_calls.as_str()) {
+                Some(rest) => rest.to_string(),
+                None if saved_with_calls.starts_with(answer_heard.as_str()) => String::new(),
+                None => answer_heard,
             };
             if !answer_heard.is_empty() {
                 let saved = conversations.store.append(

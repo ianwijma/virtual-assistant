@@ -998,6 +998,48 @@ async fn pieces_dropped_mid_answer_still_save_what_was_heard() {
     );
 }
 
+#[tokio::test]
+async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let setup = approval_setup(vec![
+        vec![
+            AiEvent::Text("Let me check.".to_string()),
+            AiEvent::ToolCall(water_call()),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        finished_with("It is noon."),
+    ]);
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Time".to_string(),
+        )
+        .await
+        .unwrap();
+    let pieces: Vec<String> = turn.pieces.collect().await;
+    turn.ending
+        .finish(AnswerOutcome::Completed {
+            answer_text: pieces.concat(),
+        })
+        .await;
+    let history = history_of(&conversations, &setup.assistant, &origin);
+    let said: String = history
+        .iter()
+        .filter(|(role, _)| *role == ChatRole::Assistant)
+        .map(|(_, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(said.matches("Let me check.").count(), 1, "{said}");
+    assert_eq!(said.matches("It is noon.").count(), 1, "{said}");
+}
+
 /// Says a fixed reminder when a turn asked an approval.
 struct AlwaysReminds;
 

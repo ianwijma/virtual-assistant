@@ -414,6 +414,7 @@ impl Conversations {
             });
             // Saved together once every result is in, so a failure in between
             // never leaves calls without results.
+            out.saved_with_calls.push_str(&reply);
             let mut entries = vec![NewEntry {
                 tool_calls: calls,
                 ..entry(from, ChatRole::Assistant, reply)

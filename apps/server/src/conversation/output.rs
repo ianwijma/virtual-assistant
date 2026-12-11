@@ -24,6 +24,8 @@ pub(super) struct Output {
     pub(super) asked_approval: bool,
     /// The turn's last answer is not saved by the turn: the caller saves what was heard.
     pub(super) skip_final_answer: bool,
+    /// The words of earlier steps, saved already with their tool calls.
+    pub(super) saved_with_calls: String,
 }
 
 impl Output {
@@ -38,6 +40,7 @@ impl Output {
             step_said: String::new(),
             asked_approval: false,
             skip_final_answer: false,
+            saved_with_calls: String::new(),
         }
     }
 
