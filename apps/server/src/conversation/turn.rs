@@ -179,7 +179,7 @@ impl Conversations {
 
     /// The typed turn. `saved_in` is set to the conversation once the typed entry is saved.
     /// `tag_section` is the reply-tag offer added to the instructions of a spoken
-    /// turn (decision 1412); the typed turn passes an empty one.
+    /// turn (decision 1430); the typed turn passes an empty one.
     pub(super) async fn converse(
         &self,
         from: &TurnOrigin,

@@ -64,7 +64,7 @@ impl Conversations {
     /// sentence as its answer, so it is spoken. The turn keeps the conversation
     /// until [`SpokenEnding::finish`] is called or the turn is dropped.
     /// `tag_section` is the offer's text from `TagOffer::prompt_section()`, added
-    /// to the instructions of this turn; empty adds nothing (decision 1412).
+    /// to the instructions of this turn; empty adds nothing (decision 1430).
     pub async fn spoken(
         self: &Arc<Self>,
         from: TurnOrigin,
