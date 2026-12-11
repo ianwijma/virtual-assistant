@@ -87,6 +87,8 @@ on the device. These are its inputs.
 | The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |
 | A card or a screen is shown | The client itself: it tells its own figure |
 
+If the reading on removing the close time and the memory stands (open questions, To confirm), the winding-down state falls away.
+
 - **The character has a behaviour of its own.** The behaviour model runs
   on the device. The character walks about, looks around and does its own
   thing. After a long time with nothing happening, such as half an hour,

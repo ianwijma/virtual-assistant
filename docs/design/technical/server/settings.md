@@ -222,6 +222,8 @@ exist so far:
 
 ## How long a conversation is remembered
 
+If the reading on removing the close time and the memory stands (open questions, To confirm), this falls away.
+
 - **The key is `conversation_memory_seconds`,** a whole number of seconds.
 - **It is set per person.** The person's value is used, then the
   household's, then the 2-minute default. There is no value for a device,
@@ -436,6 +438,14 @@ hand is not worth it. See [described screens](../a2ui.md).
   Suggested answer: the label "How long a conversation is remembered", a
   number in minutes, from 1 to 60. A preview picture is made before this
   is asked.
+- An approval runs out two minutes after the conversation's last entry,
+  counted with the setting "How long a conversation is remembered". If
+  that setting is removed (the reading on removing the close time and
+  the memory), what does the expiry count from? a) Its own fixed time,
+  two minutes after the last entry. b) The end of the conversation. c)
+  Its own setting, per household. Suggested answer: a), which keeps
+  today's behaviour without the memory setting. (from 2. Next)
+  [summoning] [approvals]
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in

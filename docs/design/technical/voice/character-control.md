@@ -413,6 +413,8 @@ dark, and home not reachable. Waiting and not recognised, from
 [the tablet](../../visual/tablet.md), follow from the conversation and
 from who was recognised, which the server also sends.
 
+If the reading on removing the close time and the memory stands (open questions, To confirm), the winding-down state falls away.
+
 **Layers.** Each layer adds to the ones below it. They are worked out in
 finer detail, with the channels and the computed movement, in
 [animation](../figure/animation.md).

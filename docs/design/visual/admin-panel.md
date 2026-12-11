@@ -176,6 +176,8 @@ Status: agreed.
 - **The field for "How long a conversation is remembered"** (issue #198) is
   built later, after the Admin backend package and the Speech page pull
   requests #175 and #177. The server part of the setting goes in first.
+  If the reading on removing the close time and the memory stands (open
+  questions, To confirm), this falls away.
 
 ## Open questions
 

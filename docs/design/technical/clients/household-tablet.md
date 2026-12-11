@@ -126,6 +126,8 @@ Mute, Chat, End and the field to type. See
 - **Closing does not end the memory.** The assistant remembers the
   conversation for the person who started it, for two minutes by default.
   Guests share one memory. See [assistants](../voice/assistants.md).
+  If the reading on removing the close time and the memory stands (open
+  questions, To confirm), this falls away.
 - **A recognised person** is named in a chip beside the assistant's name,
   and the accent changes to the person's own until the conversation ends.
   See [speaker identification](../voice/speaker-identification.md).
