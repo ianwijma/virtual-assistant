@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
-use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
+use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::voice::encode_speech;
 use heem_voice::stream::LoudnessGate;
@@ -98,12 +98,18 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
                 phrase: "Hey Jeff".to_string(),
                 other_spellings: Vec::new(),
             }],
+            // The bee's manifest gives the offer its tags, such as `smile`.
+            figure: Some(AssistantFigure {
+                figure_id: "bee".to_string(),
+                choices: BTreeMap::new(),
+            }),
             ..NewAssistant::default_household("Jeff", "scripted", "test-model")
         })
         .unwrap();
     let answer = |piece: &str| AiEvent::Text(piece.to_string());
     let provider = Arc::new(ScriptedAiProvider::new(vec![vec![
         answer("It is half past three. "),
+        answer("[[smile]]"),
         answer("[[pause:500]]"),
         answer("Enjoy the rest of the afternoon. "),
         answer("The sun is out today, and the garden looks lovely. "),
@@ -214,7 +220,8 @@ async fn wake_word_speech_gets_a_spoken_reply() {
         Duration::from_secs(5),
         |heard| {
             heard.binaries > 0
-                && !heard.tags.is_empty()
+                && heard.tags.iter().any(|tag| tag.tag == "pause")
+                && heard.tags.iter().any(|tag| tag.tag == "smile")
                 && heard
                     .texts
                     .iter()
@@ -230,7 +237,43 @@ async fn wake_word_speech_gets_a_spoken_reply() {
     assert!(heard.states.contains(&DeviceState::Thinking));
     assert!(heard.states.contains(&DeviceState::Speaking));
     assert!(heard.binaries > 0, "speech frames arrive");
-    assert_eq!(heard.tags[0].tag, "pause");
+    assert!(heard.tags.iter().any(|tag| tag.tag == "pause"));
+    // The figure's own tag arrives too: the offer was built from the bee's manifest.
+    assert!(
+        heard.tags.iter().any(|tag| tag.tag == "smile"),
+        "{:?}",
+        heard.tags
+    );
+    setup.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn lone_wake_word_returns_to_idle() {
+    let mut setup = setup(vec!["Hey Jeff", ""]).await;
+    setup
+        .server
+        .state
+        .voice
+        .set_listen_after_wake(Duration::from_millis(300));
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(3),
+        |heard| {
+            heard.states.contains(&DeviceState::Listening)
+                && heard.states.last() == Some(&DeviceState::Idle)
+        },
+    )
+    .await;
+
+    assert!(
+        heard.states.contains(&DeviceState::Listening),
+        "{:?}",
+        heard.states
+    );
+    assert_eq!(heard.states.last(), Some(&DeviceState::Idle));
     setup.server.shutdown().await;
 }
 
@@ -290,9 +333,8 @@ async fn wake_word_alone_then_the_request_gets_a_reply() {
     setup.server.shutdown().await;
 }
 
-// A short "stop" while the answer plays cannot interrupt yet: sound reaches the
-// recogniser only after 2000 ms and the decision takes 1100 ms (open question 41 in
-// docs/open-questions.md). So the person talks over the answer for longer.
+// Talking over the answer for a long time interrupts it (2000 ms of sound, then the
+// decision). The recogniser hears "stop" here, so the stop listener also ends it.
 #[tokio::test]
 async fn talking_over_the_answer_interrupts() {
     let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;
@@ -351,5 +393,72 @@ async fn talking_over_the_answer_interrupts() {
     )
     .await;
     assert_eq!(heard.binaries, before, "no speech after the stop");
+    setup.server.shutdown().await;
+}
+
+// A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
+// device goes Idle: the word is not the start of a request (decision 1387).
+#[tokio::test]
+async fn stop_said_while_speaking_interrupts() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| heard.states.contains(&DeviceState::Speaking) && heard.binaries > 0,
+    )
+    .await;
+    assert!(heard.states.contains(&DeviceState::Speaking));
+    let spoke_from = heard
+        .states
+        .iter()
+        .position(|state| *state == DeviceState::Speaking)
+        .unwrap();
+
+    say(&mut setup.client, 25, 0).await;
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(3),
+        |heard| {
+            heard.states[spoke_from..]
+                .iter()
+                .any(|state| *state != DeviceState::Speaking)
+        },
+    )
+    .await;
+    assert!(
+        heard.states[spoke_from..]
+            .iter()
+            .any(|state| *state != DeviceState::Speaking),
+        "the device is told to stop speaking: {:?}",
+        heard.states
+    );
+
+    setup
+        .client
+        .send(&Played {
+            samples_played: 0,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    let before = heard.binaries;
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_millis(700),
+        |_| false,
+    )
+    .await;
+    assert_eq!(heard.binaries, before, "no speech after the stop");
+    assert!(
+        !heard.states[spoke_from..].contains(&DeviceState::Listening),
+        "{:?}",
+        heard.states
+    );
+    assert_eq!(heard.states.last(), Some(&DeviceState::Idle));
     setup.server.shutdown().await;
 }
