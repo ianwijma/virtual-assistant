@@ -399,6 +399,8 @@ if [ -n "${IDLE_CHECK:-}" ]; then
     | tee "$EVIDENCE/summoning_decisions-after-idle.txt"
 fi
 
+adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
+
 say "done: evidence in $EVIDENCE"
 echo "main: ok"
 echo "recovery: $RECOVERY"
