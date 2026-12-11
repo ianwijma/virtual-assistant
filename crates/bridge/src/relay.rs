@@ -99,6 +99,10 @@ struct State {
     sign_in_generation: u64,
     /// The open connection, once the hello is sent and the queue is flushed.
     ready: Option<Arc<dyn Connection>>,
+    /// True once the server has signed this device in on the open connection
+    /// (a welcome that names the device, or a grant). Binary frames go out
+    /// only then. Cleared whenever the connection ends or is replaced.
+    signed_in: bool,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -129,6 +133,15 @@ fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// True when the server signed this device in: a welcome that names the
+/// device, or the sign-in grant.
+fn is_sign_in(envelope: &Envelope) -> bool {
+    match envelope.decode::<Welcome>() {
+        Some(Ok(welcome)) => welcome.device.is_some(),
+        _ => envelope.is::<Granted>(),
+    }
+}
+
 /// The `wss` URL of a server address: a host, or host and port.
 /// The port is 443 when there is none.
 pub fn connection_url(address: &str) -> String {
@@ -151,6 +164,8 @@ pub struct RelayCore {
     server_message_observer: Option<ServerMessageObserver>,
     /// Told every binary frame from the server, such as speech audio.
     binary_observer: Option<BinaryObserver>,
+    /// Told when a connection that was opened has ended.
+    session_observer: Option<SessionObserver>,
     /// What the hello says this device can do.
     capabilities: Capabilities,
     /// How often the outbox is checked while connected.
@@ -164,6 +179,17 @@ type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// What the host does with a binary frame from the server.
 type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
+
+/// What the host does when a connection ends.
+type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// What happened to the connection, for the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEvent {
+    /// A connection that had been opened ended: it dropped, was closed,
+    /// failed after the hello, or was replaced by a connect to another server.
+    Ended,
+}
 
 /// A `session.connect` of the UI: its id, the server, and its attempt number.
 type Request = (MessageId, Connect, u64);
@@ -198,6 +224,7 @@ impl RelayCore {
             sync: None,
             server_message_observer: None,
             binary_observer: None,
+            session_observer: None,
             capabilities: Capabilities {
                 screen: true,
                 text_input: true,
@@ -251,16 +278,40 @@ impl RelayCore {
         self
     }
 
+    /// Call `observer` once each time a connection that had been opened
+    /// ends. It must not block.
+    pub fn with_session_observer(
+        mut self,
+        observer: impl Fn(SessionEvent) + Send + Sync + 'static,
+    ) -> Self {
+        self.session_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Tell the host that the connection ended.
+    fn session_ended(&self) {
+        if let Some(observer) = &self.session_observer {
+            observer(SessionEvent::Ended);
+        }
+    }
+
     /// The capabilities the hello carries. The default is a screen and text input.
     pub fn with_capabilities(mut self, capabilities: Capabilities) -> Self {
         self.capabilities = capabilities;
         self
     }
 
-    /// Send a binary frame on the open connection. False when there is none
-    /// or the send failed.
+    /// Send a binary frame on the open connection. False when there is none,
+    /// the device is not signed in on it yet, or the send failed.
     pub async fn send_binary(&self, bytes: Vec<u8>) -> bool {
-        let connection = lock(&self.state).ready.clone();
+        let connection = {
+            let state = lock(&self.state);
+            if state.signed_in {
+                state.ready.clone()
+            } else {
+                None
+            }
+        };
         match connection {
             Some(connection) => connection.send(Frame::Binary(bytes)).await.is_ok(),
             None => false,
@@ -350,6 +401,7 @@ impl RelayCore {
                 return;
             }
             state.ready = None;
+            state.signed_in = false;
             state.connecting = false;
             state.waiting.clear();
             state.ui_ids.clear();
@@ -509,6 +561,7 @@ impl RelayCore {
             };
             let Some(next) = next else {
                 connection.close().await;
+                self.session_ended();
                 return None;
             };
             if let Some(text) = next
@@ -539,9 +592,11 @@ impl RelayCore {
                     {
                         let mut state = lock(&self.state);
                         state.ready = None;
+                        state.signed_in = false;
                         state.ui_ids.clear();
                     }
                     connection.close().await;
+                    self.session_ended();
                     return Some(target);
                 }
                 Either::Left((Either::Right((None, _)), _)) => break,
@@ -561,6 +616,18 @@ impl RelayCore {
             let Ok(mut envelope) = Envelope::from_json(&text) else {
                 continue;
             };
+            if is_sign_in(&envelope) {
+                let mut state = lock(&self.state);
+                // Only while this connection is the open one.
+                if state.attempt == attempt
+                    && state
+                        .ready
+                        .as_ref()
+                        .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
+                {
+                    state.signed_in = true;
+                }
+            }
             let mut kept = true;
             if let Some(Ok(granted)) = envelope.decode::<Granted>() {
                 let key = self.verified_key();
@@ -608,6 +675,14 @@ impl RelayCore {
             }
         }
         connection.close().await;
+        {
+            // A replaced attempt may not touch the newer connection's state.
+            let mut state = lock(&self.state);
+            if state.attempt == attempt {
+                state.signed_in = false;
+            }
+        }
+        self.session_ended();
         self.connect_failed(
             ui,
             connect_id,
@@ -634,11 +709,7 @@ impl RelayCore {
             run.stopped = true;
             return;
         }
-        let signed_in = match envelope.decode::<Welcome>() {
-            Some(Ok(welcome)) => welcome.device.is_some(),
-            _ => envelope.is::<Granted>(),
-        };
-        if signed_in {
+        if is_sign_in(envelope) {
             if run.started {
                 return;
             }
@@ -799,6 +870,7 @@ impl Core for RelayCore {
                     // attempt is abandoned.
                     let mut state = lock(&self.state);
                     state.ready = None;
+                    state.signed_in = false;
                     state.connecting = true;
                     state.attempt += 1;
                     state.waiting.clear();
@@ -971,9 +1043,17 @@ mod tests {
             let script = async {
                 let mut server = network.take_server_end().unwrap();
                 assert_eq!(text(server.recv().await).kind, "session.hello");
-                // Not connected yet means nothing goes out; ready follows the hello.
+                // After the hello alone the device is not signed in: no audio.
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                assert!(!relay.send_binary(vec![9, 8]).await);
+                server
+                    .send(Frame::Text(
+                        r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}}"#
+                            .to_owned(),
+                    ))
+                    .unwrap();
                 while !relay.send_binary(vec![9, 8]).await {
-                    wait_until(|| lock(&relay.state).ready.is_some()).await;
+                    wait_until(|| lock(&relay.state).signed_in).await;
                 }
                 match server.recv().await {
                     Some(Frame::Binary(bytes)) => assert_eq!(bytes, vec![9, 8]),
@@ -990,6 +1070,31 @@ mod tests {
         });
 
         assert_eq!(*heard.lock().unwrap(), vec![vec![1, 2, 3]]);
+    }
+
+    #[test]
+    fn the_session_observer_hears_that_a_connection_ended() {
+        let network = Arc::new(FakeNetwork::new());
+        let ended = Arc::new(Mutex::new(0));
+        let sink = Arc::clone(&ended);
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_session_observer(move |SessionEvent::Ended| *sink.lock().unwrap() += 1),
+        );
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                assert_eq!(*ended.lock().unwrap(), 0);
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+
+        assert_eq!(*ended.lock().unwrap(), 1);
     }
 
     #[test]
