@@ -714,6 +714,20 @@ playback_stopped: boolean, };
 
 export type Closed = Record<string, never>;
 
+export type StartCall = { 
+/**
+ * The assistant that is called.
+ */
+assistant: AssistantId, };
+
+export type MuteCall = { 
+/**
+ * The microphone is muted.
+ */
+muted: boolean, };
+
+export type EndCall = Record<string, never>;
+
 export type RecordingKind = { "kind": "wake_word", 
 /**
  * The phrase that was said.
@@ -2590,6 +2604,9 @@ export type Messages = {
   "voice.state": VoiceState,
   "voice.played": Played,
   "voice.closed": Closed,
+  "call.start": StartCall,
+  "call.mute": MuteCall,
+  "call.end": EndCall,
   "enrolment.submit": Submit,
   "enrolment.done": Done,
   "enrolment.refused": EnrolmentRefused,

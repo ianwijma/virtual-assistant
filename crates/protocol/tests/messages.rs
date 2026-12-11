@@ -1,6 +1,7 @@
 //! A few checks on the wire shape of the messages.
 
-use heem_protocol::ids::{DeviceId, LogId, PersonId, TimerId};
+use heem_protocol::call::{EndCall, MuteCall, StartCall};
+use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
@@ -114,6 +115,27 @@ fn timer_paused_wire_shape() {
         serde_json::to_string(&TimerState::Paused).unwrap(),
         r#""paused""#
     );
+}
+
+#[test]
+fn call_messages_round_trip() {
+    let start = StartCall {
+        assistant: AssistantId("a".into()),
+    };
+    let json = serde_json::to_string(&start).unwrap();
+    assert_eq!(json, r#"{"assistant":"a"}"#);
+    assert_eq!(serde_json::from_str::<StartCall>(&json).unwrap(), start);
+    assert_eq!(StartCall::TYPE, "call.start");
+
+    let mute = MuteCall { muted: true };
+    let json = serde_json::to_string(&mute).unwrap();
+    assert_eq!(json, r#"{"muted":true}"#);
+    assert_eq!(serde_json::from_str::<MuteCall>(&json).unwrap(), mute);
+    assert_eq!(MuteCall::TYPE, "call.mute");
+
+    assert_eq!(serde_json::to_string(&EndCall {}).unwrap(), "{}");
+    assert_eq!(serde_json::from_str::<EndCall>("{}").unwrap(), EndCall {});
+    assert_eq!(EndCall::TYPE, "call.end");
 }
 
 #[test]
