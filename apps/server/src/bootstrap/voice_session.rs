@@ -291,7 +291,7 @@ const LISTEN_AFTER_WAKE_DEFAULT: Duration = Duration::from_secs(8);
 
 /// How long the assistant listens after a wake word with nothing after it: its row in
 /// `assistant_listening_windows`, or 8 seconds when it has none or the row cannot be read.
-fn listen_after_wake_of(database: &Database, assistant: &AssistantId) -> Duration {
+pub(crate) fn listen_after_wake_of(database: &Database, assistant: &AssistantId) -> Duration {
     let stored = database.with(|connection| {
         connection
             .query_row(
