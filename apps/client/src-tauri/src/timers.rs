@@ -186,13 +186,15 @@ impl DesktopTimers {
         Ok(())
     }
 
-    /// Stops the ringing occurrence of a timer. The timer row and the stop
-    /// change are written in one store transaction, so a restart before the
-    /// relay sends it loses nothing. Returns false and writes nothing when the
-    /// timer has not rung here, has moved on since, or the sign-in changed.
-    /// The screens package calls this from its Stop button.
+    /// Stops the occurrence of a timer that was due at `due_at`, the one the
+    /// caller's Stop button belongs to. The timer row and the stop change are
+    /// written in one store transaction, so a restart before the relay sends it
+    /// loses nothing. Returns false and writes nothing when that occurrence is
+    /// not the one rung here now (the timer has not rung here, or a later ring
+    /// came since), has moved on, or the sign-in changed. The screens package
+    /// calls this from its Stop button.
     #[cfg_attr(not(test), expect(dead_code, reason = "the Stop button calls it"))]
-    pub fn stop_timer(&self, timer_id: &TimerId) -> Result<bool, PortError> {
+    pub fn stop_timer(&self, timer_id: &TimerId, due_at: Timestamp) -> Result<bool, PortError> {
         let Some(generation) = self.store.signed_in_generation()? else {
             return Ok(false);
         };
@@ -204,9 +206,9 @@ impl DesktopTimers {
         else {
             return Ok(false);
         };
-        let Some(due_at) = before.last_rang_due_at else {
+        if before.last_rang_due_at != Some(due_at) {
             return Ok(false);
-        };
+        }
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
         // The same occurrence always has the same change id, so a resend is harmless.
         let change_id = ChangeId(format!("stop-{}-{}", timer_id.0, due_at.0));
@@ -413,10 +415,17 @@ mod tests {
         let (store, _sink, runner) = runner_with_a_timer(&dir);
         futures::executor::block_on(async {
             // A stop before the timer rang changes nothing.
-            assert!(!runner.stop_timer(&TimerId("a".into())).unwrap());
+            let due_at = Timestamp(60_000);
+            assert!(!runner.stop_timer(&TimerId("a".into()), due_at).unwrap());
 
             runner.step(Timestamp(70_000), &CAL).await.unwrap();
-            assert!(runner.stop_timer(&TimerId("a".into())).unwrap());
+            // A stop meant for another occurrence changes nothing.
+            assert!(
+                !runner
+                    .stop_timer(&TimerId("a".into()), Timestamp(1_000))
+                    .unwrap()
+            );
+            assert!(runner.stop_timer(&TimerId("a".into()), due_at).unwrap());
 
             let timers = store.load_timers().unwrap();
             assert_eq!(timers[0].timer_state, heem_core::timers::TimerState::Done);
