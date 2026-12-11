@@ -606,8 +606,10 @@ impl Message for TranscriptionTested {
 /// `setup.saved` or `setup.refused`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SetupSpeech {
-    /// The speech provider.
-    pub provider: String,
+    /// The speech to text provider, for example `local`.
+    pub speech_to_text_provider: String,
+    /// The text to speech provider, for example `local`.
+    pub text_to_speech_provider: String,
     /// The language, for example `en`.
     pub language: String,
     /// The voice.

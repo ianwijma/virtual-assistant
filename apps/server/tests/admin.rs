@@ -281,8 +281,9 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
         .state
         .admin
         .set_speech_engines(heem_server::admin::SpeechEngines {
-            text_to_speech: Arc::new(FakeTextToSpeech::new()),
-            speech_to_text: Arc::new(FakeSpeechToText::new("hello there", 1)),
+            text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
+            speech_to_text: Some(Arc::new(FakeSpeechToText::new("hello there", 1))),
+            voice_id: None,
         });
     let written: SettingsWritten = w
         .admin
@@ -318,7 +319,8 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
     let _: SetupSaved = w
         .admin
         .ask(&SetupSpeech {
-            provider: "piper".to_string(),
+            speech_to_text_provider: "local".to_string(),
+            text_to_speech_provider: "local".to_string(),
             language: "en".to_string(),
             voice: "amy".to_string(),
         })
