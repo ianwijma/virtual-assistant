@@ -1,7 +1,7 @@
 //! The figure packages of the device store: a row per zip in `figure_packages`,
 //! and the zip as a file in the `figures` folder next to the database.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -150,15 +150,23 @@ impl FigurePackageStore for DeviceStore {
 const UNUSED_FIGURE_PACKAGE_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 impl DeviceStore {
-    /// Remove the packages of figures no assistant shows now, that were not
-    /// used for 30 days. A package an assistant is assigned to is never removed,
-    /// nor is any package of a figure that is shown (the earlier versions of
-    /// those, and the size limit, are not settled yet).
-    pub fn remove_unused_figure_packages(&self) {
-        self.remove_unused_figure_packages_at(now_ms());
+    /// Clean up the figure packages, with their files:
+    /// - a package of a figure no assistant shows, not used for 30 days, goes;
+    /// - of a figure that is shown, the packages an assistant is assigned to
+    ///   stay, with the most recently used other package of that figure,
+    ///   whatever its age; every older package of it goes.
+    ///
+    /// A package in `keep_hashes` (being downloaded or written) is never removed.
+    /// There is no limit on the size of the store.
+    pub fn remove_unused_figure_packages(&self, keep_hashes: &HashSet<String>) {
+        self.remove_unused_figure_packages_at(now_ms(), keep_hashes);
     }
 
-    pub(super) fn remove_unused_figure_packages_at(&self, now_ms: i64) {
+    pub(super) fn remove_unused_figure_packages_at(
+        &self,
+        now_ms: i64,
+        keep_hashes: &HashSet<String>,
+    ) {
         let connection = match self.lock() {
             Ok(connection) => connection,
             Err(error) => {
@@ -166,31 +174,71 @@ impl DeviceStore {
                 return;
             }
         };
-        let unused: Result<Vec<(String, String)>, rusqlite::Error> = connection
+        // (hash, figure_id, file_name, last_used_at_ms, assigned)
+        type Row = (String, String, String, i64, bool);
+        let rows: Result<Vec<Row>, rusqlite::Error> = connection
             .prepare(
-                "SELECT package_hash, file_name FROM figure_packages \
-                 WHERE last_used_at_ms < ?1 \
-                 AND package_hash NOT IN (SELECT package_hash FROM assistant_figures) \
-                 AND figure_id NOT IN (SELECT figure_id FROM assistant_figures)",
+                "SELECT package_hash, figure_id, file_name, last_used_at_ms, \
+                 package_hash IN (SELECT package_hash FROM assistant_figures) \
+                 FROM figure_packages",
             )
             .and_then(|mut statement| {
                 statement
-                    .query_map(params![now_ms - UNUSED_FIGURE_PACKAGE_MAX_AGE_MS], |row| {
-                        Ok((row.get(0)?, row.get(1)?))
+                    .query_map([], |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                        ))
                     })?
                     .collect()
             });
-        let unused = match unused {
-            Ok(unused) => unused,
-            Err(error) => {
+        let shown: Result<HashSet<String>, rusqlite::Error> = connection
+            .prepare("SELECT DISTINCT figure_id FROM assistant_figures")
+            .and_then(|mut statement| statement.query_map([], |row| row.get(0))?.collect());
+        let (rows, shown) = match (rows, shown) {
+            (Ok(rows), Ok(shown)) => (rows, shown),
+            (Err(error), _) | (_, Err(error)) => {
                 eprintln!("heem: figure package clean-up: {error}");
                 return;
             }
         };
+        // Per shown figure, the most recently used package no assistant is
+        // assigned to: the one earlier version that is kept.
+        let mut latest_other: BTreeMap<&str, (i64, &str)> = BTreeMap::new();
+        for (hash, figure_id, _, last_used, assigned) in &rows {
+            if *assigned || !shown.contains(figure_id) {
+                continue;
+            }
+            let entry = latest_other
+                .entry(figure_id.as_str())
+                .or_insert((*last_used, hash.as_str()));
+            if (*last_used, hash.as_str()) > *entry {
+                *entry = (*last_used, hash.as_str());
+            }
+        }
+        let unused: Vec<(&str, &str)> = rows
+            .iter()
+            .filter(|(hash, figure_id, _, last_used, assigned)| {
+                if *assigned || keep_hashes.contains(hash) {
+                    return false;
+                }
+                if shown.contains(figure_id) {
+                    latest_other
+                        .get(figure_id.as_str())
+                        .is_none_or(|(_, kept)| kept != hash)
+                } else {
+                    *last_used < now_ms - UNUSED_FIGURE_PACKAGE_MAX_AGE_MS
+                }
+            })
+            .map(|(hash, _, file_name, _, _)| (hash.as_str(), file_name.as_str()))
+            .collect();
         for (package_hash, file_name) in unused {
             // The file first: a file that cannot be removed keeps its row, so
             // the next clean-up tries again. A file that is gone already does not.
-            match std::fs::remove_file(self.figures_folder.join(&file_name)) {
+            match std::fs::remove_file(self.figures_folder.join(file_name)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => {

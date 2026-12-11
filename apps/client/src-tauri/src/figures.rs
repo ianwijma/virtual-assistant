@@ -13,7 +13,7 @@
 //! map of downloads under way, keyed by connection and package hash. A task is
 //! aborted when its entry leaves the map, so none runs detached.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard};
 use std::time::Duration;
@@ -339,7 +339,13 @@ impl FigureService {
             .collect();
         self.files.apply(told);
         // On the worker thread, like the store work above and below.
-        self.store.remove_unused_figure_packages();
+        // Packages being downloaded or written are never removed.
+        let in_flight_hashes: HashSet<String> = self
+            .in_flight
+            .keys()
+            .map(|(_, hash)| hash.clone())
+            .collect();
+        self.store.remove_unused_figure_packages(&in_flight_hashes);
         let mut wanted: BTreeMap<String, FigurePackageRef> = BTreeMap::new();
         for (assistant_id, figure) in with_figure {
             if self.files.package_for(&assistant_id).await.is_err() {
