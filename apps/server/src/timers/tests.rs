@@ -497,6 +497,22 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
         }
         other => panic!("{other:?}"),
     }
+    // A version-0 change naming the temporary id is only for the set event: once the timer
+    // has moved past it, it is refused with the standing value.
+    let late = pushed(
+        "c3b",
+        "timer.resumed",
+        "timer:tmp-1",
+        Some(0),
+        json!({ "timer_id": "tmp-1", "next_due_at": START + 100_000 }),
+    );
+    match s.timers.record(&household, late).unwrap() {
+        Appended::Refused { current, version } => {
+            assert_eq!(version, Version(3));
+            assert_eq!(current.unwrap()["timer_state"], "paused");
+        }
+        other => panic!("{other:?}"),
+    }
     // A change the state does not allow is refused too: it is paused, not running.
     let again = pushed(
         "c4",

@@ -187,13 +187,20 @@ pub fn edit_timer(
     match edit.duration_ms {
         Some(length) => {
             timer.duration_ms = Some(length);
-            if matches!(timer.state, TimerState::Running | TimerState::Paused) {
-                timer.state = TimerState::Running;
-                timer.next_due_at = Some(match due {
-                    Some(due) => due,
-                    None => after(now, length)?,
-                });
-                timer.remaining_ms = None;
+            match timer.state {
+                // Decision 1407: a paused timer stays paused, with the new length.
+                TimerState::Paused => {
+                    timer.remaining_ms = Some(length);
+                    timer.next_due_at = None;
+                }
+                TimerState::Running => {
+                    timer.next_due_at = Some(match due {
+                        Some(due) => due,
+                        None => after(now, length)?,
+                    });
+                    timer.remaining_ms = None;
+                }
+                _ => {}
             }
         }
         None => match timer.state {
@@ -209,7 +216,10 @@ pub fn edit_timer(
         if let Some(days) = &edit.repeat_days {
             timer.repeat_days = days.clone();
         }
-        if timer.state == TimerState::Running {
+        // A ringing repeat has a next due too, so it is recomputed as well.
+        if timer.state == TimerState::Running
+            || (timer.state == TimerState::Ringing && timer.next_due_at.is_some())
+        {
             timer.next_due_at = Some(match due {
                 Some(due) => due,
                 None => first_due(
@@ -659,6 +669,16 @@ mod tests {
         };
         book.edit(&id, &edit, Timestamp(200_000), &cal).unwrap();
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(230_000)));
+        // A new length on a paused timer keeps it paused, with that length (decision 1407).
+        book.pause(&id, Timestamp(210_000)).unwrap();
+        let edit = TimerEdit {
+            duration_ms: Some(45_000),
+            ..TimerEdit::default()
+        };
+        book.edit(&id, &edit, Timestamp(220_000), &cal).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Paused);
+        assert_eq!(book.timers[0].remaining_ms, Some(45_000));
+        assert_eq!(book.timers[0].next_due_at, None);
 
         // An alarm and a reminder have none of these.
         let alarm = book
@@ -714,9 +734,19 @@ mod tests {
         let next = next_repeat_after(&book.timers[0], second, &cal);
         rang_timer(&mut book.timers[0], second, next).unwrap();
         assert_eq!(book.timers[0].next_due_at, Some(third));
+        // A hand edit of the time while it rings works out its next due again.
+        let edit = TimerEdit {
+            minute_of_day: Some(420),
+            ..TimerEdit::default()
+        };
+        book.edit(&id, &edit, Timestamp(second.0 + 1_000), &cal)
+            .unwrap();
+        let moved = Timestamp(second.0 + 23 * 3_600_000);
+        assert_eq!(book.timers[0].state, TimerState::Ringing);
+        assert_eq!(book.timers[0].next_due_at, Some(moved));
         // Stopping it keeps the next repeat.
-        book.stop(&id, Timestamp(second.0 + 1_000), &cal).unwrap();
+        book.stop(&id, Timestamp(second.0 + 2_000), &cal).unwrap();
         assert_eq!(book.timers[0].state, TimerState::Running);
-        assert_eq!(book.timers[0].next_due_at, Some(third));
+        assert_eq!(book.timers[0].next_due_at, Some(moved));
     }
 }
