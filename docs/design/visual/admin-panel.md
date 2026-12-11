@@ -104,7 +104,7 @@ Status: agreed.
   from the earlier voice assistant. The voice is chosen with the voice
   and model selector below.
 - **The voice and the model of an assistant are chosen with one
-  selector** (reading, see "Open questions"), a core component of the
+  selector,** a core component of the
   catalog: a compact button that shows the provider and the chosen name,
   and a popup (a sheet on a phone) with the providers, a search box and a
   list whose rows are chosen with a click; a voice can be played as a
@@ -216,20 +216,6 @@ Status: agreed.
 
 ## Open questions
 
-- Reading: the voice and the model of an assistant are chosen with one
-  selector, a core component of the catalog, like the voice and model
-  picker of the earlier assistant: a compact button that shows the
-  provider and the chosen name, and a popup (a sheet on a phone) with the
-  providers, a search box and a list whose rows are chosen with a click; a
-  voice can be played as a preview without choosing it. It replaces the
-  Voice select and the Model text field on the assistant's page and the
-  voice select on the Speech page. It is designed and approved by the
-  owner before it is built. The earlier assistant is a reference only; its
-  code is not ported.
-- Reading: the AI providers page has no list column, like Speech and
-  Feedback. This page and [the admin panel](../technical/clients/web-admin.md)
-  name pages without a list column with "such as Speech or Feedback", and
-  AI providers is read as one of them.
 - Which admin page holds the field for "How long a conversation is
   remembered" (issue #198)?
   Suggested answer: the Speech page, in a new group "Conversation".
