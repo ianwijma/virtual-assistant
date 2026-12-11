@@ -537,3 +537,15 @@ Admin pages: a member's own things.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+
+Admin pages: people and devices.
+
+- Where is the code from a device that is already signed in shown?
+  Suggested answer: in the client apps (phone, desktop), built by their
+  own packages. The admin panel does not show it, as this document already
+  says for a member. The people and devices package proves the message
+  (`signin.code_for_device`) in its end-to-end test only.
+- Reading: the package's "Done when" says an admin "sets its room and
+  kind". The design says the kind is fixed and only shown ("An admin sets
+  a device's name and room, not its kind"). So the admin sets name and
+  room, and the kind is shown read-only.

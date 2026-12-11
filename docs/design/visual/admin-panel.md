@@ -248,3 +248,21 @@ Status: agreed.
   [summoning](../technical/voice/summoning.md#open-questions).
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+
+Admin pages: people and devices.
+
+- Where does an admin remove and restore a person (needs preview)?
+  Suggested answer: "Remove this person" in the danger section at the foot
+  of the person's page, asking first in a sheet "Remove <name>?" with
+  Cancel and Remove. Removed people sit in a group "Removed" at the bottom
+  of the People list, and a removed person's page says Removed and offers
+  "Restore".
+- Where does an admin give a person a sign-in code in person (needs
+  preview)?
+  Suggested answer: a row "Give a sign-in code" on the person's page opens
+  a sheet with the six-digit code in code boxes and "Valid until HH:MM".
+- What does "Invite a household device" ask and show (needs preview)?
+  Suggested answer: a sheet with "Devices it may add" (1 by default) and
+  "Make invite", which then shows the code in code boxes and "Type this
+  code on the new device.". Open invites are a group "Invites" in the
+  Devices list, each with "Withdraw".

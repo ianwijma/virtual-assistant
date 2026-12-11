@@ -279,3 +279,9 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
+- Where is the code from a device that is already signed in shown?
+  Suggested answer: in the client apps (phone, desktop), built by their
+  own packages. The admin panel does not show it. The people and devices
+  package proves the message (`signin.code_for_device`) in its end-to-end
+  test only.
+- Reading: "Reject" on a waiting device sends `devices.revoke`.
