@@ -509,6 +509,71 @@ fn survives_a_restart_and_catches_up() {
 }
 
 #[test]
+fn the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows() {
+    use heem_core::figures::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+    use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    let (dir, path) = store_file();
+    let store = open(&path);
+    let keep = |hash_byte: &str, figure_id: &str, version: &str| {
+        let package_hash = hash_byte.repeat(32);
+        FigurePackageStore::keep(
+            &*store,
+            StoredFigurePackage {
+                package_hash: package_hash.clone(),
+                figure_id: figure_id.to_string(),
+                figure_version: version.to_string(),
+            },
+            vec![1, 2, 3],
+        );
+        package_hash
+    };
+    let assigned = keep("aa", "axolotl", "2");
+    let earlier_version = keep("bb", "axolotl", "1");
+    let old_unshown = keep("cc", "bee", "1");
+    let recent_unshown = keep("dd", "butterfly", "1");
+    store.replace_assistant_figures(&[AssistantFigure {
+        assistant_id: AssistantId("assistant-1".to_string()),
+        figure: Some(FigurePackageRef {
+            figure_id: "axolotl".to_string(),
+            figure_version: "2".to_string(),
+            package_hash: assigned.clone(),
+            choices: Default::default(),
+        }),
+    }]);
+    let now = 100 * 24 * 60 * 60 * 1000;
+    let days_ago = |days: i64| now - days * 24 * 60 * 60 * 1000;
+    for (hash, last_used) in [
+        (&assigned, days_ago(90)),
+        (&earlier_version, days_ago(90)),
+        (&old_unshown, days_ago(31)),
+        (&recent_unshown, days_ago(29)),
+    ] {
+        store
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
+                rusqlite::params![hash, last_used],
+            )
+            .unwrap();
+    }
+    let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
+
+    store.remove_unused_figure_packages_at(now);
+
+    assert!(store.stored(&assigned).is_some());
+    assert!(store.stored(&earlier_version).is_some());
+    assert!(store.stored(&recent_unshown).is_some());
+    assert!(store.stored(&old_unshown).is_none());
+    assert!(!file_of(&old_unshown).exists());
+    assert!(file_of(&assigned).exists());
+    assert!(file_of(&earlier_version).exists());
+    assert!(file_of(&recent_unshown).exists());
+}
+
+#[test]
 fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
     use heem_core::figures::{FigurePackageStore, StoredFigurePackage};
 

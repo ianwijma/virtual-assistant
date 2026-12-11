@@ -338,6 +338,8 @@ impl FigureService {
             .filter_map(|entry| Some((entry.assistant_id.clone(), entry.figure.clone()?)))
             .collect();
         self.files.apply(told);
+        // On the worker thread, like the store work above and below.
+        self.store.remove_unused_figure_packages();
         let mut wanted: BTreeMap<String, FigurePackageRef> = BTreeMap::new();
         for (assistant_id, figure) in with_figure {
             if self.files.package_for(&assistant_id).await.is_err() {

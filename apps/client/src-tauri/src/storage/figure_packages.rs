@@ -146,7 +146,67 @@ impl FigurePackageStore for DeviceStore {
     }
 }
 
+/// How long a package of a figure no assistant shows is kept without use.
+const UNUSED_FIGURE_PACKAGE_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
 impl DeviceStore {
+    /// Remove the packages of figures no assistant shows now, that were not
+    /// used for 30 days. A package an assistant is assigned to is never removed,
+    /// nor is any package of a figure that is shown (the earlier versions of
+    /// those, and the size limit, are not settled yet).
+    pub fn remove_unused_figure_packages(&self) {
+        self.remove_unused_figure_packages_at(now_ms());
+    }
+
+    pub(super) fn remove_unused_figure_packages_at(&self, now_ms: i64) {
+        let connection = match self.lock() {
+            Ok(connection) => connection,
+            Err(error) => {
+                eprintln!("heem: figure package clean-up: {error}");
+                return;
+            }
+        };
+        let unused: Result<Vec<(String, String)>, rusqlite::Error> = connection
+            .prepare(
+                "SELECT package_hash, file_name FROM figure_packages \
+                 WHERE last_used_at_ms < ?1 \
+                 AND package_hash NOT IN (SELECT package_hash FROM assistant_figures) \
+                 AND figure_id NOT IN (SELECT figure_id FROM assistant_figures)",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map(params![now_ms - UNUSED_FIGURE_PACKAGE_MAX_AGE_MS], |row| {
+                        Ok((row.get(0)?, row.get(1)?))
+                    })?
+                    .collect()
+            });
+        let unused = match unused {
+            Ok(unused) => unused,
+            Err(error) => {
+                eprintln!("heem: figure package clean-up: {error}");
+                return;
+            }
+        };
+        for (package_hash, file_name) in unused {
+            // The file first: a file that cannot be removed keeps its row, so
+            // the next clean-up tries again. A file that is gone already does not.
+            match std::fs::remove_file(self.figures_folder.join(&file_name)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    eprintln!("heem: figure package {package_hash}: {error}");
+                    continue;
+                }
+            }
+            if let Err(error) = connection.execute(
+                "DELETE FROM figure_packages WHERE package_hash = ?1",
+                params![package_hash],
+            ) {
+                eprintln!("heem: figure package {package_hash}: {error}");
+            }
+        }
+    }
+
     fn read_assistant_figures(&self) -> Result<Vec<AssistantFigure>, rusqlite::Error> {
         let connection = self
             .lock()
