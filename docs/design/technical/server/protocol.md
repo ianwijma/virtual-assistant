@@ -104,7 +104,11 @@ with four fields:
 
 - `session.hello` carries the protocol version as a major and a minor
   number, the app's own version, the device's credential and its
-  capabilities.
+  capabilities. Discovery applies the same major-version rule to the
+  `v` of the mDNS record, when it is readable: see
+  [pairing](pairing.md#finding-the-server). A record with no `v`, or a
+  `v` that is not a number, is listed as normal, and `session.hello`
+  checks the version.
 - The credential travels inside the hello, since a browser cannot add a
   header to a WebSocket. A device that is not paired sends no credential.
 - `session.welcome` carries the server's protocol version and own

@@ -157,6 +157,25 @@ impl FakeCore {
         }
     }
 
+    /// The stand-in room list, for development builds only.
+    #[cfg(debug_assertions)]
+    fn rooms(&self, envelope: &Envelope, ui: &Ui) {
+        use heem_protocol::rooms::{ListedRoom, RoomId, RoomsListed};
+
+        let rooms = [
+            ("living-room", "Living room"),
+            ("kitchen", "Kitchen"),
+            ("study", "Study"),
+        ]
+        .into_iter()
+        .map(|(room, room_name)| ListedRoom {
+            room: RoomId(room.to_owned()),
+            room_name: room_name.to_owned(),
+        })
+        .collect();
+        answer(ui, envelope, &RoomsListed { rooms });
+    }
+
     fn typed(&self, typed: &Typed, ui: &Ui) {
         let mut conversation = self.lock();
         conversation.last_line += 1;
@@ -214,6 +233,11 @@ impl FakeCore {
 #[async_trait::async_trait]
 impl Core for FakeCore {
     async fn handle(&self, envelope: Envelope, ui: &Ui) {
+        #[cfg(debug_assertions)]
+        if envelope.is::<heem_protocol::rooms::ListRooms>() {
+            self.rooms(&envelope, ui);
+            return;
+        }
         if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
             self.email(&envelope, &email, ui);
         } else if let Some(Ok(code)) = envelope.decode::<SignInCode>() {

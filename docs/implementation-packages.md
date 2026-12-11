@@ -1941,7 +1941,7 @@ Design: [implementation-plan](implementation-plan.md), [first release](design/te
 
 ## The fake inventory
 
-Every fake, mock, fixture or stand-in that a running program or a shipped screen used on 9 December 2026, outside tests, stories and demos, and the package that replaces it with the real part. The joined packages and Signed packages check this list. A thread that adds a stand-in adds a row here.
+Every fake, mock, fixture or stand-in that a running program or a shipped screen used on 9 December 2026, outside tests, stories and demos, and the package that replaces it with the real part. The joined packages and Signed packages check this list. A thread that adds a stand-in adds a row here. The package that replaces a stand-in marks its row as done, in its own pull request; the joined packages still check every row.
 
 | Stand-in | Where | Replaced by |
 |---|---|---|
@@ -1961,8 +1961,8 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app |
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (development builds only) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app |
-| Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server |
-| Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message |
+| Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
+| Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app |
 | Glass trial app with generated rows | `apps/glass-trial` | Not part of the release; issue 30 tracks its removal |
 
