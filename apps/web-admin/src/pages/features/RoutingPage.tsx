@@ -33,12 +33,13 @@ const HOW_OPTIONS = [
   { value: "spoken", label: "Spoken aloud" },
 ];
 
-const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => {
-  const value = `${String(hour).padStart(2, "0")}:00`;
+const HOUR_OPTIONS = Array.from({ length: 48 }, (_, half) => {
+  const hour = String(Math.floor(half / 2)).padStart(2, "0");
+  const value = `${hour}:${half % 2 === 0 ? "00" : "30"}`;
   return { value, label: value };
 });
 
-/** The hour options, plus the stored time when it is not on the hour. */
+/** The half-hour options, plus the stored time when it is between them. */
 function hourOptionsWith(time: string) {
   return HOUR_OPTIONS.some((option) => option.value === time)
     ? HOUR_OPTIONS

@@ -1,6 +1,7 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import { createServerFeaturesInterface } from "./index";
+import { PartialSaveError } from "./useDraft";
 
 /** A bridge that answers by message type and records every request. */
 function fakeBridge(answers: Record<string, unknown>) {
@@ -272,5 +273,111 @@ describe("the server features interface", () => {
       text: "Bread",
       done: true,
     });
+  });
+
+  it("routing: a new rule uses the person's own device of that name, and an unedited rule added elsewhere stays", async () => {
+    const other = {
+      rule_id: "r9",
+      owner: { type: "person", person: "p1" },
+      what: "everything",
+      when: "always",
+      targets: [{ device: "d2" }],
+      arrival: "sound",
+    };
+    const { bridge, sent } = fakeBridge({
+      "people.list": PEOPLE,
+      "devices.list": {
+        type: "devices.listed",
+        body: {
+          devices: [
+            { device: "dx", name: "Phone", kind: "personal", person: "p2" },
+            { device: "d1", name: "Phone", kind: "personal", person: "p1" },
+          ],
+        },
+      },
+      "settings.read": {
+        type: "settings.values",
+        body: { owner: { type: "household" }, values: [] },
+      },
+      "settings.write": { type: "settings.written", body: { denied: [] } },
+    });
+    const features = createServerFeaturesInterface(bridge);
+    const routing = await features.loadRouting("ian@home.example");
+    // Another session adds a rule after this page loaded.
+    const request = bridge.request.bind(bridge);
+    bridge.request = (async (type: string, body: unknown) =>
+      type === "settings.read" &&
+      (body as { owner: { type: string } }).owner.type === "household"
+        ? {
+            id: 1,
+            re: 1,
+            type: "settings.values",
+            body: {
+              owner: { type: "household" },
+              values: [
+                { setting_key: "notification_routing_rules", value: [other] },
+              ],
+            },
+          }
+        : request(type as never, body as never)) as never;
+    await features.saveRouting("ian@home.example", {
+      ...routing,
+      rules: [
+        {
+          ruleKey: "rule-1",
+          what: "Everything",
+          when: "Always",
+          where: [{ targetKind: "own-devices", targetName: "Phone" }],
+          how: "sound",
+        },
+      ],
+    });
+    const write = sent.find((one) => one.type === "settings.write");
+    const body = write?.body as { values: { value: unknown[] }[] };
+    const rules = body.values[0]?.value ?? [];
+    expect(rules).toHaveLength(2);
+    expect(rules[0]).toEqual(other);
+    expect(rules[1]).toMatchObject({ targets: [{ device: "d1" }] });
+  });
+
+  it("routing: a rules write that stood and a quiet write that failed give a partial save", async () => {
+    const { bridge } = fakeBridge({
+      "people.list": PEOPLE,
+      "devices.list": DEVICES,
+      "settings.read": {
+        type: "settings.values",
+        body: { owner: { type: "household" }, values: [] },
+      },
+    });
+    let writes = 0;
+    const request = bridge.request.bind(bridge);
+    bridge.request = (async (type: string, body: unknown) => {
+      if (type !== "settings.write")
+        return request(type as never, body as never);
+      writes += 1;
+      return {
+        id: 1,
+        re: 1,
+        type: "settings.written",
+        body: { denied: writes === 1 ? [] : ["quiet_hours"] },
+      };
+    }) as never;
+    const features = createServerFeaturesInterface(bridge);
+    const routing = await features.loadRouting("ian@home.example");
+    await expect(
+      features.saveRouting("ian@home.example", {
+        ...routing,
+        quietFrom: "21:00",
+        rules: [
+          {
+            ruleKey: "rule-1",
+            what: "Everything",
+            when: "Always",
+            where: [{ targetKind: "own-devices", targetName: "Ian's phone" }],
+            how: "sound",
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(PartialSaveError);
   });
 });

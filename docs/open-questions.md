@@ -302,17 +302,19 @@ Admin pages: a member's own things (suggested answers):
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
 38. The Timers admin page is not designed. A page built on a reading
-   stays in pull request #168 as a placeholder: household alarms (rename,
-   switch on or off), and running timers shown read-only.
+   stays in pull request #168 as a read-only placeholder (decision 1459):
+   household alarms and running timers are shown, nothing is written.
+   Changing alarms waits for the approved design.
    Feedback (owner, 2026-12-09): design it before implementing, using
    existing components and existing views as examples. The page is
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [timers] [admin panel]
 39. The Lists admin page is not designed. A page built on a reading
-   stays in pull request #168 as a placeholder: household lists only
-   (private lists are not shown); an admin renames a list and removes an
-   entry.
+   stays in pull request #168 as a read-only placeholder (decision 1459):
+   household lists only (private lists are not shown), nothing is
+   written. Renaming a list or removing an entry waits for the approved
+   design.
    Feedback (owner, 2026-12-09): design it before implementing, using
    existing components and existing views as examples. The page is
    reworked after the design is approved. This is design work for a
@@ -342,11 +344,11 @@ Admin pages: a member's own things (suggested answers):
    change, and the Routing page is built that way. The owner later said
    that notifications for other people should not be configured in the
    admin panel. Until answered, the page stays as built.
-   [notifications and routing]
+   [notifications]
 43. What does the read-only view of people's content on a feature page
    leave out? The owner's example: a birthday gift list that the admin
    should not see. Belongs to the design of the timers, lists, email and
-   clipboard pages. [web-admin] [lists]
+   clipboard pages. [web admin] [lists]
 44. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for

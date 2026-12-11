@@ -452,8 +452,9 @@ Admin pages: a member's own things.
   should not see. It belongs to the design of the timers, lists, email
   and clipboard pages. See also [lists](../server/lists.md#open-questions).
 - The Timers admin page is not designed. A page built on this reading
-  stays in pull request #168 as a placeholder: household alarms (rename,
-  switch on or off), and running timers shown read-only.
+  stays in pull request #168 as a read-only placeholder (decision 1459):
+  household alarms and running timers are shown, nothing is written.
+  Changing alarms waits for the approved design.
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design

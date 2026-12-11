@@ -26,6 +26,7 @@ import {
   type RoutingRule,
   type RoutingTarget,
 } from "./features";
+import { PartialSaveError } from "./useDraft";
 
 // The real-server features interface for routing, feedback, timers and lists.
 // Wallpapers, backups, email and clipboard stay on the fake.
@@ -183,6 +184,8 @@ function quietOf(value: unknown): { quietFrom: string; quietTo: string } {
 }
 
 function createRouting(bridge: Bridge) {
+  // What the page last showed for each person: the base of a save.
+  const bases = new Map<string, PersonRouting>();
   async function context(personEmail: string) {
     const people = (await listPeopleOnServer(bridge)).flatMap((one) =>
       one.id === undefined
@@ -215,13 +218,15 @@ function createRouting(bridge: Bridge) {
         QUIET_KEY,
       ),
     );
-    return {
+    const loaded: PersonRouting = {
       personName: person.name,
       fallbackDeviceName:
         devices.find((one) => one.person === person.id)?.name ?? "",
       ...quiet,
       rules,
     };
+    bases.set(personEmail, loaded);
+    return loaded;
   }
 
   /** A new rule from the page: its names become device and person ids. */
@@ -238,9 +243,18 @@ function createRouting(bridge: Bridge) {
         if (!found) throw new Error(`No person called ${target.targetName}.`);
         return [{ person: found.id }];
       }
-      const named = devices.find((one) => one.name === target.targetName);
-      if (named) return [{ device: named.device }];
+      // Names are not unique: an own device is looked for among this person's
+      // devices only, and a household device among the shared ones, so a
+      // rule never reaches another person's device of the same name.
       const own = devices.filter((one) => one.person === person.id);
+      const named =
+        target.targetKind === "own-devices"
+          ? own.find((one) => one.name === target.targetName)
+          : devices.find(
+              (one) =>
+                one.kind !== "personal" && one.name === target.targetName,
+            );
+      if (named) return [{ device: named.device }];
       if (target.targetKind === "own-devices" && own.length > 0) {
         return own.map((one) => ({ device: one.device }));
       }
@@ -267,29 +281,79 @@ function createRouting(bridge: Bridge) {
     routing: PersonRouting,
   ): Promise<PersonRouting> {
     const { people, person, devices } = await context(personEmail);
+    // The draft is applied to what the server holds now, as a change from the
+    // snapshot the page showed, so another session's edits are not undone.
+    const base = bases.get(personEmail) ?? (await load(personEmail));
     const fresh = await allRules();
     const taken = new Set(fresh.map((rule) => rule.rule_id));
     const owned = fresh.filter((rule) => ownedBy(rule, person.id));
-    const nextOwned = routing.rules.map((rule) => {
-      const raw = owned.find((one) => one.rule_id === rule.ruleKey);
-      return raw
-        ? { ...raw, arrival: ARRIVAL_OF_HOW[rule.how] }
-        : newRule(rule, person, people, devices, taken);
-    });
+    const baseHow = new Map(base.rules.map((rule) => [rule.ruleKey, rule.how]));
+    const draftKeys = new Set(routing.rules.map((rule) => rule.ruleKey));
+    const nextOwned: ServerRule[] = [];
+    for (const raw of owned) {
+      const was = baseHow.get(raw.rule_id);
+      if (was !== undefined && !draftKeys.has(raw.rule_id)) continue; // removed
+      const rule = routing.rules.find((one) => one.ruleKey === raw.rule_id);
+      if (rule === undefined || rule.how === was) {
+        nextOwned.push(raw); // not edited here (or added by another session)
+      } else if (was !== undefined && raw.arrival !== ARRIVAL_OF_HOW[was]) {
+        throw new Error(
+          "A rule was changed in another session. Reload to see it.",
+        );
+      } else {
+        nextOwned.push({ ...raw, arrival: ARRIVAL_OF_HOW[rule.how] });
+      }
+    }
+    for (const rule of routing.rules) {
+      if (
+        !baseHow.has(rule.ruleKey) &&
+        !owned.some((one) => one.rule_id === rule.ruleKey)
+      ) {
+        nextOwned.push(newRule(rule, person, people, devices, taken));
+      }
+    }
+    const personOwner = { type: "person", person: person.id };
+    const storedQuiet = await readSetting(bridge, personOwner, QUIET_KEY);
+    const quiet = quietOf(storedQuiet);
+    const quietEdited =
+      routing.quietFrom !== base.quietFrom || routing.quietTo !== base.quietTo;
+    if (
+      quietEdited &&
+      (quiet.quietFrom !== base.quietFrom || quiet.quietTo !== base.quietTo) &&
+      (quiet.quietFrom !== routing.quietFrom ||
+        quiet.quietTo !== routing.quietTo)
+    ) {
+      throw new Error(
+        "The quiet hours were changed in another session. Reload to see them.",
+      );
+    }
+    let rulesWritten = false;
     if (JSON.stringify(nextOwned) !== JSON.stringify(owned)) {
       const others = fresh.filter((rule) => !ownedBy(rule, person.id));
       await writeSetting(bridge, { type: "household" }, RULES_KEY, [
         ...others,
         ...nextOwned,
       ]);
+      rulesWritten = true;
     }
-    const personOwner = { type: "person", person: person.id };
-    const storedQuiet = await readSetting(bridge, personOwner, QUIET_KEY);
-    const quiet = quietOf(storedQuiet);
-    if (
-      quiet.quietFrom !== routing.quietFrom ||
-      quiet.quietTo !== routing.quietTo
-    ) {
+    try {
+      await saveQuiet();
+    } catch (error) {
+      if (!rulesWritten) throw error;
+      // The rules are stored: they are what the page shows as saved now.
+      const message = error instanceof Error ? error.message : String(error);
+      throw new PartialSaveError(message, await load(personEmail));
+    }
+    return load(personEmail);
+
+    async function saveQuiet(): Promise<void> {
+      if (
+        !quietEdited ||
+        (quiet.quietFrom === routing.quietFrom &&
+          quiet.quietTo === routing.quietTo)
+      ) {
+        return;
+      }
       // The page edits only the first window: the others stay as stored.
       const [first, ...otherWindows] =
         (storedQuiet as WindowsValue)?.windows ?? [];
@@ -309,7 +373,6 @@ function createRouting(bridge: Bridge) {
               ],
       });
     }
-    return load(personEmail);
   }
 
   return {
@@ -334,7 +397,11 @@ type ParsedBody = {
 
 /** The issue text as the server builds it: words, facts and log lines. */
 export function parseIssueBody(body: string): ParsedBody {
-  const [head = "", ...sections] = body.split("\n## ");
+  // Only the server's own headings end the words: a heading the author wrote
+  // stays part of them.
+  const [head = "", ...sections] = body.split(
+    /\n## (?=Attached automatically|Recent logs)/,
+  );
   const parsed: ParsedBody = {
     words: head.split("\n\n").slice(1).join("\n\n").trim(),
     facts: [],
@@ -523,6 +590,8 @@ function createHousehold(bridge: Bridge) {
         ({ timer, state, remaining_ms }) => {
           // The page has timers and alarms only: reminders are not shown.
           if (timer.kind === "reminder") return [];
+          // A finished or cancelled countdown is not running any more.
+          if (timer.kind === "timer" && state === "done") return [];
           const setFor =
             timer.kind === "alarm"
               ? `${timeOfMinute(timer.minute_of_day ?? 0)}${weekdayWords(timer.repeat_days)}`
