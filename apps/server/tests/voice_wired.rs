@@ -624,7 +624,7 @@ async fn a_reconnect_while_the_answer_plays_starts_the_new_connection_idle() {
 }
 
 // Two assistants on one device answer each as itself: the voice that speaks and the tags
-// that pass are its own (decision 1418).
+// that pass are its own (decision 1436).
 #[tokio::test]
 async fn each_assistant_answers_with_its_own_voice_and_tags() {
     let mut setup = setup(vec![
@@ -755,7 +755,7 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
 }
 
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
-// device goes Idle: the word is not the start of a request (decision 1414).
+// device goes Idle: the word is not the start of a request (decision 1432).
 #[tokio::test]
 async fn stop_said_while_speaking_interrupts() {
     let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;
