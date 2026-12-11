@@ -462,6 +462,14 @@ struct ApprovalSetup {
 }
 
 fn approval_setup(script: Vec<Vec<AiEvent>>) -> ApprovalSetup {
+    approval_setup_with(script, None)
+}
+
+/// As [`approval_setup`], with one more tool registered.
+fn approval_setup_with(
+    script: Vec<Vec<AiEvent>>,
+    extra_tool: Option<Arc<dyn heem_core::ports::tool::Tool>>,
+) -> ApprovalSetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
     let vault = Vault::open(folder.path().join("vault.json")).unwrap();
@@ -480,6 +488,9 @@ fn approval_setup(script: Vec<Vec<AiEvent>>) -> ApprovalSetup {
     ));
     let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
     gateway.register(tool.clone());
+    if let Some(extra_tool) = extra_tool {
+        gateway.register(extra_tool);
+    }
     let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
     let assistant = assistants
         .create(NewAssistant::default_household(
@@ -1038,6 +1049,78 @@ async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() 
         .join(" ");
     assert_eq!(said.matches("Let me check.").count(), 1, "{said}");
     assert_eq!(said.matches("It is noon.").count(), 1, "{said}");
+}
+
+/// A read tool that never finishes.
+struct HangingTool;
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for HangingTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.slow_lookup".to_string(),
+            module: "test".to_string(),
+            description: "Looks something up, slowly.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let setup = approval_setup_with(
+        vec![vec![
+            AiEvent::Text("Let me check.".to_string()),
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.slow_lookup".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        Some(Arc::new(HangingTool)),
+    );
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let mut turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Time".to_string(),
+        )
+        .await
+        .unwrap();
+    // The turn is waiting for the tool. The person says stop meanwhile.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    drop(turn.pieces);
+    turn.ending
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: "Let me check.".to_string(),
+        })
+        .await;
+    assert_eq!(
+        history_of(&conversations, &setup.assistant, &origin),
+        [
+            (ChatRole::User, "Time".to_string()),
+            (ChatRole::Assistant, "Let me check.".to_string()),
+        ]
+    );
 }
 
 /// Says a fixed reminder when a turn asked an approval.

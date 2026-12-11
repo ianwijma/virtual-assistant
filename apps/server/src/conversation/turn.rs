@@ -414,7 +414,9 @@ impl Conversations {
             });
             // Saved together once every result is in, so a failure in between
             // never leaves calls without results.
-            out.saved_with_calls.push_str(&reply);
+            // Counted as saved only once it is: a cancelled turn must not trim
+            // heard text by words that never reached the history.
+            let reply_with_calls = reply.clone();
             let mut entries = vec![NewEntry {
                 tool_calls: calls,
                 ..entry(from, ChatRole::Assistant, reply)
@@ -466,6 +468,7 @@ impl Conversations {
                 });
             }
             self.store.append_all(conversation, entries)?;
+            out.saved_with_calls.push_str(&reply_with_calls);
             // A tool may have stored events, such as a new list item.
             out.events_changed();
         }
