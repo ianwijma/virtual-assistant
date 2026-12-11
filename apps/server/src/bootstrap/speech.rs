@@ -76,13 +76,15 @@ fn load_speech_to_text(models_dir: &Path) -> Result<LocalSpeechToText, String> {
 
 /// Build the engines for what is wanted, a side at a time. A side without a
 /// provider has no engine. A side that cannot be built keeps what `current`
-/// holds, and the reason is logged. Loads the models, so it blocks.
+/// holds, and the reason is logged. The flag is false when a side failed.
+/// Loads the models, so it blocks.
 fn build_speech_engines(
     wanted: &Wanted,
     models_dir: &Path,
     current: Option<SpeechEngines>,
-) -> SpeechEngines {
+) -> (SpeechEngines, bool) {
     let current = current.unwrap_or_default();
+    let mut complete = true;
     let is_local = |provider: &Option<String>| provider.as_deref() == Some(LOCAL_SPEECH_PROVIDER);
 
     let speech_to_text = if wanted.speech_to_text_provider.is_none() {
@@ -94,11 +96,13 @@ fn build_speech_engines(
             }
             Err(reason) => {
                 tracing::warn!("speech to text stays as it was: {reason}");
+                complete = false;
                 current.speech_to_text.clone()
             }
         }
     } else {
         tracing::warn!("speech to text stays as it was: unknown provider");
+        complete = false;
         current.speech_to_text.clone()
     };
 
@@ -122,16 +126,20 @@ fn build_speech_engines(
             Ok((engine, voice)) => (Some(engine), Some(voice)),
             Err(reason) => {
                 tracing::warn!("text to speech stays as it was: {reason}");
+                complete = false;
                 (current.text_to_speech.clone(), current.voice_id.clone())
             }
         }
     };
 
-    SpeechEngines {
-        text_to_speech,
-        speech_to_text,
-        voice_id,
-    }
+    (
+        SpeechEngines {
+            text_to_speech,
+            speech_to_text,
+            voice_id,
+        },
+        complete,
+    )
 }
 
 /// How the admin loads a voice that is not saved yet, for a voice test.
@@ -152,8 +160,9 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 /// The task that keeps the admin's engines in step with the household's speech
 /// settings: it builds them at start-up and after each committed household
 /// settings write (`written`, the settings store's notice). Settings are
-/// compared with those of the last attempt, also a failed one, so a write of
-/// another setting does not load the models again. One build runs at a time;
+/// compared with those of the last complete build, so a write of another
+/// setting does not load the models again; after a failed build the next
+/// notice tries again. One build runs at a time;
 /// notices that come during a build coalesce into one.
 pub fn spawn_speech_engine_reloads(
     database: Database,
@@ -189,13 +198,16 @@ pub fn spawn_speech_engine_reloads(
             })
             .await
             {
-                Ok(engines) => {
+                Ok((engines, complete)) => {
                     admin.set_speech_engines(engines);
                     tracing::info!("the speech engines are built");
+                    // A failed build is tried again at the next notice.
+                    if complete {
+                        attempted = Some(wanted);
+                    }
                 }
                 Err(error) => tracing::warn!("no speech engine: {error}"),
             }
-            attempted = Some(wanted);
         }
     })
 }
