@@ -354,6 +354,9 @@ impl TimerService {
                     LogId::Household => None,
                     LogId::Person(person) => Some(person.clone()),
                 };
+                // A ring already queued would still play: it is settled once
+                // the cancel is stored.
+                settle = book.open_ring_notifications(&id);
                 if book.cancel(&id, person.as_ref()).is_err() {
                     return Ok(invalid());
                 }
@@ -404,12 +407,11 @@ impl TimerService {
                     self.settle(&open);
                     return Ok(Appended::Duplicate(seq));
                 }
-                // It rang at or after the deadline, and not in the future.
-                if rang.due_at > now
-                    || rang.rang_at < rang.due_at
-                    || rang.rang_at > now
-                    || !book.knows_occurrence(&id, rang.due_at, now)
-                {
+                // It rang at or after the deadline, for an occurrence the server
+                // knows. The report is authoritative, because the device is the
+                // one that rang; its clock may be ahead of the server's, so
+                // neither time is compared with the server's clock.
+                if rang.rang_at < rang.due_at || !book.knows_reported_occurrence(&id, rang.due_at) {
                     return Ok(invalid());
                 }
                 // A ring is a fact, not an edit of a version.
@@ -425,14 +427,15 @@ impl TimerService {
                 };
                 mark = Some(FlightMark::Settled((id.clone(), rang.due_at)));
                 events.push((log.clone(), event));
-                if outcome.stopped {
-                    let stopped = TimerStopped {
-                        timer_id: wire_id(&id),
-                        due_at: rang.due_at,
-                        next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
-                    };
-                    events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
-                }
+                // The server's own stop of the occurrence, always, with the next
+                // time as the household's calendar reckons it: the device takes
+                // that over the one it worked out itself.
+                let stopped = TimerStopped {
+                    timer_id: wire_id(&id),
+                    due_at: rang.due_at,
+                    next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
+                };
+                events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
                 settle = outcome.notifications;
             }
             TIMER_STOPPED => {
@@ -611,6 +614,18 @@ impl TimerService {
             };
             let mut rings = Vec::new();
             for (target, device) in targets {
+                // A report, a stop or a cancel accepted during an earlier send
+                // ends the occurrence: no further target is sent it. What was
+                // sent already is recorded and settled below.
+                let ended = self
+                    .in_flight
+                    .lock()
+                    .unwrap()
+                    .get(&occurrence)
+                    .is_some_and(|flight| flight.settled || flight.cancelled);
+                if ended {
+                    break;
+                }
                 let request = SendRequest {
                     target,
                     title: title.clone(),
@@ -828,6 +843,9 @@ impl Timers for TimerService {
         let mut live = self.book.lock().unwrap();
         let mut book = live.clone();
         let log = book.get(id).map(Timer::log);
+        // A ring already queued would still play: it is settled once the
+        // cancel is stored.
+        let open = book.open_ring_notifications(id);
         book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
         let events: Events = log
             .map(|log| {
@@ -842,6 +860,9 @@ impl Timers for TimerService {
             .into_iter()
             .collect();
         let appended = self.commit(&mut live, book, &events)?;
-        stored(&appended)
+        stored(&appended)?;
+        drop(live);
+        self.settle(&open);
+        Ok(())
     }
 }
