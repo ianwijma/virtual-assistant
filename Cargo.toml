@@ -23,7 +23,7 @@ heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
 heem-core = { path = "crates/core" }
 heem-echo = { path = "crates/echo" }
-heem-figure ={ path = "crates/figure" }
+heem-figure = { path = "crates/figure" }
 heem-modules = { path = "crates/modules" }
 heem-protocol = { path = "crates/protocol" }
 heem-voice = { path = "crates/voice" }
