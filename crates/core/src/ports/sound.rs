@@ -27,8 +27,9 @@ pub struct PlaybackPosition {
 pub trait SoundOut: SendOutsideWasm + SyncOutsideWasm {
     /// Queue frames to play.
     async fn play(&self, frames: Vec<AudioFrame>) -> Result<(), PortError>;
-    /// Drop everything queued. Used when the person interrupts.
-    async fn stop(&self);
+    /// Drop everything queued and give the final position: every sample
+    /// that will still be heard counts. Used when the person interrupts.
+    async fn stop(&self) -> PlaybackPosition;
     /// How far playback has got.
     fn position(&self) -> PlaybackPosition;
 }

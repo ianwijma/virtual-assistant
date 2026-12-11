@@ -1559,12 +1559,32 @@ A building thread. A device package: the desktop app never turns on the `device-
 - Echo cancelling (Echo cancelling) between the reply that plays and the microphone.
 - The audio frames to and from the server over the app's connection, on Voice wired in the server.
 - A small wiring pull request to S4's `src-tauri` for the app's start-up.
+- The microphone stays off in the app until "Desktop listening setting" adds the listening setting (decision 1469).
 
 Owns: `apps/client/src-tauri/src/voice`.
 
 Needs: S4 Desktop shell, S8 Speech parts, Echo cancelling, Voice wired in the server.
 
-Done when: On the desktop app with a test server, recorded speech played into the microphone with the wake word gets the assistant's reply on the speaker; the reply's own sound does not wake it again; and "stop" said while it plays interrupts it.
+Done when: In a test with the real speech models that runs through the desktop app's own start-up wiring against a test server, with listening switched on by the test, recorded speech played into the microphone with the wake word gets the assistant's reply on the speaker; the reply's own sound does not wake it again; and "stop" said while it plays interrupts it. Showing this in the running app belongs to "Desktop listening setting" (decisions 1469 and 1471).
+
+Design: [desktop](design/technical/clients/desktop.md), [voice](design/technical/voice/README.md).
+
+### Desktop listening setting
+
+A building thread. A device package: the desktop app has no stored listening setting, no push-to-talk key and no lock check, so the microphone of "Desktop voice" stays off in the app (decision 1469).
+
+- The stored listening setting, in tables of the package's own with its own migration folder; the thread chooses the table names.
+- Push-to-talk with a global shortcut as the default way to start talking. No keys are set for it at first.
+- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check. The lock rule is still a "Reading" to confirm in the desktop design.
+- Switching the microphone of "Desktop voice" on and off through the listening switch and push-to-talk.
+- A small wiring pull request to S4's `src-tauri` for the app's start-up.
+- A screen for the setting is out of scope: no document describes one (open question on the screen of the listening setting).
+
+Owns: `apps/client/src-tauri/src/listening`.
+
+Needs: S4 Desktop shell, Desktop voice.
+
+Done when: On the desktop app with a test server, with push-to-talk held or always listening switched on, recorded speech with the wake word gets the assistant's reply on the speaker; with both off, or the computer locked, no audio leaves the device; and the setting survives a restart.
 
 Design: [desktop](design/technical/clients/desktop.md), [voice](design/technical/voice/README.md).
 
@@ -1612,7 +1632,7 @@ A building thread.
 
 Owns: `apps/server/tests/joined_voice`.
 
-Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists, Voices kept, Assistant voice and character, Voice parts wired with their stores, Voice wired in the server, Desktop voice.
+Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists, Voices kept, Assistant voice and character, Voice parts wired with their stores, Voice wired in the server, Desktop voice, Desktop listening setting.
 
 Done when: On the desktop client with a test server, a recorded voice says the wake word, is recognised, sets a timer and adds a list item; the figure answers, "stop" interrupts it, the timer rings and the item shows on a second device.
 
@@ -1964,6 +1984,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions |
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
+| No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
 | Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
