@@ -35,9 +35,8 @@ export type DeviceSensitivity = {
 };
 
 export const SPEECH_TO_TEXT: readonly SpeechChoice[] = [
-  { value: "moonshine", title: "Moonshine" },
-  { value: "parakeet", title: "Parakeet" },
-  { value: "deepgram", title: "Deepgram" },
+  // The server takes `local` only until a cloud engine exists (crates/core/src/settings/catalogue.rs).
+  { value: "local", title: "Moonshine, on this server" },
 ];
 
 export const TEXT_TO_SPEECH: readonly SpeechChoice[] = [
@@ -89,11 +88,14 @@ export interface SpeechApi {
   testWakeWord(wakeSensitivity: number): Promise<boolean>;
 }
 
+/** The one provider value the server accepts for each side. */
+const LOCAL_PROVIDER = "local";
+
 const DEFAULT_SETTINGS: SpeechSettings = {
-  speechToText: "moonshine",
+  speechToText: LOCAL_PROVIDER,
   textToSpeech: "piper",
   language: "en",
-  voice: "ljspeech",
+  voice: "en_US-ljspeech-medium",
   wakeSensitivity: 0.8,
 };
 
@@ -102,7 +104,8 @@ const NOT_ON_THE_SERVER = "Not on the server yet.";
 const SAMPLE_RATE = 16_000;
 
 const SETTING_KEYS = {
-  speechToText: "speech_provider",
+  speechToText: "speech_to_text_provider",
+  textToSpeech: "text_to_speech_provider",
   language: "speech_language",
   voice: "speech_voice",
   wakeSensitivity: "wake_word_threshold",
@@ -234,13 +237,14 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         )
       ).favourites,
     settings: readHousehold,
-    // The text-to-speech provider has no setting of its own: the voice implies it.
+    // Every listed voice runs on this server, so its provider is saved as `local`.
     async saveSettings(settings) {
       await write({ type: "household" }, [
         {
           setting_key: SETTING_KEYS.speechToText,
           value: settings.speechToText,
         },
+        { setting_key: SETTING_KEYS.textToSpeech, value: LOCAL_PROVIDER },
         { setting_key: SETTING_KEYS.language, value: settings.language },
         { setting_key: SETTING_KEYS.voice, value: settings.voice },
         {
@@ -313,7 +317,11 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
 
 /** The voices of the fake: a few of each provider, all installed. */
 const FAKE_VOICES: readonly SpeechVoice[] = [
-  { voiceId: "ljspeech", name: "LJ Speech", providerName: "piper" },
+  {
+    voiceId: "en_US-ljspeech-medium",
+    name: "LJ Speech",
+    providerName: "piper",
+  },
   { voiceId: "amy", name: "Amy", providerName: "piper" },
   { voiceId: "heart", name: "Heart", providerName: "kokoro" },
   { voiceId: "michael", name: "Michael", providerName: "kokoro" },
@@ -321,7 +329,7 @@ const FAKE_VOICES: readonly SpeechVoice[] = [
   { voiceId: "sonic", name: "Sonic", providerName: "cartesia" },
 ].map((voice) => ({ ...voice, language: "en", installed: true }));
 
-/** A fake that keeps the settings and favourites in memory. Defaults: Moonshine, Piper "ljspeech", threshold 0.8. */
+/** A fake that keeps the settings and favourites in memory. Defaults: `local` speech to text, Piper "en_US-ljspeech-medium", threshold 0.8. */
 export function createFakeSpeechApi(): SpeechApi {
   let saved: SpeechSettings = { ...DEFAULT_SETTINGS };
   let favourites: Favourite[] = [{ type: "voice", voice_id: "heart" }];

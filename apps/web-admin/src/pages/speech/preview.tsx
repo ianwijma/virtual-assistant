@@ -11,7 +11,7 @@ const speechApi = createFakeSpeechApi();
 
 const changedDraft = {
   settings: {
-    speechToText: "parakeet",
+    speechToText: "local",
     textToSpeech: "kokoro",
     language: "en",
     voice: "heart",
