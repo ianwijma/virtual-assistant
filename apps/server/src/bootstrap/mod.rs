@@ -3,6 +3,7 @@
 mod approvals;
 mod notifications;
 mod routes;
+mod speech;
 mod state;
 mod voice;
 
@@ -174,6 +175,18 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     load_notification_settings(&state);
     load_voice_settings(&state);
 
+    // Without models the server still starts: the speech tests are refused.
+    let models = speech::models_dir(&state.config.data_dir);
+    state
+        .admin
+        .set_voice_loader(speech::voice_loader(models.clone()));
+    let speech_reloads = speech::spawn_speech_engine_reloads(
+        state.database.clone(),
+        state.admin.clone(),
+        models,
+        state.settings.household_settings_written(),
+    );
+
     let https_handle = Handle::new();
     let http_handle = Handle::new();
     let https_server = axum_server::from_tcp_rustls(
@@ -191,6 +204,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
+        speech_reloads,
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
