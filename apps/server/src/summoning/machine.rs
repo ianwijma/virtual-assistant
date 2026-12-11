@@ -72,7 +72,8 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
-    /// The device's sound is not taken. It belongs to the conversation.
+    /// The device's sound is not taken. It belongs to the conversation, and the
+    /// silence of a muted conversation does not close it.
     muted: bool,
     /// The conversation is a call: it never closes for silence, only when the
     /// person ends it. Memory only.
@@ -316,6 +317,7 @@ impl Summoner {
             .filter(|(_, slot)| {
                 slot.conversation_open
                     && !slot.call
+                    && !slot.muted
                     && matches!(slot.state, SummoningState::Idle | SummoningState::FollowUp)
             })
             .map(|(device, _)| device.clone())
