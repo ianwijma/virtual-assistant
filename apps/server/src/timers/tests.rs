@@ -1157,3 +1157,64 @@ fn a_cancel_through_the_tool_settles_the_queued_rings() {
     block_on(g.timers.cancel(&actor("hall", false), &id)).unwrap();
     assert_eq!(g.settled(), g.sent());
 }
+
+#[test]
+fn a_stale_label_edit_does_not_bring_back_the_deadline_that_rang() {
+    let g = gated();
+    g.timers.device_connected(&device("kitchen"));
+    let mut alarm = pushed_set(ID2);
+    let mut set: TimerSet = serde_json::from_value(alarm.data.clone()).unwrap();
+    set.kind = TimerKind::Alarm;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(8 * 60);
+    set.repeat_days = vec![
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+    alarm.data = serde_json::to_value(set).unwrap();
+    assert!(matches!(g.push("kitchen", alarm), Appended::Stored(_)));
+    let alarm_id = heem_core::timers::TimerId(ID2.to_owned());
+    let due_at = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at
+        .unwrap();
+    g.clock.set(due_at);
+    assert!(matches!(
+        g.push("kitchen", pushed_rang(ID2, due_at.0)),
+        Appended::Stored(_)
+    ));
+    let tuesday = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at
+        .unwrap();
+    assert!(tuesday > due_at);
+
+    // A label edit from before the ring, with the deadline that rang.
+    let edit = NewEvent {
+        change: Some(ChangeId("label".to_owned())),
+        kind: "timer.changed".to_owned(),
+        record_key: Some(format!("timer:{ID2}")),
+        // The alarm's own set is the second event of the log.
+        based_on: Some(Version(2)),
+        by: None,
+        data: json!({ "timer_id": ID2, "label": "wake", "next_due_at": due_at.0 }),
+    };
+    let pushed = g.push("kitchen", edit);
+    assert!(matches!(pushed, Appended::Stored(_)), "{pushed:?}");
+    let held = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap();
+    assert_eq!(held.label, "wake");
+    assert_eq!(held.next_due_at, Some(tuesday));
+}

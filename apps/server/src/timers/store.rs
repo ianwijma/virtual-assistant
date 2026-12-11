@@ -133,7 +133,9 @@ impl SqliteTimerStore {
                     .iter()
                     .all(|(kind, due_at, ring_device)| match kind.as_str() {
                         "timer.rang_on_device" => ring_device.as_deref() == Some(&device.0),
-                        "timer.stopped" => rang.contains(due_at),
+                        // The server's own ring (a fallback) and the stop of
+                        // an occurrence the device reported are not edits.
+                        "timer.rang" | "timer.stopped" => rang.contains(due_at),
                         _ => false,
                     }))
         })

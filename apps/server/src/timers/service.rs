@@ -489,9 +489,14 @@ impl TimerService {
                 mark = Some(FlightMark::Settled((id, pushed.due_at)));
             }
             TIMER_CHANGED | TIMER_PAUSED | TIMER_RESUMED | TIMER_EXTENDED | TIMER_RESTARTED => {
-                let Some(edit) = Edit::parse(&event.kind, &event.data) else {
+                let Some(mut edit) = Edit::parse(&event.kind, &event.data) else {
                     return Ok(invalid());
                 };
+                // Based on an older version: the device's due time and time
+                // left are from before its own ring, and must not come back.
+                let outdated = event
+                    .based_on
+                    .is_some_and(|based_on| based_on < state.version);
                 let id = edit.timer_id();
                 if record_key != timer_key(&id) {
                     return Ok(invalid());
@@ -532,6 +537,12 @@ impl TimerService {
                 // the reason in the log; the timer stays as it is.
                 if !edit.fits(&timer) {
                     return Ok(invalid());
+                }
+                // A hand edit applies only what it names: the server works out
+                // the schedule itself, and what it does not change stays.
+                if outdated && let Edit::Changed(changed) = &mut edit {
+                    changed.next_due_at = None;
+                    changed.remaining_ms = None;
                 }
                 settle = match edit.apply(&mut book, now, self.calendar.as_ref()) {
                     Ok(settled) => settled,
