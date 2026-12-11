@@ -42,6 +42,9 @@ class VoiceService : Service() {
     object SessionEnd : Event
   }
 
+  // How far a write got, and whether the track was found dead.
+  private class Fed(val offset: Int, val dead: Boolean)
+
   // The track the microphone thread reads the head of: the generation says
   // which run of the track the head counts, so Rust never mixes two runs.
   private class TrackState(val track: AudioTrack, val generation: Long, val headBase: Long)
@@ -298,6 +301,11 @@ class VoiceService : Service() {
     private var stopReportOwed = false
     private var lastReport = 0L
     private var generation = 0L
+    // The PCM the track accepted in this run, from sample `unplayedFrom` of the
+    // run on (trimmed by the playback head), so a dead track's unplayed part
+    // can be written to its replacement.
+    private var unplayed = ByteArray(0)
+    private var unplayedFrom = 0L
 
     init {
       startNewRun()
@@ -305,6 +313,8 @@ class VoiceService : Service() {
 
     // A new run of the track: head counted again from here, and Rust told so.
     private fun startNewRun() {
+      unplayed = ByteArray(0)
+      unplayedFrom = 0
       generation += 1
       voiceSpeechReset(generation.toULong())
       trackState = TrackState(audio, generation, audio.playbackHeadPosition.toLong() and HEAD_MASK)
@@ -312,7 +322,17 @@ class VoiceService : Service() {
 
     private fun head() = trackState?.let { relativeHead(it) } ?: 0L
 
-    private fun position() = answerBase + minOf(head(), written)
+    // A dead track reads a head that is too low: what was trimmed as played
+    // before it died still counts.
+    private fun position() = answerBase + maxOf(minOf(head(), written), unplayedFrom)
+
+    // Drops the PCM the head has passed, now and then.
+    private fun trimUnplayed() {
+      val drop = minOf(head(), written) - unplayedFrom
+      if (drop < TRIM_SAMPLES) return
+      unplayed = unplayed.copyOfRange(minOf(drop * 2, unplayed.size.toLong()).toInt(), unplayed.size)
+      unplayedFrom += drop
+    }
 
     fun release() {
       trackState = null
@@ -388,64 +408,87 @@ class VoiceService : Service() {
     }
 
     // The track died: a new one takes over, counting on from where the answer
-    // had got. False when no new track could be made.
-    private fun recreateTrack(): Boolean {
-      val played = position()
-      return try {
-        val replacement = buildTrack()
-        if (replacement.state != AudioTrack.STATE_INITIALIZED) {
-          replacement.release()
-          return false
-        }
+    // had got, and the PCM the dead track had accepted but not played is
+    // written to it first. Two tries; false when neither worked.
+    private fun recreateTrack(stopGen: Int): Boolean {
+      repeat(RECREATE_TRIES) {
+        val played = position()
+        val replay = unplayed.copyOfRange(
+          minOf((played - answerBase - unplayedFrom) * 2, unplayed.size.toLong()).toInt(),
+          unplayed.size,
+        )
         try {
-          audio.release()
+          val replacement = buildTrack()
+          if (replacement.state != AudioTrack.STATE_INITIALIZED) {
+            replacement.release()
+          } else {
+            try {
+              audio.release()
+            } catch (error: RuntimeException) {
+              Log.w(TAG, "could not release the failed track", error)
+            }
+            audio = replacement
+            answerBase = played
+            written = 0
+            drainedReported = false
+            startNewRun()
+            if (speaking) audio.play()
+            if (!feed(replay, 0, stopGen).dead) return true
+            // Died again while replaying: nothing of it counts, try once more.
+            startNewRun()
+            written = 0
+            unplayed = replay
+          }
         } catch (error: RuntimeException) {
-          Log.w(TAG, "could not release the failed track", error)
+          Log.e(TAG, "could not recreate the track", error)
         }
-        audio = replacement
-        answerBase = played
-        written = 0
-        drainedReported = false
-        startNewRun()
-        if (speaking) audio.play()
-        true
-      } catch (error: RuntimeException) {
-        Log.e(TAG, "could not recreate the track", error)
-        false
       }
+      return false
+    }
+
+    // Writes `pcm` from `from` on, as far as the track takes it. Stops early
+    // without `dead` when the answer was stopped meanwhile.
+    private fun feed(pcm: ByteArray, from: Int, stopGen: Int): Fed {
+      var offset = from
+      while (offset < pcm.size) {
+        if (!running || stopGen != stopGeneration.get()) return Fed(offset, false)
+        val accepted = audio.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+        if (accepted < 0) {
+          Log.e(TAG, "speech write failed: $accepted")
+          return Fed(offset, true)
+        }
+        if (accepted > 0) {
+          val chunk = pcm.copyOfRange(offset, offset + accepted)
+          // Register the bytes at once, on the run they were written to.
+          voiceSpeechWritten(chunk, this.generation.toULong())
+          unplayed += chunk
+          written += accepted / 2
+          offset += accepted
+          drainedReported = false
+        } else {
+          Thread.sleep(WRITE_RETRY_MILLIS)
+        }
+        tick()
+      }
+      return Fed(offset, false)
     }
 
     fun speech(pcm: ByteArray, generation: Int) {
       if (broken) return
       if (!speaking) startSpeaking()
       var offset = 0
-      var recreated = false
+      var recoveries = 0
       writing = true
       try {
         while (offset < pcm.size) {
-          if (!running || generation != stopGeneration.get()) return
-          val accepted = audio.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
-          if (accepted < 0) {
-            Log.e(TAG, "speech write failed: $accepted")
-            if (!recreated && recreateTrack()) {
-              recreated = true
-              continue
-            }
-            // Not a server stop: no report, the acknowledgement stays owed.
-            broken = true
-            cut(position())
-            return
-          }
-          if (accepted > 0) {
-            // Register the bytes at once, on the run they were written to.
-            voiceSpeechWritten(pcm.copyOfRange(offset, offset + accepted), this.generation.toULong())
-            written += accepted / 2
-            offset += accepted
-            drainedReported = false
-          } else {
-            Thread.sleep(WRITE_RETRY_MILLIS)
-          }
-          tick()
+          val fed = feed(pcm, offset, generation)
+          offset = fed.offset
+          if (!fed.dead) return
+          if (recoveries++ < MAX_RECOVERIES && recreateTrack(generation)) continue
+          // Not a server stop: no report, the acknowledgement stays owed.
+          broken = true
+          cut(position())
+          return
         }
       } finally {
         writing = false
@@ -456,6 +499,7 @@ class VoiceService : Service() {
     // position when the track has played everything it was given. Never a
     // stop: that is only the acknowledgement in `stop`.
     fun tick() {
+      trimUnplayed()
       if (written == 0L || drainedReported || broken) return
       val head = head()
       val now = System.nanoTime() / 1_000_000
@@ -488,6 +532,9 @@ class VoiceService : Service() {
     private const val POLL_MILLIS = 20L
     private const val WRITE_RETRY_MILLIS = 5L
     private const val HEAD_MASK = 0xFFFFFFFFL
+    private const val TRIM_SAMPLES = 1_600L
+    private const val RECREATE_TRIES = 2
+    private const val MAX_RECOVERIES = 3
 
     // The running service, for the application's relay listener.
     @Volatile var active: VoiceService? = null
