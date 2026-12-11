@@ -28,7 +28,7 @@ const MAX_TOKENS: usize = 510;
 const STYLE_ROWS: usize = 511;
 const STYLE_WIDTH: usize = 256;
 /// The voices in `voices.bin` of the `kokoro-en-v0_19` release, in order.
-const VOICE_NAMES: [&str; 11] = [
+pub const VOICE_NAMES: [&str; 11] = [
     "af",
     "af_bella",
     "af_nicole",
