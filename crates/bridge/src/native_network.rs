@@ -260,12 +260,13 @@ impl Network for PinnedNetwork {
         tokio::time::timeout(self.timing.dial_within, self.dial(address))
             .await
             .unwrap_or_else(|_| Err(PortError::unavailable("the dial took too long")))
+            .map(|connection| Box::new(connection) as Box<dyn Connection>)
     }
 }
 
 impl PinnedNetwork {
     /// The dial, the TLS handshake and the WebSocket handshake.
-    async fn dial(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
+    async fn dial(&self, address: &str) -> Result<PinnedConnection, PortError> {
         let (host, port) = host_and_port(address)?;
         let pin = self.pinned();
         let verifier = PinVerifier {
@@ -312,15 +313,48 @@ impl PinnedNetwork {
         let stop = Arc::new(Notify::new());
         let (frames, incoming) = mpsc::unbounded_channel();
         let timing = self.timing;
-        let pinger = Arc::clone(&write);
         let stopped = Arc::clone(&stop);
-        // Ends (and so ends the incoming stream) when the peer closes, when
-        // nothing at all arrived for `lost_after`, or when the connection is closed.
+        // When the last ping was actually written to the socket.
+        let ping_written: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+
+        // The pinger waits for the sink like any writer. The reader never
+        // awaits a write, so it keeps reading and keeps polling the silence
+        // check and the stop signal while a ping waits.
+        let pinger = tokio::spawn({
+            let write = Arc::clone(&write);
+            let ping_written = Arc::clone(&ping_written);
+            async move {
+                let mut pings =
+                    tokio::time::interval_at(Instant::now() + timing.ping_every, timing.ping_every);
+                pings.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    pings.tick().await;
+                    let sent = write
+                        .lock()
+                        .await
+                        .send(WireMessage::Ping(Vec::new().into()))
+                        .await;
+                    if sent.is_err() {
+                        return;
+                    }
+                    *lock(&ping_written) = Some(Instant::now());
+                }
+            }
+        });
+
+        // Ends (and so ends the incoming stream) when the peer closes, when the
+        // connection is closed, or when nothing was heard for `lost_after` and a
+        // ping was written at least `ping_every` ago (the peer had its chance).
+        // Any frame, a pong too, counts as heard.
         tokio::spawn(async move {
-            let mut pings =
-                tokio::time::interval_at(Instant::now() + timing.ping_every, timing.ping_every);
             let mut last_seen = Instant::now();
             loop {
+                let mut deadline = last_seen + timing.lost_after;
+                let ping_due_by = match *lock(&ping_written) {
+                    Some(written) => written + timing.ping_every,
+                    None => Instant::now() + timing.ping_every,
+                };
+                deadline = deadline.max(ping_due_by);
                 tokio::select! {
                     message = read.next() => {
                         let Some(Ok(message)) = message else { break };
@@ -335,23 +369,25 @@ impl PinnedNetwork {
                             break;
                         }
                     }
-                    _ = pings.tick() => {
-                        // A write in progress is traffic of its own: skip the ping.
-                        if let Ok(mut write) = pinger.try_lock() {
-                            let ping = write.send(WireMessage::Ping(Vec::new().into()));
-                            let _ = tokio::time::timeout(timing.lost_after, ping).await;
+                    () = tokio::time::sleep_until(deadline) => {
+                        let now = Instant::now();
+                        let pinged = lock(&ping_written)
+                            .is_some_and(|written| now - written >= timing.ping_every);
+                        if pinged && now - last_seen >= timing.lost_after {
+                            break;
                         }
                     }
-                    () = tokio::time::sleep_until(last_seen + timing.lost_after) => break,
                     () = stopped.notified() => break,
                 }
             }
+            // Frees the sink if the pinger waits for it.
+            pinger.abort();
         });
-        Ok(Box::new(PinnedConnection {
+        Ok(PinnedConnection {
             write,
             stop,
             incoming: Mutex::new(Some(incoming)),
-        }))
+        })
     }
 }
 
@@ -530,6 +566,32 @@ mod tests {
         let mut incoming = connection.incoming();
         let ended = tokio::time::timeout(Duration::from_secs(3), incoming.next()).await;
         assert_eq!(ended, Ok(None), "the silent connection must be lost");
+    }
+
+    #[tokio::test]
+    async fn a_busy_sink_while_a_ping_is_due_does_not_drop_an_answering_peer() {
+        let timing = Timing {
+            ping_every: Duration::from_millis(50),
+            lost_after: Duration::from_millis(300),
+            dial_within: Duration::from_secs(5),
+        };
+        let (port, expected) = echo_server().await;
+        let network = PinnedNetwork::new(Some(expected)).with_timing(timing);
+        let connection = network
+            .dial(&format!("wss://127.0.0.1:{port}/connection"))
+            .await
+            .unwrap();
+        let mut incoming = connection.incoming();
+
+        // The sink is busy for longer than `lost_after`: the ping waits for it.
+        let busy = connection.write.lock().await;
+        tokio::time::sleep(Duration::from_millis(450)).await;
+        drop(busy);
+
+        let waited = tokio::time::timeout(Duration::from_millis(900), incoming.next()).await;
+        assert!(waited.is_err(), "the connection must stay open");
+        connection.send(Frame::Text("hi".into())).await.unwrap();
+        assert_eq!(incoming.next().await, Some(Frame::Text("echo: hi".into())));
     }
 
     #[tokio::test]
