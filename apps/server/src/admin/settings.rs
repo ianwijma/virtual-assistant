@@ -17,6 +17,7 @@ use heem_protocol::ids::ChangeId;
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_active_own_device, admin_or_self};
+use super::speech::SPEECH_KEYS;
 use crate::identity::secrets::new_id;
 use crate::settings::SettingWrite;
 
@@ -63,6 +64,11 @@ impl Admin {
         };
         let outcome = self.settings.save(actor, writes.clone()).await?;
         let mut applied = outcome.applied.len();
+        let mut speech_saved = outcome
+            .applied
+            .iter()
+            .filter_map(|(change, _)| key_of(change, &writes))
+            .any(|key| SPEECH_KEYS.contains(&key.as_str()));
         let mut not_saved: Vec<String> = outcome
             .denied
             .iter()
@@ -84,6 +90,11 @@ impl Admin {
         if !again.is_empty() {
             let second = self.settings.save(actor, again.clone()).await?;
             applied += second.applied.len();
+            speech_saved |= second
+                .applied
+                .iter()
+                .filter_map(|(change, _)| key_of(change, &again))
+                .any(|key| SPEECH_KEYS.contains(&key.as_str()));
             not_saved.extend(
                 second
                     .denied
@@ -92,6 +103,9 @@ impl Admin {
                     .chain(second.refused.iter().map(|refused| &refused.change))
                     .filter_map(|change| key_of(change, &again)),
             );
+        }
+        if speech_saved && matches!(owner, CoreOwner::Household) {
+            self.speech_settings_were_saved().await;
         }
         Ok(SavedOver { not_saved, applied })
     }
