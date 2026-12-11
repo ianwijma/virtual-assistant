@@ -1,11 +1,11 @@
 //! Starting a device's voice loop: the engines the server holds, the assistant that answers
 //! through the conversation, and the check that says whether heard speech is for the assistant.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
-use heem_core::character::TagOffer;
+use heem_core::character::{TagOffer, figure_tags_from_manifest};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
@@ -22,7 +22,7 @@ use heem_voice::stream::{
 };
 use heem_voice::wake::{WakeSensitivity, best_match};
 
-use crate::assistants::{Assistant, AssistantStore};
+use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::conversation::{Conversations, SpokenEnding, TurnOrigin};
 use crate::db::Database;
 use crate::enrolment::{DatabaseVoiceStore, Enrolment};
@@ -68,6 +68,7 @@ pub struct VoiceWiring {
     voice_store: Arc<DatabaseVoiceStore>,
     wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     settings: SqliteSettingStore,
+    listen_after_wake: Mutex<Duration>,
 }
 
 impl VoiceWiring {
@@ -91,7 +92,14 @@ impl VoiceWiring {
             summoner,
             voice_store,
             wake_sensitivity,
+            listen_after_wake: Mutex::new(LISTEN_AFTER_WAKE_DEFAULT),
         }
+    }
+
+    /// How long a device listens after a wake word with nothing after it, for the voice
+    /// loops started from now on. Tests use a short time.
+    pub fn set_listen_after_wake(&self, listen_after_wake: Duration) {
+        *self.listen_after_wake.lock().unwrap() = listen_after_wake;
     }
 
     /// Give the server its speech engines. They are kept in memory only.
@@ -139,6 +147,7 @@ impl VoiceWiring {
             sink,
             self.summoner.clone(),
         ));
+        let offer = tag_offer_for(record.figure.as_ref());
         let voice_assistant = Arc::new(ConversationVoiceAssistant::new(
             self.conversations.clone(),
             origin,
@@ -146,6 +155,7 @@ impl VoiceWiring {
             self.summoner.clone(),
             policy,
             state_sink.clone(),
+            offer.prompt_section(),
         ));
         let parts = VoiceParts {
             stt: engines.speech_to_text,
@@ -157,27 +167,27 @@ impl VoiceWiring {
                 end_ms: END_MS,
             },
             assistant: voice_assistant,
-            summon_check: Arc::new(SummonerCheck::new(
-                device.clone(),
-                assistant.clone(),
-                self.assistants.clone(),
-                self.summoner.clone(),
-                self.wake_sensitivity.clone(),
-                SpeakerOfRequest {
-                    owner: person.clone(),
-                    policy,
-                },
-                state_sink.clone(),
-            )),
+            summon_check: Arc::new(
+                SummonerCheck::new(
+                    device.clone(),
+                    assistant.clone(),
+                    self.assistants.clone(),
+                    self.summoner.clone(),
+                    self.wake_sensitivity.clone(),
+                    SpeakerOfRequest {
+                        owner: person.clone(),
+                        policy,
+                    },
+                    state_sink.clone(),
+                )
+                .with_listen_after_wake(*self.listen_after_wake.lock().unwrap()),
+            ),
             gate: (engines.speech_gate)(),
             clock: self.clock.clone(),
             interruption: InterruptionSettings::default(),
             timelines: VoiceTimelines::new(self.database.clone(), self.clock.clone())
                 .with_origin(device, person),
         };
-        // No server code builds an offer from an assistant's figure yet: the offer
-        // allows the general tags only.
-        let offer = TagOffer::new(true, None);
         let context = TagLogContext {
             assistant: record.name.clone(),
             figure: record
@@ -233,6 +243,46 @@ impl VoiceWiring {
     }
 }
 
+// Interim value (decision 1386 in docs/decisions.md): how long a device listens after a
+// wake word with nothing after it. Its storage is open question 34.
+const LISTEN_AFTER_WAKE_DEFAULT: Duration = Duration::from_secs(8);
+
+// The `figure.toml` of the figures that ship with the project. A stored figure is only a
+// name and its choices; no table holds a manifest yet (reported as a question).
+const FIGURE_MANIFESTS: [(&str, &str); 3] = [
+    (
+        "axolotl",
+        include_str!("../../../../figures/axolotl/figure.toml"),
+    ),
+    ("bee", include_str!("../../../../figures/bee/figure.toml")),
+    (
+        "butterfly",
+        include_str!("../../../../figures/butterfly/figure.toml"),
+    ),
+];
+
+/// The tags an assistant may write: the system tags, and the tags of its stored figure.
+/// An assistant with no figure, or a figure whose manifest is not known, gets the system
+/// tags only.
+fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
+    let tags = figure
+        .and_then(|figure| {
+            FIGURE_MANIFESTS
+                .iter()
+                .find(|(figure_id, _)| *figure_id == figure.figure_id)
+        })
+        .and_then(
+            |(figure_id, manifest)| match figure_tags_from_manifest(manifest, &[]) {
+                Ok(tags) => Some(tags),
+                Err(error) => {
+                    tracing::warn!(%error, figure_id, "cannot read the tags of a figure");
+                    None
+                }
+            },
+        );
+    TagOffer::new(true, tags)
+}
+
 /// Answers the voice loop through the conversation, and tells the summoner how the
 /// answer ended.
 struct ConversationVoiceAssistant {
@@ -246,6 +296,8 @@ struct ConversationVoiceAssistant {
     state_sink: Arc<DeviceStateSink>,
     /// The spoken turn that waits to be finished.
     pending: Mutex<Option<SpokenEnding>>,
+    /// The tags the model may write, added to the instructions of every spoken turn.
+    tag_section: String,
 }
 
 impl ConversationVoiceAssistant {
@@ -256,6 +308,7 @@ impl ConversationVoiceAssistant {
         summoner: Arc<Mutex<Summoner>>,
         policy: GuestPolicy,
         state_sink: Arc<DeviceStateSink>,
+        tag_section: String,
     ) -> Self {
         Self {
             conversations,
@@ -265,6 +318,7 @@ impl ConversationVoiceAssistant {
             policy,
             state_sink,
             pending: Mutex::new(None),
+            tag_section,
         }
     }
 
@@ -304,8 +358,12 @@ fn end_turn_in_summoner(
         AnswerOutcome::Interrupted { .. } if state == SummoningState::Thinking => {
             summoner.on_answer_failed(device);
         }
-        // The interrupting words are the next request.
-        AnswerOutcome::Interrupted { .. } => summoner.on_talked_over(device),
+        // The interrupting words are the next request. After a stop word the device is
+        // already Idle and nothing follows.
+        AnswerOutcome::Interrupted { .. } if state == SummoningState::Speaking => {
+            summoner.on_talked_over(device);
+        }
+        AnswerOutcome::Interrupted { .. } => {}
     }
 }
 
@@ -326,12 +384,12 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let device = &self.origin.actor.device;
         let turn = match self
             .conversations
-            // The tag section is filled in by the startup's tag offer (decision 1385).
+            // The tag section comes from the startup's tag offer (decision 1385).
             .spoken(
                 self.origin.clone(),
                 self.assistant.clone(),
                 request_text,
-                String::new(),
+                self.tag_section.clone(),
             )
             .await
         {
@@ -389,6 +447,11 @@ pub struct SummonerCheck {
     wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     speaker: SpeakerOfRequest,
     state_sink: Arc<DeviceStateSink>,
+    /// How long the device listens after a wake word with nothing after it.
+    listen_after_wake: Duration,
+    /// Counts the wake words and the requests, so a timer knows whether it is still the
+    /// same wake that waits.
+    wake_count: Arc<AtomicU64>,
 }
 
 impl SummonerCheck {
@@ -410,7 +473,41 @@ impl SummonerCheck {
             wake_sensitivity,
             speaker,
             state_sink,
+            listen_after_wake: LISTEN_AFTER_WAKE_DEFAULT,
+            wake_count: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    /// Change how long the device listens after a wake word with nothing after it.
+    pub fn with_listen_after_wake(mut self, listen_after_wake: Duration) -> Self {
+        self.listen_after_wake = listen_after_wake;
+        self
+    }
+
+    /// After a lone wake word: when the time is up and the device still listens from that
+    /// same wake, nothing was said. The wake is false and the device goes Idle.
+    fn end_lone_wake_later(&self) {
+        let wake = self.wake_count.fetch_add(1, Ordering::SeqCst) + 1;
+        let wake_count = self.wake_count.clone();
+        let summoner = self.summoner.clone();
+        let state_sink = self.state_sink.clone();
+        let device = self.device.clone();
+        let wait = self.listen_after_wake;
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            if wake_count.load(Ordering::SeqCst) != wake {
+                return;
+            }
+            {
+                let mut summoner = summoner.lock().unwrap();
+                summoner.tick();
+                if summoner.state(&device) != SummoningState::Listening {
+                    return;
+                }
+                summoner.on_request_end(&device, false);
+            }
+            state_sink.refresh();
+        });
     }
 
     /// The summoner's state for the device, after it has done what is due.
@@ -435,6 +532,8 @@ impl SummonerCheck {
     /// The device is Listening and the text is the request: identify the speaker and end
     /// the request.
     fn take_request(&self, request_text: String) -> SummonVerdict {
+        // A request ends the wait of a lone wake word.
+        self.wake_count.fetch_add(1, Ordering::SeqCst);
         let mut summoner = self.summoner.lock().unwrap();
         // A household device has no match yet: the summoner's time-out decides.
         if let Some(owner) = &self.speaker.owner {
@@ -482,7 +581,8 @@ impl SummonerCheck {
         // The device now listens, wherever the request comes from.
         self.state_sink.refresh();
         if request_text.is_empty() {
-            // The wake phrase alone: the next thing said is the request.
+            // The wake phrase alone: the next thing said is the request, until the time is up.
+            self.end_lone_wake_later();
             SummonVerdict::NotForAssistant
         } else {
             self.take_request(request_text)
@@ -511,6 +611,12 @@ impl SummonerCheck {
 
 #[async_trait::async_trait]
 impl SummonCheck for SummonerCheck {
+    async fn on_stop_word(&self) {
+        // The loop cut the answer: the device goes Idle and is told so.
+        self.summoner.lock().unwrap().on_stop_word(&self.device);
+        self.state_sink.refresh();
+    }
+
     async fn check(&self, heard_text: &str) -> SummonVerdict {
         if is_stop_word(heard_text) {
             self.summoner.lock().unwrap().on_stop_word(&self.device);
@@ -715,7 +821,9 @@ mod tests {
 
     use super::*;
     use crate::assistants::{AssistantWakePhrase, NewAssistant};
-    use crate::summoning::{HeardBest, SummoningLog, SummoningLogEntry, SummoningSettings};
+    use crate::summoning::{
+        HeardBest, SummoningLog, SummoningLogEntry, SummoningReason, SummoningSettings,
+    };
 
     struct NoLog;
 
@@ -799,6 +907,18 @@ mod tests {
         Arc<DeviceStateSink>,
         Arc<Sent>,
     ) {
+        rig_with_log(owner, Arc::new(NoLog))
+    }
+
+    fn rig_with_log(
+        owner: Option<PersonId>,
+        log: Arc<dyn SummoningLog>,
+    ) -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        Arc<DeviceStateSink>,
+        Arc<Sent>,
+    ) {
         let clock = Arc::new(RunningClock(std::time::Instant::now()));
         let assistants = Arc::new(AssistantStore::new(
             Database::open_in_memory().unwrap(),
@@ -813,7 +933,7 @@ mod tests {
         let summoner = Arc::new(Mutex::new(Summoner::new(
             SummoningSettings::new(5_000),
             clock,
-            Arc::new(NoLog),
+            log,
             Box::new(HeardBest),
         )));
         let sent = Arc::new(Sent::default());
@@ -982,6 +1102,80 @@ mod tests {
                 request_text: "what time is it?".into()
             }
         );
+    }
+
+    #[derive(Default)]
+    struct RecordingLog(Mutex<Vec<SummoningLogEntry>>);
+
+    impl SummoningLog for RecordingLog {
+        fn record(&self, entry: SummoningLogEntry) {
+            self.0.lock().unwrap().push(entry);
+        }
+    }
+
+    #[test]
+    fn a_stored_figure_gives_its_tags_to_the_offer() {
+        let figure = AssistantFigure {
+            figure_id: "bee".into(),
+            choices: Default::default(),
+        };
+        let with_figure = tag_offer_for(Some(&figure)).prompt_section();
+        assert!(with_figure.contains("[[buzz]]"));
+        assert!(with_figure.contains("[[listen]]"));
+        let without = tag_offer_for(None).prompt_section();
+        assert!(!without.contains("[[buzz]]"));
+        assert!(without.contains("[[listen]]"));
+    }
+
+    #[tokio::test]
+    async fn a_lone_wake_word_ends_idle_with_a_false_wake() {
+        let log = Arc::new(RecordingLog::default());
+        let (check, summoner, _, sent) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let check = check.with_listen_after_wake(Duration::from_millis(30));
+        assert_eq!(
+            check.check("Hey Jeff").await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(
+            log.0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|entry| entry.reason == SummoningReason::FalseWake)
+        );
+        assert_eq!(sent.states().last(), Some(&DeviceState::Idle));
+    }
+
+    #[tokio::test]
+    async fn a_request_after_the_wake_word_is_not_cut_by_the_time_out() {
+        let (check, summoner, _, _) = rig();
+        let check = check.with_listen_after_wake(Duration::from_millis(30));
+        check.check("Hey Jeff").await;
+        assert_eq!(check.check("what time").await, for_assistant("what time"));
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+    }
+
+    #[tokio::test]
+    async fn a_stop_word_while_speaking_ends_idle_not_listening() {
+        let (check, summoner, _, sent) = rig();
+        check.check("Hey Jeff what time is it").await;
+        answer_ready(&summoner);
+        assert_eq!(state_of(&summoner), SummoningState::Speaking);
+        check.on_stop_word().await;
+        // The loop then tells the assistant the answer was interrupted.
+        end_turn(
+            &summoner,
+            AnswerOutcome::Interrupted {
+                heard_text: "it is".into(),
+            },
+            false,
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert_ne!(sent.states().last(), Some(&DeviceState::Listening));
     }
 
     #[tokio::test]
