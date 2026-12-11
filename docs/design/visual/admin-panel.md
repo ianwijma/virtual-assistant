@@ -156,6 +156,20 @@ Status: agreed.
   who and when, and Undo at its end or the reason where it cannot be
   undone. Filter chips above are for the person, the kind of thing and
   the time, and a label marks each day.
+- **The Summoning log and the Admin access log use the same page as the
+  audit log:** the filter chips, day labels and inset list rows. A
+  summoning row shows the reason, then time · device · state change ·
+  person. An access row shows who read whose things, then time and device.
+- **The time filter of the logs offers** Any time, Today, Last 7 days,
+  Last 30 days, and a custom range with a start and an end date.
+- **Older entries of a log load by themselves on scroll.** When the admin
+  reaches the end of the list and older entries exist, the next 200 are
+  loaded and added below, and a small line "Loading older entries…" shows
+  at the end while they load. This holds for all four logs.
+- **The Audit log has no "Kind of thing" filter chip** until the backend
+  can filter by kind. All four logs filter by person, device and time.
+- **The four logs sit flat in the side bar after Vault** for now. The
+  "Logs" group heading comes with the frame's own work.
 - **The gallery of pictures is a grid with an add tile at its end;** the
   devices that use it show as chips, and removing a gallery is among the
   dangerous actions at the end of its page and acts at once. Removing one

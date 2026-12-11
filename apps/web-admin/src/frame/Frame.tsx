@@ -1,5 +1,4 @@
 import {
-  Chat,
   Cpu,
   Desktop,
   Key,
@@ -25,7 +24,7 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -38,6 +37,11 @@ import {
   createFakeAssistantsApi,
   createServerAssistantsApi,
 } from "../pages/assistants/api";
+import {
+  createFakeFeaturesInterface,
+  createServerFeaturesInterface,
+  SHOWN_PAGES,
+} from "../pages/features";
 import { destinationsFor, landingFor } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
 import { SpeechPage } from "../pages/speech";
@@ -70,7 +74,11 @@ const DESTINATIONS = [
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
   { name: "Vault", icon: Key, summary: "The secrets the server uses." },
-  { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
+  ...SHOWN_PAGES.map((page) => ({
+    name: page.title,
+    icon: page.icon,
+    summary: page.summary,
+  })),
 ];
 
 const PHONE_QUERY = "(max-width: 599px)";
@@ -163,8 +171,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     member ? "member" : "admin",
     DESTINATIONS,
   );
-  const [destination, setDestination] = useState(() =>
-    landingFor(member ? "member" : "admin"),
+  // After a reload the features page that was open, else the landing place.
+  const [destination, setDestination] = useState(
+    () =>
+      (member
+        ? undefined
+        : SHOWN_PAGES.find((page) => page.name === opened.featureName)
+            ?.title) ?? landingFor(member ? "member" : "admin"),
   );
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
@@ -192,6 +205,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         : `people/${personId}`,
     );
   }, [bridge, destination, known, personId, detailVisible]);
+
+  // A features page is kept as "features/<page key>". Another destination
+  // without a kept place of its own yet clears it back to "people", so a
+  // reload does not return to a features page left earlier.
+  const keptFeature = SHOWN_PAGES.find(
+    (page) => page.title === destination,
+  )?.name;
+  useEffect(() => {
+    if (destination === "People" || member) return;
+    keepPageLocation(
+      bridge,
+      keptFeature === undefined ? "people" : `features/${keptFeature}`,
+    );
+  }, [bridge, destination, keptFeature, member]);
 
   // The built panel asks the real server for the people; the dev mock keeps
   // what the set-up learned.
@@ -266,12 +293,26 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     }
   }, [afterSave, pageChanged, destination]);
   const assistantOpen = assistants.adding || assistants.chosen !== undefined;
-  // A member and a destination without a list of items have two columns.
+  // The built panel talks to the real server; the dev mock runs on the fake.
+  const features = useMemo(
+    () =>
+      onServer
+        ? createServerFeaturesInterface(bridge)
+        : createFakeFeaturesInterface(),
+    [bridge, onServer],
+  );
+  // A features page brings its own list: the frame shows it in one wide column.
+  const featurePage = member
+    ? undefined
+    : SHOWN_PAGES.find((page) => page.title === destination);
+  // A member, a destination without a list of items and a features page (it
+  // brings its own list) have two columns.
   const noList =
     member ||
     destination === "AI providers" ||
     destination === "Speech" ||
-    destination === "Vault";
+    destination === "Vault" ||
+    featurePage !== undefined;
   // With two columns the third level (an item) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
@@ -448,6 +489,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null
         ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
+        ) : featurePage ? (
+          <featurePage.Page features={features} />
         ) : destination === "AI providers" ? (
           <AiProvidersPage
             aiProvidersApi={assistants.apis.aiProvidersApi}
