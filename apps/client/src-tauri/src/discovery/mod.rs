@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use heem_protocol::session::ProtocolVersion;
 use mdns_sd::{RecvTimeoutError, ScopedIp, ServiceDaemon, ServiceEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
@@ -26,6 +27,17 @@ pub struct FoundServer {
     pub address: String,
     /// The fingerprint of the server's key, from the announcement.
     pub fingerprint: String,
+    /// Whether this app can work with the server's protocol version, by the
+    /// same rule as `session.hello`.
+    pub protocol_compatible: bool,
+}
+
+/// Whether the announced protocol major (the TXT `v`) works with this app. A
+/// missing or unreadable one does not.
+fn protocol_compatible(version: Option<&str>) -> bool {
+    version
+        .and_then(|text| text.parse::<u16>().ok())
+        .is_some_and(ProtocolVersion::works_with_major)
 }
 
 /// A key fingerprint: a SHA-256 as 64 lowercase hex characters.
@@ -117,10 +129,12 @@ fn server_of(info: &mdns_sd::ResolvedService, instance_suffix: &str) -> Option<F
                 .unwrap_or(fullname)
                 .to_owned()
         });
+    let protocol_compatible = protocol_compatible(info.get_property_val_str("v"));
     Some(FoundServer {
         household_name,
         address,
         fingerprint,
+        protocol_compatible,
     })
 }
 
@@ -257,6 +271,7 @@ mod joined;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use heem_protocol::session::PROTOCOL_VERSION;
     use mdns_sd::ServiceInfo;
 
     #[test]
@@ -300,6 +315,16 @@ mod tests {
         assert!(!is_fingerprint(&TEST_FINGERPRINT.to_uppercase()));
         assert!(!is_fingerprint(&"g".repeat(64)));
         assert!(is_fingerprint(TEST_FINGERPRINT));
+    }
+
+    #[test]
+    fn only_the_current_protocol_major_is_compatible() {
+        let major = PROTOCOL_VERSION.major;
+        assert!(protocol_compatible(Some(&major.to_string())));
+        assert!(!protocol_compatible(Some(&(major + 1).to_string())));
+        assert!(!protocol_compatible(None));
+        assert!(!protocol_compatible(Some("")));
+        assert!(!protocol_compatible(Some("x")));
     }
 
     // Needs multicast on a network interface, like the server's own mDNS tests.
@@ -351,6 +376,7 @@ mod tests {
             .find(|server| server.household_name == household)
             .unwrap();
         assert_eq!(server.fingerprint, TEST_FINGERPRINT);
+        assert!(server.protocol_compatible);
         assert!(server.address.ends_with(":8443"), "{}", server.address);
 
         // It goes away again.
@@ -376,6 +402,7 @@ mod tests {
             household_name: "Home".into(),
             address: "192.168.1.5:8443".into(),
             fingerprint: TEST_FINGERPRINT.into(),
+            protocol_compatible: true,
         };
         let mut servers = BTreeMap::new();
         assert!(found(&mut servers, "a".into(), Some(server.clone())));
