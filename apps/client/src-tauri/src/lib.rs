@@ -197,8 +197,17 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
             ..Default::default()
         })
         .with_binary_observer(heem_bridge::android_voice::server_binary)
-        // What was queued for a connection is never sent on the next one.
-        .with_session_observer(|_| heem_bridge::android_voice::session_ended());
+        // Audio is queued and sent for one connection only, through its own
+        // handle: what was queued for a connection is never sent on the next.
+        .with_session_observer(|event| match event {
+            heem_bridge::relay::SessionEvent::Started(sender) => {
+                heem_bridge::android_voice::session_started(sender);
+            }
+            heem_bridge::relay::SessionEvent::Ended(_) => {
+                heem_bridge::android_voice::session_ended();
+            }
+            heem_bridge::relay::SessionEvent::SignedIn(_) => {}
+        });
     let core = core.with_server_message_observer(move |text| {
         #[cfg(target_os = "android")]
         heem_bridge::android_voice::server_text(text);
