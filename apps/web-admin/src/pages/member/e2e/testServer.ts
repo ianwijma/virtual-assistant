@@ -111,7 +111,7 @@ export async function startTestServer() {
         resolve(found);
       });
     });
-    return { origin: `https://localhost:${port}`, mail, stop, dataDir };
+    return { origin: `https://localhost:${port}`, dataDir, mail, stop };
   } catch (error) {
     await stop();
     throw error;

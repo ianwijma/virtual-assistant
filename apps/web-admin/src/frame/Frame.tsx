@@ -1,5 +1,4 @@
 import {
-  Chat,
   Cpu,
   Desktop,
   Ear,
@@ -28,7 +27,12 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  createFakeFeaturesInterface,
+  createServerFeaturesInterface,
+  SHOWN_PAGES,
+} from "../pages/features";
 import {
   createFakeLogsApi,
   createServerLogsApi,
@@ -74,7 +78,11 @@ const DESTINATIONS = [
     summary: "Admins who read others' things.",
   },
   { name: "Audit", icon: Receipt, summary: "Every change of a setting." },
-  { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
+  ...SHOWN_PAGES.map((page) => ({
+    name: page.title,
+    icon: page.icon,
+    summary: page.summary,
+  })),
 ];
 
 const LOGS_VIEWS: Record<string, LogsView | undefined> = {
@@ -129,8 +137,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     member ? "member" : "admin",
     DESTINATIONS,
   );
-  const [destination, setDestination] = useState(() =>
-    landingFor(member ? "member" : "admin"),
+  // After a reload the features page that was open, else the landing place.
+  const [destination, setDestination] = useState(
+    () =>
+      (member
+        ? undefined
+        : SHOWN_PAGES.find((page) => page.name === opened.featureName)
+            ?.title) ?? landingFor(member ? "member" : "admin"),
   );
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
@@ -158,6 +171,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         : `people/${personId}`,
     );
   }, [bridge, destination, known, personId, detailVisible]);
+
+  // A features page is kept as "features/<page key>". Another destination
+  // without a kept place of its own yet clears it back to "people", so a
+  // reload does not return to a features page left earlier.
+  const keptFeature = SHOWN_PAGES.find(
+    (page) => page.title === destination,
+  )?.name;
+  useEffect(() => {
+    if (destination === "People" || member) return;
+    keepPageLocation(
+      bridge,
+      keptFeature === undefined ? "people" : `features/${keptFeature}`,
+    );
+  }, [bridge, destination, keptFeature, member]);
 
   // The built panel asks the real server for the people; the dev mock keeps
   // what the set-up learned.
@@ -201,20 +228,37 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
   const shown = destinations.find((one) => one.name === destination);
+  // The built panel talks to the real server; the dev mock runs on the fake.
+  const features = useMemo(
+    () =>
+      onServer
+        ? createServerFeaturesInterface(bridge)
+        : createFakeFeaturesInterface(),
+    [bridge, onServer],
+  );
+  // A features page brings its own list: the frame shows it in one wide column.
+  const featurePage = member
+    ? undefined
+    : SHOWN_PAGES.find((page) => page.title === destination);
   // With two columns the third level (a person) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
     narrow && deep && destination === "People" && person !== undefined;
-  // A member and the vault have no list column: the page takes its place.
+  // A member, the vault, a log and a features page have no list column (a
+  // features page brings its own list): the page takes its place.
   const logsView = LOGS_VIEWS[destination];
-  const noList = member || destination === "Vault" || logsView !== undefined;
+  const noList =
+    member ||
+    destination === "Vault" ||
+    logsView !== undefined ||
+    featurePage !== undefined;
   const shownLevel = noList && level === "list" ? "page" : level;
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
   const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
-  else if (member) columns = "grid-cols-[15rem_1fr]";
+  else if (noList) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
   else if (narrow || noList) columns = "grid-cols-[15rem_1fr]";
 
@@ -349,6 +393,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           <VaultPage api={vaultApi} />
         ) : logsView ? (
           <LogsPage api={logsApi} view={logsView} />
+        ) : featurePage ? (
+          <featurePage.Page features={features} />
         ) : destination === "People" && person ? (
           <>
             <Path parts={["People", person.name]} />

@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 // Run with `just e2e`, which builds the server and the panel first.
 export default defineConfig({
   testDir: "../..",
-  testMatch: "**/*.e2e.ts",
+  testMatch: "**/e2e/*.e2e.ts",
   outputDir: "../../../../../../target/e2e",
   reporter: "list",
   timeout: 180_000,
