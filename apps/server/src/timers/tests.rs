@@ -19,7 +19,7 @@ use heem_protocol::ids::{
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationDelivered, NotificationId, NotificationKind,
 };
-use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet};
+use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet, TimerStopped, Weekday};
 use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
@@ -853,6 +853,11 @@ impl Gated {
 /// so it falls back to the two connected household devices, hall and porch.
 /// The clock is at its due time, `START + 50_000`.
 fn gated() -> Gated {
+    gated_with(FixedOffsetCalendar { offset_minutes: 0 })
+}
+
+/// As [`gated`], with the household's calendar.
+fn gated_with(calendar: FixedOffsetCalendar) -> Gated {
     let db = Database::open_in_memory().unwrap();
     let clock = Arc::new(FakeClock::new(Timestamp(START)));
     let sender = Arc::new(GatedSender::default());
@@ -863,7 +868,7 @@ fn gated() -> Gated {
         db.clone(),
         clock.clone(),
         Arc::new(directory().add_device(device("porch"), "Porch", None, false)),
-        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+        Arc::new(calendar),
         sender.clone(),
     )
     .unwrap()
@@ -892,19 +897,20 @@ fn listed(g: &Gated) -> Vec<heem_core::timers::Timer> {
 }
 
 #[test]
-fn a_report_during_the_fallback_send_settles_the_fallback() {
+fn a_report_during_the_fallback_send_settles_the_fallback_and_stops_the_rest() {
     let g = gated();
     g.tick_with(|| {
         let report = g.push("kitchen", pushed_rang(ID1, START + 50_000));
         assert!(matches!(report, Appended::Stored(_)));
     });
-    assert_eq!(g.sent().len(), 2);
+    // The hall's send was under way; the porch is never sent the settled occurrence.
+    assert_eq!(g.sent().len(), 1);
     assert_eq!(g.settled(), g.sent());
     // The report finished the timer, and no ring changed it after.
     assert!(listed(&g).is_empty());
     assert_eq!(
         log_kinds(&g.db, &LogId::Household),
-        ["timer.set", "timer.rang_on_device"]
+        ["timer.set", "timer.rang_on_device", "timer.stopped"]
     );
     // The rings are kept, settled, so the occurrence stays known.
     let open: i64 =
@@ -989,4 +995,128 @@ fn no_ring_is_queued_for_a_device_with_its_own_copy() {
     s.notifications.device_connected(&device("hall"));
     block_on(s.timers.tick());
     assert_eq!(s.inboxes.take_of::<NotificationDelivered>("hall").len(), 1);
+}
+
+#[test]
+fn a_report_of_an_own_repeating_alarm_logs_the_servers_next_time() {
+    // A household five hours behind UTC.
+    let g = gated_with(FixedOffsetCalendar {
+        offset_minutes: -300,
+    });
+    g.timers.device_connected(&device("kitchen"));
+    let mut alarm = pushed_set(ID2);
+    let mut set: TimerSet = serde_json::from_value(alarm.data.clone()).unwrap();
+    set.kind = TimerKind::Alarm;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(8 * 60);
+    set.repeat_days = vec![
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+    alarm.data = serde_json::to_value(set).unwrap();
+    assert!(matches!(g.push("kitchen", alarm), Appended::Stored(_)));
+    let alarm_id = heem_core::timers::TimerId(ID2.to_owned());
+    let due_at = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at
+        .unwrap();
+    g.clock.set(due_at);
+
+    let report = g.push("kitchen", pushed_rang(ID2, due_at.0));
+    assert!(matches!(report, Appended::Stored(_)));
+    let next = listed(&g)
+        .into_iter()
+        .find(|timer| timer.id == alarm_id)
+        .unwrap()
+        .next_due_at;
+    assert!(next.is_some_and(|next| next > due_at));
+    let stops: Vec<TimerStopped> =
+        g.db.with(|c| {
+            let mut statement = c.prepare(
+                "SELECT event_json FROM events WHERE log = 'household' AND kind = 'timer.stopped'",
+            )?;
+            statement
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap()
+        .iter()
+        .map(|json| serde_json::from_str(json).unwrap())
+        .collect();
+    assert_eq!(stops.len(), 1);
+    assert_eq!(stops[0].due_at, due_at);
+    assert_eq!(stops[0].next_due_at, next);
+    // A later pushed stop of that occurrence is a duplicate.
+    let stop = NewEvent {
+        change: Some(ChangeId("stop".to_owned())),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{ID2}")),
+        based_on: None,
+        by: None,
+        data: json!({ "timer_id": ID2, "due_at": due_at.0 }),
+    };
+    assert!(matches!(g.push("hall", stop), Appended::Duplicate(_)));
+}
+
+#[test]
+fn a_report_from_a_device_whose_clock_runs_ahead_is_accepted() {
+    let g = gated();
+    let due_at = START + 50_000;
+    g.timers.device_connected(&device("kitchen"));
+    // The kitchen runs three seconds fast: it rang at its deadline and reports
+    // before the server's clock gets there.
+    g.clock.set(Timestamp(due_at - 3_000));
+    let report = g.push("kitchen", pushed_rang(ID1, due_at));
+    assert!(matches!(report, Appended::Stored(_)));
+    assert!(listed(&g).is_empty());
+    // Once the kitchen is away and the occurrence falls due, nothing falls back.
+    g.timers.device_disconnected(&device("kitchen"));
+    g.clock.set(Timestamp(due_at + 1_000));
+    block_on(g.timers.tick());
+    assert!(g.sent().is_empty());
+}
+
+/// Push a cancel of the gated timer from the hall, based on the version the
+/// record has now.
+fn push_cancel(g: &Gated) -> Appended {
+    let cancel = |version| NewEvent {
+        change: Some(ChangeId("cancel".into())),
+        kind: "timer.cancelled".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(version),
+        by: None,
+        data: json!({ "timer_id": ID1 }),
+    };
+    match g.push("hall", cancel(Version(0))) {
+        Appended::Refused { version, .. } => g.push("hall", cancel(version)),
+        other => other,
+    }
+}
+
+#[test]
+fn a_pushed_cancel_settles_the_queued_rings() {
+    let g = gated();
+    block_on(g.timers.tick());
+    assert_eq!(g.sent().len(), 2);
+    assert!(g.settled().is_empty());
+    assert!(matches!(push_cancel(&g), Appended::Stored(_)));
+    assert_eq!(g.settled(), g.sent());
+}
+
+#[test]
+fn a_cancel_through_the_tool_settles_the_queued_rings() {
+    let g = gated();
+    block_on(g.timers.tick());
+    assert_eq!(g.sent().len(), 2);
+    let id = heem_core::timers::TimerId(ID1.to_owned());
+    block_on(g.timers.cancel(&actor("hall", false), &id)).unwrap();
+    assert_eq!(g.settled(), g.sent());
 }
