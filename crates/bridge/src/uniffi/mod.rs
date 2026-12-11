@@ -24,7 +24,7 @@ use heem_protocol::notifications::{Arrival, NotificationDelivered};
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
 
-use crate::relay::RelayCore;
+use crate::relay::{RelayCore, SessionSender};
 
 /// Bytes in one frame on the wire: 320 samples of 16-bit sound.
 const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
@@ -96,8 +96,9 @@ pub trait VoiceListener: Send + Sync {
     );
 }
 
-/// Sends one item on the connection. False when it was not sent.
-type Sink = Arc<dyn Fn(Outgoing) -> BoxFuture<'static, bool> + Send + Sync>;
+/// Sends one item through the handle of the session it was queued in. False
+/// when it was not sent.
+type Sink = Arc<dyn Fn(SessionSender, Outgoing) -> BoxFuture<'static, bool> + Send + Sync>;
 
 /// A notification to show: id, title, body and arrival.
 type HeldNotification = (String, String, String, String);
@@ -115,6 +116,9 @@ struct Queues {
     sound: VecDeque<(Instant, u64, Vec<u8>)>,
     /// The current session; `session_ended` moves it on.
     generation: u64,
+    /// The handle of the live session. None between sessions: nothing is
+    /// queued then.
+    session: Option<SessionSender>,
     closed: bool,
 }
 
@@ -129,6 +133,9 @@ impl Outbox {
     fn push_sound(&self, bytes: Vec<u8>) {
         {
             let mut queues = lock(&self.queues);
+            if queues.session.is_none() {
+                return;
+            }
             let generation = queues.generation;
             queues.sound.push_back((Instant::now(), generation, bytes));
             while queues.sound.len() > MAX_QUEUED_FRAMES {
@@ -141,6 +148,9 @@ impl Outbox {
     fn push_report(&self, played: Played) {
         {
             let mut queues = lock(&self.queues);
+            if queues.session.is_none() {
+                return;
+            }
             let generation = queues.generation;
             queues
                 .reports
@@ -161,11 +171,22 @@ impl Outbox {
         self.wake.notify_one();
     }
 
+    /// A session started: items are queued for it and sent through `sender`.
+    fn start_session(&self, sender: SessionSender) {
+        let mut queues = lock(&self.queues);
+        queues.generation += 1;
+        queues.sound.clear();
+        queues.reports.clear();
+        queues.session = Some(sender);
+    }
+
     /// A session ended: nothing queued before now is sent, not even an item
-    /// the sender already took and has not yet sent.
+    /// the sender already took and has not yet sent. Nothing is queued until
+    /// the next session starts.
     fn end_session(&self) {
         let mut queues = lock(&self.queues);
         queues.generation += 1;
+        queues.session = None;
         queues.sound.clear();
         queues.reports.clear();
     }
@@ -180,24 +201,28 @@ impl Outbox {
         self.wake.notify_one();
     }
 
-    /// The next item to send with the generation it was queued in, reports
-    /// first. Microphone frames and progress reports that waited too long are
-    /// dropped; a stop report never expires. `Err` when the outbox is closed.
-    fn take_next(&self) -> Result<Option<(u64, Outgoing)>, ()> {
+    /// The next item to send with the generation it was queued in and the
+    /// handle of its session, reports first. Microphone frames and progress
+    /// reports that waited too long are dropped; a stop report never expires.
+    /// `Err` when the outbox is closed.
+    fn take_next(&self) -> Result<Option<(u64, SessionSender, Outgoing)>, ()> {
         let mut queues = lock(&self.queues);
         if queues.closed {
             return Err(());
         }
         let current = queues.generation;
+        let Some(session) = queues.session.clone() else {
+            return Ok(None);
+        };
         while let Some((queued_at, generation, played)) = queues.reports.pop_front() {
             let fresh = played.playback_stopped || queued_at.elapsed() <= MAX_REPORT_AGE;
             if fresh && generation == current {
-                return Ok(Some((generation, Outgoing::Played(played))));
+                return Ok(Some((generation, session, Outgoing::Played(played))));
             }
         }
         while let Some((queued_at, generation, bytes)) = queues.sound.pop_front() {
             if queued_at.elapsed() <= MAX_FRAME_AGE && generation == current {
-                return Ok(Some((generation, Outgoing::Sound(bytes))));
+                return Ok(Some((generation, session, Outgoing::Sound(bytes))));
             }
         }
         Ok(None)
@@ -347,12 +372,12 @@ impl Hub {
             loop {
                 match sending.take_next() {
                     Err(()) => break,
-                    Ok(Some((generation, item))) => {
+                    Ok(Some((generation, session, item))) => {
                         // The session may have ended since the item was taken.
                         if !sending.is_current(generation) {
                             continue;
                         }
-                        if !sink(item).await {
+                        if !sink(session, item).await {
                             tracing::debug!("a voice item was not sent");
                         }
                     }
@@ -367,6 +392,13 @@ impl Hub {
         });
         if let Some(earlier) = earlier {
             earlier.outbox.close();
+        }
+    }
+
+    /// A session started: the audio of this session goes through `sender`.
+    fn session_started(&self, sender: SessionSender) {
+        if let Some(attached) = lock(&self.attached).as_ref() {
+            attached.outbox.start_session(sender);
         }
     }
 
@@ -496,19 +528,30 @@ fn hub() -> &'static Hub {
     HUB.get_or_init(Hub::default)
 }
 
-/// Link the voice service to the relay. Items are sent on `runtime`. Calling
-/// it again replaces the earlier link.
+/// Link the voice service to the relay. Items are sent on `runtime`, through
+/// the handle of the session they were queued in. Calling it again replaces
+/// the earlier link. Chain [`session_started`] into the relay's session
+/// observer too: a session that is already live is taken up here.
 pub fn attach(relay: Arc<RelayCore>, runtime: tokio::runtime::Handle) {
-    let sink: Sink = Arc::new(move |item| {
-        let relay = relay.clone();
+    let sink: Sink = Arc::new(|session, item| {
         Box::pin(async move {
             match item {
-                Outgoing::Sound(bytes) => relay.send_binary(bytes).await,
-                Outgoing::Played(played) => relay.send_message(&played).await,
+                Outgoing::Sound(bytes) => session.send_binary(bytes).await,
+                Outgoing::Played(played) => session.send_message(&played).await,
             }
         })
     });
     hub().attach(sink, &runtime);
+    if let Some(sender) = relay.session_sender() {
+        hub().session_started(sender);
+    }
+}
+
+/// A connection of the relay became ready: audio is queued and sent for it
+/// from now on, through its own handle. Chain it into the relay's session
+/// observer on `SessionEvent::Started`. Must not block.
+pub fn session_started(sender: SessionSender) {
+    hub().session_started(sender);
 }
 
 /// Act on the text of a message from the server: a `notifications.delivered`
@@ -640,6 +683,14 @@ mod tests {
         )
     }
 
+    /// A session handle on a live fake connection.
+    fn live_sender() -> SessionSender {
+        use heem_core::fakes::FakeNetwork;
+        use heem_core::ports::network::Network;
+        let connection = futures::executor::block_on(FakeNetwork::new().connect("wss://x"));
+        SessionSender::for_test(Arc::from(connection.unwrap()))
+    }
+
     fn delivered_text(id: &str) -> String {
         let delivered = NotificationDelivered {
             notification: Notification {
@@ -725,6 +776,7 @@ mod tests {
     #[test]
     fn the_microphone_queue_is_bounded_and_reports_go_first() {
         let outbox = Outbox::default();
+        outbox.start_session(live_sender());
         for number in 0..(MAX_QUEUED_FRAMES + 3) {
             outbox.push_sound(vec![number as u8]);
         }
@@ -735,9 +787,9 @@ mod tests {
         });
         assert!(matches!(
             outbox.take_next(),
-            Ok(Some((_, Outgoing::Played(played)))) if played.samples_played == 5
+            Ok(Some((_, _, Outgoing::Played(played)))) if played.samples_played == 5
         ));
-        let Ok(Some((_, Outgoing::Sound(first)))) = outbox.take_next() else {
+        let Ok(Some((_, _, Outgoing::Sound(first)))) = outbox.take_next() else {
             panic!("no sound");
         };
         assert_eq!(first, vec![3]);
@@ -750,6 +802,7 @@ mod tests {
     #[test]
     fn a_stop_report_survives_age_and_overflow_and_a_stale_item_is_not_sent() {
         let outbox = Outbox::default();
+        outbox.start_session(live_sender());
         let stopped = |samples_played| Played {
             samples_played,
             output_delay_ms: 0,
@@ -771,7 +824,7 @@ mod tests {
                 entry.0 = old;
             }
         }
-        let Ok(Some((generation, Outgoing::Played(played)))) = outbox.take_next() else {
+        let Ok(Some((generation, _, Outgoing::Played(played)))) = outbox.take_next() else {
             panic!("the stop report was lost");
         };
         assert!(played.playback_stopped && played.samples_played == 7);
@@ -780,6 +833,27 @@ mod tests {
         assert!(outbox.is_current(generation));
         outbox.end_session();
         assert!(!outbox.is_current(generation));
+    }
+
+    #[test]
+    fn nothing_is_queued_between_sessions_and_an_item_keeps_its_own_session_handle() {
+        let outbox = Outbox::default();
+        outbox.push_sound(vec![1]);
+        assert!(matches!(outbox.take_next(), Ok(None)));
+
+        outbox.start_session(live_sender());
+        outbox.push_sound(vec![2]);
+        outbox.end_session();
+        outbox.push_sound(vec![3]);
+        // The first session's audio and the audio refused after it are both gone.
+        assert!(matches!(outbox.take_next(), Ok(None)));
+
+        outbox.start_session(live_sender());
+        outbox.push_sound(vec![4]);
+        let Ok(Some((_, _, Outgoing::Sound(bytes)))) = outbox.take_next() else {
+            panic!("no sound");
+        };
+        assert_eq!(bytes, vec![4]);
     }
 
     #[test]
@@ -833,12 +907,13 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let (sent_tx, sent_rx) = mpsc::channel::<Outgoing>();
         let sent_tx = Mutex::new(sent_tx);
-        let sink: Sink = Arc::new(move |item| {
+        let sink: Sink = Arc::new(move |_, item| {
             sent_tx.lock().unwrap().send(item).unwrap();
             Box::pin(async { true })
         });
         let hub = Hub::default();
         hub.attach(sink, runtime.handle());
+        hub.session_started(live_sender());
 
         hub.microphone_frame(&[0_u8; FRAME_BYTES], 0, 0);
         hub.microphone_frame(&[0_u8; 10], 0, 0);
