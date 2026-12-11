@@ -1,0 +1,326 @@
+//! A device's voice, end to end over the connection: binary frames of sound
+//! go in, text, state, tags and speech come back. The speech engines are fakes.
+
+mod common;
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use common::client::{Received, TestClient};
+use common::{SmtpSink, start_server};
+use futures::StreamExt;
+use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
+use heem_core::ports::ai::{AiEvent, StopReason};
+use heem_core::ports::speaker_match::SpeakerMatch;
+use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+use heem_core::ports::{PortError, Stream, boxed};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::character::TagEvent;
+use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
+use heem_server::RunningServer;
+use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
+use heem_server::bootstrap::VoiceEngines;
+use heem_server::voice::encode_speech;
+use heem_voice::stream::LoudnessGate;
+
+/// How many frames a scripted turn waits for before it is heard.
+const FRAMES_PER_TURN: usize = 3;
+
+/// A recogniser that hears the n-th text it is opened for (the last one again
+/// after that): each turn starts speech, then ends after a few frames.
+struct ScriptedStt {
+    texts: Vec<&'static str>,
+    opened: AtomicUsize,
+}
+
+impl ScriptedStt {
+    fn new(texts: Vec<&'static str>) -> Self {
+        Self {
+            texts,
+            opened: AtomicUsize::new(0),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl SpeechToText for ScriptedStt {
+    async fn transcribe(
+        &self,
+        _settings: SttSettings,
+        audio: Stream<'static, AudioFrame>,
+    ) -> Result<Stream<'static, SttEvent>, PortError> {
+        let turn = self.opened.fetch_add(1, Ordering::SeqCst);
+        let text = self.texts[turn.min(self.texts.len() - 1)].to_string();
+        let waiting: VecDeque<SttEvent> =
+            VecDeque::from([SttEvent::SpeechStarted, SttEvent::EndOfTurn { text }]);
+        // The stream goes on reading the audio after the turn, until the audio ends.
+        Ok(boxed(futures::stream::unfold(
+            (audio, 0usize, waiting),
+            |(mut audio, mut seen, mut waiting)| async move {
+                loop {
+                    if seen >= FRAMES_PER_TURN
+                        && let Some(event) = waiting.pop_front()
+                    {
+                        return Some((event, (audio, seen, waiting)));
+                    }
+                    audio.next().await?;
+                    seen += 1;
+                }
+            },
+        )))
+    }
+}
+
+struct Setup {
+    server: RunningServer,
+    client: TestClient,
+    _folder: tempfile::TempDir,
+    _sink: SmtpSink,
+}
+
+/// A server with a signed-in device, an assistant with the wake phrase "Hey Jeff"
+/// that answers with two sentences and a tag, and fake speech engines.
+async fn setup(heard: Vec<&'static str>) -> Setup {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut client = TestClient::connect(&server).await;
+    client.hello(None).await;
+    client.set_mail_account(&sink).await;
+    client.sign_in_personal(&sink, "admin@example.org").await;
+    server
+        .state
+        .assistants
+        .create(NewAssistant {
+            wake_phrases: vec![AssistantWakePhrase {
+                phrase: "Hey Jeff".to_string(),
+                other_spellings: Vec::new(),
+            }],
+            ..NewAssistant::default_household("Jeff", "scripted", "test-model")
+        })
+        .unwrap();
+    let answer = |piece: &str| AiEvent::Text(piece.to_string());
+    let provider = Arc::new(ScriptedAiProvider::new(vec![vec![
+        answer("It is half past three. "),
+        answer("[[pause:500]]"),
+        answer("Enjoy the rest of the afternoon. "),
+        answer("The sun is out today, and the garden looks lovely. "),
+        answer("Do take a long walk before it gets dark outside."),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", provider);
+    server.state.voice.set_engines(VoiceEngines {
+        speech_to_text: Arc::new(ScriptedStt::new(heard)),
+        text_to_speech: Arc::new(FakeTextToSpeech::new()),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speech_gate: Arc::new(|| Box::new(LoudnessGate)),
+    });
+    Setup {
+        server,
+        client,
+        _folder: folder,
+        _sink: sink,
+    }
+}
+
+/// A 20 ms frame as the device sends it.
+fn frame_bytes(loud: bool) -> Vec<u8> {
+    let level = if loud { 5000 } else { 0 };
+    encode_speech(&AudioFrame {
+        samples: vec![level; FRAME_SAMPLES],
+    })
+}
+
+/// What the device was sent, so far.
+#[derive(Default)]
+struct Heard {
+    states: Vec<DeviceState>,
+    texts: Vec<VoiceText>,
+    tags: Vec<TagEvent>,
+    binaries: usize,
+}
+
+impl Heard {
+    fn assistant_text(&self) -> String {
+        self.texts
+            .iter()
+            .filter(|text| text.from == Speaker::Assistant)
+            .map(|text| text.append.as_str())
+            .collect()
+    }
+
+    fn heard_text(&self) -> String {
+        self.texts
+            .iter()
+            .filter(|text| text.from == Speaker::Heard)
+            .map(|text| text.append.as_str())
+            .collect()
+    }
+}
+
+/// Read what the server sends until `done` says enough, or `limit` has passed.
+async fn collect(
+    client: &mut TestClient,
+    heard: &mut Heard,
+    limit: Duration,
+    done: impl Fn(&Heard) -> bool,
+) {
+    let until = Instant::now() + limit;
+    while !done(heard) {
+        let Some(left) = until.checked_duration_since(Instant::now()) else {
+            return;
+        };
+        match client.next_frame(left).await {
+            Received::Envelope(envelope) => {
+                if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
+                    heard.states.push(state.state);
+                } else if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
+                    heard.texts.push(text);
+                } else if let Some(Ok(tag)) = envelope.decode::<TagEvent>() {
+                    heard.tags.push(tag);
+                }
+            }
+            Received::Binary(_) => heard.binaries += 1,
+            Received::Quiet | Received::Closed => return,
+        }
+    }
+}
+
+async fn say(client: &mut TestClient, loud_frames: usize, quiet_frames: usize) {
+    for _ in 0..loud_frames {
+        client.send_binary(frame_bytes(true)).await;
+    }
+    for _ in 0..quiet_frames {
+        client.send_binary(frame_bytes(false)).await;
+    }
+}
+
+#[tokio::test]
+async fn wake_word_speech_gets_a_spoken_reply() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it", ""]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| {
+            heard.binaries > 0
+                && !heard.tags.is_empty()
+                && heard
+                    .texts
+                    .iter()
+                    .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+
+    assert_eq!(heard.heard_text(), "what time is it");
+    let answer = heard.assistant_text();
+    assert!(answer.contains("It is half past three."), "{answer}");
+    assert!(!answer.contains("[["), "no tag text in the lines: {answer}");
+    assert!(heard.states.contains(&DeviceState::Thinking));
+    assert!(heard.states.contains(&DeviceState::Speaking));
+    assert!(heard.binaries > 0, "speech frames arrive");
+    assert_eq!(heard.tags[0].tag, "pause");
+    setup.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn speech_without_the_wake_word_gets_nothing() {
+    let mut setup = setup(vec!["what time is it"]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_millis(800),
+        |_| false,
+    )
+    .await;
+
+    // The loop says it is listening when it starts, and nothing more.
+    assert!(
+        heard.texts.is_empty(),
+        "nothing is shown for overheard speech"
+    );
+    assert!(
+        heard
+            .states
+            .iter()
+            .all(|state| *state == DeviceState::Listening),
+        "{:?}",
+        heard.states
+    );
+    assert_eq!(heard.binaries, 0);
+    setup.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn stop_said_while_speaking_interrupts() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| heard.states.contains(&DeviceState::Speaking) && heard.binaries > 0,
+    )
+    .await;
+    assert!(heard.states.contains(&DeviceState::Speaking));
+
+    // The person talks over the answer long enough to count as an interruption.
+    say(&mut setup.client, 160, 0).await;
+    let spoke_from = heard
+        .states
+        .iter()
+        .position(|state| *state == DeviceState::Speaking)
+        .unwrap();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| {
+            heard.states[spoke_from..]
+                .iter()
+                .any(|state| *state != DeviceState::Speaking)
+        },
+    )
+    .await;
+    assert!(
+        heard.states[spoke_from..]
+            .iter()
+            .any(|state| *state != DeviceState::Speaking),
+        "the device is told to stop speaking: {:?}",
+        heard.states
+    );
+
+    // The device has stopped: from then on no speech comes.
+    setup
+        .client
+        .send(&Played {
+            samples_played: 0,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    let before = heard.binaries;
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_millis(500),
+        |_| false,
+    )
+    .await;
+    assert_eq!(heard.binaries, before, "no speech after the stop");
+    setup.server.shutdown().await;
+}

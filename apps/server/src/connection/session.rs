@@ -1,11 +1,13 @@
 //! What the server does with the messages of one connection.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use heem_core::approvals::{Answerer, ApprovalAnswer};
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
+use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
@@ -37,12 +39,12 @@ use heem_protocol::signin::{
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
-use heem_protocol::voice::Typed;
+use heem_protocol::voice::{Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::registry::{Command, ConnectionId, ConnectionSink};
+use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::figures::assistants_and_figures_of_device;
@@ -53,6 +55,7 @@ use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, make_default_assistant};
+use crate::voice::VoiceSession;
 
 /// How many wrong invite codes one connection may try.
 const MAX_INVITE_TRIES: u32 = 5;
@@ -102,7 +105,14 @@ pub struct Session {
     sync: Option<SyncSession>,
     /// The typed turns still to run, taken in order by one task. Made on the first one.
     turns: Option<TurnTask>,
+    /// The voice loop of this device. Started on the first frame of sound.
+    voice_session: Option<VoiceSession>,
+    /// When a voice loop was last tried and could not start (no engines, no assistant).
+    voice_tried_at: Option<Instant>,
 }
+
+/// How long to wait before a voice loop that could not start is tried again.
+const VOICE_RETRY: Duration = Duration::from_secs(1);
 
 /// How many typed turns of one connection may wait; more are ignored.
 const MAX_WAITING_TYPED_TURNS: usize = 8;
@@ -156,7 +166,62 @@ impl Session {
             pending_grant: None,
             sync: None,
             turns: None,
+            voice_session: None,
+            voice_tried_at: None,
         }
+    }
+
+    /// A binary message came from the device: a frame of microphone sound. It
+    /// starts the voice loop when the device is signed in and the server can
+    /// speak; otherwise the frame is dropped.
+    pub fn on_binary(&mut self, bytes: &[u8]) {
+        if self.voice_session.is_none() {
+            self.start_voice_session();
+        }
+        if let Some(voice_session) = &self.voice_session {
+            voice_session.on_binary(bytes);
+        }
+    }
+
+    /// Start the voice loop with the first assistant of this device.
+    fn start_voice_session(&mut self) {
+        let Some(principal) = &self.principal else {
+            return;
+        };
+        if self
+            .voice_tried_at
+            .is_some_and(|tried| tried.elapsed() < VOICE_RETRY)
+        {
+            return;
+        }
+        self.voice_tried_at = Some(Instant::now());
+        let assistant = match self.state.assistants.assigned_to(&principal.device) {
+            Ok(assigned) => match assigned.into_iter().next() {
+                Some(first) => first.assistant,
+                None => return,
+            },
+            Err(error) => {
+                tracing::warn!("the assistants of a device could not be read: {error}");
+                return;
+            }
+        };
+        let actor = match self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())
+        {
+            Ok(actor) => actor,
+            Err(error) => {
+                tracing::warn!("the actor of a device could not be read: {error}");
+                return;
+            }
+        };
+        let origin = TurnOrigin {
+            actor,
+            capabilities: self.capabilities.clone(),
+        };
+        let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
+        self.voice_session = self.state.voice.start_session(origin, assistant, sink);
     }
 
     /// The envelopes to send now, in order.
@@ -175,6 +240,8 @@ impl Session {
     pub async fn ended(&mut self) {
         // Dropping the task stops the running turn and the queued ones.
         self.turns = None;
+        // Dropping the voice loop closes it.
+        self.voice_session = None;
         self.cancel_waiting();
         if self.pending_grant.take().is_some() {
             self.principal = None;
@@ -300,6 +367,8 @@ impl Session {
                 self.outgoing.push(envelope);
                 Ok(())
             }
+            // Written to the socket by the connection task, not here.
+            Command::VoiceBinary(_) => Ok(()),
             Command::Wake => self.send_new_events().await,
             Command::Close => {
                 self.closing = true;
@@ -504,6 +573,19 @@ impl Session {
             Typed::TYPE => {
                 if let Some(Ok(typed)) = envelope.decode::<Typed>() {
                     self.on_typed(re, &typed)?;
+                }
+            }
+            Played::TYPE => {
+                if let Some(Ok(played)) = envelope.decode::<Played>()
+                    && let Some(voice_session) = &self.voice_session
+                {
+                    voice_session.on_played(
+                        PlaybackPosition {
+                            samples_played: played.samples_played,
+                            output_delay_ms: played.output_delay_ms,
+                        },
+                        played.playback_stopped,
+                    );
                 }
             }
             // A message type this server does not know is ignored.
