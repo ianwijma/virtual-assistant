@@ -16,8 +16,8 @@ use heem_protocol::devices::{
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
 use heem_protocol::enrolment::{
-    Delete as WireDelete, Done as WireDone, RecordingKind as WireRecordingKind,
-    Refused as WireRefused, Submit as WireSubmit,
+    Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
+    RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
