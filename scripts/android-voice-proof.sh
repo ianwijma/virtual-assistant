@@ -225,16 +225,14 @@ for attempt in 1 2 3 4; do
       heard_it=yes
     fi
   fi
-  stopped_it=no
   if kill -0 "$injector" 2>/dev/null; then
     kill -TERM "$injector" 2>/dev/null || true # a proper end hands the microphone back
-    stopped_it=yes
   fi
   injector_status=0
   wait "$injector" 2>/dev/null || injector_status=$?
-  # An injector that ended by itself must have ended well; one this script
-  # stopped is judged by whether the clip was played.
-  if [ "$stopped_it" = no ] && [ "$injector_status" -ne 0 ]; then
+  # The injector ends its request on SIGTERM and exits by the final gRPC
+  # status: that status must be 0 whether it ended by itself or was stopped.
+  if [ "$injector_status" -ne 0 ]; then
     echo "the microphone injector exited with $injector_status in attempt $attempt" >&2
     heard_it=no
   fi
