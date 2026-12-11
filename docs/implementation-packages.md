@@ -746,7 +746,10 @@ A building thread. The backend that the lists and timers screens and the four ca
 - The real timers built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
-- An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
+- An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features. A read that returns another person's private reminders or private lists writes an access-log entry for each such person.
+- Pause, resume, "+1 minute", restart and editing a timer by hand (label, where it rings, length, time and weekdays), as protocol messages, in the server, the core and the device.
+
+The first merged implementation of this package stays. The extras above are added on top of it in further small pull requests.
 
 Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers wiring only), `apps/client/src-tauri` (the desktop app's timers: the device tables, the event apply, the due runner and the `timer.rang_on_device` report only, decision 1398), `crates/bridge` (the relay's live sending of the outbox only, decision 1399).
 

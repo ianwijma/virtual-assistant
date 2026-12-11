@@ -21,6 +21,17 @@ pub const TIMER_STOPPED: &str = "timer.stopped";
 /// A device rang a timer or alarm from its own copy.
 pub const TIMER_RANG_ON_DEVICE: &str = "timer.rang_on_device";
 
+/// A timer, alarm or reminder was edited by hand.
+pub const TIMER_CHANGED: &str = "timer.changed";
+/// A running timer was paused.
+pub const TIMER_PAUSED: &str = "timer.paused";
+/// A paused timer was resumed.
+pub const TIMER_RESUMED: &str = "timer.resumed";
+/// A timer got more time ("+1 minute").
+pub const TIMER_EXTENDED: &str = "timer.extended";
+/// A timer was restarted at its full length.
+pub const TIMER_RESTARTED: &str = "timer.restarted";
+
 /// The prefix of every timer event kind.
 pub const TIMER_EVENT_PREFIX: &str = "timer.";
 
@@ -42,6 +53,8 @@ pub enum TimerKind {
 pub enum TimerState {
     /// Waiting for its time.
     Running,
+    /// A timer that was paused. It keeps the time left and has no next due time.
+    Paused,
     /// Rang, and nobody has stopped it yet.
     Ringing,
     /// Finished.
@@ -160,6 +173,102 @@ pub struct TimerRangOnDevice {
     pub rang_at: Timestamp,
 }
 
+/// Where an edited timer rings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum TimerRingPlace {
+    /// On the device it was set on.
+    SetOnDevice,
+    /// On another device.
+    Device {
+        /// The device it rings on.
+        device_id: DeviceId,
+    },
+}
+
+/// Payload of `timer.changed`: a timer edited by hand. Only the fields that
+/// changed are present.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerChanged {
+    /// The timer that is edited.
+    pub timer_id: TimerId,
+    /// The new label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<String>,
+    /// The new length of a timer, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub duration_ms: Option<u64>,
+    /// The new local time of an alarm or reminder, in minutes since midnight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub minute_of_day: Option<u16>,
+    /// The new weekdays it repeats on. Empty: it does not repeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub repeat_days: Option<Vec<Weekday>>,
+    /// Where it rings now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ring_on: Option<TimerRingPlace>,
+    /// When it rings next after the edit. Absent when it will not ring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
+    /// The time left of a paused timer after the edit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub remaining_ms: Option<u64>,
+}
+
+/// Payload of `timer.paused`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerPaused {
+    /// The timer that is paused.
+    pub timer_id: TimerId,
+    /// The time left when it was paused, in milliseconds.
+    #[ts(type = "number")]
+    pub remaining_ms: u64,
+}
+
+/// Payload of `timer.resumed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerResumed {
+    /// The timer that is resumed.
+    pub timer_id: TimerId,
+    /// When it rings now.
+    pub next_due_at: Timestamp,
+}
+
+/// Payload of `timer.extended`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerExtended {
+    /// The timer that got more time.
+    pub timer_id: TimerId,
+    /// The time added, in milliseconds.
+    #[ts(type = "number")]
+    pub added_ms: u64,
+    /// When it rings now. Set when the timer is running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub next_due_at: Option<Timestamp>,
+    /// The time left. Set when the timer is paused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub remaining_ms: Option<u64>,
+}
+
+/// Payload of `timer.restarted`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerRestarted {
+    /// The timer that is restarted.
+    pub timer_id: TimerId,
+    /// When it rings now: its full length from the restart.
+    pub next_due_at: Timestamp,
+}
+
 /// Admin to server: read every timer, alarm and reminder of the household and of
 /// every person. Private reminders are included.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -177,6 +286,10 @@ pub struct HouseholdTimer {
     pub timer: TimerSet,
     /// Where it is in its life.
     pub state: TimerState,
+    /// The time left of a paused timer, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub remaining_ms: Option<u64>,
 }
 
 /// Server to admin: every timer. Answers `timers.household_read`.
@@ -212,6 +325,7 @@ mod tests {
                     next_due_at: Some(Timestamp(9)),
                 },
                 state: TimerState::Running,
+                remaining_ms: None,
             }],
         };
         let json = serde_json::to_string(&reply).unwrap();

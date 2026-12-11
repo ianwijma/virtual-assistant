@@ -64,6 +64,11 @@ Status: draft. Only the outline is decided.
 - **A tool does not guess between lists that share a name,** such as a
   private "Shopping" next to the household "Shopping" that the speaker
   can both see. The assistant asks which one is meant.
+- **An admin's read of the household's lists** is the message
+  `lists.household_read`, answered with `lists.household`. When the
+  reply holds another person's private list, the read writes one
+  access-log entry for that person (decision 1376). See
+  [the admin panel](../clients/web-admin.md).
 - **The thread that builds the lists screen in the client** copies
   synced list changes into the device's list tables, as its first step.
   That code sits in the client's sync path, outside the lists folders.

@@ -97,6 +97,22 @@ Status: draft. Only the outline is decided.
 - **A device keeps timers in tables of its own in the device store:**
   `timers` and `timer_repeat_days`. They are added in the package "Timer
   and list messages", in a small pull request of its own.
+- **Pause, resume, "+1 minute", restart and editing a timer by hand are
+  built in "Timer and list messages".** They are the messages
+  `timer.paused`, `timer.resumed`, `timer.extended`, `timer.restarted`
+  and `timer.changed`. A paused timer has the state `paused` and keeps
+  the time left (`remaining_ms`) and no next due time.
+- **A hand edit of the length of a running timer restarts it at the new
+  length.**
+- **A hand edit of the length of a paused timer leaves it paused with the
+  new length.** It starts counting when it is resumed.
+- **An admin's read of the household's timers** is the message
+  `timers.household_read`, answered with `timers.household`. When the
+  reply holds another person's private reminder, the read writes one
+  access-log entry for that person (decision 1376). See
+  [the admin panel](../clients/web-admin.md).
+- **An offline ring is settled by `timer.rang_on_device`** and the
+  `settled_at` of the server's ring of that occurrence.
 - **An alarm or a timer that a person set always rings.** The sound
   setting that turns the end sound off covers the other sounds only, since
   a silent alarm fails at its one job.

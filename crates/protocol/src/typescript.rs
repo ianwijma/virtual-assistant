@@ -302,6 +302,12 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::TimerRang>();
     o.plain::<timers::TimerStopped>();
     o.plain::<timers::TimerRangOnDevice>();
+    o.plain::<timers::TimerRingPlace>();
+    o.plain::<timers::TimerChanged>();
+    o.plain::<timers::TimerPaused>();
+    o.plain::<timers::TimerResumed>();
+    o.plain::<timers::TimerExtended>();
+    o.plain::<timers::TimerRestarted>();
     o.message::<timers::HouseholdTimersRead>();
     o.plain::<timers::HouseholdTimer>();
     o.message::<timers::HouseholdTimers>();
