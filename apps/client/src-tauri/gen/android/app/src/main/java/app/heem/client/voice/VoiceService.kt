@@ -346,8 +346,10 @@ class VoiceService : Service() {
       audio.play()
     }
 
-    // Any state other than `speaking`: drop what is held, cut the track and
-    // tell the server where the answer really stopped, once.
+    // Any state other than `speaking`: cut the track and, while an answer is
+    // open, acknowledge the stop once with where it really stopped (zero
+    // included). This is the only report with `stopped` set; a track that ran
+    // dry on its own is reported as progress in `tick`.
     private fun stop() {
       if (!speaking && written == 0L && !stopReportOwed) return
       val finalPosition = position()
@@ -355,6 +357,12 @@ class VoiceService : Service() {
         reportPlayed(finalPosition, 0, true)
         stopReportOwed = false
       }
+      cut(finalPosition)
+    }
+
+    // Halts the track locally and counts on from `finalPosition`, with no
+    // report: the server's stop acknowledgement is still owed if it was.
+    private fun cut(finalPosition: Long) {
       audio.pause()
       audio.flush()
       startNewRun()
@@ -424,8 +432,9 @@ class VoiceService : Service() {
               recreated = true
               continue
             }
+            // Not a server stop: no report, the acknowledgement stays owed.
             broken = true
-            stop()
+            cut(position())
             return
           }
           if (accepted > 0) {
@@ -444,14 +453,15 @@ class VoiceService : Service() {
       }
     }
 
-    // Reports about every 100 ms while playing, and once when the track has
-    // played everything it was given.
+    // Progress about every 100 ms while playing, and once with the full
+    // position when the track has played everything it was given. Never a
+    // stop: that is only the acknowledgement in `stop`.
     fun tick() {
       if (written == 0L || drainedReported || broken) return
       val head = head()
       val now = System.nanoTime() / 1_000_000
       if (head >= written && !writing && events.isEmpty()) {
-        reportPlayed(answerBase + written, 0, true)
+        reportPlayed(answerBase + written, 0, false)
         drainedReported = true
       } else if (now - lastReport >= REPORT_MILLIS) {
         val played = minOf(head, written)
