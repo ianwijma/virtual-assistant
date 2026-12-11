@@ -318,6 +318,9 @@ fn spawn_reloads(
         let mut attempted: Option<Wanted> = None;
         // Loaded once, when the first complete pair of engines exists.
         let mut voice_models: Option<VoiceModels> = None;
+        // The slot's change count after this task last filled or cleared it. A slot
+        // that changed since was filled by someone else (a test's fakes) and is left alone.
+        let mut slot_owned_at: u64 = 0;
         let mut first = true;
         loop {
             if !first && written.changed().await.is_err() {
@@ -377,16 +380,18 @@ fn spawn_reloads(
                                     speaker_matcher: models.speaker_matcher.clone(),
                                     speech_gate: models.speech_gate.clone(),
                                 });
+                                slot_owned_at = voice.slot_changes();
                                 voice_ready = true;
                             } else {
                                 complete = false;
                             }
                         }
-                        if !voice_ready {
+                        if !voice_ready && voice.slot_changes() == slot_owned_at {
                             // A side is missing or the voice models failed: new sessions
                             // get no stale pair. Running loops are recycled by their
                             // connection when idle.
                             voice.clear_engines();
+                            slot_owned_at = voice.slot_changes();
                         }
                     }
                     // A failed build is tried again at the next notice. An incomplete
