@@ -1291,13 +1291,14 @@ A building thread.
 - The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
 - A page for each other feature of the system: timers, lists, email and clipboard.
 - Held: pull requests 167 and 168 were built on the mock. They wait until Admin backend is merged; then this thread wires the pages to the real server and finishes.
-- This package finishes with the routing, feedback, timers and lists pages. The wallpaper, backup, email and clipboard pages read backends of milestone 3; Admin pages: features of milestone 3 adds them (decision 1202).
+- This package finishes with the routing, feedback, timers and lists pages. The wallpaper, backup, email and clipboard pages read backends of milestone 3; Admin pages: features of milestone 3 adds them (decision 1202). Their page code stays in pull request 168 on the fake and is not wired into the frame (decision 1458).
+- The timers and lists pages finish read-only: the real server has only their admin reads, and any admin writes come with the design of those pages (decision 1459).
 
 Owns: `apps/web-admin/src/pages/features`.
 
 Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin backend, Admin panel on the real server, Timer and list messages.
 
-Done when: Against the real server, the routing, feedback, timers and lists pages each show their data and save a change with the save bar.
+Done when: Against the real server, the routing, feedback, timers and lists pages each show their data, and the routing and feedback pages save a change with the save bar (decision 1459).
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [server](design/technical/server/README.md).
 
