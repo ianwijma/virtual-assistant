@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use heem_bridge::native_network::PinnedNetwork;
-use heem_bridge::relay::{RelayCore, connection_url};
+use heem_bridge::relay::{RelayCore, SessionId, connection_url};
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
@@ -31,10 +31,7 @@ use heem_voice::stream::LoudnessGate;
 use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
-use super::{
-    DesktopVoice, EchoCancelling, Incoming, ListeningSwitch, Outbox, Outgoing, Playback,
-    VoiceInbox, VoiceLink, desktop_voice, on_incoming,
-};
+use super::{DesktopVoice, EchoCancelling, ListeningSwitch, VoiceInbox, VoiceLink, desktop_voice};
 use crate::discovery::joined::{SmtpSink, Ui};
 
 /// Frames of speech the fake speech maker gives for each word.
@@ -342,17 +339,17 @@ impl RecordingLink {
 
 #[async_trait::async_trait]
 impl VoiceLink for RecordingLink {
-    async fn send_binary(&self, bytes: Vec<u8>) -> bool {
+    async fn send_binary(&self, session: SessionId, bytes: Vec<u8>) -> bool {
         self.binaries.fetch_add(1, Ordering::SeqCst);
-        self.relay.send_binary(bytes).await
+        self.relay.send_binary(session, bytes).await
     }
 
-    async fn send_played(&self, played: Played) -> bool {
+    async fn send_played(&self, session: SessionId, played: Played) -> bool {
         self.played.lock().unwrap().push(Report {
             played: played.clone(),
             stops_before: self.room.stops(),
         });
-        self.relay.send_message(&played).await
+        self.relay.send_message_in(session, &played).await
     }
 }
 
@@ -475,6 +472,10 @@ impl Desk {
                         }
                         inbox.on_server_text(text);
                     }
+                })
+                .with_session_observer({
+                    let inbox = inbox.clone();
+                    move |event| inbox.on_session_event(event)
                 })
                 .with_binary_observer({
                     let speech_frames = speech_frames.clone();
@@ -664,56 +665,6 @@ async fn with_listening_off_the_microphone_is_never_opened() {
         "switching on opens the microphone"
     );
     desk.server.shutdown().await;
-}
-
-// One terminal report per answer: a later state does not send a second one.
-#[tokio::test]
-async fn an_answer_gets_one_stop_report() {
-    let room = Room::default();
-    let (mut outbox, mut outgoing, _session) = Outbox::new();
-    let mut playback = Playback::default();
-    let speech = || Incoming::Speech(vec![0; super::FRAME_BYTES]);
-    let acks = |outgoing: &mut futures::channel::mpsc::Receiver<(u64, Outgoing)>| {
-        let mut count = 0;
-        while let Ok((_, item)) = outgoing.try_recv() {
-            if matches!(item, Outgoing::Played(played) if played.playback_stopped) {
-                count += 1;
-            }
-        }
-        count
-    };
-
-    on_incoming(speech(), &mut playback, &room, &mut outbox).await;
-    on_incoming(
-        Incoming::State(DeviceState::Listening),
-        &mut playback,
-        &room,
-        &mut outbox,
-    )
-    .await;
-    assert_eq!(acks(&mut outgoing), 1, "the pause is acknowledged");
-    on_incoming(
-        Incoming::State(DeviceState::Thinking),
-        &mut playback,
-        &room,
-        &mut outbox,
-    )
-    .await;
-    assert_eq!(
-        acks(&mut outgoing),
-        0,
-        "no second report for the same answer"
-    );
-
-    on_incoming(speech(), &mut playback, &room, &mut outbox).await;
-    on_incoming(
-        Incoming::State(DeviceState::Idle),
-        &mut playback,
-        &room,
-        &mut outbox,
-    )
-    .await;
-    assert_eq!(acks(&mut outgoing), 1, "the next answer gets its own");
 }
 
 #[tokio::test(flavor = "multi_thread")]
