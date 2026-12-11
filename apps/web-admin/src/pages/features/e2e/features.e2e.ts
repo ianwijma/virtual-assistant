@@ -66,9 +66,9 @@ function exchange(
           if (typeof data !== "string") return;
           const envelope: Envelope = JSON.parse(data);
           if (envelope.type === "session.welcome") {
-            requests.forEach((request, at) =>
-              core.postMessage(JSON.stringify({ ...request, id: 6000 + at })),
-            );
+            for (const [at, request] of requests.entries()) {
+              core.postMessage(JSON.stringify({ ...request, id: 6000 + at }));
+            }
             return;
           }
           seen.push(envelope);
@@ -95,9 +95,11 @@ async function seedTimersAndLists(page: Page) {
   const devices = (
     await exchange(page, [{ type: "devices.list", body: {} }], "devices.listed")
   ).at(-1);
-  const { devices: listed } = devices?.body as {
-    devices: { device: string; person?: string }[];
-  };
+  const listed = (
+    (devices as Envelope).body as {
+      devices: { device: string; person?: string }[];
+    }
+  ).devices;
   const device = listed[0]?.device;
   expect(device).toBeTruthy();
 
