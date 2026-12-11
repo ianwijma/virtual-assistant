@@ -12,8 +12,7 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
 use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{
-    LOCAL_SPEECH_PROVIDER, SPEECH_LANGUAGE, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
-    TEXT_TO_SPEECH_PROVIDER,
+    LOCAL_SPEECH_PROVIDER, SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
@@ -54,18 +53,6 @@ fn default_sentence(language: &str) -> &'static str {
     }
 }
 
-/// What runs after a household speech setting is saved: it wakes the task
-/// that rebuilds the speech engines. It does not wait.
-pub type SpeechSettingsSaved = Arc<dyn Fn() + Send + Sync>;
-
-/// The settings that decide how the speech engines are built.
-pub(super) const SPEECH_KEYS: [&str; 4] = [
-    SPEECH_TO_TEXT_PROVIDER,
-    TEXT_TO_SPEECH_PROVIDER,
-    SPEECH_LANGUAGE,
-    SPEECH_VOICE,
-];
-
 impl Admin {
     /// Give the admin handlers the engines the speech tests run through.
     pub fn set_speech_engines(&self, engines: SpeechEngines) {
@@ -77,22 +64,9 @@ impl Admin {
         self.speech_engines.lock().unwrap().clone()
     }
 
-    /// Set what runs after a household speech setting is saved.
-    pub fn on_speech_settings_saved(&self, hook: SpeechSettingsSaved) {
-        *self.speech_settings_saved.lock().unwrap() = Some(hook);
-    }
-
     /// Set how a voice that is not saved yet is loaded for a voice test.
     pub fn set_voice_loader(&self, loader: VoiceLoader) {
         *self.voice_loader.lock().unwrap() = Some(loader);
-    }
-
-    /// Run the hook, when one is set. It does not wait.
-    pub(super) fn speech_settings_were_saved(&self) {
-        let hook = self.speech_settings_saved.lock().unwrap().clone();
-        if let Some(hook) = hook {
-            hook();
-        }
     }
 
     pub(super) async fn handle_speech(

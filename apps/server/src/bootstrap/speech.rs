@@ -1,13 +1,12 @@
 //! The local speech engines of the running server, built from the household's
 //! speech settings and the models in `<data_dir>/models/`.
 //!
-//! One background task builds them: at start-up, when a household speech
-//! setting is saved (the admin wakes it), and every minute, so that a change
-//! that did not pass the admin (device sync, an undo) is picked up too.
+//! One background task builds them: at start-up, and after each committed
+//! household settings write, by any path (the admin panel, a device's sync,
+//! an undo), told by the settings store's notice.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use heem_core::ports::text_to_speech::TextToSpeech;
 use heem_core::settings::{
@@ -16,15 +15,12 @@ use heem_core::settings::{
 };
 use heem_voice::stt::LocalSpeechToText;
 use heem_voice::tts::{KokoroVoice, LocalTextToSpeech};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::admin::{Admin, SpeechEngines, VoiceLoader};
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
-
-/// How often the speech settings are compared with what is loaded.
-const SPEECH_TICK: Duration = Duration::from_secs(60);
 
 /// The folder with the speech models.
 pub fn models_dir(data_dir: &Path) -> PathBuf {
@@ -154,25 +150,27 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 }
 
 /// The task that keeps the admin's engines in step with the household's speech
-/// settings. The first tick is the start-up build. Settings are compared with
-/// those of the last attempt, also a failed one, so a model that cannot load is
-/// not loaded again every minute. One build runs at a time; `wake` signals
-/// that coalesce into one.
+/// settings: it builds them at start-up and after each committed household
+/// settings write (`written`, the settings store's notice). Settings are
+/// compared with those of the last attempt, also a failed one, so a write of
+/// another setting does not load the models again. One build runs at a time;
+/// notices that come during a build coalesce into one.
 pub fn spawn_speech_engine_reloads(
     database: Database,
     admin: Arc<Admin>,
     models_dir: PathBuf,
-    wake: Arc<Notify>,
+    mut written: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
-        let mut interval = tokio::time::interval(SPEECH_TICK);
         let mut attempted: Option<Wanted> = None;
+        let mut first = true;
         loop {
-            tokio::select! {
-                _ = wake.notified() => {}
-                _ = interval.tick() => {}
+            if !first && written.changed().await.is_err() {
+                return;
             }
+            first = false;
+            written.borrow_and_update();
             let wanted = match wanted(&settings) {
                 Ok(wanted) => wanted,
                 Err(reason) => {

@@ -177,19 +177,14 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     // Without models the server still starts: the speech tests are refused.
     let models = speech::models_dir(&state.config.data_dir);
-    let speech_wake = Arc::new(tokio::sync::Notify::new());
     state
         .admin
         .set_voice_loader(speech::voice_loader(models.clone()));
-    state.admin.on_speech_settings_saved({
-        let speech_wake = speech_wake.clone();
-        Arc::new(move || speech_wake.notify_one())
-    });
     let speech_reloads = speech::spawn_speech_engine_reloads(
         state.database.clone(),
         state.admin.clone(),
         models,
-        speech_wake,
+        state.settings.household_settings_written(),
     );
 
     let https_handle = Handle::new();
