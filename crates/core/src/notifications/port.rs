@@ -37,4 +37,11 @@ pub struct SendRequest {
 pub trait NotificationSender: SendOutsideWasm + SyncOutsideWasm {
     /// Send a notification. Returns its id.
     async fn send(&self, actor: &Actor, request: SendRequest) -> Result<NotificationId, PortError>;
+
+    /// Settle a notification as an acknowledge does, whoever it is for: it leaves the
+    /// inbox's open part and no device gets it as a new one any more. One that is gone or
+    /// settled is left alone. A sender that keeps no notifications does nothing.
+    async fn settle(&self, _notification_id: &NotificationId) -> Result<(), PortError> {
+        Ok(())
+    }
 }

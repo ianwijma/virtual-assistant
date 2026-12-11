@@ -4,19 +4,24 @@
 mod common;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
-use heem_core::fakes::ScriptedAiProvider;
+use heem_core::fakes::{ScriptedAiProvider, memory_sync_stores};
 use heem_core::lists::add_item_change;
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::sync::SyncClient;
+use heem_core::timers::device::DeviceTimers;
+use heem_core::timers::store::{DeviceTimerStore, MemoryDeviceTimerStore};
 use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Timestamp, Version};
-use heem_protocol::notifications::{NotificationDelivered, NotificationKind};
+use heem_protocol::notifications::{NotificationDelivered, NotificationKind, Section};
 use heem_protocol::people::Role;
+use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{Change, Events, Follow, LogEvent, LogPosition, Push, PushResult};
-use heem_protocol::timers::{TimerKind, TimerSet};
+use heem_protocol::timers::{TimerKind, TimerSet, TimerState};
 use heem_protocol::voice::Typed;
 use heem_server::assistants::NewAssistant;
 use serde_json::json;
@@ -243,4 +248,195 @@ async fn a_timer_and_a_list_item_one_client_pushes_reach_a_second_even_after_a_c
     assert_eq!(second.label, "Tea");
     assert_eq!(second.temporary_timer_id.as_deref(), Some("tmp-2"));
     assert_ne!(second.timer_id.0, "tmp-2");
+}
+
+fn now_ms() -> Timestamp {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    Timestamp(since.as_millis() as i64)
+}
+
+/// Read events of the household log into the device's copy until one of `kind` is in.
+async fn take_events_into(
+    client: &mut TestClient,
+    sync: &SyncClient,
+    timers: &DeviceTimers,
+    kind: &str,
+) {
+    let mut found = false;
+    while !found {
+        let (page, _) = tokio::time::timeout(Duration::from_secs(15), client.expect::<Events>())
+            .await
+            .expect("the events arrive");
+        found = page.events.iter().any(|event| event.kind == kind);
+        for event in &page.events {
+            timers.apply(event).await.unwrap();
+        }
+        sync.on_events(page).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_cut_off_device_fires_its_due_timer_and_does_not_ring_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut device = TestClient::connect(&server).await;
+    device.hello(None).await;
+    device.set_mail_account(&sink).await;
+    let granted = device.sign_in_personal(&sink, "admin@example.org").await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    server.state.conversations.providers().insert(
+        "scripted",
+        Arc::new(ScriptedAiProvider::new(vec![
+            vec![
+                AiEvent::ToolCall(ToolCall {
+                    id: "call-1".to_string(),
+                    name: "timers.set_timer".to_string(),
+                    args: json!({ "duration_seconds": 2, "label": "Eggs" }),
+                }),
+                AiEvent::Done {
+                    stop: StopReason::ToolCalls,
+                },
+            ],
+            vec![
+                AiEvent::Text("Timer set.".to_string()),
+                AiEvent::Done {
+                    stop: StopReason::Finished,
+                },
+            ],
+        ])),
+    );
+
+    // The device: the sync client and its timers, on memory stores.
+    let sync = SyncClient::new(memory_sync_stores());
+    let counter = AtomicU64::new(0);
+    let store = Arc::new(MemoryDeviceTimerStore::new());
+    let timers = DeviceTimers::new(
+        granted.device.clone(),
+        store.clone(),
+        Arc::new(move || format!("id-{}", counter.fetch_add(1, Ordering::SeqCst))),
+    );
+    let (follow, push) = sync.on_connected().await.unwrap();
+    assert!(push.is_none());
+    device.send(&follow).await;
+    device
+        .send(&Typed {
+            assistant: assistant.id.clone(),
+            text: "Set a timer for two seconds".to_string(),
+        })
+        .await;
+    take_events_into(&mut device, &sync, &timers, "timer.set").await;
+    let row = store.all().await.unwrap().remove(0);
+    let due_at = row.next_due_at.expect("the timer is running");
+
+    // The device is cut off and the timer falls due meanwhile. The server queues its own
+    // ring for the device (decision 1182).
+    drop(device);
+    let wait = (due_at.0 - now_ms().0).max(0) as u64 + 1_800;
+    tokio::time::sleep(Duration::from_millis(wait)).await;
+
+    // The device rings it by itself, once.
+    let now = now_ms();
+    let due = timers.due(now).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].timer_id, row.timer_id);
+    let change = timers.rang_here(&row.timer_id, due_at, now).await.unwrap();
+    assert_eq!(change.kind, "timer.rang");
+    let rang_change = change.change.clone();
+    sync.change(change).await.unwrap();
+    assert!(timers.due(now).await.unwrap().is_empty());
+
+    // It reconnects: follow and push, as `on_connected` says.
+    let mut device = TestClient::connect(&server).await;
+    device
+        .send(&Hello {
+            version: PROTOCOL_VERSION,
+            app_version: "test".to_string(),
+            credential: Some(granted.credential.clone()),
+            capabilities: Capabilities::default(),
+        })
+        .await;
+    let mut delivered = Vec::new();
+    let mut events = Vec::new();
+    let mut push_result = None;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let finished =
+            push_result.is_some() && events.iter().any(|e: &LogEvent| e.kind == "timer.rang");
+        let patience = if finished {
+            Duration::from_millis(300)
+        } else {
+            deadline.saturating_duration_since(tokio::time::Instant::now())
+        };
+        let Ok(envelope) = tokio::time::timeout(patience, device.next_envelope()).await else {
+            assert!(finished, "the server answers the push");
+            break;
+        };
+        let envelope = envelope.expect("the connection stays open");
+        if envelope.decode::<Welcome>().is_some() {
+            let (follow, push) = sync.on_connected().await.unwrap();
+            device.send(&follow).await;
+            device
+                .send(&push.expect("the ring waits in the outbox"))
+                .await;
+        } else if let Some(Ok(message)) = envelope.decode::<NotificationDelivered>() {
+            delivered.push(message);
+        } else if let Some(Ok(page)) = envelope.decode::<Events>() {
+            for event in &page.events {
+                timers.apply(event).await.unwrap();
+            }
+            events.extend(page.events.clone());
+            sync.on_events(page).await.unwrap();
+        } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
+            push_result = Some(result);
+        }
+    }
+
+    // The push was taken, and the outbox is empty.
+    let result = push_result.unwrap();
+    assert!(result.refused.is_empty(), "{result:?}");
+    assert_eq!(result.accepted.len(), 1);
+    assert_eq!(result.accepted[0].change, rang_change);
+    sync.on_push_result(result).await.unwrap();
+    assert!(sync.waiting().await.unwrap().is_empty());
+
+    // The queued ring arrives and names its timer and due time: the device drops it.
+    let rings: Vec<_> = delivered
+        .iter()
+        .filter(|message| message.notification.kind == NotificationKind::Timer)
+        .collect();
+    assert_eq!(rings.len(), 1, "the queued ring is delivered once");
+    let ring = rings[0]
+        .notification
+        .timer_ring
+        .clone()
+        .expect("it names its timer");
+    assert_eq!(ring.timer_id, row.timer_id);
+    assert_eq!(ring.due_at, due_at);
+    assert!(timers.drops_ring(&ring).await.unwrap());
+
+    // The server's ring for that due is settled, and it wrote only one `timer.rang`.
+    let notification = server
+        .state
+        .notifications
+        .notification(&rings[0].notification.notification_id)
+        .expect("the ring is kept");
+    assert_eq!(notification.section, Section::Settled);
+    assert_eq!(events.iter().filter(|e| e.kind == "timer.rang").count(), 1);
+
+    // The device's copy shows it as rung.
+    let rung = timers.get(&row.timer_id).await.unwrap().unwrap();
+    assert_eq!(rung.timer_state, TimerState::Ringing);
+    assert_eq!(rung.rang_here_for_due_at, Some(due_at));
 }

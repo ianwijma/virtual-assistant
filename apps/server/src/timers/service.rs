@@ -95,10 +95,59 @@ impl TimerService {
         result
     }
 
-    /// A change a device pushed: write it, as the event log asks. Called by the
-    /// [`TimersEventLog`](super::TimersEventLog).
+    /// A change a device pushed: write it, as the event log asks.
     pub fn record(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
         self.write(log, vec![event], &[])
+    }
+
+    /// [`Self::record`], then settle the open rings the change makes moot. Called by the
+    /// [`TimersEventLog`](super::TimersEventLog) (decision 1381):
+    /// - a `timer.rang` the device made: a ring the server queued for that due is settled
+    ///   and its queued deliveries are dropped, and no second `timer.rang` is written. When
+    ///   the server has no ring for that due yet, the device's one is recorded and the tick
+    ///   never rings that due;
+    /// - `+1 minute` and a restart: the open rings of the timer are settled.
+    pub async fn accept(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
+        let pushing_device = event.device.clone().filter(|_| event.change.is_some());
+        let parsed = TimerEvent::parse(&event.kind, &event.data);
+        let result = self.record(log, event)?;
+        if let (Some(device), true) = (
+            pushing_device,
+            matches!(result, Appended::Stored(_) | Appended::Duplicate(_)),
+        ) {
+            match parsed {
+                Some(TimerEvent::Rang(rang)) => {
+                    self.settle_rings(&device, &rang.timer_id.0, Some(rang.due_at))
+                        .await;
+                }
+                Some(TimerEvent::Extended(change)) => {
+                    self.settle_rings(&device, &change.timer_id.0, None).await;
+                }
+                Some(TimerEvent::Restarted(change)) => {
+                    self.settle_rings(&device, &change.timer_id.0, None).await;
+                }
+                _ => {}
+            }
+        }
+        Ok(result)
+    }
+
+    /// Settle the ring notifications of a timer, for one due time or all. `timer_id` may
+    /// still be a temporary id `device` made.
+    async fn settle_rings(&self, device: &DeviceId, timer_id: &str, due_at: Option<Timestamp>) {
+        let id = match self.store.real_id(device, timer_id) {
+            Ok(id) => TimerId(id),
+            Err(error) => {
+                tracing::error!("cannot settle the rings of timer {timer_id}: {error}");
+                return;
+            }
+        };
+        let open = self.book.lock().unwrap().ring_notifications(&id, due_at);
+        for notification in open {
+            if let Err(error) = self.notifications.settle(&notification).await {
+                tracing::error!("cannot settle a ring of timer {}: {error}", id.0);
+            }
+        }
     }
 
     /// A device connected.
@@ -219,10 +268,27 @@ impl TimerService {
                 let next = next_repeat_after(&timer, now, self.calendar.as_ref());
                 events.push(server_event(None, &stopped_event(&timer.id, next), &timer));
             }
-            match self.write(&log_of(&timer), events, &rings) {
-                Ok(Appended::Stored(_)) => wrote = true,
-                Ok(other) => tracing::warn!("timer {} rang, not recorded: {other:?}", timer.id.0),
-                Err(error) => tracing::error!("cannot record timer {}: {error}", timer.id.0),
+            let recorded = match self.write(&log_of(&timer), events, &rings) {
+                Ok(Appended::Stored(_)) => {
+                    wrote = true;
+                    true
+                }
+                Ok(other) => {
+                    tracing::warn!("timer {} rang, not recorded: {other:?}", timer.id.0);
+                    false
+                }
+                Err(error) => {
+                    tracing::error!("cannot record timer {}: {error}", timer.id.0);
+                    false
+                }
+            };
+            if !recorded {
+                // A device rang it meanwhile (decision 1381): this ring is not wanted.
+                for ring in &rings {
+                    if let Err(error) = self.notifications.settle(&ring.notification_id).await {
+                        tracing::error!("cannot settle a ring of timer {}: {error}", timer.id.0);
+                    }
+                }
             }
         }
         wrote

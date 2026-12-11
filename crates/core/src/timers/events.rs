@@ -67,14 +67,16 @@ pub fn log_of(timer: &Timer) -> LogId {
     }
 }
 
-fn weekday_numbers(days: &[Weekday]) -> Vec<u8> {
+/// The weekday numbers of days, sorted, 0 is Monday.
+pub fn weekday_numbers(days: &[Weekday]) -> Vec<u8> {
     let mut numbers: Vec<u8> = days.iter().map(|day| weekday_number(*day)).collect();
     numbers.sort_unstable();
     numbers.dedup();
     numbers
 }
 
-fn weekdays_from_numbers(numbers: &[u8]) -> Result<Vec<Weekday>, TimerError> {
+/// The weekdays of numbers, 0 is Monday. An error for a number over 6.
+pub fn weekdays_from_numbers(numbers: &[u8]) -> Result<Vec<Weekday>, TimerError> {
     numbers
         .iter()
         .map(|number| {

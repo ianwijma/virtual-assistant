@@ -341,6 +341,40 @@ impl NotificationService {
         }
     }
 
+    /// Settle a notification as its owner's acknowledge does. One that is gone, settled
+    /// or one that needs an answer is left alone.
+    pub fn acknowledge_item(&self, id: &NotificationId) {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let Some(item) = hub.notification(id) else {
+            return;
+        };
+        if item.section == Section::Settled {
+            return;
+        }
+        let owner = match &item.owner {
+            NotificationOwner::Person { person } => Some(person.clone()),
+            NotificationOwner::Household => None,
+        };
+        match hub.act(
+            &DeviceId(String::new()),
+            owner.as_ref(),
+            id,
+            NotificationAction::Acknowledge,
+            now,
+            self.calendar.as_ref(),
+        ) {
+            Ok(out) => {
+                let sends = self.envelopes(out);
+                self.save(&hub);
+                drop(hub);
+                self.send_envelopes(sends);
+            }
+            Err(error) => tracing::warn!("cannot settle a notification: {error}"),
+        }
+    }
+
     /// The notifications of an owner, for the list `viewer` sees.
     pub fn list_for(
         &self,
@@ -414,6 +448,11 @@ fn wrap<M: Message>(id: MessageId, message: &M) -> Result<Envelope, serde_json::
 
 #[async_trait::async_trait]
 impl NotificationSender for NotificationService {
+    async fn settle(&self, notification_id: &NotificationId) -> Result<(), PortError> {
+        self.acknowledge_item(notification_id);
+        Ok(())
+    }
+
     async fn send(
         &self,
         _actor: &Actor,

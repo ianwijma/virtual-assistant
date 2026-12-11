@@ -601,3 +601,64 @@ fn migration_28_keeps_the_timers_their_repeat_days_and_rings() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn a_ring_a_device_pushes_first_is_recorded_once_and_the_tick_skips_that_due() {
+    let s = setup();
+    let due_at = START + 60_000;
+    let set = TimerSet {
+        timer_id: WireTimerId("t1".to_owned()),
+        temporary_timer_id: None,
+        timer_kind: WireTimerKind::Timer,
+        label: "Eggs".to_owned(),
+        owner_person_id: None,
+        set_by_person_id: None,
+        set_on_device_id: device("kitchen"),
+        ring_on_device_id: None,
+        duration_ms: Some(60_000),
+        minute_of_day: None,
+        repeat_weekdays: Vec::new(),
+        next_due_at: Some(Timestamp(due_at)),
+        created_at: Timestamp(START),
+    };
+    let household = LogId::Household;
+    block_on(s.timers.accept(
+        &household,
+        pushed(
+            "c1",
+            "timer.set",
+            "timer:t1",
+            None,
+            serde_json::to_value(&set).unwrap(),
+        ),
+    ))
+    .unwrap();
+
+    // The kitchen rang it by itself, off line, and tells the server later.
+    s.clock.advance(61_000);
+    let rang = |change: &str| {
+        pushed(
+            change,
+            "timer.rang",
+            "timer:t1",
+            None,
+            json!({ "timer_id": "t1", "due_at": due_at, "rang_on_device_id": "kitchen",
+                    "rang_at": due_at }),
+        )
+    };
+    let stored = block_on(s.timers.accept(&household, rang("c2"))).unwrap();
+    assert_eq!(stored, Appended::Stored(Seq(2)));
+    // The tick never rings that due, and a second push of it is the first one again.
+    assert!(!block_on(s.timers.tick()));
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    let again = block_on(s.timers.accept(&household, rang("c3"))).unwrap();
+    assert_eq!(again, Appended::Duplicate(Seq(2)));
+    let kinds: Vec<String> = written(&s.db).into_iter().map(|(_, kind)| kind).collect();
+    assert_eq!(kinds, ["timer.set", "timer.rang"]);
+    let listed = block_on(s.timers.list(&actor("kitchen", false))).unwrap();
+    assert_eq!(listed[0].state, TimerState::Ringing);
+}

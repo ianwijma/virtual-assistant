@@ -5,6 +5,7 @@
 //! book what rang. A ring is stopped by acknowledging its notification.
 
 pub mod book;
+pub mod device;
 pub mod events;
 pub mod model;
 pub mod port;

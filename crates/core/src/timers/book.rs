@@ -533,6 +533,20 @@ impl TimerBook {
         Some((timer_id, next))
     }
 
+    /// The notifications of the rings of a timer: those for `due_at`, or all of them when
+    /// it is None.
+    pub fn ring_notifications(
+        &self,
+        id: &TimerId,
+        due_at: Option<Timestamp>,
+    ) -> Vec<NotificationId> {
+        self.rings
+            .iter()
+            .filter(|ring| &ring.timer_id == id && due_at.is_none_or(|due| ring.due_at == due))
+            .map(|ring| ring.notification_id.clone())
+            .collect()
+    }
+
     /// A device connected.
     pub fn device_connected(&mut self, device: &DeviceId) {
         self.connected.insert(device.clone());

@@ -65,8 +65,9 @@ impl SqliteTimerStore {
     ///
     /// A change from a device (`change` set) must say which version it saw (`based_on`),
     /// and the timer must be at that version. A change made on the server (`change:
-    /// None`) is a fresh change, accepted now, and needs none. A `timer.rang` is made on
-    /// the server only.
+    /// None`) is a fresh change, accepted now, and needs none. A `timer.rang` names no
+    /// version either, from a device or the server: it is stored once per `(timer, due)`,
+    /// and a second one for the same due is answered with the position of the first.
     ///
     /// A `timer.set` from a device that names a `temporary_timer_id` gets an id made
     /// here. The event is stored under the real id, with both ids, and the temporary id
@@ -105,6 +106,13 @@ impl SqliteTimerStore {
             }
             transaction.commit()?;
             Ok(last)
+        })
+    }
+
+    /// The real id of a timer `device` set under a temporary id, or `id` itself.
+    pub fn real_id(&self, device: &DeviceId, id: &str) -> Result<String, PortError> {
+        self.db.with(|connection| {
+            Ok(real_id_of(connection, device, id)?.unwrap_or_else(|| id.to_owned()))
         })
     }
 
@@ -150,6 +158,24 @@ fn resend_of(
     Ok(found.map(|seq| Seq(seq as u64)))
 }
 
+/// The position of the `timer.rang` of a timer for this due time, when one is stored.
+fn rang_of(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    record_key: &str,
+    due_at: Timestamp,
+) -> rusqlite::Result<Option<Seq>> {
+    let found: Option<i64> = transaction
+        .query_row(
+            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND kind = 'timer.rang' \
+             AND json_extract(event_json, '$.due_at') = ?3 ORDER BY seq LIMIT 1",
+            params![log_key(log), record_key, due_at.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.map(|seq| Seq(seq as u64)))
+}
+
 /// A refusal that shows the timer as it stands, when it is in this log.
 fn standing(transaction: &Transaction<'_>, log: &LogId, id: &str) -> rusqlite::Result<Appended> {
     let Some(timer) = load_timer(transaction, id)? else {
@@ -169,7 +195,7 @@ fn standing(transaction: &Transaction<'_>, log: &LogId, id: &str) -> rusqlite::R
 /// The real id a temporary id was given, when this device set a timer under it. Another
 /// device may use the same temporary id for a timer of its own.
 fn real_id_of(
-    transaction: &Transaction<'_>,
+    transaction: &Connection,
     device: &DeviceId,
     temporary: &str,
 ) -> rusqlite::Result<Option<String>> {
@@ -223,11 +249,6 @@ fn record_in(
     if key_id != parsed.timer_id() {
         return Ok(invalid());
     }
-    // A device never makes a ring: only the server's tick does.
-    if from_device && matches!(parsed, TimerEvent::Rang(_)) {
-        return Ok(invalid());
-    }
-
     // The device that pushed it: its id is what the server knows, not what the payload says.
     let pushing_device = match (from_device, event.device.clone()) {
         (true, None) => return Ok(invalid()),
@@ -287,7 +308,15 @@ fn record_in(
         if &log_of(timer) != log {
             return Ok(invalid());
         }
-        if from_device {
+        // A ring only adds: it names no version, and it is idempotent per `(timer, due)`.
+        // The same ring may be there already, from the tick or from another push.
+        if let TimerEvent::Rang(rang) = &parsed
+            && from_device
+            && let Some(seq) = rang_of(transaction, log, &record_key, rang.due_at)?
+        {
+            return Ok(Appended::Duplicate(seq));
+        }
+        if from_device && !matches!(parsed, TimerEvent::Rang(_)) {
             let Some(mut based_on) = event.based_on else {
                 return Ok(invalid());
             };

@@ -33,7 +33,7 @@ impl TimersEventLog {
 impl EventLog for TimersEventLog {
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
         if event.kind.starts_with(TIMER_EVENT_PREFIX) {
-            self.timers.record(log, event)
+            self.timers.accept(log, event).await
         } else if event
             .record_key
             .as_deref()
