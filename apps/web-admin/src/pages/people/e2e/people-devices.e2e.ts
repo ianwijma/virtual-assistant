@@ -143,8 +143,26 @@ test("people and devices on a real server", async ({ browser }) => {
     await expect(restore).toBeVisible();
     await shot(admin, "person-removed");
     await shot(admin, "people-list-removed-group");
+    const emails = async () => {
+      const live = await ask(admin, "people.list", {});
+      const gone = await ask(admin, "people.list_removed", {});
+      return {
+        live: (live.body as Messages["people.listed"]).people.map(
+          (one) => one.email,
+        ),
+        gone: (gone.body as Messages["people.removed_list"]).people.map(
+          (one) => one.email,
+        ),
+      };
+    };
+    const afterRemove = await emails();
+    expect(afterRemove.gone).toContain(INVITED);
+    expect(afterRemove.live).not.toContain(INVITED);
     await restore.click();
     await expect(restore).toBeHidden();
+    const afterRestore = await emails();
+    expect(afterRestore.live).toContain(INVITED);
+    expect(afterRestore.gone).not.toContain(INVITED);
 
     // The browser's own device: rename it and set its room.
     await destination("Devices").click();
@@ -199,10 +217,13 @@ test("people and devices on a real server", async ({ browser }) => {
     });
     expect(registered.type).toBe("signin.waiting");
 
-    // The admin approves it in the panel.
-    await destination("People").click();
-    await destination("Devices").click();
-    await admin.getByText("Kitchen tablet", { exact: true }).first().click();
+    // The admin approves it in the panel. The Devices destination stays open:
+    // the waiting list is read again on its own.
+    const waitingRow = admin
+      .getByText("Kitchen tablet", { exact: true })
+      .first();
+    await expect(waitingRow).toBeVisible({ timeout: 10_000 });
+    await waitingRow.click();
     await expect(admin.getByText("Waiting for approval").last()).toBeVisible();
     await shot(admin, "waiting-device-page");
     await admin.getByRole("button", { name: "Approve" }).click();
