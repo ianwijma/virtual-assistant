@@ -208,12 +208,14 @@ heard() { [ "$(db "$(fresh_heard_sql)")" -ge 1 ]; }
 # the app, turns the screen off and plays the clip, and starts over when no
 # request was heard (at most 4 times, and says how many it needed).
 #
-# play_clip_until_heard <label> <restart the app in the first attempt: yes|no>
+# play_clip_until_heard <label> <restart the app: yes|no>
+# yes: restart it in every attempt (the main stage); no: never, so a recovery
+# attempt cannot hide a failed in-process recovery behind a restart.
 # sets heard_it and attempt; returns 0 when a fresh request was heard.
 play_clip_until_heard() {
-  local label="$1" restart_first="$2"
+  local label="$1" restart_app="$2"
   for attempt in 1 2 3 4; do
-    if [ "$attempt" -gt 1 ] || [ "$restart_first" = yes ]; then
+    if [ "$restart_app" = yes ]; then
       say "$label attempt $attempt: restarting the paired app, screen off, then the wake clip"
       adb shell input keyevent KEYCODE_WAKEUP
       adb shell am force-stop app.heem.client
