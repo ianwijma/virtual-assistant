@@ -1,0 +1,397 @@
+import type {
+  AdminAccessEntry,
+  RequestTimelineEntry,
+  SettingChangeLogEntry,
+  SummoningDecisionEntry,
+} from "@heem/bridge";
+import {
+  type AuditDay,
+  AuditFilters,
+  AuditLog,
+  Banner,
+  EmptyLine,
+  Label,
+  List,
+  Menu,
+  MenuItem,
+  PageHead,
+  RequestRow,
+  Row,
+} from "@heem/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { LogsApi } from "./api";
+import {
+  filterOf,
+  groupByDay,
+  secondsLabel,
+  stepsOf,
+  TIME_RANGES,
+  type TimeRange,
+  timeLabel,
+  valueText,
+} from "./rows";
+
+export type LogsView = "requests" | "summoning" | "access" | "audit";
+
+const TITLES: Record<LogsView, string> = {
+  requests: "Requests",
+  summoning: "Summoning",
+  access: "Admin access",
+  audit: "Audit",
+};
+
+const SENTENCES: Record<LogsView, string> = {
+  requests: "Every request, step by step.",
+  summoning: "Why a device woke or not.",
+  access: "Admins who read others' things.",
+  audit: "Every change of a setting.",
+};
+
+type Loaded =
+  | { view: "requests"; rows: RequestTimelineEntry[] }
+  | { view: "summoning"; rows: SummoningDecisionEntry[] }
+  | { view: "access"; rows: AdminAccessEntry[] }
+  | { view: "audit"; rows: SettingChangeLogEntry[] };
+
+type Named = { id: string; name: string };
+
+const ACCENTS = ["accent-tide", "accent-ember"];
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
+/** One of the four log views: filter chips, then the rows by day. */
+export function LogsPage(props: { api: LogsApi; view: LogsView }) {
+  const { api, view } = props;
+  const [people, setPeople] = useState<Named[]>([]);
+  const [devices, setDevices] = useState<Named[]>([]);
+  const [person, setPerson] = useState<string | undefined>();
+  const [device, setDevice] = useState<string | undefined>();
+  const [range, setRange] = useState<TimeRange>("Any time");
+  const [openChip, setOpenChip] = useState<string | undefined>();
+  const [loaded, setLoaded] = useState<Loaded | undefined>();
+  const [problem, setProblem] = useState("");
+  const [undoingId, setUndoingId] = useState<number | undefined>();
+  const [undoProblem, setUndoProblem] = useState("");
+  const latest = useRef(0);
+
+  // The names are for display only; a failure leaves the raw ids.
+  useEffect(() => {
+    api
+      .listPeople()
+      .then((listed) =>
+        setPeople(
+          listed.flatMap((one) =>
+            one.id ? [{ id: one.id, name: one.name }] : [],
+          ),
+        ),
+      )
+      .catch(() => {});
+    api.listDevices().then(setDevices, () => {});
+  }, [api]);
+
+  const reload = useCallback(() => {
+    latest.current += 1;
+    const mine = latest.current;
+    const filter = filterOf({ person, device, range }, Date.now());
+    const done = (next: Loaded) => {
+      if (mine !== latest.current) return;
+      setLoaded(next);
+      setProblem("");
+    };
+    const failed = (error: unknown) => {
+      if (mine !== latest.current) return;
+      setProblem(messageOf(error));
+    };
+    if (view === "requests") {
+      api.listTimelines(filter).then((rows) => done({ view, rows }), failed);
+    } else if (view === "summoning") {
+      api.listSummoning(filter).then((rows) => done({ view, rows }), failed);
+    } else if (view === "access") {
+      api.listAdminAccess(filter).then((rows) => done({ view, rows }), failed);
+    } else {
+      api
+        .listSettingChanges(filter)
+        .then((rows) => done({ view, rows }), failed);
+    }
+  }, [api, view, person, device, range]);
+
+  useEffect(() => {
+    setLoaded(undefined);
+    reload();
+  }, [reload]);
+
+  const nameOf = (list: Named[], id: string | undefined, fallback = "") =>
+    id === undefined
+      ? fallback
+      : (list.find((one) => one.id === id)?.name ?? id);
+  const personName = (id?: string) => nameOf(people, id, "Unknown");
+  const deviceName = (id?: string) => nameOf(devices, id, "Unknown device");
+
+  const clear = () => {
+    setPerson(undefined);
+    setDevice(undefined);
+    setRange("Any time");
+    setOpenChip(undefined);
+  };
+
+  const filters = [
+    {
+      name: "Person",
+      value: person === undefined ? undefined : personName(person),
+    },
+    {
+      name: "Device",
+      value: device === undefined ? undefined : deviceName(device),
+    },
+    { name: "Any time", value: range === "Any time" ? undefined : range },
+  ];
+
+  const choices: { label: string; chosen: boolean; pick: () => void }[] =
+    openChip === "Person"
+      ? [
+          {
+            label: "Anyone",
+            chosen: person === undefined,
+            pick: () => setPerson(undefined),
+          },
+          ...people.map((one) => ({
+            label: one.name,
+            chosen: person === one.id,
+            pick: () => setPerson(one.id),
+          })),
+        ]
+      : openChip === "Device"
+        ? [
+            {
+              label: "Any device",
+              chosen: device === undefined,
+              pick: () => setDevice(undefined),
+            },
+            ...devices.map((one) => ({
+              label: one.name,
+              chosen: device === one.id,
+              pick: () => setDevice(one.id),
+            })),
+          ]
+        : openChip === "Any time"
+          ? TIME_RANGES.map((one) => ({
+              label: one,
+              chosen: range === one,
+              pick: () => setRange(one),
+            }))
+          : [];
+
+  const chips = (
+    <div className="flex flex-col gap-1">
+      <AuditFilters
+        filters={filters}
+        onFilterOpen={(name) =>
+          setOpenChip((now) => (now === name ? undefined : name))
+        }
+        onClearFilters={clear}
+      />
+      {openChip ? (
+        <Menu
+          label={openChip}
+          role="listbox"
+          className="self-start"
+          onClose={() => setOpenChip(undefined)}
+        >
+          {choices.map((one) => (
+            <MenuItem
+              key={one.label}
+              chosen={one.chosen}
+              onSelect={() => {
+                one.pick();
+                setOpenChip(undefined);
+              }}
+            >
+              {one.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      ) : null}
+    </div>
+  );
+
+  const undo = (settingChangeId: number) => {
+    setUndoingId(settingChangeId);
+    setUndoProblem("");
+    api.undoSettingChange(settingChangeId).then(
+      () => {
+        setUndoingId(undefined);
+        reload();
+      },
+      (error: unknown) => {
+        setUndoingId(undefined);
+        setUndoProblem(messageOf(error));
+      },
+    );
+  };
+
+  const now = Date.now();
+  const shown = loaded?.view === view ? loaded : undefined;
+  let body = null;
+
+  if (!shown) {
+    body = (
+      <List kind="inset">
+        <EmptyLine>
+          {problem ? "The log could not be loaded." : "Loading the log."}
+        </EmptyLine>
+      </List>
+    );
+  } else if (shown.rows.length === 0) {
+    body = (
+      <List kind="inset">
+        <EmptyLine>Nothing is logged here yet.</EmptyLine>
+      </List>
+    );
+  } else if (shown.view === "audit") {
+    const days: AuditDay[] = groupByDay(
+      shown.rows,
+      (one) => one.changed_at,
+      now,
+    ).map((day) => ({
+      label: day.label,
+      entries: day.entries.map((one) => {
+        const by = personName(one.changed_by);
+        const index = Math.max(
+          0,
+          people.findIndex((p) => p.id === one.changed_by),
+        );
+        return {
+          id: String(one.setting_change_id),
+          person: {
+            name: by,
+            initial: by.charAt(0).toUpperCase(),
+            accentClass: ACCENTS[index % ACCENTS.length] ?? "accent-tide",
+          },
+          what:
+            one.setting_scope === "household"
+              ? `Household ${one.setting_key}`
+              : `${one.setting_key} of ${
+                  one.setting_scope === "device"
+                    ? deviceName(one.owner_key)
+                    : personName(one.owner_key)
+                }`,
+          from: valueText(one.old_value),
+          to: valueText(one.new_value),
+          when: `${by} · ${timeLabel(one.changed_at)}`,
+          kind: one.undone
+            ? "undone"
+            : one.undoes_setting_change_id !== undefined
+              ? "undo"
+              : "change",
+          reason: one.undoable ? undefined : one.not_undoable_reason,
+          undoing: undoingId === one.setting_change_id,
+          onUndo:
+            one.undoable && !one.undone
+              ? () => undo(one.setting_change_id)
+              : undefined,
+        };
+      }),
+    }));
+    body = <AuditLog filters={[]} days={days} className="max-w-none" />;
+  } else if (shown.view === "requests") {
+    const totals = shown.rows.map(
+      (one) => one.steps[one.steps.length - 1]?.at_ms ?? 0,
+    );
+    const longest = Math.max(1, ...totals);
+    body = (
+      <>
+        {groupByDay(shown.rows, (one) => one.finished_at, now).map((day) => (
+          <section key={day.label} className="flex flex-col gap-1">
+            <Label kind="day">{day.label}</Label>
+            <List kind="inset">
+              {day.entries.map((one) => {
+                const steps = stepsOf(one.steps);
+                const total = one.steps[one.steps.length - 1]?.at_ms ?? 0;
+                const slowest = steps.reduce(
+                  (best, step, place) =>
+                    step.duration > (steps[best]?.duration ?? 0) ? place : best,
+                  0,
+                );
+                return (
+                  <RequestRow
+                    key={one.request_timeline_id}
+                    time={timeLabel(one.finished_at)}
+                    who={personName(one.person)}
+                    asked={deviceName(one.device)}
+                    total={secondsLabel(total)}
+                    parts={steps.map((step, place) => ({
+                      time: Math.max(step.duration, 1),
+                      tone: place === slowest ? "slowest" : "quick",
+                    }))}
+                    share={total / longest}
+                  />
+                );
+              })}
+            </List>
+          </section>
+        ))}
+      </>
+    );
+  } else {
+    const rows =
+      shown.view === "summoning"
+        ? groupByDay(shown.rows, (one) => one.decided_at, now).map((day) => ({
+            label: day.label,
+            rows: day.entries.map((one) => ({
+              key: one.decision_id,
+              title: one.reason_text,
+              description: [
+                timeLabel(one.decided_at),
+                deviceName(one.device),
+                `${one.from_state} → ${one.to_state}`,
+                ...(one.person ? [personName(one.person)] : []),
+                ...(one.assistant ? [one.assistant] : []),
+              ].join(" · "),
+            })),
+          }))
+        : groupByDay(shown.rows, (one) => one.accessed_at, now).map((day) => ({
+            label: day.label,
+            rows: day.entries.map((one) => ({
+              key: one.admin_access_entry_id,
+              title: `${personName(one.admin_person)} ${
+                one.access_kind === "read" ? "read" : "changed"
+              } ${personName(one.accessed_person)}'s things`,
+              description: [
+                timeLabel(one.accessed_at),
+                one.request_type,
+                deviceName(one.admin_device),
+              ].join(" · "),
+            })),
+          }));
+    body = (
+      <>
+        {rows.map((day) => (
+          <section key={day.label} className="flex flex-col gap-1">
+            <Label kind="day">{day.label}</Label>
+            <List kind="inset">
+              {day.rows.map((one) => (
+                <Row
+                  key={one.key}
+                  title={one.title}
+                  description={one.description}
+                />
+              ))}
+            </List>
+          </section>
+        ))}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHead title={TITLES[view]} sentence={SENTENCES[view]} />
+      {problem ? <Banner kind="error">{problem}</Banner> : null}
+      {undoProblem ? <Banner kind="error">{undoProblem}</Banner> : null}
+      {chips}
+      {body}
+    </>
+  );
+}
