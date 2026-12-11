@@ -209,7 +209,8 @@ is used.
   `listen_after_wake_ms`. An assistant with no row listens 8 seconds.
   The window after "keep listening" can be added later as a column.
   The assistant admin message carries it as a field of its own, and the
-  admin handler writes it to that table.
+  admin handler writes it to that table. The time is allowed from 1 to 60
+  seconds; the admin handler refuses a value outside that range.
 
 ## Open questions
 
