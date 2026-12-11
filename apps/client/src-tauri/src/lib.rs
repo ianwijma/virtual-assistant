@@ -1,7 +1,8 @@
 //! The Heem app (desktop and Android): the page talks to the bridge, and the
 //! bridge to the real relay core, which talks to the server over a TLS
 //! connection pinned to the server's key. The set-up page finds servers on
-//! the home network through the `find_servers` command. A fake core that
+//! the home network with a running search (`discovery_start` and
+//! `discovery_stop`, with the servers as events). A fake core that
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
@@ -227,11 +228,14 @@ pub fn run() {
         });
     // Finding servers is the desktop's own; Android uses the system's API.
     #[cfg(desktop)]
+    let builder = builder.manage(discovery::Searching::default());
+    #[cfg(desktop)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
-        discovery::find_servers
+        discovery::discovery_start,
+        discovery::discovery_stop
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
