@@ -120,13 +120,17 @@ fn load_text_to_speech(models_dir: &Path, voice: &str) -> Result<LocalTextToSpee
 /// How a voice's engine is loaded. Blocks while the model loads.
 type VoiceLoadFn = Arc<dyn Fn(&str) -> Result<Arc<dyn TextToSpeech>, String> + Send + Sync>;
 
-/// Speaks each turn with the voice the turn asks for. Engines are loaded the
-/// first time a voice is asked for, off the async thread, and kept by voice id.
-/// The household voice, and any voice that cannot load, use the household engine.
+/// The load of one voice: set once, to the engine or to None when it failed.
+type VoiceCell = Arc<tokio::sync::OnceCell<Option<Arc<dyn TextToSpeech>>>>;
+
+/// Speaks each turn with the voice the turn asks for. Engines are loaded once,
+/// the first time a voice is asked for, off the async thread, and kept by voice
+/// id; a voice that failed is not tried again. The household voice, and any
+/// voice that cannot load, use the household engine.
 struct PerVoiceTextToSpeech {
     household_voice: Option<String>,
     household: Arc<dyn TextToSpeech>,
-    loaded: std::sync::Mutex<std::collections::HashMap<String, Arc<dyn TextToSpeech>>>,
+    loaded: std::sync::Mutex<std::collections::HashMap<String, VoiceCell>>,
     load: VoiceLoadFn,
 }
 
@@ -135,30 +139,35 @@ impl PerVoiceTextToSpeech {
         if voice_id.trim().is_empty() || self.household_voice.as_deref() == Some(voice_id) {
             return self.household.clone();
         }
-        if let Some(engine) = self.loaded.lock().unwrap().get(voice_id) {
-            return engine.clone();
-        }
-        let load = self.load.clone();
-        let wanted = voice_id.to_string();
-        let result = tokio::task::spawn_blocking(move || load(&wanted))
-            .await
-            .map_err(|error| error.to_string())
-            .and_then(|result| result);
-        match result {
-            Ok(engine) => {
-                self.loaded
-                    .lock()
-                    .unwrap()
-                    .insert(voice_id.to_string(), engine.clone());
-                engine
-            }
-            Err(reason) => {
-                tracing::warn!(
-                    "voice {voice_id} cannot load, the household voice speaks: {reason}"
-                );
-                self.household.clone()
-            }
-        }
+        // One cell per voice: concurrent asks wait for the one load, and a
+        // failed load is remembered (None) for the wrapper's lifetime.
+        let cell = self
+            .loaded
+            .lock()
+            .unwrap()
+            .entry(voice_id.to_string())
+            .or_default()
+            .clone();
+        let loaded = cell
+            .get_or_init(|| async {
+                let load = self.load.clone();
+                let wanted = voice_id.to_string();
+                let result = tokio::task::spawn_blocking(move || load(&wanted))
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|result| result);
+                match result {
+                    Ok(engine) => Some(engine),
+                    Err(reason) => {
+                        tracing::warn!(
+                            "voice {voice_id} cannot load, the household voice speaks: {reason}"
+                        );
+                        None
+                    }
+                }
+            })
+            .await;
+        loaded.clone().unwrap_or_else(|| self.household.clone())
     }
 }
 
@@ -466,18 +475,46 @@ mod tests {
 
     #[tokio::test]
     async fn each_turn_speaks_with_its_own_voice() {
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = loads.clone();
         let engine = PerVoiceTextToSpeech {
             household_voice: Some("house".to_string()),
             household: Arc::new(Named("house")),
             loaded: Default::default(),
-            load: Arc::new(|voice| match voice {
-                "other" => Ok(Arc::new(Named("other")) as Arc<dyn TextToSpeech>),
-                _ => Err("missing".to_string()),
+            load: Arc::new(move |voice| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                match voice {
+                    "other" => Ok(Arc::new(Named("other")) as Arc<dyn TextToSpeech>),
+                    _ => Err("missing".to_string()),
+                }
             }),
         };
         assert_eq!(spoken_by(&engine, "house").await, "house");
         assert_eq!(spoken_by(&engine, "other").await, "other");
         assert_eq!(spoken_by(&engine, "other").await, "other");
         assert_eq!(spoken_by(&engine, "broken").await, "house");
+        assert_eq!(spoken_by(&engine, "broken").await, "house");
+        // One load per voice: the good one and the failed one.
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn concurrent_asks_load_a_voice_once() {
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = loads.clone();
+        let engine = PerVoiceTextToSpeech {
+            household_voice: None,
+            household: Arc::new(Named("house")),
+            loaded: Default::default(),
+            load: Arc::new(move |_| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                Ok(Arc::new(Named("other")) as Arc<dyn TextToSpeech>)
+            }),
+        };
+        let (first, second) =
+            tokio::join!(spoken_by(&engine, "other"), spoken_by(&engine, "other"));
+        assert_eq!((first.as_str(), second.as_str()), ("other", "other"));
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }
