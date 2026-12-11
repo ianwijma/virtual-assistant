@@ -77,6 +77,13 @@ android-bindings:
     cd apps/client && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}'
     cargo run -p heem-bridge --features uniffi-cli --bin uniffi-bindgen -- generate --library apps/client/src-tauri/target/x86_64-linux-android/debug/libheem_client_lib.so --language kotlin --out-dir apps/client/src-tauri/gen/android/app/src/main/java
 
+# Prove the Android voice service on a real server and the emulator `heem-phone`:
+# a wake clip fed to the microphone, screen off, starts a request, and a
+# notification sent by the assistant shows on the phone. Evidence goes to
+# target/android-voice-proof/evidence.
+android-voice-proof:
+    scripts/android-voice-proof.sh
+
 # Sign in to the built admin panel on a real server, in a browser.
 # Other browser versions on the machine are left alone (no clean-up).
 e2e: wasm-bundle
