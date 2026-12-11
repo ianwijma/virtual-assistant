@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use heem_core::ports::speaker_match::SpeakerMatcher;
-use heem_core::ports::text_to_speech::TextToSpeech;
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::{PortError, Stream};
 use heem_core::settings::{
     LOCAL_SPEECH_PROVIDER, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
     TEXT_TO_SPEECH_PROVIDER,
@@ -69,6 +70,79 @@ fn load_text_to_speech(models_dir: &Path, voice: &str) -> Result<LocalTextToSpee
     }
     LocalTextToSpeech::new(&models_dir.join("piper").join(format!("{voice}.onnx")))
         .map_err(|error| format!("cannot load the piper voice: {}", error.message))
+}
+
+/// How a voice's engine is loaded. Blocks while the model loads.
+type VoiceLoadFn = Arc<dyn Fn(&str) -> Result<Arc<dyn TextToSpeech>, String> + Send + Sync>;
+
+/// Speaks each turn with the voice the turn asks for. Engines are loaded the
+/// first time a voice is asked for, off the async thread, and kept by voice id.
+/// The household voice, and any voice that cannot load, use the household engine.
+struct PerVoiceTextToSpeech {
+    household_voice: Option<String>,
+    household: Arc<dyn TextToSpeech>,
+    loaded: std::sync::Mutex<std::collections::HashMap<String, Arc<dyn TextToSpeech>>>,
+    load: VoiceLoadFn,
+}
+
+impl PerVoiceTextToSpeech {
+    async fn engine_for(&self, voice_id: &str) -> Arc<dyn TextToSpeech> {
+        if voice_id.trim().is_empty() || self.household_voice.as_deref() == Some(voice_id) {
+            return self.household.clone();
+        }
+        if let Some(engine) = self.loaded.lock().unwrap().get(voice_id) {
+            return engine.clone();
+        }
+        let load = self.load.clone();
+        let wanted = voice_id.to_string();
+        let result = tokio::task::spawn_blocking(move || load(&wanted))
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|result| result);
+        match result {
+            Ok(engine) => {
+                self.loaded
+                    .lock()
+                    .unwrap()
+                    .insert(voice_id.to_string(), engine.clone());
+                engine
+            }
+            Err(reason) => {
+                tracing::warn!(
+                    "voice {voice_id} cannot load, the household voice speaks: {reason}"
+                );
+                self.household.clone()
+            }
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for PerVoiceTextToSpeech {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        self.engine_for(&voice.id).await.speak(voice, clauses).await
+    }
+}
+
+/// The text to speech of the voice slot: it follows the turn's voice.
+fn per_voice_text_to_speech(
+    household: Arc<dyn TextToSpeech>,
+    household_voice: Option<String>,
+    models_dir: PathBuf,
+) -> Arc<dyn TextToSpeech> {
+    Arc::new(PerVoiceTextToSpeech {
+        household_voice,
+        household,
+        loaded: Default::default(),
+        load: Arc::new(move |voice| {
+            load_text_to_speech(&models_dir, voice)
+                .map(|engine| Arc::new(engine) as Arc<dyn TextToSpeech>)
+        }),
+    })
 }
 
 fn load_speech_to_text(models_dir: &Path) -> Result<LocalSpeechToText, String> {
@@ -262,7 +336,11 @@ pub fn spawn_speech_engine_reloads(
                         if let Some(models) = &voice_models {
                             voice.set_engines(VoiceEngines {
                                 speech_to_text,
-                                text_to_speech,
+                                text_to_speech: per_voice_text_to_speech(
+                                    text_to_speech,
+                                    engines.voice_id.clone(),
+                                    models_dir.clone(),
+                                ),
                                 speaker_matcher: models.speaker_matcher.clone(),
                                 speech_gate: models.speech_gate.clone(),
                             });
@@ -286,4 +364,52 @@ pub fn spawn_speech_engine_reloads(
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An engine that answers every `speak` with an error carrying its name.
+    struct Named(&'static str);
+
+    #[async_trait::async_trait]
+    impl TextToSpeech for Named {
+        async fn speak(
+            &self,
+            _voice: Voice,
+            _clauses: Stream<'static, Clause>,
+        ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+            Err(PortError::other(self.0))
+        }
+    }
+
+    async fn spoken_by(engine: &PerVoiceTextToSpeech, voice: &str) -> String {
+        let voice = Voice {
+            id: voice.to_string(),
+            language: "en".to_string(),
+        };
+        let clauses: Stream<'static, Clause> = Box::pin(futures::stream::empty());
+        match engine.speak(voice, clauses).await {
+            Err(error) => error.message,
+            Ok(_) => String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn each_turn_speaks_with_its_own_voice() {
+        let engine = PerVoiceTextToSpeech {
+            household_voice: Some("house".to_string()),
+            household: Arc::new(Named("house")),
+            loaded: Default::default(),
+            load: Arc::new(|voice| match voice {
+                "other" => Ok(Arc::new(Named("other")) as Arc<dyn TextToSpeech>),
+                _ => Err("missing".to_string()),
+            }),
+        };
+        assert_eq!(spoken_by(&engine, "house").await, "house");
+        assert_eq!(spoken_by(&engine, "other").await, "other");
+        assert_eq!(spoken_by(&engine, "other").await, "other");
+        assert_eq!(spoken_by(&engine, "broken").await, "house");
+    }
 }
