@@ -89,23 +89,32 @@ Status: draft. Only the outline is decided.
   request of its own.
 - **A timer set on a device while the server cannot be reached** gets a
   temporary id on the device. The device pushes `timer.set` with the
-  temporary id. The server makes the real id and keeps the pair (device,
-  temporary id) to real id in a table of its own, `timer_temporary_ids`.
-  It writes the event with both ids and maps later changes from that
-  device that still use the temporary id. The device renames its row and
-  its queued changes when the event arrives. The sync contract does not
+  temporary id: it is keyed `timer:{temporary id}`, and its `timer_id`
+  and `temporary_timer_id` both hold the temporary id. The server makes
+  the real id and keeps the pair (pushing device, temporary id) to real
+  id in a table of its own, `timer_temporary_ids`. It writes the event
+  under `timer:{real id}`, with `timer_id` the real id and
+  `temporary_timer_id` the temporary id. Later changes from that device
+  that name the temporary id are rewritten to the real id. A change that
+  names the temporary id with version 0 is accepted only while the timer
+  still stands at its set event. The device renames its row and its
+  queued changes when the event arrives. The sync contract does not
   change, and a pause made offline after the set still lands.
+- **The device-side firing of timers is built and tested as core only** in
+  Timer and list messages (decision 1390). Hooking it into the Tauri app
+  belongs to Shared screens: lists and timers.
 - **A hand edit of a running timer's length restarts the timer** at the
   new length. An alarm or reminder whose time or weekdays change gets its
   next due recomputed.
 - **The tables of the Timer and list messages package.** Server
-  migration 27 (timers): new `timer_states` (`timer_state`), rows
-  running, paused, ringing, done. `timers` is rebuilt with `timer_state`
-  referencing it and a new `remaining_ms`. `timer_rings` gets `due_at`
-  and an index on `(timer_id, due_at)`. New `timer_temporary_ids`
-  (`timer_id`, `set_on_device_id`, `temporary_timer_id`, unique per
-  device and temporary id). Server migration 28 (notifications): new
-  `notification_timer_rings` (`notification_id`, `timer_id`, `due_at`).
+  migration 27 (notifications): new `notification_timer_rings`
+  (`notification_id`, `timer_id`, `due_at`). Server migration 28
+  (timers): new `timer_states` (`timer_state`), rows running, paused,
+  ringing, done. `timers` is rebuilt with `timer_state` referencing it
+  and a new `remaining_ms`. `timer_rings` gets `due_at` and an index on
+  `(timer_id, due_at)`. New `timer_temporary_ids` (`timer_id`,
+  `set_on_device_id`, `temporary_timer_id`, unique per device and
+  temporary id).
   Client migration 03 (timers): new `device_timers` (id, kind, label,
   owner, set by, set on device, ring on device, duration, minute of day,
   state, next due, remaining, rang-here due, version, created at) and
@@ -123,6 +132,11 @@ Status: draft. Only the outline is decided.
   They come in a small pull request of their own.
 
 ## Open questions
+
+- What does a new length on a paused timer do? Decision 1391 only covers
+  a running timer. a) It stays paused with the new length. b) It starts
+  running at the new length.
+  Suggested answer: a), it stays paused with the new length.
 
 - The follow-up timers package has no recorded "Owns" and "Done when" in
   the work packages. What are they?

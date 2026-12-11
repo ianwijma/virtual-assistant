@@ -276,6 +276,13 @@ Admin pages: a member's own things (suggested answers):
     (from 2. Next, Admin pages: a member's own things) [admin panel],
     [identity]
 
+33a. What does a new length on a paused timer do? Decision 1391 only
+    covers a running timer, which restarts at the new length. a) The
+    timer stays paused with the new length. b) It starts running at the
+    new length.
+    Suggested answer: a), it stays paused with the new length.
+    (from 2. Next) [timers]
+
 ## 1. Now
 
 None at the moment.

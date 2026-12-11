@@ -2163,6 +2163,12 @@ next_due_at?: Timestamp,
  */
 created_at: Timestamp, };
 
+export type TimerRingPlace = { "ring_place_kind": "set_on_device" } | { "ring_place_kind": "device", 
+/**
+ * That device.
+ */
+device_id: DeviceId, };
+
 export type TimerChanged = { 
 /**
  * The timer.
@@ -2185,9 +2191,9 @@ minute_of_day?: number,
  */
 repeat_weekdays?: Array<number>, 
 /**
- * The new device that rings it.
+ * Where it rings from now on.
  */
-ring_on_device_id?: DeviceId, 
+ring_place?: TimerRingPlace, 
 /**
  * The new due time.
  */

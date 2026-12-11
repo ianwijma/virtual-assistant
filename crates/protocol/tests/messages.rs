@@ -8,7 +8,8 @@ use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
 };
 use heem_protocol::timers::{
-    TimerEntry, TimerKind, TimerSet, TimerState, TimersList, TimersListed,
+    TimerChanged, TimerEntry, TimerKind, TimerRingPlace, TimerSet, TimerState, TimersList,
+    TimersListed,
 };
 use heem_protocol::{Envelope, Message, MessageIds};
 
@@ -136,6 +137,41 @@ fn timer_set_payload_json() {
         r#"{"timer_id":"t1","temporary_timer_id":"tmp1","timer_kind":"alarm","label":"wake","owner_person_id":"p","set_on_device_id":"d","minute_of_day":450,"repeat_weekdays":[0,1],"next_due_at":2000,"created_at":1000}"#
     );
     assert_eq!(serde_json::from_str::<TimerSet>(&json).unwrap(), set);
+}
+
+#[test]
+fn timer_changed_ring_place_json() {
+    let mut changed = TimerChanged {
+        timer_id: TimerId("t1".into()),
+        label: None,
+        duration_ms: None,
+        minute_of_day: None,
+        repeat_weekdays: None,
+        ring_place: Some(TimerRingPlace::SetOnDevice),
+        next_due_at: None,
+        remaining_ms: None,
+    };
+    let json = serde_json::to_string(&changed).unwrap();
+    assert_eq!(
+        json,
+        r#"{"timer_id":"t1","ring_place":{"ring_place_kind":"set_on_device"}}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<TimerChanged>(&json).unwrap(),
+        changed
+    );
+    changed.ring_place = Some(TimerRingPlace::Device {
+        device_id: DeviceId("d2".into()),
+    });
+    let json = serde_json::to_string(&changed).unwrap();
+    assert_eq!(
+        json,
+        r#"{"timer_id":"t1","ring_place":{"ring_place_kind":"device","device_id":"d2"}}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<TimerChanged>(&json).unwrap(),
+        changed
+    );
 }
 
 #[test]

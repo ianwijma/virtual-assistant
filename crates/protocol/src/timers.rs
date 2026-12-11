@@ -102,6 +102,19 @@ pub struct TimerSet {
     pub created_at: Timestamp,
 }
 
+/// Where a timer rings, in a hand edit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "ring_place_kind", rename_all = "snake_case")]
+pub enum TimerRingPlace {
+    /// On the device it was set on.
+    SetOnDevice,
+    /// On another device.
+    Device {
+        /// That device.
+        device_id: DeviceId,
+    },
+}
+
 /// Payload of `timer.changed`: a hand edit. The fields given replace.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerChanged {
@@ -123,10 +136,10 @@ pub struct TimerChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub repeat_weekdays: Option<Vec<u8>>,
-    /// The new device that rings it.
+    /// Where it rings from now on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub ring_on_device_id: Option<DeviceId>,
+    pub ring_place: Option<TimerRingPlace>,
     /// The new due time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

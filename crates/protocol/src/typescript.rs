@@ -295,6 +295,7 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::TimerKind>();
     o.plain::<timers::TimerState>();
     o.plain::<timers::TimerSet>();
+    o.plain::<timers::TimerRingPlace>();
     o.plain::<timers::TimerChanged>();
     o.plain::<timers::TimerPaused>();
     o.plain::<timers::TimerResumed>();
