@@ -132,7 +132,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     drop(store);
     let core = Arc::new(core);
     #[cfg(desktop)]
-    if let Some(voice) = voice {
+    if let Some((voice, listening)) = voice {
+        // Listening starts off, and nothing switches it on yet: it waits for
+        // the settings (open question). The switch is kept in the app's state
+        // so it stays alive.
+        app.manage(listening);
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     let bridge = Bridge::new(core.clone());
@@ -159,7 +163,10 @@ type SessionTap = Box<dyn Fn() + Send + Sync>;
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
-fn desktop_voice_taps() -> (VoiceTaps, Option<voice::DesktopVoice>) {
+fn desktop_voice_taps() -> (
+    VoiceTaps,
+    Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
+) {
     let speaker = match DeviceSoundOut::new() {
         Ok(speaker) => Arc::new(speaker),
         Err(error) => {
@@ -167,7 +174,7 @@ fn desktop_voice_taps() -> (VoiceTaps, Option<voice::DesktopVoice>) {
             return (VoiceTaps::default(), None);
         }
     };
-    let (inbox, voice) = voice::desktop_voice(
+    let (inbox, listening, voice) = voice::desktop_voice(
         Arc::new(DeviceSoundIn::new()),
         speaker,
         voice::EchoCancelling::On,
@@ -186,7 +193,7 @@ fn desktop_voice_taps() -> (VoiceTaps, Option<voice::DesktopVoice>) {
             ..Capabilities::default()
         }),
     };
-    (taps, Some(voice))
+    (taps, Some((voice, listening)))
 }
 
 /// The relay core as the app sets it up from its data folder, with the device

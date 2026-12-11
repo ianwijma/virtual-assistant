@@ -79,6 +79,8 @@ enum Incoming {
     /// The connection to the server ended.
     SessionEnded,
     /// The person switched listening on or off.
+    // Nothing in the app switches listening on yet (see `ListeningSwitch`).
+    #[cfg_attr(not(test), allow(dead_code))]
     Listening(bool),
 }
 
@@ -86,10 +88,12 @@ enum Incoming {
 /// the default, and the person switches always-listening on. Nothing in the
 /// app switches it on yet, because the setting for it is not decided.
 #[derive(Clone)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct ListeningSwitch {
     incoming: UnboundedSender<Incoming>,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 impl ListeningSwitch {
     /// Open the microphone (on) or close it (off). While it is off nothing
     /// is captured and nothing is sent.
