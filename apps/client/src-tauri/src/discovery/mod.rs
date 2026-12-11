@@ -144,7 +144,6 @@ fn server_of(info: &mdns_sd::ResolvedService, instance_suffix: &str) -> Option<F
 pub struct ServerSearch {
     daemon: ServiceDaemon,
     stopping: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl ServerSearch {
@@ -171,7 +170,7 @@ impl ServerSearch {
         };
         let stopping = Arc::new(AtomicBool::new(false));
         let instance_suffix = format!(".{service_type}");
-        let thread = {
+        {
             let stopping = stopping.clone();
             std::thread::spawn(move || {
                 let mut servers: BTreeMap<String, FoundServer> = BTreeMap::new();
@@ -193,26 +192,20 @@ impl ServerSearch {
                         on_change(sorted(&servers));
                     }
                 }
-            })
-        };
-        Some(Self {
-            daemon,
-            stopping,
-            thread: Some(thread),
-        })
+            });
+        }
+        Some(Self { daemon, stopping })
     }
 
-    /// Ends the search and waits for its thread.
-    pub fn stop(mut self) {
+    /// Ends the search. It does not wait: the thread ends by itself within one
+    /// poll.
+    pub fn stop(self) {
         self.finish();
     }
 
-    fn finish(&mut self) {
+    fn finish(&self) {
         self.stopping.store(true, Ordering::Relaxed);
         let _ = self.daemon.shutdown();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -247,22 +240,29 @@ pub const SERVERS_EVENT: &str = "discovery-servers";
 
 /// The set-up page starts the search; the list of servers comes as events.
 #[tauri::command]
-pub fn discovery_start<R: Runtime>(app: AppHandle<R>, searching: State<'_, Searching>) {
+pub async fn discovery_start<R: Runtime>(
+    app: AppHandle<R>,
+    searching: State<'_, Searching>,
+) -> Result<(), String> {
     let mut running = searching.0.lock().unwrap();
     if let Some(search) = running.take() {
         search.stop();
     }
-    *running = ServerSearch::start(SERVICE_TYPE, move |list| {
+    let search = ServerSearch::start(SERVICE_TYPE, move |list| {
         let _ = app.emit(SERVERS_EVENT, list);
-    });
+    })
+    .ok_or_else(|| "could not search the home network".to_owned())?;
+    *running = Some(search);
+    Ok(())
 }
 
 /// The set-up page ends the search.
 #[tauri::command]
-pub fn discovery_stop(searching: State<'_, Searching>) {
+pub async fn discovery_stop(searching: State<'_, Searching>) -> Result<(), String> {
     if let Some(search) = searching.0.lock().unwrap().take() {
         search.stop();
     }
+    Ok(())
 }
 
 #[cfg(test)]
