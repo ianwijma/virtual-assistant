@@ -113,7 +113,7 @@ stored, at which scope and what it starts as.
 
 | Setting | Scope | Starts as | Notes |
 |---|---|---|---|
-| Accent | Household, device, person | Tide, for a new household | One of the seven built in, or a person's own: a pair of colours. A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
+| Accent | Household, device, person | Tide, for a new household | One of the seven built in, or a person's own: a pair of colours, each stored as a light and a dark colour. A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
 | Light and dark | Device | Phone and desktop: follow the device. Household tablet: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
 | How dark a tablet gets, and its hours | Device | | Holds which of the two night screens is used and the hours. See [household tablet](../clients/household-tablet.md) |
 | Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel. On a household tablet it is changed in the admin panel only, as it is not a comfort setting |

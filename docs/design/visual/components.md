@@ -644,6 +644,10 @@ rules above hold for all of them. Each is drawn on its page in
   shown under it with their names and no colour codes, and there is a
   switch "One colour only". A character has no colours to set: the
   wheel sets accents, and the switch stays, for the person's accent.
+- **An accent made on the wheel is stored as a colour pair, a light and
+  a dark colour,** as the wheel makes them. The server change comes
+  first, in a package of its own (issue #364). Until then the admin
+  panel's "Make your own" stays as built and the server refuses it.
 - **The ring is 176 across (136 compact),** on every screen.
 - **The arrow keys move a handle 5 degrees,** or 20 with Shift.
 
@@ -1138,19 +1142,6 @@ dark, built from [components.css](examples/components.css).
   does not make the button work. Drawn on [the danger section
   page](components/composed/danger-section.html).
   (from 6. Visual design, Tokens and components)
-- How is an accent made on the colour wheel ("Make your own") stored?
-  The wheel makes each colour as a light and dark pair
-  (`light-dark(oklch(...), oklch(...))`,
-  `packages/ui/src/composed/tools/colour-wheel/colour-wheel.ts`), but the
-  settings store keeps each accent colour as one `#RRGGBB`
-  (`crates/core/src/settings/catalogue.rs`, `is_colour`), and no
-  conversion exists. Until this is answered, saving an own accent made
-  on the wheel is refused by the server; the ready pairs and Shuffle
-  work.
-  Suggested answer: Store the light-mode colour as `#RRGGBB` (the
-  wheel's oklch converted to sRGB); each theme derives its dark variant
-  from that hex, as the built-in accents do.
-  (from 2. Next)
 
 ### Work for the components thread
 
