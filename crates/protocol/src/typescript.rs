@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, character, devices, figure, figure_files, health, ids,
-    layouts, lists, notifications, people, permission, reference, rooms, session, setup, signin,
+    admin, admin_logs, assistants, audio, character, devices, enrolment, figure, figure_files,
+    health, ids, layouts, lists, notifications, people, permission, reference, rooms, session, setup, signin,
     sync, timers, voice,
 };
 
@@ -145,6 +145,14 @@ pub fn protocol_ts() -> String {
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();
     o.message::<voice::Closed>();
+
+    // Enrolment.
+    o.plain::<enrolment::RecordingKind>();
+    o.plain::<enrolment::EnrolmentRecording>();
+    o.message::<enrolment::Submit>();
+    o.message::<enrolment::Done>();
+    o.message::<enrolment::Refused>();
+    o.message::<enrolment::Delete>();
     // Notifications.
     o.plain::<notifications::NotificationId>();
     o.plain::<notifications::NotificationOwner>();
