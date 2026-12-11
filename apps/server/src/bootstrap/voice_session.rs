@@ -12,14 +12,15 @@ use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
-use heem_core::ports::{PortError, Stream};
+use heem_core::ports::PortError;
 use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner};
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
-    AnswerOutcome, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict, VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict,
+    VoiceAssistant,
 };
 use heem_voice::wake::{WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
@@ -205,12 +206,12 @@ impl VoiceWiring {
             policy,
             state_sink.clone(),
             offer.prompt_section(),
+            self.voice_for(&record),
             link,
         ));
         let parts = VoiceParts {
             stt: engines.speech_to_text,
             tts: engines.text_to_speech,
-            voice: self.voice_for(&record),
             stt_settings: SttSettings {
                 language: self.household_text(SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
                 early_end_ms: EARLY_END_MS,
@@ -359,6 +360,8 @@ struct ConversationVoiceAssistant {
     pending: Mutex<Option<SpokenEnding>>,
     /// The tags the model may write, added to the instructions of every spoken turn.
     tag_section: String,
+    /// The voice every answer of this session is spoken in.
+    voice: Voice,
     /// What the session shares with its check: the listen timer and the closed flag.
     link: Arc<SessionLink>,
 }
@@ -373,6 +376,7 @@ impl ConversationVoiceAssistant {
         policy: GuestPolicy,
         state_sink: Arc<DeviceStateSink>,
         tag_section: String,
+        voice: Voice,
         link: Arc<SessionLink>,
     ) -> Self {
         Self {
@@ -384,6 +388,7 @@ impl ConversationVoiceAssistant {
             state_sink,
             pending: Mutex::new(None),
             tag_section,
+            voice,
             link,
         }
     }
@@ -435,7 +440,7 @@ fn end_turn_in_summoner(
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ConversationVoiceAssistant {
-    async fn answer(&self, request_text: String) -> Result<Stream<'static, String>, PortError> {
+    async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         // An earlier answer that was never finished ended without being heard.
         let earlier = self.pending.lock().unwrap().take();
         if let Some(earlier) = earlier {
@@ -484,7 +489,12 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if still_thinking {
             self.tick_while_thinking();
         }
-        Ok(turn.pieces)
+        // The session's voice and offer, as before; the tags wrapper holds the offer.
+        Ok(AnswerStart {
+            pieces: turn.pieces,
+            voice: self.voice.clone(),
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
