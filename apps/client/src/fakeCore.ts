@@ -163,17 +163,20 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
         break;
       }
       case "rooms.list":
-        send(
-          "rooms.listed",
-          {
-            rooms: [
-              { room: "living-room", room_name: "Living room" },
-              { room: "kitchen", room_name: "Kitchen" },
-              { room: "study", room_name: "Study" },
-            ],
-          },
-          sent.id,
-        );
+        // The stand-in room list, for development builds only.
+        if (import.meta.env.DEV) {
+          send(
+            "rooms.listed",
+            {
+              rooms: [
+                { room: "living-room", room_name: "Living room" },
+                { room: "kitchen", room_name: "Kitchen" },
+                { room: "study", room_name: "Study" },
+              ],
+            },
+            sent.id,
+          );
+        }
         break;
       case "voice.typed":
         typed(String(body.text));

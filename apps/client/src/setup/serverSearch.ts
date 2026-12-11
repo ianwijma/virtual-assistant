@@ -10,20 +10,19 @@ export type FoundServer = {
 
 /**
  * Find the home servers on the network. In the app this asks the
- * `find_servers` command, which browses mDNS. In the browser development run
- * and in the screenshot walk there is no such command: a stand-in waits a
- * moment, then finds one server. "Home" is the household name in the
- * reference `session.welcome`.
+ * `find_servers` command, which browses mDNS. A stand-in, for the browser run
+ * and the screenshot walk in development builds only, waits a moment, then
+ * finds one server. "Home" is the household name in the reference
+ * `session.welcome`.
  */
 export async function findServers(walk: boolean): Promise<FoundServer[]> {
-  if ("__TAURI_INTERNALS__" in window && !walk) {
-    try {
-      return await invoke<FoundServer[]>("find_servers");
-    } catch {
-      return [];
-    }
+  if (import.meta.env.DEV && (walk || !("__TAURI_INTERNALS__" in window))) {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return [{ householdName: "Home", address: "heem.local" }];
   }
-  // The stand-in for the browser run and the walk only.
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  return [{ householdName: "Home", address: "heem.local" }];
+  try {
+    return await invoke<FoundServer[]>("find_servers");
+  } catch {
+    return [];
+  }
 }

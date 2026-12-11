@@ -13,7 +13,6 @@ use heem_bridge::{Core, Ui};
 use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::reference::Step;
-use heem_protocol::rooms::{ListRooms, ListedRoom, RoomId, RoomsListed};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, SignInAccepted, SignInCode, SignInEmail,
     WaitingForApproval,
@@ -158,7 +157,11 @@ impl FakeCore {
         }
     }
 
+    /// The stand-in room list, for development builds only.
+    #[cfg(debug_assertions)]
     fn rooms(&self, envelope: &Envelope, ui: &Ui) {
+        use heem_protocol::rooms::{ListedRoom, RoomId, RoomsListed};
+
         let rooms = [
             ("living-room", "Living room"),
             ("kitchen", "Kitchen"),
@@ -230,6 +233,11 @@ impl FakeCore {
 #[async_trait::async_trait]
 impl Core for FakeCore {
     async fn handle(&self, envelope: Envelope, ui: &Ui) {
+        #[cfg(debug_assertions)]
+        if envelope.is::<heem_protocol::rooms::ListRooms>() {
+            self.rooms(&envelope, ui);
+            return;
+        }
         if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
             self.email(&envelope, &email, ui);
         } else if let Some(Ok(code)) = envelope.decode::<SignInCode>() {
@@ -239,8 +247,6 @@ impl Core for FakeCore {
             if let Ok(kind) = serde_json::from_value(envelope.body["kind"].clone()) {
                 self.register(&envelope, kind, ui);
             }
-        } else if envelope.is::<ListRooms>() {
-            self.rooms(&envelope, ui);
         } else if let Some(Ok(typed)) = envelope.decode::<Typed>() {
             self.typed(&typed, ui);
         }
