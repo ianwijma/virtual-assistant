@@ -15,6 +15,7 @@ use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider}
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
@@ -71,6 +72,32 @@ impl SpeechToText for ScriptedStt {
                 }
             },
         )))
+    }
+}
+
+/// The fake speech maker, with every frame filled with the first letter of the voice id,
+/// so a test hears which voice spoke.
+struct MarkedSpeech(FakeTextToSpeech);
+
+#[async_trait::async_trait]
+impl TextToSpeech for MarkedSpeech {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        let marker = i16::from(voice.id.as_bytes()[0]);
+        let chunks = self.0.speak(voice, clauses).await?;
+        Ok(boxed(chunks.map(move |mut chunk| {
+            chunk.frames = chunk
+                .frames
+                .iter()
+                .map(|_| AudioFrame {
+                    samples: vec![marker; FRAME_SAMPLES],
+                })
+                .collect();
+            chunk
+        })))
     }
 }
 
@@ -165,6 +192,8 @@ struct Heard {
     texts: Vec<VoiceText>,
     tags: Vec<TagEvent>,
     binaries: usize,
+    /// The first sample of each speech frame: [`MarkedSpeech`] sets it to the voice.
+    speech_markers: Vec<i16>,
 }
 
 impl Heard {
@@ -207,7 +236,12 @@ async fn collect(
                     heard.tags.push(tag);
                 }
             }
-            Received::Binary(_) => heard.binaries += 1,
+            Received::Binary(bytes) => {
+                heard.binaries += 1;
+                heard
+                    .speech_markers
+                    .push(i16::from_le_bytes([bytes[0], bytes[1]]));
+            }
             Received::Quiet | Received::Closed => return,
         }
     }
@@ -586,6 +620,137 @@ async fn a_reconnect_while_the_answer_plays_starts_the_new_connection_idle() {
     )
     .await;
     assert_eq!(answered.assistant_text(), "Tomorrow looks sunny.");
+    setup.server.shutdown().await;
+}
+
+// Two assistants on one device answer each as itself: the voice that speaks and the tags
+// that pass are its own (decision 1418).
+#[tokio::test]
+async fn each_assistant_answers_with_its_own_voice_and_tags() {
+    let mut setup = setup(vec![
+        "Hey Jeff, what time is it",
+        "Hey Mia, what time is it",
+    ])
+    .await;
+    // Jeff keeps the household voice (amy) and the bee; Mia has her own voice and the axolotl.
+    setup
+        .server
+        .state
+        .assistants
+        .create(NewAssistant {
+            wake_phrases: vec![AssistantWakePhrase {
+                phrase: "Hey Mia".to_string(),
+                other_spellings: Vec::new(),
+            }],
+            figure: Some(AssistantFigure {
+                figure_id: "axolotl".to_string(),
+                choices: BTreeMap::new(),
+            }),
+            voice_id: Some("bravo".to_string()),
+            ..NewAssistant::default_household("Mia", "scripted", "test-model")
+        })
+        .unwrap();
+    // Each answer writes the tag of the bee and the tag of the axolotl.
+    let answer = |piece: &str| AiEvent::Text(piece.to_string());
+    let turn = || {
+        vec![
+            answer("It is half past three. "),
+            answer("[[buzz]]"),
+            answer("[[flare-gills]]"),
+            answer("Enjoy the rest of the afternoon."),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ]
+    };
+    setup.server.state.conversations.providers().insert(
+        "scripted",
+        Arc::new(ScriptedAiProvider::new(vec![turn(), turn()])),
+    );
+    setup.server.state.voice.set_engines(VoiceEngines {
+        speech_to_text: Arc::new(ScriptedStt::new(vec![
+            "Hey Jeff, what time is it",
+            "Hey Mia, what time is it",
+        ])),
+        text_to_speech: Arc::new(MarkedSpeech(FakeTextToSpeech::new())),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speech_gate: Arc::new(|| Box::new(LoudnessGate)),
+    });
+
+    // The answer is received whole, the device reports it played, and it ends Idle.
+    async fn heard_whole_answer(client: &mut TestClient, heard: &mut Heard) {
+        collect(client, heard, Duration::from_secs(5), |heard| {
+            heard.binaries > 0
+                && heard
+                    .texts
+                    .iter()
+                    .any(|text| text.from == Speaker::Assistant && text.done)
+        })
+        .await;
+        client
+            .send(&Played {
+                samples_played: 10_000_000,
+                output_delay_ms: 0,
+                playback_stopped: true,
+            })
+            .await;
+        collect(client, heard, Duration::from_secs(3), |heard| {
+            heard.states.last() == Some(&DeviceState::Idle)
+        })
+        .await;
+    }
+    let tag_names =
+        |heard: &Heard| -> Vec<String> { heard.tags.iter().map(|tag| tag.tag.clone()).collect() };
+
+    say(&mut setup.client, 6, 4).await;
+    let mut jeff = Heard::default();
+    heard_whole_answer(&mut setup.client, &mut jeff).await;
+    assert!(jeff.binaries > 0, "Jeff is heard");
+    assert!(
+        jeff.speech_markers
+            .iter()
+            .all(|marker| *marker == i16::from(b'a')),
+        "Jeff speaks in the household voice: {:?}",
+        jeff.speech_markers
+    );
+    assert!(
+        tag_names(&jeff).contains(&"buzz".to_string()),
+        "{:?}",
+        tag_names(&jeff)
+    );
+    assert!(
+        !tag_names(&jeff).contains(&"flare-gills".to_string()),
+        "{:?}",
+        tag_names(&jeff)
+    );
+
+    say(&mut setup.client, 6, 4).await;
+    let mut mia = Heard::default();
+    heard_whole_answer(&mut setup.client, &mut mia).await;
+    assert!(
+        mia.binaries > 0,
+        "Mia is heard: {:?} {:?} jeff {:?}",
+        mia.states,
+        mia.texts,
+        jeff.states
+    );
+    assert!(
+        mia.speech_markers
+            .iter()
+            .all(|marker| *marker == i16::from(b'b')),
+        "Mia speaks in her own voice: {:?}",
+        mia.speech_markers
+    );
+    assert!(
+        tag_names(&mia).contains(&"flare-gills".to_string()),
+        "{:?}",
+        tag_names(&mia)
+    );
+    assert!(
+        !tag_names(&mia).contains(&"buzz".to_string()),
+        "{:?}",
+        tag_names(&mia)
+    );
     setup.server.shutdown().await;
 }
 
