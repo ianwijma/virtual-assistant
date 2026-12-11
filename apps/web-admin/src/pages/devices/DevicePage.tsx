@@ -1,6 +1,7 @@
 import { Trash } from "@heem/assets/icons";
 import {
   Banner,
+  Button,
   Chip,
   DangerSection,
   Field,
@@ -17,22 +18,29 @@ import {
   SettingsLine,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { DeviceRecord, DevicesApi } from "./api";
 import { kindIcon, kindLabel } from "./DevicesList";
 import {
-  changedValues,
+  changedWithFollowing,
+  type Following,
   groupsOf,
   keysOf,
   type SettingLine,
   type SettingsState,
-  stateOf,
+  stateWithHousehold,
   wireKey,
 } from "./deviceSettings";
 import { problemLine } from "./SheetOverlay";
 
 /** What the page keeps: the typed name and room, and the settings. */
-type Draft = { name: string; roomName: string; settings: SettingsState };
+type Draft = {
+  name: string;
+  roomName: string;
+  settings: SettingsState;
+  /** Per line that can follow the household: whether the device has no value of its own. */
+  following: Following;
+};
 
 /** Everything loaded for the page. */
 type Loaded = {
@@ -40,6 +48,8 @@ type Loaded = {
   roomNames: string[];
   signedInAs: string;
   saved: Draft;
+  /** The household's value of each line that can follow it. */
+  household: SettingsState;
 };
 
 const ROOM_LIST_ID = "device-room-names";
@@ -92,25 +102,35 @@ export function DevicePage(props: {
     (async () => {
       const record = await api.getDevice(device);
       const groups = groupsOf(record.device.kind);
-      const [rooms, values, signedInAs] = await Promise.all([
+      const followingKeys = groups
+        .flatMap((group) => group.lines)
+        .filter((line) => line.followsHousehold)
+        .map((line) => line.key);
+      const [rooms, values, householdValues, signedInAs] = await Promise.all([
         api.listRooms(),
         api.readSettings(device, keysOf(groups)),
+        followingKeys.length > 0
+          ? api.readHouseholdSettings(followingKeys)
+          : Promise.resolve([]),
         record.device.person
           ? api
               .personEmail(record.device.person)
               .catch(() => record.device.person as string)
           : Promise.resolve("Household"),
       ]);
+      const shown = stateWithHousehold(groups, values, householdValues);
       const saved: Draft = {
         name: record.device.name,
         roomName: record.device.room_name ?? "",
-        settings: stateOf(groups, values),
+        settings: shown.settings,
+        following: shown.following,
       };
       return {
         record,
         roomNames: rooms.map((room) => room.room_name),
         signedInAs,
         saved,
+        household: shown.household,
       };
     })().then(
       (found) => {
@@ -128,10 +148,10 @@ export function DevicePage(props: {
   if (!loaded || !draft) {
     return problem ? <Banner kind="error">{problem}</Banner> : null;
   }
-  const { record, saved } = loaded;
+  const { record, saved, household: householdValues } = loaded;
   const kind = record.device.kind;
   const groups = groupsOf(kind);
-  const settingChanges = changedValues(saved.settings, draft.settings);
+  const settingChanges = changedWithFollowing(saved, draft);
   const nameChanged = draft.name.trim() !== saved.name;
   const roomChanged = draft.roomName.trim() !== saved.roomName;
   const changeCount =
@@ -141,7 +161,11 @@ export function DevicePage(props: {
     setSaving(true);
     setProblem("");
     // What was written so far becomes the saved state, also when a later call fails.
-    let next: Draft = { ...saved, settings: { ...saved.settings } };
+    let next: Draft = {
+      ...saved,
+      settings: { ...saved.settings },
+      following: { ...saved.following },
+    };
     const keep = () => setLoaded({ ...loaded, saved: next });
     let listChanged = false;
     try {
@@ -160,6 +184,8 @@ export function DevicePage(props: {
         for (const key of Object.keys(draft.settings)) {
           if (!denied.includes(wireKey(key))) {
             next.settings[key] = draft.settings[key];
+            if (key in draft.following)
+              next.following[key] = draft.following[key];
           }
         }
         if (denied.length > 0) {
@@ -197,9 +223,50 @@ export function DevicePage(props: {
   };
 
   const setSetting = (key: string, value: string | boolean | number) =>
-    setDraft({ ...draft, settings: { ...draft.settings, [key]: value } });
+    setDraft({
+      ...draft,
+      settings: { ...draft.settings, [key]: value },
+      following:
+        key in draft.following
+          ? { ...draft.following, [key]: false }
+          : draft.following,
+    });
+
+  /** Back to following the household: the line shows the household's value again. */
+  const followHousehold = (key: string) =>
+    setDraft({
+      ...draft,
+      settings: { ...draft.settings, [key]: householdValues[key] },
+      following: { ...draft.following, [key]: true },
+    });
 
   const renderLine = (line: SettingLine) => {
+    const control = renderControl(line);
+    if (!control || !line.followsHousehold) return control;
+    const following = draft.following[line.key];
+    return (
+      <Fragment key={line.key}>
+        {control}
+        <SettingsLine>
+          {following ? (
+            <span className="type-label text-text-2">
+              Follows the household.
+            </span>
+          ) : (
+            <Button
+              kind="quiet"
+              size="small"
+              onClick={() => followHousehold(line.key)}
+            >
+              Follow the household
+            </Button>
+          )}
+        </SettingsLine>
+      </Fragment>
+    );
+  };
+
+  const renderControl = (line: SettingLine) => {
     const value = draft.settings[line.key];
     const changed = saved.settings[line.key] !== value;
     if (

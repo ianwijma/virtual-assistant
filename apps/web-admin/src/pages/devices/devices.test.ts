@@ -1,6 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
-import { changedValues } from "./deviceSettings";
+import { changedValues, changedWithFollowing } from "./deviceSettings";
 import { createDevicesApi } from "./index";
 
 /** A bridge that records the requests and answers each with the next reply. */
@@ -34,6 +34,26 @@ describe("the devices api", () => {
     await expect(createDevicesApi(bridge).rename("d1", " ")).rejects.toThrow(
       "did not accept",
     );
+  });
+});
+
+describe("changedWithFollowing", () => {
+  const key = "conversation_close_seconds";
+  it("writes null when a line follows the household again", () => {
+    expect(
+      changedWithFollowing(
+        { settings: { [key]: 45 }, following: { [key]: false } },
+        { settings: { [key]: 30 }, following: { [key]: true } },
+      ),
+    ).toEqual([{ setting_key: key, value: null }]);
+  });
+  it("writes the shown value when a line stops following with no new value", () => {
+    expect(
+      changedWithFollowing(
+        { settings: { [key]: 30 }, following: { [key]: true } },
+        { settings: { [key]: 30 }, following: { [key]: false } },
+      ),
+    ).toEqual([{ setting_key: key, value: 30 }]);
   });
 });
 

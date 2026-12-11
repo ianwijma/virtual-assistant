@@ -12,6 +12,8 @@ export type SettingLine = {
   description?: string;
   /** The line shows only while another line has this value. */
   onlyWhen?: { key: string; value: SettingState };
+  /** The household has this setting too: a device with no value of its own follows it. */
+  followsHousehold?: boolean;
   /**
    * Provisional: what the line shows while the server keeps no value for the
    * key. The docs name no default; these follow the mockup.
@@ -137,18 +139,21 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
         key: "card_large_seconds",
         title: "Asked-for cards stay large for",
         control: "seconds",
+        followsHousehold: true,
         fallback: 10,
       },
       {
         key: "conversation_close_seconds",
         title: "Conversation closes after",
         control: "seconds",
+        followsHousehold: true,
         fallback: 30,
       },
       {
         key: "idle_figure_changes",
         title: "Idle figure changes by itself",
         control: "switch",
+        followsHousehold: true,
         description: "Every 10 to 15 minutes when on.",
         fallback: false,
       },
@@ -225,6 +230,62 @@ export function stateOf(
         : line.fallback;
   }
   return state;
+}
+
+/** Which following lines have a value of their own on the device, by line key. */
+export type Following = Record<string, boolean>;
+
+/**
+ * The state the page shows and which following lines follow the household.
+ * A line with no value of its own on the device shows the household's value.
+ */
+export function stateWithHousehold(
+  groups: SettingGroup[],
+  own: SettingValue[],
+  household: SettingValue[],
+): {
+  settings: SettingsState;
+  following: Following;
+  /** What the household has, for the lines that can follow it. */
+  household: SettingsState;
+} {
+  const ownState = stateOf(groups, own);
+  const householdState = stateOf(groups, household);
+  const following: Following = {};
+  for (const line of groups.flatMap((group) => group.lines)) {
+    if (!line.followsHousehold) continue;
+    const hasOwn = own.some(
+      (one) =>
+        one.setting_key === line.key &&
+        typeof one.value === typeof line.fallback,
+    );
+    following[line.key] = !hasOwn;
+    if (!hasOwn) ownState[line.key] = householdState[line.key];
+  }
+  return { settings: ownState, following, household: householdState };
+}
+
+/**
+ * The values to send: what changed, plus `null` for a line that now follows the
+ * household again, and the shown value for a line that stops following it.
+ */
+export function changedWithFollowing(
+  saved: { settings: SettingsState; following: Following },
+  draft: { settings: SettingsState; following: Following },
+): SettingValue[] {
+  const changed = changedValues(saved.settings, draft.settings).filter(
+    (one) => !draft.following[one.setting_key],
+  );
+  for (const key of Object.keys(draft.following)) {
+    if (draft.following[key] === saved.following[key]) continue;
+    if (draft.following[key]) {
+      changed.push({ setting_key: key, value: null });
+    } else if (saved.settings[key] === draft.settings[key]) {
+      // Stopped following without a new value: the shown value becomes the device's own.
+      changed.push({ setting_key: key, value: draft.settings[key] });
+    }
+  }
+  return changed;
 }
 
 /** The values that differ from what is saved, to send with `settings.write`. */

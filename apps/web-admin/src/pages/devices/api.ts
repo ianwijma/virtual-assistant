@@ -45,6 +45,8 @@ export type DevicesApi = {
   listInvites(): Promise<ListedInvite[]>;
   withdrawInvite(code: string): Promise<void>;
   readSettings(device: string, keys: string[]): Promise<SettingValue[]>;
+  /** The household's values of these keys. */
+  readHouseholdSettings(keys: string[]): Promise<SettingValue[]>;
   /** Gives the keys the server did not save; the rest were written. */
   writeSettings(device: string, values: SettingValue[]): Promise<string[]>;
 };
@@ -143,6 +145,14 @@ export function createDevicesApi(bridge: Bridge): DevicesApi {
     async readSettings(device, keys) {
       const answer = await bridge.request("settings.read", {
         owner: { type: "device", device },
+        setting_keys: keys,
+      });
+      if (answer.type !== "settings.values") throw refusal(answer);
+      return (answer.body as SettingsValues).values;
+    },
+    async readHouseholdSettings(keys) {
+      const answer = await bridge.request("settings.read", {
+        owner: { type: "household" },
         setting_keys: keys,
       });
       if (answer.type !== "settings.values") throw refusal(answer);
