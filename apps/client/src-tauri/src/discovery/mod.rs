@@ -32,26 +32,30 @@ fn is_fingerprint(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// The address to connect to, as the host part of `host:port`. A LAN IPv4
-/// address first, then a global IPv6 one (in brackets; the connector strips
-/// them), then link-local or loopback ones. An IPv6 link-local address is
-/// skipped: it needs a scope id.
-fn pick_address(addresses: &[IpAddr]) -> Option<String> {
-    let rank = |address: &IpAddr| match address {
+/// The `host:port` to connect to, from the addresses with their interface
+/// index (0 for IPv4 or an unknown one). A LAN IPv4 address first, then a
+/// routable IPv6 one (in brackets), then another IPv4 one, then a link-local
+/// IPv6 one written with its interface (`[fe80::1%2]:8443`), then loopback
+/// ones. A link-local IPv6 address without an interface is skipped: it cannot
+/// be dialled.
+fn choose_address(addresses: &[(IpAddr, u32)], port: u16) -> Option<String> {
+    let rank = |(address, scope): &(IpAddr, u32)| match address {
         IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local() => Some(0),
         IpAddr::V6(v6) if !v6.is_loopback() && (v6.segments()[0] & 0xffc0) != 0xfe80 => Some(1),
         IpAddr::V4(v4) if !v4.is_loopback() => Some(2),
-        IpAddr::V4(_) => Some(3),
-        IpAddr::V6(v6) if v6.is_loopback() => Some(4),
+        IpAddr::V6(v6) if !v6.is_loopback() && *scope != 0 => Some(3),
+        IpAddr::V4(_) => Some(4),
+        IpAddr::V6(v6) if v6.is_loopback() => Some(5),
         IpAddr::V6(_) => None,
     };
     addresses
         .iter()
-        .filter_map(|address| rank(address).map(|rank| (rank, address)))
+        .filter_map(|entry| rank(entry).map(|rank| (rank, entry)))
         .min()
-        .map(|(_, address)| match address {
-            IpAddr::V4(v4) => v4.to_string(),
-            IpAddr::V6(v6) => format!("[{v6}]"),
+        .map(|(rank, (address, scope))| match address {
+            IpAddr::V4(v4) => format!("{v4}:{port}"),
+            IpAddr::V6(v6) if rank == 3 => format!("[{v6}%{scope}]:{port}"),
+            IpAddr::V6(v6) => format!("[{v6}]:{port}"),
         })
 }
 
@@ -81,12 +85,16 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         match events.recv_timeout(left) {
             Ok(ServiceEvent::ServiceResolved(info)) => {
-                let addresses: Vec<IpAddr> = info
+                let addresses: Vec<(IpAddr, u32)> = info
                     .get_addresses()
                     .iter()
-                    .map(ScopedIp::to_ip_addr)
+                    .filter_map(|address| match address {
+                        ScopedIp::V4(v4) => Some((IpAddr::V4(*v4.addr()), 0)),
+                        ScopedIp::V6(v6) => Some((IpAddr::V6(*v6.addr()), v6.scope_id().index)),
+                        _ => None,
+                    })
                     .collect();
-                let Some(address) = pick_address(&addresses) else {
+                let Some(address) = choose_address(&addresses, info.get_port()) else {
                     continue;
                 };
                 // Only a pinned server is offered: trust on first use is for
@@ -110,7 +118,7 @@ pub fn find_servers_for(service_type: &str, wait: Duration) -> Vec<FoundServer> 
                     });
                 let found = FoundServer {
                     household_name,
-                    address: format!("{address}:{}", info.get_port()),
+                    address,
                     fingerprint,
                 };
                 by_service.insert(fullname, found);
@@ -144,6 +152,37 @@ mod joined;
 mod tests {
     use super::*;
     use mdns_sd::ServiceInfo;
+
+    #[test]
+    fn a_lan_ipv4_address_wins_over_the_others() {
+        let addresses = [
+            ("::1".parse().unwrap(), 0),
+            ("fe80::1".parse().unwrap(), 3),
+            ("2001:db8::1".parse().unwrap(), 0),
+            ("192.168.1.5".parse().unwrap(), 0),
+        ];
+        assert_eq!(
+            choose_address(&addresses, 8443).as_deref(),
+            Some("192.168.1.5:8443")
+        );
+    }
+
+    #[test]
+    fn a_link_local_ipv6_address_keeps_its_interface() {
+        let addresses = [("fe80::1".parse().unwrap(), 3)];
+        assert_eq!(
+            choose_address(&addresses, 8443).as_deref(),
+            Some("[fe80::1%3]:8443")
+        );
+    }
+
+    #[test]
+    fn a_link_local_ipv6_address_without_an_interface_is_skipped() {
+        assert_eq!(
+            choose_address(&[("fe80::1".parse().unwrap(), 0)], 8443),
+            None
+        );
+    }
 
     const TEST_FINGERPRINT: &str =
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
