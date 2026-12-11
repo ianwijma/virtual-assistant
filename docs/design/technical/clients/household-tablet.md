@@ -96,6 +96,14 @@ A device's settings hold:
   black, such as in a living room.
 - **The hours.**
 
+In the admin panel, the device page of a household tablet holds, in
+Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
+is "By time", "Dark from" and "Light from". In "Cards and figure" it holds
+"Conversation closes after" (30 seconds by default, following the
+household) and "Pinned areas". The wallpaper gallery is set by the
+wallpapers package. See
+[the admin panel](../../visual/admin-panel.md).
+
 This is the light and dark setting of the device, with the same options as
 any device. See [the clients](README.md).
 
