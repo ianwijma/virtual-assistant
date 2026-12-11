@@ -1111,6 +1111,7 @@ async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard()
             origin.clone(),
             setup.assistant.id.clone(),
             "Time".to_string(),
+            String::new(),
         )
         .await
         .unwrap();
