@@ -456,4 +456,14 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- Which package counts as the "one earlier version" a device keeps of a
+  figure it shows?
+  Suggested answer: per figure, the package other than the assigned one
+  that was used most recently (`last_used_at_ms`). It is kept whatever
+  its age, and any other earlier version of that figure is removed
+  after 30 days without use.
+- How is the device's figure store kept under 100 MB?
+  Suggested answer: after the 30-day clean-up, while the store is over
+  100 MB, remove packages that no assistant is assigned to, least
+  recently used first, earlier versions last. An assigned package is
+  never removed, even if the store stays over.
