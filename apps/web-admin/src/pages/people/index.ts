@@ -1,5 +1,6 @@
 export {
   createPeopleApi,
+  keptCredential,
   type PeopleApi,
   type PeopleApiOptions,
   type PersonDetail,

@@ -9,7 +9,7 @@ function messageOf(error: unknown): string {
  * What the People list and page need: the people, the removed ones, the photo
  * addresses, the chosen person, and a `reload` for after a change.
  */
-export function usePeople(api: PeopleApi) {
+export function usePeople(api: PeopleApi, enabled = true) {
   const [people, setPeople] = useState<PersonEntry[]>([]);
   const [removed, setRemoved] = useState<PersonEntry[]>([]);
   const [photos, setPhotos] = useState<Record<string, string>>({});
@@ -47,12 +47,13 @@ export function usePeople(api: PeopleApi) {
     );
   }, [api]);
 
+  // Not enabled (a member): nothing is asked.
   useEffect(() => {
-    reload();
+    if (enabled) reload();
     return () => {
       latest.current += 1;
     };
-  }, [reload]);
+  }, [enabled, reload]);
 
   /** Fetches one person's photo again, after an upload. */
   const refreshPhoto = useCallback(

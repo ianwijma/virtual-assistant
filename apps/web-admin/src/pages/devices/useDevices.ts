@@ -20,7 +20,7 @@ export type DevicesState = {
 };
 
 /** Holds the Devices lists, so the frame needs only a few lines. */
-export function useDevices(api: DevicesApi): DevicesState {
+export function useDevices(api: DevicesApi, enabled = true): DevicesState {
   const [devices, setDevices] = useState<ListedDevice[]>([]);
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
   const [invites, setInvites] = useState<ListedInvite[]>([]);
@@ -47,9 +47,10 @@ export function useDevices(api: DevicesApi): DevicesState {
     );
   }, [api]);
 
+  // Not enabled (a member): nothing is asked.
   useEffect(() => {
-    reload();
-  }, [reload]);
+    if (enabled) reload();
+  }, [enabled, reload]);
 
   const withdraw = useCallback(
     (code: string) => {

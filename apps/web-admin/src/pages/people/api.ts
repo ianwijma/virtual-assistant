@@ -46,6 +46,20 @@ export type PeopleApi = {
   readAccent(person: string): Promise<string | undefined>;
 };
 
+/**
+ * The device credential the core kept in the tab's storage (`heem.tab`, key
+ * `sign_in`, a kept sign-in as JSON). Undefined when none is kept.
+ */
+export function keptCredential(): string | undefined {
+  try {
+    const tab = JSON.parse(sessionStorage.getItem("heem.tab") ?? "{}");
+    const kept = JSON.parse(tab.sign_in ?? "{}");
+    return typeof kept.credential === "string" ? kept.credential : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One line for a reply that is not the one asked for. */
 function refusal(answer: Envelope): Error {
   if (answer.type === "permission.denied") {
