@@ -37,6 +37,10 @@ tauri = { version = "2.13.0", features = [] }
 heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
 mdns-sd = { version = "0.22.1", default-features = false }
 
+# The voice service on Android: the UniFFI module of the bridge, in this library.
+[target.'cfg(target_os = "android")'.dependencies]
+heem-bridge = { path = "../../../crates/bridge", features = ["android-voice", "native-network", "tauri"] }
+
 [dev-dependencies]
 heem-server = { path = "../../server" }
 tempfile = "3.27.0"

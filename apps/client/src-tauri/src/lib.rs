@@ -123,6 +123,13 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(not(desktop))]
     drop(store);
     let core = Arc::new(core);
+    // The phone's microphone frames and playback reports go out on the relay, queued
+    // short and dropped when the connection ends.
+    #[cfg(target_os = "android")]
+    heem_bridge::android_voice::attach(
+        core.clone(),
+        tauri::async_runtime::handle().inner().clone(),
+    );
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tauri::async_runtime::spawn(async move { core.run(ui).await });
@@ -178,7 +185,25 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
     // connected to, and only with a pinned key.
     let connection = figures::connection_source(kept.clone(), store.clone());
     let figure_queue = figures::start(figures::FigureService::new(connection, &store));
-    let core = core.with_server_message_observer(move |text| figure_queue.push(text));
+    // On Android the voice service also hears the server: notifications and
+    // speech frames go to it (see `relay_bridge` for the way back out).
+    #[cfg(target_os = "android")]
+    let core = core
+        .with_capabilities(heem_protocol::session::Capabilities {
+            screen: true,
+            text_input: true,
+            microphone: true,
+            speaker: true,
+            ..Default::default()
+        })
+        .with_binary_observer(heem_bridge::android_voice::server_binary)
+        // What was queued for a connection is never sent on the next one.
+        .with_session_observer(|_| heem_bridge::android_voice::session_ended());
+    let core = core.with_server_message_observer(move |text| {
+        #[cfg(target_os = "android")]
+        heem_bridge::android_voice::server_text(text);
+        figure_queue.push(text);
+    });
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
         let pinned = pinned.clone();
