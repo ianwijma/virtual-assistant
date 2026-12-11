@@ -12,14 +12,6 @@ pub mod tauri;
 pub mod native_network;
 pub mod relay;
 
-// The folder is `uniffi/`: a module of that name would clash with the crate.
-#[cfg(all(feature = "android-voice", not(target_arch = "wasm32")))]
-#[path = "uniffi/mod.rs"]
-pub mod android_voice;
-
-#[cfg(all(feature = "android-voice", not(target_arch = "wasm32")))]
-uniffi::setup_scaffolding!();
-
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
