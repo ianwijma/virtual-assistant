@@ -10,7 +10,7 @@
 //! in. A frame whose `re` the relay did not send (such as the welcome that
 //! answers the hello) reaches the UI without `re`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -18,6 +18,7 @@ use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::future::{Either, select};
 use futures_timer::Delay;
+use heem_core::ports::Stream;
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
@@ -103,6 +104,10 @@ struct State {
     /// (a welcome that names the device, or a grant). Binary frames go out
     /// only then. Cleared whenever the connection ends or is replaced.
     signed_in: bool,
+    /// The number of the open connection, set with `ready`.
+    session: Option<SessionId>,
+    /// How many session numbers were issued: the next one is this plus one.
+    sessions_issued: u64,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -183,12 +188,19 @@ type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 /// What the host does when a connection ends.
 type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
-/// What happened to the connection, for the host.
+/// The number the relay gives each connection it opens. It is new on every
+/// connection, so a host can tell an old connection's items from a new one's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionId(pub u64);
+
+/// What happened to a connection, for the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionEvent {
+    /// The server signed the device in on this connection.
+    SignedIn(SessionId),
     /// A connection that had been opened ended: it dropped, was closed,
     /// failed after the hello, or was replaced by a connect to another server.
-    Ended,
+    Ended(SessionId),
 }
 
 /// A `session.connect` of the UI: its id, the server, and its attempt number.
@@ -288,10 +300,10 @@ impl RelayCore {
         self
     }
 
-    /// Tell the host that the connection ended.
-    fn session_ended(&self) {
+    /// Tell the host what happened to a connection.
+    fn tell_host(&self, event: SessionEvent) {
         if let Some(observer) = &self.session_observer {
-            observer(SessionEvent::Ended);
+            observer(event);
         }
     }
 
@@ -301,28 +313,34 @@ impl RelayCore {
         self
     }
 
-    /// Send a binary frame on the open connection. False when there is none,
-    /// the device is not signed in on it yet, or the send failed.
-    pub async fn send_binary(&self, bytes: Vec<u8>) -> bool {
-        let connection = {
-            let state = lock(&self.state);
-            if state.signed_in {
-                state.ready.clone()
-            } else {
-                None
-            }
-        };
-        match connection {
+    /// The open connection, only when it is the one numbered `session` and
+    /// the device is signed in on it. The check and the taking of the
+    /// connection happen under one lock, so an item made for an older
+    /// connection never reaches a newer server.
+    fn signed_in_connection(&self, session: SessionId) -> Option<Arc<dyn Connection>> {
+        let state = lock(&self.state);
+        if state.signed_in && state.session == Some(session) {
+            state.ready.clone()
+        } else {
+            None
+        }
+    }
+
+    /// Send a binary frame on connection `session`. False when that is not
+    /// the open connection, the device is not signed in on it, or the send
+    /// failed.
+    pub async fn send_binary(&self, session: SessionId, bytes: Vec<u8>) -> bool {
+        match self.signed_in_connection(session) {
             Some(connection) => connection.send(Frame::Binary(bytes)).await.is_ok(),
             None => false,
         }
     }
 
-    /// Send a message the host made, with a new wire id, on the open
-    /// connection. False when there is none or the send failed.
-    pub async fn send_message<M: Message>(&self, message: &M) -> bool {
-        let connection = lock(&self.state).ready.clone();
-        match connection {
+    /// Send a message the host made, with a new wire id, on connection
+    /// `session`. False when that is not the open connection, the device is
+    /// not signed in on it, or the send failed.
+    pub async fn send_message_in<M: Message>(&self, session: SessionId, message: &M) -> bool {
+        match self.signed_in_connection(session) {
             Some(connection) => self.send_new(&*connection, message).await.is_some(),
             None => false,
         }
@@ -401,6 +419,7 @@ impl RelayCore {
                 return;
             }
             state.ready = None;
+            state.session = None;
             state.signed_in = false;
             state.connecting = false;
             state.waiting.clear();
@@ -543,6 +562,11 @@ impl RelayCore {
             return None;
         }
 
+        let session_id = {
+            let mut state = lock(&self.state);
+            state.sessions_issued += 1;
+            SessionId(state.sessions_issued)
+        };
         // Flush what the UI queued. The connection becomes ready under the
         // same lock that finds the queue empty, so no envelope is stranded.
         // A replaced attempt leaves the queue to the newer one.
@@ -553,6 +577,7 @@ impl RelayCore {
                     None
                 } else if state.waiting.is_empty() {
                     state.ready = Some(Arc::clone(&connection));
+                    state.session = Some(session_id);
                     break;
                 } else {
                     let envelope = state.waiting.remove(0);
@@ -560,7 +585,7 @@ impl RelayCore {
                 }
             };
             let Some(next) = next else {
-                self.session_ended();
+                self.tell_host(SessionEvent::Ended(session_id));
                 connection.close().await;
                 return None;
             };
@@ -576,104 +601,135 @@ impl RelayCore {
             ..SyncRun::default()
         };
         let mut outbox_check = Delay::new(self.outbox_interval);
-        loop {
-            let next = select(select(incoming.next(), inbox.next()), &mut outbox_check).await;
-            let frame = match next {
-                Either::Right(_) => {
-                    outbox_check.reset(self.outbox_interval);
-                    self.send_waiting(&*connection, &mut sync_run).await;
-                    continue;
+        // Frames that arrived while the work on an earlier one was pending.
+        let mut arrived: VecDeque<Frame> = VecDeque::new();
+        let interrupt = loop {
+            let frame = match arrived.pop_front() {
+                Some(frame) => frame,
+                None => {
+                    let next =
+                        select(select(incoming.next(), inbox.next()), &mut outbox_check).await;
+                    match next {
+                        Either::Right(_) => {
+                            outbox_check.reset(self.outbox_interval);
+                            let work = self.send_waiting(&*connection, &mut sync_run);
+                            if let Err(interrupt) =
+                                race(work, &mut incoming, inbox, &mut arrived).await
+                            {
+                                break interrupt;
+                            }
+                            continue;
+                        }
+                        Either::Left((Either::Left((Some(frame), _)), _)) => frame,
+                        Either::Left((Either::Left((None, _)), _)) => break Interrupt::Ended,
+                        Either::Left((Either::Right((Some(request), _)), _)) => {
+                            break Interrupt::Switch(request);
+                        }
+                        Either::Left((Either::Right((None, _)), _)) => break Interrupt::Ended,
+                    }
                 }
-                Either::Left((Either::Left((Some(frame), _)), _)) => frame,
-                Either::Left((Either::Left((None, _)), _)) => break,
-                Either::Left((Either::Right((Some(request), _)), _)) => {
-                    // The UI asked for another server: leave this one.
-                    let target = self.accept(request);
-                    {
+            };
+            let work = async {
+                let text = match frame {
+                    Frame::Text(text) => text,
+                    Frame::Binary(bytes) => {
+                        if let Some(observer) = &self.binary_observer {
+                            observer(bytes);
+                        }
+                        return;
+                    }
+                };
+                if let Some(observer) = &self.server_message_observer {
+                    observer(&text);
+                }
+                let Ok(mut envelope) = Envelope::from_json(&text) else {
+                    return;
+                };
+                if is_sign_in(&envelope) {
+                    let signed_in = {
                         let mut state = lock(&self.state);
-                        state.ready = None;
-                        state.signed_in = false;
-                        state.ui_ids.clear();
+                        // Only while this connection is the open one.
+                        let open = state.attempt == attempt
+                            && state
+                                .ready
+                                .as_ref()
+                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
+                        let first = open && !state.signed_in;
+                        if open {
+                            state.signed_in = true;
+                        }
+                        first
+                    };
+                    if signed_in {
+                        self.tell_host(SessionEvent::SignedIn(session_id));
                     }
-                    // The host hears of the end first: closing may take long.
-                    self.session_ended();
-                    connection.close().await;
-                    return Some(target);
                 }
-                Either::Left((Either::Right((None, _)), _)) => break,
-            };
-            let text = match frame {
-                Frame::Text(text) => text,
-                Frame::Binary(bytes) => {
-                    if let Some(observer) = &self.binary_observer {
-                        observer(bytes);
+                let mut kept = true;
+                if let Some(Ok(granted)) = envelope.decode::<Granted>() {
+                    let key = self.verified_key();
+                    let hook = {
+                        let mut state = lock(&self.state);
+                        // Only the newest sign-in is kept, so an older server
+                        // gets no credential on a later connect.
+                        state.credentials.clear();
+                        state
+                            .credentials
+                            .insert(url.to_owned(), (key.clone(), granted.credential.clone()));
+                        state.on_credential.clone()
+                    };
+                    if let Some(hook) = hook {
+                        hook(&granted.credential);
                     }
-                    continue;
+                    if let Some(store) = &self.sign_in_store {
+                        kept = store
+                            .keep(KeptSignIn {
+                                address: url.to_owned(),
+                                server_key_fingerprint: key,
+                                credential: granted.credential.clone(),
+                            })
+                            .await
+                            .is_ok();
+                    }
                 }
-            };
-            if let Some(observer) = &self.server_message_observer {
-                observer(&text);
-            }
-            let Ok(mut envelope) = Envelope::from_json(&text) else {
-                continue;
-            };
-            if is_sign_in(&envelope) {
-                let mut state = lock(&self.state);
-                // Only while this connection is the open one.
-                if state.attempt == attempt
-                    && state
-                        .ready
-                        .as_ref()
-                        .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
-                {
-                    state.signed_in = true;
-                }
-            }
-            let mut kept = true;
-            if let Some(Ok(granted)) = envelope.decode::<Granted>() {
-                let key = self.verified_key();
-                let hook = {
+                // Sync needs the server's `re` (the wire id of the relay's own push).
+                let wire_re = envelope.re;
+                if let Some(wire) = wire_re {
+                    // `signin.waiting` is not the last answer to a `signin.register`:
+                    // the grant or refusal follows, so the mapping stays for it.
                     let mut state = lock(&self.state);
-                    // Only the newest sign-in is kept, so an older server
-                    // gets no credential on a later connect.
-                    state.credentials.clear();
-                    state
-                        .credentials
-                        .insert(url.to_owned(), (key.clone(), granted.credential.clone()));
-                    state.on_credential.clone()
-                };
-                if let Some(hook) = hook {
-                    hook(&granted.credential);
+                    envelope.re = if envelope.is::<WaitingForApproval>() {
+                        state.ui_ids.get(&wire).copied()
+                    } else {
+                        state.ui_ids.remove(&wire)
+                    };
                 }
-                if let Some(store) = &self.sign_in_store {
-                    kept = store
-                        .keep(KeptSignIn {
-                            address: url.to_owned(),
-                            server_key_fingerprint: key,
-                            credential: granted.credential.clone(),
-                        })
-                        .await
-                        .is_ok();
+                let _ = ui.forward(&envelope);
+                // A grant that could not be kept starts no sync.
+                if kept {
+                    envelope.re = wire_re;
+                    self.sync_step(&*connection, &envelope, &mut sync_run).await;
                 }
+            };
+            // While the work is pending (a stalled send), a switch request or
+            // the end of the connection still gets through.
+            if let Err(interrupt) = race(work, &mut incoming, inbox, &mut arrived).await {
+                break interrupt;
             }
-            // Sync needs the server's `re` (the wire id of the relay's own push).
-            let wire_re = envelope.re;
-            if let Some(wire) = wire_re {
-                // `signin.waiting` is not the last answer to a `signin.register`:
-                // the grant or refusal follows, so the mapping stays for it.
+        };
+        if let Interrupt::Switch(request) = interrupt {
+            // The UI asked for another server: leave this one.
+            let target = self.accept(request);
+            {
                 let mut state = lock(&self.state);
-                envelope.re = if envelope.is::<WaitingForApproval>() {
-                    state.ui_ids.get(&wire).copied()
-                } else {
-                    state.ui_ids.remove(&wire)
-                };
+                state.ready = None;
+                state.session = None;
+                state.signed_in = false;
+                state.ui_ids.clear();
             }
-            let _ = ui.forward(&envelope);
-            // A grant that could not be kept starts no sync.
-            if kept {
-                envelope.re = wire_re;
-                self.sync_step(&*connection, &envelope, &mut sync_run).await;
-            }
+            // The host hears of the end first: closing may take long.
+            self.tell_host(SessionEvent::Ended(session_id));
+            connection.close().await;
+            return Some(target);
         }
         {
             // A replaced attempt may not touch the newer connection's state.
@@ -686,11 +742,12 @@ impl RelayCore {
                     .is_some_and(|ready| Arc::ptr_eq(ready, &connection))
                 {
                     state.ready = None;
+                    state.session = None;
                 }
             }
         }
         // The host hears of the end first: closing may take long.
-        self.session_ended();
+        self.tell_host(SessionEvent::Ended(session_id));
         connection.close().await;
         self.connect_failed(
             ui,
@@ -840,6 +897,36 @@ impl RelayCore {
     }
 }
 
+/// What cut the work of a connection short.
+enum Interrupt {
+    /// The UI asked for another server.
+    Switch(Request),
+    /// The connection ended.
+    Ended,
+}
+
+/// Run `work` while still watching the connection. A switch request or the
+/// end of the connection cancels the work. A frame that comes in meanwhile is
+/// kept in `arrived`, in order, to be handled next.
+async fn race<T>(
+    work: impl Future<Output = T>,
+    incoming: &mut Stream<'static, Frame>,
+    inbox: &mut UnboundedReceiver<Request>,
+    arrived: &mut VecDeque<Frame>,
+) -> Result<T, Interrupt> {
+    let mut work = std::pin::pin!(work);
+    loop {
+        match select(work.as_mut(), select(incoming.next(), inbox.next())).await {
+            Either::Left((done, _)) => return Ok(done),
+            Either::Right((Either::Left((Some(frame), _)), _)) => arrived.push_back(frame),
+            Either::Right((Either::Right((Some(request), _)), _)) => {
+                return Err(Interrupt::Switch(request));
+            }
+            Either::Right(_) => return Err(Interrupt::Ended),
+        }
+    }
+}
+
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Core for RelayCore {
@@ -879,6 +966,7 @@ impl Core for RelayCore {
                     // attempt is abandoned.
                     let mut state = lock(&self.state);
                     state.ready = None;
+                    state.session = None;
                     state.signed_in = false;
                     state.connecting = true;
                     state.attempt += 1;
@@ -1054,21 +1142,24 @@ mod tests {
                 assert_eq!(text(server.recv().await).kind, "session.hello");
                 // After the hello alone the device is not signed in: no audio.
                 wait_until(|| lock(&relay.state).ready.is_some()).await;
-                assert!(!relay.send_binary(vec![9, 8]).await);
+                let session = SessionId(1);
+                assert!(!relay.send_binary(session, vec![9, 8]).await);
                 server
                     .send(Frame::Text(
                         r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}}"#
                             .to_owned(),
                     ))
                     .unwrap();
-                while !relay.send_binary(vec![9, 8]).await {
+                while !relay.send_binary(session, vec![9, 8]).await {
                     wait_until(|| lock(&relay.state).signed_in).await;
                 }
                 match server.recv().await {
                     Some(Frame::Binary(bytes)) => assert_eq!(bytes, vec![9, 8]),
                     other => panic!("expected a binary frame, got {other:?}"),
                 }
-                assert!(relay.send_message(&Ping {}).await);
+                assert!(relay.send_message_in(session, &Ping {}).await);
+                // Another connection's number is refused.
+                assert!(!relay.send_binary(SessionId(2), vec![1]).await);
                 assert_eq!(text(server.recv().await).kind, Ping::TYPE);
 
                 server.send(Frame::Binary(vec![1, 2, 3])).unwrap();
@@ -1084,11 +1175,11 @@ mod tests {
     #[test]
     fn the_session_observer_hears_that_a_connection_ended() {
         let network = Arc::new(FakeNetwork::new());
-        let ended = Arc::new(Mutex::new(0));
-        let sink = Arc::clone(&ended);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
         let relay = Arc::new(
             RelayCore::new(network.clone(), "wss://example/connection")
-                .with_session_observer(move |SessionEvent::Ended| *sink.lock().unwrap() += 1),
+                .with_session_observer(move |event| sink.lock().unwrap().push(event)),
         );
         let bridge = Bridge::new(relay.clone());
 
@@ -1097,13 +1188,109 @@ mod tests {
                 let mut server = network.take_server_end().unwrap();
                 assert_eq!(text(server.recv().await).kind, "session.hello");
                 wait_until(|| lock(&relay.state).ready.is_some()).await;
-                assert_eq!(*ended.lock().unwrap(), 0);
+                assert!(events.lock().unwrap().is_empty());
                 network.cut();
             };
             join!(relay.run(bridge.ui()), script);
         });
 
-        assert_eq!(*ended.lock().unwrap(), 1);
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![SessionEvent::Ended(SessionId(1))]
+        );
+    }
+
+    /// Every send after the hello waits for ever.
+    struct StuckSendNetwork {
+        inner: FakeNetwork,
+    }
+
+    struct StuckSendConnection(Box<dyn Connection>);
+
+    #[async_trait::async_trait]
+    impl Network for StuckSendNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            Ok(Box::new(StuckSendConnection(
+                self.inner.connect(address).await?,
+            )))
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Connection for StuckSendConnection {
+        async fn send(&self, frame: Frame) -> Result<(), heem_core::ports::PortError> {
+            if matches!(&frame, Frame::Text(t) if t.contains("session.hello")) {
+                return self.0.send(frame).await;
+            }
+            futures::future::pending().await
+        }
+
+        fn incoming(&self) -> heem_core::ports::Stream<'static, Frame> {
+            self.0.incoming()
+        }
+
+        async fn close(&self) {
+            self.0.close().await;
+        }
+    }
+
+    #[test]
+    fn a_stalled_send_does_not_hold_up_a_switch_to_another_server() {
+        let network = Arc::new(StuckSendNetwork {
+            inner: FakeNetwork::new(),
+        });
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let relay = Arc::new(
+            RelayCore::waiting(network.clone())
+                .with_sync(SyncClient::new(heem_core::fakes::memory_sync_stores()))
+                .with_session_observer(move |event| sink.lock().unwrap().push(event)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                let mut first = loop {
+                    if let Some(server) = network.inner.take_server_end() {
+                        break server;
+                    }
+                    let polled = std::cell::Cell::new(false);
+                    wait_until(|| polled.replace(true)).await;
+                };
+                assert_eq!(text(first.recv().await).kind, "session.hello");
+                // The welcome starts sync, whose first send never completes.
+                first
+                    .send(Frame::Text(
+                        r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}}"#
+                            .to_owned(),
+                    ))
+                    .unwrap();
+                wait_until(|| events.lock().unwrap().len() == 1).await;
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                let mut second = loop {
+                    if let Some(server) = network.inner.take_server_end() {
+                        break server;
+                    }
+                    let polled = std::cell::Cell::new(false);
+                    wait_until(|| polled.replace(true)).await;
+                };
+                assert_eq!(text(second.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![
+                SessionEvent::SignedIn(SessionId(1)),
+                SessionEvent::Ended(SessionId(1))
+            ]
+        );
     }
 
     #[test]
