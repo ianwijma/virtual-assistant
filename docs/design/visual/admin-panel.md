@@ -259,5 +259,19 @@ Status: agreed.
 - What are the key and the admin page of the setting for the long
   silence that ends a conversation? See
   [summoning](../technical/voice/summoning.md#open-questions).
+- Which household tablet settings does a household tablet's device page
+  hold beyond the agreed mockup
+  ([admin.html](mockups/admin.html), Kitchen tablet)?
+  [The household tablet design](../technical/clients/household-tablet.md)
+  records the night screen (black with a clock, or the figure asleep), the
+  hours for darkening by time, the conversation close time and four
+  pinned areas; the mockup draws Pinned areas and Wallpaper gallery but no
+  night screen, hours or conversation close.
+  Suggested answer: In the Display group, a "Night screen" choice (Clock /
+  Figure asleep) and, when "Light and dark" is "By time", two time fields
+  "Dark from" and "Light from"; in "Cards and figure" a row "Conversation
+  closes after" in seconds (30 by default, following the household);
+  "Pinned areas" as drawn in the mockup; "Wallpaper gallery" left to the
+  wallpapers package. A preview picture is made before this is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
