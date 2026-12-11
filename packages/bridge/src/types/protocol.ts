@@ -1471,9 +1471,13 @@ transcript: string, };
 
 export type SetupSpeech = { 
 /**
- * The speech provider.
+ * The speech to text provider, for example `local`.
  */
-provider: string, 
+speech_to_text_provider: string, 
+/**
+ * The text to speech provider, for example `local`.
+ */
+text_to_speech_provider: string, 
 /**
  * The language, for example `en`.
  */
