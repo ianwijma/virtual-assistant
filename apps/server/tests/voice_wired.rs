@@ -454,6 +454,71 @@ async fn closed_connection_mid_answer_leaves_no_window() {
     setup.server.shutdown().await;
 }
 
+// The device reconnects while its old connection is still open, and then the old one ends
+// late. The new connection's voice is not touched: a wake word turn is answered, and
+// speech without the wake word afterwards gets nothing.
+#[tokio::test]
+async fn an_old_connections_late_end_leaves_the_new_connection_alone() {
+    // The first recogniser is the old connection's, which hears nothing.
+    let mut setup = setup(vec!["", "Hey Jeff, what time is it", "we should buy milk"]).await;
+    // The voice loop of a connection starts with its first sound.
+    say(&mut setup.client, 0, 1).await;
+    let mut reconnected = TestClient::connect(&setup.server).await;
+    reconnected.hello(Some(&setup.credential)).await;
+    say(&mut reconnected, 0, 1).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // The old connection ends only now.
+    drop(setup.client);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    say(&mut reconnected, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut reconnected,
+        &mut heard,
+        Duration::from_secs(8),
+        |heard| {
+            heard
+                .texts
+                .iter()
+                .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+    // The device has played all of it.
+    reconnected
+        .send(&Played {
+            samples_played: 100_000_000,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    collect(
+        &mut reconnected,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| heard.states.last() == Some(&DeviceState::Idle),
+    )
+    .await;
+    let answer = heard.assistant_text();
+    assert!(answer.contains("It is half past three."), "{answer}");
+    assert_eq!(heard.states.last(), Some(&DeviceState::Idle));
+
+    say(&mut reconnected, 6, 4).await;
+    let mut overheard = Heard::default();
+    collect(
+        &mut reconnected,
+        &mut overheard,
+        Duration::from_millis(800),
+        |_| false,
+    )
+    .await;
+    assert!(overheard.texts.is_empty(), "{:?}", overheard.texts.len());
+    assert!(overheard.states.is_empty(), "{:?}", overheard.states);
+    assert_eq!(overheard.binaries, 0);
+    setup.server.shutdown().await;
+}
+
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
 // device goes Idle: the word is not the start of a request (decision 1414).
 #[tokio::test]
