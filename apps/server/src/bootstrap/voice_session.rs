@@ -240,7 +240,9 @@ impl VoiceWiring {
         // turns the loop's `Listening` into the summoner's state.
         let (parts, tagged_sink) = attach(parts, state_sink.clone(), offer, context);
         state_sink.set_upper(tagged_sink.clone());
-        Some(VoiceSession::start(parts, tagged_sink).with_muted(muted))
+        let session = VoiceSession::start(parts, tagged_sink);
+        state_sink.set_played_out(session.played_out_reporter());
+        Some(session.with_muted(muted))
     }
 
     /// Start a call on the device: it listens at once and the next speech is the request,
@@ -1111,6 +1113,8 @@ struct TurnState {
     /// The call ended while a turn was still open: everything the loop sends is dropped
     /// until the loop finishes that turn, whatever starts in between.
     draining: bool,
+    /// The loop was already told, in this drain, that the old turn is played out.
+    reported: bool,
 }
 
 /// The sink of one device. It tells the summoner's state to the device in place of the
@@ -1128,6 +1132,8 @@ pub struct DeviceStateSink {
     turns: Mutex<TurnState>,
     /// The sink the session sends through, set once the tags are attached.
     upper: OnceLock<Arc<dyn VoiceSink>>,
+    /// Tells the loop the answer in progress is played out, set once the session started.
+    played_out: OnceLock<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl DeviceStateSink {
@@ -1145,7 +1151,13 @@ impl DeviceStateSink {
             listen_heard: AtomicBool::new(false),
             turns: Mutex::new(TurnState::default()),
             upper: OnceLock::new(),
+            played_out: OnceLock::new(),
         }
+    }
+
+    /// Where to report a dropped turn as played out.
+    fn set_played_out(&self, report: Arc<dyn Fn() + Send + Sync>) {
+        let _ = self.played_out.set(report);
     }
 
     /// The sink that sends through this one, used to say where the device is now.
@@ -1231,6 +1243,7 @@ impl DeviceStateSink {
             turns.generation += 1;
             if turns.turn_open {
                 turns.draining = true;
+                turns.reported = false;
             }
         }
         if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
@@ -1261,6 +1274,15 @@ impl DeviceStateSink {
 impl VoiceSink for DeviceStateSink {
     fn send_binary(&self, bytes: Vec<u8>) {
         if self.drops_late_output() {
+            // A frame was sent, so the old turn has begun to speak, and the device will
+            // never report it played: say so once, which lets the loop end that turn.
+            let first = {
+                let mut turns = self.turns.lock().unwrap();
+                turns.draining && !std::mem::replace(&mut turns.reported, true)
+            };
+            if first && let Some(report) = self.played_out.get() {
+                report();
+            }
             return;
         }
         self.inner.send_binary(bytes);
