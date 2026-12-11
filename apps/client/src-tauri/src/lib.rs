@@ -33,8 +33,12 @@ use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The page, for `HEEM_CLIENT_WALK`: the page walks itself through the
 /// screens, for screenshots. Empty or `1` is the plain walk, anything else
-/// names a variant, such as `refused` or `household`.
+/// names a variant, such as `refused` or `household`. In development builds
+/// only: a release always opens the plain page.
 fn page() -> String {
+    if !cfg!(debug_assertions) {
+        return "index.html".to_owned();
+    }
     match std::env::var("HEEM_CLIENT_WALK") {
         Err(_) => "index.html".to_owned(),
         Ok(walk) if walk.is_empty() || walk == "1" => "index.html?walk".to_owned(),
@@ -42,10 +46,12 @@ fn page() -> String {
     }
 }
 
-/// Whether the fake core answers: for a walk, or when asked for.
+/// Whether the fake core answers: for a walk, or when asked for. In
+/// development builds only: a release always uses the real core.
 fn use_fake_core() -> bool {
-    std::env::var_os("HEEM_CLIENT_WALK").is_some()
-        || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1")
+    cfg!(debug_assertions)
+        && (std::env::var_os("HEEM_CLIENT_WALK").is_some()
+            || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1"))
 }
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
