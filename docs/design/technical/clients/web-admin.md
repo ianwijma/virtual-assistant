@@ -230,6 +230,17 @@ a person said.
   that run at the same time overlap.
 - **A screen that an assistant composed** is recorded in it. See
   [A2UI](../a2ui.md).
+- **Clicking a row of the Requests log opens the page of that request,**
+  with its bars. It is part of "Admin pages: logs".
+- **The Audit log has no "Kind of thing" filter chip** until the backend
+  can filter by kind. All four logs filter by person, device and time.
+  The time filter offers Any time, Today, Last 7 days, Last 30 days and a
+  custom range. The four logs sit flat in the side bar after Vault. See
+  [the admin panel](../../visual/admin-panel.md).
+- **A request row shows the device name** where the mockup shows the
+  request's first words, because the stored timeline holds no words.
+- **A timeline step is a point in time.** A step's bar length is the time
+  until the next step, and the last step has no length.
 
 ## The audit log
 
@@ -275,6 +286,11 @@ Every admin read or change of another person's data is in the access log.
   optional `before` position: the time and the entry id (as tie-break) of
   the last entry of the previous page. The reply says whether older
   entries exist.
+- **Older entries load on scroll.** When the admin reaches the end of a
+  log's list and the reply says older entries exist, the page asks the
+  next 200 with `before` and adds them below. A small line "Loading older
+  entries…" shows at the end while they load. This holds for all four
+  logs.
 
 ## First-run setup
 
