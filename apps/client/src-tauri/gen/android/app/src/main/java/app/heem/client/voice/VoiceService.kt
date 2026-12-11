@@ -19,7 +19,6 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
-import app.heem.client.HeemApplication
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -31,8 +30,8 @@ import uniffi.heem_bridge.voiceSpeechWritten
 // Keeps the microphone open while the screen is off and streams it to the
 // server through the Rust relay, and plays the speech frames the server sends
 // back. The Rust side (UniFFI) does the echo removal and the talking to the
-// server; this class only moves audio. The application class owns the one
-// relay listener and hands speech and state to this service while it runs.
+// server; this class only moves audio. VoiceNotifications owns the one relay
+// listener and hands speech and state to this service while it runs.
 //
 // Audio is 16 kHz mono 16-bit little-endian in frames of 20 ms (640 bytes).
 class VoiceService : Service() {
@@ -168,7 +167,7 @@ class VoiceService : Service() {
   }
 
   private fun ongoingNotification(): Notification =
-    NotificationCompat.Builder(this, HeemApplication.CHANNEL_VOICE)
+    NotificationCompat.Builder(this, VoiceNotifications.CHANNEL_VOICE)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
       .setContentTitle("Listening")
       .setOngoing(true)
