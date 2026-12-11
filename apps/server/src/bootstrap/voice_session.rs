@@ -326,7 +326,13 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let device = &self.origin.actor.device;
         let turn = match self
             .conversations
-            .spoken(self.origin.clone(), self.assistant.clone(), request_text)
+            // The tag section is filled in by the startup's tag offer (decision 1385).
+            .spoken(
+                self.origin.clone(),
+                self.assistant.clone(),
+                request_text,
+                String::new(),
+            )
             .await
         {
             Ok(turn) => turn,
