@@ -284,18 +284,29 @@ function createRouting(bridge: Bridge) {
       ]);
     }
     const personOwner = { type: "person", person: person.id };
-    const quiet = quietOf(await readSetting(bridge, personOwner, QUIET_KEY));
+    const storedQuiet = await readSetting(bridge, personOwner, QUIET_KEY);
+    const quiet = quietOf(storedQuiet);
     if (
       quiet.quietFrom !== routing.quietFrom ||
       quiet.quietTo !== routing.quietTo
     ) {
+      // The page edits only the first window: the others stay as stored.
+      const [first, ...otherWindows] =
+        (storedQuiet as WindowsValue)?.windows ?? [];
       const start = minuteOfTime(routing.quietFrom);
       const end = minuteOfTime(routing.quietTo) % 1440;
       await writeSetting(bridge, personOwner, QUIET_KEY, {
         windows:
           start === end
-            ? []
-            : [{ weekdays: ALL_DAYS, start_minute: start, end_minute: end }],
+            ? otherWindows
+            : [
+                {
+                  weekdays: first?.weekdays ?? ALL_DAYS,
+                  start_minute: start,
+                  end_minute: end,
+                },
+                ...otherWindows,
+              ],
       });
     }
     return load(personEmail);
