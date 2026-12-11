@@ -168,7 +168,7 @@ pub struct RelayCore {
     network: Arc<dyn Network>,
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
     /// Where the sign-in is kept, when the host gives a store.
     sign_in_store: Option<Arc<dyn SignInStore>>,
     /// Where the page location is kept, when the host gives a store.
@@ -204,13 +204,96 @@ type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 pub struct SessionId(pub u64);
 
 /// What happened to a connection, for the host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionEvent {
+    /// A connection became ready. The handle is bound to that connection.
+    Started(SessionSender),
     /// The server signed the device in on this connection.
     SignedIn(SessionId),
     /// A connection that had been opened ended: it dropped, was closed,
     /// failed after the hello, or was replaced by a connect to another server.
     Ended(SessionId),
+}
+
+/// Sends on one connection of the relay, as long as it is the ready one.
+#[derive(Clone)]
+pub struct SessionSender {
+    state: Arc<Mutex<State>>,
+    connection: Arc<dyn Connection>,
+    session: SessionId,
+}
+
+impl std::fmt::Debug for SessionSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionSender")
+            .field("session", &self.session)
+            .finish()
+    }
+}
+
+/// Two handles are equal when they are bound to the same connection number.
+impl PartialEq for SessionSender {
+    fn eq(&self, other: &Self) -> bool {
+        self.session == other.session
+    }
+}
+
+impl Eq for SessionSender {}
+
+impl SessionSender {
+    /// A handle on `connection`, ready and signed in, for tests of the host.
+    #[cfg(all(test, feature = "android-voice"))]
+    pub(crate) fn for_test(connection: Arc<dyn Connection>) -> Self {
+        let session = SessionId(1);
+        let state = State {
+            ready: Some(connection.clone()),
+            session: Some(session),
+            signed_in: true,
+            ..State::default()
+        };
+        Self {
+            state: Arc::new(Mutex::new(state)),
+            connection,
+            session,
+        }
+    }
+
+    /// Whether the connection is still the relay's ready one.
+    fn is_ready(&self, state: &State) -> bool {
+        state.session == Some(self.session)
+            && (state.ready.as_ref()).is_some_and(|ready| Arc::ptr_eq(ready, &self.connection))
+    }
+
+    /// Send a binary frame. False when the connection is no longer the ready
+    /// one, the device is not signed in on it, or the send failed.
+    pub async fn send_binary(&self, bytes: Vec<u8>) -> bool {
+        {
+            let state = lock(&self.state);
+            if !state.signed_in || !self.is_ready(&state) {
+                return false;
+            }
+        }
+        self.connection.send(Frame::Binary(bytes)).await.is_ok()
+    }
+
+    /// Send a message with a new wire id. False when the connection is no
+    /// longer the ready one, or the send failed.
+    pub async fn send_message<M: Message>(&self, message: &M) -> bool {
+        let id = {
+            let mut state = lock(&self.state);
+            if !self.is_ready(&state) {
+                return false;
+            }
+            state.wire_ids.next()
+        };
+        let Some(text) = Envelope::new(id, message)
+            .ok()
+            .and_then(|e| e.to_json().ok())
+        else {
+            return false;
+        };
+        self.connection.send(Frame::Text(text)).await.is_ok()
+    }
 }
 
 /// A `session.connect` of the UI: its id, the server, and its attempt number.
@@ -237,10 +320,10 @@ impl RelayCore {
         Self {
             network,
             address,
-            state: Mutex::new(State {
+            state: Arc::new(Mutex::new(State {
                 connecting: true,
                 ..State::default()
-            }),
+            })),
             sign_in_store: None,
             last_page_store: None,
             sync: None,
@@ -315,6 +398,32 @@ impl RelayCore {
         if let Some(observer) = &self.session_observer {
             observer(event);
         }
+    }
+
+    /// Tell the host that a connection is ready.
+    fn session_started(&self, connection: &Arc<dyn Connection>, session: SessionId) {
+        if let Some(observer) = &self.session_observer {
+            observer(SessionEvent::Started(self.sender_for(connection, session)));
+        }
+    }
+
+    fn sender_for(&self, connection: &Arc<dyn Connection>, session: SessionId) -> SessionSender {
+        SessionSender {
+            state: Arc::clone(&self.state),
+            connection: Arc::clone(connection),
+            session,
+        }
+    }
+
+    /// A handle bound to the connection that is ready now, or none. Its sends
+    /// fail once that connection is no longer the ready one, so nothing sent
+    /// through it can reach a later connection.
+    pub fn session_sender(&self) -> Option<SessionSender> {
+        let (connection, session) = {
+            let state = lock(&self.state);
+            (state.ready.clone()?, state.session?)
+        };
+        Some(self.sender_for(&connection, session))
     }
 
     /// The capabilities the hello carries. The default is a screen and text input.
@@ -596,6 +705,7 @@ impl RelayCore {
         // Flush what the UI queued. The connection becomes ready under the
         // same lock that finds the queue empty, so no envelope is stranded.
         // A replaced attempt leaves the queue to the newer one.
+        let mut became_ready = false;
         loop {
             let next = {
                 let mut state = lock(&self.state);
@@ -605,6 +715,7 @@ impl RelayCore {
                     state.ready = Some(Arc::clone(&connection));
                     state.session = Some(session_id);
                     state.was_ready = true;
+                    became_ready = true;
                     break;
                 } else {
                     let envelope = state.waiting.remove(0);
@@ -623,6 +734,9 @@ impl RelayCore {
             }
         }
 
+        if became_ready {
+            self.session_started(&connection, session_id);
+        }
         let mut sync_run = SyncRun {
             generation: lock(&self.state).sign_in_generation,
             ..SyncRun::default()
@@ -1215,8 +1329,13 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&events);
         let relay = Arc::new(
-            RelayCore::new(network.clone(), "wss://example/connection")
-                .with_session_observer(move |event| sink.lock().unwrap().push(event)),
+            RelayCore::new(network.clone(), "wss://example/connection").with_session_observer(
+                move |event| {
+                    if !matches!(event, SessionEvent::Started(_)) {
+                        sink.lock().unwrap().push(event);
+                    }
+                },
+            ),
         );
         let bridge = Bridge::new(relay.clone());
 
@@ -1227,7 +1346,7 @@ mod tests {
                 wait_until(|| lock(&relay.state).ready.is_some()).await;
                 assert!(events.lock().unwrap().is_empty());
                 network.cut();
-                wait_until(|| *ended.lock().unwrap() == 1).await;
+                wait_until(|| events.lock().unwrap().len() == 1).await;
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
@@ -1285,7 +1404,11 @@ mod tests {
         let relay = Arc::new(
             RelayCore::waiting(network.clone())
                 .with_sync(SyncClient::new(heem_core::fakes::memory_sync_stores()))
-                .with_session_observer(move |event| sink.lock().unwrap().push(event)),
+                .with_session_observer(move |event| {
+                    if !matches!(event, SessionEvent::Started(_)) {
+                        sink.lock().unwrap().push(event);
+                    }
+                }),
         );
         let bridge = Bridge::new(relay.clone());
         let _got = collect(&bridge);
@@ -1329,6 +1452,30 @@ mod tests {
                 SessionEvent::Ended(SessionId(1))
             ]
         );
+    }
+
+    #[test]
+    fn a_send_through_a_dead_session_handle_fails() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let handle = relay.session_sender().unwrap();
+                assert!(handle.send_message(&Ping {}).await);
+                assert_eq!(text(server.recv().await).kind, Ping::TYPE);
+                // The connection ends: the handle is dead.
+                network.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                assert!(!handle.send_message(&Ping {}).await);
+                assert!(!handle.send_binary(vec![1]).await);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     #[test]
