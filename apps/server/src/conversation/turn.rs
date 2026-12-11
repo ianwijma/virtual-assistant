@@ -36,7 +36,7 @@ fn chat(role: ChatRole, text: &str) -> ChatMessage {
 }
 
 /// An entry to save for this turn.
-fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry {
+pub(super) fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry {
     NewEntry {
         role,
         text,
@@ -114,7 +114,7 @@ impl Conversations {
     }
 
     /// The end of every turn: a failure is shown and saved, and the device goes idle.
-    fn end_turn(
+    pub(super) fn end_turn(
         &self,
         from: &TurnOrigin,
         mut out: Output,
@@ -157,7 +157,7 @@ impl Conversations {
 
     /// Save a fixed sentence as the assistant's entry of the turn, so the next
     /// request alternates between the person and the assistant.
-    fn save_said(&self, from: &TurnOrigin, conversation: &str, sentence: &str) {
+    pub(super) fn save_said(&self, from: &TurnOrigin, conversation: &str, sentence: &str) {
         let saved = self.store.append(
             conversation,
             entry(from, ChatRole::Assistant, sentence.to_string()),
@@ -168,7 +168,7 @@ impl Conversations {
     }
 
     /// The typed turn. `saved_in` is set to the conversation once the typed entry is saved.
-    async fn converse(
+    pub(super) async fn converse(
         &self,
         from: &TurnOrigin,
         typed: &Typed,
@@ -386,7 +386,7 @@ impl Conversations {
                 if !out.has_said() {
                     return Err(PortError::other("the model ended without any words"));
                 }
-                if !reply.is_empty() {
+                if !reply.is_empty() && !out.skip_final_answer {
                     self.store
                         .append(conversation, entry(from, ChatRole::Assistant, reply))?;
                 }

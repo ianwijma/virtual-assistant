@@ -1,0 +1,144 @@
+//! The spoken turn: the voice loop sends the words it heard, and the answer comes
+//! back as a stream of text pieces. The rules are those of the typed turn.
+
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+
+use futures::FutureExt;
+use heem_core::ports::ai::ChatRole;
+use heem_core::ports::{PortError, Stream, boxed};
+use heem_protocol::Envelope;
+use heem_protocol::ids::AssistantId;
+use heem_protocol::voice::{Speaker, Typed, VoiceText};
+use heem_voice::stream::AnswerOutcome;
+use tokio::sync::{mpsc, oneshot};
+
+use super::output::Output;
+use super::turn::entry;
+use super::{Conversations, ReplySink, TurnOrigin};
+
+/// A spoken turn that is running. Read the pieces, then call `ending.finish`.
+pub struct SpokenTurn {
+    /// The answer's text pieces, as they come. The stream ends when the answer is
+    /// complete. Dropping it cancels the turn.
+    pub pieces: Stream<'static, String>,
+    /// How to tell the conversation what was heard.
+    pub ending: SpokenEnding,
+}
+
+/// Ends a spoken turn: saves what was heard.
+pub struct SpokenEnding {
+    outcome: oneshot::Sender<AnswerOutcome>,
+    saved: oneshot::Receiver<()>,
+}
+
+impl SpokenEnding {
+    /// The answer is over. The conversation keeps only what was heard, and the
+    /// next turn of the same person and assistant may start when this returns.
+    pub async fn finish(self, outcome: AnswerOutcome) {
+        if self.outcome.send(outcome).is_ok() {
+            let _ = self.saved.await;
+        }
+    }
+}
+
+/// Passes the assistant's words on as pieces. The rest of what a turn sends to a
+/// device is not needed here.
+struct PiecesSink(mpsc::UnboundedSender<String>);
+
+impl ReplySink for PiecesSink {
+    fn send(&self, envelope: Envelope) {
+        if let Some(Ok(text)) = envelope.decode::<VoiceText>()
+            && text.from == Speaker::Assistant
+        {
+            let _ = self.0.send(text.append);
+        }
+    }
+}
+
+impl Conversations {
+    /// Run one spoken turn: `request_text` is what the person said.
+    ///
+    /// The same rules as [`Self::typed`]: one turn at a time for a person and
+    /// assistant, the same history and tools. A failed turn yields the fixed
+    /// sentence as its answer, so it is spoken. The turn keeps the conversation
+    /// until [`SpokenEnding::finish`] is called or the turn is dropped.
+    pub async fn spoken(
+        self: &Arc<Self>,
+        from: TurnOrigin,
+        assistant: AssistantId,
+        request_text: String,
+    ) -> Result<SpokenTurn, PortError> {
+        let (piece_sender, piece_receiver) = mpsc::unbounded_channel::<String>();
+        let (outcome_sender, outcome_receiver) = oneshot::channel::<AnswerOutcome>();
+        let (saved_sender, saved_receiver) = oneshot::channel::<()>();
+        let conversations = self.clone();
+        tokio::spawn(async move {
+            let key = (assistant.clone(), from.actor.person.clone());
+            let lock = conversations
+                .locks
+                .lock()
+                .unwrap()
+                .entry(key)
+                .or_default()
+                .clone();
+            let _one_at_a_time = lock.lock_owned().await;
+            let typed = Typed {
+                assistant,
+                text: request_text,
+            };
+            let mut out = Output::new(Arc::new(PiecesSink(piece_sender.clone())));
+            out.skip_final_answer = true;
+            let mut conversation = None;
+            let outcome = {
+                let turn = AssertUnwindSafe(conversations.converse(
+                    &from,
+                    &typed,
+                    &mut out,
+                    &mut conversation,
+                ))
+                .catch_unwind();
+                tokio::select! {
+                    outcome = turn => outcome,
+                    // The pieces were dropped: the answer is cancelled.
+                    _ = piece_sender.closed() => return,
+                }
+            };
+            let failed = !matches!(outcome, Ok(Ok(())));
+            conversations.end_turn(&from, out, conversation.clone(), outcome, "a spoken turn");
+            // The pieces end here.
+            drop(piece_sender);
+            // A failed turn saved its sentence already.
+            let Some(conversation) = conversation.filter(|_| !failed) else {
+                return;
+            };
+            let Ok(heard) = outcome_receiver.await else {
+                return;
+            };
+            let heard_text = match heard {
+                AnswerOutcome::Completed { answer_text } => answer_text,
+                AnswerOutcome::Interrupted { heard_text } => heard_text,
+            };
+            if !heard_text.is_empty() {
+                let saved = conversations
+                    .store
+                    .append(&conversation, entry(&from, ChatRole::Assistant, heard_text));
+                if let Err(error) = saved {
+                    tracing::warn!("what was heard of a spoken answer was not saved: {error}");
+                }
+            }
+            let _ = saved_sender.send(());
+        });
+        let pieces = boxed(futures::stream::unfold(
+            piece_receiver,
+            |mut receiver| async move { receiver.recv().await.map(|piece| (piece, receiver)) },
+        ));
+        Ok(SpokenTurn {
+            pieces,
+            ending: SpokenEnding {
+                outcome: outcome_sender,
+                saved: saved_receiver,
+            },
+        })
+    }
+}

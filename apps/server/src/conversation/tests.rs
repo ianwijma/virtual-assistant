@@ -860,3 +860,77 @@ async fn an_hour_counts_as_an_hour_and_zero_is_ignored() {
         Duration::from_secs(300)
     );
 }
+
+#[tokio::test]
+async fn a_spoken_turn_streams_pieces_and_keeps_only_what_was_heard() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let providers = AiProviders::new(vault);
+    providers.insert(
+        "scripted",
+        Arc::new(ScriptedAiProvider::new(vec![vec![
+            AiEvent::Text("First clause.".to_string()),
+            AiEvent::Text(" Second clause.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ]])),
+    );
+    let conversations = Arc::new(Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+    ));
+    let origin = person_origin();
+
+    let turn = conversations
+        .spoken(origin.clone(), assistant.id.clone(), "Hello".to_string())
+        .await
+        .unwrap();
+    let pieces: Vec<String> = turn.pieces.collect().await;
+    assert_eq!(pieces, ["First clause.", " Second clause."]);
+    turn.ending
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: "First clause.".to_string(),
+        })
+        .await;
+
+    let conversation = conversations
+        .store
+        .continue_or_start(
+            &assistant.id,
+            origin.actor.person.as_ref(),
+            DEFAULT_CONVERSATION_MEMORY,
+        )
+        .unwrap();
+    let history: Vec<(ChatRole, String)> = conversations
+        .store
+        .messages(&conversation)
+        .unwrap()
+        .into_iter()
+        .map(|message| (message.role, message.text))
+        .collect();
+    assert_eq!(
+        history,
+        [
+            (ChatRole::User, "Hello".to_string()),
+            (ChatRole::Assistant, "First clause.".to_string()),
+        ]
+    );
+}

@@ -22,6 +22,8 @@ pub(super) struct Output {
     step_said: String,
     /// The turn asked an approval or a question.
     pub(super) asked_approval: bool,
+    /// The turn's last answer is not saved by the turn: the caller saves what was heard.
+    pub(super) skip_final_answer: bool,
 }
 
 impl Output {
@@ -35,6 +37,7 @@ impl Output {
             said: String::new(),
             step_said: String::new(),
             asked_approval: false,
+            skip_final_answer: false,
         }
     }
 
