@@ -895,7 +895,8 @@ impl Session {
     }
 
     /// End the call. Without a voice loop there is nothing to close, but the device is
-    /// still told the conversation is closed.
+    /// still told the conversation is closed. The ended session sends nothing more: it is
+    /// dropped, and a fresh one starts for the next call.
     fn on_call_end(&mut self, re: MessageId) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
@@ -907,17 +908,12 @@ impl Session {
             .end_call(&principal.device, self.connection)
         {
             self.send(&Closed {});
-        } else if let Some(voice_session) = &self.voice_session {
-            // The device stopped on the Idle it was sent and drops later frames, so it
-            // never reports the end of an answer that was playing. Report all of it
-            // played, so the loop finishes that turn and the next call can begin.
-            voice_session.on_played(
-                PlaybackPosition {
-                    samples_played: u64::MAX,
-                    output_delay_ms: 0,
-                },
-                true,
-            );
+        } else {
+            // Dropping it ends its loop, which cuts a running answer and a held request.
+            self.voice_session = None;
+            // The next call must not wait for the retry time.
+            self.voice_tried_at = None;
+            self.start_voice_session(None);
         }
     }
 

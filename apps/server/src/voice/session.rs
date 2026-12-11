@@ -134,21 +134,6 @@ impl VoiceSession {
         });
     }
 
-    /// A function that reports the answer in progress as played out, for a turn of an
-    /// ended call. It holds only the reports channel, so it makes no reference cycle.
-    pub fn played_out_reporter(&self) -> Arc<dyn Fn() + Send + Sync> {
-        let reports = self.reports.clone();
-        Arc::new(move || {
-            let _ = reports.unbounded_send(LoopInput::Played {
-                position: PlaybackPosition {
-                    samples_played: u64::MAX,
-                    output_delay_ms: 0,
-                },
-                playback_stopped: true,
-            });
-        })
-    }
-
     /// The connection is closed: the loop ends once it has handled what is queued.
     pub fn close(&self) {
         self.inputs.lock().unwrap().close_channel();
