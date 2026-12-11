@@ -19,7 +19,7 @@ use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice}
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
-use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
+use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
 use heem_protocol::ids::Credential;
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
@@ -842,11 +842,35 @@ async fn enrolment_is_kept_after_a_restart() {
     client.set_mail_account(&sink).await;
     client.sign_in_personal(&sink, "admin@example.org").await;
     server.state.voice.set_engines(fake_engines());
+    server
+        .state
+        .assistants
+        .create(NewAssistant {
+            wake_phrases: vec![AssistantWakePhrase {
+                phrase: "Hey Jeff".to_string(),
+                other_spellings: Vec::new(),
+            }],
+            ..NewAssistant::default_household("Jeff", "scripted", "test-model")
+        })
+        .unwrap();
 
     // Five recordings of one wake word and the five sentences.
     let sound = vec![AudioFrame {
         samples: vec![1000; FRAME_SAMPLES],
     }];
+    // Sentences only: the wake word the server asks for is missing.
+    let sentences_only = (0..5)
+        .map(|index| EnrolmentRecording {
+            kind: RecordingKind::Sentence { index },
+            frames: sound.clone(),
+        })
+        .collect();
+    let refused: EnrolmentRefused = client
+        .ask(&Submit {
+            recordings: sentences_only,
+        })
+        .await;
+    assert_eq!(refused.reason, "too few recordings");
     let mut recordings = Vec::new();
     for _ in 0..5 {
         recordings.push(EnrolmentRecording {

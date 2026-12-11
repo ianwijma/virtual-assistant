@@ -51,7 +51,9 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
-use crate::enrolment::{EnrolmentRecording, EnrolmentRequirements, RecordingKind};
+use crate::enrolment::{
+    EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
+};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -665,31 +667,52 @@ impl Session {
         Ok(true)
     }
 
-    /// Start a typed turn. It runs in its own task, so the reply streams and the
-    /// connection keeps reading.
-    /// The person's recordings of their voice. Made into a voiceprint off the
-    /// session loop; the answer comes back through the connection's commands.
+    /// Enrol the person's voice from their recordings. Made into a voiceprint off
+    /// the session loop; the answer comes back through the connection's commands.
     fn on_enrolment_submit(&mut self, re: MessageId, submit: WireSubmit) {
-        let Some(person) = self.principal.as_ref().and_then(|p| p.person.clone()) else {
+        let Some(principal) = self.principal.as_ref() else {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
-        let Some(enrolment) = self.state.voice.enrolment() else {
-            self.reply(
-                re,
-                &WireRefused {
-                    reason: "voice is not available".to_string(),
-                },
-            );
+        let Some(person) = principal.person.clone() else {
+            self.deny(re, NOT_SIGNED_IN);
             return;
         };
-        let mut wake_words: Vec<String> = Vec::new();
+        let device = principal.device.clone();
+        let Some(enrolment) = self.state.voice.enrolment() else {
+            self.refuse_enrolment(re, "voice is not available");
+            return;
+        };
+        // The server decides which wake words must be recorded: the first spelling of
+        // every wake phrase of the assistants the person can talk to.
+        let wake_words: Vec<String> = match self.state.assistants.assigned_to(&device) {
+            Ok(assigned) => assigned
+                .into_iter()
+                .flat_map(|assistant| assistant.wake_phrases)
+                .filter_map(|phrase| phrase.spellings.into_iter().next())
+                .fold(Vec::new(), |mut words, word| {
+                    if !words.contains(&word) {
+                        words.push(word);
+                    }
+                    words
+                }),
+            Err(error) => {
+                tracing::warn!("the wake words to record could not be read: {error}");
+                self.refuse_enrolment(re, "enrolment failed");
+                return;
+            }
+        };
+        if wake_words.is_empty() {
+            self.refuse_enrolment(re, "no wake word to record");
+            return;
+        }
         let mut recordings = Vec::new();
         for recording in submit.recordings {
             let kind = match recording.kind {
                 WireRecordingKind::WakeWord { phrase } => {
+                    // A recording of a phrase that needs none is ignored.
                     if !wake_words.contains(&phrase) {
-                        wake_words.push(phrase.clone());
+                        continue;
                     }
                     RecordingKind::WakeWord(phrase)
                 }
@@ -715,11 +738,16 @@ impl Session {
                 Ok(_) => Envelope::reply(id, re, &WireDone {}),
                 Err(error) => {
                     tracing::warn!("an enrolment was refused: {error:?}");
+                    let reason = match error {
+                        EnrolmentError::TooFewWakeWordRecordings { .. }
+                        | EnrolmentError::TooFewSentenceRecordings { .. } => "too few recordings",
+                        _ => "enrolment failed",
+                    };
                     Envelope::reply(
                         id,
                         re,
                         &WireRefused {
-                            reason: error.to_string(),
+                            reason: reason.to_string(),
                         },
                     )
                 }
@@ -736,29 +764,28 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
-        let Some(enrolment) = self.state.voice.enrolment() else {
-            self.reply(
-                re,
-                &WireRefused {
-                    reason: "voice is not available".to_string(),
-                },
-            );
-            return;
-        };
-        match enrolment.delete(&person) {
+        // Deleting needs no engines: it goes to the voice store directly.
+        match self.state.voice_store.delete_person(&person) {
             Ok(()) => self.reply(re, &WireDone {}),
             Err(error) => {
                 tracing::warn!("an enrolment could not be deleted: {error}");
-                self.reply(
-                    re,
-                    &WireRefused {
-                        reason: "the voice could not be deleted".to_string(),
-                    },
-                );
+                self.refuse_enrolment(re, "the voice could not be deleted");
             }
         }
     }
 
+    /// Answer an enrolment message with a refusal.
+    fn refuse_enrolment(&mut self, re: MessageId, reason: &str) {
+        self.reply(
+            re,
+            &WireRefused {
+                reason: reason.to_string(),
+            },
+        );
+    }
+
+    /// Start a typed turn. It runs in its own task, so the reply streams and the
+    /// connection keeps reading.
     fn on_typed(&mut self, re: MessageId, typed: &Typed) -> Result<(), PortError> {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
