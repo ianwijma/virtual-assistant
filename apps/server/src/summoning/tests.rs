@@ -367,6 +367,45 @@ fn a_refused_request_closes_its_conversation() {
 }
 
 #[test]
+fn a_closed_connection_ends_any_state_in_idle_and_logs_it_once() {
+    let (mut summoner, clock, log) = setup();
+    let hall = device("hall");
+    // Already Idle: nothing changes, nothing is logged.
+    summoner.on_connection_closed(&hall);
+    assert!(log.entries().is_empty());
+
+    // Choosing: the device leaves the round, so the round picks nobody.
+    summoner.on_wake(&hall, wake("heem", 0.9));
+    summoner.on_connection_closed(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    clock.advance(200);
+    summoner.tick();
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+
+    // Listening, after a talk-over, ends in Idle too.
+    summoner.on_wake(&hall, wake("heem", 0.9));
+    clock.advance(200);
+    summoner.tick();
+    assert_eq!(summoner.state(&hall), SummoningState::Listening);
+    summoner.on_connection_closed(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+
+    let closed = log
+        .entries()
+        .into_iter()
+        .filter(|e| e.reason == SummoningReason::ConnectionClosed)
+        .count();
+    assert_eq!(closed, 2);
+    summoner.on_connection_closed(&hall);
+    let closed_after = log
+        .entries()
+        .into_iter()
+        .filter(|e| e.reason == SummoningReason::ConnectionClosed)
+        .count();
+    assert_eq!(closed_after, 2);
+}
+
+#[test]
 fn a_device_can_have_its_own_speaker_wait() {
     let (mut summoner, clock, _log) = setup();
     let hall = device("hall");

@@ -583,6 +583,27 @@ impl Summoner {
         }
     }
 
+    /// The device's connection closed: whatever the state, the device goes
+    /// Idle. A choosing round forgets the device, and its follow-up and
+    /// listening end with the state. Nothing changes, and nothing is logged,
+    /// when the device is already Idle.
+    pub fn on_connection_closed(&mut self, device: &DeviceId) {
+        if self.state(device) == SummoningState::Idle {
+            return;
+        }
+        for round in self.rounds.values_mut() {
+            round
+                .candidates
+                .retain(|candidate| &candidate.device != device);
+        }
+        self.rounds.retain(|_, round| !round.candidates.is_empty());
+        self.change(
+            device,
+            SummoningState::Idle,
+            SummoningReason::ConnectionClosed,
+        );
+    }
+
     /// A timer or an alarm started to ring.
     pub fn on_ring(&mut self, device: &DeviceId, kind: RingKind) {
         self.slot(device).ring_kind = Some(kind);
