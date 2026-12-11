@@ -204,7 +204,7 @@ are a plain list under the search field.
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
 - **The voice and the model of an assistant are chosen with one
-  selector** (reading, see "Open questions"), a core component of the
+  selector,** a core component of the
   catalog: a compact button that shows the provider and the chosen name,
   and a popup (a sheet on a phone) with the providers, a search box and a
   list whose rows are chosen with a click; a voice can be played as a
@@ -238,12 +238,17 @@ are a plain list under the search field.
   changes an assistant's provider, the selector shows "Choose a model"
   and Save waits until the admin picks one of the new provider's models.
   See [AI providers](../server/ai-providers.md).
-- **The Speech page** holds the provider, language and voice (chosen with
-  that selector), the
-  sensitivity of the wake word, and a button to test each. It does not
-  hold the interruption numbers for now; they keep their defaults. See
+- **The Speech page** holds the provider of each side, language and voice
+  (chosen with that selector), the sensitivity of the wake word, and a
+  button to test each. The page saves speech to text in
+  `speech_to_text_provider` and text to speech in
+  `text_to_speech_provider` (the provider of the chosen voice); the voice
+  no longer implies the provider. It does not hold the interruption
+  numbers for now; they keep their defaults. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
+- **The AI providers page has no list column,** like Speech and Feedback;
+  its page takes the room of the second column.
 - **The AI providers page** states two risks where a Claude subscription
   is signed in: a subscription is meant for ordinary, individual use, so
   shared household use can put the account at risk; and Anthropic's terms
@@ -377,8 +382,9 @@ there and then.
 
 The speech step of the set-up has no pickers: it shows one fixed line,
 Moonshine and the Piper voice `ljspeech`. On Continue it sends
-`setup.speech` with provider `moonshine` (decision 722; `speech_provider`
-holds the speech-to-text provider, see [settings](../server/settings.md)),
+`setup.speech` with provider `moonshine` (decision 722; the speech-to-text
+provider is saved in `speech_to_text_provider`, see
+[settings](../server/settings.md)),
 voice `ljspeech` (decision 722), and the language chosen on the welcome
 step.
 
@@ -438,32 +444,36 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   saved with the Save bar, like the other fields. See
   [the visual design](../../visual/admin-panel.md).
 
+- **The admin's read of timers and lists** uses messages in the protocol
+  files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
+  They are request and reply, not sync, since the admin panel keeps no
+  household data.
+- **The admin read includes other people's private reminders and private
+  lists,** since an admin can read all data for now.
+- **Each admin read of timers and lists that returns another person's
+  private reminders or private lists writes one access-log entry for
+  each such person,** with the read message as `request_type`, like the
+  other admin listings (see [the access log](#the-access-log)). The
+  admin's own and the household's things are not logged.
+
 ## Open questions
 
 - How long are the rows of the summoning log, the access-log entries and
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-- Reading: the AI providers page has no list column, like Speech and
-  Feedback. [The visual design](../../visual/admin-panel.md) and this
-  file name pages without a list column with "such as Speech or Feedback",
-  and AI providers is read as one of them.
+- Reading: the owner calls the text-to-speech provider "speech provider"
+  and suggested ("maybe") a setting named `listen_provider` for speech to
+  text. The keys of #302, `text_to_speech_provider` and
+  `speech_to_text_provider`, already hold the two providers apart; the
+  reading is that the owner's names are the meaning, not new keys, and
+  the keys stay as #302 named them. [settings], [web admin]
 - Where do the interruption numbers that
   [settings](../server/settings.md) says only an admin changes (2000 ms,
   500 ms and 4000 ms) go later, and how do they relate to the silence
   timings of each assistant (250 ms and 600 ms, set per assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
-- Reading: the voice and the model of an assistant are chosen with one
-  selector, a core component of the catalog, like the voice and model
-  picker of the earlier assistant: a compact button that shows the
-  provider and the chosen name, and a popup (a sheet on a phone) with the
-  providers, a search box and a list whose rows are chosen with a click; a
-  voice can be played as a preview without choosing it. It replaces the
-  Voice select and the Model text field on the assistant's page and the
-  voice select on the Speech page. It is designed and approved by the
-  owner before it is built. The earlier assistant is a reference only; its
-  code is not ported. [The visual design](../../visual/admin-panel.md)
 
 Admin pages: a member's own things.
 

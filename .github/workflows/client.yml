@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - apps/client/**
+      # The client's tests start the real server (a dev-dependency).
+      - apps/server/**
       - crates/**
       - packages/**
       - Cargo.toml
@@ -21,6 +23,7 @@ on:
     branches: [develop]
     paths:
       - apps/client/**
+      - apps/server/**
       - crates/**
       - packages/**
       - Cargo.toml
@@ -68,6 +71,17 @@ jobs:
         with:
           workspaces: apps/client/src-tauri
           key: client
+
+      # The server, a dev-dependency, pulls in sherpa-onnx-sys, which downloads
+      # its native libraries into target/sherpa-onnx-prebuilt. rust-cache drops
+      # the library files but keeps the directory and the build script's
+      # output, and the build script skips the download when the directory
+      # exists. Remove both, as ci.yml does.
+      - name: Forget the cached sherpa-onnx build
+        working-directory: apps/client/src-tauri
+        run: |
+          cargo clean -p sherpa-onnx-sys
+          rm -rf target/sherpa-onnx-prebuilt
 
       # Mirrors the version pinned in scripts/install-tools.sh.
       - uses: oven-sh/setup-bun@v2

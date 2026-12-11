@@ -1,5 +1,5 @@
 //! The voices and the models a person starred. Admins only, each their own.
-//! They are kept in the tables of the `27-favourite-voices-and-models`
+//! They are kept in the tables of the `31-favourite-voices-and-models`
 //! migration.
 
 use heem_core::ports::PortError;

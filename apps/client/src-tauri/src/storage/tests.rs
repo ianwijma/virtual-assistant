@@ -15,7 +15,102 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::lists::{StoredList, StoredListItem};
+use super::signed_in_device::SignedInGeneration;
 use super::{DeviceStore, MIGRATIONS};
+
+#[test]
+fn a_timer_round_trips_with_its_repeat_days() {
+    use heem_core::notifications::schedule::Weekday;
+    use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+    use heem_core::timers::{TimerId, TimerKind, TimerState};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let mut alarm = DeviceTimer {
+        timer_id: TimerId("t1".to_string()),
+        timer_kind: TimerKind::Alarm,
+        label: "Wake up".to_string(),
+        set_by_person_id: Some(person()),
+        set_on_device_id: DeviceId("d1".to_string()),
+        ring_on_device_id: None,
+        duration_ms: None,
+        minute_of_day: Some(7 * 60 + 30),
+        repeat_days: vec![Weekday::Monday, Weekday::Friday],
+        started_at: None,
+        next_due_at: Some(Timestamp(1_700_000_000_000)),
+        remaining_ms: None,
+        timer_state: TimerState::Running,
+        last_rang_due_at: None,
+        version: Version(4),
+    };
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    alarm.repeat_days = vec![Weekday::Sunday];
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    // A paused timer keeps the time left, and has no next due time.
+    alarm.timer_state = TimerState::Paused;
+    alarm.next_due_at = None;
+    alarm.remaining_ms = Some(45_000);
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    store.remove_timer(&alarm.timer_id).unwrap();
+    assert!(store.load_timers().unwrap().is_empty());
+}
+
+#[test]
+fn forgetting_the_sign_in_removes_saved_timers() {
+    use heem_core::notifications::schedule::Weekday;
+    use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+    use heem_core::timers::{TimerId, TimerKind, TimerState};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let alarm = DeviceTimer {
+        timer_id: TimerId("t1".to_string()),
+        timer_kind: TimerKind::Alarm,
+        label: "Private".to_string(),
+        set_by_person_id: Some(person()),
+        set_on_device_id: DeviceId("d1".to_string()),
+        ring_on_device_id: None,
+        duration_ms: None,
+        minute_of_day: Some(7 * 60),
+        repeat_days: vec![Weekday::Monday],
+        started_at: None,
+        next_due_at: Some(Timestamp(1_700_000_000_000)),
+        remaining_ms: None,
+        timer_state: TimerState::Running,
+        last_rang_due_at: None,
+        version: Version(1),
+    };
+    store.save_timer(&alarm).unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.load_timers().unwrap().is_empty());
+}
+
+#[test]
+fn the_device_id_survives_a_restart_and_forget_clears_it() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    assert_eq!(store.signed_in_generation().unwrap(), None);
+    store
+        .keep_signed_in_device(&DeviceId("d1".to_string()), 5)
+        .unwrap();
+    drop(store);
+    let store = open(&path);
+    assert_eq!(
+        store.signed_in_generation().unwrap(),
+        Some(SignedInGeneration {
+            device: DeviceId("d1".to_string()),
+            signed_in_at_ms: 5
+        })
+    );
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert_eq!(store.signed_in_generation().unwrap(), None);
+}
 
 fn change(id: &str) -> Change {
     Change {
@@ -56,6 +151,72 @@ fn session(log: &Arc<MemoryEventLog>, device: &str) -> SyncSession {
         device,
         Some(person()),
     )
+}
+
+#[test]
+fn figure_files_survive_a_restart_and_a_damaged_zip_is_fetched_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use heem_core::figures::port::{FetchError, FigurePackageFetch};
+    use heem_core::figures::{FigureFiles, PackageSource, ShippedFigures, package_hash};
+    use heem_protocol::figure_files::{AssistantFigure, AssistantFigures, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    struct CountingFetch(Arc<AtomicUsize>);
+
+    #[async_trait::async_trait]
+    impl FigurePackageFetch for CountingFetch {
+        async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(include_bytes!("../../../../../figures/axolotl/package/axolotl.zip").to_vec())
+        }
+    }
+
+    let zip = include_bytes!("../../../../../figures/axolotl/package/axolotl.zip");
+    let wanted = package_hash(zip);
+    let assistant_id = AssistantId("assistant-1".to_string());
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let (dir, path) = store_file();
+    let service = |path: &Path| {
+        FigureFiles::new(
+            CountingFetch(fetches.clone()),
+            DeviceStore::open(path).unwrap(),
+            ShippedFigures::default(),
+        )
+    };
+
+    let mut first = service(&path);
+    first.apply(AssistantFigures {
+        assistants: vec![AssistantFigure {
+            assistant_id: assistant_id.clone(),
+            figure: Some(FigurePackageRef {
+                figure_id: "axolotl".to_string(),
+                figure_version: "1".to_string(),
+                package_hash: wanted.clone(),
+                choices: [("colour".to_string(), "pink".to_string())].into(),
+            }),
+        }],
+    });
+    let loaded = block_on(first.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Fetched);
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    drop(first);
+
+    // A new start, without being told again.
+    let second = service(&path);
+    let figure = second.figure_of(&assistant_id).expect("figure kept");
+    assert_eq!(
+        figure.choices.get("colour").map(String::as_str),
+        Some("pink")
+    );
+    let loaded = block_on(second.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Stored);
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+    std::fs::write(dir.path().join(format!("figures/{wanted}.zip")), b"garbage").unwrap();
+    let loaded = block_on(second.package_for(&assistant_id)).unwrap();
+    assert_eq!(loaded.source, PackageSource::Fetched);
+    assert_eq!(fetches.load(Ordering::SeqCst), 2);
 }
 
 fn ids(changes: &[Change]) -> Vec<String> {
@@ -440,4 +601,151 @@ fn survives_a_restart_and_catches_up() {
         assert!(client.on_push_result(result).await.unwrap().is_empty());
         assert!(client.waiting().await.unwrap().is_empty());
     });
+}
+
+#[test]
+fn the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows() {
+    use heem_core::figures::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+    use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    let (dir, path) = store_file();
+    let store = open(&path);
+    let keep = |hash_byte: &str, figure_id: &str, version: &str| {
+        let package_hash = hash_byte.repeat(32);
+        FigurePackageStore::keep(
+            &*store,
+            StoredFigurePackage {
+                package_hash: package_hash.clone(),
+                figure_id: figure_id.to_string(),
+                figure_version: version.to_string(),
+            },
+            vec![1, 2, 3],
+        );
+        package_hash
+    };
+    let assigned = keep("aa", "axolotl", "2");
+    let earlier_version = keep("bb", "axolotl", "1");
+    let old_unshown = keep("cc", "bee", "1");
+    let recent_unshown = keep("dd", "butterfly", "1");
+    store.replace_assistant_figures(&[AssistantFigure {
+        assistant_id: AssistantId("assistant-1".to_string()),
+        figure: Some(FigurePackageRef {
+            figure_id: "axolotl".to_string(),
+            figure_version: "2".to_string(),
+            package_hash: assigned.clone(),
+            choices: Default::default(),
+        }),
+    }]);
+    let now = 100 * 24 * 60 * 60 * 1000;
+    let days_ago = |days: i64| now - days * 24 * 60 * 60 * 1000;
+    for (hash, last_used) in [
+        (&assigned, days_ago(90)),
+        (&earlier_version, days_ago(90)),
+        (&old_unshown, days_ago(31)),
+        (&recent_unshown, days_ago(29)),
+    ] {
+        store
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
+                rusqlite::params![hash, last_used],
+            )
+            .unwrap();
+    }
+    let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
+
+    store.remove_unused_figure_packages_at(now, &Default::default());
+
+    assert!(store.stored(&assigned).is_some());
+    assert!(store.stored(&earlier_version).is_some());
+    assert!(store.stored(&recent_unshown).is_some());
+    assert!(store.stored(&old_unshown).is_none());
+    assert!(!file_of(&old_unshown).exists());
+    assert!(file_of(&assigned).exists());
+    assert!(file_of(&earlier_version).exists());
+    assert!(file_of(&recent_unshown).exists());
+}
+
+#[test]
+fn the_clean_up_keeps_the_package_in_use_and_one_earlier_version_of_a_shown_figure() {
+    use heem_core::figures::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+    use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+    use heem_protocol::ids::AssistantId;
+
+    let (dir, path) = store_file();
+    let store = open(&path);
+    let keep = |hash_byte: &str, version: &str| {
+        let package_hash = hash_byte.repeat(32);
+        FigurePackageStore::keep(
+            &*store,
+            StoredFigurePackage {
+                package_hash: package_hash.clone(),
+                figure_id: "axolotl".to_string(),
+                figure_version: version.to_string(),
+            },
+            vec![1, 2, 3],
+        );
+        package_hash
+    };
+    let assigned = keep("aa", "3");
+    let earlier = keep("bb", "2");
+    let older = keep("cc", "1");
+    let in_flight = keep("dd", "0");
+    store.replace_assistant_figures(&[AssistantFigure {
+        assistant_id: AssistantId("assistant-1".to_string()),
+        figure: Some(FigurePackageRef {
+            figure_id: "axolotl".to_string(),
+            figure_version: "3".to_string(),
+            package_hash: assigned.clone(),
+            choices: Default::default(),
+        }),
+    }]);
+    let now = 1000 * 24 * 60 * 60 * 1000;
+    for (hash, last_used) in [
+        (&assigned, 1),
+        (&earlier, 3_000),
+        (&older, 2_000),
+        (&in_flight, 1_000),
+    ] {
+        store
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
+                rusqlite::params![hash, last_used],
+            )
+            .unwrap();
+    }
+    let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
+
+    store.remove_unused_figure_packages_at(now, &[in_flight.clone()].into_iter().collect());
+
+    assert!(file_of(&assigned).exists());
+    assert!(file_of(&earlier).exists());
+    assert!(file_of(&in_flight).exists());
+    assert!(!file_of(&older).exists());
+    assert!(store.stored(&older).is_none());
+    assert!(store.stored(&earlier).is_some());
+}
+
+#[test]
+fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
+    use heem_core::figures::{FigurePackageStore, StoredFigurePackage};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let package_hash = "ab".repeat(32);
+    FigurePackageStore::keep(
+        &*store,
+        StoredFigurePackage {
+            package_hash: package_hash.clone(),
+            figure_id: "axolotl".to_string(),
+            figure_version: "1".to_string(),
+        },
+        vec![1, 2, 3],
+    );
+    assert_eq!(store.stored(&package_hash), Some(vec![1, 2, 3]));
+    assert_eq!(store.stored(&"cd".repeat(32)), None);
 }

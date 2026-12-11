@@ -12,8 +12,8 @@ assistant, where this part works. It is to be confirmed in Rust.
   behind one interface, chosen on the Speech page of the
   [admin panel](../clients/web-admin.md), which also holds the language,
   the voice, the wake word sensitivity and a test of each. The Speech
-  page sets the provider and the household's default language and
-  voice. An assistant's own language and voice win.
+  page sets the provider of each side, speech to text and text to
+  speech, and the household's default language and voice. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
 - **The default model is downloaded when the server is first set up,**
   not bundled in the package. See
@@ -121,4 +121,9 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-None at the moment.
+- Reading: the owner calls the text-to-speech provider "speech provider"
+  and suggested ("maybe") a setting named `listen_provider` for speech to
+  text. The keys of #302, `text_to_speech_provider` and
+  `speech_to_text_provider`, already hold the two providers apart; the
+  reading is that the owner's names are the meaning, not new keys, and
+  the keys stay as #302 named them. [settings], [web admin]

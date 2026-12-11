@@ -25,7 +25,12 @@ the key and its fingerprint are is in
 [networking](networking.md#certificates).
 
 The mDNS service is `_heem._tcp`. Its record holds the household's name,
-the fingerprint of the server's key and the protocol version. Until the
+the fingerprint of the server's key and the protocol version, as `v`,
+the protocol major. Discovery compares `v` with the app's own major, as
+`session.hello` does: a server whose major differs is listed dimmed and
+cannot be chosen, with the note "Needs an update". A record with no `v`,
+or a `v` that is not a number, is listed as normal and can be chosen;
+the connection start (`session.hello`) checks the version. Until the
 household is named in the set-up, the server calls it "Heem"; that name
 shows in the welcome and in the list of servers an app finds.
 
@@ -58,6 +63,28 @@ On the desktop:
   as the person types, so that devices in one room are grouped. A new
   room can be typed and is added. The suggestions come from the server's
   rooms list (`rooms.list`, see [the messages](#the-messages)).
+  Continue is on at once. The suggestions fill in when the server's
+  answer arrives, and a typed room is matched against the server's
+  rooms when the device registers. When Continue is pressed before the
+  list has arrived, registering waits for it at most 10 seconds, asking
+  the server once more. If no list comes, the pane shows "Could not get
+  the household's rooms. Try again." and nothing is registered.
+- **The search for servers keeps running while the server step is
+  open.** Servers appear in the list as they are found and disappear
+  when they go away. There is no fixed search time and no "Search again"
+  button. While no server is found yet, the step shows "Looking for
+  servers" with a loader. The "Type the address" link is there from the
+  start. When the chosen server goes away, it leaves the list, the
+  choice is cleared, and Continue turns off until a server is chosen
+  again or an address is typed. A typed address is kept.
+- **A server this app cannot work with is still listed,** but dimmed
+  and not choosable, with the note "Needs an update" (the UI's `Chip`,
+  label style; the row in the disabled text colour). "Cannot work with"
+  is the rule of `session.hello`: the protocol majors differ, the
+  server's being the `v` of its record. Only a record with a readable
+  `v` that the rule rejects is marked so. A record with no `v`, or a `v`
+  that is not a number, is listed as normal and can be chosen; the
+  connection start (`session.hello`) checks the version.
 - **There is no microphone toggle.** The device checks for a microphone
   when a person starts talking to the assistant. See
   [the desktop client](../clients/desktop.md#the-set-up-and-chat-window).

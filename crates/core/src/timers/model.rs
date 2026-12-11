@@ -46,6 +46,8 @@ impl TimerKind {
 pub enum TimerState {
     /// Waiting for its time.
     Running,
+    /// A timer that was paused. It keeps the time left and has no next due time.
+    Paused,
     /// Rang, and nobody has stopped it yet.
     Ringing,
     /// Finished.
@@ -57,6 +59,7 @@ impl TimerState {
     pub fn as_str(self) -> &'static str {
         match self {
             TimerState::Running => "running",
+            TimerState::Paused => "paused",
             TimerState::Ringing => "ringing",
             TimerState::Done => "done",
         }
@@ -66,6 +69,7 @@ impl TimerState {
     pub fn parse(name: &str) -> Option<TimerState> {
         match name {
             "running" => Some(TimerState::Running),
+            "paused" => Some(TimerState::Paused),
             "ringing" => Some(TimerState::Ringing),
             "done" => Some(TimerState::Done),
             _ => None,
@@ -98,8 +102,29 @@ pub struct Timer {
     pub state: TimerState,
     /// When it rings next. None when it will not ring again.
     pub next_due_at: Option<Timestamp>,
+    /// The time left of a paused timer, in milliseconds. None unless paused.
+    pub remaining_ms: Option<u64>,
+    /// True when it is Done because a device rang it from its own copy and
+    /// nobody stopped it. Only then does a finished timer take "+1 minute" or
+    /// "Restart" (a reading, see the timers design).
+    pub finished_by_device_ring: bool,
     /// When it was set.
     pub created_at: Timestamp,
+}
+
+/// A hand edit of a timer, alarm or reminder. What is given replaces.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TimerEdit {
+    /// The new label.
+    pub label: Option<String>,
+    /// The new place it rings. Some(None): on the device it was set on.
+    pub ring_on: Option<Option<DeviceId>>,
+    /// The new length of a timer, in milliseconds.
+    pub duration_ms: Option<u64>,
+    /// The new time of day of an alarm or reminder, in minutes since midnight.
+    pub minute_of_day: Option<u16>,
+    /// The new weekdays of an alarm or reminder. Some(empty): it does not repeat.
+    pub repeat_days: Option<Vec<Weekday>>,
 }
 
 /// What a tool asks for, parsed.
@@ -128,6 +153,25 @@ pub struct RingRecord {
     pub notification_id: NotificationId,
     /// The device it was sent to. None when it went to a person.
     pub device: Option<DeviceId>,
+    /// The occurrence it rang for: the time the timer was due.
+    pub due_at: Timestamp,
     /// When it rang.
+    pub rang_at: Timestamp,
+    /// When its notification was settled: acknowledged, or settled by a
+    /// device's report or a stop. None while it is open. The record stays
+    /// after settling, so the occurrence stays known.
+    pub settled_at: Option<Timestamp>,
+}
+
+/// One occurrence of a timer that a device rang from its own copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceRingRecord {
+    /// The timer that rang.
+    pub timer_id: TimerId,
+    /// The occurrence it rang for: the time the timer was due.
+    pub due_at: Timestamp,
+    /// The device that rang it.
+    pub device: DeviceId,
+    /// When the device rang it.
     pub rang_at: Timestamp,
 }

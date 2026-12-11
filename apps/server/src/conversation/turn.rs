@@ -36,7 +36,7 @@ fn chat(role: ChatRole, text: &str) -> ChatMessage {
 }
 
 /// An entry to save for this turn.
-fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry {
+pub(super) fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry {
     NewEntry {
         role,
         text,
@@ -85,7 +85,7 @@ impl Conversations {
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
         // A panic must not leave the device thinking or speaking: it ends in idle.
-        let outcome = AssertUnwindSafe(self.converse(from, typed, &mut out, &mut conversation))
+        let outcome = AssertUnwindSafe(self.converse(from, typed, "", &mut out, &mut conversation))
             .catch_unwind()
             .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
@@ -114,14 +114,18 @@ impl Conversations {
     }
 
     /// The end of every turn: a failure is shown and saved, and the device goes idle.
-    fn end_turn(
+    /// A spoken turn (`skip_final_answer`) is given the reminder sentence back,
+    /// neither saved nor sent: the caller speaks it after the answer and saves it
+    /// after what was heard.
+    pub(super) fn end_turn(
         &self,
         from: &TurnOrigin,
         mut out: Output,
         conversation: Option<String>,
         outcome: std::thread::Result<Result<(), PortError>>,
         what: &str,
-    ) {
+    ) -> Option<&'static str> {
+        let mut spoken_reminder = None;
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
@@ -147,17 +151,23 @@ impl Conversations {
         } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
             && let Some(sentence) =
                 hook.turn_ended(conversation, from.actor.person.as_ref(), out.asked_approval)
-            && let Some(line) = self.save_reminder(conversation, &from.actor.device, sentence)
         {
-            // Its own new line, right after the answer.
-            out.reminder_text(line, sentence);
+            if out.skip_final_answer {
+                spoken_reminder = Some(sentence);
+            } else if let Some(line) =
+                self.save_reminder(conversation, &from.actor.device, sentence)
+            {
+                // Its own new line, right after the answer.
+                out.reminder_text(line, sentence);
+            }
         }
         out.state(DeviceState::Idle);
+        spoken_reminder
     }
 
     /// Save a fixed sentence as the assistant's entry of the turn, so the next
     /// request alternates between the person and the assistant.
-    fn save_said(&self, from: &TurnOrigin, conversation: &str, sentence: &str) {
+    pub(super) fn save_said(&self, from: &TurnOrigin, conversation: &str, sentence: &str) {
         let saved = self.store.append(
             conversation,
             entry(from, ChatRole::Assistant, sentence.to_string()),
@@ -168,10 +178,13 @@ impl Conversations {
     }
 
     /// The typed turn. `saved_in` is set to the conversation once the typed entry is saved.
-    async fn converse(
+    /// `tag_section` is the reply-tag offer added to the instructions of a spoken
+    /// turn (decision 1430); the typed turn passes an empty one.
+    pub(super) async fn converse(
         &self,
         from: &TurnOrigin,
         typed: &Typed,
+        tag_section: &str,
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
@@ -223,10 +236,12 @@ impl Conversations {
         )?;
         *saved_in = Some(conversation.clone());
 
-        let mut messages = vec![chat(
-            ChatRole::System,
-            &instructions(&assistant, &from.capabilities),
-        )];
+        let mut system = instructions(&assistant, &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &typed.text));
         self.run_steps(from, &assistant, &conversation, messages, out)
@@ -386,7 +401,7 @@ impl Conversations {
                 if !out.has_said() {
                     return Err(PortError::other("the model ended without any words"));
                 }
-                if !reply.is_empty() {
+                if !reply.is_empty() && !out.skip_final_answer {
                     self.store
                         .append(conversation, entry(from, ChatRole::Assistant, reply))?;
                 }
@@ -404,6 +419,9 @@ impl Conversations {
             });
             // Saved together once every result is in, so a failure in between
             // never leaves calls without results.
+            // Counted as saved only once it is: a cancelled turn must not trim
+            // heard text by words that never reached the history.
+            let reply_with_calls = reply.clone();
             let mut entries = vec![NewEntry {
                 tool_calls: calls,
                 ..entry(from, ChatRole::Assistant, reply)
@@ -455,6 +473,7 @@ impl Conversations {
                 });
             }
             self.store.append_all(conversation, entries)?;
+            out.saved_with_calls.push_str(&reply_with_calls);
             // A tool may have stored events, such as a new list item.
             out.events_changed();
         }

@@ -48,8 +48,15 @@ pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
 /// The household's feedback repository, as `owner/name`.
 pub const FEEDBACK_REPOSITORY: &str = "feedback_repository";
 
-/// The household's speech provider, kept as a name.
-pub const SPEECH_PROVIDER: &str = "speech_provider";
+/// The household's speech to text provider, kept as a name.
+pub const SPEECH_TO_TEXT_PROVIDER: &str = "speech_to_text_provider";
+
+/// The household's text to speech provider, kept as a name.
+pub const TEXT_TO_SPEECH_PROVIDER: &str = "text_to_speech_provider";
+
+/// The speech provider that runs on the server itself: Moonshine for speech
+/// to text, Piper or Kokoro for text to speech.
+pub const LOCAL_SPEECH_PROVIDER: &str = "local";
 
 /// The household's speech language, a BCP 47 tag.
 pub const SPEECH_LANGUAGE: &str = "speech_language";

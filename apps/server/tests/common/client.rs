@@ -28,6 +28,18 @@ use super::SmtpSink;
 /// How long the client waits for a message before it gives up.
 const WAIT: Duration = Duration::from_secs(10);
 
+/// What [`TestClient::next_frame`] got.
+pub enum Received {
+    /// A text message.
+    Envelope(Envelope),
+    /// A binary message.
+    Binary(Vec<u8>),
+    /// Nothing came in time.
+    Quiet,
+    /// The connection is closed.
+    Closed,
+}
+
 /// One device's connection to the server.
 pub struct TestClient {
     socket: WebSocketStream<TlsStream<TcpStream>>,
@@ -94,6 +106,34 @@ impl TestClient {
             .await
             .expect("the message is sent");
         id
+    }
+
+    /// Send a binary message (a frame of microphone sound).
+    pub async fn send_binary(&mut self, bytes: Vec<u8>) {
+        self.socket
+            .send(Frame::binary(bytes))
+            .await
+            .expect("the frame is sent");
+    }
+
+    /// The next text or binary message, waiting at most `wait`.
+    pub async fn next_frame(&mut self, wait: Duration) -> Received {
+        loop {
+            let frame = match tokio::time::timeout(wait, self.socket.next()).await {
+                Err(_) => return Received::Quiet,
+                Ok(frame) => frame,
+            };
+            match frame {
+                Some(Ok(Frame::Text(text))) => {
+                    let envelope = Envelope::from_json(text.as_str()).unwrap();
+                    self.seen.push(envelope.kind.clone());
+                    return Received::Envelope(envelope);
+                }
+                Some(Ok(Frame::Binary(bytes))) => return Received::Binary(bytes.to_vec()),
+                Some(Ok(Frame::Close(_))) | Some(Err(_)) | None => return Received::Closed,
+                Some(Ok(_)) => {}
+            }
+        }
     }
 
     /// The next envelope, or `None` when the connection is closed.

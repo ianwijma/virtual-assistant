@@ -19,8 +19,8 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_voice::stream::{
-    AnswerOutcome, InterruptionSettings, LoudnessGate, RequestTimeline, TimelineStep,
-    VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, LoudnessGate, RequestTimeline, SummonCheck,
+    SummonVerdict, TimelineStep, VoiceAssistant,
 };
 use tokio::sync::mpsc;
 
@@ -46,16 +46,35 @@ impl VoiceSink for CollectingSink {
     }
 }
 
+/// Every heard turn is for the assistant.
+struct AlwaysForAssistant;
+
+#[async_trait::async_trait]
+impl SummonCheck for AlwaysForAssistant {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+}
+
 /// Answers with fixed pieces and reports how each answer ended.
 struct ScriptedAssistant(mpsc::UnboundedSender<AnswerOutcome>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(vec![
-            "One two. ".to_owned(),
-            "Three four.".to_owned(),
-        ])))
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(AnswerStart {
+            pieces: boxed(futures::stream::iter(vec![
+                "One two. ".to_owned(),
+                "Three four.".to_owned(),
+            ])),
+            voice: Voice {
+                id: "test".into(),
+                language: "en".into(),
+            },
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -191,16 +210,13 @@ fn device_with(
             stt,
             tts,
             timelines: timelines.clone(),
-            voice: Voice {
-                id: "test".into(),
-                language: "en".into(),
-            },
             stt_settings: SttSettings {
                 language: "en".into(),
                 early_end_ms: 300,
                 end_ms: 700,
             },
             assistant: Arc::new(ScriptedAssistant(outcome_tx)),
+            summon_check: Arc::new(AlwaysForAssistant),
             gate: Box::new(LoudnessGate),
             clock: Arc::new(FakeClock::new(Timestamp(0))),
             // Small numbers, so the test stays short.

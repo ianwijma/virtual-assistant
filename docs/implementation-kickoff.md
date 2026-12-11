@@ -35,7 +35,9 @@ A goal that says "by the rules" means these.
    [the development machine](development-machine.md).
 2. **Branch from `develop`.** Fetch first. Work in the folders the
    `Owns` line of your package names.
-3. **Do not edit another thread's folders.** A change to a shared
+3. **Another package's folders may be changed when your work really
+   needs it.** Keep the change small, name it in the pull request, and do
+   not ask the owner first. A change to a shared
    interface goes in a small pull request of its own, merged before the
    work that needs it. See
    [how a contract changes](implementation-plan.md#how-a-contract-changes-later).

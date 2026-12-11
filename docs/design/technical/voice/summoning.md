@@ -93,7 +93,7 @@ the state and is the only thing that changes it.
 | Idle | The device listens only for wake words | A wake word is heard |
 | Choosing a device | The server waits a short moment, about 200 ms, for other devices that heard the same wake word, and picks the one that heard it best | A device is picked; the others go back to idle |
 | Refusing | After listening, a non-guest assistant tells an unrecognised voice it cannot help | The refusal has been spoken |
-| Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer. On a desktop that always listens, the owner's voice is checked on the wake word only | The person stops talking, or says nothing for a few seconds |
+| Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer. On a desktop that always listens, the owner's voice is checked on the wake word only | The person stops talking, or says nothing for 8 seconds after a lone wake word (a setting of the assistant), which is logged as a false wake. The same time ends Listening after talking over the answer with nothing said. A closed connection ends any state in Idle |
 | Thinking | The AI provider works and may call tools | An answer is ready, or it fails |
 | Speaking | The answer is spoken and any screen is shown | It finishes, or the person says "stop" or talks over it |
 | Follow-up | The device listens without the wake word for a short time. After "keep listening" anyone may answer, with the permissions of the person who started | Someone speaks, or the time runs out |

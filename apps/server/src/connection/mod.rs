@@ -56,11 +56,18 @@ async fn serve(state: AppState, host: Option<String>, mut socket: WebSocket) {
                         session.handle(envelope).await;
                     }
                 }
-                // Binary frames are not used yet.
-                Some(Ok(Message::Binary(_) | Message::Ping(_) | Message::Pong(_))) => {}
+                // A binary message is a frame of microphone sound.
+                Some(Ok(Message::Binary(bytes))) => session.on_binary(&bytes),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break 'serving,
             },
             command = commands.recv() => match command {
+                // Speech goes out as it is, in step with the envelopes after it.
+                Some(Command::VoiceBinary(bytes)) => {
+                    if !send_bounded(&mut socket, Message::Binary(bytes.into())).await {
+                        break 'serving;
+                    }
+                }
                 Some(command) => session.command(command).await,
                 None => break 'serving,
             },
@@ -84,7 +91,8 @@ async fn serve(state: AppState, host: Option<String>, mut socket: WebSocket) {
     // Forget the connection first, so nothing is queued to it any more, then say
     // goodbye (bounded too: the device may have stopped reading).
     state.connections.remove(connection, |device| {
-        state.notifications.device_disconnected(device)
+        state.notifications.device_disconnected(device);
+        state.timers.device_disconnected(device);
     });
     // A grant whose write failed, and every grant still queued, stays approved
     // in the waiting devices table: the device is granted when it is back.

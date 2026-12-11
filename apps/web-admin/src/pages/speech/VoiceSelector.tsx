@@ -70,7 +70,7 @@ export type VoiceSelectorProps = {
   onRetryList?: () => void;
 };
 
-/** The voice selector of the assistant's page and the Speech page. No download control until the server offers one (decision 1391). */
+/** The voice selector of the assistant's page and the Speech page. No download control until the server offers one (decision 1461). */
 export function VoiceSelector(props: VoiceSelectorProps) {
   const { speechApi, voices, voiceId, language, favourites } = props;
   const [sentence, setSentence] = useState(PREVIEW_SENTENCE);

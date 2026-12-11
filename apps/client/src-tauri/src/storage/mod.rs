@@ -1,12 +1,15 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+mod figure_packages;
 pub mod lists;
+pub mod signed_in_device;
+pub mod timers;
 
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -94,9 +97,31 @@ fn make_private(_path: &Path) -> std::io::Result<()> {
 #[derive(Clone)]
 pub struct DeviceStore {
     connection: Arc<Mutex<Connection>>,
+    /// Where the zips of figure packages are kept: `figures`, next to the file.
+    figures_folder: PathBuf,
 }
 
 impl DeviceStore {
+    /// The kept sign-in, read at once. `SignInStore::kept` is this, for code
+    /// that is not async.
+    pub fn kept_now(&self) -> Result<Option<KeptSignIn>, PortError> {
+        self.lock()?
+            .query_row(
+                "SELECT server_address, server_key_fingerprint, credential \
+                 FROM kept_sign_in WHERE id = 1",
+                [],
+                |row| {
+                    Ok(KeptSignIn {
+                        address: row.get(0)?,
+                        server_key_fingerprint: row.get(1)?,
+                        credential: Credential(row.get(2)?),
+                    })
+                },
+            )
+            .optional()
+            .map_err(port_error)
+    }
+
     /// Open (or create) the file and bring it to the latest migration.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, PortError> {
         let path = path.as_ref();
@@ -119,6 +144,7 @@ impl DeviceStore {
             .map_err(|e| PortError::other(format!("device store migration: {e}")))?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            figures_folder: path.with_file_name("figures"),
         })
     }
 
@@ -163,30 +189,36 @@ impl OutboxRow {
     }
 }
 
+/// Adds a change to the end of the outbox, on the caller's connection or transaction.
+fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), PortError> {
+    let based_on = change
+        .based_on
+        .map(|version| to_sql_integer(version.0))
+        .transpose()?;
+    let fields = serde_json::to_string(&change.data).map_err(json_error)?;
+    connection
+        .execute(
+            "INSERT INTO outbox_changes \
+             (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                change.change.0,
+                log_id_text(&change.log),
+                change.record_key,
+                based_on,
+                change.kind,
+                fields
+            ],
+        )
+        .map_err(port_error)?;
+    Ok(())
+}
+
 #[async_trait::async_trait]
 impl OutboxStore for DeviceStore {
     async fn add(&self, change: Change) -> Result<(), PortError> {
-        let based_on = change
-            .based_on
-            .map(|version| to_sql_integer(version.0))
-            .transpose()?;
-        let fields = serde_json::to_string(&change.data).map_err(json_error)?;
-        self.lock()?
-            .execute(
-                "INSERT INTO outbox_changes \
-                 (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    change.change.0,
-                    log_id_text(&change.log),
-                    change.record_key,
-                    based_on,
-                    change.kind,
-                    fields
-                ],
-            )
-            .map_err(port_error)?;
-        Ok(())
+        let connection = self.lock()?;
+        insert_outbox_change(&connection, &change)
     }
 
     async fn waiting(&self) -> Result<Vec<Change>, PortError> {
@@ -364,21 +396,7 @@ impl SavedEventStore for DeviceStore {
 #[async_trait::async_trait]
 impl SignInStore for DeviceStore {
     async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
-        self.lock()?
-            .query_row(
-                "SELECT server_address, server_key_fingerprint, credential \
-                 FROM kept_sign_in WHERE id = 1",
-                [],
-                |row| {
-                    Ok(KeptSignIn {
-                        address: row.get(0)?,
-                        server_key_fingerprint: row.get(1)?,
-                        credential: Credential(row.get(2)?),
-                    })
-                },
-            )
-            .optional()
-            .map_err(port_error)
+        self.kept_now()
     }
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key
@@ -431,10 +449,20 @@ impl SignInStore for DeviceStore {
     }
 }
 
-/// Deletes every saved event, read position and outbox change. The caller's
-/// transaction decides when it becomes final.
+/// Deletes every saved event, read position, outbox change, timer, timer apply
+/// position and the kept device id. The caller's transaction decides when it
+/// becomes final. Repeat days go before their timers, so this does not rely on
+/// the foreign-key pragma.
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
-    for table in ["saved_log_events", "log_read_positions", "outbox_changes"] {
+    for table in [
+        "saved_log_events",
+        "log_read_positions",
+        "outbox_changes",
+        "timer_repeat_days",
+        "timers",
+        "timer_applied_positions",
+        "signed_in_device",
+    ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])
             .map_err(port_error)?;
