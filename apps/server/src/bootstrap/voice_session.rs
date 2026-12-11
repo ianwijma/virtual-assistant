@@ -748,7 +748,13 @@ impl VoiceSink for DeviceStateSink {
             // the assistant. The summoner knows what the device does.
             if message.state == DeviceState::Listening {
                 let (state, winding_down) = self.device_state();
-                message.state = state;
+                // Speaking or Thinking here is only the summoner being behind: the loop
+                // stops the speech (a talk-over) and the summoner learns it later. The
+                // device must hear Listening, which is how it is told to stop speaking.
+                message.state = match state {
+                    DeviceState::Speaking | DeviceState::Thinking => DeviceState::Listening,
+                    other => other,
+                };
                 message.winding_down = winding_down;
             }
             let mut last_sent = self.last_sent.lock().unwrap();
@@ -1061,15 +1067,18 @@ mod tests {
         let (_, summoner, state_sink, sent) = rig();
         state_sink.send(state_message(DeviceState::Listening));
         assert!(sent.states().is_empty());
-        // The summoner is in Thinking: the loop's Listening shows that instead.
+        // The summoner is in FollowUp: the loop's Listening shows that instead.
         summoner.lock().unwrap().on_typed(
             &kitchen(),
             AssistantId("jeff".into()),
             crate::summoning::Speaker::Guest,
         );
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), true);
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
         state_sink.send(state_message(DeviceState::Listening));
         state_sink.send(state_message(DeviceState::Listening));
-        assert_eq!(sent.states(), vec![DeviceState::Thinking]);
+        assert_eq!(sent.states(), vec![DeviceState::FollowUp]);
         let listen = Envelope::new(
             MessageId(2),
             &TagEvent {
@@ -1176,6 +1185,19 @@ mod tests {
         );
         assert_eq!(state_of(&summoner), SummoningState::Idle);
         assert_ne!(sent.states().last(), Some(&DeviceState::Listening));
+    }
+
+    #[tokio::test]
+    async fn a_talk_over_listening_is_sent_while_the_summoner_still_speaks() {
+        let (check, summoner, state_sink, sent) = rig();
+        check.check("Hey Jeff what time is it").await;
+        answer_ready(&summoner);
+        state_sink.send(state_message(DeviceState::Speaking));
+        assert_eq!(state_of(&summoner), SummoningState::Speaking);
+        // The loop cut the speech and says Listening; the summoner is behind.
+        state_sink.send(state_message(DeviceState::Listening));
+        assert_eq!(sent.states().last(), Some(&DeviceState::Listening));
+        assert!(!sent.states().contains(&DeviceState::Thinking));
     }
 
     #[tokio::test]
