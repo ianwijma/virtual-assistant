@@ -288,3 +288,8 @@ row, and never changes the `notifications` table.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
+- Who speaks a notification that arrives spoken? No design file says
+  whether the server speaks it over the voice path or the device speaks
+  it itself. For now the Android phone only shows it, on the audible
+  notification channel. Suggested answer: the server speaks it over the
+  voice path, like any answer, so a device needs nothing of its own.

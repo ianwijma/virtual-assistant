@@ -413,6 +413,15 @@ Admin pages: people and devices (suggested answers and readings):
    to the silence timings of each assistant (250 ms and 600 ms, set per
    assistant)? They are not on the Speech page for now, and keep their
    defaults. [admin panel], [assistants]
+85. Who speaks a notification that arrives "spoken" (a notification with
+   `Arrival::Spoken`, an announcement)? The server sends
+   `notifications.delivered` with the arrival, and no design file says
+   whether the server also speaks it over the voice path or the device
+   speaks it itself. For now the phone only shows it, on the audible
+   notification channel, and does not speak it. Suggested answer: the
+   server speaks it over the voice path, like any answer, so every
+   device with a voice path needs nothing of its own. [notifications]
+>>>>>>> 68151539 (Docs: who speaks a spoken notification (open question 85))
 
 ### The harness and memory
 
