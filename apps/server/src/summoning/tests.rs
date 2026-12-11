@@ -405,6 +405,73 @@ fn a_closed_connection_ends_any_state_in_idle_and_logs_it_once() {
     assert_eq!(closed_after, 2);
 }
 
+/// An open conversation on an Idle device, last spoken to at the time now.
+fn open_conversation_on(summoner: &mut Summoner, clock: &FakeClock, hall: &DeviceId) {
+    summoner.on_wake(hall, wake("heem", 0.9));
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_speaker(hall, SpeakerMatch::Person(person()), &no_guests());
+    summoner.on_request_end(hall, true);
+    summoner.on_answer_ready(hall, &no_guests());
+    summoner.on_speaking_done(hall, false);
+    assert!(summoner.conversation_open(hall));
+}
+
+#[test]
+fn a_muted_conversation_stays_open_and_unmuting_restarts_the_close_timer() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.set_muted(&hall, true);
+    assert!(summoner.muted(&hall));
+
+    clock.advance(60_000);
+    summoner.tick();
+    assert!(summoner.conversation_open(&hall));
+    assert!(!summoner.winding_down(&hall));
+
+    summoner.set_muted(&hall, false);
+    clock.advance(29_000);
+    summoner.tick();
+    assert!(summoner.conversation_open(&hall));
+    clock.advance(1_000);
+    summoner.tick();
+    assert!(!summoner.conversation_open(&hall));
+}
+
+#[test]
+fn ending_the_call_closes_the_conversation_and_clears_mute() {
+    let (mut summoner, clock, log) = setup();
+    let hall = device("hall");
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.on_notification_spoken(&hall, heem());
+    assert_eq!(summoner.state(&hall), SummoningState::FollowUp);
+    summoner.set_muted(&hall, true);
+
+    summoner.on_call_ended(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(!summoner.conversation_open(&hall));
+    assert!(!summoner.muted(&hall));
+    assert_eq!(
+        log.entries().last().unwrap().reason,
+        SummoningReason::CallEnded
+    );
+
+    // Ending again changes and logs nothing.
+    let logged = log.entries().len();
+    summoner.on_call_ended(&hall);
+    assert_eq!(log.entries().len(), logged);
+}
+
+#[test]
+fn a_closed_connection_clears_mute() {
+    let (mut summoner, _clock, _log) = setup();
+    let hall = device("hall");
+    summoner.set_muted(&hall, true);
+    summoner.on_connection_closed(&hall);
+    assert!(!summoner.muted(&hall));
+}
+
 #[test]
 fn a_device_can_have_its_own_speaker_wait() {
     let (mut summoner, clock, _log) = setup();

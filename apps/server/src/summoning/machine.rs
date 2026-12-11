@@ -72,6 +72,9 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
+    /// The device's sound is not taken. It belongs to the conversation, and the
+    /// silence of a muted conversation does not close it.
+    muted: bool,
     /// The wake that started the turn and when it was heard. It marks that a
     /// wake was detected, so a wake with nothing said is logged as a false
     /// wake. Cleared once something is said after it.
@@ -96,6 +99,7 @@ impl DeviceSlot {
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
+            muted: false,
             wake: None,
         }
     }
@@ -308,6 +312,7 @@ impl Summoner {
             .iter()
             .filter(|(_, slot)| {
                 slot.conversation_open
+                    && !slot.muted
                     && matches!(slot.state, SummoningState::Idle | SummoningState::FollowUp)
             })
             .map(|(device, _)| device.clone())
@@ -593,6 +598,10 @@ impl Summoner {
     /// listening end with the state. Nothing changes, and nothing is logged,
     /// when the device is already Idle.
     pub fn on_connection_closed(&mut self, device: &DeviceId) {
+        // Mute is memory only: a closed connection drops it.
+        if let Some(slot) = self.slots.get_mut(device) {
+            slot.muted = false;
+        }
         if self.state(device) == SummoningState::Idle {
             return;
         }
@@ -607,6 +616,41 @@ impl Summoner {
             SummoningState::Idle,
             SummoningReason::ConnectionClosed,
         );
+    }
+
+    /// Whether the device's conversation is muted.
+    pub fn muted(&self, device: &DeviceId) -> bool {
+        self.slots.get(device).is_some_and(|slot| slot.muted)
+    }
+
+    /// Mute or unmute the device's conversation. While muted the conversation
+    /// does not close for silence; unmuting restarts its close timer from now.
+    /// A turn in progress is not changed.
+    pub fn set_muted(&mut self, device: &DeviceId, muted: bool) {
+        let was_muted = std::mem::replace(&mut self.slot(device).muted, muted);
+        if was_muted && !muted {
+            self.refresh_conversation(device);
+        }
+    }
+
+    /// The call was ended: the device goes Idle, the conversation closes and
+    /// mute is cleared. Nothing is logged when the device was already Idle.
+    pub fn on_call_ended(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        slot.muted = false;
+        slot.conversation_open = false;
+        slot.winding_down = false;
+        slot.last_speech_ms = 0;
+        if self.state(device) == SummoningState::Idle {
+            return;
+        }
+        for round in self.rounds.values_mut() {
+            round
+                .candidates
+                .retain(|candidate| &candidate.device != device);
+        }
+        self.rounds.retain(|_, round| !round.candidates.is_empty());
+        self.change(device, SummoningState::Idle, SummoningReason::CallEnded);
     }
 
     /// A timer or an alarm started to ring.
