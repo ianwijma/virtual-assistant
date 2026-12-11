@@ -61,9 +61,67 @@ pub struct VoiceEngines {
     pub speech_gate: Arc<dyn Fn() -> Box<dyn SpeechGate> + Send + Sync>,
 }
 
+/// The engines the server holds now, shared with the running voice loops.
+type SharedEngines = Arc<Mutex<Option<VoiceEngines>>>;
+
+fn no_engines() -> PortError {
+    PortError::other("the speech engines were removed")
+}
+
+/// The speech to text of a running loop: each turn's stream is opened on the engine the
+/// server holds then, so a replaced engine is used from the next turn and a removed one
+/// ends the listening.
+struct CurrentSpeechToText(SharedEngines);
+
+#[async_trait::async_trait]
+impl SpeechToText for CurrentSpeechToText {
+    async fn transcribe(
+        &self,
+        settings: SttSettings,
+        audio: heem_core::ports::Stream<'static, heem_protocol::audio::AudioFrame>,
+    ) -> Result<
+        heem_core::ports::Stream<'static, heem_core::ports::speech_to_text::SttEvent>,
+        PortError,
+    > {
+        let engine = self
+            .0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|engines| engines.speech_to_text.clone())
+            .ok_or_else(no_engines)?;
+        engine.transcribe(settings, audio).await
+    }
+}
+
+/// The text to speech of a running loop: each answer is spoken by the engine the server
+/// holds when it starts.
+struct CurrentTextToSpeech(SharedEngines);
+
+#[async_trait::async_trait]
+impl TextToSpeech for CurrentTextToSpeech {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: heem_core::ports::Stream<'static, heem_core::ports::text_to_speech::Clause>,
+    ) -> Result<
+        heem_core::ports::Stream<'static, heem_core::ports::text_to_speech::SpeechChunk>,
+        PortError,
+    > {
+        let engine = self
+            .0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|engines| engines.text_to_speech.clone())
+            .ok_or_else(no_engines)?;
+        engine.speak(voice, clauses).await
+    }
+}
+
 /// What the server needs to start a voice loop for a device, and the engines it runs on.
 pub struct VoiceWiring {
-    engines: Mutex<Option<VoiceEngines>>,
+    engines: SharedEngines,
     database: Database,
     clock: Arc<dyn Clock>,
     assistants: Arc<AssistantStore>,
@@ -89,7 +147,7 @@ impl VoiceWiring {
         wake_sensitivity: Arc<RwLock<WakeSensitivity>>,
     ) -> Self {
         Self {
-            engines: Mutex::new(None),
+            engines: Arc::new(Mutex::new(None)),
             settings: SqliteSettingStore::new(database.clone()),
             database,
             clock,
@@ -131,7 +189,8 @@ impl VoiceWiring {
     }
 
     /// Take the engines away: a provider was cleared or a side is missing, so a new
-    /// voice session must not start on a stale pair. Loops already running keep theirs.
+    /// voice session must not start on a stale pair. Loops already running stop hearing
+    /// and speaking from their next turn on.
     pub fn clear_engines(&self) {
         *self.engines.lock().unwrap() = None;
     }
@@ -217,8 +276,8 @@ impl VoiceWiring {
             link,
         ));
         let parts = VoiceParts {
-            stt: engines.speech_to_text,
-            tts: engines.text_to_speech,
+            stt: Arc::new(CurrentSpeechToText(self.engines.clone())),
+            tts: Arc::new(CurrentTextToSpeech(self.engines.clone())),
             stt_settings: SttSettings {
                 language: self.household_text(SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
                 early_end_ms: EARLY_END_MS,

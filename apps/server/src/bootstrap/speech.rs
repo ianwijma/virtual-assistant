@@ -406,7 +406,7 @@ pub fn spawn_speech_engine_reloads(
                     }
                     if !voice_ready {
                         // A side is missing or the voice models failed: new sessions get
-                        // no stale pair. Loops already running keep their engines.
+                        // no stale pair. Loops already running lose theirs at their next turn.
                         voice.clear_engines();
                     }
                     // A failed build is tried again at the next notice. An incomplete
