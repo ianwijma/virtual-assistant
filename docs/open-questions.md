@@ -274,42 +274,15 @@ Admin pages: a member's own things (suggested answers):
 
 Admin pages: people and devices (suggested answers and readings):
 
-35. Where does an admin remove and restore a person (needs preview)?
-    Suggested answer: "Remove this person" in the danger section at the
-    foot of the person's page, asking first in a sheet "Remove <name>?"
-    with Cancel and Remove. Removed people sit in a group "Removed" at the
-    bottom of the People list, and a removed person's page says Removed and
-    offers "Restore".
-    (from 2. Next) [visual admin panel]
-
-36. Where does an admin give a person a sign-in code in person (needs
-    preview)?
-    Suggested answer: a row "Give a sign-in code" on the person's page
-    opens a sheet with the six-digit code in code boxes and "Valid until
-    HH:MM".
-    (from 2. Next) [visual admin panel]
-
-37. Where is the code from a device that is already signed in shown?
-    Suggested answer: in the client apps (phone, desktop), built by their
-    own packages. The admin panel does not show it, as web-admin.md already
-    says for a member. The people and devices package proves the message
-    (`signin.code_for_device`) in its end-to-end test only.
+89. Reading: the admin panel shows no code from a signed-in device, and
+    the people and devices package builds no screen for it; it proves
+    `signin.code_for_device` in its end-to-end test only. Whether a client
+    app (phone, desktop) shows such a code to sign in a further device is
+    left to the client packages.
+    Feedback (owner, 2026-12-12): "A code is single use only. So once
+    signed in, it's not needed anymore. So we don't need to show it
+    anywhere"
     (from 2. Next) [web admin], [pairing]
-
-38. What does "Invite a household device" ask and show (needs preview)?
-    Suggested answer: a sheet with "Devices it may add" (1 by default) and
-    "Make invite", which then shows the code in code boxes and "Type this
-    code on the new device.". Open invites are a group "Invites" in the
-    Devices list, each with "Withdraw".
-    (from 2. Next) [visual admin panel]
-
-39. Reading: the package's "Done when" says an admin "sets its room and
-    kind". The design says the kind is fixed and only shown ("An admin
-    sets a device's name and room, not its kind"). So the admin sets name
-    and room, and the kind is shown read-only. [web admin]
-
-40. Reading: "Reject" on a waiting device sends `devices.revoke`.
-    [pairing]
 
 ## 1. Now
 
