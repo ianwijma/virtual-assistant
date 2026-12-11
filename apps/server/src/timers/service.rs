@@ -466,7 +466,13 @@ impl TimerService {
                 if let Some(seq) = self.store.stopped_seq(log, &record_key, pushed.due_at)? {
                     // A person stopping what a device rang: the finished timer
                     // is no longer one that nobody stopped.
-                    if book.stopped_after_device_ring(&id, pushed.due_at) {
+                    // A version beyond the record's own is a guess, not a stop
+                    // of what the device saw.
+                    if event
+                        .based_on
+                        .is_none_or(|based_on| based_on <= state.version)
+                        && book.stopped_after_device_ring(&id, pushed.due_at)
+                    {
                         self.commit(&mut live, book, &Events::new())?;
                     }
                     return Ok(Appended::Duplicate(seq));

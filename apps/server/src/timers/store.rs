@@ -136,6 +136,9 @@ impl SqliteTimerStore {
                         // The server's own ring (a fallback) and the stop of
                         // an occurrence the device reported are not edits.
                         "timer.rang" | "timer.stopped" => rang.contains(due_at),
+                        // A timer set offline lands in the same push, before
+                        // the ring it reports: its own set is not an edit.
+                        "timer.set" => true,
                         _ => false,
                     }))
         })

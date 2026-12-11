@@ -637,6 +637,79 @@ async fn one_more_minute_queued_after_the_devices_own_ring_is_accepted() {
 }
 
 #[tokio::test]
+async fn one_more_minute_queued_after_a_timer_set_and_rung_offline_is_accepted() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, ADMIN_EMAIL).await;
+
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let timers = DeviceTimers::new(
+        Arc::new(MemoryDeviceTimerStore::new()),
+        granted_a.device.clone(),
+    );
+    // The device set the timer, rang it and queued one more minute offline.
+    let mut set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000003",
+        granted_a.person.clone(),
+        &granted_a.device,
+        1000,
+    );
+    set.started_at = Some(Timestamp(now().0 - 5000));
+    let local_set = LogEvent {
+        seq: Seq(0),
+        kind: "timer.set".into(),
+        record_key: Some(format!("timer:{}", set.timer_id.0)),
+        by: None,
+        at: now(),
+        data: serde_json::to_value(&set).unwrap(),
+    };
+    timers.apply(&local_set, now(), &calendar).unwrap();
+    let timer_id = TimerId(set.timer_id.0.clone());
+    let due_at = timers.due(now()).unwrap()[0].next_due_at.unwrap();
+    let rang = timers
+        .rang_locally(
+            &timer_id,
+            due_at,
+            now(),
+            ChangeId("a-rang".into()),
+            &calendar,
+        )
+        .unwrap();
+    let extend = extend_timer_change(
+        ChangeId("a-extend".into()),
+        LogId::Household,
+        Version(0),
+        &TimerExtended {
+            timer_id: set.timer_id.clone(),
+            added_ms: 60_000,
+            next_due_at: Some(Timestamp(now().0 + 60_000)),
+            remaining_ms: None,
+        },
+    );
+    let result: PushResult = a
+        .ask(&Push {
+            changes: vec![
+                set_timer_change(ChangeId("a-set".into()), LogId::Household, &set),
+                rang,
+                extend,
+            ],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 3, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+    assert_eq!(
+        server_timer(&server, &set.timer_id.0).state,
+        heem_core::timers::TimerState::Running
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

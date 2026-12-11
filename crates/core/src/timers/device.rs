@@ -167,7 +167,18 @@ impl DeviceTimer {
                     }
                 }
             }
-            TimerState::Done => {}
+            TimerState::Done => {
+                // The device rang its old deadline offline, and the server
+                // accepted an edit with a later one: that countdown must ring.
+                // An edit that carries a deadline no later than the one rung
+                // is older than the ring and changes nothing.
+                if let Some(due) = changed.next_due_at
+                    && self.last_rang_due_at.is_some_and(|last| due > last)
+                {
+                    self.next_due_at = Some(due);
+                    self.timer_state = TimerState::Running;
+                }
+            }
         }
     }
 
@@ -784,6 +795,47 @@ mod tests {
         assert_eq!(timer.label, "wake up");
         assert_eq!(timer.next_due_at, Some(Timestamp(3 * DAY_MS + EIGHT_MS)));
         assert!(timers.due(Timestamp(second.0 + 1)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_accepted_length_edit_revives_a_countdown_the_device_rang_offline() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        // Offline, the device rings its old deadline.
+        timers
+            .rang_locally(
+                &TimerId("a".into()),
+                Timestamp(60_000),
+                Timestamp(60_010),
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+        // On reconnect it gets the edit the server accepted: a longer length.
+        let changed = TimerChanged {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            label: None,
+            duration_ms: Some(120_000),
+            minute_of_day: None,
+            repeat_days: None,
+            ring_on: None,
+            next_due_at: Some(Timestamp(120_000)),
+            remaining_ms: None,
+        };
+        let event = LogEvent {
+            seq: Seq(2),
+            kind: TIMER_CHANGED.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: Timestamp(1_000),
+            data: serde_json::to_value(changed).unwrap(),
+        };
+        timers.apply(&event, Timestamp(61_000), &CAL).unwrap();
+        let timer = store.load_timers().unwrap().remove(0);
+        assert_eq!(timer.timer_state, TimerState::Running);
+        assert_eq!(timer.next_due_at, Some(Timestamp(120_000)));
+        assert_eq!(timers.due(Timestamp(120_000)).unwrap().len(), 1);
     }
 
     #[test]
