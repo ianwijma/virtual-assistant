@@ -16,7 +16,10 @@ const PHOTO = Buffer.from(
 /** With HEEM_E2E_SHOTS set, saves a screenshot of the page there. */
 async function shot(page: Page, name: string) {
   const folder = process.env.HEEM_E2E_SHOTS;
-  if (folder) await page.screenshot({ path: join(folder, `${name}.png`) });
+  if (!folder) return;
+  // Let a sheet finish opening before the picture is taken.
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(folder, `${name}.png`) });
 }
 
 type Seen = { seen: Envelope[]; worker: Worker };
@@ -130,6 +133,8 @@ test("people and devices on a real server", async ({ browser }) => {
 
     // Remove and restore.
     await admin.getByRole("button", { name: "Remove this person" }).click();
+    await expect(admin.getByText("Remove grace?")).toBeVisible();
+    await shot(admin, "remove-person-sheet");
     await admin.getByRole("button", { name: "Remove", exact: true }).click();
     const restore = admin.getByRole("button", {
       name: "Restore",
@@ -137,6 +142,7 @@ test("people and devices on a real server", async ({ browser }) => {
     });
     await expect(restore).toBeVisible();
     await shot(admin, "person-removed");
+    await shot(admin, "people-list-removed-group");
     await restore.click();
     await expect(restore).toBeHidden();
 
@@ -162,6 +168,7 @@ test("people and devices on a real server", async ({ browser }) => {
     await admin
       .getByRole("button", { name: "Invite a household device" })
       .click();
+    await shot(admin, "household-invite-sheet");
     await admin.getByRole("button", { name: "Make invite" }).click();
     const code = await admin.getByLabel("Invite code").inputValue();
     await shot(admin, "household-invite-with-code");
@@ -172,6 +179,10 @@ test("people and devices on a real server", async ({ browser }) => {
       ),
     ).toEqual([code]);
     await admin.getByRole("button", { name: "Done" }).click();
+    await expect(
+      admin.getByRole("button", { name: "Withdraw" }).first(),
+    ).toBeVisible();
+    await shot(admin, "devices-list-invites-group");
 
     // A household device uses the invite and waits.
     await openDeviceCore(admin, "tablet");
@@ -211,6 +222,8 @@ test("people and devices on a real server", async ({ browser }) => {
       const code = await admin
         .getByLabel("Sign-in code", { exact: true })
         .inputValue();
+      await expect(admin.getByText(/Valid until/)).toBeVisible();
+      await shot(admin, "admin-code-sheet");
       await admin.getByRole("button", { name: "Done" }).click();
       return code;
     });
