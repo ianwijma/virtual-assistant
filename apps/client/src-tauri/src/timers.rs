@@ -13,8 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use heem_bridge::tauri::EVENT as BRIDGE_EVENT;
 use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar};
-use heem_core::ports::PortError;
 use heem_core::ports::storage::ReadPositionStore;
+use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
@@ -212,8 +212,17 @@ impl DesktopTimers {
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
         // The same occurrence always has the same change id, so a resend is harmless.
         let change_id = ChangeId(format!("stop-{}-{}", timer_id.0, due_at.0));
-        let Some(stop) = timers.plan_local_stop(timer_id, due_at, change_id)? else {
-            return Ok(false);
+        let stop = match timers.plan_local_stop(timer_id, due_at, change_id) {
+            Ok(Some(stop)) => stop,
+            // Another repeat rang, or the timer went, between the two reads:
+            // that occurrence is not the one ringing here any more.
+            Ok(None) => return Ok(false),
+            Err(error)
+                if matches!(error.kind, PortErrorKind::Refused | PortErrorKind::NotFound) =>
+            {
+                return Ok(false);
+            }
+            Err(error) => return Err(error),
         };
         self.store
             .stop_locally(&before, &stop.timer_after, &stop.change, &generation)
