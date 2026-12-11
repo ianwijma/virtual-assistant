@@ -240,8 +240,10 @@ Builds and tests load the whole machine.
 
 ### Which folders a thread owns
 
-- A thread writes in the folders on the `Owns` line of its package, and
-  in no other thread's folders.
+- A thread writes in the folders on the `Owns` line of its package. It
+  may change another package's folders when its own work really needs
+  it: keep the change small and name it in the pull request. Do not ask
+  the owner first.
 - The entry points of an app or a crate (`main.rs`, `lib.rs`, the
   router, the app's root component) are wired by the package that owns
   that root. Add your own module, and ask for the wiring in a small pull

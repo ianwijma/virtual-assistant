@@ -222,6 +222,15 @@ messages:
   with the ordinary sign-in messages while the server has no admin.
   After that only an admin may send the `setup.*` messages.
 
+### The timer and list messages
+
+- The files `timers.rs` and `lists.rs` in the protocol crate hold the
+  event payload types and the admin read messages. The list payloads move
+  from core to the protocol, so the screens get TypeScript types.
+- The admin read messages are `timers.list` / `timers.listed` and
+  `lists.list` / `lists.listed`, like `rooms.list` / `rooms.listed`. See
+  [timers](timers.md) and [lists](lists.md).
+
 ## What the messages must carry
 
 Only the first shapes are designed, see [the messages](#the-messages).
@@ -333,10 +342,3 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
-- What goes into the new protocol files `timers.rs` and `lists.rs`? a) The
-  event payload types and the admin read messages, with the list payloads
-  moved from core. b) The admin read messages only.
-  Suggested answer: a), so the screens get TypeScript types.
-- What are the admin read messages for timers and lists called?
-  Suggested answer: `timers.list` / `timers.listed` and `lists.list` /
-  `lists.listed`, like `rooms.list` / `rooms.listed` (decision 1206).

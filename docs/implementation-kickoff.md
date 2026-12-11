@@ -35,9 +35,11 @@ A goal that says "by the rules" means these.
    [the development machine](development-machine.md).
 2. **Branch from `develop`.** Fetch first. Work in the folders the
    `Owns` line of your package names.
-3. **Do not edit another thread's folders.** A change to a shared
-   interface goes in a small pull request of its own, merged before the
-   work that needs it. See
+3. **Stay in your own folders, with one exception.** You may change
+   another package's folders when your own work really needs it: keep
+   the change small, name it in the pull request, and do not ask the
+   owner first. A change to a shared interface goes in a small pull
+   request of its own, merged before the work that needs it. See
    [how a contract changes](implementation-plan.md#how-a-contract-changes-later).
 4. **Shared roots have one owner.** The entry points of an app or a
    crate (`main.rs`, `lib.rs`, the router, the app's root component) are

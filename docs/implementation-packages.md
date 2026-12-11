@@ -739,16 +739,17 @@ Design: [feedback](design/technical/server/feedback.md).
 
 ### Timer and list messages
 
-A building thread. The backend that the lists and timers screens and the four cards need: the protocol has no timers or lists file, and the running server uses `FakeLists` (`apps/server/src/bootstrap/state.rs`).
+A building thread. The backend that the lists and timers screens and the four cards need: the protocol has no timers or lists file, and the timers service is not hooked up in the running server (the server already uses real lists).
 
 - The protocol messages for timers, alarms and reminders, and for lists and their entries, each in a file of its own: `crates/protocol/src/timers.rs` and `crates/protocol/src/lists.rs`, in a small protocol pull request of their own.
 - Their sync to clients: each change is an event in the owner's or the household's log, and a client catches up from its position, as S1 does for every log. Where Lists already carries its entries in the log, this package adds only what is missing.
-- The real timers and lists built in the running server in place of `FakeLists`, through a small wiring pull request, since the server's start-up is owned by S2.
+- The real timers service built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
 - An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features.
+- Pause, resume, "+1 minute", restart and editing a timer by hand.
 
-Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers and lists wiring only).
+Owns: `crates/protocol/src/timers.rs`, `crates/protocol/src/lists.rs`, `crates/core/src/timers` and `crates/core/src/lists` (the sync and the device-side firing only), `apps/server/src/bootstrap` (the timers and lists wiring only), `apps/server/src/timers` (the sync and settling only), `apps/server/src/admin` (the timers and lists read only).
 
 Needs: Timers and reminders, Lists, S1 Storage and sync, S2 Server, identity and pairing.
 
@@ -1941,7 +1942,6 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 
 | Stand-in | Where | Replaced by |
 |---|---|---|
-| `FakeLists` in every server | `apps/server/src/bootstrap/state.rs` | Timer and list messages |
 | Timers service not hooked up | `apps/server/src/timers/mod.rs` | Timer and list messages |
 | Notifications service not hooked up | `apps/server/src/notifications/mod.rs` | Notifications wired in the server |
 | Approvals service not hooked up, with unused re-exported fakes | `apps/server/src/approvals/mod.rs`, `approvals/fakes.rs` | Notifications wired in the server |
@@ -1954,7 +1954,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
 | Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
-| Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app |
+| Fake core (with `FakeLists`) and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app |
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (development builds only) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app |
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server |
