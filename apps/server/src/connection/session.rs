@@ -15,6 +15,10 @@ use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
+use heem_protocol::enrolment::{
+    Delete as WireDelete, Done as WireDone, RecordingKind as WireRecordingKind,
+    Refused as WireRefused, Submit as WireSubmit,
+};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -47,6 +51,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
+use crate::enrolment::{EnrolmentRecording, EnrolmentRequirements, RecordingKind};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -584,6 +589,12 @@ impl Session {
                     self.on_typed(re, &typed)?;
                 }
             }
+            WireSubmit::TYPE => {
+                if let Some(Ok(submit)) = envelope.decode::<WireSubmit>() {
+                    self.on_enrolment_submit(re, submit);
+                }
+            }
+            WireDelete::TYPE => self.on_enrolment_delete(re),
             Played::TYPE => {
                 if let Some(Ok(played)) = envelope.decode::<Played>()
                     && let Some(voice_session) = &self.voice_session
@@ -656,6 +667,98 @@ impl Session {
 
     /// Start a typed turn. It runs in its own task, so the reply streams and the
     /// connection keeps reading.
+    /// The person's recordings of their voice. Made into a voiceprint off the
+    /// session loop; the answer comes back through the connection's commands.
+    fn on_enrolment_submit(&mut self, re: MessageId, submit: WireSubmit) {
+        let Some(person) = self.principal.as_ref().and_then(|p| p.person.clone()) else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let Some(enrolment) = self.state.voice.enrolment() else {
+            self.reply(
+                re,
+                &WireRefused {
+                    reason: "voice is not available".to_string(),
+                },
+            );
+            return;
+        };
+        let mut wake_words: Vec<String> = Vec::new();
+        let mut recordings = Vec::new();
+        for recording in submit.recordings {
+            let kind = match recording.kind {
+                WireRecordingKind::WakeWord { phrase } => {
+                    if !wake_words.contains(&phrase) {
+                        wake_words.push(phrase.clone());
+                    }
+                    RecordingKind::WakeWord(phrase)
+                }
+                WireRecordingKind::Sentence { index } => RecordingKind::Sentence(index),
+            };
+            recordings.push(EnrolmentRecording {
+                kind,
+                audio: recording.frames,
+            });
+        }
+        let commands = self.commands.clone();
+        let id = self.ids.next();
+        tokio::spawn(async move {
+            let result = enrolment
+                .enrol(
+                    &person,
+                    &wake_words,
+                    recordings,
+                    EnrolmentRequirements::default(),
+                )
+                .await;
+            let envelope = match result {
+                Ok(_) => Envelope::reply(id, re, &WireDone {}),
+                Err(error) => {
+                    tracing::warn!("an enrolment was refused: {error:?}");
+                    Envelope::reply(
+                        id,
+                        re,
+                        &WireRefused {
+                            reason: error.to_string(),
+                        },
+                    )
+                }
+            };
+            if let Ok(envelope) = envelope {
+                let _ = commands.send(Command::Send(envelope));
+            }
+        });
+    }
+
+    /// Delete the person's voice.
+    fn on_enrolment_delete(&mut self, re: MessageId) {
+        let Some(person) = self.principal.as_ref().and_then(|p| p.person.clone()) else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let Some(enrolment) = self.state.voice.enrolment() else {
+            self.reply(
+                re,
+                &WireRefused {
+                    reason: "voice is not available".to_string(),
+                },
+            );
+            return;
+        };
+        match enrolment.delete(&person) {
+            Ok(()) => self.reply(re, &WireDone {}),
+            Err(error) => {
+                tracing::warn!("an enrolment could not be deleted: {error}");
+                self.reply(
+                    re,
+                    &WireRefused {
+                        reason: "the voice could not be deleted".to_string(),
+                    },
+                );
+            }
+        }
+    }
+
     fn on_typed(&mut self, re: MessageId, typed: &Typed) -> Result<(), PortError> {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
