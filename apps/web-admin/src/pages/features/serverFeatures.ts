@@ -221,7 +221,8 @@ function createRouting(bridge: Bridge) {
     const loaded: PersonRouting = {
       personName: person.name,
       fallbackDeviceName:
-        devices.find((one) => one.person === person.id)?.name ?? "",
+        devices.find((one) => one.person === person.id && !one.revoked)?.name ??
+        "",
       ...quiet,
       rules,
     };
@@ -246,11 +247,13 @@ function createRouting(bridge: Bridge) {
       // Names are not unique: an own device is looked for among this person's
       // devices only, and a household device among the shared ones, so a
       // rule never reaches another person's device of the same name.
-      const own = devices.filter((one) => one.person === person.id);
+      // A removed (revoked) device is never a target.
+      const active = devices.filter((one) => !one.revoked);
+      const own = active.filter((one) => one.person === person.id);
       const named =
         target.targetKind === "own-devices"
           ? own.find((one) => one.name === target.targetName)
-          : devices.find(
+          : active.find(
               (one) =>
                 one.kind !== "personal" && one.name === target.targetName,
             );
@@ -340,9 +343,25 @@ function createRouting(bridge: Bridge) {
       await saveQuiet();
     } catch (error) {
       if (!rulesWritten) throw error;
-      // The rules are stored: they are what the page shows as saved now.
+      // The rules are stored: what was written is what the page shows as
+      // saved now, with the permanent rule keys, and only the quiet hours
+      // stay pending. No reload is needed, so a lost link cannot hide it.
       const message = error instanceof Error ? error.message : String(error);
-      throw new PartialSaveError(message, await load(personEmail));
+      const deviceById = new Map(devices.map((one) => [one.device, one]));
+      const nameOfPerson = (id: string) =>
+        people.find((one) => one.id === id)?.name ?? id;
+      const stored: PersonRouting = {
+        ...base,
+        rules: nextOwned.map((rule) =>
+          routingRuleOf(rule, deviceById, nameOfPerson, person.id),
+        ),
+      };
+      bases.set(personEmail, stored);
+      throw new PartialSaveError(message, stored, {
+        ...stored,
+        quietFrom: routing.quietFrom,
+        quietTo: routing.quietTo,
+      });
     }
     return load(personEmail);
 
@@ -397,10 +416,10 @@ type ParsedBody = {
 
 /** The issue text as the server builds it: words, facts and log lines. */
 export function parseIssueBody(body: string): ParsedBody {
-  // Only the server's own headings end the words: a heading the author wrote
-  // stays part of them.
+  // Only the server's own complete section headers end the words: a heading
+  // the author wrote stays part of them.
   const [head = "", ...sections] = body.split(
-    /\n## (?=Attached automatically|Recent logs)/,
+    /\n## (?=Attached automatically\n\n- |Recent logs \(\d+ lines\)\n\n```\n)/,
   );
   const parsed: ParsedBody = {
     words: head.split("\n\n").slice(1).join("\n\n").trim(),
@@ -470,8 +489,6 @@ function createFeedback(bridge: Bridge) {
           one.report_key,
           parsed.facts.length + parsed.logs.length,
         );
-        const fixed = (label: string) =>
-          parsed.facts.find((fact) => fact.label === label)?.value ?? "";
         return {
           reportKey: one.report_key,
           kind: one.kind === "bug_report" ? "bug" : "idea",
@@ -479,20 +496,11 @@ function createFeedback(bridge: Bridge) {
           title: preview.title,
           sentOn: dayOf(one.filed_at),
           words: parsed.words,
-          appVersion: fixed("App version"),
-          platform: fixed("Platform"),
-          deviceName: fixed("Device"),
-          attachedFacts: parsed.facts.flatMap((fact, at) =>
-            ["App version", "Platform", "Device"].includes(fact.label)
-              ? []
-              : [
-                  {
-                    factKey: `fact-${positions[at]}`,
-                    label: fact.label,
-                    value: fact.value,
-                  },
-                ],
-          ),
+          attachedFacts: parsed.facts.map((fact, at) => ({
+            factKey: `fact-${positions[at]}`,
+            label: fact.label,
+            value: fact.value,
+          })),
           logLines: parsed.logs.map((text, at) => ({
             lineKey: `line-${positions[parsed.facts.length + at]}`,
             text,
@@ -508,6 +516,38 @@ function createFeedback(bridge: Bridge) {
 
   async function save(feedback: FeedbackReports): Promise<FeedbackReports> {
     const fresh = await load();
+    // What the server has acknowledged so far, as "report/key".
+    const acked = new Set<string>();
+    try {
+      await removeTrimmed(fresh, feedback, acked);
+    } catch (error) {
+      if (acked.size === 0) throw error;
+      // Part of the trim is stored: that is what Discard must show. The rest
+      // stays in the draft.
+      const message = error instanceof Error ? error.message : String(error);
+      const stillThere = (reportKey: string, key: string) =>
+        !acked.has(`${reportKey}/${key}`);
+      throw new PartialSaveError(message, {
+        ...fresh,
+        reports: fresh.reports.map((report) => ({
+          ...report,
+          attachedFacts: report.attachedFacts.filter((fact) =>
+            stillThere(report.reportKey, fact.factKey),
+          ),
+          logLines: report.logLines.filter((line) =>
+            stillThere(report.reportKey, line.lineKey),
+          ),
+        })),
+      });
+    }
+    return load();
+  }
+
+  async function removeTrimmed(
+    fresh: FeedbackReports,
+    feedback: FeedbackReports,
+    acked: Set<string>,
+  ): Promise<void> {
     for (const report of fresh.reports) {
       const draft = feedback.reports.find(
         (one) => one.reportKey === report.reportKey,
@@ -526,6 +566,10 @@ function createFeedback(bridge: Bridge) {
           .map(positionOfKey);
       const factPositions = gone(report.attachedFacts, draft.attachedFacts);
       const linePositions = gone(report.logLines, draft.logLines);
+      const done = (position: number, key: string) => {
+        removed.add(position);
+        acked.add(`${report.reportKey}/${key}`);
+      };
       for (const position of factPositions) {
         await ask(
           bridge,
@@ -533,7 +577,7 @@ function createFeedback(bridge: Bridge) {
           { report_key: report.reportKey, position },
           "feedback.edited",
         );
-        removed.add(position);
+        done(position, `fact-${position}`);
       }
       if (draft.logLines.length === 0 && linePositions.length > 0) {
         await ask(
@@ -542,7 +586,8 @@ function createFeedback(bridge: Bridge) {
           { report_key: report.reportKey },
           "feedback.edited",
         );
-        for (const position of linePositions) removed.add(position);
+        for (const position of linePositions)
+          done(position, `line-${position}`);
       } else {
         for (const position of linePositions) {
           await ask(
@@ -551,11 +596,10 @@ function createFeedback(bridge: Bridge) {
             { report_key: report.reportKey, position },
             "feedback.edited",
           );
-          removed.add(position);
+          done(position, `line-${position}`);
         }
       }
     }
-    return load();
   }
 
   return { loadFeedback: load, saveFeedback: save };

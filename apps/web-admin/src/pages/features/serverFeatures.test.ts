@@ -1,6 +1,7 @@
 import type { Bridge } from "@heem/bridge";
 import { describe, expect, it } from "vitest";
 import { createServerFeaturesInterface } from "./index";
+import { parseIssueBody } from "./serverFeatures";
 import { PartialSaveError } from "./useDraft";
 
 /** A bridge that answers by message type and records every request. */
@@ -193,16 +194,22 @@ describe("the server features interface", () => {
     expect(loaded.reports[0]).toMatchObject({
       sentOn: "2026-12-01",
       words: "The lights stay on.",
-      appVersion: "1.2.3",
-      attachedFacts: [{ factKey: "fact-1", label: "Battery", value: "82%" }],
+      attachedFacts: [
+        { factKey: "fact-0", label: "App version", value: "1.2.3" },
+        { factKey: "fact-1", label: "Battery", value: "82%" },
+      ],
       logLines: [{ lineKey: "line-2", text: "first" }],
     });
     const draft = structuredClone(loaded);
-    if (draft.reports[0]) draft.reports[0].attachedFacts = [];
+    if (draft.reports[0]) {
+      draft.reports[0].attachedFacts = draft.reports[0].attachedFacts.filter(
+        (fact) => fact.label !== "App version",
+      );
+    }
     await features.saveFeedback(draft);
     expect(
       sent.find((one) => one.type === "feedback.remove_attachment")?.body,
-    ).toEqual({ report_key: "r1", position: 1 });
+    ).toEqual({ report_key: "r1", position: 0 });
   });
 
   it("timers and lists: shows the server's, read-only, without private lists", async () => {
@@ -364,8 +371,8 @@ describe("the server features interface", () => {
     }) as never;
     const features = createServerFeaturesInterface(bridge);
     const routing = await features.loadRouting("ian@home.example");
-    await expect(
-      features.saveRouting("ian@home.example", {
+    const error = await features
+      .saveRouting("ian@home.example", {
         ...routing,
         quietFrom: "21:00",
         rules: [
@@ -377,7 +384,75 @@ describe("the server features interface", () => {
             how: "sound",
           },
         ],
-      }),
-    ).rejects.toBeInstanceOf(PartialSaveError);
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(PartialSaveError);
+    // The stored rule has its permanent key, and only the quiet hours stay pending.
+    const partial = error as PartialSaveError<{
+      rules: { ruleKey: string }[];
+      quietFrom: string;
+    }>;
+    expect(partial.stored.rules.map((rule) => rule.ruleKey)).toEqual([
+      "p1:rule-1",
+    ]);
+    expect(partial.draft?.rules[0]?.ruleKey).toBe("p1:rule-1");
+    expect(partial.draft?.quietFrom).toBe("21:00");
+  });
+
+  it("routing: a revoked device of the same name is never the target", async () => {
+    const { bridge, sent } = fakeBridge({
+      "people.list": PEOPLE,
+      "devices.list": {
+        type: "devices.listed",
+        body: {
+          devices: [
+            {
+              device: "old",
+              name: "Phone",
+              kind: "personal",
+              person: "p1",
+              revoked: true,
+            },
+            {
+              device: "new",
+              name: "Phone",
+              kind: "personal",
+              person: "p1",
+              revoked: false,
+            },
+          ],
+        },
+      },
+      "settings.read": {
+        type: "settings.values",
+        body: { owner: { type: "household" }, values: [] },
+      },
+      "settings.write": { type: "settings.written", body: { denied: [] } },
+    });
+    const features = createServerFeaturesInterface(bridge);
+    const routing = await features.loadRouting("ian@home.example");
+    await features.saveRouting("ian@home.example", {
+      ...routing,
+      rules: [
+        {
+          ruleKey: "rule-1",
+          what: "Everything",
+          when: "Always",
+          where: [{ targetKind: "own-devices", targetName: "Phone" }],
+          how: "sound",
+        },
+      ],
+    });
+    expect(
+      JSON.stringify(sent.find((one) => one.type === "settings.write")),
+    ).toContain('"device":"new"');
+  });
+
+  it("feedback: the words keep a heading of the author's own", () => {
+    const parsed = parseIssueBody(
+      "Bug | From Sam\n\nIt breaks.\n\n## Recent logs from my device\n\nmore\n\n## Attached automatically\n\n- App version: 1\n",
+    );
+    expect(parsed.words).toContain("## Recent logs from my device");
+    expect(parsed.facts).toEqual([{ label: "App version", value: "1" }]);
   });
 });
