@@ -416,7 +416,7 @@ fn spawn_reloads(
                                 }
                             }
                             if let Some(models) = &voice_models {
-                                voice.set_engines(VoiceEngines {
+                                slot_owned_at = voice.set_engines(VoiceEngines {
                                     speech_to_text,
                                     text_to_speech: per_voice_text_to_speech(
                                         text_to_speech,
@@ -426,18 +426,19 @@ fn spawn_reloads(
                                     speaker_matcher: models.speaker_matcher.clone(),
                                     speech_gate: models.speech_gate.clone(),
                                 });
-                                slot_owned_at = voice.slot_changes();
                                 voice_ready = true;
                             } else {
                                 complete = false;
                             }
                         }
-                        if !voice_ready && voice.slot_changes() == slot_owned_at {
+                        if !voice_ready {
                             // A side is missing or the voice models failed: new sessions
                             // get no stale pair. Running loops are recycled by their
-                            // connection when idle.
-                            voice.clear_engines();
-                            slot_owned_at = voice.slot_changes();
+                            // connection when idle. Compared and cleared in one step, so
+                            // engines installed by someone else in between stay.
+                            if let Some(revision) = voice.clear_if_revision(slot_owned_at) {
+                                slot_owned_at = revision;
+                            }
                         }
                     }
                     // A failed build is tried again at the next notice. An incomplete
