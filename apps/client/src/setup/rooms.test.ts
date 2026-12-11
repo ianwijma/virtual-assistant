@@ -1,6 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { expect, test, vi } from "vitest";
-import { canonicalRoom, findRooms } from "./rooms";
+import { canonicalRoom, findRooms, roomForRegistering } from "./rooms";
 
 /** A bridge whose `request` answers with the given envelope. */
 function bridgeAnswering(type: string, body: unknown): Bridge {
@@ -49,7 +49,33 @@ test("canonicalRoom prefers the exact name over a case-insensitive one", () => {
   expect(canonicalRoom(rooms, " nursery ")).toBe("nursery");
 });
 
-test("findRooms returns no rooms when the server denies it", async () => {
+test("findRooms returns no list when the server denies it", async () => {
   const bridge = bridgeAnswering("permission.denied", {});
-  expect(await findRooms(bridge)).toEqual([]);
+  expect(await findRooms(bridge)).toBeNull();
+});
+
+test("a room typed before the list arrives is matched when it does", async () => {
+  vi.useFakeTimers();
+  try {
+    const pending = new Promise<string[]>((resolve) =>
+      setTimeout(() => resolve(["Kitchen"]), 3000),
+    );
+    const room = roomForRegistering(pending, async () => null, "kitchen");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await room).toBe("Kitchen");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("no list twice is an error", async () => {
+  await expect(
+    roomForRegistering(Promise.resolve(null), async () => null, "kitchen"),
+  ).rejects.toThrow("Could not get the household's rooms. Try again.");
+});
+
+test("no typed room is no room", async () => {
+  expect(
+    await roomForRegistering(Promise.resolve(null), async () => null, "  "),
+  ).toBe("");
 });

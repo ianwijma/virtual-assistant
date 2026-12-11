@@ -91,6 +91,7 @@ export function SetupScreen(props: {
       <ServerPane
         walk={walk}
         address={serverAddress}
+        fingerprint={serverFingerprint}
         onChoose={chooseServer}
         onAddressChange={typeAddress}
         problem={connectProblem}
@@ -180,6 +181,8 @@ function Welcome(props: {
 function ServerPane(props: {
   walk: boolean;
   address: string;
+  /** The fingerprint of the chosen found server; none for a typed address. */
+  fingerprint: string | undefined;
   /** A found server is chosen: its address and fingerprint. */
   onChoose: (address: string, fingerprint: string) => void;
   /** An address is typed: it has no fingerprint. */
@@ -189,23 +192,42 @@ function ServerPane(props: {
   onBack: () => void;
   onContinue: () => void;
 }) {
-  const { walk, address, onChoose, onAddressChange } = props;
+  const { walk, address, fingerprint, onChoose, onAddressChange } = props;
   const [found, setFound] = useState<FoundServer[]>([]);
   const [typing, setTyping] = useState(false);
-  // A server that goes away stays chosen; the parent keeps its address.
-  const chosen = useRef(address);
-  chosen.current = address;
+  // No search could run: the address is typed, as it was with no result.
+  const [searchFailed, setSearchFailed] = useState(false);
+  const chosen = useRef({ address, fingerprint });
+  chosen.current = { address, fingerprint };
 
   useEffect(
     () =>
-      watchServers(walk, (servers) => {
-        setFound(servers);
-        // Walk mode picks the first server found.
-        const first = firstChoosable(servers);
-        if (walk && first && chosen.current === "")
-          onChoose(first.address, first.fingerprint);
-      }),
-    [walk, onChoose],
+      watchServers(
+        walk,
+        (servers) => {
+          setFound(servers);
+          const now = chosen.current;
+          // A server chosen from the list that is no longer in it is
+          // unchosen. A typed address (no fingerprint) stays.
+          if (
+            now.fingerprint &&
+            !servers.some(
+              (server) =>
+                server.address === now.address &&
+                server.fingerprint === now.fingerprint,
+            )
+          ) {
+            onAddressChange("");
+            return;
+          }
+          // Walk mode picks the first server found.
+          const first = firstChoosable(servers);
+          if (walk && first && now.address === "")
+            onChoose(first.address, first.fingerprint);
+        },
+        () => setSearchFailed(true),
+      ),
+    [walk, onChoose, onAddressChange],
   );
 
   const confirm = () => props.onContinue();
@@ -221,12 +243,16 @@ function ServerPane(props: {
       onBack={props.onBack}
       continueOff={address.trim() === ""}
       onContinue={confirm}
-      quietLink={{
-        label: typing ? "Show the servers found" : "Type the address",
-        onClick: () => setTyping(!typing),
-      }}
+      quietLink={
+        searchFailed
+          ? undefined
+          : {
+              label: typing ? "Show the servers found" : "Type the address",
+              onClick: () => setTyping(!typing),
+            }
+      }
     >
-      {typing ? (
+      {typing || searchFailed ? (
         <Field
           label="Server address"
           value={address}

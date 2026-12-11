@@ -248,7 +248,8 @@ export function Row({
     selected && float && soft,
     fresh && float && soft,
     dimmed && "opacity-[.55]",
-    disabled && "pointer-events-none text-text-3",
+    disabled &&
+      "pointer-events-none cursor-default text-text-3 [&_*]:cursor-default",
     // A coloured word never sits straight on glass, so on glass the ground is solid.
     danger && (float ? "bg-glass-solid!" : "in-[[data-glass]]:bg-glass-solid"),
     className,

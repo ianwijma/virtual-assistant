@@ -30,11 +30,13 @@ export function firstChoosable(
  * appears or goes away. A stand-in, for the browser run and the screenshot
  * walk in development builds only, waits a moment, then finds one server.
  * "Home" is the household name in the reference `session.welcome`. Returns the
- * function that stops the watch.
+ * function that stops the watch. `onFailed` is called when no search can run
+ * (no command on this platform, or the network search could not start).
  */
 export function watchServers(
   walk: boolean,
   onServers: (servers: FoundServer[]) => void,
+  onFailed: () => void,
 ): () => void {
   const inTauri = "__TAURI_INTERNALS__" in window;
   if (import.meta.env.DEV && (walk || !inTauri)) {
@@ -52,7 +54,10 @@ export function watchServers(
     );
     return () => clearTimeout(timer);
   }
-  if (!inTauri) return () => {};
+  if (!inTauri) {
+    onFailed();
+    return () => {};
+  }
 
   let stopped = false;
   let unlisten: (() => void) | undefined;
@@ -65,7 +70,9 @@ export function watchServers(
       unlisten = stop;
       return invoke("discovery_start");
     })
-    .catch(() => {});
+    .catch(() => {
+      if (!stopped) onFailed();
+    });
   return () => {
     stopped = true;
     unlisten?.();
