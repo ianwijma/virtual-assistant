@@ -269,7 +269,8 @@ request, as for every contract.
   (`quoted_printable`). CDLA-Permissive-2.0 is a permissive
   licence for data: it allows use, change and sharing, also in a product
   that is sold. `webpki-root-certs`, Mozilla's list of root
-  certificates, carries it and comes in through `genai`. Any other
+  certificates, carries it and comes in through `genai` and through `reqwest` in the
+  client app (checked by hand on 11 December 2026). Any other
   licence is checked by hand, to see that it fits
   GPLv3 and hardware that is sold.
 

@@ -2,6 +2,7 @@ import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
 import {
   Banner,
+  Chip,
   ChoiceCard,
   Field,
   List,
@@ -10,12 +11,17 @@ import {
   Row,
   Select,
 } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
-import { type FoundServer, findServers } from "./serverSearch";
+import {
+  canChoose,
+  type FoundServer,
+  firstChoosable,
+  watchServers,
+} from "./serverSearch";
 import { useWalk, walkVariant } from "./useWalk";
 
 const STEPS = 5;
@@ -35,6 +41,19 @@ export function SetupScreen(props: {
   const [pane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
+  // The key fingerprint of a server chosen from the found ones. It stays with
+  // its address through retries; a typed address has none.
+  const [serverFingerprint, setServerFingerprint] = useState<
+    string | undefined
+  >();
+  const chooseServer = useCallback((address: string, fingerprint: string) => {
+    setServerAddress(address);
+    setServerFingerprint(fingerprint);
+  }, []);
+  const typeAddress = useCallback((address: string) => {
+    setServerAddress(address);
+    setServerFingerprint(undefined);
+  }, []);
   // The household walk chooses a household device.
   const [kind, setKind] = useState<DeviceKind>(
     walkVariant === "household" ? "household" : "personal",
@@ -72,16 +91,20 @@ export function SetupScreen(props: {
       <ServerPane
         walk={walk}
         address={serverAddress}
-        onAddressChange={setServerAddress}
+        fingerprint={serverFingerprint}
+        onChoose={chooseServer}
+        onAddressChange={typeAddress}
         problem={connectProblem}
         onBack={() => setPane("welcome")}
-        onContinue={(fingerprint) => {
-          // Tell the core which server to join. No fingerprint: it trusts the
-          // key of the first connection.
+        onContinue={() => {
+          // Tell the core which server to join. A typed address has no
+          // fingerprint: it trusts the key of the first connection.
           setConnectProblem("");
           connectId.current = connectServer(bridge, {
             address: serverAddress.trim(),
-            ...(fingerprint ? { server_key_fingerprint: fingerprint } : {}),
+            ...(serverFingerprint
+              ? { server_key_fingerprint: serverFingerprint }
+              : {}),
           });
           setPane("kind");
         }}
@@ -158,35 +181,56 @@ function Welcome(props: {
 function ServerPane(props: {
   walk: boolean;
   address: string;
+  /** The fingerprint of the chosen found server; none for a typed address. */
+  fingerprint: string | undefined;
+  /** A found server is chosen: its address and fingerprint. */
+  onChoose: (address: string, fingerprint: string) => void;
+  /** An address is typed: it has no fingerprint. */
   onAddressChange: (address: string) => void;
   /** Why the last try to connect failed. Empty: none. */
   problem: string;
   onBack: () => void;
-  onContinue: (fingerprint?: string) => void;
+  onContinue: () => void;
 }) {
-  const { walk, address, onAddressChange } = props;
-  const [found, setFound] = useState<FoundServer[] | null>(null);
+  const { walk, address, fingerprint, onChoose, onAddressChange } = props;
+  const [found, setFound] = useState<FoundServer[]>([]);
   const [typing, setTyping] = useState(false);
+  // No search could run: the address is typed, as it was with no result.
+  const [searchFailed, setSearchFailed] = useState(false);
+  const chosen = useRef({ address, fingerprint });
+  chosen.current = { address, fingerprint };
 
-  useEffect(() => {
-    let current = true;
-    findServers().then((servers) => {
-      if (!current) return;
-      setFound(servers);
-      // Walk mode picks the first server found.
-      if (walk && servers[0]) onAddressChange(servers[0].address);
-    });
-    return () => {
-      current = false;
-    };
-  }, [walk, onAddressChange]);
+  useEffect(
+    () =>
+      watchServers(
+        walk,
+        (servers) => {
+          setFound(servers);
+          const now = chosen.current;
+          // A server chosen from the list that is no longer in it is
+          // unchosen. A typed address (no fingerprint) stays.
+          if (
+            now.fingerprint &&
+            !servers.some(
+              (server) =>
+                server.address === now.address &&
+                server.fingerprint === now.fingerprint,
+            )
+          ) {
+            onAddressChange("");
+            return;
+          }
+          // Walk mode picks the first server found.
+          const first = firstChoosable(servers);
+          if (walk && first && now.address === "")
+            onChoose(first.address, first.fingerprint);
+        },
+        () => setSearchFailed(true),
+      ),
+    [walk, onChoose, onAddressChange],
+  );
 
-  const typed = typing || (found !== null && found.length === 0);
-  // The fingerprint of a found server; a typed address has none.
-  const fingerprint = found?.find(
-    (server) => server.address === address,
-  )?.fingerprint;
-  const confirm = () => props.onContinue(fingerprint);
+  const confirm = () => props.onContinue();
   useWalk(walk, address ? "chosen" : null, confirm);
 
   return (
@@ -200,35 +244,41 @@ function ServerPane(props: {
       continueOff={address.trim() === ""}
       onContinue={confirm}
       quietLink={
-        found === null
+        searchFailed
           ? undefined
           : {
-              label: typed ? "Show the servers found" : "Type the address",
-              onClick: () => setTyping(!typed),
+              label: typing ? "Show the servers found" : "Type the address",
+              onClick: () => setTyping(!typing),
             }
       }
     >
-      {found === null ? (
-        <div className="flex items-center justify-center gap-2 text-text-2">
-          <Loader /> Looking for servers
-        </div>
-      ) : typed ? (
+      {typing || searchFailed ? (
         <Field
           label="Server address"
           value={address}
           onValueChange={onAddressChange}
         />
+      ) : found.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 text-text-2">
+          <Loader /> Looking for servers
+        </div>
       ) : (
         <List kind="inset">
-          {found.map((server) => (
-            <Row
-              key={server.address}
-              title={server.householdName}
-              description={server.address}
-              selected={server.address === address}
-              onClick={() => onAddressChange(server.address)}
-            />
-          ))}
+          {found.map((server) => {
+            const choosable = canChoose(server);
+            return (
+              <Row
+                key={server.address}
+                title={server.householdName}
+                description={server.address}
+                selected={choosable && server.address === address}
+                disabled={!choosable}
+                aria-disabled={!choosable || undefined}
+                end={choosable ? undefined : <Chip>Needs an update</Chip>}
+                onClick={() => onChoose(server.address, server.fingerprint)}
+              />
+            );
+          })}
         </List>
       )}
       {props.problem && (

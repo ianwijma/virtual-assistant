@@ -258,6 +258,13 @@ Assumed, needing a build to confirm:
 
 - Full-text search stays fast over years of history on a small box.
 
+## Device tables for timers
+
+A device keeps timers in the device store tables `timers` and
+`timer_repeat_days`, not only in the saved sync events. They are added in
+the package "Timer and list messages", in a small pull request of their
+own. See [timers](timers.md).
+
 ## Open questions
 
 - Reading: each subject keeps its state in its own tables, which are the

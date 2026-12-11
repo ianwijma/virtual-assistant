@@ -1,11 +1,11 @@
 import { Desktop } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
 import { Banner, Field, Loader } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SetupPane } from "./Pane";
 import { register } from "./pairing";
 import { RoomField } from "./RoomField";
-import { canonicalRoom, findRooms } from "./rooms";
+import { findRooms, roomForRegistering } from "./rooms";
 import { useWalk, walkVariant } from "./useWalk";
 
 /**
@@ -25,15 +25,22 @@ export function DevicePane(props: {
   const [deviceName, setDeviceName] = useState(walk ? "Desk" : "");
   // The `rooms` walk stays on this pane with the suggestions open.
   const roomsWalk = walk && walkVariant === "rooms";
-  const [room, setRoom] = useState(walk && !roomsWalk ? "Living room" : "");
+  const [room, setRoom] = useState(
+    import.meta.env.DEV && walk && !roomsWalk ? "Living room" : "",
+  );
+  // The server's rooms: none until they arrive, even late. Nothing waits
+  // for them; a room typed before they come is matched when registering.
   const [rooms, setRooms] = useState<string[]>([]);
+  const pendingRooms = useRef<Promise<string[] | null>>(Promise.resolve(null));
   useEffect(() => {
     let current = true;
-    findRooms().then((found) => current && setRooms(found));
+    const pending = findRooms(bridge);
+    pendingRooms.current = pending;
+    pending.then((found) => found && current && setRooms(found));
     return () => {
       current = false;
     };
-  }, []);
+  }, [bridge]);
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState(false);
   const [problem, setProblem] = useState("");
@@ -42,10 +49,20 @@ export function DevicePane(props: {
     setBusy(true);
     setProblem("");
     try {
+      const matched = await roomForRegistering(
+        pendingRooms.current,
+        () => {
+          const again = findRooms(bridge);
+          pendingRooms.current = again;
+          again.then((list) => list && setRooms(list));
+          return again;
+        },
+        room,
+      );
       const registered = await register(bridge, {
         kind: props.kind,
         deviceName,
-        room: canonicalRoom(rooms, room),
+        room: matched || undefined,
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
       else setApproval(true);

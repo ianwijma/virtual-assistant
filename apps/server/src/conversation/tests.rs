@@ -462,6 +462,14 @@ struct ApprovalSetup {
 }
 
 fn approval_setup(script: Vec<Vec<AiEvent>>) -> ApprovalSetup {
+    approval_setup_with(script, None)
+}
+
+/// As [`approval_setup`], with one more tool registered.
+fn approval_setup_with(
+    script: Vec<Vec<AiEvent>>,
+    extra_tool: Option<Arc<dyn heem_core::ports::tool::Tool>>,
+) -> ApprovalSetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
     let vault = Vault::open(folder.path().join("vault.json")).unwrap();
@@ -480,6 +488,9 @@ fn approval_setup(script: Vec<Vec<AiEvent>>) -> ApprovalSetup {
     ));
     let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
     gateway.register(tool.clone());
+    if let Some(extra_tool) = extra_tool {
+        gateway.register(extra_tool);
+    }
     let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
     let assistant = assistants
         .create(NewAssistant::default_household(
@@ -859,4 +870,330 @@ async fn an_hour_counts_as_an_hour_and_zero_is_ignored() {
         setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(300)
     );
+}
+
+#[tokio::test]
+async fn a_spoken_turn_streams_pieces_and_keeps_only_what_was_heard() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let providers = AiProviders::new(vault);
+    let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("First clause.".to_string()),
+        AiEvent::Text(" Second clause.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    providers.insert("scripted", ai.clone());
+    let conversations = Arc::new(Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+    ));
+    let origin = person_origin();
+
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            assistant.id.clone(),
+            "Hello".to_string(),
+            "TAG-SECTION-MARK".to_string(),
+        )
+        .await
+        .unwrap();
+    let pieces: Vec<String> = turn.pieces.collect().await;
+    assert_eq!(pieces, ["First clause.", " Second clause."]);
+    // The offer's tag section is part of the instructions of the spoken turn.
+    let requests = ai.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].messages[0].text.contains("TAG-SECTION-MARK"));
+    turn.ending
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: "First clause.".to_string(),
+        })
+        .await;
+
+    let conversation = conversations
+        .store
+        .continue_or_start(
+            &assistant.id,
+            origin.actor.person.as_ref(),
+            DEFAULT_CONVERSATION_MEMORY,
+        )
+        .unwrap();
+    let history: Vec<(ChatRole, String)> = conversations
+        .store
+        .messages(&conversation)
+        .unwrap()
+        .into_iter()
+        .map(|message| (message.role, message.text))
+        .collect();
+    assert_eq!(
+        history,
+        [
+            (ChatRole::User, "Hello".to_string()),
+            (ChatRole::Assistant, "First clause.".to_string()),
+        ]
+    );
+}
+
+/// What a conversation holds, as (role, text).
+fn history_of(
+    conversations: &Conversations,
+    assistant: &crate::assistants::Assistant,
+    origin: &TurnOrigin,
+) -> Vec<(ChatRole, String)> {
+    let conversation = conversations
+        .store
+        .continue_or_start(
+            &assistant.id,
+            origin.actor.person.as_ref(),
+            DEFAULT_CONVERSATION_MEMORY,
+        )
+        .unwrap();
+    conversations
+        .store
+        .messages(&conversation)
+        .unwrap()
+        .into_iter()
+        .map(|message| (message.role, message.text))
+        .collect()
+}
+
+#[tokio::test]
+async fn pieces_dropped_mid_answer_still_save_what_was_heard() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let setup = approval_setup(vec![vec![
+        AiEvent::Text("First clause.".to_string()),
+        AiEvent::Text(" Second clause.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]);
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let mut turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Hello".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    // One piece is heard, then the voice loop drops the pieces and finishes.
+    let first = turn.pieces.next().await.unwrap();
+    assert_eq!(first, "First clause.");
+    drop(turn.pieces);
+    turn.ending
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: "First".to_string(),
+        })
+        .await;
+    assert_eq!(
+        history_of(&conversations, &setup.assistant, &origin),
+        [
+            (ChatRole::User, "Hello".to_string()),
+            (ChatRole::Assistant, "First".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let setup = approval_setup(vec![
+        vec![
+            AiEvent::Text("Let me check.".to_string()),
+            AiEvent::ToolCall(water_call()),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        finished_with("It is noon."),
+    ]);
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Time".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    let pieces: Vec<String> = turn.pieces.collect().await;
+    turn.ending
+        .finish(AnswerOutcome::Completed {
+            answer_text: pieces.concat(),
+        })
+        .await;
+    let history = history_of(&conversations, &setup.assistant, &origin);
+    let said: String = history
+        .iter()
+        .filter(|(role, _)| *role == ChatRole::Assistant)
+        .map(|(_, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(said.matches("Let me check.").count(), 1, "{said}");
+    assert_eq!(said.matches("It is noon.").count(), 1, "{said}");
+}
+
+/// A read tool that never finishes.
+struct HangingTool;
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for HangingTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.slow_lookup".to_string(),
+            module: "test".to_string(),
+            description: "Looks something up, slowly.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn words_before_a_tool_that_never_finished_are_saved_from_what_was_heard() {
+    use heem_voice::stream::AnswerOutcome;
+
+    let setup = approval_setup_with(
+        vec![vec![
+            AiEvent::Text("Let me check.".to_string()),
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.slow_lookup".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        Some(Arc::new(HangingTool)),
+    );
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Time".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    // The turn is waiting for the tool. The person says stop meanwhile.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    drop(turn.pieces);
+    turn.ending
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: "Let me check.".to_string(),
+        })
+        .await;
+    assert_eq!(
+        history_of(&conversations, &setup.assistant, &origin),
+        [
+            (ChatRole::User, "Time".to_string()),
+            (ChatRole::Assistant, "Let me check.".to_string()),
+        ]
+    );
+}
+
+/// Says a fixed reminder when a turn asked an approval.
+struct AlwaysReminds;
+
+impl ReminderHook for AlwaysReminds {
+    fn person_spoke(&self, _conversation_id: &str) {}
+
+    fn turn_ended(
+        &self,
+        _conversation_id: &str,
+        _person: Option<&PersonId>,
+        asked_approval: bool,
+    ) -> Option<&'static str> {
+        asked_approval.then_some("An approval waits.")
+    }
+
+    fn tick(&self, _conversation_id: &str, _person: Option<&PersonId>) -> Option<&'static str> {
+        None
+    }
+}
+
+#[tokio::test]
+async fn a_spoken_reminder_comes_once_after_the_answer_as_its_own_sentence() {
+    use futures::StreamExt;
+    use heem_voice::stream::AnswerOutcome;
+
+    let setup = approval_setup(vec![
+        vec![
+            AiEvent::ToolCall(water_call()),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        finished_with("I have asked."),
+    ]);
+    setup
+        .conversations
+        .set_reminder_hook(Arc::new(AlwaysReminds));
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Water".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    let pieces: Vec<String> = turn.pieces.collect().await;
+    assert_eq!(pieces, ["I have asked.", " An approval waits."]);
+    turn.ending
+        .finish(AnswerOutcome::Completed {
+            answer_text: pieces.concat(),
+        })
+        .await;
+    let history = history_of(&conversations, &setup.assistant, &origin);
+    let texts: Vec<&str> = history
+        .iter()
+        .filter(|(role, _)| *role == ChatRole::Assistant)
+        .map(|(_, text)| text.as_str())
+        .collect();
+    // The store merges neighbouring assistant entries with a space: the answer,
+    // then the reminder once.
+    assert_eq!(texts, ["", "I have asked. An approval waits."]);
 }

@@ -5,6 +5,7 @@ mod assistants;
 mod codes;
 mod devices;
 mod feedback;
+mod lists;
 mod modules;
 mod people;
 pub mod permit;
@@ -17,11 +18,12 @@ mod setup_speech;
 mod speech;
 #[cfg(test)]
 mod testing;
+mod timers;
 mod vault;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -30,16 +32,19 @@ use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
+use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::feedback::FeedbackService;
 use crate::identity::Identity;
+use crate::lists::SqliteListStore;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
+use crate::timers::TimerService;
 use crate::vault::Vault;
-pub use speech::SpeechEngines;
+pub use speech::{SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
 /// that is not here yet.
@@ -70,11 +75,21 @@ pub struct Admin {
     pub module_names: Vec<String>,
     /// The AI providers the tests call, shared with the conversations.
     pub providers: AiProviders,
+    /// Where an admin's read or change of another person's things is noted.
+    pub access_log: AccessLog,
     /// The providers whose last test failed. Kept in memory and forgotten on
     /// restart.
     failing_providers: Mutex<HashSet<String>>,
     /// The engines the speech tests run through, once the server gives them.
     speech_engines: Mutex<Option<SpeechEngines>>,
+    /// The lists, read for the admin. A handle on the same tables the list
+    /// service uses; built here from the database and the clock.
+    list_store: SqliteListStore,
+    /// The timer service, set once it is built. Until then the timers read is
+    /// refused.
+    timers: OnceLock<Arc<TimerService>>,
+    /// Loads a voice that is not saved yet, for a voice test.
+    voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
 }
 
@@ -95,6 +110,7 @@ impl Admin {
         data_dir: PathBuf,
         module_names: Vec<String>,
         providers: AiProviders,
+        access_log: AccessLog,
     ) -> Self {
         Self {
             identity,
@@ -102,8 +118,12 @@ impl Admin {
             assistants,
             settings,
             providers,
+            access_log,
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
+            list_store: SqliteListStore::new(database.clone(), clock.clone()),
+            timers: OnceLock::new(),
+            voice_loader: Mutex::new(None),
             vault,
             feedback,
             sign_in_codes,
@@ -114,6 +134,11 @@ impl Admin {
             module_names,
             ids: Mutex::new(MessageIds::new()),
         }
+    }
+
+    /// Give the admin the timer service. Only the first call counts.
+    pub fn set_timers(&self, timers: Arc<TimerService>) {
+        let _ = self.timers.set(timers);
     }
 
     /// Handle an admin message. `false` means it is not one.
@@ -152,6 +177,8 @@ impl Admin {
             "rooms.list" | "rooms.rename" | "rooms.remove" => self.handle_rooms(actor, envelope),
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
+            "timers.household_read" => self.handle_timers(actor, envelope),
+            "lists.household_read" => self.handle_lists(actor, envelope),
             _ => Ok(false),
         }
     }

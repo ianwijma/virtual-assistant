@@ -35,7 +35,9 @@ A goal that says "by the rules" means these.
    [the development machine](development-machine.md).
 2. **Branch from `develop`.** Fetch first. Work in the folders the
    `Owns` line of your package names.
-3. **Do not edit another thread's folders.** A change to a shared
+3. **Another package's folders may be changed when your work really
+   needs it.** Keep the change small, name it in the pull request, and do
+   not ask the owner first. A change to a shared
    interface goes in a small pull request of its own, merged before the
    work that needs it. See
    [how a contract changes](implementation-plan.md#how-a-contract-changes-later).
@@ -709,10 +711,12 @@ Using $delegate, finish only the work package "Admin pages: features" in docs/im
 
 ### Admin pages: a member's own things
 
-Start when: these are merged: M1 The joined path, S6 Admin panel, Composed
-components: frames and settings, Composed components: tools, Admin
-backend, Admin panel on the real server. Part of stage 4. Its pull
-request 166 is held until Admin backend is merged.
+Start when, part 1: these are merged: M1 The joined path, S6 Admin panel,
+Composed components: frames and settings, Composed components: tools,
+Admin backend, Admin panel on the real server. Part 2 starts when
+"Admin pages: people and devices" and "Admin pages: assistants, AI and
+speech" are merged too. Part of stage 4. Pull request 166 holds the
+decisions and questions only.
 
 ```text
 Using $delegate, finish only the work package "Admin pages: a member's own things" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

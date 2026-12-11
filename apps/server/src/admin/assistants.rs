@@ -15,12 +15,13 @@ use heem_protocol::admin::{
     ChangeAssistant, CreateAssistant, DeviceChoice, FigureChoice, GetAssistant, ListAssistants,
     ModuleChoice, RemoveAssistant, WakePhrase,
 };
-use heem_protocol::assistants::AssistantsAssigned;
+use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::{Envelope, MessageId};
+use rusqlite::OptionalExtension;
 
 use super::Admin;
-use super::permit::{admin_only, admin_or_own_device};
+use super::permit::{admin_only, admin_or_active_own_device};
 use crate::assistants::{
     Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, NewAssistant,
 };
@@ -30,6 +31,20 @@ fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
         AssistantOwner::Household => None,
         AssistantOwner::Person { person } => Some(person.clone()),
     }
+}
+
+/// The people whose devices gain or lose the assistant: the devices in only
+/// one of the two sets, `Every` expanded to `all_devices`.
+fn owners_of_changed_devices(
+    before: &AssistantDevices,
+    after: &AssistantDevices,
+    all_devices: &[(DeviceId, Option<PersonId>)],
+) -> BTreeSet<PersonId> {
+    all_devices
+        .iter()
+        .filter(|(device, _)| before.contains(device) != after.contains(device))
+        .filter_map(|(_, owner)| owner.clone())
+        .collect()
 }
 
 fn devices_of(choice: &DeviceChoice) -> AssistantDevices {
@@ -117,7 +132,16 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
                 devices: devices.into_iter().collect(),
             },
         },
+        listen_after_wake_ms: None,
     }
+}
+
+/// The record without the given devices in its chosen devices.
+fn without_devices(mut record: AssistantRecord, hidden: &BTreeSet<DeviceId>) -> AssistantRecord {
+    if let DeviceChoice::Chosen { devices } = &mut record.devices {
+        devices.retain(|device| !hidden.contains(device));
+    }
+    record
 }
 
 fn is_own(actor: &Actor, assistant: &Assistant) -> bool {
@@ -136,7 +160,53 @@ fn is_self(actor: &Actor, owner: &Option<PersonId>) -> bool {
     owner.is_some() && *owner == actor.person
 }
 
+/// Store the listening time of the assistant inside the transaction that
+/// writes the assistant; `None` removes it, so the default counts.
+fn store_listening_window(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &AssistantId,
+    listen_after_wake_ms: Option<u32>,
+) -> rusqlite::Result<()> {
+    match listen_after_wake_ms {
+        Some(milliseconds) => transaction.execute(
+            "INSERT INTO assistant_listening_windows (assistant_id, listen_after_wake_ms)
+             VALUES (?1, ?2)
+             ON CONFLICT (assistant_id)
+             DO UPDATE SET listen_after_wake_ms = excluded.listen_after_wake_ms",
+            rusqlite::params![id.0, milliseconds],
+        ),
+        None => transaction.execute(
+            "DELETE FROM assistant_listening_windows WHERE assistant_id = ?1",
+            [&id.0],
+        ),
+    }
+    .map(|_| ())
+}
+
 impl Admin {
+    /// The stored listening time of the assistant, `None` when it uses the default.
+    fn listening_window_of(&self, id: &AssistantId) -> Result<Option<u32>, PortError> {
+        let stored: Option<i64> = self.database.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT listen_after_wake_ms FROM assistant_listening_windows
+                     WHERE assistant_id = ?1",
+                    [&id.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        })?;
+        Ok(stored.and_then(|milliseconds| u32::try_from(milliseconds).ok()))
+    }
+
+    /// The record of an assistant, with its stored listening time.
+    fn record_with_window(&self, assistant: Assistant) -> Result<AssistantRecord, PortError> {
+        let listen_after_wake_ms = self.listening_window_of(&assistant.id)?;
+        let mut record = record_of(assistant);
+        record.listen_after_wake_ms = listen_after_wake_ms;
+        Ok(record)
+    }
+
     pub(super) fn handle_assistants(
         &self,
         actor: &Actor,
@@ -175,14 +245,84 @@ impl Admin {
         Ok(true)
     }
 
+    /// The removed devices a member's answers leave out; none for an admin.
+    /// The stored assignments keep them.
+    fn hidden_devices(&self, actor: &Actor) -> Result<BTreeSet<DeviceId>, PortError> {
+        if admin_only(actor) {
+            return Ok(BTreeSet::new());
+        }
+        Ok(self
+            .identity
+            .list_devices()?
+            .into_iter()
+            .filter(|device| device.revoked)
+            .map(|device| device.id)
+            .collect())
+    }
+
+    /// The stored devices as the actor sees them: a member without the
+    /// removed ones.
+    fn visible_devices(
+        &self,
+        actor: &Actor,
+        devices: &AssistantDevices,
+    ) -> Result<AssistantDevices, PortError> {
+        Ok(match devices {
+            AssistantDevices::Every => AssistantDevices::Every,
+            AssistantDevices::Named(named) => AssistantDevices::Named(
+                named
+                    .difference(&self.hidden_devices(actor)?)
+                    .cloned()
+                    .collect(),
+            ),
+        })
+    }
+
+    /// The devices to store: the chosen ones, and the removed devices the
+    /// assistant already had and a member does not see, so a member's save
+    /// keeps them.
+    fn with_hidden(
+        &self,
+        actor: &Actor,
+        existing: &AssistantDevices,
+        chosen: AssistantDevices,
+    ) -> Result<AssistantDevices, PortError> {
+        match (existing, chosen) {
+            (AssistantDevices::Named(existing), AssistantDevices::Named(mut chosen)) => {
+                let hidden = self.hidden_devices(actor)?;
+                chosen.extend(existing.intersection(&hidden).cloned());
+                Ok(AssistantDevices::Named(chosen))
+            }
+            (_, chosen) => Ok(chosen),
+        }
+    }
+
     fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
-        let assistants = self
+        let hidden = self.hidden_devices(actor)?;
+        let shown: Vec<Assistant> = self
             .assistants
             .list()?
             .into_iter()
             .filter(|assistant| may_see(actor, assistant))
-            .map(record_of)
             .collect();
+        // One entry per other person whose assistants are shown.
+        let owners: BTreeSet<&PersonId> = shown
+            .iter()
+            .filter_map(|assistant| assistant.owner.as_ref())
+            .collect();
+        for owner in owners {
+            self.access_log
+                .note(actor, owner, AdminAccessKind::Read, "assistants.list");
+        }
+        let assistants = shown
+            .into_iter()
+            .map(|assistant| {
+                Ok(without_devices(
+                    self.record_with_window(assistant)?,
+                    &hidden,
+                ))
+            })
+            .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(actor, re, &AssistantsListed { assistants });
         Ok(())
     }
@@ -198,13 +338,24 @@ impl Admin {
             Some(assistant) if !may_see(actor, &assistant) => {
                 self.deny(actor, re, "this assistant is not yours or shared with you");
             }
-            Some(assistant) => self.reply(
-                actor,
-                re,
-                &AssistantFound {
-                    assistant: record_of(assistant),
-                },
-            ),
+            Some(assistant) => {
+                self.note_assistant_access(
+                    actor,
+                    &assistant,
+                    AdminAccessKind::Read,
+                    "assistants.get",
+                );
+                self.reply(
+                    actor,
+                    re,
+                    &AssistantFound {
+                        assistant: without_devices(
+                            self.record_with_window(assistant)?,
+                            &self.hidden_devices(actor)?,
+                        ),
+                    },
+                )
+            }
         }
         Ok(())
     }
@@ -219,6 +370,7 @@ impl Admin {
             self.deny(actor, re, "a member may only make their own assistants");
             return Ok(());
         }
+        let listen_after_wake_ms = draft.listen_after_wake_ms;
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -230,12 +382,20 @@ impl Admin {
             );
             return Ok(());
         }
-        let created = self.assistants.create(new)?;
+        let created = self.assistants.create_with(new, |transaction, id| {
+            store_listening_window(transaction, id, listen_after_wake_ms)
+        })?;
+        self.note_assistant_access(
+            actor,
+            &created,
+            AdminAccessKind::Change,
+            "assistants.create",
+        );
         self.reply(
             actor,
             re,
             &AssistantCreated {
-                assistant: record_of(created.clone()),
+                assistant: self.record_with_window(created.clone())?,
             },
         );
         self.push_assigned(None, Some(&created.devices));
@@ -259,10 +419,12 @@ impl Admin {
             self.deny(actor, re, "a member may only change their own assistants");
             return Ok(());
         }
-        let Some(new) = self.checked(actor, re, draft)? else {
-            return Ok(());
-        };
-        if new.devices != existing.devices && !self.may_put_on(actor, &new.devices)? {
+        // Checked before the draft, so a member's removed device is refused
+        // as an unknown one.
+        let chosen = devices_of(&draft.devices);
+        if chosen != self.visible_devices(actor, &existing.devices)?
+            && !self.may_put_on(actor, &chosen)?
+        {
             self.deny(
                 actor,
                 re,
@@ -270,19 +432,72 @@ impl Admin {
             );
             return Ok(());
         }
-        let Some(changed) = self.assistants.update(id, new)? else {
+        let listen_after_wake_ms = draft.listen_after_wake_ms;
+        let Some(mut new) = self.checked(actor, re, draft)? else {
+            return Ok(());
+        };
+        new.devices = self.with_hidden(actor, &existing.devices, new.devices)?;
+        let Some(changed) = self.assistants.update_with(id, new, |transaction, id| {
+            store_listening_window(transaction, id, listen_after_wake_ms)
+        })?
+        else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
+        // The previous and the new owner, and the owners of the devices that
+        // lose or gain the assistant, once each.
+        let mut owners: BTreeSet<PersonId> = existing
+            .owner
+            .iter()
+            .chain(changed.owner.iter())
+            .cloned()
+            .collect();
+        owners.extend(self.owners_of_changed_devices(&existing.devices, &changed.devices)?);
+        for owner in &owners {
+            self.access_log
+                .note(actor, owner, AdminAccessKind::Change, "assistants.change");
+        }
         self.reply(
             actor,
             re,
             &AssistantChanged {
-                assistant: record_of(changed.clone()),
+                assistant: without_devices(
+                    self.record_with_window(changed.clone())?,
+                    &self.hidden_devices(actor)?,
+                ),
             },
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
         Ok(())
+    }
+
+    /// The people whose working devices gain or lose the assistant.
+    fn owners_of_changed_devices(
+        &self,
+        before: &AssistantDevices,
+        after: &AssistantDevices,
+    ) -> Result<BTreeSet<PersonId>, PortError> {
+        let all_devices: Vec<(DeviceId, Option<PersonId>)> = self
+            .identity
+            .list_devices()?
+            .into_iter()
+            .filter(|record| !record.revoked)
+            .map(|record| (record.id, record.person))
+            .collect();
+        Ok(owners_of_changed_devices(before, after, &all_devices))
+    }
+
+    /// Note an admin's read or change of an assistant that belongs to a person.
+    fn note_assistant_access(
+        &self,
+        actor: &Actor,
+        assistant: &Assistant,
+        kind: AdminAccessKind,
+        request_type: &str,
+    ) {
+        if let Some(person) = &assistant.owner {
+            self.access_log.note(actor, person, kind, request_type);
+        }
     }
 
     fn remove_assistant(
@@ -301,6 +516,12 @@ impl Admin {
         }
         match self.assistants.remove(id) {
             Ok(_) => {
+                self.note_assistant_access(
+                    actor,
+                    &existing,
+                    AdminAccessKind::Change,
+                    "assistants.remove",
+                );
                 self.reply(actor, re, &AssistantRemoved {});
                 self.push_assigned(Some(&existing.devices), None);
                 Ok(())
@@ -343,16 +564,32 @@ impl Admin {
         }
         let mut new = NewAssistant::from(existing.clone());
         new.owner = owner;
-        new.devices = devices;
+        new.devices = self.with_hidden(actor, &existing.devices, devices)?;
         let Some(changed) = self.assistants.update(&message.assistant, new)? else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
             return Ok(());
         };
+        // The person it is given to or taken from, and the people whose
+        // devices gain or lose it.
+        let mut people: BTreeSet<PersonId> = changed
+            .owner
+            .iter()
+            .chain(existing.owner.iter())
+            .cloned()
+            .collect();
+        people.extend(self.owners_of_changed_devices(&existing.devices, &changed.devices)?);
+        for person in &people {
+            self.access_log
+                .note(actor, person, AdminAccessKind::Change, "assistants.assign");
+        }
         self.reply(
             actor,
             re,
             &AssistantChanged {
-                assistant: record_of(changed.clone()),
+                assistant: without_devices(
+                    self.record_with_window(changed.clone())?,
+                    &self.hidden_devices(actor)?,
+                ),
             },
         );
         self.push_assigned(Some(&existing.devices), Some(&changed.devices));
@@ -374,7 +611,11 @@ impl Admin {
                 .all(|name| self.module_names.contains(name)),
         };
         let name_given = !draft.name.trim().is_empty();
-        let new = if modules_known && name_given {
+        // A listening time is from 1 to 60 seconds (decision 1438).
+        let window_valid = draft
+            .listen_after_wake_ms
+            .is_none_or(|ms| (1_000..=60_000).contains(&ms));
+        let new = if modules_known && name_given && window_valid {
             new_assistant(draft).ok()
         } else {
             None
@@ -424,7 +665,7 @@ impl Admin {
             AssistantDevices::Every => Ok(false),
             AssistantDevices::Named(devices) => {
                 for device in devices {
-                    if !admin_or_own_device(&self.identity, actor, device)? {
+                    if !admin_or_active_own_device(&self.identity, actor, device)? {
                         return Ok(false);
                     }
                 }
@@ -446,15 +687,12 @@ impl Admin {
             })
             .collect();
         for device in targets {
-            match self.assistants.assigned_to(&device) {
-                Ok(assistants) => {
-                    let id = self.next_id();
-                    if let Ok(envelope) = Envelope::new(id, &AssistantsAssigned { assistants }) {
-                        self.registry.send_to_device(&device, envelope);
-                    }
-                }
-                Err(error) => tracing::warn!("assistants.assigned not sent: {error}"),
-            }
+            crate::figures::send_assistants_and_figures_to_device(
+                &self.registry,
+                &self.assistants,
+                &device,
+                || self.next_id(),
+            );
         }
     }
 }
@@ -472,7 +710,26 @@ mod tests {
     use heem_protocol::signin::DeviceKind;
 
     use super::super::testing::Harness;
+    use super::{AssistantDevices, owners_of_changed_devices};
     use crate::identity::NewDevice;
+    use heem_protocol::ids::PersonId;
+
+    #[test]
+    fn only_devices_that_lose_or_gain_the_assistant_count() {
+        let alice_tablet = DeviceId("alice-tablet".into());
+        let bob_phone = DeviceId("bob-phone".into());
+        let all = [
+            (alice_tablet.clone(), Some(PersonId("alice".into()))),
+            (bob_phone, Some(PersonId("bob".into()))),
+        ];
+        // From every device to Alice's tablet: Bob's device loses it.
+        let noted = owners_of_changed_devices(
+            &AssistantDevices::Every,
+            &AssistantDevices::Named([alice_tablet].into()),
+            &all,
+        );
+        assert_eq!(noted, [PersonId("bob".into())].into());
+    }
 
     struct Setup {
         harness: Harness,
@@ -542,6 +799,7 @@ mod tests {
             voice_id: None,
             figure: None,
             devices,
+            listen_after_wake_ms: None,
         }
     }
 
@@ -555,6 +813,56 @@ mod tests {
                 .unwrap()
                 .into(),
         )
+    }
+
+    #[tokio::test]
+    async fn a_listening_time_is_stored_returned_read_by_the_voice_start_and_removed() {
+        use crate::bootstrap::voice_session::listen_after_wake_of;
+        use std::time::Duration;
+
+        let setup = setup();
+        let id = create(
+            &setup,
+            &setup.admin,
+            draft(&setup.other, DeviceChoice::Chosen { devices: vec![] }),
+        )
+        .await;
+        let database = &setup.harness.admin.database;
+        assert_eq!(listen_after_wake_of(database, &id), Duration::from_secs(8));
+        let change = |listen_after_wake_ms| {
+            let mut changed = draft(&setup.other, DeviceChoice::Chosen { devices: vec![] });
+            changed.listen_after_wake_ms = listen_after_wake_ms;
+            ChangeAssistant {
+                assistant: id.clone(),
+                draft: changed,
+            }
+        };
+        setup.harness.send(&setup.admin, change(Some(3000))).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert_eq!(reply.body["assistant"]["listen_after_wake_ms"], 3000);
+        assert_eq!(
+            listen_after_wake_of(database, &id),
+            Duration::from_millis(3000)
+        );
+        // Nothing, under a second and over a minute are not allowed.
+        for refused in [0, 999, 60_001] {
+            setup
+                .harness
+                .send(&setup.admin, change(Some(refused)))
+                .await;
+            assert_eq!(setup.harness.next().kind, "admin.refused");
+        }
+        assert_eq!(
+            listen_after_wake_of(database, &id),
+            Duration::from_millis(3000)
+        );
+        // No value goes back to the default.
+        setup.harness.send(&setup.admin, change(None)).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert!(reply.body["assistant"]["listen_after_wake_ms"].is_null());
+        assert_eq!(listen_after_wake_of(database, &id), Duration::from_secs(8));
     }
 
     #[tokio::test]
@@ -692,6 +1000,7 @@ mod tests {
         let setup = setup();
         let id = create(&setup, &setup.admin, draft(&setup.admin, DeviceChoice::All)).await;
         assert_eq!(setup.harness.next().kind, "assistants.assigned");
+        assert_eq!(setup.harness.next().kind, "figure_files.assistant_figures");
         // The connected device d1 hears of the rename.
         let mut renamed = draft(&setup.admin, DeviceChoice::All);
         renamed.name = "Renamed".into();
@@ -713,6 +1022,7 @@ mod tests {
             assigned.body["assistants"][0]["wake_phrases"][0]["spellings"][1],
             "hay jeff"
         );
+        assert_eq!(setup.harness.next().kind, "figure_files.assistant_figures");
 
         setup
             .harness

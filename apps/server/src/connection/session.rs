@@ -1,29 +1,38 @@
 //! What the server does with the messages of one connection.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use heem_core::approvals::{Answerer, ApprovalAnswer};
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
+use heem_core::ports::sound::PlaybackPosition;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
-use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
+use heem_protocol::enrolment::{
+    Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
+    RecordingKind as WireRecordingKind, Submit as WireSubmit,
+};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
-use heem_protocol::notifications::{NotificationActed, NotificationAction};
+use heem_protocol::notifications::{
+    NotificationActed, NotificationAction, NotificationOwner, Section,
+};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
-    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
+    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, ProtocolVersion, Side,
+    UpdateNeeded, Welcome,
 };
 use heem_protocol::setup::{
     MailSecurity as WireMailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount,
@@ -34,14 +43,18 @@ use heem_protocol::signin::{
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
-use heem_protocol::voice::Typed;
+use heem_protocol::voice::{Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::registry::{Command, ConnectionId, ConnectionSink};
+use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::bootstrap::AppState;
 use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
+use crate::enrolment::{
+    EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
+};
+use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -49,6 +62,7 @@ use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, make_default_assistant};
+use crate::voice::VoiceSession;
 
 /// How many wrong invite codes one connection may try.
 const MAX_INVITE_TRIES: u32 = 5;
@@ -98,7 +112,14 @@ pub struct Session {
     sync: Option<SyncSession>,
     /// The typed turns still to run, taken in order by one task. Made on the first one.
     turns: Option<TurnTask>,
+    /// The voice loop of this device. Started on the first frame of sound.
+    voice_session: Option<VoiceSession>,
+    /// When a voice loop was last tried and could not start (no engines, no assistant).
+    voice_tried_at: Option<Instant>,
 }
+
+/// How long to wait before a voice loop that could not start is tried again.
+const VOICE_RETRY: Duration = Duration::from_secs(1);
 
 /// How many typed turns of one connection may wait; more are ignored.
 const MAX_WAITING_TYPED_TURNS: usize = 8;
@@ -152,7 +173,65 @@ impl Session {
             pending_grant: None,
             sync: None,
             turns: None,
+            voice_session: None,
+            voice_tried_at: None,
         }
+    }
+
+    /// A binary message came from the device: a frame of microphone sound. It
+    /// starts the voice loop when the device is signed in and the server can
+    /// speak; otherwise the frame is dropped.
+    pub fn on_binary(&mut self, bytes: &[u8]) {
+        if self.voice_session.is_none() {
+            self.start_voice_session();
+        }
+        if let Some(voice_session) = &self.voice_session {
+            voice_session.on_binary(bytes);
+        }
+    }
+
+    /// Start the voice loop with the first assistant of this device.
+    fn start_voice_session(&mut self) {
+        let Some(principal) = &self.principal else {
+            return;
+        };
+        if self
+            .voice_tried_at
+            .is_some_and(|tried| tried.elapsed() < VOICE_RETRY)
+        {
+            return;
+        }
+        self.voice_tried_at = Some(Instant::now());
+        let assistant = match self.state.assistants.assigned_to(&principal.device) {
+            Ok(assigned) => match assigned.into_iter().next() {
+                Some(first) => first.assistant,
+                None => return,
+            },
+            Err(error) => {
+                tracing::warn!("the assistants of a device could not be read: {error}");
+                return;
+            }
+        };
+        let actor = match self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())
+        {
+            Ok(actor) => actor,
+            Err(error) => {
+                tracing::warn!("the actor of a device could not be read: {error}");
+                return;
+            }
+        };
+        let origin = TurnOrigin {
+            actor,
+            capabilities: self.capabilities.clone(),
+        };
+        let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
+        self.voice_session =
+            self.state
+                .voice
+                .start_session(self.connection, origin, assistant, sink);
     }
 
     /// The envelopes to send now, in order.
@@ -171,6 +250,14 @@ impl Session {
     pub async fn ended(&mut self) {
         // Dropping the task stops the running turn and the queued ones.
         self.turns = None;
+        // Dropping the voice loop closes it.
+        self.voice_session = None;
+        // The summoner has the device Idle, whatever the closed loop was doing.
+        if let Some(principal) = &self.principal {
+            self.state
+                .voice
+                .connection_closed(&principal.device, self.connection);
+        }
         self.cancel_waiting();
         if self.pending_grant.take().is_some() {
             self.principal = None;
@@ -296,6 +383,8 @@ impl Session {
                 self.outgoing.push(envelope);
                 Ok(())
             }
+            // Written to the socket by the connection task, not here.
+            Command::VoiceBinary(_) => Ok(()),
             Command::Wake => self.send_new_events().await,
             Command::Close => {
                 self.closing = true;
@@ -333,10 +422,56 @@ impl Session {
             if self.answer_approval(&actor, &envelope).await? {
                 return Ok(());
             }
-            if self.state.notifications.handle(&actor, &envelope) {
+            // Only an acknowledgment that really settled the notification stops
+            // its timer: the service also "consumes" a refused action.
+            let watched = envelope
+                .decode::<NotificationActed>()
+                .and_then(Result::ok)
+                .filter(|acted| matches!(acted.action, NotificationAction::Acknowledge))
+                .map(|acted| acted.notification_id);
+            let was_settled = |state: &AppState, id: &_| {
+                state
+                    .notifications
+                    .notification(id)
+                    .is_none_or(|n| n.section == Section::Settled)
+            };
+            // Read once, before the service acts. `may_acknowledge` mirrors the
+            // hub's rule for an acknowledgment (the household's: anyone; a
+            // person's: only that person; never one that needs an answer), so a
+            // refused acknowledgment can never stop a timer, whatever the owner
+            // does to the notification at the same moment.
+            let before = watched
+                .as_ref()
+                .and_then(|id| self.state.notifications.notification(id));
+            let open_before = before
+                .as_ref()
+                .is_some_and(|n| n.section != Section::Settled);
+            let may_acknowledge = before.as_ref().is_some_and(|n| {
+                !n.needs_answer
+                    && match &n.owner {
+                        NotificationOwner::Household => true,
+                        NotificationOwner::Person { person } => {
+                            actor.person.as_ref() == Some(person)
+                        }
+                    }
+            });
+            let accepted = self.state.notifications.handle(&actor, &envelope);
+            let acknowledged = open_before
+                && may_acknowledge
+                && accepted
+                && watched
+                    .as_ref()
+                    .is_some_and(|id| was_settled(&self.state, id));
+            if self.state.timers.handle(&envelope, acknowledged) {
+                self.state.connections.wake_all();
+            }
+            if accepted {
                 return Ok(());
             }
             if self.state.admin.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
+            if self.state.admin_logs.handle(&actor, &envelope).await? {
                 return Ok(());
             }
         }
@@ -396,6 +531,7 @@ impl Session {
                     self.on_sign_in_invite(re, invite)?;
                 }
             }
+            ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
                     self.on_register(re, register).await?;
@@ -455,6 +591,25 @@ impl Session {
                     self.on_typed(re, &typed)?;
                 }
             }
+            WireSubmit::TYPE => {
+                if let Some(Ok(submit)) = envelope.decode::<WireSubmit>() {
+                    self.on_enrolment_submit(re, submit);
+                }
+            }
+            WireDelete::TYPE => self.on_enrolment_delete(re),
+            Played::TYPE => {
+                if let Some(Ok(played)) = envelope.decode::<Played>()
+                    && let Some(voice_session) = &self.voice_session
+                {
+                    voice_session.on_played(
+                        PlaybackPosition {
+                            samples_played: played.samples_played,
+                            output_delay_ms: played.output_delay_ms,
+                        },
+                        played.playback_stopped,
+                    );
+                }
+            }
             // A message type this server does not know is ignored.
             _ => {}
         }
@@ -512,6 +667,123 @@ impl Session {
         Ok(true)
     }
 
+    /// Enrol the person's voice from their recordings. Made into a voiceprint off
+    /// the session loop; the answer comes back through the connection's commands.
+    fn on_enrolment_submit(&mut self, re: MessageId, submit: WireSubmit) {
+        let Some(principal) = self.principal.as_ref() else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let Some(person) = principal.person.clone() else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        let device = principal.device.clone();
+        let Some(enrolment) = self.state.voice.enrolment() else {
+            self.refuse_enrolment(re, "voice is not available");
+            return;
+        };
+        // The server decides which wake words must be recorded: the first spelling of
+        // every wake phrase of the assistants the person can talk to.
+        let wake_words: Vec<String> = match self.state.assistants.assigned_to(&device) {
+            Ok(assigned) => assigned
+                .into_iter()
+                .flat_map(|assistant| assistant.wake_phrases)
+                .filter_map(|phrase| phrase.spellings.into_iter().next())
+                .fold(Vec::new(), |mut words, word| {
+                    if !words.contains(&word) {
+                        words.push(word);
+                    }
+                    words
+                }),
+            Err(error) => {
+                tracing::warn!("the wake words to record could not be read: {error}");
+                self.refuse_enrolment(re, "enrolment failed");
+                return;
+            }
+        };
+        if wake_words.is_empty() {
+            self.refuse_enrolment(re, "no wake word to record");
+            return;
+        }
+        let mut recordings = Vec::new();
+        for recording in submit.recordings {
+            let kind = match recording.kind {
+                WireRecordingKind::WakeWord { phrase } => {
+                    // A recording of a phrase that needs none is ignored.
+                    if !wake_words.contains(&phrase) {
+                        continue;
+                    }
+                    RecordingKind::WakeWord(phrase)
+                }
+                WireRecordingKind::Sentence { index } => RecordingKind::Sentence(index),
+            };
+            recordings.push(EnrolmentRecording {
+                kind,
+                audio: recording.frames,
+            });
+        }
+        let commands = self.commands.clone();
+        let id = self.ids.next();
+        tokio::spawn(async move {
+            let result = enrolment
+                .enrol(
+                    &person,
+                    &wake_words,
+                    recordings,
+                    EnrolmentRequirements::default(),
+                )
+                .await;
+            let envelope = match result {
+                Ok(_) => Envelope::reply(id, re, &WireDone {}),
+                Err(error) => {
+                    tracing::warn!("an enrolment was refused: {error:?}");
+                    let reason = match error {
+                        EnrolmentError::TooFewWakeWordRecordings { .. }
+                        | EnrolmentError::TooFewSentenceRecordings { .. } => "too few recordings",
+                        _ => "enrolment failed",
+                    };
+                    Envelope::reply(
+                        id,
+                        re,
+                        &WireRefused {
+                            reason: reason.to_string(),
+                        },
+                    )
+                }
+            };
+            if let Ok(envelope) = envelope {
+                let _ = commands.send(Command::Send(envelope));
+            }
+        });
+    }
+
+    /// Delete the person's voice.
+    fn on_enrolment_delete(&mut self, re: MessageId) {
+        let Some(person) = self.principal.as_ref().and_then(|p| p.person.clone()) else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        // Deleting needs no engines: it goes to the voice store directly.
+        match self.state.voice_store.delete_person(&person) {
+            Ok(()) => self.reply(re, &WireDone {}),
+            Err(error) => {
+                tracing::warn!("an enrolment could not be deleted: {error}");
+                self.refuse_enrolment(re, "the voice could not be deleted");
+            }
+        }
+    }
+
+    /// Answer an enrolment message with a refusal.
+    fn refuse_enrolment(&mut self, re: MessageId, reason: &str) {
+        self.reply(
+            re,
+            &WireRefused {
+                reason: reason.to_string(),
+            },
+        );
+    }
+
     /// Start a typed turn. It runs in its own task, so the reply streams and the
     /// connection keeps reading.
     fn on_typed(&mut self, re: MessageId, typed: &Typed) -> Result<(), PortError> {
@@ -566,7 +838,7 @@ impl Session {
     // Session
 
     fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
-        if hello.version.major != PROTOCOL_VERSION.major {
+        if !ProtocolVersion::works_with_major(hello.version.major) {
             let behind = if hello.version.major < PROTOCOL_VERSION.major {
                 Side::App
             } else {
@@ -591,6 +863,19 @@ impl Session {
             self.become_device(device.id.clone(), device.person.clone());
             self.still_active()?;
         }
+        let person = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.clone());
+        let role = match &person {
+            Some(id) => self
+                .state
+                .identity
+                .person_by_id(id)?
+                .filter(|person| !person.removed)
+                .map(|person| person.role),
+            None => None,
+        };
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -599,10 +884,8 @@ impl Session {
                 .principal
                 .as_ref()
                 .map(|principal| principal.device.clone()),
-            person: self
-                .principal
-                .as_ref()
-                .and_then(|principal| principal.person.clone()),
+            person,
+            role,
         };
         self.reply(re, &welcome);
         // Set-up is offered to a household without an admin, and again to a
@@ -653,15 +936,18 @@ impl Session {
         let Some(principal) = &self.principal else {
             return Ok(());
         };
-        let assistants = self.state.assistants.assigned_to(&principal.device)?;
-        self.send(&AssistantsAssigned { assistants });
+        // One read, so the list and the figures describe the same assistants.
+        let (assigned, figures) =
+            assistants_and_figures_of_device(&self.state.assistants, &principal.device)?;
+        self.send(&assigned);
+        self.send(&figures);
         Ok(())
     }
 
     /// From now on this connection is that registered device.
     fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
-        let positions: Arc<dyn Positions> = self.state.event_log.clone();
+        let positions: Arc<dyn Positions> = self.state.positions.clone();
         self.sync = Some(SyncSession::new(
             log,
             positions,
@@ -679,6 +965,7 @@ impl Session {
             tracing::warn!("a device's form could not be kept: {error}");
         }
         self.state.notifications.device_connected(&device);
+        self.state.timers.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 
@@ -1109,6 +1396,31 @@ impl Session {
         Ok(())
     }
 
+    /// A device that is not signed in yet may read the rooms once it has a
+    /// confirmed email or an accepted invite, as suggestions for its room. The
+    /// invite and the person are checked again at each ask, so an expired or
+    /// withdrawn invite, or a removed person, is denied. A device that has registered and waits for approval is
+    /// denied: it can do nothing yet.
+    fn on_list_rooms(&mut self, re: MessageId) -> Result<(), PortError> {
+        let allowed = self.waiting_device.is_none()
+            && (match &self.confirmed_email {
+                Some(email) => super::rooms::member_still_exists(&self.state.identity, email)?,
+                None => match &self.invite {
+                    Some(code) => {
+                        super::rooms::invite_still_works(&self.state.device_invites, code)?
+                    }
+                    None => false,
+                },
+            });
+        if allowed {
+            let rooms = super::rooms::rooms_listed(&self.state.identity)?;
+            self.reply(re, &rooms);
+        } else {
+            self.deny(re, NOT_SIGNED_IN);
+        }
+        Ok(())
+    }
+
     fn on_sign_in_invite(&mut self, re: MessageId, invite: SignInInvite) -> Result<(), PortError> {
         self.cancel_waiting();
         self.confirmed_email = None;
@@ -1213,6 +1525,7 @@ impl Session {
                     credential,
                     device: request.device,
                     person: None,
+                    role: None,
                 },
             );
             return self.send_assistants();
@@ -1268,6 +1581,7 @@ impl Session {
                 credential,
                 device,
                 person: Some(person.id),
+                role: Some(person.role),
             },
         );
         self.send_assistants()
@@ -1387,6 +1701,7 @@ impl Session {
                     credential,
                     device: request.device.clone(),
                     person: None,
+                    role: None,
                 },
                 invite: request.invite.clone(),
                 re: live.register_message,

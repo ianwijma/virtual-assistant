@@ -47,7 +47,9 @@ The server keeps a record of what each device can do.
   an [A2UI](../a2ui.md) screen only when the device can draw one, and
   otherwise answers in words to be spoken.
 - The server uses the same record to decide what it may send to a device,
-  such as a command or a notification with actions.
+  such as a command or a notification with actions. The figure of each
+  assistant (`figure_files.assistant_figures`) is the exception: it is
+  sent to every device, whether or not it shows the character.
 - A device needs a screen or voice to be used with an assistant. One with
   neither cannot be interacted with.
 
@@ -102,12 +104,20 @@ with four fields:
 
 - `session.hello` carries the protocol version as a major and a minor
   number, the app's own version, the device's credential and its
-  capabilities.
+  capabilities. Discovery applies the same major-version rule to the
+  `v` of the mDNS record, when it is readable: see
+  [pairing](pairing.md#finding-the-server). A record with no `v`, or a
+  `v` that is not a number, is listed as normal, and `session.hello`
+  checks the version.
 - The credential travels inside the hello, since a browser cannot add a
   header to a WebSocket. A device that is not paired sends no credential.
 - `session.welcome` carries the server's protocol version and own
   version, the household's name, and the device and the person the
   connection belongs to.
+- The welcome also carries the person's `role`, `admin` or `member`,
+  read when the session starts. It is absent when there is no person, as
+  on a household device. A client may use it to shape what it shows; the
+  server still checks every request.
 - "Update needed" is `session.update_needed` and says which side is
   behind, the app or the server.
 - A change of capabilities during a connection is a message of its own,
@@ -180,6 +190,16 @@ with four fields:
   answer. See [text to speech](../voice/text-to-speech.md#design).
 - **The server stops speech** by sending `voice.state` with a state other
   than `speaking`. The device then drops the speech it holds.
+
+### Enrolment
+
+- `enrolment.submit` carries the recordings of a person's voice. Each is
+  a wake word with its phrase, or a sentence with its number, and holds
+  its audio frames as JSON, like `speech.voice_tested`.
+- The server answers `enrolment.done`, or `enrolment.refused { reason }`.
+- `enrolment.delete` removes the person's voiceprint and recordings.
+- Only a signed-in person sends them, for their own voice. See
+  [speaker identification](../voice/speaker-identification.md#the-enrolment-messages).
 
 ### Ids, positions and times
 
@@ -316,6 +336,16 @@ components that its version knows.
   figure is shown, live or still.
 - Whether a device is personal or a household device is not a
   capability: it is set at pairing.
+
+## Timers and lists on the wire
+
+- A device that holds its own copy of timers is one with a device store:
+  the desktop client and the household tablet, not the web clients. The
+  device kind decides, so `hello` carries nothing extra for it. See
+  [timers](timers.md).
+- The admin read messages for timers and lists are in `timers.rs` and
+  `lists.rs`. They are request and reply, not sync, and the server
+  handles them in `apps/server/src/admin`.
 
 ## Open questions
 

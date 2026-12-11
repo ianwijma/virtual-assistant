@@ -1,4 +1,4 @@
-import type { Bridge, MailSecurity, SetupNeeded } from "@heem/bridge";
+import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
 
 /** The calls of the first-run set-up, without React. */
@@ -130,6 +130,9 @@ export type Opened = {
   device?: string;
   /** After a reload: the person whose page was open. */
   personId?: string;
+  /** The signed-in person and their role, from the welcome or the grant. */
+  person?: string;
+  role?: Role;
   /** What the set-up learned; only right after the set-up. */
   household?: Household;
 };
@@ -140,7 +143,6 @@ export function keepPageLocation(bridge: Bridge, location: string) {
 }
 
 export const SIGN_OUT_FAILED = "Sign-out did not work. Try again.";
-export const NOT_AN_ADMIN = "Only an admin can sign in to the admin panel.";
 
 const SIGN_OUT_WAIT_MS = 10_000;
 
@@ -208,12 +210,14 @@ export function takeNotice(): string | undefined {
 }
 
 /**
- * The people of the household, from the server. Rejects with `NOT_AN_ADMIN`
- * when the server denies the list: only an admin may see it.
+ * The people of the household, from the server. Rejects when the server
+ * denies the list: only an admin may see it.
  */
 export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
   const answer = await bridge.request("people.list", {});
-  if (answer.type !== "people.listed") throw new Error(NOT_AN_ADMIN);
+  if (answer.type !== "people.listed") {
+    throw new Error("The server did not list the people.");
+  }
   const body = answer.body as {
     people?: { person: string; email: string; role: string }[];
   };
@@ -226,21 +230,15 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
 }
 
 /**
- * Whether the server lets this connection list the people: only an admin.
- * `unreachable` means no answer came (the connection was lost): the server
- * has not refused anything.
+ * Listens for `signin.granted` from now on, for the person and role of a
+ * fresh sign-in: the welcome came before it and carries neither.
  */
-export async function checkAdmin(
-  bridge: Bridge,
-): Promise<"admin" | "denied" | "unreachable"> {
-  try {
-    await listPeopleOnServer(bridge);
-    return "admin";
-  } catch (error) {
-    return error instanceof Error && error.message === NOT_AN_ADMIN
-      ? "denied"
-      : "unreachable";
-  }
+export function trackGrant(bridge: Bridge) {
+  let granted: { person?: string; role?: Role } = {};
+  const stop = bridge.on("signin.granted", (body) => {
+    granted = { person: body.person, role: body.role };
+  });
+  return { granted: () => granted, stop };
 }
 
 /**
@@ -254,21 +252,6 @@ export function trackAssignedAssistants(bridge: Bridge) {
     count = body.assistants.length;
   });
   return { count: () => count, stop };
-}
-
-/**
- * Takes a refused browser out again (revoke and forget), keeps the reason for
- * the sign-in form and reloads. Rejects when the sign-out does not work; the
- * page is going away otherwise, so the promise never settles.
- */
-export async function refuseSignIn(
-  bridge: Bridge,
-  device: string,
-): Promise<never> {
-  await signOut(bridge, device);
-  keepNotice(NOT_AN_ADMIN);
-  window.location.reload();
-  return new Promise<never>(() => {});
 }
 
 /** Saves the household's name. */

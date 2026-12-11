@@ -363,6 +363,16 @@ impl AssistantStore {
 
     /// Make an assistant. It gets a new id.
     pub fn create(&self, new: NewAssistant) -> Result<Assistant, PortError> {
+        self.create_with(new, |_, _| Ok(()))
+    }
+
+    /// Make an assistant; `also` writes more in the same transaction, so a
+    /// failure leaves no assistant.
+    pub fn create_with(
+        &self,
+        new: NewAssistant,
+        also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
+    ) -> Result<Assistant, PortError> {
         let id = AssistantId(new_id());
         let created_at = self.clock.now().0;
         self.db.with(|connection| {
@@ -391,6 +401,7 @@ impl AssistantStore {
                 ],
             )?;
             insert_parts(&transaction, &id, &new)?;
+            also(&transaction, &id)?;
             transaction.commit()
         })?;
         Ok(Assistant::from_new(id, new))
@@ -402,6 +413,17 @@ impl AssistantStore {
         &self,
         id: &AssistantId,
         new: NewAssistant,
+    ) -> Result<Option<Assistant>, PortError> {
+        self.update_with(id, new, |_, _| Ok(()))
+    }
+
+    /// Replace an assistant; `also` writes more in the same transaction, so a
+    /// failure leaves the assistant unchanged.
+    pub fn update_with(
+        &self,
+        id: &AssistantId,
+        new: NewAssistant,
+        also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
     ) -> Result<Option<Assistant>, PortError> {
         let found = self.db.with(|connection| {
             let transaction = connection.transaction()?;
@@ -443,6 +465,7 @@ impl AssistantStore {
                 )?;
             }
             insert_parts(&transaction, id, &new)?;
+            also(&transaction, id)?;
             transaction.commit()?;
             Ok(true)
         })?;
@@ -452,12 +475,17 @@ impl AssistantStore {
     /// What a device is told about its assistants: the ones assigned to it and
     /// the ones on every device.
     pub fn assigned_to(&self, device: &DeviceId) -> Result<Vec<AssignedAssistant>, PortError> {
-        Ok(self
-            .for_device(device)?
-            .into_iter()
+        Ok(Self::assigned(&self.for_device(device)?))
+    }
+
+    /// What a device is told about the given assistants, which the caller read
+    /// once (for example with `for_device`).
+    pub fn assigned(assistants: &[Assistant]) -> Vec<AssignedAssistant> {
+        assistants
+            .iter()
             .map(|assistant| AssignedAssistant {
-                assistant: assistant.id,
-                name: assistant.name,
+                assistant: assistant.id.clone(),
+                name: assistant.name.clone(),
                 wake_phrases: assistant
                     .wake_phrases
                     .iter()
@@ -466,7 +494,7 @@ impl AssistantStore {
                     })
                     .collect(),
             })
-            .collect())
+            .collect()
     }
 
     /// One assistant. `None` when there is none with this id.

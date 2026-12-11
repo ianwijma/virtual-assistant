@@ -8,9 +8,9 @@ const WALK_DELAY = 2000;
  * waiting pane.
  */
 export const walkVariant =
-  typeof location === "undefined"
-    ? ""
-    : (new URLSearchParams(location.search).get("walk") ?? "");
+  import.meta.env.DEV && typeof location !== "undefined"
+    ? (new URLSearchParams(location.search).get("walk") ?? "")
+    : "";
 
 /**
  * Walk mode (`?walk`): after about 2 s (or `delay`), do `action`, once for

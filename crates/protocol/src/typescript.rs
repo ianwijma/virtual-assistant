@@ -7,8 +7,9 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, assistants, audio, character, devices, figure, health, ids, layouts, notifications,
-    people, permission, reference, session, setup, signin, sync, voice,
+    admin, admin_logs, assistants, audio, character, devices, enrolment, figure, figure_files,
+    health, ids, layouts, lists, notifications, people, permission, reference, rooms, session,
+    setup, signin, sync, timers, voice,
 };
 
 const HEADER: &str = "\
@@ -60,6 +61,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
     o.plain::<ids::ListId>();
+    o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();
@@ -141,7 +143,16 @@ pub fn protocol_ts() -> String {
     o.message::<voice::VoiceText>();
     o.plain::<voice::DeviceState>();
     o.message::<voice::VoiceState>();
+    o.message::<voice::Played>();
     o.message::<voice::Closed>();
+
+    // Enrolment.
+    o.plain::<enrolment::RecordingKind>();
+    o.plain::<enrolment::EnrolmentRecording>();
+    o.message::<enrolment::Submit>();
+    o.message::<enrolment::Done>();
+    o.message::<enrolment::EnrolmentRefused>();
+    o.message::<enrolment::Delete>();
     // Notifications.
     o.plain::<notifications::NotificationId>();
     o.plain::<notifications::NotificationOwner>();
@@ -170,6 +181,10 @@ pub fn protocol_ts() -> String {
     o.message::<health::Pong>();
     // Audio.
     o.plain::<audio::AudioFrame>();
+    // Figure files.
+    o.plain::<figure_files::FigurePackageRef>();
+    o.plain::<figure_files::AssistantFigure>();
+    o.message::<figure_files::AssistantFigures>();
     // Figure.
     o.plain::<figure::BonePose>();
     o.plain::<figure::ExpressionWeight>();
@@ -177,7 +192,7 @@ pub fn protocol_ts() -> String {
     // Reference conversation.
     o.plain::<reference::Step>();
     // Admin.
-    o.plain::<admin::RoomId>();
+    o.plain::<rooms::RoomId>();
     o.plain::<admin::AssistantOwner>();
     o.plain::<admin::DeviceChoice>();
     o.plain::<admin::ModuleChoice>();
@@ -190,7 +205,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedDevice>();
     o.plain::<admin::PersonRecord>();
     o.plain::<admin::ListedInvite>();
-    o.plain::<admin::ListedRoom>();
+    o.plain::<rooms::ListedRoom>();
     o.plain::<admin::ListedModule>();
     o.plain::<admin::ProviderState>();
     o.plain::<admin::ListedProvider>();
@@ -260,8 +275,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SetDeviceRoom>();
     o.message::<admin::ListDeviceInvites>();
     o.message::<admin::DeviceInvitesListed>();
-    o.message::<admin::ListRooms>();
-    o.message::<admin::RoomsListed>();
+    o.message::<rooms::ListRooms>();
+    o.message::<rooms::RoomsListed>();
     o.message::<admin::RenameRoom>();
     o.message::<admin::RemoveRoom>();
     o.message::<admin::IssueSignInCode>();
@@ -269,7 +284,53 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SignInCodeIssued>();
     o.message::<admin::CreateAdminLink>();
     o.message::<admin::AdminLinkCreated>();
+    // Lists.
+    o.plain::<lists::ListCreated>();
+    o.plain::<lists::ListItemAdded>();
+    o.plain::<lists::ListItemChanged>();
+    o.plain::<lists::ListKindChanged>();
+    o.message::<lists::HouseholdListsRead>();
+    o.plain::<lists::HouseholdListLine>();
+    o.plain::<lists::HouseholdList>();
+    o.message::<lists::HouseholdLists>();
+    // Timers.
+    o.plain::<timers::TimerKind>();
+    o.plain::<timers::TimerState>();
+    o.plain::<timers::Weekday>();
+    o.plain::<timers::TimerSet>();
+    o.plain::<timers::TimerCancelled>();
+    o.plain::<timers::TimerRang>();
+    o.plain::<timers::TimerStopped>();
+    o.plain::<timers::TimerRangOnDevice>();
+    o.plain::<timers::TimerRingPlace>();
+    o.plain::<timers::TimerChanged>();
+    o.plain::<timers::TimerPaused>();
+    o.plain::<timers::TimerResumed>();
+    o.plain::<timers::TimerExtended>();
+    o.plain::<timers::TimerRestarted>();
+    o.message::<timers::HouseholdTimersRead>();
+    o.plain::<timers::HouseholdTimer>();
+    o.message::<timers::HouseholdTimers>();
     o.message::<admin::SignInLink>();
+    // Admin logs.
+    o.plain::<admin_logs::LogFilter>();
+    o.plain::<admin_logs::LogPagePosition>();
+    o.plain::<admin_logs::RequestTimelineStep>();
+    o.plain::<admin_logs::RequestTimelineEntry>();
+    o.plain::<admin_logs::SummoningDecisionEntry>();
+    o.plain::<admin_logs::SettingChangeLogEntry>();
+    o.plain::<admin_logs::AdminAccessKind>();
+    o.plain::<admin_logs::AdminAccessEntry>();
+    o.message::<admin_logs::ListRequestTimelines>();
+    o.message::<admin_logs::RequestTimelinesListed>();
+    o.message::<admin_logs::ListSummoningDecisions>();
+    o.message::<admin_logs::SummoningDecisionsListed>();
+    o.message::<admin_logs::ListSettingChanges>();
+    o.message::<admin_logs::SettingChangesListed>();
+    o.message::<admin_logs::UndoSettingChange>();
+    o.message::<admin_logs::SettingChangeUndone>();
+    o.message::<admin_logs::ListAdminAccess>();
+    o.message::<admin_logs::AdminAccessListed>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }

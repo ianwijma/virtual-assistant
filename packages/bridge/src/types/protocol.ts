@@ -32,6 +32,8 @@ export type AssistantId = string;
 
 export type ListId = string;
 
+export type TimerId = string;
+
 export type ChangeId = string;
 
 export type Credential = string;
@@ -156,7 +158,13 @@ device?: DeviceId,
 /**
  * The person the device belongs to. Absent on a household device.
  */
-person?: PersonId, };
+person?: PersonId, 
+/**
+ * What that person may do, read when the session starts. Absent when
+ * there is no person. A client may shape what it shows by it; the
+ * server still checks every request.
+ */
+role?: Role, };
 
 export type Side = "app" | "server";
 
@@ -276,7 +284,13 @@ device: DeviceId,
 /**
  * The person the device belongs to. Absent on a household device.
  */
-person?: PersonId, };
+person?: PersonId, 
+/**
+ * What that person may do, read when the device is granted. Absent when
+ * there is no person. A client may shape what it shows by it; the
+ * server still checks every request.
+ */
+role?: Role, };
 
 export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved";
 
@@ -684,7 +698,57 @@ winding_down?: boolean,
  */
 notification_arrived?: boolean, };
 
+export type Played = { 
+/**
+ * The samples played so far.
+ */
+samples_played: number, 
+/**
+ * The delay of the output device, in milliseconds.
+ */
+output_delay_ms: number, 
+/**
+ * The device has stopped playing.
+ */
+playback_stopped: boolean, };
+
 export type Closed = Record<string, never>;
+
+export type RecordingKind = { "kind": "wake_word", 
+/**
+ * The phrase that was said.
+ */
+phrase: string, } | { "kind": "sentence", 
+/**
+ * The place of the sentence in the list of sentences.
+ */
+index: number, };
+
+export type EnrolmentRecording = { 
+/**
+ * What the recording holds.
+ */
+kind: RecordingKind, 
+/**
+ * The sound, in order.
+ */
+frames: Array<AudioFrame>, };
+
+export type Submit = { 
+/**
+ * The recordings.
+ */
+recordings: Array<EnrolmentRecording>, };
+
+export type Done = Record<string, never>;
+
+export type EnrolmentRefused = { 
+/**
+ * Why the request is refused.
+ */
+reason: string, };
+
+export type Delete = Record<string, never>;
 
 export type NotificationId = string;
 
@@ -944,6 +1008,40 @@ export type AudioFrame = {
  */
 samples: Array<number>, };
 
+export type FigurePackageRef = { 
+/**
+ * The figure, for example `axolotl`.
+ */
+figure_id: string, 
+/**
+ * The version of the figure.
+ */
+figure_version: string, 
+/**
+ * The SHA-256 of the package's zip, as lower-case hex.
+ */
+package_hash: string, 
+/**
+ * The choice made for each option: option name to choice name.
+ */
+choices: { [key in string]: string }, };
+
+export type AssistantFigure = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, 
+/**
+ * Its figure. `None` means the assistant shows the sound wave.
+ */
+figure: FigurePackageRef | null, };
+
+export type AssistantFigures = { 
+/**
+ * One entry per assistant on the device.
+ */
+assistants: Array<AssistantFigure>, };
+
 export type BonePose = { 
 /**
  * The humanoid bone name, for example `hips` or `head`.
@@ -1081,7 +1179,12 @@ figure?: FigureChoice,
 /**
  * The devices it is on.
  */
-devices: DeviceChoice, };
+devices: DeviceChoice, 
+/**
+ * How long, in milliseconds, it listens after its wake word. Absent
+ * means the default of 8 seconds.
+ */
+listen_after_wake_ms?: number, };
 
 export type AssistantRecord = { 
 /**
@@ -1139,7 +1242,12 @@ figure?: FigureChoice,
 /**
  * The devices it is on.
  */
-devices: DeviceChoice, };
+devices: DeviceChoice, 
+/**
+ * How long, in milliseconds, it listens after its wake word. Absent
+ * means no stored row: the default of 8 seconds applies.
+ */
+listen_after_wake_ms?: number, };
 
 export type SettingOwner = { "type": "household" } | { "type": "person", 
 /**
@@ -1457,9 +1565,13 @@ transcript: string, };
 
 export type SetupSpeech = { 
 /**
- * The speech provider.
+ * The speech to text provider, for example `local`.
  */
-provider: string, 
+speech_to_text_provider: string, 
+/**
+ * The text to speech provider, for example `local`.
+ */
+text_to_speech_provider: string, 
 /**
  * The language, for example `en`.
  */
@@ -1797,11 +1909,637 @@ url: string,
  */
 valid_until: Timestamp, };
 
+export type ListCreated = { 
+/**
+ * The new list.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type ListItemAdded = { 
+/**
+ * The list the item is added to.
+ */
+list_id: ListId, 
+/**
+ * The new item's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, };
+
+export type ListItemChanged = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item.
+ */
+item_id: string, 
+/**
+ * The new text, when it changes.
+ */
+item_text?: string, 
+/**
+ * The new tick, when it changes.
+ */
+ticked?: boolean, 
+/**
+ * For an edit of an item the device added itself and has not yet seen from the
+ * server: the change id of that add. The server accepts such an edit (based on
+ * `Version(0)`) only when this add is the one it accepted.
+ */
+added_by_change?: ChangeId, };
+
+export type ListKindChanged = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type HouseholdListsRead = Record<string, never>;
+
+export type HouseholdListLine = { 
+/**
+ * The line's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, 
+/**
+ * The line is ticked. Kept while the list is a note.
+ */
+ticked: boolean, 
+/**
+ * Who added it, when known.
+ */
+added_by?: PersonId, 
+/**
+ * When it was added.
+ */
+added_at: Timestamp, };
+
+export type HouseholdList = { 
+/**
+ * The list's id.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * The person the list is private to. Absent for a household list.
+ */
+owner?: PersonId, 
+/**
+ * The lines, in the order they were added.
+ */
+lines: Array<HouseholdListLine>, };
+
+export type HouseholdLists = { 
+/**
+ * The lists.
+ */
+lists: Array<HouseholdList>, };
+
+export type TimerKind = "timer" | "alarm" | "reminder";
+
+export type TimerState = "running" | "paused" | "ringing" | "done";
+
+export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
+export type TimerSet = { 
+/**
+ * The new timer.
+ */
+timer_id: TimerId, 
+/**
+ * What kind it is.
+ */
+kind: TimerKind, 
+/**
+ * What it is called. May be empty.
+ */
+label: string, 
+/**
+ * The person who set it, when known.
+ */
+set_by?: PersonId, 
+/**
+ * The device it was set on.
+ */
+set_on: DeviceId, 
+/**
+ * The device it rings on. Absent for a reminder.
+ */
+ring_on?: DeviceId, 
+/**
+ * How long a timer counts down, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days: Array<Weekday>, 
+/**
+ * When a device started the countdown. Set for a duration timer a device made.
+ */
+started_at?: Timestamp, 
+/**
+ * When it rings next. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
+
+export type TimerCancelled = { 
+/**
+ * The timer that is cancelled.
+ */
+timer_id: TimerId, };
+
+export type TimerRang = { 
+/**
+ * The timer that rang.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that rang: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The notification the ring made.
+ */
+notification_id: NotificationId, 
+/**
+ * When it rang.
+ */
+rang_at: Timestamp, 
+/**
+ * The timer's next occurrence after this one, as the server reckons it with
+ * the household's calendar. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
+
+export type TimerStopped = { 
+/**
+ * The timer that is stopped.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that is stopped: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The timer's next occurrence after this one, as the server reckons it with
+ * the household's calendar. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
+
+export type TimerRangOnDevice = { 
+/**
+ * The timer that rang.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that rang: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The device that rang it.
+ */
+device: DeviceId, 
+/**
+ * When it rang.
+ */
+rang_at: Timestamp, };
+
+export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device", 
+/**
+ * The device it rings on.
+ */
+device_id: DeviceId, };
+
+export type TimerChanged = { 
+/**
+ * The timer that is edited.
+ */
+timer_id: TimerId, 
+/**
+ * The new label.
+ */
+label?: string, 
+/**
+ * The new length of a timer, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The new local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The new weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days?: Array<Weekday>, 
+/**
+ * Where it rings now.
+ */
+ring_on?: TimerRingPlace, 
+/**
+ * When it rings next after the edit. Absent when it will not ring.
+ */
+next_due_at?: Timestamp, 
+/**
+ * The time left of a paused timer after the edit.
+ */
+remaining_ms?: number, };
+
+export type TimerPaused = { 
+/**
+ * The timer that is paused.
+ */
+timer_id: TimerId, 
+/**
+ * The time left when it was paused, in milliseconds.
+ */
+remaining_ms: number, };
+
+export type TimerResumed = { 
+/**
+ * The timer that is resumed.
+ */
+timer_id: TimerId, 
+/**
+ * When it rings now.
+ */
+next_due_at: Timestamp, };
+
+export type TimerExtended = { 
+/**
+ * The timer that got more time.
+ */
+timer_id: TimerId, 
+/**
+ * The time added, in milliseconds.
+ */
+added_ms: number, 
+/**
+ * When it rings now. Set when the timer is running.
+ */
+next_due_at?: Timestamp, 
+/**
+ * The time left. Set when the timer is paused.
+ */
+remaining_ms?: number, };
+
+export type TimerRestarted = { 
+/**
+ * The timer that is restarted.
+ */
+timer_id: TimerId, 
+/**
+ * When it rings now: its full length from the restart.
+ */
+next_due_at: Timestamp, };
+
+export type HouseholdTimersRead = Record<string, never>;
+
+export type HouseholdTimer = { 
+/**
+ * What was set.
+ */
+timer: TimerSet, 
+/**
+ * Where it is in its life.
+ */
+state: TimerState, 
+/**
+ * The time left of a paused timer, in milliseconds.
+ */
+remaining_ms?: number, };
+
+export type HouseholdTimers = { 
+/**
+ * The timers, alarms and reminders.
+ */
+timers: Array<HouseholdTimer>, };
+
 export type SignInLink = { 
 /**
  * The token from the link.
  */
 link_token: string, };
+
+export type LogFilter = { 
+/**
+ * Only entries at or after this time.
+ */
+since?: Timestamp, 
+/**
+ * Only entries at or before this time.
+ */
+until?: Timestamp, 
+/**
+ * Only entries of this person.
+ */
+person?: PersonId, 
+/**
+ * Only entries of this device.
+ */
+device?: DeviceId, };
+
+export type LogPagePosition = { 
+/**
+ * The time of the entry.
+ */
+at: Timestamp, 
+/**
+ * The id of the entry.
+ */
+entry_id: number, };
+
+export type RequestTimelineStep = { 
+/**
+ * What the step was, for example `speech_ended`.
+ */
+step_kind: string, 
+/**
+ * When the step happened, in milliseconds from the start of the request.
+ */
+at_ms: number, };
+
+export type RequestTimelineEntry = { 
+/**
+ * The id of the timeline.
+ */
+request_timeline_id: number, 
+/**
+ * When the request finished.
+ */
+finished_at: Timestamp, 
+/**
+ * The device the request came from.
+ */
+device?: DeviceId, 
+/**
+ * The person who made the request, when it is known.
+ */
+person?: PersonId, 
+/**
+ * The steps, in the order they happened.
+ */
+steps: Array<RequestTimelineStep>, };
+
+export type SummoningDecisionEntry = { 
+/**
+ * The id of the decision.
+ */
+decision_id: number, 
+/**
+ * When it was decided.
+ */
+decided_at: Timestamp, 
+/**
+ * The device that was asked.
+ */
+device: DeviceId, 
+/**
+ * The assistant that was summoned, when there is one.
+ */
+assistant?: AssistantId, 
+/**
+ * The person who was recognised, when there is one.
+ */
+person?: PersonId, 
+/**
+ * The state before the decision.
+ */
+from_state: string, 
+/**
+ * The state after the decision.
+ */
+to_state: string, 
+/**
+ * The reason, as a code.
+ */
+reason_code: string, 
+/**
+ * The reason, as text an admin can read.
+ */
+reason_text: string, };
+
+export type SettingChangeLogEntry = { 
+/**
+ * The id of the change.
+ */
+setting_change_id: number, 
+/**
+ * When the setting changed.
+ */
+changed_at: Timestamp, 
+/**
+ * The person who changed it, when it was a person.
+ */
+changed_by?: PersonId, 
+/**
+ * The device the change was made from.
+ */
+changed_from_device?: DeviceId, 
+/**
+ * Whose setting it is: `household`, `person` or `device`.
+ */
+setting_scope: string, 
+/**
+ * The person or device the setting belongs to. Empty for the household.
+ */
+owner_key: string, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The value before the change. Absent when the setting was not set.
+ */
+old_value?: unknown, 
+/**
+ * The value after the change, as JSON.
+ */
+new_value: unknown, 
+/**
+ * Whether the change can be undone.
+ */
+undoable: boolean, 
+/**
+ * Why it cannot be undone, when it cannot.
+ */
+not_undoable_reason?: string, 
+/**
+ * The change this one undoes, when it is an undo.
+ */
+undoes_setting_change_id?: number, 
+/**
+ * Whether a later change undid this one.
+ */
+undone: boolean, };
+
+export type AdminAccessKind = "read" | "change";
+
+export type AdminAccessEntry = { 
+/**
+ * The id of the entry.
+ */
+admin_access_entry_id: number, 
+/**
+ * When it happened.
+ */
+accessed_at: Timestamp, 
+/**
+ * The admin who acted.
+ */
+admin_person: PersonId, 
+/**
+ * The device the admin acted from.
+ */
+admin_device: DeviceId, 
+/**
+ * The person whose things were read or changed.
+ */
+accessed_person: PersonId, 
+/**
+ * Whether the admin read or changed.
+ */
+access_kind: AdminAccessKind, 
+/**
+ * The message the admin sent, for example `people.get`.
+ */
+request_type: string, };
+
+export type ListRequestTimelines = { 
+/**
+ * Which timelines to return.
+ */
+filter: LogFilter, 
+/**
+ * Only timelines older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPagePosition, };
+
+export type RequestTimelinesListed = { 
+/**
+ * The timelines.
+ */
+timelines: Array<RequestTimelineEntry>, 
+/**
+ * Whether older timelines exist than the last one returned.
+ */
+older_entries_exist: boolean, };
+
+export type ListSummoningDecisions = { 
+/**
+ * Which decisions to return.
+ */
+filter: LogFilter, 
+/**
+ * Only decisions older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPagePosition, };
+
+export type SummoningDecisionsListed = { 
+/**
+ * The decisions.
+ */
+decisions: Array<SummoningDecisionEntry>, 
+/**
+ * Whether older decisions exist than the last one returned.
+ */
+older_entries_exist: boolean, };
+
+export type ListSettingChanges = { 
+/**
+ * Which changes to return.
+ */
+filter: LogFilter, 
+/**
+ * Only changes of the setting with this key.
+ */
+setting_key?: string, 
+/**
+ * Only changes older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPagePosition, };
+
+export type SettingChangesListed = { 
+/**
+ * The changes.
+ */
+changes: Array<SettingChangeLogEntry>, 
+/**
+ * Whether older changes exist than the last one returned.
+ */
+older_entries_exist: boolean, };
+
+export type UndoSettingChange = { 
+/**
+ * The change to undo.
+ */
+setting_change_id: number, };
+
+export type SettingChangeUndone = { 
+/**
+ * The change that was undone.
+ */
+setting_change_id: number, 
+/**
+ * The new change that holds the undo.
+ */
+undo_setting_change_id: number, };
+
+export type ListAdminAccess = { 
+/**
+ * Which entries to return.
+ */
+filter: LogFilter, 
+/**
+ * Only entries older than this position: the last entry of the
+ * previous page. Without it the newest page is returned.
+ */
+before?: LogPagePosition, };
+
+export type AdminAccessListed = { 
+/**
+ * The entries.
+ */
+entries: Array<AdminAccessEntry>, 
+/**
+ * Whether older entries exist than the last one returned.
+ */
+older_entries_exist: boolean, };
 
 /** The body of every message, by its `type`. */
 export type Messages = {
@@ -1850,7 +2588,12 @@ export type Messages = {
   "voice.typed": Typed,
   "voice.text": VoiceText,
   "voice.state": VoiceState,
+  "voice.played": Played,
   "voice.closed": Closed,
+  "enrolment.submit": Submit,
+  "enrolment.done": Done,
+  "enrolment.refused": EnrolmentRefused,
+  "enrolment.delete": Delete,
   "notifications.delivered": NotificationDelivered,
   "notifications.changed": NotificationChanged,
   "notifications.removed": NotificationRemoved,
@@ -1862,6 +2605,7 @@ export type Messages = {
   "character.tag": TagEvent,
   "health.ping": Ping,
   "health.pong": Pong,
+  "figure_files.assistant_figures": AssistantFigures,
   "admin.refused": AdminRefused,
   "assistants.list": ListAssistants,
   "assistants.listed": AssistantsListed,
@@ -1933,5 +2677,19 @@ export type Messages = {
   "signin.code_issued": SignInCodeIssued,
   "admin_link.create": CreateAdminLink,
   "admin_link.created": AdminLinkCreated,
+  "lists.household_read": HouseholdListsRead,
+  "lists.household": HouseholdLists,
+  "timers.household_read": HouseholdTimersRead,
+  "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
+  "logs.list_timelines": ListRequestTimelines,
+  "logs.timelines": RequestTimelinesListed,
+  "logs.list_summoning": ListSummoningDecisions,
+  "logs.summoning": SummoningDecisionsListed,
+  "logs.list_setting_changes": ListSettingChanges,
+  "logs.setting_changes": SettingChangesListed,
+  "logs.undo_setting_change": UndoSettingChange,
+  "logs.setting_change_undone": SettingChangeUndone,
+  "logs.list_admin_access": ListAdminAccess,
+  "logs.admin_access": AdminAccessListed,
 };

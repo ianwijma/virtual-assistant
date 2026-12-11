@@ -19,8 +19,8 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_voice::stream::{
-    AnswerOutcome, InterruptionSettings, LoudnessGate, RequestTimeline, TimelineStep,
-    VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, LoudnessGate, RequestTimeline, SummonCheck,
+    SummonVerdict, TimelineStep, VoiceAssistant,
 };
 use tokio::sync::mpsc;
 
@@ -46,16 +46,35 @@ impl VoiceSink for CollectingSink {
     }
 }
 
+/// Every heard turn is for the assistant.
+struct AlwaysForAssistant;
+
+#[async_trait::async_trait]
+impl SummonCheck for AlwaysForAssistant {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+}
+
 /// Answers with fixed pieces and reports how each answer ended.
 struct ScriptedAssistant(mpsc::UnboundedSender<AnswerOutcome>);
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        Ok(boxed(futures::stream::iter(vec![
-            "One two. ".to_owned(),
-            "Three four.".to_owned(),
-        ])))
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        Ok(AnswerStart {
+            pieces: boxed(futures::stream::iter(vec![
+                "One two. ".to_owned(),
+                "Three four.".to_owned(),
+            ])),
+            voice: Voice {
+                id: "test".into(),
+                language: "en".into(),
+            },
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -191,16 +210,13 @@ fn device_with(
             stt,
             tts,
             timelines: timelines.clone(),
-            voice: Voice {
-                id: "test".into(),
-                language: "en".into(),
-            },
             stt_settings: SttSettings {
                 language: "en".into(),
                 early_end_ms: 300,
                 end_ms: 700,
             },
             assistant: Arc::new(ScriptedAssistant(outcome_tx)),
+            summon_check: Arc::new(AlwaysForAssistant),
             gate: Box::new(LoudnessGate),
             clock: Arc::new(FakeClock::new(Timestamp(0))),
             // Small numbers, so the test stays short.
@@ -410,6 +426,34 @@ async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
             marked_frame(1, 1)
         ]
     );
+}
+
+#[test]
+fn a_timeline_keeps_its_device_and_person() {
+    use heem_protocol::ids::{DeviceId, PersonId};
+
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(Timestamp(0)));
+    let plain = VoiceTimelines::new(db.clone(), clock.clone());
+    let marked = plain
+        .clone()
+        .with_origin(DeviceId("d1".into()), Some(PersonId("p1".into())));
+    let first = plain.record(&RequestTimeline::new()).unwrap();
+    let second = marked.record(&RequestTimeline::new()).unwrap();
+
+    let origin =
+        |id: i64| {
+            db.with(|connection| {
+                connection.query_row(
+                "SELECT device_id, person_id FROM request_timelines WHERE request_timeline_id = ?1",
+                [id],
+                |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            })
+            .unwrap()
+        };
+    assert_eq!(origin(first), (None, None));
+    assert_eq!(origin(second), (Some("d1".into()), Some("p1".into())));
 }
 
 #[tokio::test]

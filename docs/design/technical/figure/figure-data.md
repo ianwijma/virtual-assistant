@@ -271,13 +271,35 @@ compression, since the model and the pictures inside are compressed
 already. It is kept by the hash of that file, as in
 [character control](../voice/character-control.md).
 
+- **The hash is SHA-256** of the zip file, written in lower-case hex.
+- **A package is at most 50 MB.** The device refuses a fetched package
+  over it, and the server does not serve one over it.
+- **The three figures that ship with the project are built into the
+  server program,** and the server keeps their catalog in memory, made
+  again at each start. Imported figures come later, with a table of
+  their own.
+- **The client app ships no figures.** It fetches each figure once from
+  the server, by its hash, and keeps it. The core keeps a path for
+  shipped figures, and the app passes none (decision 1413). The
+  package's "a shipped figure is used without a fetch" is met by that
+  core path and the server's live test; until a figure is fetched, a
+  first start, or a device that cannot reach home, shows the figure's
+  still picture or the plain ring.
+- **Every device is told its assistants' figures,** whatever its
+  capabilities, whether or not it shows the character.
+- **When an admin creates, changes or removes an assistant, or changes
+  which devices it is on, the connected devices it touches are told
+  again at once,** each with its full list of
+  `figure_files.assistant_figures`. The device replaces what it kept: an assistant
+  missing from the message loses its row.
+
 **Loading, in order:**
 
 1. The server tells the device which figure the assistant has: its id,
    version, hash and the person's choices.
 2. The device looks for that hash in its store. If it is missing, it
    fetches the package from the server and checks the hash. Meanwhile it
-   shows the figure kept before, or the copy that comes with the app.
+   shows the figure kept before, or its still picture or the plain ring.
 3. It reads the manifest. A manifest format newer than the device knows
    is refused, and the kept figure stays.
 4. It reads the VRM file and checks it against this device's budget.
@@ -290,11 +312,16 @@ already. It is kept by the hash of that file, as in
 
 **What a device keeps:**
 
-- The packages of the assistants it shows, and the three that come with
-  the app.
-- One earlier version of each, so that a failed new version falls back.
-- Anything else is removed after 30 days without use, and the store is
-  kept under 100 MB.
+- The packages of the assistants it shows.
+- One earlier version of each, so that a failed new version falls back:
+  for each figure an assistant shows, the package in use now and the
+  most recently used (`last_used_at_ms`) other package of that figure,
+  whatever its age. Still older versions of that figure are removed.
+- Anything else is removed after 30 days without use.
+- A package being downloaded or written is never removed.
+
+The store has no size limit. The 30-day rule and the earlier-version
+rule keep it small. The limit of 50 MB per package stays.
 
 **Versions.** The rules of
 [character control](../voice/character-control.md) hold: the manifest

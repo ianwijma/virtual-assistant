@@ -39,9 +39,15 @@ export function createFakeServerTransport(): Transport {
         else send("signin.refused", { reason: "wrong" }, sent.id);
         break;
       case "signin.register":
+        // The first person of a set-up is the admin.
         send(
           "signin.granted",
-          { credential: "mock-credential", device: "mock-device" },
+          {
+            credential: "mock-credential",
+            device: "mock-device",
+            person: "mock-person",
+            role: "admin",
+          },
           sent.id,
         );
         break;

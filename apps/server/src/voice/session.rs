@@ -7,11 +7,12 @@ use futures::channel::mpsc;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
-use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::TextToSpeech;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
-    InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, VoiceAssistant, VoiceLoop,
+    InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, SummonCheck,
+    VoiceAssistant, VoiceLoop,
 };
 
 use super::frames::{decode_microphone, encode_speech};
@@ -34,12 +35,12 @@ pub struct VoiceParts {
     pub stt: Arc<dyn SpeechToText>,
     /// Speaks the answer.
     pub tts: Arc<dyn TextToSpeech>,
-    /// The voice that speaks.
-    pub voice: Voice,
     /// How the person is heard.
     pub stt_settings: SttSettings,
     /// Answers the person.
     pub assistant: Arc<dyn VoiceAssistant>,
+    /// Says whether heard speech is meant for the assistant.
+    pub summon_check: Arc<dyn SummonCheck>,
     /// Says whether someone is speaking.
     pub gate: Box<dyn SpeechGate>,
     /// Times the request.
@@ -67,9 +68,9 @@ impl VoiceSession {
         let voice_loop = VoiceLoop::new(
             parts.stt,
             parts.tts,
-            parts.voice,
             parts.stt_settings,
             parts.assistant,
+            parts.summon_check,
             parts.gate,
             parts.clock,
             parts.interruption,

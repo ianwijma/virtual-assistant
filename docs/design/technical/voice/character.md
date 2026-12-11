@@ -66,8 +66,8 @@ does not send positions or frames.
 
 - **The server stores a character's assets with the assistant.** A
   device fetches them and keeps a copy, so it draws the character while
-  home cannot be reached. The size limit of a figure is set with the
-  figure framework's budget.
+  home cannot be reached. A figure package is at most 50 MB. See
+  [figure data](../figure/figure-data.md).
 
 ## What drives the character
 

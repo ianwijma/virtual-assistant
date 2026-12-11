@@ -108,6 +108,8 @@ How to ask:
   always type their own answer.
 - A question about what a person sees, or how it moves, comes with a
   preview. See [Previews](#previews).
+- Tables are not put to the owner as a question. The thread chooses
+  them, and the owner reviews them in the pull request.
 - The owner often dictates. An answer can be loose or misheard. Record an
   unclear answer as a reading under "To confirm", on a line that starts
   "Reading: ...", not as a suggested answer. Write the reading into the
@@ -211,6 +213,7 @@ pull request. Each check is a recipe of its own:
 | `just test` | cargo-nextest and Vitest |
 | `just wasm` | The core built for the browser |
 | `just unused` | cargo-shear: unused dependencies |
+| `just e2e` | Playwright: signing in to the admin panel on a real server |
 
 - The tools are on the development machine. `scripts/check-tools.sh`
   lists them with their versions, and `scripts/install-tools.sh` installs
@@ -239,8 +242,10 @@ Builds and tests load the whole machine.
 
 ### Which folders a thread owns
 
-- A thread writes in the folders on the `Owns` line of its package, and
-  in no other thread's folders.
+- A thread writes in the folders on the `Owns` line of its package. It
+  may change another package's folders when its own work really needs
+  it: keep the change small and name it in the pull request. Do not ask
+  the owner first.
 - The entry points of an app or a crate (`main.rs`, `lib.rs`, the
   router, the app's root component) are wired by the package that owns
   that root. Add your own module, and ask for the wiring in a small pull
