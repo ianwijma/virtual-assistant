@@ -51,6 +51,9 @@ release.
   type and its own recent log lines with the report, and the server adds
   its own recent log lines. Each client package builds its part when it
   adds its "Report a bug" screen.
+- **Trimming the preview is saved with the save bar.** An admin removes
+  facts or log lines from the preview, and the trim is kept with the save
+  bar before the report is sent.
 - A report waits on the server until an admin sends it, and until there
   is internet.
 - **The repository is a setting.** Its default is the project's feedback
