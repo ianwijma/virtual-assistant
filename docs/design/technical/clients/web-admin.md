@@ -286,6 +286,11 @@ Every admin read or change of another person's data is in the access log.
   optional `before` position: the time and the entry id (as tie-break) of
   the last entry of the previous page. The reply says whether older
   entries exist.
+- **Older entries load on scroll.** When the admin reaches the end of a
+  log's list and the reply says older entries exist, the page asks the
+  next 200 with `before` and adds them below. A small line "Loading older
+  entries…" shows at the end while they load. This holds for all four
+  logs.
 
 ## First-run setup
 
@@ -433,10 +438,3 @@ Admin pages: a member's own things.
   removing is for an admin.
   Suggested answer: a). It matches "a member may delete their own
   things"; others' pictures and the galleries stay the admin's.
-
-Admin pages: logs.
-
-- How does an admin reach older entries of a log on screen? The backend
-  returns the newest 200 entries and a `before` cursor.
-  Suggested answer: a "Show older" button at the end of the list loads
-  the next 200 entries below the ones shown.

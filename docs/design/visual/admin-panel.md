@@ -130,6 +130,10 @@ Status: agreed.
   person. An access row shows who read whose things, then time and device.
 - **The time filter of the logs offers** Any time, Today, Last 7 days,
   Last 30 days, and a custom range with a start and an end date.
+- **Older entries of a log load by themselves on scroll.** When the admin
+  reaches the end of the list and older entries exist, the next 200 are
+  loaded and added below, and a small line "Loading older entries…" shows
+  at the end while they load. This holds for all four logs.
 - **The Audit log has no "Kind of thing" filter chip** until the backend
   can filter by kind. All four logs filter by person, device and time.
 - **The four logs sit flat in the side bar after Vault** for now. The
@@ -198,7 +202,3 @@ Status: agreed.
   is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- How does an admin reach older entries of a log on screen? The backend
-  returns the newest 200 entries and a `before` cursor.
-  Suggested answer: a "Show older" button at the end of the list loads
-  the next 200 entries below the ones shown.
