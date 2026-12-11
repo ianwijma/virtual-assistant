@@ -3,6 +3,7 @@
 mod approvals;
 mod notifications;
 mod routes;
+mod speech;
 mod state;
 mod voice;
 
@@ -173,6 +174,22 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     load_notification_settings(&state);
     load_voice_settings(&state);
+
+    // Without models the server still starts: the speech tests are refused.
+    let models = speech::models_dir(&state.config.data_dir);
+    speech::load_speech_engines(state.database.clone(), state.admin.clone(), models.clone()).await;
+    let database = state.database.clone();
+    let admin = Arc::downgrade(&state.admin);
+    state.admin.on_speech_settings_saved(Arc::new(move || {
+        let database = database.clone();
+        let admin = admin.clone();
+        let models = models.clone();
+        Box::pin(async move {
+            if let Some(admin) = admin.upgrade() {
+                speech::load_speech_engines(database, admin, models).await;
+            }
+        })
+    }));
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
