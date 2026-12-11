@@ -25,8 +25,12 @@ export function DevicePane(props: {
   const [deviceName, setDeviceName] = useState(walk ? "Desk" : "");
   // The `rooms` walk stays on this pane with the suggestions open.
   const roomsWalk = walk && walkVariant === "rooms";
-  const [room, setRoom] = useState(walk && !roomsWalk ? "Living room" : "");
-  const [rooms, setRooms] = useState<string[]>([]);
+  const [room, setRoom] = useState(
+    import.meta.env.DEV && walk && !roomsWalk ? "Living room" : "",
+  );
+  // The server's rooms; null while they load, so a typed room is not
+  // registered before the exact names are known.
+  const [rooms, setRooms] = useState<string[] | null>(null);
   useEffect(() => {
     let current = true;
     findRooms(bridge).then((found) => current && setRooms(found));
@@ -45,7 +49,7 @@ export function DevicePane(props: {
       const registered = await register(bridge, {
         kind: props.kind,
         deviceName,
-        room: canonicalRoom(rooms, room),
+        room: canonicalRoom(rooms ?? [], room),
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
       else setApproval(true);
@@ -88,7 +92,7 @@ export function DevicePane(props: {
       title="Name this device"
       lead="Its name and room tell your devices apart."
       onBack={props.onBack}
-      continueOff={deviceName.trim() === ""}
+      continueOff={deviceName.trim() === "" || rooms === null}
       waiting={busy}
       onContinue={finish}
     >
@@ -99,7 +103,7 @@ export function DevicePane(props: {
         onValueChange={setDeviceName}
       />
       <RoomField
-        rooms={rooms}
+        rooms={rooms ?? []}
         value={room}
         onValueChange={setRoom}
         openAtStart={roomsWalk}

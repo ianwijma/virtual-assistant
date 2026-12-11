@@ -1,6 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { expect, test } from "vitest";
-import { findRooms } from "./rooms";
+import { canonicalRoom, findRooms } from "./rooms";
 
 /** A bridge whose `request` answers with the given envelope. */
 function bridgeAnswering(type: string, body: unknown): Bridge {
@@ -15,6 +15,13 @@ test("findRooms returns the names of the rooms the server lists", async () => {
     ],
   });
   expect(await findRooms(bridge)).toEqual(["Kitchen", "Study"]);
+});
+
+test("canonicalRoom prefers the exact name over a case-insensitive one", () => {
+  const rooms = ["Study", "study"];
+  expect(canonicalRoom(rooms, "study")).toBe("study");
+  expect(canonicalRoom(rooms, "STUDY")).toBe("Study");
+  expect(canonicalRoom(rooms, " nursery ")).toBe("nursery");
 });
 
 test("findRooms returns no rooms when the server denies it", async () => {

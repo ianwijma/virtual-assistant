@@ -4,8 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 export type FoundServer = {
   householdName: string;
   address: string;
-  /** The fingerprint of the server's key, when the finder knows it. */
-  fingerprint?: string;
+  /** The fingerprint of the server's key, from its announcement. */
+  fingerprint: string;
 };
 
 /**
@@ -18,7 +18,9 @@ export type FoundServer = {
 export async function findServers(walk: boolean): Promise<FoundServer[]> {
   if (import.meta.env.DEV && (walk || !("__TAURI_INTERNALS__" in window))) {
     await new Promise((resolve) => setTimeout(resolve, 600));
-    return [{ householdName: "Home", address: "heem.local" }];
+    return [
+      { householdName: "Home", address: "heem.local", fingerprint: "walk" },
+    ];
   }
   try {
     return await invoke<FoundServer[]>("find_servers");

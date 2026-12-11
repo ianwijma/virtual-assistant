@@ -10,7 +10,7 @@ import {
   Row,
   Select,
 } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
@@ -35,6 +35,19 @@ export function SetupScreen(props: {
   const [pane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
+  // The key fingerprint of a server chosen from the found ones. It stays with
+  // its address through retries; a typed address has none.
+  const [serverFingerprint, setServerFingerprint] = useState<
+    string | undefined
+  >();
+  const chooseServer = useCallback((address: string, fingerprint: string) => {
+    setServerAddress(address);
+    setServerFingerprint(fingerprint);
+  }, []);
+  const typeAddress = useCallback((address: string) => {
+    setServerAddress(address);
+    setServerFingerprint(undefined);
+  }, []);
   // The household walk chooses a household device.
   const [kind, setKind] = useState<DeviceKind>(
     walkVariant === "household" ? "household" : "personal",
@@ -72,16 +85,19 @@ export function SetupScreen(props: {
       <ServerPane
         walk={walk}
         address={serverAddress}
-        onAddressChange={setServerAddress}
+        onChoose={chooseServer}
+        onAddressChange={typeAddress}
         problem={connectProblem}
         onBack={() => setPane("welcome")}
-        onContinue={(fingerprint) => {
-          // Tell the core which server to join. No fingerprint: it trusts the
-          // key of the first connection.
+        onContinue={() => {
+          // Tell the core which server to join. A typed address has no
+          // fingerprint: it trusts the key of the first connection.
           setConnectProblem("");
           connectId.current = connectServer(bridge, {
             address: serverAddress.trim(),
-            ...(fingerprint ? { server_key_fingerprint: fingerprint } : {}),
+            ...(serverFingerprint
+              ? { server_key_fingerprint: serverFingerprint }
+              : {}),
           });
           setPane("kind");
         }}
@@ -158,13 +174,16 @@ function Welcome(props: {
 function ServerPane(props: {
   walk: boolean;
   address: string;
+  /** A found server is chosen: its address and fingerprint. */
+  onChoose: (address: string, fingerprint: string) => void;
+  /** An address is typed: it has no fingerprint. */
   onAddressChange: (address: string) => void;
   /** Why the last try to connect failed. Empty: none. */
   problem: string;
   onBack: () => void;
-  onContinue: (fingerprint?: string) => void;
+  onContinue: () => void;
 }) {
-  const { walk, address, onAddressChange } = props;
+  const { walk, address, onChoose, onAddressChange } = props;
   const [found, setFound] = useState<FoundServer[] | null>(null);
   const [typing, setTyping] = useState(false);
 
@@ -174,19 +193,16 @@ function ServerPane(props: {
       if (!current) return;
       setFound(servers);
       // Walk mode picks the first server found.
-      if (walk && servers[0]) onAddressChange(servers[0].address);
+      if (walk && servers[0])
+        onChoose(servers[0].address, servers[0].fingerprint);
     });
     return () => {
       current = false;
     };
-  }, [walk, onAddressChange]);
+  }, [walk, onChoose]);
 
   const typed = typing || (found !== null && found.length === 0);
-  // The fingerprint of a found server; a typed address has none.
-  const fingerprint = found?.find(
-    (server) => server.address === address,
-  )?.fingerprint;
-  const confirm = () => props.onContinue(fingerprint);
+  const confirm = () => props.onContinue();
   useWalk(walk, address ? "chosen" : null, confirm);
 
   return (
@@ -226,7 +242,7 @@ function ServerPane(props: {
               title={server.householdName}
               description={server.address}
               selected={server.address === address}
-              onClick={() => onAddressChange(server.address)}
+              onClick={() => onChoose(server.address, server.fingerprint)}
             />
           ))}
         </List>
