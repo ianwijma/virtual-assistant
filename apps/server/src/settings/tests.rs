@@ -660,11 +660,45 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
         assert_eq!(invalid.invalid.len(), 1);
         assert!(!written.has_changed().unwrap());
 
-        service
+        let first = service
             .save(
                 &actor,
                 vec![write("w2", "interface_language", json!("nl"), None)],
             )
+            .await
+            .unwrap();
+        assert!(written.has_changed().unwrap());
+
+        // An undo is a household write too.
+        let second = service
+            .save(
+                &actor,
+                vec![write(
+                    "w3",
+                    "interface_language",
+                    json!("en"),
+                    Some(first.applied[0].1.0),
+                )],
+            )
+            .await
+            .unwrap();
+        assert_eq!(second.applied.len(), 1);
+        let entries = service
+            .audit()
+            .list(&AuditFilter {
+                setting_key: Some("interface_language".to_string()),
+                ..AuditFilter::default()
+            })
+            .unwrap();
+        let second_entry = entries
+            .iter()
+            .find(|entry| entry.new_value == json!("en"))
+            .unwrap();
+        let mut written = written;
+        written.borrow_and_update();
+        assert!(!written.has_changed().unwrap());
+        service
+            .undo(&actor, second_entry.setting_change_id)
             .await
             .unwrap();
         assert!(written.has_changed().unwrap());
