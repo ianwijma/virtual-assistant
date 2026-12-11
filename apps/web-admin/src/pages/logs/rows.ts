@@ -41,13 +41,16 @@ export function groupByDay<T>(
   entries: T[],
   atOf: (entry: T) => number,
   now: number,
-): { label: string; entries: T[] }[] {
-  const days: { label: string; entries: T[] }[] = [];
+): { key: string; label: string; entries: T[] }[] {
+  const days: { key: string; label: string; entries: T[] }[] = [];
   for (const entry of entries) {
-    const label = dayLabel(atOf(entry), now);
+    const at = new Date(atOf(entry));
+    // The full local date: the label has no year, so it cannot be the key.
+    const key = `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
     const last = days[days.length - 1];
-    if (last && last.label === label) last.entries.push(entry);
-    else days.push({ label, entries: [entry] });
+    if (last && last.key === key) last.entries.push(entry);
+    else
+      days.push({ key, label: dayLabel(at.getTime(), now), entries: [entry] });
   }
   return days;
 }

@@ -240,8 +240,10 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
         if (generation !== latest.current) return;
         loadingOlder.current = false;
         setLoadingMore(false);
+        // Appended only to the very list it was asked from: a reload that
+        // landed meanwhile (an undo) replaced it, and then the page is dropped.
         setLoaded((now) =>
-          now && now.view === page.view
+          now === have && now.view === page.view
             ? ({
                 ...now,
                 rows: [...now.rows, ...page.rows],
@@ -485,7 +487,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     body = (
       <>
         {groupByDay(shown.rows, (one) => one.finished_at, now).map((day) => (
-          <section key={day.label} className="flex flex-col gap-1">
+          <section key={day.key} className="flex flex-col gap-1">
             <Label kind="day">{day.label}</Label>
             <List kind="inset">
               {day.entries.map((one) => {
@@ -521,6 +523,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     const rows =
       shown.view === "summoning"
         ? groupByDay(shown.rows, (one) => one.decided_at, now).map((day) => ({
+            dayKey: day.key,
             label: day.label,
             rows: day.entries.map((one) => ({
               key: one.decision_id,
@@ -535,6 +538,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
             })),
           }))
         : groupByDay(shown.rows, (one) => one.accessed_at, now).map((day) => ({
+            dayKey: day.key,
             label: day.label,
             rows: day.entries.map((one) => ({
               key: one.admin_access_entry_id,
@@ -551,7 +555,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     body = (
       <>
         {rows.map((day) => (
-          <section key={day.label} className="flex flex-col gap-1">
+          <section key={day.dayKey} className="flex flex-col gap-1">
             <Label kind="day">{day.label}</Label>
             <List kind="inset">
               {day.rows.map((one) => (
