@@ -32,6 +32,8 @@ export type AssistantId = string;
 
 export type ListId = string;
 
+export type TimerId = string;
+
 export type ChangeId = string;
 
 export type Credential = string;
@@ -1813,6 +1815,252 @@ url: string,
  */
 valid_until: Timestamp, };
 
+export type ListCreated = { 
+/**
+ * The new list.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type ListItemAdded = { 
+/**
+ * The list the item is added to.
+ */
+list_id: ListId, 
+/**
+ * The new item's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, };
+
+export type ListItemChanged = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item.
+ */
+item_id: string, 
+/**
+ * The new text, when it changes.
+ */
+item_text?: string, 
+/**
+ * The new tick, when it changes.
+ */
+ticked?: boolean, 
+/**
+ * For an edit of an item the device added itself and has not yet seen from the
+ * server: the change id of that add. The server accepts such an edit (based on
+ * `Version(0)`) only when this add is the one it accepted.
+ */
+added_by_change?: ChangeId, };
+
+export type ListKindChanged = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type HouseholdListsRead = Record<string, never>;
+
+export type HouseholdListLine = { 
+/**
+ * The line's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, 
+/**
+ * The line is ticked. Kept while the list is a note.
+ */
+ticked: boolean, 
+/**
+ * Who added it, when known.
+ */
+added_by?: PersonId, 
+/**
+ * When it was added.
+ */
+added_at: Timestamp, };
+
+export type HouseholdList = { 
+/**
+ * The list's id.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * The person the list is private to. Absent for a household list.
+ */
+owner?: PersonId, 
+/**
+ * The lines, in the order they were added.
+ */
+lines: Array<HouseholdListLine>, };
+
+export type HouseholdLists = { 
+/**
+ * The lists.
+ */
+lists: Array<HouseholdList>, };
+
+export type TimerKind = "timer" | "alarm" | "reminder";
+
+export type TimerState = "running" | "ringing" | "done";
+
+export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
+export type TimerSet = { 
+/**
+ * The new timer.
+ */
+timer_id: TimerId, 
+/**
+ * What kind it is.
+ */
+kind: TimerKind, 
+/**
+ * What it is called. May be empty.
+ */
+label: string, 
+/**
+ * The person who set it, when known.
+ */
+set_by?: PersonId, 
+/**
+ * The device it was set on.
+ */
+set_on: DeviceId, 
+/**
+ * The device it rings on. Absent for a reminder.
+ */
+ring_on?: DeviceId, 
+/**
+ * How long a timer counts down, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days: Array<Weekday>, 
+/**
+ * When a device started the countdown. Set for a duration timer a device made.
+ */
+started_at?: Timestamp, 
+/**
+ * When it rings next. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
+
+export type TimerCancelled = { 
+/**
+ * The timer that is cancelled.
+ */
+timer_id: TimerId, };
+
+export type TimerRang = { 
+/**
+ * The timer that rang.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that rang: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The notification the ring made.
+ */
+notification_id: NotificationId, 
+/**
+ * When it rang.
+ */
+rang_at: Timestamp, 
+/**
+ * The timer's next occurrence after this one, as the server reckons it with
+ * the household's calendar. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
+
+export type TimerStopped = { 
+/**
+ * The timer that is stopped.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that is stopped: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The timer's next occurrence after this one, as the server reckons it with
+ * the household's calendar. Absent when it will not ring again.
+ */
+next_due_at?: Timestamp, };
+
+export type TimerRangOnDevice = { 
+/**
+ * The timer that rang.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that rang: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The device that rang it.
+ */
+device: DeviceId, 
+/**
+ * When it rang.
+ */
+rang_at: Timestamp, };
+
+export type HouseholdTimersRead = Record<string, never>;
+
+export type HouseholdTimer = { 
+/**
+ * What was set.
+ */
+timer: TimerSet, 
+/**
+ * Where it is in its life.
+ */
+state: TimerState, };
+
+export type HouseholdTimers = { 
+/**
+ * The timers, alarms and reminders.
+ */
+timers: Array<HouseholdTimer>, };
+
 export type SignInLink = { 
 /**
  * The token from the link.
@@ -2237,6 +2485,10 @@ export type Messages = {
   "signin.code_issued": SignInCodeIssued,
   "admin_link.create": CreateAdminLink,
   "admin_link.created": AdminLinkCreated,
+  "lists.household_read": HouseholdListsRead,
+  "lists.household": HouseholdLists,
+  "timers.household_read": HouseholdTimersRead,
+  "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,

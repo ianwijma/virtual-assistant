@@ -388,6 +388,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 - **An admin sets a device's name and room, not its kind.** The kind
   stays fixed, and the device page only shows it.
 
+- **The admin's read of timers and lists** uses messages in the protocol
+  files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
+  They are request and reply, not sync, since the admin panel keeps no
+  household data.
+- **The admin read includes other people's private reminders and private
+  lists,** since an admin can read all data for now.
+
 ## Open questions
 
 - How long are the rows of the summoning log, the access-log entries and
