@@ -2,8 +2,6 @@ package app.heem.client.voice
 
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -21,30 +19,33 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
+import app.heem.client.HeemApplication
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import uniffi.heem_bridge.VoiceListener
-import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceMicrophoneFrame
 import uniffi.heem_bridge.voicePlaybackReport
 import uniffi.heem_bridge.voiceSpeechReset
 import uniffi.heem_bridge.voiceSpeechWritten
-import uniffi.heem_bridge.voiceUnlisten
 
 // Keeps the microphone open while the screen is off and streams it to the
-// server through the Rust relay, plays the speech frames the server sends back,
-// and shows the notifications it delivers. The Rust side (UniFFI) does the
-// echo removal and the talking to the server; this class only moves audio.
+// server through the Rust relay, and plays the speech frames the server sends
+// back. The Rust side (UniFFI) does the echo removal and the talking to the
+// server; this class only moves audio. The application class owns the one
+// relay listener and hands speech and state to this service while it runs.
 //
 // Audio is 16 kHz mono 16-bit little-endian in frames of 20 ms (640 bytes).
 class VoiceService : Service() {
-  // What the relay hands over, in the order it arrived: speech and state changes.
+  // What the relay hands over, in the order it arrived.
   private sealed interface Event {
     class Pcm(val bytes: ByteArray) : Event
     class State(val name: String) : Event
+    object SessionEnd : Event
   }
+
+  // The track the microphone thread reads the head of: the generation says
+  // which run of the track the head counts, so Rust never mixes two runs.
+  private class TrackState(val track: AudioTrack, val generation: Long, val headBase: Long)
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private val events = LinkedBlockingQueue<Event>()
@@ -52,64 +53,40 @@ class VoiceService : Service() {
   private val stopGeneration = AtomicInteger()
   @Volatile private var running = false
   @Volatile private var destroyed = false
-  @Volatile private var track: AudioTrack? = null
-  // The track's raw head position at its last flush; the head the Rust side
-  // gets counts from there.
-  @Volatile private var headBase = 0L
+  @Volatile private var trackState: TrackState? = null
+  // Only touched on the main thread.
   private var wakeLock: PowerManager.WakeLock? = null
   private var microphoneThread: Thread? = null
   private var playbackThread: Thread? = null
 
-  // Called on the relay's read task: only queue or post, never block.
-  private val listener = object : VoiceListener {
-    override fun playSpeechFrame(pcm: ByteArray) {
-      if (destroyed) return
-      events.offer(Event.Pcm(pcm))
-    }
+  // The three below are called on the relay's read task: only queue, never block.
+  fun speechFrame(pcm: ByteArray) {
+    if (destroyed || !running) return
+    events.offer(Event.Pcm(pcm))
+  }
 
-    override fun speechStateChanged(state: String) {
-      if (destroyed) return
-      if (state != STATE_SPEAKING) {
-        // Speech that is queued is dropped; the order is load-bearing (see play).
-        events.removeIf { it is Event.Pcm }
-        stopGeneration.incrementAndGet()
-      }
-      events.offer(Event.State(state))
-    }
+  fun speechState(state: String) {
+    if (destroyed || !running) return
+    if (state != STATE_SPEAKING) dropQueuedSpeech()
+    events.offer(Event.State(state))
+  }
 
-    override fun showNotification(
-      notificationId: String,
-      title: String,
-      body: String,
-      arrival: String,
-    ) {
-      if (destroyed) return
-      mainHandler.post { if (!destroyed) notify(notificationId, title, body, arrival) }
-    }
+  // The session is over: flush what is queued and playing, report nothing.
+  fun sessionEnded() {
+    if (destroyed || !running) return
+    dropQueuedSpeech()
+    events.offer(Event.SessionEnd)
+  }
+
+  // Speech that is queued is dropped; the order is load-bearing (see play).
+  private fun dropQueuedSpeech() {
+    events.removeIf { it is Event.Pcm }
+    stopGeneration.incrementAndGet()
   }
 
   override fun onCreate() {
     super.onCreate()
-    // Tauri has loaded the library already; UniFFI (JNA) needs it by name.
-    System.loadLibrary("heem_client_lib")
-    val manager = getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_VOICE, "Voice", NotificationManager.IMPORTANCE_LOW)
-    )
-    manager.createNotificationChannel(
-      NotificationChannel(
-        CHANNEL_NOTIFICATIONS_SILENT,
-        "Notifications (silent)",
-        NotificationManager.IMPORTANCE_LOW,
-      )
-    )
-    manager.createNotificationChannel(
-      NotificationChannel(
-        CHANNEL_NOTIFICATIONS,
-        "Notifications",
-        NotificationManager.IMPORTANCE_DEFAULT,
-      )
-    )
+    active = this
   }
 
   // Not sticky: the relay only exists while the app's own process runs, and
@@ -141,7 +118,6 @@ class VoiceService : Service() {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:voice")
         .apply { acquire() }
-      voiceListen(listener)
       microphoneThread = Thread({ guarded { listen() } }, "heem-microphone").also { it.start() }
       playbackThread = Thread({ guarded { play() } }, "heem-playback").also { it.start() }
     } catch (error: Exception) {
@@ -154,7 +130,7 @@ class VoiceService : Service() {
   override fun onDestroy() {
     destroyed = true
     running = false
-    voiceUnlisten()
+    active = null
     microphoneThread?.interrupt()
     playbackThread?.interrupt()
     releaseWakeLock()
@@ -163,6 +139,7 @@ class VoiceService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
+  // Main thread only: the one place the wake lock is released.
   private fun releaseWakeLock() {
     wakeLock?.let { if (it.isHeld) it.release() }
     wakeLock = null
@@ -180,45 +157,28 @@ class VoiceService : Service() {
     }
   }
 
+  // Callable from any thread; the teardown runs on the main thread.
   private fun workerFailed() {
     if (!running) return
     running = false
-    releaseWakeLock()
-    mainHandler.post { stopSelf() }
+    mainHandler.post {
+      releaseWakeLock()
+      stopSelf()
+    }
   }
 
   private fun ongoingNotification(): Notification =
-    NotificationCompat.Builder(this, CHANNEL_VOICE)
+    NotificationCompat.Builder(this, HeemApplication.CHANNEL_VOICE)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
       .setContentTitle("Listening")
       .setOngoing(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .build()
 
-  // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
-  // audibly. Who speaks a spoken one is open question 85: the phone only shows it.
-  private fun notify(notificationId: String, title: String, body: String, arrival: String) {
-    if (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-      PackageManager.PERMISSION_GRANTED
-    ) {
-      return
-    }
-    val channel = if (arrival == ARRIVAL_SILENT) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS
-    val notification = NotificationCompat.Builder(this, channel)
-      .setSmallIcon(android.R.drawable.ic_dialog_info)
-      .setContentTitle(title)
-      .setContentText(body)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-      .setAutoCancel(true)
-      .build()
-    NotificationManagerCompat.from(this).notify(notificationId.hashCode(), notification)
-  }
-
   // The playback head, in samples since the track was last flushed.
-  private fun relativeHead(): Long {
-    val current = track ?: return 0L
-    val raw = current.playbackHeadPosition.toLong() and HEAD_MASK
-    return (raw - headBase) and HEAD_MASK
+  private fun relativeHead(state: TrackState): Long {
+    val raw = state.track.playbackHeadPosition.toLong() and HEAD_MASK
+    return (raw - state.headBase) and HEAD_MASK
   }
 
   // Reads the microphone in exact 640-byte frames.
@@ -260,7 +220,14 @@ class VoiceService : Service() {
           }
           filled += read
         }
-        if (filled == FRAME_BYTES) voiceMicrophoneFrame(frame.copyOf(), relativeHead().toULong())
+        if (filled == FRAME_BYTES) {
+          // One snapshot, so the generation and the head are of the same run.
+          // No track yet: generation 0 is never current, the frame is only sent.
+          val state = trackState
+          val generation = state?.generation ?: 0L
+          val head = if (state == null) 0L else relativeHead(state)
+          voiceMicrophoneFrame(frame.copyOf(), generation.toULong(), head.toULong())
+        }
       }
     } finally {
       if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
@@ -268,8 +235,7 @@ class VoiceService : Service() {
     }
   }
 
-  // Plays the speech the relay queued and tells the server how far it got.
-  private fun play() {
+  private fun buildTrack(): AudioTrack {
     val built = AudioTrack.Builder()
       .setAudioAttributes(
         AudioAttributes.Builder()
@@ -287,8 +253,14 @@ class VoiceService : Service() {
       .setBufferSizeInBytes(FRAME_BYTES * 16)
       .setTransferMode(AudioTrack.MODE_STREAM)
       .build()
-    track = built
-    val player = Playback(built)
+    // Start on one frame: a short answer must not wait for a full buffer.
+    built.setStartThresholdInFrames(FRAME_SAMPLES)
+    return built
+  }
+
+  // Plays the speech the relay queued and tells the server how far it got.
+  private fun play() {
+    val player = Playback(buildTrack())
     try {
       while (running) {
         // Read the generation before taking an event: a state change that
@@ -299,19 +271,18 @@ class VoiceService : Service() {
         when (event) {
           is Event.Pcm -> player.speech(event.bytes, generation)
           is Event.State -> player.state(event.name)
+          Event.SessionEnd -> player.sessionEnd()
           null -> {}
         }
         player.tick()
       }
     } finally {
-      track = null
-      built.stop()
-      built.release()
+      player.release()
     }
   }
 
   // What is playing now, counted from the start of the current answer.
-  private inner class Playback(private val audio: AudioTrack) {
+  private inner class Playback(private var audio: AudioTrack) {
     private var speaking = false
     private var previousState = STATE_IDLE
     // Samples of the answer played before the current run of the track.
@@ -321,11 +292,34 @@ class VoiceService : Service() {
     private var written = 0L
     private var drainedReported = false
     private var writing = false
-    // Set when a write failed; speech is dropped until the next state change.
+    // Set when the track could not be brought back; speech is dropped until
+    // the next state change.
     private var broken = false
+    // An answer began and its one stopped report has not gone out yet.
+    private var stopReportOwed = false
     private var lastReport = 0L
+    private var generation = 0L
 
-    private fun position() = answerBase + minOf(relativeHead(), written)
+    init {
+      startNewRun()
+    }
+
+    // A new run of the track: head counted again from here, and Rust told so.
+    private fun startNewRun() {
+      generation += 1
+      voiceSpeechReset(generation.toULong())
+      trackState = TrackState(audio, generation, audio.playbackHeadPosition.toLong() and HEAD_MASK)
+    }
+
+    private fun head() = trackState?.let { relativeHead(it) } ?: 0L
+
+    private fun position() = answerBase + minOf(head(), written)
+
+    fun release() {
+      trackState = null
+      audio.stop()
+      audio.release()
+    }
 
     fun state(name: String) {
       broken = false
@@ -337,14 +331,17 @@ class VoiceService : Service() {
       }
     }
 
-    // `speaking` after `listening` goes on with the same answer; after any
-    // other state it is a new one.
+    // `speaking` after `listening` goes on with the same answer, from the start
+    // of the frame the server resumes at; after any other state it is a new one.
     private fun startSpeaking() {
       if (speaking) return
-      if (!(previousState == STATE_LISTENING && answerLive)) {
+      if (previousState == STATE_LISTENING && answerLive) {
+        answerBase = answerBase / FRAME_SAMPLES * FRAME_SAMPLES
+      } else {
         answerBase = 0
-        answerLive = false
       }
+      answerLive = true
+      stopReportOwed = true
       speaking = true
       audio.play()
     }
@@ -352,23 +349,70 @@ class VoiceService : Service() {
     // Any state other than `speaking`: drop what is held, cut the track and
     // tell the server where the answer really stopped, once.
     private fun stop() {
-      if (!speaking && written == 0L) return
+      if (!speaking && written == 0L && !stopReportOwed) return
       val finalPosition = position()
+      if (stopReportOwed) {
+        reportPlayed(finalPosition, 0, true)
+        stopReportOwed = false
+      }
       audio.pause()
       audio.flush()
-      headBase = audio.playbackHeadPosition.toLong() and HEAD_MASK
-      if (answerLive && !drainedReported) reportPlayed(finalPosition, 0, true)
+      startNewRun()
       answerBase = finalPosition
       written = 0
       speaking = false
       drainedReported = false
-      voiceSpeechReset()
+    }
+
+    // The session ended: flush the track and forget the answer; no report, the
+    // connection it would go to is gone.
+    fun sessionEnd() {
+      audio.pause()
+      audio.flush()
+      startNewRun()
+      answerBase = 0
+      answerLive = false
+      written = 0
+      speaking = false
+      drainedReported = false
+      stopReportOwed = false
+      previousState = STATE_IDLE
+      broken = false
+    }
+
+    // The track died: a new one takes over, counting on from where the answer
+    // had got. False when no new track could be made.
+    private fun recreateTrack(): Boolean {
+      val played = position()
+      return try {
+        val replacement = buildTrack()
+        if (replacement.state != AudioTrack.STATE_INITIALIZED) {
+          replacement.release()
+          return false
+        }
+        try {
+          audio.release()
+        } catch (error: RuntimeException) {
+          Log.w(TAG, "could not release the failed track", error)
+        }
+        audio = replacement
+        answerBase = played
+        written = 0
+        drainedReported = false
+        startNewRun()
+        if (speaking) audio.play()
+        true
+      } catch (error: RuntimeException) {
+        Log.e(TAG, "could not recreate the track", error)
+        false
+      }
     }
 
     fun speech(pcm: ByteArray, generation: Int) {
       if (broken) return
       if (!speaking) startSpeaking()
       var offset = 0
+      var recreated = false
       writing = true
       try {
         while (offset < pcm.size) {
@@ -376,15 +420,19 @@ class VoiceService : Service() {
           val accepted = audio.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
           if (accepted < 0) {
             Log.e(TAG, "speech write failed: $accepted")
+            if (!recreated && recreateTrack()) {
+              recreated = true
+              continue
+            }
             broken = true
             stop()
             return
           }
           if (accepted > 0) {
-            voiceSpeechWritten(pcm.copyOfRange(offset, offset + accepted))
+            // Register the bytes at once, on the run they were written to.
+            voiceSpeechWritten(pcm.copyOfRange(offset, offset + accepted), this.generation.toULong())
             written += accepted / 2
             offset += accepted
-            answerLive = true
             drainedReported = false
           } else {
             Thread.sleep(WRITE_RETRY_MILLIS)
@@ -400,7 +448,7 @@ class VoiceService : Service() {
     // played everything it was given.
     fun tick() {
       if (written == 0L || drainedReported || broken) return
-      val head = relativeHead()
+      val head = head()
       val now = System.nanoTime() / 1_000_000
       if (head >= written && !writing && events.isEmpty()) {
         reportPlayed(answerBase + written, 0, true)
@@ -420,20 +468,21 @@ class VoiceService : Service() {
 
   companion object {
     private const val TAG = "HeemVoice"
-    private const val CHANNEL_VOICE = "voice"
-    private const val CHANNEL_NOTIFICATIONS = "notifications"
-    private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
-    private const val ARRIVAL_SILENT = "silent"
     private const val STATE_IDLE = "idle"
     private const val STATE_LISTENING = "listening"
     private const val STATE_SPEAKING = "speaking"
     private const val ONGOING_ID = 1
     private const val SAMPLE_RATE = 16_000
     private const val FRAME_BYTES = 640
+    private const val FRAME_SAMPLES = 320
     private const val REPORT_MILLIS = 100L
     private const val POLL_MILLIS = 20L
     private const val WRITE_RETRY_MILLIS = 5L
     private const val HEAD_MASK = 0xFFFFFFFFL
+
+    // The running service, for the application's relay listener.
+    @Volatile var active: VoiceService? = null
+      private set
 
     fun start(context: Context) {
       context.startForegroundService(Intent(context, VoiceService::class.java))
