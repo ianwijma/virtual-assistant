@@ -5,7 +5,7 @@ use futures::{FutureExt, SinkExt, StreamExt, select_biased};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech};
 use heem_core::ports::{Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 
@@ -14,6 +14,7 @@ use super::clauses::ClauseSplitter;
 use super::cut::{SpokenClause, heard_text};
 use super::gate::SpeechGate;
 use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
+use super::summon::{SummonCheck, SummonVerdict};
 use super::timeline::{RequestTimeline, TimelineStep};
 
 /// What the loop is fed.
@@ -76,9 +77,9 @@ pub enum LoopState {
 pub struct VoiceLoop {
     stt: Arc<dyn SpeechToText>,
     tts: Arc<dyn TextToSpeech>,
-    voice: Voice,
     stt_settings: SttSettings,
     assistant: Arc<dyn VoiceAssistant>,
+    summon_check: Arc<dyn SummonCheck>,
     gate: Box<dyn SpeechGate>,
     clock: Arc<dyn Clock>,
     interruption: InterruptionSettings,
@@ -90,9 +91,9 @@ impl VoiceLoop {
     pub fn new(
         stt: Arc<dyn SpeechToText>,
         tts: Arc<dyn TextToSpeech>,
-        voice: Voice,
         stt_settings: SttSettings,
         assistant: Arc<dyn VoiceAssistant>,
+        summon_check: Arc<dyn SummonCheck>,
         gate: Box<dyn SpeechGate>,
         clock: Arc<dyn Clock>,
         interruption: InterruptionSettings,
@@ -100,9 +101,9 @@ impl VoiceLoop {
         Self {
             stt,
             tts,
-            voice,
             stt_settings,
             assistant,
+            summon_check,
             gate,
             clock,
             interruption,
@@ -182,6 +183,7 @@ enum Event {
     Chunk(Option<SpeechChunk>),
     Piece(Option<String>),
     Stt(Option<SttEvent>),
+    StopListener(Option<SttEvent>),
     Report(Option<LoopInput>),
     Input(Option<LoopInput>),
 }
@@ -195,6 +197,11 @@ struct Runner {
     buffer: Vec<AudioFrame>,
     stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
     stt_events: Option<Stream<'static, SttEvent>>,
+    /// The stop listener: a second recogniser that hears every microphone
+    /// frame while the device speaks, and only ever acts on the whole
+    /// utterance "stop". Open while speaking and not paused.
+    stop_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
+    stop_events: Option<Stream<'static, SttEvent>>,
     pieces: Option<Stream<'static, String>>,
     chunks: Option<Stream<'static, SpeechChunk>>,
     answer: Option<Answer>,
@@ -214,6 +221,18 @@ struct Runner {
     /// When the interrupting request's speech started, heard while the voice
     /// was paused: it belongs to the next request's timeline.
     paused_speech_started_ms: Option<u64>,
+}
+
+/// The whole utterance is the stop word.
+fn is_stop_word(text: &str) -> bool {
+    text.trim_matches(|c: char| !c.is_alphanumeric())
+        .eq_ignore_ascii_case("stop")
+}
+
+/// The text has the word "stop" in it.
+fn has_stop_word(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case("stop"))
 }
 
 /// The next item of a stream that may not be there. Never ready without one.
@@ -244,6 +263,8 @@ impl Runner {
             buffer: Vec::new(),
             stt_audio: None,
             stt_events: None,
+            stop_audio: None,
+            stop_events: None,
             pieces: None,
             chunks: None,
             answer: None,
@@ -272,6 +293,7 @@ impl Runner {
                 chunk = next_of(&mut self.chunks).fuse() => Event::Chunk(chunk),
                 piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
                 stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
+                stop = next_of(&mut self.stop_events).fuse() => Event::StopListener(stop),
                 report = next_report(&mut reports).fuse() => Event::Report(report),
                 input = inputs.next() => Event::Input(input),
             };
@@ -279,6 +301,7 @@ impl Runner {
                 Event::Chunk(chunk) => self.on_chunk(chunk).await?,
                 Event::Piece(piece) => self.on_piece(piece).await?,
                 Event::Stt(stt) => self.on_stt(stt).await?,
+                Event::StopListener(event) => self.on_stop_listener(event).await?,
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -323,8 +346,88 @@ impl Runner {
         if self.phase != phase {
             self.phase = phase;
             self.emit(LoopOutput::State(phase)).await?;
+            if phase == LoopState::Speaking {
+                self.open_stop_listener().await;
+            }
         }
         Ok(())
+    }
+
+    /// A fresh stop listener. Whatever was open is dropped.
+    async fn open_stop_listener(&mut self) {
+        let (audio_tx, audio_rx) = mpsc::unbounded();
+        let settings = self.config.stt_settings.clone();
+        self.stop_events = self
+            .config
+            .stt
+            .transcribe(settings, boxed(audio_rx))
+            .await
+            .ok();
+        self.stop_audio = Some(audio_tx);
+    }
+
+    fn close_stop_listener(&mut self) {
+        self.stop_audio = None;
+        self.stop_events = None;
+    }
+
+    /// The stop listener ended a turn. Only a lone stop word acts.
+    async fn on_stop_listener(&mut self, event: Option<SttEvent>) -> Flow {
+        let Some(event) = event else {
+            self.stop_events = None;
+            return Ok(());
+        };
+        let SttEvent::EndOfTurn { text } = event else {
+            return Ok(());
+        };
+        if self.phase != LoopState::Speaking
+            || self.tracker.is_paused()
+            || !is_stop_word(&text)
+            || self.playing_clause_says_stop()
+        {
+            return Ok(());
+        }
+        self.stop_word().await
+    }
+
+    /// The clause the device is playing now: the echo rule. The device's
+    /// words must not stop itself when the clause says "stop" (decision 723).
+    fn playing_clause_says_stop(&self) -> bool {
+        let Some(answer) = &self.answer else {
+            return false;
+        };
+        let played = answer.samples_played as usize;
+        let index = answer
+            .spoken
+            .iter()
+            .position(|clause| played < clause.end)
+            .unwrap_or(answer.clause_texts.len().saturating_sub(1));
+        answer
+            .clause_texts
+            .get(index)
+            .is_some_and(|text| has_stop_word(text))
+    }
+
+    /// The person said "stop" over the answer: it is cut at once, the way an
+    /// interruption cuts it, and the loop listens again. The word is not a
+    /// request.
+    async fn stop_word(&mut self) -> Flow {
+        self.close_stop_listener();
+        if !self.stop_report_owed {
+            self.emit(LoopOutput::StopSpeech).await?;
+            self.stop_report_owed = true;
+        }
+        self.config.summon_check.on_stop_word().await;
+        self.interrupt().await?;
+        self.open_stt().await;
+        Ok(())
+    }
+
+    fn send_to_stop_listener(&self, frame: AudioFrame) {
+        if let Some(audio) = &self.stop_audio {
+            // A closed listener has nothing more to hear.
+            let _ = audio.unbounded_send(frame);
+        }
     }
 
     /// A fresh speech recogniser stream. Whatever was open is dropped.
@@ -354,6 +457,9 @@ impl Runner {
             LoopState::Speaking => {
                 let was_paused = self.tracker.is_paused();
                 let is_speech = self.config.gate.is_speech(&frame.samples);
+                if !was_paused {
+                    self.send_to_stop_listener(frame.clone());
+                }
                 // The frame is kept first: the one that triggers the pause
                 // belongs to the speech the new recogniser must hear.
                 if was_paused {
@@ -448,6 +554,8 @@ impl Runner {
             self.stop_report_owed = true;
         }
         self.held_resume = false;
+        // The normal recogniser takes over.
+        self.close_stop_listener();
         self.mark(TimelineStep::Paused);
         // A new recogniser hears the speech from its first frame.
         self.open_stt().await;
@@ -477,6 +585,7 @@ impl Runner {
             answer.sent = played_frames.min(answer.frames.len());
         }
         self.emit(LoopOutput::State(LoopState::Speaking)).await?;
+        self.open_stop_listener().await;
         self.send_speech().await
     }
 
@@ -522,7 +631,17 @@ impl Runner {
             }
             SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
-                self.start_answer(text.trim().to_owned()).await?;
+                match self.config.summon_check.check(text.trim()).await {
+                    SummonVerdict::ForAssistant { request_text } => {
+                        self.start_answer(request_text).await?;
+                    }
+                    SummonVerdict::NotForAssistant => {
+                        // Overheard: nothing is shown. A fresh recogniser and a
+                        // fresh timeline wait for the next turn.
+                        self.timeline = RequestTimeline::new();
+                        self.open_stt().await;
+                    }
+                }
             }
             _ => {}
         }
@@ -602,12 +721,12 @@ impl Runner {
 
     async fn begin_answer(&mut self, request_text: String) -> Flow {
         self.mark(TimelineStep::AssistantAsked);
-        let Ok(pieces) = self.config.assistant.answer(request_text).await else {
+        let Ok(start) = self.config.assistant.answer(request_text).await else {
             return self.end_request(true).await;
         };
+        let pieces = start.pieces;
         let (clauses_tx, clauses_rx) = mpsc::unbounded();
-        let voice = self.config.voice.clone();
-        let Ok(chunks) = self.config.tts.speak(voice, boxed(clauses_rx)).await else {
+        let Ok(chunks) = self.config.tts.speak(start.voice, boxed(clauses_rx)).await else {
             return self.end_request(true).await;
         };
         self.pieces = Some(pieces);
@@ -729,6 +848,7 @@ impl Runner {
         self.answer = None;
         self.pieces = None;
         self.chunks = None;
+        self.close_stop_listener();
         self.tracker = InterruptionTracker::new(self.config.interruption);
         self.buffer.clear();
         let timeline = std::mem::take(&mut self.timeline);

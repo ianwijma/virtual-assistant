@@ -42,8 +42,12 @@ struct ScriptedAssistant {
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
-    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
-        self.calls.lock().unwrap().push("answer");
+    async fn answer(&self, _request_text: String) -> Result<AnswerStart, PortError> {
+        let answer_number = {
+            let mut calls = self.calls.lock().unwrap();
+            calls.push("answer");
+            calls.iter().filter(|call| **call == "answer").count()
+        };
         let pieces: Vec<String> = self
             .pieces
             .iter()
@@ -52,10 +56,18 @@ impl VoiceAssistant for ScriptedAssistant {
         let flag = Arc::new(AtomicBool::new(false));
         *self.stream_dropped.lock().unwrap() = flag.clone();
         let guard = DropFlag(flag);
-        Ok(boxed(futures::stream::iter(pieces).map(move |piece| {
-            let _guard = &guard;
-            piece
-        })))
+        Ok(AnswerStart {
+            pieces: boxed(futures::stream::iter(pieces).map(move |piece| {
+                let _guard = &guard;
+                piece
+            })),
+            // Each answer has a voice of its own.
+            voice: Voice {
+                id: format!("voice-{answer_number}"),
+                language: "en".into(),
+            },
+            tag_offer: None,
+        })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
@@ -204,11 +216,49 @@ fn run(stt: Arc<dyn SpeechToText>, inputs: Vec<LoopInput>) -> Run {
     )
 }
 
+/// Every heard turn is for the assistant, as it is.
+struct AlwaysForAssistant;
+
+#[async_trait::async_trait]
+impl SummonCheck for AlwaysForAssistant {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+}
+
+/// "hello" is overheard; anything else is a request, with "ask: " in front.
+struct HelloIsOverheard;
+
+#[async_trait::async_trait]
+impl SummonCheck for HelloIsOverheard {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        if heard_text == "hello" {
+            SummonVerdict::NotForAssistant
+        } else {
+            SummonVerdict::ForAssistant {
+                request_text: format!("ask: {heard_text}"),
+            }
+        }
+    }
+}
+
 fn run_with(
     stt: Arc<dyn SpeechToText>,
     tts: Arc<dyn TextToSpeech>,
     pieces: Vec<&'static str>,
     inputs: Vec<LoopInput>,
+) -> Run {
+    run_checked(stt, tts, pieces, inputs, Arc::new(AlwaysForAssistant))
+}
+
+fn run_checked(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    pieces: Vec<&'static str>,
+    inputs: Vec<LoopInput>,
+    summon_check: Arc<dyn SummonCheck>,
 ) -> Run {
     let assistant = Arc::new(ScriptedAssistant {
         pieces,
@@ -220,16 +270,13 @@ fn run_with(
     let voice_loop = VoiceLoop::new(
         stt,
         tts,
-        Voice {
-            id: "test".into(),
-            language: "en".into(),
-        },
         SttSettings {
             language: "en".into(),
             early_end_ms: 300,
             end_ms: 700,
         },
         assistant.clone(),
+        summon_check,
         Box::new(LoudnessGate),
         Arc::new(FakeClock::new(Timestamp(0))),
         QUICK,
@@ -308,6 +355,64 @@ fn a_request_is_answered_and_spoken() {
     assert_eq!(steps.first(), Some(&TimelineStep::SpeechStarted));
     assert_eq!(steps.last(), Some(&TimelineStep::Finished));
     assert!(timeline.contains(TimelineStep::FirstSoundPlayed));
+}
+
+#[test]
+fn overheard_speech_shows_nothing_and_the_next_request_is_answered() {
+    let (stt, received) = RecordingStt::new(vec![SttEvent::EndOfTurn {
+        text: "computer hi".into(),
+    }]);
+    // Stream 0 hears "hello" (overheard); stream 1 hears the request.
+    let mut inputs = repeat(5, loud);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run_checked(
+        Arc::new(stt),
+        Arc::new(FakeTextToSpeech::new()),
+        vec!["One two. ", "Three four."],
+        inputs,
+        Arc::new(HelloIsOverheard),
+    );
+
+    let heard: Vec<&LoopOutput> = run
+        .outputs
+        .iter()
+        .filter(|output| matches!(output, LoopOutput::Heard { .. }))
+        .collect();
+    assert_eq!(
+        heard,
+        [&LoopOutput::Heard {
+            text: "ask: computer hi".into(),
+            done: true
+        }]
+    );
+    let states: Vec<LoopState> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::State(state) => Some(*state),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            LoopState::Listening,
+            LoopState::Thinking,
+            LoopState::Speaking,
+            LoopState::Listening
+        ]
+    );
+    let finished: Vec<&LoopOutput> = run
+        .outputs
+        .iter()
+        .filter(|output| matches!(output, LoopOutput::RequestFinished(_)))
+        .collect();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(run.calls, ["answer", "finish"]);
+    // Overheard turn, request, the stop listener of the answer, and the one
+    // opened after the answer.
+    assert_eq!(received.lock().unwrap().len(), 4);
 }
 
 #[test]
@@ -528,8 +633,106 @@ fn the_speech_that_triggers_a_pause_reaches_the_new_recogniser() {
     assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
     let mut expected = speech;
     expected.extend(vec![AudioFrame::silence(); 10]);
-    // Stream 0 heard the request, stream 1 the speech over the answer.
-    assert_eq!(received.lock().unwrap()[1], expected);
+    // Stream 0 heard the request, stream 1 is the stop listener, stream 2
+    // heard the speech over the answer.
+    assert_eq!(received.lock().unwrap()[2], expected);
+}
+
+/// Counts the stop words the loop reports to the summon check.
+struct CountingStopWords(Mutex<usize>);
+
+#[async_trait::async_trait]
+impl SummonCheck for CountingStopWords {
+    async fn check(&self, heard_text: &str) -> SummonVerdict {
+        SummonVerdict::ForAssistant {
+            request_text: heard_text.to_owned(),
+        }
+    }
+
+    async fn on_stop_word(&self) {
+        *self.0.lock().unwrap() += 1;
+    }
+}
+
+/// The stop listener (stream 1) ends its turn with `heard` after 20 frames of
+/// speech, which is less than the 25 that pause the voice.
+fn run_with_stop_listener_hearing(
+    heard: &str,
+    pieces: Vec<&'static str>,
+    played_frames: u64,
+) -> (Run, usize) {
+    let (mut stt, _received) = RecordingStt::new(vec![SttEvent::EndOfTurn { text: heard.into() }]);
+    stt.later_after = 20;
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(played_frames * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(20, loud));
+    inputs.push(stopped(played_frames * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let summon_check = Arc::new(CountingStopWords(Mutex::new(0)));
+    let run = run_checked(
+        Arc::new(stt),
+        Arc::new(FakeTextToSpeech::new()),
+        pieces,
+        inputs,
+        summon_check.clone(),
+    );
+    let stop_words = *summon_check.0.lock().unwrap();
+    (run, stop_words)
+}
+
+#[test]
+fn a_short_stop_over_the_answer_stops_it_at_once() {
+    let (run, stop_words) =
+        run_with_stop_listener_hearing(" Stop. ", vec!["One two. ", "Three four."], 2);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
+    assert_eq!(stop_words, 1);
+    // All four frames went out at once; none after the stop.
+    let stop_at = run
+        .outputs
+        .iter()
+        .position(|output| *output == LoopOutput::StopSpeech)
+        .unwrap();
+    assert!(
+        run.outputs[stop_at..]
+            .iter()
+            .all(|output| !matches!(output, LoopOutput::Speech(_)))
+    );
+    // The assistant hears what was played; "stop" is not a request.
+    assert_eq!(run.calls, ["answer", "finish"]);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Interrupted {
+            heard_text: "One two.".into()
+        }]
+    );
+    assert!(
+        !run.outputs
+            .iter()
+            .any(|output| matches!(output, LoopOutput::Heard { text, .. } if text == "stop"))
+    );
+    assert_eq!(
+        run.outputs.last(),
+        Some(&LoopOutput::State(LoopState::Listening))
+    );
+}
+
+#[test]
+fn more_than_the_stop_word_does_not_stop_the_answer() {
+    let (run, stop_words) =
+        run_with_stop_listener_hearing("stop it now", vec!["One two. ", "Three four."], 2);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(stop_words, 0);
+}
+
+#[test]
+fn a_clause_that_says_stop_is_not_stopped_by_its_own_echo() {
+    let (run, stop_words) =
+        run_with_stop_listener_hearing("stop", vec!["Please stop. ", "Go on."], 1);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(stop_words, 0);
 }
 
 #[test]
@@ -639,7 +842,9 @@ fn a_second_answer_never_starts_before_the_first_is_cut() {
 
 #[test]
 fn every_stop_is_paired_with_one_stop_report_before_anything_else_happens() {
-    // The first pause hears nothing; the second hears words.
+    // The first pause hears nothing; the second hears words. The streams are:
+    // 0 the request, 1 the stop listener, 2 pause A, 3 the stop listener
+    // again after the resume, 4 pause B.
     let (mut stt, _received) = RecordingStt::new(vec![
         SttEvent::Interim {
             text: "wait".into(),
@@ -648,7 +853,7 @@ fn every_stop_is_paired_with_one_stop_report_before_anything_else_happens() {
             text: "wait".into(),
         },
     ]);
-    stt.quiet_streams = 1;
+    stt.quiet_streams = 3;
     let frames = |count: u64| count * FRAME_SAMPLES as u64;
     let mut inputs = repeat(3, loud);
     inputs.push(played(frames(2)));
@@ -816,6 +1021,48 @@ fn the_speech_start_of_an_interrupting_request_goes_to_its_own_timeline() {
             .count(),
         1
     );
+}
+
+/// Notes the voice of every answer it is asked to speak.
+struct NotesVoices {
+    voices: Arc<Mutex<Vec<String>>>,
+    inner: FakeTextToSpeech,
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for NotesVoices {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        self.voices.lock().unwrap().push(voice.id.clone());
+        self.inner.speak(voice, clauses).await
+    }
+}
+
+#[test]
+fn each_answer_is_spoken_with_its_own_voice() {
+    let (stt, _received) = RecordingStt::new(vec![SttEvent::EndOfTurn {
+        text: "wait".into(),
+    }]);
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let voices = Arc::new(Mutex::new(Vec::new()));
+    let tts = Arc::new(NotesVoices {
+        voices: voices.clone(),
+        inner: FakeTextToSpeech::new(),
+    });
+    let run = run_with(Arc::new(stt), tts, vec!["One two. ", "Three four."], inputs);
+
+    assert_eq!(
+        run.calls.iter().filter(|call| **call == "answer").count(),
+        2
+    );
+    assert_eq!(*voices.lock().unwrap(), ["voice-1", "voice-2"]);
 }
 
 #[test]

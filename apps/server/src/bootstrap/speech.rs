@@ -1,0 +1,286 @@
+//! The local speech engines of the running server, built from the household's
+//! speech settings and the models in `<data_dir>/models/`.
+//!
+//! One background task builds them: at start-up, and after each committed
+//! household settings write, by any path (the admin panel, a device's sync,
+//! an undo), told by the settings store's notice.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use heem_core::ports::text_to_speech::TextToSpeech;
+use heem_core::settings::{
+    LOCAL_SPEECH_PROVIDER, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
+    TEXT_TO_SPEECH_PROVIDER,
+};
+use heem_protocol::admin::ListedVoice;
+use heem_voice::stt::LocalSpeechToText;
+use heem_voice::tts::{KOKORO_VOICE_NAMES, KokoroVoice, LocalTextToSpeech};
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+use crate::admin::{Admin, SpeechEngines, VoiceLoader};
+use crate::db::Database;
+use crate::settings::SqliteSettingStore;
+
+/// The folder with the speech models.
+pub fn models_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("models")
+}
+
+/// The voices installed in the models folder: each Piper `.onnx` file, and
+/// each Kokoro speaker when its `voices.bin` is there. A missing folder gives
+/// no voices.
+pub fn installed_voices(models_dir: &Path) -> Vec<ListedVoice> {
+    let local_voice = |voice_id: String, name: String, language: String| ListedVoice {
+        voice_id,
+        name,
+        provider_name: LOCAL_SPEECH_PROVIDER.to_string(),
+        language,
+        installed: true,
+        download_bytes: None,
+        favourite: false,
+    };
+    let mut voices = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(models_dir.join("piper")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("onnx") {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            let language = stem.split(['_', '-']).next().unwrap_or("").to_lowercase();
+            voices.push(local_voice(stem.to_string(), stem.to_string(), language));
+        }
+    }
+    if models_dir
+        .join("kokoro-en-v0_19")
+        .join("voices.bin")
+        .is_file()
+    {
+        for speaker in KOKORO_VOICE_NAMES {
+            voices.push(local_voice(
+                format!("kokoro:{speaker}"),
+                speaker.to_string(),
+                "en".to_string(),
+            ));
+        }
+    }
+    voices.sort_by(|a, b| a.voice_id.cmp(&b.voice_id));
+    voices
+}
+
+/// The household's text value of a setting, when there is one.
+fn household_text(settings: &SqliteSettingStore, key: &str) -> Result<Option<String>, String> {
+    let value = settings
+        .value(&SettingOwner::Household, key)
+        .map_err(|error| format!("cannot read the setting {key}: {}", error.message))?;
+    Ok(value.and_then(|value| value.as_str().map(str::to_string)))
+}
+
+/// The settings the engines are built from.
+#[derive(Clone, PartialEq)]
+struct Wanted {
+    speech_to_text_provider: Option<String>,
+    text_to_speech_provider: Option<String>,
+    voice: Option<String>,
+}
+
+fn wanted(settings: &SqliteSettingStore) -> Result<Wanted, String> {
+    Ok(Wanted {
+        speech_to_text_provider: household_text(settings, SPEECH_TO_TEXT_PROVIDER)?,
+        text_to_speech_provider: household_text(settings, TEXT_TO_SPEECH_PROVIDER)?,
+        voice: household_text(settings, SPEECH_VOICE)?,
+    })
+}
+
+/// Load the text to speech engine for a voice: `kokoro:<speaker>` or the file
+/// name of a Piper voice. Blocks while the model loads.
+fn load_text_to_speech(models_dir: &Path, voice: &str) -> Result<LocalTextToSpeech, String> {
+    if let Some(speaker) = voice.strip_prefix("kokoro:") {
+        let kokoro = KokoroVoice::load(&models_dir.join("kokoro-en-v0_19"), speaker)
+            .map_err(|error| format!("cannot load the kokoro voice: {}", error.message))?;
+        return Ok(LocalTextToSpeech::with_kokoro(kokoro));
+    }
+    if voice.contains('/') || voice.contains('\\') || voice.contains("..") {
+        return Err(format!("{voice} is not a voice file name"));
+    }
+    LocalTextToSpeech::new(&models_dir.join("piper").join(format!("{voice}.onnx")))
+        .map_err(|error| format!("cannot load the piper voice: {}", error.message))
+}
+
+fn load_speech_to_text(models_dir: &Path) -> Result<LocalSpeechToText, String> {
+    LocalSpeechToText::new(
+        &models_dir.join("sherpa-onnx-moonshine-tiny-en-int8"),
+        &models_dir.join("silero_vad.onnx"),
+    )
+    .map_err(|error| format!("cannot load the speech to text models: {}", error.message))
+}
+
+/// Build the engines for what is wanted, a side at a time. A side without a
+/// provider has no engine. A side that cannot be built keeps what `current`
+/// holds, and the reason is logged. The flag is false when a side failed.
+/// Loads the models, so it blocks.
+fn build_speech_engines(
+    wanted: &Wanted,
+    models_dir: &Path,
+    current: Option<SpeechEngines>,
+) -> (SpeechEngines, bool) {
+    let current = current.unwrap_or_default();
+    let mut complete = true;
+    let is_local = |provider: &Option<String>| provider.as_deref() == Some(LOCAL_SPEECH_PROVIDER);
+
+    let speech_to_text = if wanted.speech_to_text_provider.is_none() {
+        None
+    } else if is_local(&wanted.speech_to_text_provider) {
+        match load_speech_to_text(models_dir) {
+            Ok(engine) => {
+                Some(Arc::new(engine) as Arc<dyn heem_core::ports::speech_to_text::SpeechToText>)
+            }
+            Err(reason) => {
+                tracing::warn!("speech to text stays as it was: {reason}");
+                complete = false;
+                current.speech_to_text.clone()
+            }
+        }
+    } else {
+        tracing::warn!("speech to text stays as it was: unknown provider");
+        complete = false;
+        current.speech_to_text.clone()
+    };
+
+    let (text_to_speech, voice_id) = if wanted.text_to_speech_provider.is_none() {
+        (None, None)
+    } else {
+        let built = if !is_local(&wanted.text_to_speech_provider) {
+            Err("unknown provider".to_string())
+        } else {
+            match wanted
+                .voice
+                .as_deref()
+                .filter(|voice| !voice.trim().is_empty())
+            {
+                None => Err("no speech voice is set".to_string()),
+                Some(voice) => load_text_to_speech(models_dir, voice)
+                    .map(|engine| (Arc::new(engine) as Arc<dyn TextToSpeech>, voice.to_string())),
+            }
+        };
+        match built {
+            Ok((engine, voice)) => (Some(engine), Some(voice)),
+            Err(reason) => {
+                tracing::warn!("text to speech stays as it was: {reason}");
+                complete = false;
+                (current.text_to_speech.clone(), current.voice_id.clone())
+            }
+        }
+    };
+
+    (
+        SpeechEngines {
+            text_to_speech,
+            speech_to_text,
+            voice_id,
+        },
+        complete,
+    )
+}
+
+/// How the admin loads a voice that is not saved yet, for a voice test.
+pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
+    Arc::new(move |voice: String| {
+        let models_dir = models_dir.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                load_text_to_speech(&models_dir, &voice)
+                    .map(|engine| Arc::new(engine) as Arc<dyn TextToSpeech>)
+            })
+            .await
+            .map_err(|error| format!("cannot load the voice: {error}"))?
+        })
+    })
+}
+
+/// The task that keeps the admin's engines in step with the household's speech
+/// settings: it builds them at start-up and after each committed household
+/// settings write (`written`, the settings store's notice). Settings are
+/// compared with those of the last complete build, so a write of another
+/// setting does not load the models again; after a failed build the next
+/// notice tries again. One build runs at a time;
+/// notices that come during a build coalesce into one.
+pub fn spawn_speech_engine_reloads(
+    database: Database,
+    admin: Arc<Admin>,
+    models_dir: PathBuf,
+    mut written: watch::Receiver<u64>,
+) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let settings = SqliteSettingStore::new(database);
+        let mut attempted: Option<Wanted> = None;
+        let mut first = true;
+        loop {
+            if !first && written.changed().await.is_err() {
+                return;
+            }
+            first = false;
+            written.borrow_and_update();
+            admin.set_voices(installed_voices(&models_dir));
+            let wanted = match wanted(&settings) {
+                Ok(wanted) => wanted,
+                Err(reason) => {
+                    tracing::warn!("no speech engine: {reason}");
+                    continue;
+                }
+            };
+            if attempted.as_ref() == Some(&wanted) {
+                continue;
+            }
+            let current = admin.speech_engines();
+            let models_dir = models_dir.clone();
+            let for_build = wanted.clone();
+            match tokio::task::spawn_blocking(move || {
+                build_speech_engines(&for_build, &models_dir, current)
+            })
+            .await
+            {
+                Ok((engines, complete)) => {
+                    admin.set_speech_engines(engines);
+                    tracing::info!("the speech engines are built");
+                    // A failed build is tried again at the next notice.
+                    if complete {
+                        attempted = Some(wanted);
+                    }
+                }
+                Err(error) => tracing::warn!("no speech engine: {error}"),
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_voices_lists_piper_files_and_kokoro_speakers() {
+        let models = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(models.path().join("piper")).unwrap();
+        std::fs::write(models.path().join("piper/en_US-amy-low.onnx"), b"").unwrap();
+        std::fs::write(models.path().join("piper/readme.txt"), b"").unwrap();
+        std::fs::create_dir_all(models.path().join("kokoro-en-v0_19")).unwrap();
+        std::fs::write(models.path().join("kokoro-en-v0_19/voices.bin"), b"").unwrap();
+
+        let voices = installed_voices(models.path());
+        let ids: Vec<&str> = voices.iter().map(|voice| voice.voice_id.as_str()).collect();
+        assert_eq!(ids.len(), 1 + KOKORO_VOICE_NAMES.len());
+        assert!(ids.contains(&"en_US-amy-low"));
+        assert!(ids.contains(&"kokoro:af_bella"));
+        let amy = voices
+            .iter()
+            .find(|voice| voice.voice_id == "en_US-amy-low");
+        assert_eq!(amy.unwrap().language, "en");
+        assert!(ids.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!(installed_voices(&models.path().join("missing")).is_empty());
+    }
+}
