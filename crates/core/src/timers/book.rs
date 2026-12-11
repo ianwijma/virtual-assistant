@@ -181,8 +181,8 @@ pub fn edit_timer(
     if let Some(label) = &edit.label {
         timer.label = label.clone();
     }
-    if let Some(device) = &edit.ring_on {
-        timer.ring_on = Some(device.clone());
+    if let Some(place) = &edit.ring_on {
+        timer.ring_on = place.clone();
     }
     match edit.duration_ms {
         Some(length) => {
@@ -230,13 +230,21 @@ pub fn edit_timer(
     Ok(())
 }
 
-/// The timer rang for the due time `due_at`: a running timer that was due then.
-pub fn rang_timer(timer: &mut Timer, due_at: Timestamp) -> Result<(), TimerError> {
-    if timer.state != TimerState::Running || timer.next_due_at != Some(due_at) {
+/// The timer rang for the due time `due_at`: a running timer that was due then, or a
+/// ringing repeat that nobody stopped. `next_repeat` is when it rings again: None when it
+/// does not repeat.
+pub fn rang_timer(
+    timer: &mut Timer,
+    due_at: Timestamp,
+    next_repeat: Option<Timestamp>,
+) -> Result<(), TimerError> {
+    if !matches!(timer.state, TimerState::Running | TimerState::Ringing)
+        || timer.next_due_at != Some(due_at)
+    {
         return Err(invalid("the timer was not due then"));
     }
     timer.state = TimerState::Ringing;
-    timer.next_due_at = None;
+    timer.next_due_at = next_repeat;
     Ok(())
 }
 
@@ -478,12 +486,14 @@ impl TimerBook {
     }
 
     /// The timers that are due. Those that fell due while the server was
-    /// down are among them, and ring once.
+    /// down are among them, and ring once. A repeat that is still ringing from its last
+    /// ring is due again at its next repeat.
     pub fn due(&self, now: Timestamp) -> Vec<Timer> {
         self.timers
             .iter()
             .filter(|timer| {
-                timer.state == TimerState::Running && timer.next_due_at.is_some_and(|at| at <= now)
+                matches!(timer.state, TimerState::Running | TimerState::Ringing)
+                    && timer.next_due_at.is_some_and(|at| at <= now)
             })
             .cloned()
             .collect()
@@ -573,7 +583,7 @@ mod tests {
             rang_at: Timestamp(60_000),
             due_at: Timestamp(60_000),
         };
-        rang_timer(&mut book.timers[0], Timestamp(60_000)).unwrap();
+        rang_timer(&mut book.timers[0], Timestamp(60_000), None).unwrap();
         let mut records = book.export();
         records.rings.push(ring);
         book.reload(records);
@@ -632,13 +642,13 @@ mod tests {
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(110_000)));
 
         // Ringing: a minute and restart both run it again.
-        rang_timer(&mut book.timers[0], Timestamp(110_000)).unwrap();
+        rang_timer(&mut book.timers[0], Timestamp(110_000), None).unwrap();
         assert_eq!(book.timers[0].state, TimerState::Ringing);
         assert!(book.pause(&id, Timestamp(111_000)).is_err());
         book.extend(&id, Timestamp(120_000)).unwrap();
         assert_eq!(book.timers[0].state, TimerState::Running);
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(180_000)));
-        rang_timer(&mut book.timers[0], Timestamp(180_000)).unwrap();
+        rang_timer(&mut book.timers[0], Timestamp(180_000), None).unwrap();
         book.restart(&id, Timestamp(190_000)).unwrap();
         assert_eq!(book.timers[0].next_due_at, Some(Timestamp(250_000)));
 
@@ -670,5 +680,43 @@ mod tests {
         book.edit(&alarm.id, &edit, Timestamp(0), &cal).unwrap();
         let alarm_now = book.timers.iter().find(|t| t.id == alarm.id).unwrap();
         assert_eq!(alarm_now.next_due_at, Some(Timestamp(540 * 60_000)));
+    }
+
+    #[test]
+    fn a_repeating_alarm_left_ringing_rings_again_at_its_next_due() {
+        use crate::notifications::schedule::Weekday::*;
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let new = NewTimer {
+            kind: TimerKind::Alarm,
+            label: String::new(),
+            duration_ms: None,
+            minute_of_day: Some(480),
+            repeat_days: vec![
+                Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
+            ],
+            ring_on: None,
+        };
+        let id = book.set(&actor(), new, Timestamp(0), &cal).unwrap().id;
+        let first = Timestamp(480 * 60_000);
+        let second = Timestamp(first.0 + 86_400_000);
+        let third = Timestamp(second.0 + 86_400_000);
+        assert_eq!(book.due(first).len(), 1);
+        // It rings, and its next repeat is set at once.
+        let next = next_repeat_after(&book.timers[0], first, &cal);
+        assert_eq!(next, Some(second));
+        rang_timer(&mut book.timers[0], first, next).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Ringing);
+        assert_eq!(book.timers[0].next_due_at, Some(second));
+        // Nobody stops it: a day later it is due, and rings again.
+        assert!(book.due(Timestamp(second.0 - 1)).is_empty());
+        assert_eq!(book.due(second).len(), 1);
+        let next = next_repeat_after(&book.timers[0], second, &cal);
+        rang_timer(&mut book.timers[0], second, next).unwrap();
+        assert_eq!(book.timers[0].next_due_at, Some(third));
+        // Stopping it keeps the next repeat.
+        book.stop(&id, Timestamp(second.0 + 1_000), &cal).unwrap();
+        assert_eq!(book.timers[0].state, TimerState::Running);
+        assert_eq!(book.timers[0].next_due_at, Some(third));
     }
 }

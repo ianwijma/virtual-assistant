@@ -40,6 +40,7 @@ impl ListService {
             record_key: Some(list_key(&list)),
             based_on: None,
             by: None,
+            device: None,
             data: payload(ListCreated {
                 list_id: list,
                 list_name: "Shopping".to_string(),
@@ -85,6 +86,7 @@ impl ListService {
             record_key: Some(record_key),
             based_on: None,
             by: actor.person.clone(),
+            device: None,
             data,
         };
         match self.store.record(&log, event)? {

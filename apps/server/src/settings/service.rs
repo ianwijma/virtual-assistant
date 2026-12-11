@@ -241,6 +241,7 @@ impl SettingsService {
                 // A client that saw no value is based on version 0: refused when one exists.
                 based_on: write.based_on.or(Some(Version(0))),
                 by: actor.person.clone(),
+                device: None,
                 data: serde_json::to_value(&data)
                     .map_err(|error| PortError::other(format!("setting data: {error}")))?,
             };
@@ -339,6 +340,7 @@ impl SettingsService {
             // No record version check: the undo is never stale.
             based_on: None,
             by: actor.person.clone(),
+            device: None,
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
         };

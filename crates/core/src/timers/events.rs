@@ -1,23 +1,23 @@
 //! The events of timers, alarms and reminders: their record keys, the log they belong
 //! to, the payloads built from a change of the book, and the rules that apply an event.
 
-use heem_protocol::ids::{LogId, PersonId, TimerId as WireTimerId, Timestamp, Version};
+use heem_protocol::ids::{LogId, PersonId, TimerId, Timestamp, Version};
 pub use heem_protocol::timers::TIMER_EVENT_PREFIX;
 use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RESTARTED,
     TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged, TimerEntry,
-    TimerExtended, TimerPaused, TimerRang, TimerRestarted, TimerResumed, TimerSet, TimerStopped,
+    TimerExtended, TimerPaused, TimerRang, TimerRestarted, TimerResumed, TimerRingPlace, TimerSet,
+    TimerStopped,
 };
-use heem_protocol::timers::{TimerKind as WireKind, TimerState as WireState};
 
 use crate::lists::valid_id;
 use crate::notifications::schedule::{LocalCalendar, Weekday};
 
 use super::book::{
-    TimerError, edit_timer, extend_timer, pause_timer, rang_timer, restart_timer, resume_timer,
-    stop_timer,
+    TimerError, edit_timer, extend_timer, next_repeat_after, pause_timer, rang_timer,
+    restart_timer, resume_timer, stop_timer,
 };
-use super::model::{NewTimer, Timer, TimerEdit, TimerId, TimerKind, TimerState};
+use super::model::{NewTimer, Timer, TimerEdit, TimerKind, TimerState};
 use super::schedule::first_due;
 
 const WEEKDAYS: [Weekday; 7] = [
@@ -67,31 +67,6 @@ pub fn log_of(timer: &Timer) -> LogId {
     }
 }
 
-fn wire_kind(kind: TimerKind) -> WireKind {
-    match kind {
-        TimerKind::Timer => WireKind::Timer,
-        TimerKind::Alarm => WireKind::Alarm,
-        TimerKind::Reminder => WireKind::Reminder,
-    }
-}
-
-fn kind_from_wire(kind: WireKind) -> TimerKind {
-    match kind {
-        WireKind::Timer => TimerKind::Timer,
-        WireKind::Alarm => TimerKind::Alarm,
-        WireKind::Reminder => TimerKind::Reminder,
-    }
-}
-
-fn wire_state(state: TimerState) -> WireState {
-    match state {
-        TimerState::Running => WireState::Running,
-        TimerState::Paused => WireState::Paused,
-        TimerState::Ringing => WireState::Ringing,
-        TimerState::Done => WireState::Done,
-    }
-}
-
 fn weekday_numbers(days: &[Weekday]) -> Vec<u8> {
     let mut numbers: Vec<u8> = days.iter().map(|day| weekday_number(*day)).collect();
     numbers.sort_unstable();
@@ -112,9 +87,9 @@ fn weekdays_from_numbers(numbers: &[u8]) -> Result<Vec<Weekday>, TimerError> {
 /// The `timer.set` payload of a timer. `temporary_timer_id` is the id a device gave it.
 pub fn set_payload(timer: &Timer, temporary_timer_id: Option<String>) -> TimerSet {
     TimerSet {
-        timer_id: WireTimerId(timer.id.0.clone()),
+        timer_id: TimerId(timer.id.0.clone()),
         temporary_timer_id,
-        timer_kind: wire_kind(timer.kind),
+        timer_kind: timer.kind,
         label: timer.label.clone(),
         owner_person_id: owner_of(timer),
         set_by_person_id: timer.set_by.clone(),
@@ -132,8 +107,8 @@ pub fn set_payload(timer: &Timer, temporary_timer_id: Option<String>) -> TimerSe
 /// its last event.
 pub fn entry(timer: &Timer, version: Version) -> TimerEntry {
     TimerEntry {
-        timer_id: WireTimerId(timer.id.0.clone()),
-        timer_kind: wire_kind(timer.kind),
+        timer_id: TimerId(timer.id.0.clone()),
+        timer_kind: timer.kind,
         label: timer.label.clone(),
         owner_person_id: owner_of(timer),
         set_by_person_id: timer.set_by.clone(),
@@ -144,7 +119,7 @@ pub fn entry(timer: &Timer, version: Version) -> TimerEntry {
         repeat_weekdays: weekday_numbers(&timer.repeat_days),
         next_due_at: timer.next_due_at,
         created_at: timer.created_at,
-        timer_state: wire_state(timer.state),
+        timer_state: timer.state,
         remaining_ms: timer.remaining_ms,
         timer_version: version,
     }
@@ -226,7 +201,7 @@ impl TimerEvent {
 
     /// Name another timer: the same event about `id`.
     pub fn with_timer_id(mut self, id: &str) -> TimerEvent {
-        let id = WireTimerId(id.to_owned());
+        let id = TimerId(id.to_owned());
         match &mut self {
             TimerEvent::Set(data) => data.timer_id = id,
             TimerEvent::Changed(data) => data.timer_id = id,
@@ -261,7 +236,7 @@ impl TimerEvent {
 /// The `timer.rang` event for the due time a timer rang for.
 pub fn rang_event(timer: &Timer, due_at: Timestamp, rang_at: Timestamp) -> TimerEvent {
     TimerEvent::Rang(TimerRang {
-        timer_id: WireTimerId(timer.id.0.clone()),
+        timer_id: TimerId(timer.id.0.clone()),
         due_at,
         rang_on_device_id: None,
         rang_at,
@@ -271,7 +246,7 @@ pub fn rang_event(timer: &Timer, due_at: Timestamp, rang_at: Timestamp) -> Timer
 /// The `timer.stopped` event of a timer, with its next due time when it repeats.
 pub fn stopped_event(id: &TimerId, next_due_at: Option<Timestamp>) -> TimerEvent {
     TimerEvent::Stopped(TimerStopped {
-        timer_id: WireTimerId(id.0.clone()),
+        timer_id: TimerId(id.0.clone()),
         next_due_at,
     })
 }
@@ -279,7 +254,7 @@ pub fn stopped_event(id: &TimerId, next_due_at: Option<Timestamp>) -> TimerEvent
 /// The `timer.cancelled` event of a timer.
 pub fn cancelled_event(id: &TimerId) -> TimerEvent {
     TimerEvent::Cancelled(TimerCancelled {
-        timer_id: WireTimerId(id.0.clone()),
+        timer_id: TimerId(id.0.clone()),
     })
 }
 
@@ -296,7 +271,7 @@ pub struct ApplyContext<'a> {
 
 /// The timer a `timer.set` event makes.
 fn timer_from_set(set: &TimerSet, context: &ApplyContext<'_>) -> Result<Timer, TimerError> {
-    let kind = kind_from_wire(set.timer_kind);
+    let kind = set.timer_kind;
     let repeat_days = if kind == TimerKind::Timer {
         Vec::new()
     } else {
@@ -335,7 +310,7 @@ fn timer_from_set(set: &TimerSet, context: &ApplyContext<'_>) -> Result<Timer, T
             .flatten()
     });
     let timer = Timer {
-        id: TimerId(set.timer_id.0.clone()),
+        id: set.timer_id.clone(),
         kind,
         label: set.label.clone(),
         set_by,
@@ -388,7 +363,10 @@ pub fn apply(
         TimerEvent::Changed(changed) => {
             let edit = TimerEdit {
                 label: changed.label.clone(),
-                ring_on: changed.ring_on_device_id.clone(),
+                ring_on: changed.ring_place.as_ref().map(|place| match place {
+                    TimerRingPlace::SetOnDevice => None,
+                    TimerRingPlace::Device { device_id } => Some(device_id.clone()),
+                }),
                 duration_ms: changed.duration_ms,
                 minute_of_day: changed.minute_of_day,
                 repeat_days: changed
@@ -414,7 +392,10 @@ pub fn apply(
         TimerEvent::Restarted(restarted) => {
             restart_timer(&mut timer, Some(restarted.next_due_at), now)?
         }
-        TimerEvent::Rang(rang) => rang_timer(&mut timer, rang.due_at)?,
+        TimerEvent::Rang(rang) => {
+            let next = next_repeat_after(&timer, rang.rang_at, context.calendar);
+            rang_timer(&mut timer, rang.due_at, next)?
+        }
         TimerEvent::Stopped(stopped) => stop_timer(&mut timer, stopped.next_due_at)?,
         TimerEvent::Cancelled(_) => return Ok(None),
     }

@@ -5,77 +5,9 @@ use heem_protocol::notifications::NotificationId;
 
 use crate::notifications::schedule::Weekday;
 
-/// A timer's id. An opaque string made by the server.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct TimerId(pub String);
-
-/// What kind of thing is set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TimerKind {
-    /// Counts down, then rings on a device until stopped.
-    Timer,
-    /// Rings on a device at a set time until stopped.
-    Alarm,
-    /// A notification at a set time, routed by the person's rules.
-    Reminder,
-}
-
-impl TimerKind {
-    /// The name stored and shown.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            TimerKind::Timer => "timer",
-            TimerKind::Alarm => "alarm",
-            TimerKind::Reminder => "reminder",
-        }
-    }
-
-    /// The kind with this name.
-    pub fn parse(name: &str) -> Option<TimerKind> {
-        match name {
-            "timer" => Some(TimerKind::Timer),
-            "alarm" => Some(TimerKind::Alarm),
-            "reminder" => Some(TimerKind::Reminder),
-            _ => None,
-        }
-    }
-}
-
-/// Where a timer is in its life.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TimerState {
-    /// Waiting for its time.
-    Running,
-    /// Stopped with some time left. Only a timer can be paused.
-    Paused,
-    /// Rang, and nobody has stopped it yet.
-    Ringing,
-    /// Finished.
-    Done,
-}
-
-impl TimerState {
-    /// The name stored and shown.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            TimerState::Running => "running",
-            TimerState::Paused => "paused",
-            TimerState::Ringing => "ringing",
-            TimerState::Done => "done",
-        }
-    }
-
-    /// The state with this name.
-    pub fn parse(name: &str) -> Option<TimerState> {
-        match name {
-            "running" => Some(TimerState::Running),
-            "paused" => Some(TimerState::Paused),
-            "ringing" => Some(TimerState::Ringing),
-            "done" => Some(TimerState::Done),
-            _ => None,
-        }
-    }
-}
+// A timer's id, its kind and its state are the protocol's: one type for the wire and the core.
+pub use heem_protocol::ids::TimerId;
+pub use heem_protocol::timers::{TimerKind, TimerState};
 
 /// A timer, alarm or reminder.
 #[derive(Clone, Debug, PartialEq)]
@@ -113,8 +45,8 @@ pub struct Timer {
 pub struct TimerEdit {
     /// The new label.
     pub label: Option<String>,
-    /// The new device that rings it.
-    pub ring_on: Option<DeviceId>,
+    /// The new place it rings. Some(None): on the device it was set on.
+    pub ring_on: Option<Option<DeviceId>>,
     /// The new length of a timer.
     pub duration_ms: Option<u64>,
     /// The new time of day of an alarm or reminder.

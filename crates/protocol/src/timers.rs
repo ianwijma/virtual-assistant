@@ -57,6 +57,50 @@ pub enum TimerState {
     Done,
 }
 
+impl TimerKind {
+    /// The name stored and shown.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimerKind::Timer => "timer",
+            TimerKind::Alarm => "alarm",
+            TimerKind::Reminder => "reminder",
+        }
+    }
+
+    /// The kind with this name.
+    pub fn parse(name: &str) -> Option<TimerKind> {
+        match name {
+            "timer" => Some(TimerKind::Timer),
+            "alarm" => Some(TimerKind::Alarm),
+            "reminder" => Some(TimerKind::Reminder),
+            _ => None,
+        }
+    }
+}
+
+impl TimerState {
+    /// The name stored and shown.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimerState::Running => "running",
+            TimerState::Paused => "paused",
+            TimerState::Ringing => "ringing",
+            TimerState::Done => "done",
+        }
+    }
+
+    /// The state with this name.
+    pub fn parse(name: &str) -> Option<TimerState> {
+        match name {
+            "running" => Some(TimerState::Running),
+            "paused" => Some(TimerState::Paused),
+            "ringing" => Some(TimerState::Ringing),
+            "done" => Some(TimerState::Done),
+            _ => None,
+        }
+    }
+}
+
 /// Payload of `timer.set`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TimerSet {

@@ -166,15 +166,37 @@ fn standing(transaction: &Transaction<'_>, log: &LogId, id: &str) -> rusqlite::R
     })
 }
 
-/// The real id a temporary id was given, when a device set a timer under it.
-fn real_id_of(transaction: &Transaction<'_>, temporary: &str) -> rusqlite::Result<Option<String>> {
+/// The real id a temporary id was given, when this device set a timer under it. Another
+/// device may use the same temporary id for a timer of its own.
+fn real_id_of(
+    transaction: &Transaction<'_>,
+    device: &DeviceId,
+    temporary: &str,
+) -> rusqlite::Result<Option<String>> {
     transaction
         .query_row(
-            "SELECT timer_id FROM timer_temporary_ids WHERE temporary_timer_id = ?1",
-            params![temporary],
+            "SELECT timer_id FROM timer_temporary_ids \
+             WHERE set_on_device_id = ?1 AND temporary_timer_id = ?2",
+            params![device.0, temporary],
             |row| row.get(0),
         )
         .optional()
+}
+
+/// The position of the `timer.set` event of a timer in a log.
+fn set_event_seq(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    record_key: &str,
+) -> rusqlite::Result<Option<u64>> {
+    let found: Option<i64> = transaction
+        .query_row(
+            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND kind = 'timer.set'",
+            params![log_key(log), record_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.map(|seq| seq as u64))
 }
 
 fn record_in(
@@ -206,29 +228,46 @@ fn record_in(
         return Ok(invalid());
     }
 
+    // The device that pushed it: its id is what the server knows, not what the payload says.
+    let pushing_device = match (from_device, event.device.clone()) {
+        (true, None) => return Ok(invalid()),
+        (_, device) => device,
+    };
+
     let mut through_temporary_id = false;
     let mut temporary_mapping: Option<(String, String)> = None;
     let real_id = if let TimerEvent::Set(set) = &mut parsed {
         if !heem_core::lists::valid_id(&set.timer_id.0) {
             return Ok(invalid());
         }
-        match (from_device, set.temporary_timer_id.clone()) {
-            (true, Some(temporary)) => {
+        if let Some(device) = &pushing_device {
+            // A device sets timers for the person who pushed, on itself.
+            if set.set_by_person_id != event.by {
+                return Ok(invalid());
+            }
+            set.set_on_device_id = device.clone();
+        }
+        match (&pushing_device, set.temporary_timer_id.clone()) {
+            (Some(device), Some(temporary)) => {
                 if temporary != set.timer_id.0 {
                     return Ok(invalid());
                 }
-                if let Some(existing) = real_id_of(transaction, &temporary)? {
+                if let Some(existing) = real_id_of(transaction, device, &temporary)? {
                     return standing(transaction, log, &existing);
                 }
                 let real = new_id();
                 set.timer_id.0 = real.clone();
-                temporary_mapping = Some((set.set_on_device_id.0.clone(), temporary));
+                temporary_mapping = Some((device.0.clone(), temporary));
                 real
             }
             _ => set.timer_id.0.clone(),
         }
     } else {
-        match real_id_of(transaction, key_id)? {
+        let mapped = match &pushing_device {
+            Some(device) => real_id_of(transaction, device, key_id)?,
+            None => None,
+        };
+        match mapped {
             Some(real) => {
                 through_temporary_id = true;
                 parsed = parsed.with_timer_id(&real);
@@ -252,7 +291,12 @@ fn record_in(
             let Some(mut based_on) = event.based_on else {
                 return Ok(invalid());
             };
-            if through_temporary_id && based_on == Version(0) {
+            // Version 0 through a temporary id says "the timer I set": it stands only while
+            // the timer is still at its set event.
+            if through_temporary_id
+                && based_on == Version(0)
+                && set_event_seq(transaction, log, &record_key)? == Some(version.0)
+            {
                 based_on = version;
             }
             if based_on != version {

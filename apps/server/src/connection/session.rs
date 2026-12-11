@@ -335,7 +335,10 @@ impl Session {
                 return Ok(());
             }
             let (handled, accepted) = self.state.notifications.handle_reporting(&actor, &envelope);
-            self.state.timers.handle(&envelope, accepted);
+            if self.state.timers.handle(&envelope, accepted) {
+                // The stop is an event: the devices that follow the log read it now.
+                self.state.connections.wake_all();
+            }
             if handled {
                 return Ok(());
             }

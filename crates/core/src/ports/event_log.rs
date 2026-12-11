@@ -18,6 +18,8 @@ pub struct NewEvent {
     pub based_on: Option<Version>,
     /// The person who caused the event.
     pub by: Option<PersonId>,
+    /// The device that pushed the event. None for an event the server makes.
+    pub device: Option<DeviceId>,
     /// The event's own data.
     pub data: serde_json::Value,
 }

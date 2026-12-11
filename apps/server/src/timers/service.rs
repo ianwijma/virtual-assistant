@@ -113,16 +113,17 @@ impl TimerService {
 
     /// Watch a message from a device. An acknowledged ring stops its timer,
     /// from any device, once the notification hub accepted the acknowledge
-    /// (`hub_accepted`). Never consumes the message.
-    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) {
+    /// (`hub_accepted`). Never consumes the message. Returns whether it wrote the stop, so
+    /// the caller can wake the devices.
+    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) -> bool {
         if !hub_accepted {
-            return;
+            return false;
         }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
-            return;
+            return false;
         };
         if !matches!(acted.action, NotificationAction::Acknowledge) {
-            return;
+            return false;
         }
         let (now, calendar) = self.context();
         let stopped = {
@@ -131,11 +132,16 @@ impl TimerService {
                 .and_then(|(id, next)| book.get(&id).map(|timer| (timer, next)))
         };
         let Some((timer, next_due_at)) = stopped else {
-            return;
+            return false;
         };
         let event = server_event(None, &stopped_event(&timer.id, next_due_at), &timer);
-        if let Err(error) = self.write(&log_of(&timer), vec![event], &[]) {
-            tracing::error!("cannot stop timer {}: {error}", timer.id.0);
+        match self.write(&log_of(&timer), vec![event], &[]) {
+            Ok(Appended::Stored(_)) => true,
+            Ok(_) => false,
+            Err(error) => {
+                tracing::error!("cannot stop timer {}: {error}", timer.id.0);
+                false
+            }
         }
     }
 
@@ -231,6 +237,7 @@ fn server_event(by: Option<PersonId>, event: &TimerEvent, timer: &Timer) -> NewE
         record_key: Some(timer_key(&timer.id.0)),
         based_on: None,
         by,
+        device: None,
         data: event.data(),
     }
 }

@@ -47,6 +47,7 @@ fn new_event(change: &str, record_key: &str, based_on: Option<u64>) -> NewEvent 
         record_key: Some(record_key.into()),
         based_on: based_on.map(Version),
         by: None,
+        device: None,
         data: json!({ "value": change }),
     }
 }

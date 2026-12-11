@@ -11,7 +11,7 @@ use common::{SmtpSink, start_server};
 use heem_core::fakes::ScriptedAiProvider;
 use heem_core::lists::add_item_change;
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
-use heem_protocol::ids::{ChangeId, DeviceId, ListId, LogId, Seq, Timestamp, Version};
+use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Timestamp, Version};
 use heem_protocol::notifications::{NotificationDelivered, NotificationKind};
 use heem_protocol::people::Role;
 use heem_protocol::signin::Granted;
@@ -110,14 +110,15 @@ fn follow_household_from(after: u64) -> Follow {
     }
 }
 
-fn timer_set_change(change: &str, temporary: &str, device: &DeviceId, label: &str) -> Change {
+fn timer_set_change(change: &str, temporary: &str, granted: &Granted, label: &str) -> Change {
+    let device = &granted.device;
     let set = TimerSet {
         timer_id: heem_protocol::ids::TimerId(temporary.to_string()),
         temporary_timer_id: Some(temporary.to_string()),
         timer_kind: TimerKind::Timer,
         label: label.to_string(),
         owner_person_id: None,
-        set_by_person_id: None,
+        set_by_person_id: granted.person.clone(),
         set_on_device_id: device.clone(),
         ring_on_device_id: None,
         duration_ms: Some(600_000),
@@ -158,7 +159,7 @@ async fn a_timer_and_a_list_item_one_client_pushes_reach_a_second_even_after_a_c
     let result: PushResult = a
         .ask(&Push {
             changes: vec![
-                timer_set_change("a-timer-1", "tmp-1", &granted_a.device, "Eggs"),
+                timer_set_change("a-timer-1", "tmp-1", &granted_a, "Eggs"),
                 add_item_change(
                     ChangeId("a-item-1".to_string()),
                     LogId::Household,
@@ -211,7 +212,7 @@ async fn a_timer_and_a_list_item_one_client_pushes_reach_a_second_even_after_a_c
     let result: PushResult = a
         .ask(&Push {
             changes: vec![
-                timer_set_change("a-timer-2", "tmp-2", &granted_a.device, "Tea"),
+                timer_set_change("a-timer-2", "tmp-2", &granted_a, "Tea"),
                 add_item_change(
                     ChangeId("a-item-2".to_string()),
                     LogId::Household,

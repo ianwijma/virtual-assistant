@@ -379,6 +379,7 @@ fn pushed(
         record_key: Some(key.to_owned()),
         based_on: based_on.map(Version),
         by: None,
+        device: Some(device("kitchen")),
         data,
     }
 }
@@ -446,6 +447,23 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
         s.timers.record(&household, resend).unwrap(),
         Appended::Duplicate(Seq(1))
     );
+    // Another device's timer with the same temporary id is a timer of its own, set on that device.
+    let mut other = pushed(
+        "c1-hallway",
+        "timer.set",
+        "timer:tmp-1",
+        None,
+        serde_json::to_value(&set).unwrap(),
+    );
+    other.device = Some(device("hallway"));
+    assert_eq!(
+        s.timers.record(&household, other).unwrap(),
+        Appended::Stored(Seq(2))
+    );
+    let both = block_on(s.timers.list(&actor("kitchen", false))).unwrap();
+    assert_eq!(both.len(), 2);
+    let hallway = both.iter().find(|timer| timer.id.0 != real).unwrap();
+    assert_eq!(hallway.set_on, device("hallway"));
     let paused = pushed(
         "c2",
         "timer.paused",
@@ -455,11 +473,14 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
     );
     assert_eq!(
         s.timers.record(&household, paused).unwrap(),
-        Appended::Stored(Seq(2))
+        Appended::Stored(Seq(3))
     );
     let listed = block_on(s.timers.list(&actor("kitchen", false))).unwrap();
-    assert_eq!(listed[0].state, TimerState::Paused);
-    assert_eq!(listed[0].remaining_ms, Some(40_000));
+    let kitchen = listed.iter().find(|timer| timer.id.0 == real).unwrap();
+    assert_eq!(kitchen.state, TimerState::Paused);
+    assert_eq!(kitchen.remaining_ms, Some(40_000));
+    let hallway = listed.iter().find(|timer| timer.id.0 != real).unwrap();
+    assert_eq!(hallway.state, TimerState::Running);
 
     // A change on a version that is not the standing one is refused, and shows the timer.
     let stale = pushed(
@@ -471,7 +492,7 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
     );
     match s.timers.record(&household, stale).unwrap() {
         Appended::Refused { current, version } => {
-            assert_eq!(version, Version(2));
+            assert_eq!(version, Version(3));
             assert_eq!(current.unwrap()["timer_state"], "paused");
         }
         other => panic!("{other:?}"),
@@ -481,7 +502,7 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
         "c4",
         "timer.paused",
         &format!("timer:{real}"),
-        Some(2),
+        Some(3),
         json!({ "timer_id": real, "remaining_ms": 1 }),
     );
     assert!(matches!(
@@ -493,19 +514,19 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
         "c5",
         "timer.resumed",
         &format!("timer:{real}"),
-        Some(2),
+        Some(3),
         json!({ "timer_id": real, "next_due_at": START + 100_000 }),
     );
     assert_eq!(
         s.timers.record(&household, resumed).unwrap(),
-        Appended::Stored(Seq(3))
+        Appended::Stored(Seq(4))
     );
     // A timer is never in a person's log.
     let elsewhere = pushed(
         "c6",
         "timer.cancelled",
         &format!("timer:{real}"),
-        Some(3),
+        Some(4),
         json!({ "timer_id": real }),
     );
     assert!(matches!(
@@ -516,13 +537,12 @@ fn a_timer_set_offline_gets_a_real_id_and_later_changes_follow_it() {
     ));
     assert_eq!(
         s.timers.record(&household, elsewhere).unwrap(),
-        Appended::Stored(Seq(4))
+        Appended::Stored(Seq(5))
     );
-    assert!(
-        block_on(s.timers.list(&actor("kitchen", false)))
-            .unwrap()
-            .is_empty()
-    );
+    // Only the other device's timer is left.
+    let left = block_on(s.timers.list(&actor("kitchen", false))).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].set_on, device("hallway"));
 }
 
 #[test]

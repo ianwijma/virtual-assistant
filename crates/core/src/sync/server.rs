@@ -137,6 +137,7 @@ impl SyncSession {
                         record_key: change.record_key,
                         based_on: change.based_on,
                         by: self.person.clone(),
+                        device: Some(self.device.clone()),
                         data: change.data,
                     },
                 )

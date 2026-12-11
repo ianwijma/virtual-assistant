@@ -281,6 +281,7 @@ mod tests {
             record_key: record_key.map(str::to_string),
             based_on: based_on.map(Version),
             by: None,
+            device: None,
             data: json!({ "n": n }),
         }
     }

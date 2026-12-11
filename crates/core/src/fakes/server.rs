@@ -74,6 +74,7 @@ impl FakeServer {
                 record_key: Some("list:list-shopping".to_string()),
                 based_on: None,
                 by: None,
+                device: None,
                 data: json!({ "list": "list-shopping", "name": "Shopping" }),
             },
         )
@@ -339,6 +340,7 @@ impl FakeServer {
                         record_key: change.record_key,
                         based_on: change.based_on,
                         by: by.clone(),
+                        device: None,
                         data: change.data,
                     },
                 )
