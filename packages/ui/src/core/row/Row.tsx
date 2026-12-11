@@ -248,8 +248,9 @@ export function Row({
     selected && float && soft,
     fresh && float && soft,
     dimmed && "opacity-[.55]",
-    disabled &&
-      "pointer-events-none cursor-default text-text-3 [&_*]:cursor-default",
+    // The row itself keeps the pointer events, so the default pointer shows
+    // over it rather than the pointer of what lies below; its parts take none.
+    disabled && "cursor-default text-text-3 [&>*]:pointer-events-none",
     // A coloured word never sits straight on glass, so on glass the ground is solid.
     danger && (float ? "bg-glass-solid!" : "in-[[data-glass]]:bg-glass-solid"),
     className,
