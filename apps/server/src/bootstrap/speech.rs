@@ -241,6 +241,10 @@ pub fn spawn_speech_engine_reloads(
                 Ok((engines, complete)) => {
                     admin.set_speech_engines(engines.clone());
                     tracing::info!("the speech engines are built");
+                    // The selection is complete only when the speech sides and the
+                    // voice models (speaker matcher and gate) are all loaded.
+                    let mut complete = complete;
+                    let mut voice_ready = false;
                     if let (Some(speech_to_text), Some(text_to_speech)) =
                         (engines.speech_to_text, engines.text_to_speech)
                     {
@@ -262,7 +266,15 @@ pub fn spawn_speech_engine_reloads(
                                 speaker_matcher: models.speaker_matcher.clone(),
                                 speech_gate: models.speech_gate.clone(),
                             });
+                            voice_ready = true;
+                        } else {
+                            complete = false;
                         }
+                    }
+                    if !voice_ready {
+                        // A side is missing or the voice models failed: new sessions get
+                        // no stale pair. Loops already running keep their engines.
+                        voice.clear_engines();
                     }
                     // A failed build is tried again at the next notice.
                     if complete {

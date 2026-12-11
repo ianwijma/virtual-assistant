@@ -130,6 +130,12 @@ impl VoiceWiring {
         *self.engines.lock().unwrap() = Some(engines);
     }
 
+    /// Take the engines away: a provider was cleared or a side is missing, so a new
+    /// voice session must not start on a stale pair. Loops already running keep theirs.
+    pub fn clear_engines(&self) {
+        *self.engines.lock().unwrap() = None;
+    }
+
     /// Enrolment over the voice store and the matcher. `None` when there are no engines.
     pub fn enrolment(&self) -> Option<Enrolment> {
         let engines = self.engines.lock().unwrap().clone()?;
