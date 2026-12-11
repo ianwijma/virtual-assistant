@@ -85,7 +85,7 @@ impl Conversations {
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
         // A panic must not leave the device thinking or speaking: it ends in idle.
-        let outcome = AssertUnwindSafe(self.converse(from, typed, &mut out, &mut conversation))
+        let outcome = AssertUnwindSafe(self.converse(from, typed, "", &mut out, &mut conversation))
             .catch_unwind()
             .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
@@ -178,10 +178,13 @@ impl Conversations {
     }
 
     /// The typed turn. `saved_in` is set to the conversation once the typed entry is saved.
+    /// `tag_section` is the reply-tag offer added to the instructions of a spoken
+    /// turn (decision 1385); the typed turn passes an empty one.
     pub(super) async fn converse(
         &self,
         from: &TurnOrigin,
         typed: &Typed,
+        tag_section: &str,
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
@@ -233,10 +236,12 @@ impl Conversations {
         )?;
         *saved_in = Some(conversation.clone());
 
-        let mut messages = vec![chat(
-            ChatRole::System,
-            &instructions(&assistant, &from.capabilities),
-        )];
+        let mut system = instructions(&assistant, &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &typed.text));
         self.run_steps(from, &assistant, &conversation, messages, out)
