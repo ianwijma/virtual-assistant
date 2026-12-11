@@ -138,6 +138,57 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
 }
 
 #[test]
+fn a_timer_keeps_its_repeat_days_through_a_rename() {
+    use heem_core::timers::store::{DeviceTimer, DeviceTimerStore};
+    use heem_protocol::ids::{DeviceId, TimerId};
+    use heem_protocol::timers::{TimerKind, TimerState};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let temporary = TimerId("temp-1".to_string());
+    let real = TimerId("timer-1".to_string());
+    let timer = DeviceTimer {
+        timer_id: temporary.clone(),
+        timer_kind: TimerKind::Alarm,
+        label: "wake".to_string(),
+        owner_person_id: Some(person()),
+        set_by_person_id: None,
+        set_on_device_id: DeviceId("d1".to_string()),
+        ring_on_device_id: None,
+        duration_ms: None,
+        minute_of_day: Some(420),
+        repeat_weekdays: vec![1, 4],
+        timer_state: TimerState::Running,
+        next_due_at: Some(Timestamp(10)),
+        remaining_ms: None,
+        rang_here_for_due_at: None,
+        timer_version: Version(0),
+        created_at: Timestamp(1),
+    };
+    block_on(async {
+        DeviceTimerStore::put(&*store, timer.clone()).await.unwrap();
+        DeviceTimerStore::rename(&*store, &temporary, &real)
+            .await
+            .unwrap();
+        assert_eq!(
+            DeviceTimerStore::get(&*store, &temporary).await.unwrap(),
+            None
+        );
+        let renamed = DeviceTimerStore::get(&*store, &real).await.unwrap();
+        assert_eq!(
+            renamed,
+            Some(DeviceTimer {
+                timer_id: real.clone(),
+                ..timer
+            })
+        );
+        assert_eq!(DeviceTimerStore::all(&*store).await.unwrap().len(), 1);
+        DeviceTimerStore::remove(&*store, &real).await.unwrap();
+        assert!(DeviceTimerStore::all(&*store).await.unwrap().is_empty());
+    });
+}
+
+#[test]
 fn outbox_keeps_order_and_removes_by_id() {
     block_on(async {
         let (_dir, path) = store_file();
