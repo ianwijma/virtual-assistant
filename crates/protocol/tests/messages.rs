@@ -7,6 +7,7 @@ use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
 };
+use heem_protocol::speaker::{ReportWrongMatch, SpeakerGuest, SpeakerRecognised};
 use heem_protocol::timers::{TimerChanged, TimerPaused, TimerRingPlace, TimerState, Weekday};
 use heem_protocol::{Envelope, Message, MessageIds};
 
@@ -136,6 +137,28 @@ fn call_messages_round_trip() {
     assert_eq!(serde_json::to_string(&EndCall {}).unwrap(), "{}");
     assert_eq!(serde_json::from_str::<EndCall>("{}").unwrap(), EndCall {});
     assert_eq!(EndCall::TYPE, "call.end");
+}
+
+#[test]
+fn speaker_messages_round_trip() {
+    let recognised = SpeakerRecognised {
+        person: PersonId("p".into()),
+        name: None,
+        has_photo: true,
+        accent: Some(serde_json::json!("teal")),
+    };
+    let json = serde_json::to_string(&recognised).unwrap();
+    assert_eq!(json, r#"{"person":"p","has_photo":true,"accent":"teal"}"#);
+    assert_eq!(
+        serde_json::from_str::<SpeakerRecognised>(&json).unwrap(),
+        recognised
+    );
+    assert_eq!(SpeakerRecognised::TYPE, "speaker.recognised");
+
+    assert_eq!(serde_json::to_string(&SpeakerGuest {}).unwrap(), "{}");
+    assert_eq!(SpeakerGuest::TYPE, "speaker.guest");
+    assert_eq!(serde_json::to_string(&ReportWrongMatch {}).unwrap(), "{}");
+    assert_eq!(ReportWrongMatch::TYPE, "speaker.wrong_match");
 }
 
 #[test]

@@ -728,6 +728,29 @@ muted: boolean, };
 
 export type EndCall = Record<string, never>;
 
+export type SpeakerRecognised = { 
+/**
+ * The person who was recognised.
+ */
+person: PersonId, 
+/**
+ * The person's name. Absent until the server stores a person's name.
+ */
+name?: string, 
+/**
+ * The person has a photo. The device fetches it with `GET /people/{person_id}/photo`.
+ */
+has_photo: boolean, 
+/**
+ * The person's `accent` setting, as the settings carry it. Absent when the person
+ * has set none: the device keeps its own.
+ */
+accent?: unknown, };
+
+export type SpeakerGuest = Record<string, never>;
+
+export type ReportWrongMatch = Record<string, never>;
+
 export type RecordingKind = { "kind": "wake_word", 
 /**
  * The phrase that was said.
@@ -2711,6 +2734,9 @@ export type Messages = {
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
+  "speaker.recognised": SpeakerRecognised,
+  "speaker.guest": SpeakerGuest,
+  "speaker.wrong_match": ReportWrongMatch,
   "enrolment.submit": Submit,
   "enrolment.done": Done,
   "enrolment.refused": EnrolmentRefused,
