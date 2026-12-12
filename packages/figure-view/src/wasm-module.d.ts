@@ -17,4 +17,28 @@ declare module "#heem-figure-wasm" {
     step(dt: number, audioPosition: number): string;
     free(): void;
   }
+  /** The figure driven by voice state and reply tags (`crates/figure/src/drive/wasm.rs`). */
+  export class DriveHandle {
+    constructor(packageBytes: Uint8Array, seed: number);
+    static forCharacter(
+      packageBytes: Uint8Array,
+      figureJson: string,
+      seed: number,
+    ): DriveHandle;
+    setShownParts(parts: string[]): void;
+    modelBytes(): Uint8Array;
+    hiddenParts(): string[];
+    stateNames(): string[];
+    setVoiceState(json: string): void;
+    addTagEvent(json: string): void;
+    setSpeech(samples: Float32Array, sampleRate: number): void;
+    setTagSampleRate(sampleRate: number): void;
+    speechPlaybackStopped(): void;
+    clearSpeech(): void;
+    /** `audioPosition` in seconds; below 0 means none. Returns a Pose as JSON. */
+    step(dt: number, audioPosition: number): string;
+    /** A `DriveStatus` as JSON. */
+    status(): string;
+    free(): void;
+  }
 }
