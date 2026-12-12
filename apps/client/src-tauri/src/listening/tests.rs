@@ -145,6 +145,14 @@ async fn the_toggle_does_nothing_while_locked_and_waits_for_the_first_reading() 
     assert!(!open());
     desk.server.shutdown().await;
 
+    // Two uses before the first reading cancel each other.
+    let (desk, control) = desk_with_control().await;
+    control.toggle_microphone();
+    control.toggle_microphone();
+    control.on_lock_changed(false);
+    assert!(!control.state().microphone_on, "two toggles are none");
+    desk.server.shutdown().await;
+
     // A first reading that is locked or unreadable drops the kept toggle.
     let (desk, control) = desk_with_control().await;
     control.toggle_microphone();
@@ -205,58 +213,34 @@ async fn the_status_tells_whether_the_lock_state_is_known() {
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_portal_shortcut_holds_the_microphone_open() {
-    use super::portal::{EventOrder, PortalEvent, on_portal_event};
-    let mut timestamp = 0;
-    let mut event = |held: bool, id: &str| {
-        timestamp += 1;
-        PortalEvent {
-            shortcut_id: id.to_owned(),
-            held,
-            timestamp,
-        }
+    use super::portal::{PortalEvent, on_portal_event};
+    let event = |held: bool, id: &str| PortalEvent {
+        shortcut_id: id.to_owned(),
+        held,
     };
     let (desk, control) = desk_with_control().await;
     control.on_lock_changed(false);
     let keys = vec![KEY.to_owned(), OTHER_KEY.to_owned()];
     let generation = control.generation();
-    let mut order = EventOrder::default();
     let key_id = "push-to-talk:Control-Shift-Space";
 
     // Another shortcut does nothing.
-    on_portal_event(
-        &control,
-        generation,
-        &keys,
-        &mut order,
-        event(true, "something-else"),
-    );
+    on_portal_event(&control, generation, &keys, event(true, "something-else"));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(desk.room.state().opens, 0);
 
-    on_portal_event(&control, generation, &keys, &mut order, event(true, key_id));
+    on_portal_event(&control, generation, &keys, event(true, key_id));
     assert!(
         wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
         "pressing the key opens the microphone"
     );
     assert!(control.state().held_keys.contains(KEY), "the key is held");
-    on_portal_event(
-        &control,
-        generation,
-        &keys,
-        &mut order,
-        event(false, "something-else"),
-    );
+    on_portal_event(&control, generation, &keys, event(false, "something-else"));
     assert!(
         control.state().held_keys.contains(KEY),
         "another shortcut does not let go"
     );
-    on_portal_event(
-        &control,
-        generation,
-        &keys,
-        &mut order,
-        event(false, key_id),
-    );
+    on_portal_event(&control, generation, &keys, event(false, key_id));
     assert!(control.state().held_keys.is_empty(), "letting go closes it");
     desk.server.shutdown().await;
 }

@@ -58,7 +58,7 @@ fn is_function_key(key: Code) -> bool {
 }
 
 /// How the push-to-talk keys are taken on this desktop.
-pub enum PushToTalkKeys {
+enum Way {
     /// The app registers the keys itself, with the Tauri plugin.
     Plugin,
     /// The desktop's GlobalShortcuts portal holds the keys (Wayland).
@@ -66,42 +66,61 @@ pub enum PushToTalkKeys {
     Portal(super::portal::PortalKeys),
 }
 
+/// The push-to-talk keys of this desktop and how they are taken. Start-up,
+/// Save and retry take turns: one runs from the new generation to the
+/// published outcome before the next begins.
+pub struct PushToTalkKeys {
+    way: Way,
+    registration: futures::lock::Mutex<()>,
+}
+
 impl PushToTalkKeys {
     /// The way for this session: the portal on Wayland, the plugin elsewhere.
     pub fn choose() -> Self {
         #[cfg(target_os = "linux")]
-        if super::portal::is_wayland_session(
+        let way = if super::portal::is_wayland_session(
             std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
             std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
         ) {
-            return Self::Portal(super::portal::PortalKeys::default());
+            Way::Portal(super::portal::PortalKeys::default())
+        } else {
+            Way::Plugin
+        };
+        #[cfg(not(target_os = "linux"))]
+        let way = Way::Plugin;
+        Self {
+            way,
+            registration: futures::lock::Mutex::new(()),
         }
-        Self::Plugin
     }
 
     /// Who picks the keys: the app, or the desktop's own dialog.
     pub fn key_choice(&self) -> KeyChoice {
-        match self {
-            Self::Plugin => KeyChoice::InApp,
+        match self.way {
+            Way::Plugin => KeyChoice::InApp,
             #[cfg(target_os = "linux")]
-            Self::Portal(_) => KeyChoice::SystemDialog,
+            Way::Portal(_) => KeyChoice::SystemDialog,
         }
     }
 
     /// Take the stored keys at start-up. A key that cannot be taken is logged
     /// and shows in the status. The portal may wait for the person, so it runs
-    /// in the background.
+    /// in the background, in turn with Save and retry.
     pub fn start(&self, app: &AppHandle, control: &ListeningControl) {
         let keys = control.setting().push_to_talk_keys;
         let generation = control.begin_registration();
-        match self {
-            Self::Plugin => register_all(app, control, generation, &keys),
+        match self.way {
+            Way::Plugin => register_all(app, control, generation, &keys),
             #[cfg(target_os = "linux")]
-            Self::Portal(_) => {
+            Way::Portal(_) => {
                 let (app, control) = (app.clone(), control.clone());
                 tauri::async_runtime::spawn(async move {
                     let shortcuts = tauri::Manager::state::<PushToTalkKeys>(&app);
-                    shortcuts.bind_portal(&control, generation, &keys).await;
+                    let _turn = shortcuts.registration.lock().await;
+                    // A Save that came first has made this registration old.
+                    if control.generation() == generation {
+                        shortcuts.bind_portal(&control, generation, &keys).await;
+                    }
                 });
             }
         }
@@ -109,17 +128,20 @@ impl PushToTalkKeys {
 
     #[cfg(target_os = "linux")]
     async fn bind_portal(&self, control: &ListeningControl, generation: u64, keys: &[String]) {
-        let Self::Portal(portal) = self else {
+        let Way::Portal(portal) = &self.way else {
             return;
         };
-        let failed = match portal.bind(control, generation, keys).await {
-            Ok(unregistered) => unregistered,
+        match portal.bind(control, generation, keys).await {
+            Ok(Some(outcome)) => {
+                control.set_registration(generation, outcome.unregistered, outcome.system_keys)
+            }
+            // A newer registration took over.
+            Ok(None) => {}
             Err(error) => {
                 eprintln!("heem: could not set the push-to-talk keys: {error}");
-                keys.to_vec()
+                control.set_registration(generation, keys.to_vec(), Default::default());
             }
-        };
-        control.set_unregistered_keys(failed);
+        }
     }
 
     /// Change the push-to-talk keys (an empty list clears them). Every key is
@@ -143,18 +165,20 @@ impl PushToTalkKeys {
         // The portal has to be able to write every key too, before anything
         // changes: the old session stays when one cannot.
         #[cfg(target_os = "linux")]
-        if matches!(self, Self::Portal(_)) {
+        if matches!(self.way, Way::Portal(_)) {
             for key in &unique {
                 super::portal::xdg_trigger(key)?;
             }
         }
+        // Held from the new generation to the published outcome.
+        let _turn = self.registration.lock().await;
         let old_keys = control.setting().push_to_talk_keys;
         // From here on the callbacks of the old registration are ignored.
         let generation = control
             .keep_push_to_talk_keys(&unique)
             .map_err(|error| error.to_string())?;
-        match self {
-            Self::Plugin => {
+        match self.way {
+            Way::Plugin => {
                 for old_key in &old_keys {
                     if let Ok(shortcut) = checked_key_combination(old_key) {
                         // An old key that is already gone is no error.
@@ -164,7 +188,7 @@ impl PushToTalkKeys {
                 register_all(app, control, generation, &unique);
             }
             #[cfg(target_os = "linux")]
-            Self::Portal(_) => self.bind_portal(control, generation, &unique).await,
+            Way::Portal(_) => self.bind_portal(control, generation, &unique).await,
         }
         Ok(())
     }
@@ -180,7 +204,8 @@ fn register_all(app: &AppHandle, control: &ListeningControl, generation: u64, ke
             failed.push(key.clone());
         }
     }
-    control.set_unregistered_keys(failed);
+    // The app takes these keys itself: the system reports none.
+    control.set_registration(generation, failed, Default::default());
 }
 
 /// Make the key hold the microphone open while it is pressed. A key that

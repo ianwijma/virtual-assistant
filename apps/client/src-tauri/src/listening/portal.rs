@@ -3,12 +3,14 @@
 //! itself. The desktop may show its own dialog where the person confirms the
 //! key.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 
 use ashpd::desktop::Session;
-use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
+use ashpd::desktop::global_shortcuts::{Activated, Deactivated, GlobalShortcuts, NewShortcut};
+use ashpd::zbus::OwnedObjectPath;
+use ashpd::zbus::wire::{self, serialized::Context};
 use ashpd::{AppID, zbus};
 use futures::StreamExt;
 use futures::lock::Mutex;
@@ -30,36 +32,19 @@ fn push_to_talk_id(key: &str) -> String {
 /// The app id the portal knows this app by (`identifier` in `tauri.conf.json`).
 const APP_ID: &str = "app.heem.client";
 
-/// What the portal tells about a shortcut: pressed or let go, and when.
+/// What the portal tells about a shortcut: pressed or let go. The events are
+/// handled in the order the messages came from the bus.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PortalEvent {
     pub shortcut_id: String,
     pub held: bool,
-    /// The portal's own timestamp, in microseconds.
-    pub timestamp: u64,
 }
 
-/// Keeps the order of the portal's events. Activated and deactivated signals
-/// come in two streams that can interleave, so an event older than the last
-/// one handled for the same shortcut is ignored.
-#[derive(Default)]
-pub struct EventOrder {
-    last_timestamp: HashMap<String, u64>,
-}
-
-impl EventOrder {
-    /// Whether the event is to be handled: it is not older than the last one
-    /// of its shortcut.
-    pub fn accepts(&mut self, shortcut_id: &str, timestamp: u64) -> bool {
-        match self.last_timestamp.get(shortcut_id) {
-            Some(&last) if timestamp < last => false,
-            _ => {
-                self.last_timestamp
-                    .insert(shortcut_id.to_owned(), timestamp);
-                true
-            }
-        }
-    }
+/// What the stream of the listener carries: an event of the session's
+/// shortcuts, or the end of the session.
+enum SessionItem {
+    Event(PortalEvent),
+    Closed,
 }
 
 /// Hold the microphone open while a push-to-talk shortcut is active. `keys`
@@ -69,16 +54,43 @@ pub fn on_portal_event(
     control: &ListeningControl,
     generation: u64,
     keys: &[String],
-    order: &mut EventOrder,
     event: PortalEvent,
 ) {
     if let Some(key) = keys
         .iter()
         .find(|key| push_to_talk_id(key) == event.shortcut_id)
-        && order.accepts(&event.shortcut_id, event.timestamp)
     {
         control.push_to_talk(generation, key, event.held);
     }
+}
+
+/// An Activated or Deactivated signal of the GlobalShortcuts interface, as an
+/// event of the session at `session_path`. Any other message, or one of
+/// another session, is `None`.
+fn session_event(message: &zbus::Message, session_path: &str) -> Option<PortalEvent> {
+    let header = message.header();
+    let member = header.member()?.as_str();
+    let body = message.body();
+    let (held, session, shortcut_id) = match member {
+        "Activated" => {
+            let signal: Activated = body.deserialize().ok()?;
+            (
+                true,
+                signal.session_handle().to_string(),
+                signal.shortcut_id().to_owned(),
+            )
+        }
+        "Deactivated" => {
+            let signal: Deactivated = body.deserialize().ok()?;
+            (
+                false,
+                signal.session_handle().to_string(),
+                signal.shortcut_id().to_owned(),
+            )
+        }
+        _ => return None,
+    };
+    (session == session_path).then_some(PortalEvent { shortcut_id, held })
 }
 
 /// Whether the session is a Wayland one: the session type says so, or, when it
@@ -198,38 +210,90 @@ impl PortalKeys {
     /// session. A key that cannot be written for the portal is an error, and
     /// then nothing changes: the old session stays. When the portal fails, no
     /// key is held and the error comes back. The keys the portal did not
-    /// register come back in the list.
+    /// register, and the keys it reports for the others, come back. `None`
+    /// says a newer registration took over (`generation` is no longer the
+    /// current one): nothing was changed.
     pub async fn bind(
         &self,
         control: &ListeningControl,
         generation: u64,
         keys: &[String],
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<Option<BindOutcome>, String> {
         let triggers = keys
             .iter()
             .map(|key| xdg_trigger(key))
             .collect::<Result<Vec<_>, _>>()?;
         let mut open = self.open.lock().await;
+        if control.generation() != generation {
+            return Ok(None);
+        }
         if let Some(old) = open.take() {
             old.close().await;
         }
         if triggers.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Some(BindOutcome::default()));
         }
-        let (session, unregistered) = open_session(control, generation, keys, &triggers).await?;
+        let (session, outcome) = open_session(control, generation, keys, &triggers).await?;
+        if control.generation() != generation {
+            session.close().await;
+            return Ok(None);
+        }
         *open = Some(session);
-        Ok(unregistered)
+        Ok(Some(outcome))
     }
 }
 
+/// What the portal made of the keys asked for.
+#[derive(Debug, Default)]
+pub struct BindOutcome {
+    /// Keys the portal left out of its answer.
+    pub unregistered: Vec<String>,
+    /// For a key the portal registered: the key as the desktop describes it.
+    pub system_keys: BTreeMap<String, String>,
+}
+
+/// The signals of `interface` (of `member` and `path` too, when given) on the
+/// session bus, in the order they arrive. The subscription is made when this
+/// returns.
+async fn signal_stream(
+    connection: &zbus::Connection,
+    interface: &'static str,
+    path: Option<&OwnedObjectPath>,
+    member: Option<&'static str>,
+) -> Result<zbus::MessageStream, String> {
+    let mut rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface(interface);
+    if let Some(member) = member {
+        rule = rule.member(member);
+    }
+    if let Some(path) = path {
+        rule = rule.path(path.as_ref());
+    }
+    let rule = rule.build().map_err(|error| error.to_string())?;
+    zbus::MessageStream::for_match_rule(rule, connection, None)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// The object path of a session.
+fn session_path(session: &Session<GlobalShortcuts>) -> Result<OwnedObjectPath, String> {
+    let context = Context::new(wire::LE, 0);
+    let bytes = wire::to_bytes(context, session).map_err(|error| error.to_string())?;
+    bytes
+        .deserialize::<OwnedObjectPath>()
+        .map(|(path, _)| path)
+        .map_err(|error| error.to_string())
+}
+
 /// Create a session, ask for one shortcut per key and listen to them. Also
-/// returns the keys the portal left out of its answer.
+/// returns what the portal made of the keys.
 async fn open_session(
     control: &ListeningControl,
     generation: u64,
     keys: &[String],
     triggers: &[String],
-) -> Result<(OpenSession, Vec<String>), String> {
+) -> Result<(OpenSession, BindOutcome), String> {
     let connection = zbus::Connection::session()
         .await
         .map_err(|error| format!("no session bus: {error}"))?;
@@ -244,35 +308,42 @@ async fn open_session(
         }
         Err(error) => eprintln!("heem: bad app id {APP_ID}: {error}"),
     }
-    let portal = GlobalShortcuts::with_connection(connection)
+    let portal = GlobalShortcuts::with_connection(connection.clone())
         .await
         .map_err(|error| format!("no global shortcuts portal: {error}"))?;
     let session = portal
         .create_session(Default::default())
         .await
         .map_err(|error| format!("could not start a shortcut session: {error}"))?;
-    let activated = portal
-        .receive_activated()
-        .await
-        .map_err(|error| error.to_string())?
-        .map(|signal| {
-            Some(PortalEvent {
-                shortcut_id: signal.shortcut_id().to_owned(),
-                held: true,
-                timestamp: signal.timestamp().as_micros() as u64,
-            })
-        });
-    let deactivated = portal
-        .receive_deactivated()
-        .await
-        .map_err(|error| error.to_string())?
-        .map(|signal| {
-            Some(PortalEvent {
-                shortcut_id: signal.shortcut_id().to_owned(),
-                held: false,
-                timestamp: signal.timestamp().as_micros() as u64,
-            })
-        });
+    // Both subscriptions are made before the keys are asked for. When one
+    // cannot be made, the registration fails: a key could be held with no
+    // way to hear its release or the end of the session.
+    let watches = async {
+        let path = session_path(&session)?;
+        let shortcut_signals = signal_stream(
+            &connection,
+            "org.freedesktop.portal.GlobalShortcuts",
+            None,
+            None,
+        )
+        .await?;
+        let closed = signal_stream(
+            &connection,
+            "org.freedesktop.portal.Session",
+            Some(&path),
+            Some("Closed"),
+        )
+        .await?;
+        Ok::<_, String>((path, shortcut_signals, closed))
+    }
+    .await;
+    let (path, shortcut_signals, closed) = match watches {
+        Ok(watches) => watches,
+        Err(error) => {
+            let _ = session.close().await;
+            return Err(format!("could not watch the shortcut session: {error}"));
+        }
+    };
     let shortcuts = keys
         .iter()
         .zip(triggers)
@@ -298,38 +369,50 @@ async fn open_session(
         }
     };
     // A requested id the portal left out is not registered.
-    let unregistered = keys
-        .iter()
-        .filter(|key| {
-            let id = push_to_talk_id(key);
-            !bound.shortcuts().iter().any(|shortcut| shortcut.id() == id)
-        })
-        .cloned()
-        .collect();
+    let mut outcome = BindOutcome::default();
+    for key in keys {
+        let id = push_to_talk_id(key);
+        match bound
+            .shortcuts()
+            .iter()
+            .find(|shortcut| shortcut.id() == id)
+        {
+            None => outcome.unregistered.push(key.clone()),
+            Some(shortcut) if !shortcut.trigger_description().is_empty() => {
+                outcome
+                    .system_keys
+                    .insert(key.clone(), shortcut.trigger_description().to_owned());
+            }
+            Some(_) => {}
+        }
+    }
     drop(bound);
     let (control, keys) = (control.clone(), keys.to_vec());
-    let session = Arc::new(session);
-    let watched = session.clone();
+    let session_path = path.to_string();
     let listener = tauri::async_runtime::spawn(async move {
-        // `None` says the session was closed.
-        let closed = match watched.receive_closed().await {
-            Ok(closed) => closed.map(|_| None).boxed(),
-            Err(error) => {
-                eprintln!("heem: could not watch the shortcut session: {error}");
-                futures::stream::empty().boxed()
-            }
-        };
-        let mut events =
-            futures::stream::select(futures::stream::select(activated, deactivated), closed)
-                .boxed();
-        let mut order = EventOrder::default();
-        while let Some(Some(event)) = events.next().await {
-            on_portal_event(&control, generation, &keys, &mut order, event);
+        // One stream: the shortcut signals of this session in bus order, and
+        // the end of the session.
+        let events = shortcut_signals.filter_map(move |message| {
+            let event = message
+                .ok()
+                .and_then(|message| session_event(&message, &session_path));
+            async move { event.map(SessionItem::Event) }
+        });
+        let closed = closed.map(|_| SessionItem::Closed);
+        let mut items = futures::stream::select(events, closed).boxed();
+        while let Some(SessionItem::Event(event)) = items.next().await {
+            on_portal_event(&control, generation, &keys, event);
         }
         // The session closed or its streams ended: a release may never come.
         control.clear_held(generation);
     });
-    Ok((OpenSession { session, listener }, unregistered))
+    Ok((
+        OpenSession {
+            session: Arc::new(session),
+            listener,
+        },
+        outcome,
+    ))
 }
 
 #[cfg(test)]
@@ -353,29 +436,6 @@ mod tests {
         assert!(xdg_trigger("Control+Banana").is_err());
         assert!(xdg_trigger("Control+Shift").is_err());
         assert!(xdg_trigger("Control+A+B").is_err());
-    }
-
-    #[test]
-    fn events_in_the_wrong_order_do_not_leave_a_key_held() {
-        // Arrival order: press A (1), release B (3), press B (2), release A (4).
-        let events = [
-            ("a", true, 1),
-            ("b", false, 3),
-            ("b", true, 2),
-            ("a", false, 4),
-        ];
-        let mut order = EventOrder::default();
-        let mut held = std::collections::HashSet::new();
-        for (id, pressed, timestamp) in events {
-            if order.accepts(id, timestamp) {
-                if pressed {
-                    held.insert(id);
-                } else {
-                    held.remove(id);
-                }
-            }
-        }
-        assert!(held.is_empty());
     }
 
     #[test]

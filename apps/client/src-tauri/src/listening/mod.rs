@@ -22,7 +22,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -56,6 +56,9 @@ pub struct ListeningStatus {
     pub push_to_talk_keys: Vec<String>,
     /// Kept keys that the desktop did not register.
     pub unregistered_keys: Vec<String>,
+    /// For a kept key the system reports its own key for (Wayland): that
+    /// text. Keys without one are not listed.
+    pub system_keys: BTreeMap<String, String>,
     /// Whether the lock state could be read.
     pub lock_state_known: bool,
     pub key_choice: KeyChoice,
@@ -72,6 +75,8 @@ struct ListeningState {
     push_to_talk_keys: Vec<String>,
     /// Kept keys that could not be registered.
     unregistered_keys: Vec<String>,
+    /// The keys the system reports for the kept keys.
+    system_keys: BTreeMap<String, String>,
     /// The push-to-talk keys held down now.
     held_keys: HashSet<String>,
     /// Whether the microphone was opened by the toggle command and not yet
@@ -84,7 +89,8 @@ struct ListeningState {
     lock_state_known: bool,
     /// Whether the lock check has reported at all yet.
     lock_read: bool,
-    /// A toggle used before the first lock reading.
+    /// Whether the toggle was used an odd number of times before the first
+    /// lock reading.
     pending_toggle: bool,
     /// The registration of the push-to-talk keys that counts now. Events of
     /// an older one are ignored.
@@ -103,6 +109,7 @@ impl ListeningState {
             always_listening_on: self.always_listening_on,
             push_to_talk_keys: self.push_to_talk_keys.clone(),
             unregistered_keys: self.unregistered_keys.clone(),
+            system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
             key_choice: self.key_choice,
         }
@@ -130,6 +137,7 @@ impl ListeningControl {
                 always_listening_on: setting.always_listening_on,
                 push_to_talk_keys: setting.push_to_talk_keys,
                 unregistered_keys: Vec::new(),
+                system_keys: setting.system_keys,
                 held_keys: HashSet::new(),
                 toggled_open: false,
                 unlocked: false,
@@ -155,6 +163,7 @@ impl ListeningControl {
         ListeningSetting {
             always_listening_on: state.always_listening_on,
             push_to_talk_keys: state.push_to_talk_keys.clone(),
+            system_keys: state.system_keys.clone(),
         }
     }
 
@@ -192,6 +201,7 @@ impl ListeningControl {
         store::write_push_to_talk_keys(&self.store, keys, now_ms())?;
         let kept = store::read_listening_setting(&self.store)?.push_to_talk_keys;
         let mut state = self.state();
+        state.system_keys.retain(|key, _| kept.contains(key));
         state.push_to_talk_keys = kept;
         state.unregistered_keys.clear();
         Ok(self.start_generation(&mut state))
@@ -213,7 +223,7 @@ impl ListeningControl {
     }
 
     /// The generation of the registration that counts now.
-    #[cfg(test)]
+    #[cfg(any(test, target_os = "linux"))]
     fn generation(&self) -> u64 {
         self.state().generation
     }
@@ -229,10 +239,24 @@ impl ListeningControl {
         }
     }
 
-    /// These kept keys could not be registered.
-    fn set_unregistered_keys(&self, keys: Vec<String>) {
+    /// The outcome of the registration `generation`: these kept keys could not
+    /// be registered, and the system reports these keys for the others (kept
+    /// beside the rows). An older registration says nothing.
+    fn set_registration(
+        &self,
+        generation: u64,
+        unregistered: Vec<String>,
+        system_keys: BTreeMap<String, String>,
+    ) {
         let mut state = self.state();
-        state.unregistered_keys = keys;
+        if state.generation != generation {
+            return;
+        }
+        if let Err(error) = store::write_system_keys(&self.store, &system_keys) {
+            eprintln!("heem: could not keep the keys the system reports: {error}");
+        }
+        state.unregistered_keys = unregistered;
+        state.system_keys = system_keys;
         self.notify(&mut state);
     }
 
@@ -263,7 +287,8 @@ impl ListeningControl {
     pub fn toggle_microphone(&self) {
         let mut state = self.state();
         if !state.lock_read {
-            state.pending_toggle = true;
+            // Two uses cancel each other: only the parity is kept.
+            state.pending_toggle = !state.pending_toggle;
             return;
         }
         if !state.unlocked {

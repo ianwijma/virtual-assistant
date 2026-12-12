@@ -1,5 +1,7 @@
 //! The listening setting, kept in the device store so it survives a restart.
 
+use std::collections::BTreeMap;
+
 use heem_core::ports::PortError;
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
@@ -15,6 +17,8 @@ pub struct ListeningSetting {
     /// The global shortcuts that hold the microphone open while pressed, in
     /// the order they were chosen. Empty when no key is set.
     pub push_to_talk_keys: Vec<String>,
+    /// For a key the system (the portal) reports its own key for: that text.
+    pub system_keys: BTreeMap<String, String>,
 }
 
 /// The setting as the store keeps it.
@@ -31,19 +35,57 @@ pub fn read_listening_setting(store: &DeviceStore) -> Result<ListeningSetting, P
         .is_some_and(|value| value == 1);
     let mut statement = connection
         .prepare(
-            "SELECT key_combination FROM push_to_talk_shortcuts \
+            "SELECT key_combination, system_key_description FROM push_to_talk_shortcuts \
              ORDER BY chosen_at, key_combination",
         )
         .map_err(port_error)?;
-    let push_to_talk_keys = statement
-        .query_map([], |row| row.get::<_, String>(0))
+    let rows = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })
         .map_err(port_error)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(port_error)?;
+    let mut push_to_talk_keys = Vec::new();
+    let mut system_keys = BTreeMap::new();
+    for (key, description) in rows {
+        if let Some(description) = description.filter(|text| !text.is_empty()) {
+            system_keys.insert(key.clone(), description);
+        }
+        push_to_talk_keys.push(key);
+    }
     Ok(ListeningSetting {
         always_listening_on,
         push_to_talk_keys,
+        system_keys,
     })
+}
+
+/// Keep the keys the system reports for the push-to-talk keys: the rows named
+/// get their text, every other row has none. A text for a key that is not kept
+/// is dropped.
+pub fn write_system_keys(
+    store: &DeviceStore,
+    system_keys: &BTreeMap<String, String>,
+) -> Result<(), PortError> {
+    let mut connection = store.lock()?;
+    let transaction = connection.transaction().map_err(port_error)?;
+    transaction
+        .execute(
+            "UPDATE push_to_talk_shortcuts SET system_key_description = NULL",
+            [],
+        )
+        .map_err(port_error)?;
+    for (key, description) in system_keys {
+        transaction
+            .execute(
+                "UPDATE push_to_talk_shortcuts SET system_key_description = ?2 \
+                 WHERE key_combination = ?1",
+                params![key, description],
+            )
+            .map_err(port_error)?;
+    }
+    transaction.commit().map_err(port_error)
 }
 
 /// Keep whether the desktop listens always.
@@ -70,36 +112,32 @@ pub fn write_push_to_talk_keys(
 ) -> Result<(), PortError> {
     let mut connection = store.lock()?;
     let transaction = connection.transaction().map_err(port_error)?;
-    let mut kept = Vec::new();
-    {
+    let existing = {
         let mut statement = transaction
-            .prepare("SELECT key_combination, chosen_at FROM push_to_talk_shortcuts")
+            .prepare("SELECT key_combination FROM push_to_talk_shortcuts")
             .map_err(port_error)?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-            })
+        statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(port_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(port_error)?
+    };
+    // A key that stays keeps its row: the time it was chosen and the key the
+    // system reports for it.
+    for key in existing.iter().filter(|key| !keys.contains(key)) {
+        transaction
+            .execute(
+                "DELETE FROM push_to_talk_shortcuts WHERE key_combination = ?1",
+                params![key],
+            )
             .map_err(port_error)?;
-        for row in rows {
-            let (key, chosen_at) = row.map_err(port_error)?;
-            if keys.contains(&key) {
-                kept.push((key, chosen_at));
-            }
-        }
     }
-    transaction
-        .execute("DELETE FROM push_to_talk_shortcuts", [])
-        .map_err(port_error)?;
     for (place, key) in keys.iter().enumerate() {
-        let chosen_at = kept
-            .iter()
-            .find(|(kept_key, _)| kept_key == key)
-            .map_or(now_ms + place as i64, |(_, chosen_at)| *chosen_at);
         transaction
             .execute(
                 "INSERT OR IGNORE INTO push_to_talk_shortcuts (key_combination, chosen_at) \
                  VALUES (?1, ?2)",
-                params![key, chosen_at],
+                params![key, now_ms + place as i64],
             )
             .map_err(port_error)?;
     }
@@ -121,6 +159,26 @@ mod tests {
         let (_core, store) =
             crate::relay_core_with(directory.path(), crate::VoiceTaps::default()).unwrap();
         store
+    }
+
+    #[test]
+    fn the_key_the_system_reports_is_kept_with_its_row() {
+        let store = store();
+        write_push_to_talk_keys(&store, &keys(&["Control+A", "Control+B"]), 100).unwrap();
+        let reported = BTreeMap::from([("Control+A".to_owned(), "Ctrl+Shift+A".to_owned())]);
+        let system_keys = || read_listening_setting(&store).unwrap().system_keys;
+        write_system_keys(&store, &reported).unwrap();
+        assert_eq!(system_keys(), reported);
+
+        // The row stays when the list is saved again.
+        write_push_to_talk_keys(&store, &keys(&["Control+A", "Control+C"]), 200).unwrap();
+        assert_eq!(system_keys(), reported);
+
+        // Removing the key removes its text; a text for a key not kept is dropped.
+        write_push_to_talk_keys(&store, &keys(&["Control+C"]), 300).unwrap();
+        assert!(system_keys().is_empty());
+        write_system_keys(&store, &reported).unwrap();
+        assert!(system_keys().is_empty());
     }
 
     #[test]
