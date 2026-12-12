@@ -179,7 +179,7 @@ impl NotificationService {
     }
 
     /// Snooze the other open rings of `ring`'s occurrence to the time `ring`
-    /// is snoozed until, as their owners would (decision 1523). Called with
+    /// is snoozed until, as their owners would (decision 1528). Called with
     /// the hub locked, in the same step as the snooze of `ring`, so two
     /// snoozes at once end at one time. A settled ring is left alone.
     fn snooze_siblings_in(

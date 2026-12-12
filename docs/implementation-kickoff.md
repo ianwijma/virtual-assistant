@@ -195,11 +195,10 @@ Using $delegate, finish only "Research: tag timing" in docs/implementation-packa
 
 ### Research: media sources
 
-Start when: now. Part of stage 5.
+Start when: done. Part of stage 5.
 
-```text
-Using $delegate, finish only "Research: media sources" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design, in a pull request ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
+No thread. The owner chose from the finding, and it is recorded in
+[media sources](design/technical/media-sources.md).
 
 ### Design: overview and timeline screens
 
