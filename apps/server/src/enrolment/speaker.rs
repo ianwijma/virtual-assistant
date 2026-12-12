@@ -52,6 +52,13 @@ impl TurnSpeakers {
         self.speakers.lock().unwrap().insert(device, speaker);
     }
 
+    /// The person the device's current turn holds: `None` when the device has no turn,
+    /// `Some(None)` when it carries on as a guest.
+    pub fn person_of(&self, device: &DeviceId) -> Option<Option<PersonId>> {
+        let speakers = self.speakers.lock().unwrap();
+        Some(speakers.get(device)?.person.clone())
+    }
+
     /// The device's current turn has no speaker to report, as when the voice was refused.
     pub fn forget(&self, device: &DeviceId) {
         self.speakers.lock().unwrap().remove(device);

@@ -1082,10 +1082,18 @@ impl SummonerCheck {
         summoner.on_request_end(&self.device, true);
         let thinking = summoner.state(&self.device) == SummoningState::Thinking;
         let assistant = summoner.assistant(&self.device).cloned();
+        // The summoner keeps the speaker for the whole conversation: a follow-up does not
+        // change it, so only the speaker the summoner holds is told to the device.
+        let turn_person = match summoner.speaker(&self.device) {
+            Some(Speaker::Person(person)) => Some(person.clone()),
+            _ => None,
+        };
         drop(summoner);
-        if let (Some(household), Some(matched)) = (&self.household, household_match) {
+        if let (Some(household), Some(_)) = (&self.household, household_match) {
             if thinking {
-                self.tell_speaker(household, matched, assistant, utterance);
+                if household.turns.person_of(&self.device) != Some(turn_person.clone()) {
+                    self.tell_speaker(household, turn_person, assistant, utterance);
+                }
             } else {
                 // A refused voice gets no speaker message, and nothing to report.
                 household.turns.forget(&self.device);
@@ -1102,14 +1110,10 @@ impl SummonerCheck {
     fn tell_speaker(
         &self,
         household: &HouseholdSpeakers,
-        matched: SpeakerMatch,
+        person: Option<PersonId>,
         assistant: Option<AssistantId>,
         utterance: &[AudioFrame],
     ) {
-        let person = match matched {
-            SpeakerMatch::Person(person) => Some(person),
-            SpeakerMatch::Unrecognised => None,
-        };
         household.turns.set(
             self.device.clone(),
             TurnSpeaker {
