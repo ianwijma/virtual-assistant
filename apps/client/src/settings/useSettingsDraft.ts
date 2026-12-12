@@ -102,7 +102,14 @@ export function useSettingsDraft(
           (setting) => setting.setting_key === settingKey,
         )?.version;
       }
-      setDraft((before) => changeSetting(before, settingKey, value, saved));
+      // While a Save is in flight the saved value is about to change: an edit
+      // back to today's value is a real change then, so it stays in the draft.
+      const saving = saveRunning.current;
+      setDraft((before) =>
+        saving
+          ? { ...before, [settingKey]: value }
+          : changeSetting(before, settingKey, value, saved),
+      );
     },
     [saved, draft],
   );

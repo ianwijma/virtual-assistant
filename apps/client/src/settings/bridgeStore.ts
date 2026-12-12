@@ -36,6 +36,13 @@ export function bridgeSettingsStore(
 ): SettingsStore {
   // The changes kept on the device, by setting key.
   const pending = new Map<string, SettingChange>();
+  // The changes of a Save whose reply has not come yet, and what the server
+  // settled for them meanwhile: a notice can come before the reply.
+  const inflight = new Map<string, SettingChange>();
+  const settledEarly = new Map<
+    string,
+    DeviceSettingsSaved["results"][number]["outcome"]
+  >();
 
   async function read(): Promise<SavedSetting[]> {
     const owner = await device;
@@ -64,7 +71,19 @@ export function bridgeSettingsStore(
         based_on: kept.based_on_version,
       });
     }
-    return overlayOnDefaults(saved);
+    // A change kept on the device shows as the value, at the version the person saw.
+    const shown = saved.map((setting) => {
+      const kept = pending.get(setting.setting_key);
+      return kept ? { ...setting, value: kept.value } : setting;
+    });
+    for (const kept of pending.values())
+      if (!shown.some((setting) => setting.setting_key === kept.setting_key))
+        shown.push({
+          setting_key: kept.setting_key,
+          value: kept.value,
+          version: kept.based_on,
+        });
+    return overlayOnDefaults(shown);
   }
 
   return {
@@ -73,7 +92,10 @@ export function bridgeSettingsStore(
     onSettled(listener) {
       return bridge.on("device_copy.settings_changed", (body) => {
         const { results } = body as DeviceSettingsChanged;
-        const kept = new Map(pending);
+        const kept = new Map([...pending, ...inflight]);
+        for (const { setting_key, outcome } of results)
+          if (inflight.has(setting_key) && outcome.type !== "waiting")
+            settledEarly.set(setting_key, outcome);
         void read()
           .then((saved) => {
             const settled: SettledSettings = {
@@ -106,6 +128,8 @@ export function bridgeSettingsStore(
       const owner = await device;
       // One batch for the whole Save.
       let results: DeviceSettingsSaved["results"];
+      settledEarly.clear();
+      for (const change of changes) inflight.set(change.setting_key, change);
       try {
         const reply = await bridge.request("device_copy.settings_save", {
           changes: changes.map((change) => ({
@@ -119,12 +143,17 @@ export function bridgeSettingsStore(
       } catch {
         outcome.unsent = changes.map((c) => c.change);
         return outcome;
+      } finally {
+        inflight.clear();
       }
       const unsent: string[] = [];
       for (const change of changes) {
-        const result = results.find(
+        let result = results.find(
           (r) => r.setting_key === change.setting_key,
         )?.outcome;
+        // A field that waited in the reply may have been settled by a notice already.
+        if (result?.type === "waiting")
+          result = settledEarly.get(change.setting_key) ?? result;
         if (result?.type === "waiting") pending.set(change.setting_key, change);
         else pending.delete(change.setting_key);
         if (!result) {
