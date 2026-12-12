@@ -65,6 +65,8 @@ export function PersonPage(props: PersonPageProps) {
   const [accent, setAccent] = useState<StoredAccent>();
   // The accent read has finished; until then the editor is not opened.
   const [accentRead, setAccentRead] = useState(false);
+  // The accent could not be read: it is not shown as inherited and not edited.
+  const [accentFailed, setAccentFailed] = useState(false);
   const [assistants, setAssistants] = useState<string[]>([]);
   const [editingAccent, setEditingAccent] = useState(false);
   const [problem, setProblem] = useState("");
@@ -92,20 +94,21 @@ export function PersonPage(props: PersonPageProps) {
     setDetail(undefined);
     setAccent(undefined);
     setAccentRead(false);
+    setAccentFailed(false);
     setAssistants([]);
     setEditingAccent(false);
     setProblem("");
     setOpen(undefined);
     load();
-    // The accent and the assistants are niceties: when they cannot be read,
-    // "Follows the household" and no assistants show.
+    // The assistants are a nicety: when they cannot be read, none show. An
+    // accent that cannot be read shows as such and is not opened for editing.
     api.readAccent(person).then(
       (found) => {
         if (!mounted.current) return;
         setAccent(found);
         setAccentRead(true);
       },
-      () => mounted.current && setAccentRead(true),
+      () => mounted.current && setAccentFailed(true),
     );
     api.listOwnedAssistants(person).then(
       (names) => mounted.current && setAssistants(names),
@@ -270,13 +273,17 @@ export function PersonPage(props: PersonPageProps) {
         <Row
           title="Accent"
           description={
-            accent
-              ? accent.name === "own"
-                ? "Their own colours"
-                : accent.name.charAt(0).toUpperCase() + accent.name.slice(1)
-              : "Follows the household"
+            accentFailed
+              ? "Could not be read"
+              : accent
+                ? accent.name === "own"
+                  ? "Their own colours"
+                  : accent.name.charAt(0).toUpperCase() + accent.name.slice(1)
+                : "Follows the household"
           }
-          onClick={removed ? undefined : () => setEditingAccent(true)}
+          onClick={
+            removed || accentFailed ? undefined : () => setEditingAccent(true)
+          }
         />
         <Row
           title="Devices"
