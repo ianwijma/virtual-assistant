@@ -335,7 +335,8 @@ private reminders and private lists.
 ## Open questions
 
 - Reading: a desktop that always listens does so only while the computer
-  is unlocked. Where a computer holds several accounts, the passcode is
+  is unlocked (decided, decisions 1469 and 1544). Where a computer holds
+  several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - How long are the rows of the summoning log, the access-log entries and

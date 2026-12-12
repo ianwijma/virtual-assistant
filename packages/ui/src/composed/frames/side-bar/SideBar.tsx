@@ -1,7 +1,7 @@
 import {
-  type Icon as PhosphorIcon,
   MagnifyingGlass,
   PencilSimple,
+  type Icon as PhosphorIcon,
 } from "@heem/assets/icons";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../../../core/avatar/Avatar";

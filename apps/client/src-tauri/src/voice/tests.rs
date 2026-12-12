@@ -36,6 +36,8 @@ use heem_voice::vad::SpeechDetector;
 use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
+use crate::storage::DeviceStore;
+
 use super::{DesktopVoice, EchoCancelling, ListeningSwitch, VoiceInbox, VoiceLink, desktop_voice};
 use crate::discovery::joined::{SmtpSink, Ui};
 
@@ -68,7 +70,7 @@ struct LoudnessStt {
 }
 
 /// The loudness of what the person says: a request and a stop.
-const REQUEST_AMPLITUDE: f32 = 6000.0;
+pub(crate) const REQUEST_AMPLITUDE: f32 = 6000.0;
 const STOP_AMPLITUDE: f32 = 12000.0;
 
 /// The text of a turn by its loudest sample. The bands are far apart so the
@@ -187,7 +189,7 @@ impl TextToSpeech for NoisySpeech {
 }
 
 #[derive(Default)]
-struct RoomState {
+pub(crate) struct RoomState {
     /// Queued to the speaker, not yet played.
     to_play: VecDeque<i16>,
     /// Samples played since the speaker was last stopped.
@@ -195,7 +197,7 @@ struct RoomState {
     /// Samples played over the whole run.
     played_total: u64,
     /// Of those, the samples that are not near silence.
-    loud_played: u64,
+    pub(crate) loud_played: u64,
     /// The last frames the speaker played, newest at the back.
     recent: VecDeque<Vec<i16>>,
     /// What the person will say, the samples not yet heard by the microphone.
@@ -205,40 +207,46 @@ struct RoomState {
     /// What the speaker had played since its last stop, at each stop.
     played_at_stop: Vec<u64>,
     /// How often the microphone was opened.
-    opens: usize,
+    pub(crate) opens: usize,
 }
 
 /// The room: a speaker that plays in real time, and a microphone that hears
 /// the person and the speaker's echo. Both run on the 20 ms tick of the
 /// microphone.
 #[derive(Clone, Default)]
-struct Room {
+pub(crate) struct Room {
     state: Arc<Mutex<RoomState>>,
 }
 
 impl Room {
-    fn state(&self) -> std::sync::MutexGuard<'_, RoomState> {
+    pub(crate) fn state(&self) -> std::sync::MutexGuard<'_, RoomState> {
         self.state.lock().unwrap()
     }
 
     /// The person speaks: this much loud speech, then silence.
-    fn person_says(&self, seed: u32, frames: usize, amplitude: f32) {
+    pub(crate) fn person_says(&self, seed: u32, frames: usize, amplitude: f32) {
         self.state()
             .person
             .extend(speech_like_noise(seed, frames * FRAME_SAMPLES, amplitude));
     }
 
-    fn played_total(&self) -> u64 {
+    pub(crate) fn played_total(&self) -> u64 {
         self.state().played_total
     }
 
     /// The person plays this recording into the microphone, then is silent.
-    fn person_plays(&self, samples: &[i16]) {
+    pub(crate) fn person_plays(&self, samples: &[i16]) {
         self.state().person.extend(samples.iter().copied());
     }
 
+    /// The person stops: what the microphone has not heard yet is dropped (a
+    /// closed microphone does not take it up).
+    pub(crate) fn person_goes_quiet(&self) {
+        self.state().person.clear();
+    }
+
     /// The person's sound that the microphone has not heard yet.
-    fn person_pending(&self) -> usize {
+    pub(crate) fn person_pending(&self) -> usize {
         self.state().person.len()
     }
 
@@ -334,12 +342,12 @@ struct Report {
 }
 
 /// The relay as the voice's link, which notes what the voice reported.
-struct RecordingLink {
+pub(crate) struct RecordingLink {
     relay: Arc<RelayCore>,
     room: Room,
     played: Mutex<Vec<Report>>,
     /// Binary messages sent to the server.
-    binaries: AtomicUsize,
+    pub(crate) binaries: AtomicUsize,
 }
 
 impl RecordingLink {
@@ -374,7 +382,7 @@ impl VoiceLink for RecordingLink {
 /// What a desk's server runs on: the wake phrase, the scripted answers (the
 /// AI provider is always scripted), the speech engines, and where the text of
 /// every heard turn is noted.
-struct Script {
+pub(crate) struct Script {
     wake_phrase: &'static str,
     answers: Vec<Vec<AiEvent>>,
     engines: VoiceEngines,
@@ -382,11 +390,11 @@ struct Script {
 }
 
 /// A server with a signed-in desktop whose voice runs on a fake room.
-struct Desk {
-    server: RunningServer,
-    room: Room,
-    link: Arc<RecordingLink>,
-    switch: ListeningSwitch,
+pub(crate) struct Desk {
+    pub(crate) server: RunningServer,
+    pub(crate) room: Room,
+    pub(crate) link: Arc<RecordingLink>,
+    pub(crate) switch: ListeningSwitch,
     /// What the server said about the device's state, in order.
     states: Arc<Mutex<Vec<DeviceState>>>,
     /// Frames of speech the server sent.
@@ -395,7 +403,7 @@ struct Desk {
     heard: Arc<Mutex<Vec<String>>>,
     _data: tempfile::TempDir,
     /// The app core's data folder, when the desktop runs through the app.
-    _client_data: Option<tempfile::TempDir>,
+    client_data: Option<tempfile::TempDir>,
     _sink: SmtpSink,
     _ui: Ui,
 }
@@ -487,6 +495,12 @@ impl Desk {
         hold_after_first: Option<Duration>,
         listening: bool,
     ) -> Self {
+        Self::start_scripted(echo, listening, Self::standard_script(hold_after_first)).await
+    }
+
+    /// The scripted server of most tests: "Hey Jeff", a long answer and a
+    /// short one, a recogniser that hears by loudness.
+    pub(crate) fn standard_script(hold_after_first: Option<Duration>) -> Script {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let text = |piece: &str| AiEvent::Text(piece.to_string());
         let answer = |pieces: &[&str]| {
@@ -496,7 +510,7 @@ impl Desk {
             });
             events
         };
-        let script = Script {
+        Script {
             wake_phrase: "Hey Jeff",
             answers: vec![
                 answer(&[
@@ -518,8 +532,7 @@ impl Desk {
                 speech_gate: Arc::new(|| Box::new(LoudnessGate)),
             },
             heard,
-        };
-        Self::start_scripted(echo, listening, script).await
+        }
     }
 
     /// A desk on the given engines and scripted answers.
@@ -596,7 +609,7 @@ impl Desk {
             speech_frames,
             heard,
             _data: data,
-            _client_data: None,
+            client_data: None,
             _sink: sink,
             _ui: ui,
         }
@@ -610,6 +623,15 @@ impl Desk {
     /// test. The core's link is wrapped in a `RecordingLink` to see the stop
     /// reports; the taps are wrapped to see the server's states and speech.
     async fn start_through_app(script: Script) -> Self {
+        let (desk, _store) = Self::start_through_app_unswitched(script).await;
+        desk.switch.set(true);
+        desk
+    }
+
+    /// Like [`Desk::start_through_app`], but listening is left as it is (off)
+    /// and the app's device store is given, so a test can put its own
+    /// listening control on the switch.
+    pub(crate) async fn start_through_app_unswitched(script: Script) -> (Self, Arc<DeviceStore>) {
         let Script {
             wake_phrase,
             answers,
@@ -646,7 +668,7 @@ impl Desk {
             }
         }));
         let client_data = tempfile::tempdir().unwrap();
-        let (core, _store) =
+        let (core, store) =
             crate::relay_core_with(client_data.path(), taps).expect("the app's core starts");
         let core = Arc::new(core);
         let link = Arc::new(RecordingLink {
@@ -663,8 +685,7 @@ impl Desk {
         )
         .await;
         register_desktop(&mut ui, &sink).await;
-        switch.set(true);
-        Self {
+        let desk = Self {
             server,
             room,
             link,
@@ -673,13 +694,23 @@ impl Desk {
             speech_frames,
             heard,
             _data: data,
-            _client_data: Some(client_data),
+            client_data: Some(client_data),
             _sink: sink,
             _ui: ui,
-        }
+        };
+        (desk, store)
     }
 
-    fn states(&self) -> Vec<DeviceState> {
+    /// The app core's data folder. Only a desk through the app has one.
+    pub(crate) fn client_data_path(&self) -> PathBuf {
+        self.client_data
+            .as_ref()
+            .expect("the desk runs through the app")
+            .path()
+            .to_path_buf()
+    }
+
+    pub(crate) fn states(&self) -> Vec<DeviceState> {
         self.states.lock().unwrap().clone()
     }
 
@@ -696,18 +727,18 @@ impl Desk {
     }
 
     /// The speaker has played all the speech the server sent.
-    fn speaker_caught_up(&self) -> bool {
+    pub(crate) fn speaker_caught_up(&self) -> bool {
         let sent = self.speech_frames.load(Ordering::SeqCst) as u64;
         sent > 0 && self.room.played_total() >= sent * FRAME_SAMPLES as u64
     }
 
     /// The text of the turns heard so far.
-    fn heard(&self) -> Vec<String> {
+    pub(crate) fn heard(&self) -> Vec<String> {
         self.heard.lock().unwrap().clone()
     }
 
     /// The server has left `Speaking` after it started.
-    fn answer_over(&self) -> bool {
+    pub(crate) fn answer_over(&self) -> bool {
         self.states_while_answering()
             .iter()
             .any(|state| *state != DeviceState::Speaking)
@@ -715,7 +746,7 @@ impl Desk {
 }
 
 /// Wait until `done` holds, at most `limit`. Gives whether it held.
-async fn wait_for(limit: Duration, done: impl Fn() -> bool) -> bool {
+pub(crate) async fn wait_for(limit: Duration, done: impl Fn() -> bool) -> bool {
     let until = Instant::now() + limit;
     while !done() {
         if Instant::now() >= until {
@@ -729,10 +760,10 @@ async fn wait_for(limit: Duration, done: impl Fn() -> bool) -> bool {
 const ANSWER: &str = "Hey Jeff, what time is it";
 
 /// Samples in one second of sound.
-const ONE_SECOND: u64 = 16_000;
+pub(crate) const ONE_SECOND: u64 = 16_000;
 
 /// Samples in the whole scripted answer: its 21 words, each of a few frames.
-const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * FRAME_SAMPLES) as u64;
+pub(crate) const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * FRAME_SAMPLES) as u64;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wake_it() {
@@ -949,6 +980,90 @@ fn at(start: Instant) -> String {
     format!("{:5.1}s", start.elapsed().as_secs_f32())
 }
 
+/// The real speech parts of the models folder: the recorded clip and the
+/// engines (Moonshine, Silero, Kokoro) that notes what they hear.
+pub(crate) struct RealModels {
+    pub(crate) models: PathBuf,
+    /// The model's own test clip, at the audio rate.
+    pub(crate) recording: Vec<i16>,
+    engines: VoiceEngines,
+    heard: Arc<Mutex<Vec<String>>>,
+}
+
+impl RealModels {
+    pub(crate) fn load() -> Self {
+        let models = PathBuf::from(
+            std::env::var_os("HEEM_VOICE_MODELS")
+                .expect("set HEEM_VOICE_MODELS (see crates/voice/README.md)"),
+        );
+        let moonshine = models.join("sherpa-onnx-moonshine-tiny-en-int8");
+        let silero = models.join("silero_vad.onnx");
+        let wav = read_wav(&moonshine.join("test_wavs/0.wav")).unwrap();
+        let recording = f32_to_i16(&resample(
+            &i16_to_f32(&wav.samples),
+            wav.sample_rate,
+            16_000,
+        ));
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let kokoro = KokoroVoice::load(&models.join("kokoro-en-v0_19"), "af_bella").unwrap();
+        let engines = VoiceEngines {
+            speech_to_text: Arc::new(NotingStt {
+                inner: LocalSpeechToText::new(&moonshine, &silero).unwrap(),
+                heard: heard.clone(),
+            }),
+            text_to_speech: Arc::new(LocalTextToSpeech::with_kokoro(kokoro)),
+            speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+            speech_gate: Arc::new(move || {
+                Box::new(SpeechDetector::new(&silero).expect("the speech gate loads"))
+            }),
+        };
+        Self {
+            models,
+            recording,
+            engines,
+            heard,
+        }
+    }
+
+    /// A script with the wake phrase "After early nightfall" and the first
+    /// `answers` scripted answers (at most two).
+    pub(crate) fn script(self, answers: usize) -> Script {
+        // Both answers contain the wake phrase, so their echo would wake it
+        // again if the device did not take it out of the microphone.
+        let answer = |pieces: &[&str]| {
+            let mut events: Vec<AiEvent> = pieces
+                .iter()
+                .map(|piece| AiEvent::Text((*piece).to_string()))
+                .collect();
+            events.push(AiEvent::Done {
+                stop: StopReason::Finished,
+            });
+            events
+        };
+        let mut all = vec![
+            answer(&[
+                "After early nightfall the lamps come on. ",
+                "They glow yellow along the whole street. ",
+                "The quarter looks calm and quiet at that hour, ",
+                "and the people go home one after another.",
+            ]),
+            answer(&[
+                "After early nightfall the lamps come on again. ",
+                "They glow yellow along the whole street, and the shops close one by one. ",
+                "The quarter looks calm and quiet at that hour. ",
+                "The people go home one after another, and the night goes on for a long time.",
+            ]),
+        ];
+        all.truncate(answers);
+        Script {
+            wake_phrase: "After early nightfall",
+            answers: all,
+            engines: self.engines,
+            heard: self.heard,
+        }
+    }
+}
+
 // The real speech parts: the recording is a real person's voice (the model's
 // own test clip), the speech to text is Moonshine, the speech gate is Silero,
 // and the answer is spoken by Kokoro. Still fake: the AI provider (scripted,
@@ -958,18 +1073,9 @@ fn at(start: Instant) -> String {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs models: see crates/voice/README.md"]
 async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
-    let models = PathBuf::from(
-        std::env::var_os("HEEM_VOICE_MODELS")
-            .expect("set HEEM_VOICE_MODELS (see crates/voice/README.md)"),
-    );
-    let moonshine = models.join("sherpa-onnx-moonshine-tiny-en-int8");
-    let silero = models.join("silero_vad.onnx");
-    let wav = read_wav(&moonshine.join("test_wavs/0.wav")).unwrap();
-    let recording = f32_to_i16(&resample(
-        &i16_to_f32(&wav.samples),
-        wav.sample_rate,
-        16_000,
-    ));
+    let real = RealModels::load();
+    let models = real.models.clone();
+    let recording = real.recording.clone();
     // Moonshine hears this voice's "Stop." as "Stop" (the server acts on a
     // lone "stop"); it hears am_adam's as "Stop it".
     let stop = speak_with(&models, "am_michael", "Stop.");
@@ -992,50 +1098,7 @@ async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
         stop.len() as f32 / 16_000.0
     );
 
-    let heard = Arc::new(Mutex::new(Vec::new()));
-    let kokoro = KokoroVoice::load(&models.join("kokoro-en-v0_19"), "af_bella").unwrap();
-    let engines = VoiceEngines {
-        speech_to_text: Arc::new(NotingStt {
-            inner: LocalSpeechToText::new(&moonshine, &silero).unwrap(),
-            heard: heard.clone(),
-        }),
-        text_to_speech: Arc::new(LocalTextToSpeech::with_kokoro(kokoro)),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
-        speech_gate: Arc::new(move || {
-            Box::new(SpeechDetector::new(&silero).expect("the speech gate loads"))
-        }),
-    };
-    // Both answers contain the wake phrase, so their echo would wake it again
-    // if the device did not take it out of the microphone.
-    let answer = |pieces: &[&str]| {
-        let mut events: Vec<AiEvent> = pieces
-            .iter()
-            .map(|piece| AiEvent::Text((*piece).to_string()))
-            .collect();
-        events.push(AiEvent::Done {
-            stop: StopReason::Finished,
-        });
-        events
-    };
-    let script = Script {
-        wake_phrase: "After early nightfall",
-        answers: vec![
-            answer(&[
-                "After early nightfall the lamps come on. ",
-                "They glow yellow along the whole street. ",
-                "The quarter looks calm and quiet at that hour, ",
-                "and the people go home one after another.",
-            ]),
-            answer(&[
-                "After early nightfall the lamps come on again. ",
-                "They glow yellow along the whole street, and the shops close one by one. ",
-                "The quarter looks calm and quiet at that hour. ",
-                "The people go home one after another, and the night goes on for a long time.",
-            ]),
-        ],
-        engines,
-        heard: heard.clone(),
-    };
+    let script = real.script(2);
     let desk = Desk::start_through_app(script).await;
     let start = Instant::now();
     // The recogniser sometimes ends a turn with no words (a breath, a click of

@@ -12,7 +12,13 @@ import {
   sampleTimer,
   useNotificationCards,
 } from "./notifications";
-import { fakeSettingsStore, SettingsView } from "./settings";
+import {
+  fakeListeningApi,
+  fakeSettingsStore,
+  previewFromUrl,
+  SettingsView,
+  tauriListeningApi,
+} from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
 type Screen = "setup" | "chat" | "settings" | "notifications";
@@ -29,6 +35,16 @@ const fakeFeed = fakeNotificationFeed();
 const feed = inMock ? fakeFeed : bridgeNotificationFeed(bridge);
 // No settings message in the bridge yet, so the store is in memory.
 const settingsStore = fakeSettingsStore();
+// The listening setting: the desktop's commands, or a fake in a browser. In a
+// browser `?listening=set` and the like start in a state of the design.
+const listeningPreview = previewFromUrl(location.search);
+const listeningApi = inMock
+  ? fakeListeningApi(listeningPreview.status)
+  : tauriListeningApi();
+// `?settings=voice/listening` opens the Voice group.
+const settingsGroupAtStart = new URLSearchParams(location.search)
+  .get("settings")
+  ?.split("/")[0];
 
 /** `?view=settings` or `?view=notifications` opens that view at start. */
 function startScreen(): Screen {
@@ -110,6 +126,9 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={settingsStore}
+            listeningApi={listeningApi}
+            initialListeningDraft={inMock ? listeningPreview.draft : undefined}
+            initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
           />

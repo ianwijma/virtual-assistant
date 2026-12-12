@@ -81,7 +81,8 @@ the owner.
    data in the browser. [a2ui]
 
 2. Reading: a desktop that always listens does so only while the
-   computer is unlocked. Where a computer holds several accounts, the
+   computer is unlocked (decided, decisions 1469 and 1544). Where a
+   computer holds several accounts, the
    passcode is asked at each unlock, unless a person chooses to keep
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]
@@ -253,6 +254,18 @@ Admin pages: people and devices (suggested answers and readings):
     device, the code is used, and then it's never shown again because it
     is used."
     (from 2. Next) [web admin], [pairing]
+
+Desktop listening setting (suggested answers):
+
+90. What does the listening page show on a desktop without the
+    GlobalShortcuts portal (COSMIC, Sway, older GNOME), where the person
+    binds a command in the desktop's own settings? It is not drawn. For
+    now the page shows the "could not be registered" banner.
+    Suggested answer: the Push-to-talk group shows the command
+    `heem-client --toggle-microphone` with a Copy button and the line
+    "Add this command as a shortcut in your desktop's keyboard settings.
+    Each press turns the microphone on or off."
+    (from 6. Visual design, The clients) [visual desktop], [desktop]
 
 ## 1. Now
 
@@ -603,11 +616,7 @@ detail.
 85. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
-86. Which screen holds the desktop's listening switch and push-to-talk
-   key? The package "Desktop listening setting" builds the setting
-   (decision 1470), but no document describes a screen for it. [desktop]
-   [visual desktop]
-87. What does a household tablet show when a recognised person's chip
+86. What does a household tablet show when a recognised person's chip
    is up and a later voice in the same conversation is refused? The
    server forgets the chip, but no message tells the tablet, so the chip
    stays and a touch on it does nothing. [speaker identification]
