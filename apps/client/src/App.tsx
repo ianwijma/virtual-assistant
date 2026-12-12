@@ -30,9 +30,14 @@ const feed =
     ? devNotificationFeed()
     : bridgeNotificationFeed(bridge);
 
-// This device's id, from the server's welcome.
+// This device's id, from the server's welcome, or from the grant that registers
+// it: the welcome before sign-in has none, and the grant is the one message
+// that comes with the id when set-up ends.
 let deviceId: string | undefined;
 bridge.on("session.welcome", (body) => {
+  deviceId = body.device ?? deviceId;
+});
+bridge.on("signin.granted", (body) => {
   deviceId = body.device;
 });
 
