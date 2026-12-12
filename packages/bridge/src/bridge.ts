@@ -111,15 +111,18 @@ export function createBridge(transport: Transport, ids?: IdStore): Bridge {
       console.warn("bridge: ignored text that is not an envelope");
       return;
     }
+    let answered = false;
     if (envelope.re !== undefined) {
       const p = pending.get(envelope.re);
       if (p) {
         pending.delete(envelope.re);
         p.resolve(envelope);
+        answered = true;
       }
     }
     // Until a `subscribe` listener exists, keep what no `on` listener takes.
-    if (early && !onTypes.get(envelope.type)) {
+    // A reply that settled a request is not kept: the caller has it.
+    if (early && !answered && !onTypes.get(envelope.type)) {
       early.push(envelope);
       if (early.length > MAX_EARLY) early.shift();
     }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 export type CallStatus = {
   callOn: boolean;
@@ -13,49 +13,74 @@ export type UseCall = CallStatus & {
   startCall: () => void;
   endCall: () => void;
   toggleMute: () => void;
+  /** Drop the call without telling the host: the other side already ended it. */
+  reset: () => void;
   toggleChat: () => void;
   setChatShown: (shown: boolean) => void;
 };
 
 const idle: CallStatus = { callOn: false, muted: false, chatShown: false };
 
-/**
- * The state of a call, kept on the device. The protocol has no message to
- * start, mute or end a call yet, so these are local.
- */
-export function useCall(): UseCall {
-  const [status, setStatus] = useState<CallStatus>(idle);
+/** What the host does when the person starts, mutes or ends the call. */
+export type CallSends = {
+  onStart?: () => void;
+  /** The new state: muted or not. */
+  onMute?: (muted: boolean) => void;
+  onEnd?: () => void;
+};
 
-  const startCall = useCallback(
-    () =>
-      setStatus((current) =>
-        current.callOn
-          ? current
-          : { ...idle, callOn: true, startedAt: Date.now() },
-      ),
-    [],
-  );
-  const endCall = useCallback(() => setStatus(idle), []);
-  const toggleMute = useCallback(
-    () => setStatus((current) => ({ ...current, muted: !current.muted })),
-    [],
-  );
-  const toggleChat = useCallback(
-    () =>
-      setStatus((current) => ({ ...current, chatShown: !current.chatShown })),
-    [],
-  );
-  const setChatShown = useCallback(
-    (shown: boolean) =>
-      setStatus((current) => ({ ...current, chatShown: shown })),
-    [],
-  );
+/**
+ * The state of a call, kept on the page. With `sends` the host is told when
+ * the call starts, is muted or unmuted, and ends (`call.start`, `call.mute`,
+ * `call.end`).
+ */
+export function useCall(sends: CallSends = {}): UseCall {
+  const [status, setStatus] = useState<CallStatus>(idle);
+  const latest = useRef(status);
+  latest.current = status;
+  const sendsRef = useRef(sends);
+  sendsRef.current = sends;
+
+  const startCall = useCallback(() => {
+    if (latest.current.callOn) return;
+    const next = { ...idle, callOn: true, startedAt: Date.now() };
+    latest.current = next;
+    setStatus(next);
+    sendsRef.current.onStart?.();
+  }, []);
+  const endCall = useCallback(() => {
+    if (!latest.current.callOn) return;
+    latest.current = idle;
+    setStatus(idle);
+    sendsRef.current.onEnd?.();
+  }, []);
+  const reset = useCallback(() => {
+    latest.current = idle;
+    setStatus(idle);
+  }, []);
+  const toggleMute = useCallback(() => {
+    const next = { ...latest.current, muted: !latest.current.muted };
+    latest.current = next;
+    setStatus(next);
+    sendsRef.current.onMute?.(next.muted);
+  }, []);
+  const toggleChat = useCallback(() => {
+    const next = { ...latest.current, chatShown: !latest.current.chatShown };
+    latest.current = next;
+    setStatus(next);
+  }, []);
+  const setChatShown = useCallback((shown: boolean) => {
+    const next = { ...latest.current, chatShown: shown };
+    latest.current = next;
+    setStatus(next);
+  }, []);
 
   return {
     ...status,
     startCall,
     endCall,
     toggleMute,
+    reset,
     toggleChat,
     setChatShown,
   };

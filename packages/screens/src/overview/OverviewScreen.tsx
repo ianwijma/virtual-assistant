@@ -1,5 +1,5 @@
 import { House } from "@heem/assets/icons";
-import type { Notification } from "@heem/bridge";
+import type { Notification, Section } from "@heem/bridge";
 import {
   Character,
   Icon,
@@ -9,6 +9,7 @@ import {
   NotificationListHead,
   NotificationListQuiet,
   NotificationSection,
+  type NotificationSectionName,
   RowTime,
   SnoozedLine,
   TopBar,
@@ -29,6 +30,21 @@ export type OverviewScreenProps = {
   personId: string;
   /** The time now, in milliseconds. */
   now: number;
+  /** The row menu: snooze (until tomorrow morning), settle, move to a section. */
+  onSnooze?: (notificationId: string) => void;
+  onSettle?: (notificationId: string) => void;
+  onMoveTo?: (notificationId: string, section: Section) => void;
+};
+
+const sectionNames: Record<Section, NotificationSectionName> = {
+  needs_attention: "attention",
+  being_worked_on: "working",
+  settled: "settled",
+};
+const sectionsByName: Record<NotificationSectionName, Section> = {
+  attention: "needs_attention",
+  working: "being_worked_on",
+  settled: "settled",
 };
 
 function clock(timestamp: number): string {
@@ -50,6 +66,9 @@ export function OverviewScreen({
   widthClass,
   personId,
   now,
+  onSnooze,
+  onSettle,
+  onMoveTo,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
   const sections = sortIntoSections(notifications, now, personId);
@@ -68,6 +87,14 @@ export function OverviewScreen({
         dimmed={dimmed || snoozed}
         fresh={!notification.seen_by.includes(personId)}
         onClick={() => {}}
+        section={sectionNames[notification.section]}
+        onSnooze={onSnooze && (() => onSnooze(notification.notification_id))}
+        onSettle={onSettle && (() => onSettle(notification.notification_id))}
+        onMoveTo={
+          onMoveTo &&
+          ((name) =>
+            onMoveTo(notification.notification_id, sectionsByName[name]))
+        }
         leading={<Icon icon={kindIcons[notification.kind]} />}
         title={notification.title}
         description={

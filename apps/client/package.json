@@ -5,8 +5,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "wasm": "bun run --filter @heem/figure-view wasm:build",
+    "dev": "bun run wasm && vite",
+    "build": "bun run wasm && vite build",
     "tauri": "tauri",
     "typecheck": "tsc -p .",
     "test": "vitest run"
@@ -14,6 +15,8 @@
   "dependencies": {
     "@heem/assets": "workspace:*",
     "@heem/bridge": "workspace:*",
+    "@heem/figure-view": "workspace:*",
+    "@heem/screens": "workspace:*",
     "@heem/tokens": "workspace:*",
     "@heem/ui": "workspace:*",
     "@tauri-apps/api": "catalog:",

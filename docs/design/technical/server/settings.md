@@ -358,6 +358,11 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   confirms it, the mark and the count go away and nothing is said. A save
   in the admin panel needs the server's acknowledgement: nothing unsent is
   kept there, and it says that the server cannot be reached.
+- **The shared page in the desktop app reads and saves settings through
+  messages between the page and the core,** answered from the device
+  store, not through the server. The core keeps the change and sends it
+  through sync. See
+  [the desktop's shared screens](../clients/desktop.md#the-shared-screens).
 - **A dangerous action is not part of a batch.** It asks, and then acts
   at once. Resetting an app or a device, removing a device and signing
   out are of this kind. They live in a section of their own at the end
