@@ -128,6 +128,11 @@ device. A household can have several, each a distinct character.
   release, but the setting is there from the start.
 - **Each assistant has one AI provider,** chosen from those configured on
   the server. See [AI providers](../server/ai-providers.md).
+- **A member's own assistant gets its AI provider and model from the
+  household's assistant.** The server copies them when the assistant is
+  created and keeps them when it is changed. Only an admin changes them.
+- **The server stores `serves_guests` as false for an assistant with a
+  person owner,** on create, change and transfer, whoever sends it.
 - An assistant acting for a person can read what others have shared with
   that person.
 - On a device with a screen, an assistant can answer with a screen. On a
