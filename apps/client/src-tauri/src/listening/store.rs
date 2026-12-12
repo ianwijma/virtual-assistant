@@ -62,20 +62,23 @@ pub fn read_listening_setting(store: &DeviceStore) -> Result<ListeningSetting, P
 }
 
 /// Keep the keys the system reports for the push-to-talk keys: the rows named
-/// get their text, every other row has none. A text for a key that is not kept
-/// is dropped.
+/// get their text. With `clear_others` every other row has none; without, the
+/// other rows keep theirs. A text for a key that is not kept is dropped.
 pub fn write_system_keys(
     store: &DeviceStore,
     system_keys: &BTreeMap<String, String>,
+    clear_others: bool,
 ) -> Result<(), PortError> {
     let mut connection = store.lock()?;
     let transaction = connection.transaction().map_err(port_error)?;
-    transaction
-        .execute(
-            "UPDATE push_to_talk_shortcuts SET system_key_description = NULL",
-            [],
-        )
-        .map_err(port_error)?;
+    if clear_others {
+        transaction
+            .execute(
+                "UPDATE push_to_talk_shortcuts SET system_key_description = NULL",
+                [],
+            )
+            .map_err(port_error)?;
+    }
     for (key, description) in system_keys {
         transaction
             .execute(
@@ -167,7 +170,7 @@ mod tests {
         write_push_to_talk_keys(&store, &keys(&["Control+A", "Control+B"]), 100).unwrap();
         let reported = BTreeMap::from([("Control+A".to_owned(), "Ctrl+Shift+A".to_owned())]);
         let system_keys = || read_listening_setting(&store).unwrap().system_keys;
-        write_system_keys(&store, &reported).unwrap();
+        write_system_keys(&store, &reported, true).unwrap();
         assert_eq!(system_keys(), reported);
 
         // The row stays when the list is saved again.
@@ -177,7 +180,7 @@ mod tests {
         // Removing the key removes its text; a text for a key not kept is dropped.
         write_push_to_talk_keys(&store, &keys(&["Control+C"]), 300).unwrap();
         assert!(system_keys().is_empty());
-        write_system_keys(&store, &reported).unwrap();
+        write_system_keys(&store, &reported, true).unwrap();
         assert!(system_keys().is_empty());
     }
 

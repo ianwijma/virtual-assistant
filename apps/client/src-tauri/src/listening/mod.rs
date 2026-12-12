@@ -64,6 +64,19 @@ pub struct ListeningStatus {
     pub key_choice: KeyChoice,
 }
 
+/// What a registration of the keys says about the keys the system reports.
+#[derive(Debug)]
+pub enum SystemKeyReport {
+    /// The portal bound the keys and reported these (it may report none).
+    Reported(BTreeMap<String, String>),
+    /// The portal failed or said nothing: what was known stays.
+    // Only the portal path (Linux) says nothing.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Nothing,
+    /// The app takes the keys itself: the system reports none.
+    AppTakesKeys,
+}
+
 /// Told of every change of the status.
 type Notifier = Arc<dyn Fn(ListeningStatus) + Send + Sync>;
 
@@ -240,23 +253,37 @@ impl ListeningControl {
     }
 
     /// The outcome of the registration `generation`: these kept keys could not
-    /// be registered, and the system reports these keys for the others (kept
-    /// beside the rows). An older registration says nothing.
+    /// be registered, and `report` says what the system reports for the others
+    /// (kept beside the rows). An older registration says nothing.
     fn set_registration(
         &self,
         generation: u64,
         unregistered: Vec<String>,
-        system_keys: BTreeMap<String, String>,
+        report: SystemKeyReport,
     ) {
         let mut state = self.state();
         if state.generation != generation {
             return;
         }
-        if let Err(error) = store::write_system_keys(&self.store, &system_keys) {
-            eprintln!("heem: could not keep the keys the system reports: {error}");
+        match report {
+            SystemKeyReport::Reported(reported) => {
+                if let Err(error) = store::write_system_keys(&self.store, &reported, false) {
+                    eprintln!("heem: could not keep the keys the system reports: {error}");
+                }
+                state.system_keys.extend(reported);
+                let kept = state.push_to_talk_keys.clone();
+                state.system_keys.retain(|key, _| kept.contains(key));
+            }
+            // The portal said nothing: what it reported before still stands.
+            SystemKeyReport::Nothing => {}
+            SystemKeyReport::AppTakesKeys => {
+                if let Err(error) = store::write_system_keys(&self.store, &BTreeMap::new(), true) {
+                    eprintln!("heem: could not keep the keys the system reports: {error}");
+                }
+                state.system_keys.clear();
+            }
         }
         state.unregistered_keys = unregistered;
-        state.system_keys = system_keys;
         self.notify(&mut state);
     }
 
@@ -357,6 +384,46 @@ fn now_ms() -> i64 {
 
 /// The flag of the command that opens or closes the microphone.
 pub const TOGGLE_MICROPHONE_FLAG: &str = "--toggle-microphone";
+
+/// Toggles of the bound command that come before the controller exists are
+/// counted (two are none) and handed over when it starts.
+pub struct MicrophoneToggles(Mutex<Toggles>);
+
+enum Toggles {
+    Early { odd: bool },
+    Ready(ListeningControl),
+}
+
+impl MicrophoneToggles {
+    /// `first_start_has_flag`: the first start itself carried the flag.
+    pub fn new(first_start_has_flag: bool) -> Self {
+        Self(Mutex::new(Toggles::Early {
+            odd: first_start_has_flag,
+        }))
+    }
+
+    fn toggles(&self) -> MutexGuard<'_, Toggles> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The command was used. The lock is held throughout, so a toggle cannot
+    /// slip in between the count and the hand-over.
+    pub fn toggle(&self) {
+        match &mut *self.toggles() {
+            Toggles::Early { odd } => *odd = !*odd,
+            Toggles::Ready(control) => control.toggle_microphone(),
+        }
+    }
+
+    /// The controller exists: hand over an odd count and send every toggle on.
+    pub fn attach(&self, control: ListeningControl) {
+        let mut toggles = self.toggles();
+        if matches!(*toggles, Toggles::Early { odd: true }) {
+            control.toggle_microphone();
+        }
+        *toggles = Toggles::Ready(control);
+    }
+}
 
 /// Start listening control in the app: the lock check, the stored push-to-talk
 /// keys (a key that cannot be registered is logged and reported in the

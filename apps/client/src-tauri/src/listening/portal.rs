@@ -12,8 +12,9 @@ use ashpd::desktop::global_shortcuts::{Activated, Deactivated, GlobalShortcuts, 
 use ashpd::zbus::OwnedObjectPath;
 use ashpd::zbus::wire::{self, serialized::Context};
 use ashpd::{AppID, zbus};
-use futures::StreamExt;
 use futures::lock::Mutex;
+use futures::stream::PollNext;
+use futures::{Stream, StreamExt};
 use tauri::async_runtime::JoinHandle;
 
 use super::ListeningControl;
@@ -21,7 +22,7 @@ use super::ListeningControl;
 /// The id of the shortcut the portal is asked for, for `key`: it comes from
 /// the key's own text, so removing another key never gives it a new id
 /// (`Control+Shift+Space` becomes `push-to-talk:Control-Shift-Space`).
-fn push_to_talk_id(key: &str) -> String {
+pub(super) fn push_to_talk_id(key: &str) -> String {
     let text: String = key
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
@@ -40,11 +41,22 @@ pub struct PortalEvent {
     pub held: bool,
 }
 
+/// The portal's bus name.
+const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
+const SHORTCUTS_INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
+const SESSION_INTERFACE: &str = "org.freedesktop.portal.Session";
+
 /// What the stream of the listener carries: an event of the session's
-/// shortcuts, or the end of the session.
-enum SessionItem {
+/// shortcuts, or a reason the session no longer counts.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum SessionItem {
     Event(PortalEvent),
+    /// The session was closed.
     Closed,
+    /// The portal left the bus: no release will come.
+    OwnerLost,
+    /// A message could not be read.
+    Failed,
 }
 
 /// Hold the microphone open while a push-to-talk shortcut is active. `keys`
@@ -64,12 +76,22 @@ pub fn on_portal_event(
     }
 }
 
-/// An Activated or Deactivated signal of the GlobalShortcuts interface, as an
-/// event of the session at `session_path`. Any other message, or one of
-/// another session, is `None`.
-fn session_event(message: &zbus::Message, session_path: &str) -> Option<PortalEvent> {
+/// A signal of the portal as an item of the session at `session_path`: an
+/// Activated or Deactivated of the GlobalShortcuts interface for this session,
+/// or the Closed of this session. Any other message is `None`.
+fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionItem> {
     let header = message.header();
+    let interface = header.interface()?.as_str();
     let member = header.member()?.as_str();
+    if interface == SESSION_INTERFACE {
+        let own_path = header
+            .path()
+            .is_some_and(|path| path.as_str() == session_path);
+        return (member == "Closed" && own_path).then_some(SessionItem::Closed);
+    }
+    if interface != SHORTCUTS_INTERFACE {
+        return None;
+    }
     let body = message.body();
     let (held, session, shortcut_id) = match member {
         "Activated" => {
@@ -90,7 +112,26 @@ fn session_event(message: &zbus::Message, session_path: &str) -> Option<PortalEv
         }
         _ => return None,
     };
-    (session == session_path).then_some(PortalEvent { shortcut_id, held })
+    (session == session_path).then_some(SessionItem::Event(PortalEvent { shortcut_id, held }))
+}
+
+/// Follow the items of a session, in order, and apply its events. Returns at
+/// the first end of the session (closed, the portal gone, a message that could
+/// not be read) or when the stream ends. Then no release may come, so the keys
+/// held no longer count.
+pub(super) async fn follow_session(
+    mut items: impl Stream<Item = SessionItem> + Unpin,
+    control: &ListeningControl,
+    generation: u64,
+    keys: &[String],
+) {
+    while let Some(item) = items.next().await {
+        match item {
+            SessionItem::Event(event) => on_portal_event(control, generation, keys, event),
+            SessionItem::Closed | SessionItem::OwnerLost | SessionItem::Failed => break,
+        }
+    }
+    control.clear_held(generation);
 }
 
 /// Whether the session is a Wayland one: the session type says so, or, when it
@@ -252,28 +293,40 @@ pub struct BindOutcome {
     pub system_keys: BTreeMap<String, String>,
 }
 
-/// The signals of `interface` (of `member` and `path` too, when given) on the
-/// session bus, in the order they arrive. The subscription is made when this
-/// returns.
-async fn signal_stream(
-    connection: &zbus::Connection,
-    interface: &'static str,
-    path: Option<&OwnedObjectPath>,
-    member: Option<&'static str>,
-) -> Result<zbus::MessageStream, String> {
-    let mut rule = zbus::MatchRule::builder()
+/// Every signal of the portal on the session bus, in the order they arrive:
+/// one stream, so a press cannot be applied after the close that came before
+/// it. The subscription is made when this returns.
+async fn portal_signals(connection: &zbus::Connection) -> Result<zbus::MessageStream, String> {
+    let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .interface(interface);
-    if let Some(member) = member {
-        rule = rule.member(member);
-    }
-    if let Some(path) = path {
-        rule = rule.path(path.as_ref());
-    }
-    let rule = rule.build().map_err(|error| error.to_string())?;
+        .sender(PORTAL_BUS_NAME)
+        .build()
+        .map_err(|error| error.to_string())?;
     zbus::MessageStream::for_match_rule(rule, connection, None)
         .await
         .map_err(|error| error.to_string())
+}
+
+/// Told when the portal leaves the bus (its name has no owner any more). The
+/// subscription is made when this returns.
+async fn owner_loss_items(
+    connection: &zbus::Connection,
+) -> Result<impl Stream<Item = SessionItem> + Unpin + use<>, String> {
+    let bus = zbus::fdo::DBusProxy::new(connection)
+        .await
+        .map_err(|error| error.to_string())?;
+    let changes = bus
+        .receive_name_owner_changed_with_args(&[(0, PORTAL_BUS_NAME)])
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(changes
+        .filter_map(|change| {
+            std::future::ready(match change.args() {
+                Ok(args) => args.new_owner().is_none().then_some(SessionItem::OwnerLost),
+                Err(_) => Some(SessionItem::Failed),
+            })
+        })
+        .boxed())
 }
 
 /// The object path of a session.
@@ -317,27 +370,15 @@ async fn open_session(
         .map_err(|error| format!("could not start a shortcut session: {error}"))?;
     // Both subscriptions are made before the keys are asked for. When one
     // cannot be made, the registration fails: a key could be held with no
-    // way to hear its release or the end of the session.
+    // way to hear its release, the end of the session or the portal leaving.
     let watches = async {
         let path = session_path(&session)?;
-        let shortcut_signals = signal_stream(
-            &connection,
-            "org.freedesktop.portal.GlobalShortcuts",
-            None,
-            None,
-        )
-        .await?;
-        let closed = signal_stream(
-            &connection,
-            "org.freedesktop.portal.Session",
-            Some(&path),
-            Some("Closed"),
-        )
-        .await?;
-        Ok::<_, String>((path, shortcut_signals, closed))
+        let signals = portal_signals(&connection).await?;
+        let owner_lost = owner_loss_items(&connection).await?;
+        Ok::<_, String>((path, signals, owner_lost))
     }
     .await;
-    let (path, shortcut_signals, closed) = match watches {
+    let (path, signals, owner_lost) = match watches {
         Ok(watches) => watches,
         Err(error) => {
             let _ = session.close().await;
@@ -390,21 +431,22 @@ async fn open_session(
     let (control, keys) = (control.clone(), keys.to_vec());
     let session_path = path.to_string();
     let listener = tauri::async_runtime::spawn(async move {
-        // One stream: the shortcut signals of this session in bus order, and
-        // the end of the session.
-        let events = shortcut_signals.filter_map(move |message| {
-            let event = message
-                .ok()
-                .and_then(|message| session_event(&message, &session_path));
-            async move { event.map(SessionItem::Event) }
-        });
-        let closed = closed.map(|_| SessionItem::Closed);
-        let mut items = futures::stream::select(events, closed).boxed();
-        while let Some(SessionItem::Event(event)) = items.next().await {
-            on_portal_event(&control, generation, &keys, event);
-        }
-        // The session closed or its streams ended: a release may never come.
-        control.clear_held(generation);
+        // The session's signals in bus order (one stream, so nothing is
+        // applied after the close that came before it), and the portal
+        // leaving the bus, which counts first.
+        let session_items = signals
+            .filter_map(move |message| {
+                std::future::ready(match message {
+                    Ok(message) => session_item(&message, &session_path),
+                    Err(_) => Some(SessionItem::Failed),
+                })
+            })
+            .boxed();
+        let items =
+            futures::stream::select_with_strategy(owner_lost, session_items, |_: &mut ()| {
+                PollNext::Left
+            });
+        follow_session(items, &control, generation, &keys).await;
     });
     Ok((
         OpenSession {

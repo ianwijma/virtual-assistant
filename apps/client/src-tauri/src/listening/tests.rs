@@ -10,7 +10,9 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::ListeningControl;
+use std::collections::BTreeMap;
+
+use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
 use crate::voice::tests::{
     ANSWER_SAMPLES, Desk, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, wait_for,
 };
@@ -163,6 +165,64 @@ async fn the_toggle_does_nothing_while_locked_and_waits_for_the_first_reading() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn toggles_before_the_controller_exists_are_counted_and_handed_over() {
+    // The first start carried the flag and a second one came before the
+    // controller: two are none.
+    let (desk, control) = desk_with_control().await;
+    let toggles = MicrophoneToggles::new(true);
+    toggles.toggle();
+    toggles.attach(control.clone());
+    control.on_lock_changed(false);
+    assert!(!control.state().microphone_on, "two early toggles are none");
+    desk.server.shutdown().await;
+
+    // The first start's flag alone opens the microphone once unlocked.
+    let (desk, control) = desk_with_control().await;
+    let toggles = MicrophoneToggles::new(true);
+    toggles.attach(control.clone());
+    control.on_lock_changed(false);
+    assert!(control.state().microphone_on);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_system_key_stays_when_the_rebind_fails_or_reports_nothing() {
+    let (desk, store) = Desk::start_through_app_unswitched(Desk::standard_script(None)).await;
+    store::write_push_to_talk_keys(&store, &["F9".to_owned()], 100).unwrap();
+    let reported = BTreeMap::from([("F9".to_owned(), "F10".to_owned())]);
+    store::write_system_keys(&store, &reported, false).unwrap();
+    let control = ListeningControl::start(store.clone(), desk.switch.clone()).unwrap();
+    let kept = || {
+        (
+            control.setting().system_keys,
+            store::read_listening_setting(&store).unwrap().system_keys,
+        )
+    };
+    assert_eq!(kept().0, reported, "read at start");
+
+    // The portal failed: nothing is erased, in memory or in the store.
+    let generation = control.begin_registration();
+    control.set_registration(generation, vec!["F9".to_owned()], SystemKeyReport::Nothing);
+    assert_eq!(kept(), (reported.clone(), reported.clone()));
+    assert_eq!(control.status().unregistered_keys, ["F9"]);
+
+    // A bind that reports none does not erase what is known either.
+    let generation = control.begin_registration();
+    control.set_registration(
+        generation,
+        Vec::new(),
+        SystemKeyReport::Reported(BTreeMap::new()),
+    );
+    assert_eq!(kept(), (reported.clone(), reported.clone()));
+
+    // The app taking the keys itself clears it.
+    let generation = control.begin_registration();
+    control.set_registration(generation, Vec::new(), SystemKeyReport::AppTakesKeys);
+    assert_eq!(kept(), (BTreeMap::new(), BTreeMap::new()));
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_toggle_opens_and_closes_and_locking_clears_it() {
     let (desk, control) = desk_with_control().await;
     let open = || control.state().microphone_on;
@@ -243,6 +303,34 @@ async fn the_portal_shortcut_holds_the_microphone_open() {
     on_portal_event(&control, generation, &keys, event(false, key_id));
     assert!(control.state().held_keys.is_empty(), "letting go closes it");
     desk.server.shutdown().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_end_of_a_session_is_applied_in_order() {
+    use super::portal::{PortalEvent, SessionItem, follow_session, push_to_talk_id};
+    let press = || {
+        SessionItem::Event(PortalEvent {
+            shortcut_id: push_to_talk_id("F9"),
+            held: true,
+        })
+    };
+    let keys = vec!["F9".to_owned()];
+    // Each case: the items, and the microphone is off after `follow_session`.
+    let cases = [
+        vec![press(), SessionItem::Closed, press()],
+        vec![press(), SessionItem::OwnerLost],
+        vec![press(), SessionItem::Failed],
+    ];
+    for items in cases {
+        let (desk, control) = desk_with_control().await;
+        control.on_lock_changed(false);
+        let generation = control.begin_registration();
+        follow_session(futures::stream::iter(items), &control, generation, &keys).await;
+        assert!(control.state().held_keys.is_empty());
+        assert!(!control.state().microphone_on, "no key counts any more");
+        desk.server.shutdown().await;
+    }
 }
 
 /// A desk with the real speech models, its listening control, and the

@@ -14,7 +14,7 @@ use std::str::FromStr;
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-use super::{KeyChoice, ListeningControl};
+use super::{KeyChoice, ListeningControl, SystemKeyReport};
 
 /// The shortcut a text names. A key needs a modifier, so typing cannot open
 /// the microphone; only F1 to F24 may be used alone (decision 1533).
@@ -132,14 +132,16 @@ impl PushToTalkKeys {
             return;
         };
         match portal.bind(control, generation, keys).await {
-            Ok(Some(outcome)) => {
-                control.set_registration(generation, outcome.unregistered, outcome.system_keys)
-            }
+            Ok(Some(outcome)) => control.set_registration(
+                generation,
+                outcome.unregistered,
+                SystemKeyReport::Reported(outcome.system_keys),
+            ),
             // A newer registration took over.
             Ok(None) => {}
             Err(error) => {
                 eprintln!("heem: could not set the push-to-talk keys: {error}");
-                control.set_registration(generation, keys.to_vec(), Default::default());
+                control.set_registration(generation, keys.to_vec(), SystemKeyReport::Nothing);
             }
         }
     }
@@ -205,7 +207,7 @@ fn register_all(app: &AppHandle, control: &ListeningControl, generation: u64, ke
         }
     }
     // The app takes these keys itself: the system reports none.
-    control.set_registration(generation, failed, Default::default());
+    control.set_registration(generation, failed, SystemKeyReport::AppTakesKeys);
 }
 
 /// Make the key hold the microphone open while it is pressed. A key that

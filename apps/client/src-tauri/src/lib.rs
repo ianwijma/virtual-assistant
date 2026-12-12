@@ -355,6 +355,11 @@ pub fn run() {
     let fake = use_fake_core();
 
     let builder = tauri::Builder::default();
+    // Toggles that come before the controller exists are counted here.
+    #[cfg(desktop)]
+    let builder = builder.manage(listening::MicrophoneToggles::new(
+        std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG),
+    ));
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone.
     #[cfg(desktop)]
@@ -362,9 +367,9 @@ pub fn run() {
         if argv
             .iter()
             .any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG)
-            && let Some(control) = app.try_state::<listening::ListeningControl>()
+            && let Some(toggles) = app.try_state::<listening::MicrophoneToggles>()
         {
-            control.toggle_microphone();
+            toggles.toggle();
         }
     }));
     let builder = builder
@@ -375,12 +380,12 @@ pub fn run() {
             } else {
                 relay_bridge(app)?
             };
-            // The first start itself may carry the flag.
+            // Hand the toggles counted so far (the first start's own flag too)
+            // to the controller. With no controller they stay counted.
             #[cfg(desktop)]
-            if std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG)
-                && let Some(control) = app.try_state::<listening::ListeningControl>()
-            {
-                control.toggle_microphone();
+            if let Some(control) = app.try_state::<listening::ListeningControl>() {
+                app.state::<listening::MicrophoneToggles>()
+                    .attach(control.inner().clone());
             }
             heem_bridge::tauri::attach(app.handle(), bridge);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()));
