@@ -88,6 +88,23 @@ test("a settled change dismisses the card, and an unseen change is listed", () =
   expect(shelf.cards()).toHaveLength(0);
 });
 
+test("an ordinary update keeps the card's timer, and an unseen change is placed by arrival", () => {
+  const shelf = createCardShelf();
+  shelf.add(sampleReminder);
+  vi.advanceTimersByTime(7000);
+  shelf.update({ ...sampleReminder, title: "changed" });
+  vi.advanceTimersByTime(1000);
+  expect(shelf.cards()).toHaveLength(0);
+
+  const history = createNotificationHistory();
+  history.add({ ...sampleQuestion, arrived_at: 2000 });
+  history.update({ ...sampleReminder, arrived_at: 1000 });
+  expect(history.all().map((n) => n.notification_id)).toEqual([
+    sampleQuestion.notification_id,
+    sampleReminder.notification_id,
+  ]);
+});
+
 test("a removed notification takes its card and history entry away", () => {
   const { feed, shelf, history } = wired();
   feed.deliver(sampleQuestion);

@@ -76,11 +76,13 @@ export function createCardShelf(): CardShelf {
         remove(id);
         return;
       }
+      const before = shown.find((card) => card.notification_id === id);
       shown = shown.map((card) =>
         card.notification_id === id ? notification : card,
       );
-      // A card that now needs an answer stops timing out.
-      start(notification);
+      // The timer restarts only when the card's need for an answer changes.
+      if (before && needsAnswer(before) !== needsAnswer(notification))
+        start(notification);
       changed();
     },
     dismiss(id) {

@@ -24,16 +24,21 @@ export function createNotificationHistory(): NotificationHistory {
   };
   return {
     update(notification) {
-      // A change for an unseen id (missed while offline) is added.
-      kept = kept.some(
-        (n) => n.notification_id === notification.notification_id,
-      )
-        ? kept.map((n) =>
-            n.notification_id === notification.notification_id
-              ? notification
-              : n,
-          )
-        : [notification, ...kept];
+      if (
+        kept.some((n) => n.notification_id === notification.notification_id)
+      ) {
+        kept = kept.map((n) =>
+          n.notification_id === notification.notification_id ? notification : n,
+        );
+      } else {
+        // A change for an unseen id (missed while offline) goes in by its
+        // arrival time, so the newest stays first.
+        const at = kept.findIndex(
+          (n) => n.arrived_at < notification.arrived_at,
+        );
+        const index = at === -1 ? kept.length : at;
+        kept = [...kept.slice(0, index), notification, ...kept.slice(index)];
+      }
       changed();
     },
     remove(id) {
