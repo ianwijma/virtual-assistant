@@ -163,8 +163,9 @@ Status: draft. Only the outline is decided.
   ringing and stops when the returned ring is acknowledged. A returned
   timer or alarm ring is delivered again, with sound, to the devices it
   rang on, so it rings again. The silent item of a running timer is not
-  delivered again. A settled ring of a timer or an alarm is not snoozed:
-  a snooze of it is refused.
+  delivered again. A settled ring of a timer, an alarm or a reminder is
+  not snoozed: a snooze of it is refused. A forwarded notification is no
+  ring.
 - **After a start, the server puts Notifications in step with its
   timers once:** a ring the timers hold as settled, and an open ring the
   timers do not know (its timer was cancelled, or its ring was never

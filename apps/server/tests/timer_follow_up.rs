@@ -363,6 +363,38 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
     }
     assert_eq!(timer_state(&server, alarm_id), TimerState::Done);
 
+    // A settled reminder ring is not snoozed back to life by a late snooze.
+    let reminder_ring = rings
+        .iter()
+        .find(|id| {
+            server
+                .state
+                .notifications
+                .notification(id)
+                .is_some_and(|ring| ring.kind == NotificationKind::Reminder)
+        })
+        .expect("one ring is the reminder's")
+        .clone();
+    phone
+        .send(&NotificationActed {
+            notification_id: reminder_ring.clone(),
+            action: NotificationAction::Acknowledge,
+        })
+        .await;
+    changed_until(&mut phone, &reminder_ring, |n| {
+        n.section == Section::Settled
+    })
+    .await;
+    phone
+        .send(&NotificationActed {
+            notification_id: reminder_ring,
+            action: NotificationAction::Snooze {
+                until: Some(Timestamp(now().0 + 1000)),
+            },
+        })
+        .await;
+    let _: (PermissionDenied, _) = phone.expect::<PermissionDenied>().await;
+
     server.shutdown().await;
 }
 

@@ -64,7 +64,7 @@ pub enum NotificationError {
     NoSource,
     /// The action is for the approvals to settle, not the hub.
     NotForHub,
-    /// The ring of a timer or an alarm is settled: it is not snoozed.
+    /// The ring of a timer, an alarm or a reminder is settled: it is not snoozed.
     SettledRing,
 }
 
@@ -522,7 +522,10 @@ impl NotificationHub {
             NotificationAction::Snooze { until } => {
                 // A settled ring stays settled: a late snooze would make it ring again.
                 let stored = &self.notifications[id].notification;
-                if stored.kind == NotificationKind::Timer && stored.section == Section::Settled {
+                let ring = is_timer_ring(stored)
+                    || (stored.kind == NotificationKind::Reminder
+                        && stored.forwarded_from.is_none());
+                if ring && stored.section == Section::Settled {
                     return Err(NotificationError::SettledRing);
                 }
                 let until = until.unwrap_or_else(|| {
