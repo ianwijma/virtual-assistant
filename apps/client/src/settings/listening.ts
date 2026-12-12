@@ -1,0 +1,212 @@
+// The listening setting of the desktop: its status, the commands of
+// apps/client/src-tauri/src/listening/commands.rs behind a small interface,
+// an in-memory fake for a plain browser, and the key text helpers.
+import type { ListeningDraft } from "./listeningDraft";
+
+/** What the listening page shows. Mirrors `ListeningStatus` of the desktop. */
+export type ListeningStatus = {
+  alwaysListeningOn: boolean;
+  /** Tauri global-shortcut text, such as `Control+Shift+Space`. */
+  pushToTalkKeys: string[];
+  /** Kept keys that the desktop did not register. */
+  unregisteredKeys: string[];
+  lockStateKnown: boolean;
+  keyChoice: "inApp" | "systemDialog";
+};
+
+export interface ListeningApi {
+  read(): Promise<ListeningStatus>;
+  /** Rejects with a text. */
+  setAlways(on: boolean): Promise<void>;
+  /** Rejects with a text when a key does not parse. Calling it again with the same keys tries again. */
+  setKeys(keys: string[]): Promise<void>;
+  /** Told when the status changes. Returns the way to stop listening. */
+  onStatus(callback: (status: ListeningStatus) => void): () => void;
+}
+
+/** The commands of the desktop app. */
+export function tauriListeningApi(): ListeningApi {
+  return {
+    async read() {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<ListeningStatus>("listening_setting");
+    },
+    async setAlways(on) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_always", { on });
+    },
+    async setKeys(keys) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_push_to_talk_keys", { keys });
+    },
+    onStatus(callback) {
+      let stopped = false;
+      let stop: (() => void) | undefined;
+      import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<ListeningStatus>("heem-listening:status", (event) =>
+            callback(event.payload),
+          ),
+        )
+        .then((unlisten) => {
+          if (stopped) unlisten();
+          else stop = unlisten;
+        });
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
+  };
+}
+
+/** The first start: always listening off, no key. */
+export const firstStartStatus: ListeningStatus = {
+  alwaysListeningOn: false,
+  pushToTalkKeys: [],
+  unregisteredKeys: [],
+  lockStateKnown: true,
+  keyChoice: "inApp",
+};
+
+/** In memory, for a browser. */
+export function fakeListeningApi(
+  start: ListeningStatus = firstStartStatus,
+): ListeningApi {
+  let status = start;
+  const listeners = new Set<(status: ListeningStatus) => void>();
+  const change = (next: Partial<ListeningStatus>) => {
+    status = { ...status, ...next };
+    for (const listener of listeners) listener(status);
+  };
+  return {
+    read: async () => status,
+    setAlways: async (on) => change({ alwaysListeningOn: on }),
+    setKeys: async (keys) => {
+      if (keys.some((key) => !key.trim()))
+        throw new Error("That key cannot be used.");
+      change({ pushToTalkKeys: keys, unregisteredKeys: [] });
+    },
+    onStatus(callback) {
+      listeners.add(callback);
+      return () => listeners.delete(callback);
+    },
+  };
+}
+
+const CS = "Control+Shift+Space";
+
+/**
+ * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown`.
+ * `set` is unsaved: two keys and always listening on, as a draft.
+ */
+export function previewFromUrl(search: string): {
+  status: ListeningStatus;
+  draft?: ListeningDraft;
+} {
+  const which = new URLSearchParams(search).get("listening");
+  const base = firstStartStatus;
+  switch (which) {
+    case "set":
+      return {
+        status: base,
+        draft: { alwaysListeningOn: true, pushToTalkKeys: [CS, "F9"] },
+      };
+    case "wayland":
+      return {
+        status: { ...base, pushToTalkKeys: [CS], keyChoice: "systemDialog" },
+      };
+    case "not-registered":
+      return {
+        status: { ...base, pushToTalkKeys: [CS], unregisteredKeys: [CS] },
+      };
+    case "lock-unknown":
+      return {
+        status: {
+          ...base,
+          pushToTalkKeys: [CS],
+          alwaysListeningOn: true,
+          lockStateKnown: false,
+        },
+      };
+    default:
+      return { status: base };
+  }
+}
+
+// --- Key text ---------------------------------------------------------
+
+const modifierCodes = new Set([
+  "ControlLeft",
+  "ControlRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+  "OSLeft",
+  "OSRight",
+]);
+
+export type KeyEventLike = {
+  code: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+};
+
+/** The keys held, in the Tauri order, and the one non-modifier key if any. */
+export function heldKeys(event: KeyEventLike): {
+  modifiers: string[];
+  key?: string;
+} {
+  const modifiers: string[] = [];
+  if (event.ctrlKey) modifiers.push("Control");
+  if (event.altKey) modifiers.push("Alt");
+  if (event.shiftKey) modifiers.push("Shift");
+  if (event.metaKey) modifiers.push("Super");
+  return {
+    modifiers,
+    key: modifierCodes.has(event.code) ? undefined : event.code,
+  };
+}
+
+/**
+ * The Tauri key text of a key event, such as `Control+Shift+Space`. Null when
+ * the chord has no modifier or no other key: it is ignored.
+ */
+export function keyTextOf(event: KeyEventLike): string | null {
+  const { modifiers, key } = heldKeys(event);
+  if (modifiers.length === 0 || !key) return null;
+  return [...modifiers, key].join("+");
+}
+
+const shown: Record<string, string> = {
+  Control: "Ctrl",
+  Shift: "⇧",
+  Alt: "Alt",
+  Super: "Super",
+};
+
+function showKey(part: string): string {
+  if (shown[part]) return shown[part];
+  const letter = /^Key([A-Z])$/.exec(part);
+  if (letter) return letter[1];
+  const digit = /^Digit(\d)$/.exec(part);
+  if (digit) return digit[1];
+  return part;
+}
+
+/** The keys of a key text as they are shown: `Control+Shift+Space` is Ctrl, ⇧, Space. */
+export function chordShown(keyText: string): string[] {
+  return keyText.split("+").map(showKey);
+}
+
+/** The same keys as words for a sentence: Ctrl Shift Space. */
+export function chordWords(keyText: string): string {
+  return chordShown(keyText)
+    .map((part) => (part === "⇧" ? "Shift" : part))
+    .join(" ");
+}
