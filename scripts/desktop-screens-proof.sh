@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# The desktop screens proof, on a real heem-server and the real desktop app
+# (debug build, real core, no HEEM_CLIENT_FAKE):
+#   automated: the server, the stub AI, first-run set-up, the app's start, the
+#     second device (a timer push, the setting follow), the photo upload, the
+#     screenshots of each step, and the checks of the server's database and log.
+#   by hand (the repo has no driver for the Tauri webview): the clicks in the
+#     app. The script says what to do, waits for Enter, then takes the
+#     screenshot and checks the server's side. The microphone stays off.
+# Evidence (screenshots, logs, database rows) goes to $EVIDENCE.
+#
+# Needs: bun, cargo, sqlite3, ffmpeg (screenshots and the recording), curl, the
+# Tauri system libraries, and a display. XVFB=1 runs the whole proof under a
+# virtual display (xvfb-run): then nothing can be clicked, so only the
+# automated steps are checked. NONINTERACTIVE=1 does not wait for Enter.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+
+if [ "${XVFB:-}" = 1 ] && [ -z "${PROOF_UNDER_XVFB:-}" ]; then
+  PROOF_UNDER_XVFB=1 NONINTERACTIVE=1 exec xvfb-run -a -s "-screen 0 1440x900x24" "$0" "$@"
+fi
+
+PROOF_BASE="${PROOF_DIR:-$REPO/target/desktop-screens-proof}"
+mkdir -p "$PROOF_BASE"
+OUT="$(mktemp -d "$PROOF_BASE/run.XXXXXX")" # this run's own folder; nothing is deleted
+EVIDENCE="${EVIDENCE:-$OUT/evidence}"
+EMAIL="admin@example.org"
+DEVICE_NAME="proof-desktop"
+HTTPS_PORT=8443
+MAIL_PORT=2525
+STUB_PORT=11434 # Ollama's default address, which the server uses without any setting
+# A reply with reply tags (see docs/design/technical/voice/reply-tags.md):
+# the figure moves when the call's turn (typed in the folded chat) is answered.
+STUB_REPLY='Hello [[smile]] there. [[pause:300]] Glad to help. [[smile]]'
+
+DATA="$OUT/data"
+APP_HOME="$OUT/app-home" # the app's own data dir (XDG), so it starts unpaired
+LOG="$OUT/logs"
+DB="$DATA/heem.db"
+ADMIN_FILE="$OUT/admin.json"
+PIDS=()
+RESULTS=()
+
+port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+say() { printf '\n== %s\n' "$*"; }
+db() { sqlite3 "$DB" "$@"; }
+shot() { ffmpeg -loglevel error -y -f x11grab -i "${DISPLAY:?no display}" -frames:v 1 "$EVIDENCE/$1.png"; }
+# Note a clause: ok or failed. A failed clause does not stop the proof.
+clause() { RESULTS+=("$1: $2"); echo "[clause] $1: $2"; }
+# Wait for the person to do a step in the app (skipped when NONINTERACTIVE).
+manual() {
+  echo
+  echo ">>> DO NOW IN THE APP: $*"
+  if [ -z "${NONINTERACTIVE:-}" ]; then read -r -p ">>> Press Enter when done " _; fi
+}
+
+cleanup() {
+  if [ -n "${KEEP_RUNNING:-}" ]; then
+    say "KEEP_RUNNING is set: the server and the helpers stay up"
+    return
+  fi
+  say "stopping the app, the server and the helpers this run started"
+  for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  sleep 2
+  for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
+}
+trap cleanup EXIT
+
+start() { # name, command...
+  local name="$1"
+  shift
+  "$@" >"$LOG/$name.log" 2>&1 &
+  PIDS+=("$!")
+}
+
+wait_for() { # seconds, description, shell condition (evaluated every second)
+  local seconds="$1" what="$2" condition="$3"
+  for _ in $(seq "$seconds"); do
+    if eval "$condition" >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  echo "timed out waiting for: $what" >&2
+  return 1
+}
+
+for port in "$STUB_PORT" "$HTTPS_PORT" "$MAIL_PORT"; do
+  if ! port_free "$port"; then
+    echo "127.0.0.1:$port is taken. Stop what uses it (the server needs Ollama's default" >&2
+    echo "address for the stub), or run this script in a network namespace of its own" >&2
+    echo "(for example: unshare -rn)." >&2
+    exit 1
+  fi
+done
+[ -n "${DISPLAY:-}" ] || { echo "no DISPLAY: set one, or run with XVFB=1" >&2; exit 1; }
+
+mkdir -p "$LOG" "$EVIDENCE" "$DATA" "$APP_HOME"
+echo "this run's folder: $OUT"
+chmod 700 "$DATA"
+cd "$REPO"
+
+say "building the server"
+cargo build -p heem-server
+
+say "starting the mail sink, the stub Ollama and the server"
+start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
+RUST_LOG=info start server target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
+
+say "first-run set-up over the connection (mail, admin, assistant, speech)"
+PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
+ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
+ADMIN_CREDENTIAL="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).credential)' "$ADMIN_FILE")"
+echo "admin person: $ADMIN_PERSON"
+
+# The stub starts after set-up: the first typed turn makes the AI call
+# notifications.send (to the admin's person, which the desktop belongs to);
+# every other turn gets STUB_REPLY, with its reply tags.
+say "starting the stub AI"
+TITLE_FILE="$OUT/notification-title"
+printf 'Heem desktop proof' >"$TITLE_FILE"
+STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_REPLY="$STUB_REPLY" \
+  STUB_TOOL_ARGS="{\"person\":\"$ADMIN_PERSON\",\"title\":\"Heem desktop proof\",\"body\":\"Sent by the assistant\"}" \
+  start stub-ollama bun scripts/stub-ollama.ts
+wait_for 20 "the stub" 'grep -q listening "$LOG/stub-ollama.log"'
+
+say "starting the desktop app (debug build, real core, microphone off)"
+(
+  cd apps/client
+  # The app's data dir is under XDG_DATA_HOME, so it starts unpaired and
+  # leaves the owner's own app data alone. No HEEM_CLIENT_FAKE, no WALK.
+  env -u HEEM_CLIENT_FAKE -u HEEM_CLIENT_WALK XDG_DATA_HOME="$APP_HOME" \
+    bun run tauri dev --no-watch >"$LOG/app.log" 2>&1 &
+  echo $! >"$OUT/app.pid"
+)
+PIDS+=("$(cat "$OUT/app.pid")")
+echo "waiting for the app window (the first build takes a while, see $LOG/app.log)"
+wait_for 900 "the app to run" 'grep -qE "Running .*heem|target/debug/.*client" "$LOG/app.log" || [ -n "$(find "$APP_HOME" -type f 2>/dev/null | head -1)" ]' || true
+sleep 15
+shot 00-app-started
+
+if [ -n "${NONINTERACTIVE:-}" ]; then
+  say "NONINTERACTIVE: the app's start is checked; the clicks are skipped"
+  clause "the app starts without a fake core" "$(grep -qi 'fake' "$LOG/app.log" && echo failed || echo ok)"
+  clause "the photo upload" skipped-needs-pairing
+  say "summary"
+  printf '%s\n' "${RESULTS[@]}" | tee "$EVIDENCE/summary.txt"
+  exit 0
+fi
+
+say "pairing the app"
+manual "set-up: server address localhost:$HTTPS_PORT (trust it), Personal device, email $EMAIL, the code is in $OUT/mail/ (latest mail-N.txt), device name $DEVICE_NAME, then wait for the Overview"
+wait_for 60 "the desktop to be a device of the server" "[ \"\$(db \"select count(*) from devices where device_name='$DEVICE_NAME'\")\" = 1 ]" || true
+shot 01-paired
+clause "the desktop pairs" "$([ "$(db "select count(*) from devices where device_name='$DEVICE_NAME'")" = 1 ] && echo ok || echo failed)"
+
+# ---- Timer from a second device on Timeline
+say "second device: a timer change by sync.push"
+bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" | tee "$EVIDENCE/second-device-timer.txt"
+manual "open Timeline: the timer 'Proof timer' is listed"
+shot 02-timeline-timer
+clause "timer from a second device on Timeline" "$(grep -q 'accepted' "$EVIDENCE/second-device-timer.txt" && echo 'pushed ok; Timeline screenshot 02 to check' || echo failed)"
+
+# ---- Notification on Overview + card, answered from the row menu
+say "notification: a typed turn makes the stub AI call notifications.send"
+manual "open the folded chat (or Assistant) and type: send me a notification. Then open Overview (the notification row and its card)"
+wait_for 60 "the notification row" "[ \"\$(db \"select count(*) from notifications\")\" -ge 1 ]" || true
+shot 03-overview-notification
+db -header -column "select * from notifications" | tee "$EVIDENCE/db-notifications.txt"
+manual "in the row menu of the notification pick Snooze (or Settle)"
+sleep 3
+shot 04-notification-acted
+{
+  db -header -column "select * from notification_answers"
+  db -header -column "select * from notification_snoozes"
+} | tee "$EVIDENCE/db-notification-acted.txt"
+grep -c 'acted' "$LOG/server.log" | sed 's/^/server log lines with "acted": /' | tee "$EVIDENCE/server-log-acted.txt" || true
+clause "notification answered from the row menu" "$([ "$(db "select (select count(*) from notification_answers) + (select count(*) from notification_snoozes)")" -ge 1 ] && echo ok || echo failed)"
+
+# ---- Chat reply
+manual "in Chat type: hello. The stub's text reply shows (the reply tags are not shown)"
+shot 05-chat-reply
+clause "chat reply" "screenshot 05 to check"
+
+# ---- Photo
+say "photo: PUT /people/$ADMIN_PERSON/photo with the admin credential"
+status=$(curl -ks -o /dev/null -w '%{http_code}' -X PUT "https://localhost:$HTTPS_PORT/people/$ADMIN_PERSON/photo" \
+  -H "Authorization: Bearer $ADMIN_CREDENTIAL" -H 'Content-Type: image/png' \
+  --data-binary "@$REPO/apps/client/src-tauri/icons/icon.png")
+echo "photo upload: HTTP $status" | tee "$EVIDENCE/photo-upload.txt"
+db -header -column "select person_id, media_type, byte_size from person_photos" | tee -a "$EVIDENCE/photo-upload.txt"
+manual "look at the person's ring (Overview or Assistant): the photo shows"
+shot 06-photo-ring
+clause "uploaded photo shows" "$([ "$status" = 200 ] || [ "$status" = 204 ] && echo 'uploaded ok; screenshot 06 to check' || echo "upload failed ($status)")"
+
+# ---- Call, microphone off; the figure moves from a typed turn
+say "call: start, mute, unmute, end (microphone off); the reply comes from a turn typed in the folded chat"
+RECORDING="$EVIDENCE/call-figure.mp4"
+ffmpeg -loglevel error -y -f x11grab -framerate 15 -i "$DISPLAY" -t 90 -pix_fmt yuv420p "$RECORDING" &
+RECORD_PID=$!
+PIDS+=("$RECORD_PID")
+manual "press Call, then Mute, then Unmute. Fold open the chat, type: hello. The figure moves (the reply carries [[smile]] tags). Then press End"
+shot 07-call-after
+kill -INT "$RECORD_PID" 2>/dev/null || true
+wait "$RECORD_PID" 2>/dev/null || true
+grep -E 'call\.' "$LOG/server.log" | tee "$EVIDENCE/server-log-call.txt" || true
+clause "call start/mute/unmute/end in the server log" "$(grep -q 'call\.' "$EVIDENCE/server-log-call.txt" && echo ok || echo 'no call.* lines (check the server log level)')"
+clause "figure moves" "recording $RECORDING to check"
+
+# ---- Setting reaches a second device
+say "setting: follow the logs as the second device, then change Density in the app"
+bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" follow 120 | tee "$EVIDENCE/second-device-setting.txt" &
+FOLLOW_PID=$!
+sleep 3
+manual "open settings (Ctrl+,), change Density, Save. The second device prints the event within 120 s"
+wait "$FOLLOW_PID" || true
+clause "setting reaches a second device" "$(grep -q 'setting.changed {' "$EVIDENCE/second-device-setting.txt" && echo ok || echo failed)"
+
+say "summary (the release clause is checked by scripts/check-release-fakes.sh)"
+printf '%s\n' "${RESULTS[@]}" | tee "$EVIDENCE/summary.txt"
+echo "evidence: $EVIDENCE"

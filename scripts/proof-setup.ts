@@ -98,7 +98,7 @@ await ask(
   { email, code: await codeFor(before) },
   "signin.accepted",
 );
-await ask(
+const granted = await ask(
   "signin.register",
   {
     kind: "personal",
@@ -108,6 +108,18 @@ await ask(
   },
   "signin.granted",
 );
+// PROOF_ADMIN_FILE: keep the admin device's credential, so a second driver
+// (proof-second-device.ts) can act as this device.
+if (process.env.PROOF_ADMIN_FILE) {
+  await Bun.write(
+    process.env.PROOF_ADMIN_FILE,
+    JSON.stringify({
+      credential: granted.credential,
+      device: granted.device,
+      person: granted.person,
+    }),
+  );
+}
 await ask("setup.household", { household_name: "Proof" }, "setup.saved");
 await ask(
   "setup.ai_provider",
