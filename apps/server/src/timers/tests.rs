@@ -814,6 +814,20 @@ impl RingSettler for RecordingSettler {
     fn acknowledge(&self, notification: &NotificationId) {
         self.0.lock().unwrap().push(notification.clone());
     }
+
+    fn snoozed_until(&self, _notification: &NotificationId) -> Option<Timestamp> {
+        None
+    }
+
+    fn snooze_siblings(&self, _ring: &NotificationId) {}
+
+    fn open_rings(&self) -> Vec<NotificationId> {
+        Vec::new()
+    }
+
+    fn is_open(&self, notification: &NotificationId) -> bool {
+        !self.0.lock().unwrap().contains(notification)
+    }
 }
 
 struct Gated {
@@ -991,7 +1005,8 @@ fn an_acknowledgment_before_the_ring_is_recorded_stops_the_timer() {
         g.acknowledge(&first);
     });
     assert!(listed(&g).is_empty());
-    assert!(g.settled().is_empty());
+    // The other ring of the occurrence is settled with the acknowledged one.
+    assert_eq!(g.settled(), vec![g.sent()[1].clone()]);
     assert_eq!(
         log_kinds(&g.db, &LogId::Household),
         ["timer.set", "timer.rang", "timer.rang", "timer.stopped"]
