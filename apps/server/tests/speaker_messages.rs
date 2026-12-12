@@ -17,6 +17,7 @@ use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Message;
+use heem_protocol::admin::{PersonChanged, SetPersonName};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
@@ -31,7 +32,8 @@ use heem_server::voice::encode_speech;
 use heem_voice::stream::LoudnessGate;
 
 /// How many frames a scripted turn waits for before it is heard.
-const FRAMES_PER_TURN: usize = 3;
+/// More than the 100 frames a kept snippet used to be cut to.
+const FRAMES_PER_TURN: usize = 150;
 
 /// The sample value of the enrolled person's voice.
 const ENROLLED_VOICE: i16 = 5000;
@@ -252,17 +254,24 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
     )
     .await;
     assert_eq!(put.status, 204);
+    let _: PersonChanged = admin
+        .ask(&SetPersonName {
+            person: person.clone(),
+            name: "Ada".to_string(),
+        })
+        .await;
 
     let mut kitchen = household_device(&server, &mut admin, "Kitchen tablet").await;
 
     // 1. The enrolled voice says the wake word and a request: the device is told who.
-    say(&mut kitchen, ENROLLED_VOICE, 6, 4).await;
+    say(&mut kitchen, ENROLLED_VOICE, FRAMES_PER_TURN, 4).await;
     let mut states = Vec::new();
     let recognised =
         wait_for::<SpeakerRecognised>(&mut kitchen, Duration::from_secs(5), &mut states)
             .await
             .expect("speaker.recognised arrives");
     assert_eq!(recognised.person, person);
+    assert_eq!(recognised.name.as_deref(), Some("Ada"));
     assert!(recognised.has_photo);
 
     // 2. A touch on the chip files a report with the wake word snippet.
@@ -288,12 +297,18 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(reports, 1, "one report is filed");
-    assert!(snippet_bytes > 0, "its snippet is kept");
+    // Each stored frame is its length (4 bytes) and its samples (2 bytes each).
+    let stored_frame_bytes = (4 + FRAME_SAMPLES * 2) as i64;
+    assert_eq!(
+        snippet_bytes,
+        FRAMES_PER_TURN as i64 * stored_frame_bytes,
+        "its snippet is the whole utterance said"
+    );
 
     // 3. An unknown voice on another device: the Guest chip. (The speaker of an open
     // conversation stays, so this is a device of its own.)
     let mut hall = household_device(&server, &mut admin, "Hall tablet").await;
-    say(&mut hall, UNKNOWN_VOICE, 6, 4).await;
+    say(&mut hall, UNKNOWN_VOICE, FRAMES_PER_TURN, 4).await;
     let mut states = Vec::new();
     let guest = wait_for::<SpeakerGuest>(&mut hall, Duration::from_secs(5), &mut states).await;
     assert!(guest.is_some(), "speaker.guest arrives: {states:?}");
