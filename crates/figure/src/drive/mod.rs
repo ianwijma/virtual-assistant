@@ -322,7 +322,7 @@ impl FigureDriver {
                     true
                 }
             }
-            TagMoment::AfterAnswer => true,
+            TagMoment::AfterAnswer | TagMoment::AtTextOffset { .. } => true,
         });
         for (tag, lateness) in due {
             self.fire(&tag, Scope::Reply, lateness);
