@@ -494,7 +494,21 @@ const FIGURE_MANIFESTS: [(&str, &str); 3] = [
 /// The tags an assistant may write: the system tags, and the tags of its stored figure.
 /// An assistant with no figure, or a figure whose manifest is not known, gets the system
 /// tags only.
-fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
+pub(crate) fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
+    tag_offer(figure, true)
+}
+
+/// The tags offered to a device: `pause` only when it has a speaker, and the figure's
+/// tags only when it shows a character.
+pub(crate) fn tag_offer_for_device(
+    figure: Option<&AssistantFigure>,
+    capabilities: &heem_protocol::session::Capabilities,
+) -> TagOffer {
+    let figure = figure.filter(|_| capabilities.character.is_some());
+    tag_offer(figure, capabilities.speaker)
+}
+
+fn tag_offer(figure: Option<&AssistantFigure>, device_speaks: bool) -> TagOffer {
     let tags = figure
         .and_then(|figure| {
             FIGURE_MANIFESTS
@@ -510,7 +524,7 @@ fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
                 }
             },
         );
-    TagOffer::new(true, tags)
+    TagOffer::new(device_speaks, tags)
 }
 
 /// Answers the voice loop through the conversation, and tells the summoner how the

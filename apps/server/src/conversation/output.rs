@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
+use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
+use heem_protocol::character::{TagEvent, TagMoment};
+use heem_protocol::voice::{Closed, DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
@@ -26,6 +28,40 @@ pub(super) struct Output {
     pub(super) skip_final_answer: bool,
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
+    /// Cuts the reply tags out of the words, for a typed turn.
+    tagging: Option<Tagging>,
+}
+
+/// The reply tags of a typed turn: cut out of the text, sent when the message is complete.
+struct Tagging {
+    offer: TagOffer,
+    stripper: TagStripper,
+    /// The good tags, held until the answer is complete.
+    kept: Vec<ReplyTag>,
+    /// A good `[[end]]` was in the reply.
+    ended: bool,
+}
+
+impl Tagging {
+    /// Check the tags of a step and keep the good ones. Gives the text to show.
+    fn take(&mut self, step: StrippedPiece) -> String {
+        for placed in step.tags {
+            match self.offer.check(&placed.tag) {
+                Ok(offered) => {
+                    if offered == OfferedTag::System(SystemTag::End) {
+                        self.ended = true;
+                    }
+                    self.kept.push(placed.tag);
+                }
+                Err(refusal) => tracing::warn!(
+                    tag = %placed.tag.name,
+                    reason = ?refusal,
+                    "a tag in the reply was removed"
+                ),
+            }
+        }
+        step.text
+    }
 }
 
 impl Output {
@@ -41,7 +77,24 @@ impl Output {
             asked_approval: false,
             skip_final_answer: false,
             saved_with_calls: String::new(),
+            tagging: None,
         }
+    }
+
+    /// Cut the reply tags out of the words and send them as `character.tag` when the
+    /// answer is complete.
+    pub(super) fn with_tags(&mut self, offer: TagOffer) {
+        self.tagging = Some(Tagging {
+            offer,
+            stripper: TagStripper::new(),
+            kept: Vec::new(),
+            ended: false,
+        });
+    }
+
+    /// The reply ended the conversation with `[[end]]`.
+    pub(super) fn conversation_ended(&self) -> bool {
+        self.tagging.as_ref().is_some_and(|tagging| tagging.ended)
     }
 
     fn send<M: Message>(&self, message: &M) {
@@ -101,6 +154,20 @@ impl Output {
 
     /// A piece of the assistant's answer. The first one starts the speaking state.
     pub(super) fn piece(&mut self, piece: String) {
+        let piece = match &mut self.tagging {
+            Some(tagging) => {
+                let step = tagging.stripper.push(&piece);
+                tagging.take(step)
+            }
+            None => piece,
+        };
+        if piece.is_empty() {
+            return;
+        }
+        self.plain_piece(piece);
+    }
+
+    fn plain_piece(&mut self, piece: String) {
         if !self.speaking {
             self.speaking = true;
             self.state(DeviceState::Speaking);
@@ -114,8 +181,26 @@ impl Output {
 
     /// The answer is complete: send the held piece as the last one.
     pub(super) fn finish(&mut self) {
+        let mut tags = Vec::new();
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+            if let Some(tagging) = &mut self.tagging {
+                tags = std::mem::take(&mut tagging.kept);
+            }
+        }
         if let Some(last) = self.held.take() {
             self.assistant_text(last, true);
+        }
+        for tag in tags {
+            self.send(&TagEvent {
+                tag: tag.name,
+                value: tag.value,
+                moment: TagMoment::AfterAnswer,
+            });
         }
     }
 
@@ -129,11 +214,37 @@ impl Output {
         !self.said.is_empty()
     }
 
+    /// Whether the reply is a complete answer: it has words, or it is a checked `[[end]]`.
+    pub(super) fn has_answered(&mut self) -> bool {
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+        }
+        self.has_said() || self.conversation_ended()
+    }
+
+    /// Tell the device the conversation has closed, so its next line starts a new one.
+    pub(super) fn closed(&self) {
+        self.send(&Closed {});
+    }
+
     /// Something went wrong. When words were already shown, the sentence is added
     /// to the end of that line; otherwise it is the assistant's line. Returns what
     /// the device was shown in the current step, to be saved: the words of earlier
     /// steps are saved with their tool calls already.
     pub(super) fn fail(&mut self, sentence: &str) -> String {
+        // Text the tag parser still holds, such as an unclosed `[[smi`, is settled
+        // first, so the sentence is not swallowed by it.
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+        }
         let shown = if !self.step_said.is_empty() {
             format!("{} {sentence}", self.step_said)
         } else {
@@ -144,7 +255,7 @@ impl Output {
         } else {
             sentence.to_string()
         };
-        self.piece(piece);
+        self.plain_piece(piece);
         self.finish();
         shown
     }
