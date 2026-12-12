@@ -295,17 +295,28 @@ first release. Each has a spoken form.
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
   Next move between them.
-- **The media player's music comes from self-hosted media servers, YouTube
-  and Spotify** (decisions 1207 and 1208). The player's front end is
-  built in the package Cards an assistant composes. "Research: media
-  sources" comes first: it looks at Plex, Jellyfin, open-source
-  self-hostable music servers, YouTube and Spotify, with how music
-  reaches the player from each and whether each one's terms and licence
-  allow GPLv3 and hardware that is sold. A platform whose terms forbid
-  it goes to the owner as a finding. The backend package "Media sources"
-  builds the integrations the research recommends, in the first release,
-  and the player waits for it. Other platforms come after the first
-  release (reading, to confirm).
+- **The media player's music comes from self-hosted media servers and
+  YouTube** (decisions 1207, 1208 and 1522 to 1524). The player's front
+  end is built in the package Cards an assistant composes. The backend
+  package "Media sources" builds the integrations in the first release,
+  and the player waits for it. The research is in
+  [media sources](media-sources.md).
+- **Self-hosted servers: OpenSubsonic and Jellyfin.** One OpenSubsonic
+  integration serves Navidrome, Gonic, LMS, Ampache, Airsonic-Advanced and
+  others. Jellyfin has its own. Both are plain HTTP; no code of those
+  servers is linked, so their licences do not bind Heem. The Heem server
+  adds the login to the stream and passes it on; the login never reaches
+  the device. Plex is left out of the first release and looked at again
+  after it.
+- **YouTube is video only,** by the one route its terms allow: the
+  official search API and YouTube's own embedded player inside the media
+  player card. A person sees the video the whole time, at least 200 by
+  200. There is no audio-only play and no play in the background, and the
+  player is not covered or restyled. The owner of each install brings
+  their own Google API key, kept in the vault. Tools that extract
+  YouTube's streams are not used.
+- Spotify is still being decided in "Research: media sources". Other
+  platforms come after the first release (reading, to confirm).
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -337,10 +348,10 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Reading: platforms other than the self-hosted servers, YouTube and
-  Spotify come to the media player after the first release, not in it.
-- To research: how music reaches the player from those servers, and
-  whether their terms and licences fit (in "Research: media sources").
+- Reading: platforms other than the self-hosted servers and YouTube
+  come to the media player after the first release, not in it.
+- To research: whether Spotify can feed the media player (in "Research:
+  media sources").
 
 - Reading: lists and timers work in full while the server cannot be
   reached, in the clients that store data: the desktop client and the

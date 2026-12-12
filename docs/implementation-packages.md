@@ -1838,7 +1838,7 @@ Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/techni
 
 A building thread. The back end of the media player (decisions 1207 and 1208).
 
-- The integrations the research recommends, in the first release, YouTube and Spotify among them where the owner's choice keeps them: an admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music.
+- The integrations the owner chose (decisions 1522 to 1524), in the first release: OpenSubsonic and Jellyfin by plain HTTP, and YouTube by the official search API plus its embedded player, video only, with the install owner's own Google API key. Plex is not in the first release. Spotify is built where the owner's choice keeps it. An admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music. For the servers, the Heem server adds the login to the stream and passes it on.
 - The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - The tool with which an assistant finds music and puts it in a media player card.
 
@@ -1846,7 +1846,7 @@ Owns: `crates/protocol/src/media.rs`, `apps/server/src/media`, `crates/modules/s
 
 Needs: Research: media sources, Admin backend, S3 AI and tools.
 
-Done when: Against a test instance or test account of each source the owner chose, an admin's test client connects it, an assistant's tool finds a track, and a test device streams it.
+Done when: Against a test instance or test account of each source the owner chose (an OpenSubsonic server, a Jellyfin server, and YouTube with a test API key), an admin's test client connects it, an assistant's tool finds a track, and a test device plays it: streamed by the server for the two servers, in YouTube's embedded player for YouTube.
 
 Design: [a2ui](design/technical/a2ui.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md).
 

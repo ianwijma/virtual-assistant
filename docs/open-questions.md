@@ -534,13 +534,10 @@ product, not a complete study.
 
 ### Clients
 
-69. How does music reach the media player of the composed cards from
-    self-hosted media servers (Plex, Jellyfin, and open-source
-    self-hostable music servers), from YouTube and from Spotify? Which
-    can be integrated, through which interface, and do each one's terms
-    and licence allow GPLv3 and hardware that is sold? Done in the
-    package "Research: media sources"; its recommendation is built by
-    "Media sources" in the first release (decision 1208). [a2ui]
+69. Can Spotify feed the media player of the composed cards, and do its
+    terms allow it? Self-hosted servers and YouTube are decided
+    (decisions 1522 to 1524, in [media sources](design/technical/media-sources.md)).
+    Done in the package "Research: media sources". [a2ui]
 
 ### Described screens, tokens and the repository
 

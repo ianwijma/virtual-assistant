@@ -256,7 +256,7 @@ no shipped program constructs a fake, against
   stage: wallpapers, backups, email and clipboard.
 - **Media:** a research thread on music from self-hosted media servers,
   then a backend thread that builds the chosen integrations for the
-  cards' media player.
+  cards' media player: OpenSubsonic, Jellyfin and YouTube (video only).
 - **Providers:** Claude Code and Codex, the cloud speech services.
 - **Running it:** Tailscale, updates and backups.
 - **Models and notices:** the local speech model and voice, downloaded
@@ -405,9 +405,10 @@ Each is also in [the open questions list](open-questions.md).
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
-- Reading: platforms other than the self-hosted servers, YouTube and
-  Spotify come to the media player after the first release (decisions
-  1207 and 1208 settle the rest). Also in [a2ui](design/technical/a2ui.md).
+- Reading: platforms other than the self-hosted servers and YouTube
+  come to the media player after the first release (decisions 1207,
+  1208 and 1522 to 1524 settle the rest). Also in
+  [a2ui](design/technical/a2ui.md).
 - Reading: a device that is not yet registered reads the rooms list
   only once its code or invite is accepted. Also in
   [pairing](design/technical/server/pairing.md).

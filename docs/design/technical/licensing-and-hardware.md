@@ -143,6 +143,13 @@ Known traps, from the earlier voice assistant:
 - Some speech recognition models have no clear licence.
 - The free weather service it uses is for non-commercial use.
 
+Third-party service terms that bind the product:
+
+- YouTube's developer policies allow selling a device that runs a client of
+  its API, on conditions: the video stays visible, no audio-only or
+  background play, and no API key in open-source code. See
+  [media sources](media-sources.md).
+
 Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
