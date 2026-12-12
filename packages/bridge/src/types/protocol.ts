@@ -1043,7 +1043,11 @@ clause_start_sample: number,
 /**
  * Time from the clause's start, in milliseconds.
  */
-at_ms: number, } | { "kind": "after_answer" };
+at_ms: number, } | { "kind": "at_text_offset", 
+/**
+ * Characters of the reply text as sent, counted in Unicode scalar values, with the tags removed.
+ */
+text_offset_chars: number, } | { "kind": "after_answer" };
 
 export type Ping = Record<string, never>;
 
