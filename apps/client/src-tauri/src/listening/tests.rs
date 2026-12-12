@@ -91,6 +91,42 @@ async fn with_both_off_or_locked_no_audio_leaves_the_device() {
     desk.server.shutdown().await;
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_portal_shortcut_holds_the_microphone_open() {
+    use super::portal::{PortalEvent, on_portal_event};
+    let event = |activated: bool, id: &str| {
+        let shortcut_id = id.to_owned();
+        if activated {
+            PortalEvent::Activated { shortcut_id }
+        } else {
+            PortalEvent::Deactivated { shortcut_id }
+        }
+    };
+    let (desk, control) = desk_with_control().await;
+    control.on_lock_changed(false);
+
+    // Another shortcut does nothing.
+    on_portal_event(&control, event(true, "something-else"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(desk.room.state().opens, 0);
+
+    on_portal_event(&control, event(true, "push-to-talk"));
+    assert!(
+        wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
+        "pressing the key opens the microphone"
+    );
+    assert!(control.state().push_to_talk_held, "the key is held");
+    on_portal_event(&control, event(false, "something-else"));
+    assert!(
+        control.state().push_to_talk_held,
+        "another shortcut does not let go"
+    );
+    on_portal_event(&control, event(false, "push-to-talk"));
+    assert!(!control.state().push_to_talk_held, "letting go closes it");
+    desk.server.shutdown().await;
+}
+
 /// A desk with the real speech models, its listening control, and the
 /// recording of a person's voice. One scripted answer.
 async fn real_desk_with_control() -> (Desk, ListeningControl, Vec<i16>) {

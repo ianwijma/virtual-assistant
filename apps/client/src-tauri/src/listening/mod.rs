@@ -15,6 +15,8 @@
 
 pub mod commands;
 mod lock_check;
+#[cfg(target_os = "linux")]
+mod portal;
 mod shortcut;
 mod store;
 #[cfg(test)]
@@ -140,11 +142,13 @@ pub fn start_in_app(
 ) -> Result<ListeningControl, Box<dyn Error>> {
     let control = ListeningControl::start(store, switch).map_err(|e| e.to_string())?;
     lock_check::start_lock_check(control.clone());
-    if let Some(key) = control.setting().push_to_talk_key
-        && let Err(error) = shortcut::register_push_to_talk(app, &control, &key)
-    {
-        eprintln!("heem: could not set the push-to-talk key {key}: {error}");
-    }
     app.manage(control.clone());
+    // The keys are kept before the stored key is taken: the portal's
+    // background task finds them there.
+    app.manage(shortcut::PushToTalkKeys::choose());
+    if let Some(key) = control.setting().push_to_talk_key {
+        app.state::<shortcut::PushToTalkKeys>()
+            .start(app, &control, &key);
+    }
     Ok(control)
 }

@@ -4,7 +4,8 @@
 
 use tauri::{AppHandle, State};
 
-use super::{ListeningControl, ListeningSetting, shortcut};
+use super::shortcut::PushToTalkKeys;
+use super::{ListeningControl, ListeningSetting};
 
 /// The setting as it is now.
 #[tauri::command]
@@ -22,10 +23,11 @@ pub fn listening_set_always(control: State<'_, ListeningControl>, on: bool) -> R
 
 /// Set the push-to-talk key, or clear it with none.
 #[tauri::command]
-pub fn listening_set_push_to_talk_key(
+pub async fn listening_set_push_to_talk_key(
     app: AppHandle,
     control: State<'_, ListeningControl>,
+    keys: State<'_, PushToTalkKeys>,
     key: Option<String>,
 ) -> Result<(), String> {
-    shortcut::set_push_to_talk_key(&app, &control, key)
+    keys.set(&app, &control, key).await
 }

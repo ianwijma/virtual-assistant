@@ -1,5 +1,12 @@
 //! Push-to-talk on a global shortcut: the microphone is open while the keys
-//! are held.
+//! are held. How the key is taken depends on the desktop, chosen once at
+//! start-up:
+//!
+//! - Windows, macOS and Linux on X11: the app registers the key itself, with
+//!   the Tauri plugin.
+//! - Linux on Wayland: the GlobalShortcuts portal ([`super::portal`]).
+//! - Other Linux desktops (a command bound in the desktop's own settings): not
+//!   built yet.
 
 use std::str::FromStr;
 
@@ -18,10 +25,93 @@ fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
+/// How the push-to-talk key is taken on this desktop.
+pub enum PushToTalkKeys {
+    /// The app registers the key itself, with the Tauri plugin.
+    Plugin,
+    /// The desktop's GlobalShortcuts portal holds the key (Wayland).
+    #[cfg(target_os = "linux")]
+    Portal(super::portal::PortalKeys),
+}
+
+impl PushToTalkKeys {
+    /// The way for this session: the portal on Wayland, the plugin elsewhere.
+    pub fn choose() -> Self {
+        #[cfg(target_os = "linux")]
+        if super::portal::is_wayland_session(
+            std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+            std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+        ) {
+            return Self::Portal(super::portal::PortalKeys::default());
+        }
+        Self::Plugin
+    }
+
+    /// Take the stored key at start-up. A key that cannot be taken is logged
+    /// and left. The portal may wait for the person, so it runs in the
+    /// background.
+    pub fn start(&self, app: &AppHandle, control: &ListeningControl, key: &str) {
+        match self {
+            Self::Plugin => {
+                if let Err(error) = register_push_to_talk(app, control, key) {
+                    eprintln!("heem: could not set the push-to-talk key {key}: {error}");
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Self::Portal(_) => {
+                let (app, control, key) = (app.clone(), control.clone(), key.to_owned());
+                tauri::async_runtime::spawn(async move {
+                    let keys = tauri::Manager::state::<PushToTalkKeys>(&app);
+                    if let Err(error) = keys.bind_portal(&control, &key).await {
+                        eprintln!("heem: could not set the push-to-talk key {key}: {error}");
+                    }
+                });
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn bind_portal(&self, control: &ListeningControl, key: &str) -> Result<(), String> {
+        match self {
+            Self::Portal(portal) => {
+                checked_key_combination(key)?;
+                portal.bind(control, key).await
+            }
+            Self::Plugin => Err("not a portal session".to_owned()),
+        }
+    }
+
+    /// Change the push-to-talk key (None clears it). The new key is taken
+    /// before it is kept; when it cannot be, the old key stays.
+    pub async fn set(
+        &self,
+        app: &AppHandle,
+        control: &ListeningControl,
+        key: Option<String>,
+    ) -> Result<(), String> {
+        match self {
+            Self::Plugin => set_push_to_talk_key(app, control, key),
+            #[cfg(target_os = "linux")]
+            Self::Portal(portal) => {
+                match key.as_deref() {
+                    Some(key) => {
+                        checked_key_combination(key)?;
+                        portal.bind(control, key).await?;
+                    }
+                    None => portal.clear(control).await,
+                }
+                control
+                    .keep_push_to_talk_key(key.as_deref())
+                    .map_err(|error| error.to_string())
+            }
+        }
+    }
+}
+
 /// Make the key hold the microphone open while it is pressed. A key that
 /// another app has taken, or a system that does not allow global keys, is
 /// an error.
-pub fn register_push_to_talk(
+fn register_push_to_talk(
     app: &AppHandle,
     control: &ListeningControl,
     key: &str,
@@ -37,7 +127,7 @@ pub fn register_push_to_talk(
 
 /// Change the push-to-talk key (None clears it). The new key is registered
 /// before it is kept; when it cannot be, the old key stays.
-pub fn set_push_to_talk_key(
+fn set_push_to_talk_key(
     app: &AppHandle,
     control: &ListeningControl,
     key: Option<String>,
