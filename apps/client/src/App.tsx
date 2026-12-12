@@ -36,19 +36,27 @@ bridge.on("session.welcome", (body) => {
   deviceId = body.device;
 });
 
-// The store of this device's settings, made on first use, after the welcome.
+// The store of this device's settings, made on first use after the welcome.
+// Before the welcome nothing is read and nothing is sent.
 function deviceSettingsStore(): SettingsStore {
   let store: SettingsStore | undefined;
   const real = () => {
-    store ??= bridgeSettingsStore(bridge, {
-      type: "device",
-      device: deviceId ?? "",
-    });
+    if (deviceId)
+      store ??= bridgeSettingsStore(bridge, {
+        type: "device",
+        device: deviceId,
+      });
     return store;
   };
   return {
-    load: () => real().load(),
-    save: (changes) => real().save(changes),
+    load: async () => (await real()?.load()) ?? [],
+    save: async (changes) =>
+      (await real()?.save(changes)) ?? {
+        applied: [],
+        refused: [],
+        denied: [],
+        unsent: changes.map((change) => change.change),
+      },
   };
 }
 const settingsStore = deviceSettingsStore();
