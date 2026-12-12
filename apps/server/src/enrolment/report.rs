@@ -249,6 +249,14 @@ pub trait AdminNotices: Send + Sync {
     fn send_wrong_match(&self, notice: WrongMatchNotice);
 }
 
+/// An [`AdminNotices`] that sends nothing. Until Notifications sends the voice match
+/// report to the admins.
+pub struct NoAdminNotices;
+
+impl AdminNotices for NoAdminNotices {
+    fn send_wrong_match(&self, _notice: WrongMatchNotice) {}
+}
+
 /// An [`AdminNotices`] that keeps what it was given, for tests.
 #[derive(Default)]
 pub struct RecordingAdminNotices {

@@ -6,6 +6,7 @@
 //! voiceprint.
 
 mod report;
+pub mod speaker;
 mod store;
 
 #[cfg(test)]
@@ -21,7 +22,7 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 
 pub use report::{
-    AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
+    AdminNotices, DatabaseWrongMatchLog, NoAdminNotices, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
     WrongMatchReport, WrongMatchReportId,
 };

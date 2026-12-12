@@ -197,6 +197,9 @@ struct Runner {
     buffer: Vec<AudioFrame>,
     stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
     stt_events: Option<Stream<'static, SttEvent>>,
+    /// Every frame the open recogniser heard: the audio of the request, for the
+    /// summon check. Cleared when a fresh recogniser opens and after the check.
+    utterance: Vec<AudioFrame>,
     /// The stop listener: a second recogniser that hears every microphone
     /// frame while the device speaks, and only ever acts on the whole
     /// utterance "stop". Open while speaking and not paused.
@@ -263,6 +266,7 @@ impl Runner {
             buffer: Vec::new(),
             stt_audio: None,
             stt_events: None,
+            utterance: Vec::new(),
             stop_audio: None,
             stop_events: None,
             pieces: None,
@@ -441,9 +445,11 @@ impl Runner {
             .await
             .ok();
         self.stt_audio = Some(audio_tx);
+        self.utterance.clear();
     }
 
-    fn send_to_stt(&self, frame: AudioFrame) {
+    fn send_to_stt(&mut self, frame: AudioFrame) {
+        self.utterance.push(frame.clone());
         if let Some(audio) = &self.stt_audio {
             // A closed recogniser has nothing more to hear.
             let _ = audio.unbounded_send(frame);
@@ -631,7 +637,13 @@ impl Runner {
             }
             SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
-                match self.config.summon_check.check(text.trim()).await {
+                let utterance = std::mem::take(&mut self.utterance);
+                match self
+                    .config
+                    .summon_check
+                    .check(text.trim(), &utterance)
+                    .await
+                {
                     SummonVerdict::ForAssistant { request_text } => {
                         self.start_answer(request_text).await?;
                     }

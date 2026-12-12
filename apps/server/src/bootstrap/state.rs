@@ -32,7 +32,10 @@ use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
-use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog};
+use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
+use crate::enrolment::{
+    DatabaseVoiceStore, DatabaseWrongMatchLog, NoAdminNotices, WrongMatchReporter,
+};
 use crate::feedback::{FeedbackService, GitHubIssues};
 use crate::figures::FigureCatalog;
 use crate::identity::{Identity, Permissions, SystemClock};
@@ -40,6 +43,7 @@ use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
 use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
+use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
@@ -125,6 +129,8 @@ pub struct AppState {
     pub voice_store: Arc<DatabaseVoiceStore>,
     /// The reports that someone was taken for another person.
     pub wrong_match_log: Arc<DatabaseWrongMatchLog>,
+    /// Handles a device's report that its speaker was taken for the wrong person.
+    pub speaker_reports: Arc<SpeakerReports>,
     /// The summoning decisions, in the `summoning_decisions` table.
     pub summoning_log: Arc<SqliteSummoningLog>,
     /// Decides whether and where an assistant answers. Time passes for it every 50 ms.
@@ -275,6 +281,18 @@ impl AppState {
             summoning_log.clone(),
         )));
         let voice_store = Arc::new(DatabaseVoiceStore::new(database.clone()));
+        let wrong_match_log = Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone()));
+        let turn_speakers = Arc::new(TurnSpeakers::new());
+        let speaker_reports = Arc::new(SpeakerReports::new(
+            turn_speakers.clone(),
+            WrongMatchReporter::new(
+                wrong_match_log.clone(),
+                Arc::new(NoAdminNotices),
+                clock.clone(),
+            ),
+            SqliteSettingStore::new(database.clone()),
+            clock.clone(),
+        ));
         let wake_sensitivity = Arc::new(RwLock::new(default_wake_sensitivity()));
         let voice = Arc::new(VoiceWiring::new(
             database.clone(),
@@ -283,6 +301,7 @@ impl AppState {
             conversations.clone(),
             summoner.clone(),
             voice_store.clone(),
+            turn_speakers,
             wake_sensitivity.clone(),
         ));
         Ok(Self {
@@ -291,7 +310,8 @@ impl AppState {
             access_log,
             admin_logs,
             voice_store,
-            wrong_match_log: Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone())),
+            wrong_match_log,
+            speaker_reports,
             summoning_log,
             summoner,
             wake_sensitivity,
