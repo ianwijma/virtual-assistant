@@ -133,6 +133,17 @@ impl ConversationStore {
         })
     }
 
+    /// Ends the conversation: the next request starts a new one, whatever the memory.
+    pub fn end(&self, conversation: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
+                params![conversation, i64::MIN],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Who spoke in the conversation (no person means a guest). None when the
     /// conversation is unknown.
     pub fn person_of(&self, conversation: &str) -> Result<Option<Option<PersonId>>, PortError> {

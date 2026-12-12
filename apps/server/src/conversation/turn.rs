@@ -86,7 +86,10 @@ impl Conversations {
         // the text and sent as `character.tag` when the message is complete.
         let mut tag_section = String::new();
         if let Ok(Some(assistant)) = self.assistants.get(&typed.assistant) {
-            let offer = crate::bootstrap::voice_session::tag_offer_for(assistant.figure.as_ref());
+            let offer = crate::bootstrap::voice_session::tag_offer_for_device(
+                assistant.figure.as_ref(),
+                &from.capabilities,
+            );
             tag_section = offer.prompt_section();
             out.with_tags(offer);
         }
@@ -148,13 +151,13 @@ impl Conversations {
         };
         if failed {
             let shown = out.fail(FAILED_SENTENCE);
-            if let Some(conversation) = conversation {
-                self.save_said(from, &conversation, &shown);
+            if let Some(conversation) = &conversation {
+                self.save_said(from, conversation, &shown);
                 // An approval stored before the failure still waits: count from here.
                 if out.asked_approval
                     && let Some(hook) = self.reminder_hook.get()
                 {
-                    let _ = hook.turn_ended(&conversation, from.actor.person.as_ref(), true);
+                    let _ = hook.turn_ended(conversation, from.actor.person.as_ref(), true);
                 }
             }
         } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
@@ -169,6 +172,14 @@ impl Conversations {
                 // Its own new line, right after the answer.
                 out.reminder_text(line, sentence);
             }
+        }
+        // A spoken `[[end]]` ends the conversation: the next request starts a new one.
+        if !failed
+            && out.conversation_ended()
+            && let Some(conversation) = &conversation
+            && let Err(error) = self.store.end(conversation)
+        {
+            tracing::warn!("the conversation was not ended: {error}");
         }
         out.state(DeviceState::Idle);
         spoken_reminder

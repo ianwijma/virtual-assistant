@@ -1215,7 +1215,8 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
         .unwrap();
     let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
         AiEvent::Text("Hello [[pau".to_string()),
-        AiEvent::Text("se:300]] there.".to_string()),
+        AiEvent::Text("se:300]] there.[[en".to_string()),
+        AiEvent::Text("d]]".to_string()),
         AiEvent::Done {
             stop: StopReason::Finished,
         },
@@ -1233,6 +1234,10 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
         capabilities: Capabilities::default(),
     };
     let sink = Arc::new(Collect::default());
+    let before = conversations
+        .store
+        .continue_or_start(&assistant.id, None, Duration::from_secs(300))
+        .unwrap();
     conversations
         .typed(
             origin,
@@ -1243,6 +1248,8 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
             sink.clone(),
         )
         .await;
+    // `[[end]]` ends the conversation.
+    assert!(conversations.has_stopped(&before).unwrap());
     let envelopes = sink.0.lock().unwrap();
     let shown: String = envelopes
         .iter()
@@ -1259,7 +1266,24 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
                 .ok()
         })
         .collect();
+    // No speaker: the pause is not on offer and is removed.
     assert_eq!(tags.len(), 1);
-    assert_eq!(tags[0].tag, "pause");
-    assert_eq!(tags[0].value.as_deref(), Some("300"));
+    assert_eq!(tags[0].tag, "end");
+}
+
+#[test]
+fn a_failure_sentence_is_not_swallowed_by_an_open_tag() {
+    use heem_core::character::TagOffer;
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(false, None));
+    out.piece("Here is [[smi".to_string());
+    out.fail("Sorry.");
+    let envelopes = sink.0.lock().unwrap();
+    let shown: String = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<VoiceText>()?.ok())
+        .map(|text| text.append)
+        .collect();
+    assert!(shown.ends_with("Sorry."), "{shown}");
 }

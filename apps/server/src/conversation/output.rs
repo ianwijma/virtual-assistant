@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use heem_core::character::{ReplyTag, StrippedPiece, TagOffer, TagStripper};
+use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
 use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
@@ -38,6 +38,8 @@ struct Tagging {
     stripper: TagStripper,
     /// The good tags, held until the answer is complete.
     kept: Vec<ReplyTag>,
+    /// A good `[[end]]` was in the reply.
+    ended: bool,
 }
 
 impl Tagging {
@@ -45,7 +47,12 @@ impl Tagging {
     fn take(&mut self, step: StrippedPiece) -> String {
         for placed in step.tags {
             match self.offer.check(&placed.tag) {
-                Ok(_) => self.kept.push(placed.tag),
+                Ok(offered) => {
+                    if offered == OfferedTag::System(SystemTag::End) {
+                        self.ended = true;
+                    }
+                    self.kept.push(placed.tag);
+                }
                 Err(refusal) => tracing::warn!(
                     tag = %placed.tag.name,
                     reason = ?refusal,
@@ -81,7 +88,13 @@ impl Output {
             offer,
             stripper: TagStripper::new(),
             kept: Vec::new(),
+            ended: false,
         });
+    }
+
+    /// The reply ended the conversation with `[[end]]`.
+    pub(super) fn conversation_ended(&self) -> bool {
+        self.tagging.as_ref().is_some_and(|tagging| tagging.ended)
     }
 
     fn send<M: Message>(&self, message: &M) {
@@ -206,6 +219,15 @@ impl Output {
     /// the device was shown in the current step, to be saved: the words of earlier
     /// steps are saved with their tool calls already.
     pub(super) fn fail(&mut self, sentence: &str) -> String {
+        // Text the tag parser still holds, such as an unclosed `[[smi`, is settled
+        // first, so the sentence is not swallowed by it.
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+        }
         let shown = if !self.step_said.is_empty() {
             format!("{} {sentence}", self.step_said)
         } else {
@@ -216,7 +238,7 @@ impl Output {
         } else {
             sentence.to_string()
         };
-        self.piece(piece);
+        self.plain_piece(piece);
         self.finish();
         shown
     }
