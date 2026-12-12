@@ -16,6 +16,15 @@ export function useSession(bridge: Bridge): SessionFacts {
   const [facts, setFacts] = useState<SessionFacts>({ signedIn: false });
   useEffect(() => {
     const stops = [
+      // The identity the device kept from its last sign-in answers offline:
+      // it stands in until a live welcome, grant or assignment names it.
+      bridge.on("device_copy.identity", (body) =>
+        setFacts((current) => ({
+          ...current,
+          personId: current.personId ?? body.person_id,
+          assistantId: current.assistantId ?? body.assistant_id,
+        })),
+      ),
       bridge.on("session.welcome", (body) =>
         setFacts((current) => ({
           ...current,
@@ -46,6 +55,7 @@ export function useSession(bridge: Bridge): SessionFacts {
         }));
       }),
     ];
+    bridge.send("device_copy.identity_read", {});
     return () => {
       for (const stop of stops) stop();
     };
