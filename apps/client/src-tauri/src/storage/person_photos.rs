@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use heem_core::ports::PortError;
 use rusqlite::{OptionalExtension, params};
 
+use super::signed_in_device::SignedInGeneration;
 use super::{DeviceStore, port_error};
 
 /// Now, in milliseconds since 1970.
@@ -34,13 +35,18 @@ fn io_error(error: std::io::Error) -> PortError {
 }
 
 impl DeviceStore {
-    /// Keep a person's photo, replacing the one kept before.
+    /// Keep a person's photo, replacing the one kept before. The photo belongs
+    /// to the sign-in `generation`: the row is written only when that sign-in is
+    /// still the kept one, checked in the same step as the write, so a fetch that
+    /// outlived a forget or a server switch cannot bring a photo back. `Ok(false)`
+    /// when the sign-in is no longer the one.
     pub fn keep_person_photo(
         &self,
+        generation: Option<&SignedInGeneration>,
         person_id: &str,
         content_type: &str,
         photo_bytes: &[u8],
-    ) -> Result<(), PortError> {
+    ) -> Result<bool, PortError> {
         if !is_token(person_id) {
             return Err(PortError::other("person photo: not an id"));
         }
@@ -65,7 +71,28 @@ impl DeviceStore {
             return Err(io_error(error));
         }
         let byte_size = i64::try_from(photo_bytes.len()).unwrap_or(i64::MAX);
-        self.lock()?
+        let connection = self.lock()?;
+        let signed_in: bool = connection
+            .query_row("SELECT EXISTS (SELECT 1 FROM kept_sign_in)", [], |row| {
+                row.get(0)
+            })
+            .map_err(port_error)?;
+        let now_kept: Option<(String, i64)> = connection
+            .query_row(
+                "SELECT device_id, signed_in_at FROM signed_in_device WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(port_error)?;
+        let same = now_kept.as_ref().map(|(device, at)| (device.as_str(), *at))
+            == generation.map(|kept| (kept.device.0.as_str(), kept.signed_in_at_ms));
+        if !signed_in || !same {
+            drop(connection);
+            let _ = std::fs::remove_file(self.person_photos_folder.join(&file_name));
+            return Ok(false);
+        }
+        connection
             .execute(
                 "INSERT OR REPLACE INTO person_photos \
                  (person_id, content_type, file_name, byte_size, fetched_at_ms) \
@@ -73,7 +100,7 @@ impl DeviceStore {
                 params![person_id, content_type, file_name, byte_size, now_ms()],
             )
             .map_err(port_error)?;
-        Ok(())
+        Ok(true)
     }
 
     /// The kept photo of a person: its media type and bytes. `Ok(None)` when none
