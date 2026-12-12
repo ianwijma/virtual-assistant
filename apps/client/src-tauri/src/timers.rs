@@ -349,8 +349,8 @@ pub fn start(
     notice: Arc<crate::device_copy::TimersNotice>,
 ) -> Result<(), Box<dyn Error>> {
     keep_device_ids(app, store.clone());
-    let runner = DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone())))
-        .with_notice(notice);
+    let runner =
+        DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone()))).with_notice(notice);
     tauri::async_runtime::spawn_blocking(move || {
         loop {
             if let Err(error) = futures::executor::block_on(runner.step(now(), &system_calendar()))

@@ -270,12 +270,12 @@ fn relay_core_with(
     Ok((core, store))
 }
 
+/// The relay core, its device store and the device's copy the page reads.
+type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
+
 /// Like [`relay_core_with`], and the device's copy the page reads
 /// (`device_copy.*`), which the relay answers from.
-fn relay_core_with_copy(
-    data_dir: &Path,
-    voice: VoiceTaps,
-) -> Result<(RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>), Box<dyn Error>> {
+fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, Box<dyn Error>> {
     let file = stored_server::path(data_dir);
     let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);

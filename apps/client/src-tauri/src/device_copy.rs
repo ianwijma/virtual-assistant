@@ -27,6 +27,7 @@ use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+use heem_protocol::Envelope;
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
     DevicePeople, DevicePeopleRead, DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingSave,
@@ -36,7 +37,6 @@ use heem_protocol::device_copy::{
 use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
 use heem_protocol::sync::{Change, LogEvent, PushResult};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
-use heem_protocol::Envelope;
 
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
@@ -207,11 +207,12 @@ impl DeviceCopy {
     }
 
     async fn save(&self, save: DeviceSettingSave) -> DeviceSettingSaved {
-        let outcome = self.try_save(&save).await.unwrap_or_else(|error| {
-            DeviceSettingSaveOutcome::Denied {
-                reason: format!("not saved: {error}"),
-            }
-        });
+        let outcome =
+            self.try_save(&save)
+                .await
+                .unwrap_or_else(|error| DeviceSettingSaveOutcome::Denied {
+                    reason: format!("not saved: {error}"),
+                });
         DeviceSettingSaved {
             owner: save.owner,
             setting_key: save.setting_key,
@@ -219,7 +220,10 @@ impl DeviceCopy {
         }
     }
 
-    async fn try_save(&self, save: &DeviceSettingSave) -> Result<DeviceSettingSaveOutcome, PortError> {
+    async fn try_save(
+        &self,
+        save: &DeviceSettingSave,
+    ) -> Result<DeviceSettingSaveOutcome, PortError> {
         let owner = owner_for_core(&save.owner);
         let data = SettingChanged {
             owner: owner.clone(),
@@ -365,4 +369,247 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         state: serde_json::from_value(name(timer.timer_state.as_str())).ok()?,
         remaining_ms: timer.remaining_ms,
     })
+}
+
+/// Two devices of the real server in this process, each with its own relay core
+/// and device store: what one saves the other reads after sync.
+#[cfg(all(test, desktop))]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use heem_core::notifications::schedule::FixedOffsetCalendar;
+    use heem_protocol::Message;
+    use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+    use heem_protocol::setup::SetupSaved;
+    use heem_protocol::signin::Granted;
+    use heem_protocol::timers::{TIMER_SET, TimerKind};
+    use heem_server::{ServerConfig, start};
+    use serde_json::json;
+
+    use super::*;
+    use crate::discovery::joined::{SmtpSink, Ui};
+    use crate::timers::{DesktopTimers, RingSink, Ringing};
+
+    struct Silent;
+
+    impl RingSink for Silent {
+        fn ring(&self, _ringing: Ringing) {}
+    }
+
+    fn now() -> Timestamp {
+        let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        Timestamp(i64::try_from(elapsed.as_millis()).unwrap())
+    }
+
+    /// A device of the household: its core, its page, its store and its id.
+    struct Device {
+        ui: Ui,
+        store: Arc<DeviceStore>,
+        copy: Arc<DeviceCopy>,
+        id: DeviceId,
+        person: PersonId,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn pair(address: &str, key: &str, sink: &SmtpSink) -> Device {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        ui.connect(address, Some(key)).await;
+        ui.sign_in(sink).await;
+        let granted: Granted = ui
+            .ask(
+                "signin.register",
+                json!({
+                    "kind": "personal",
+                    "form": "desktop",
+                    "name": "Desk",
+                    "capabilities": { "screen": true, "text_input": true },
+                }),
+            )
+            .await;
+        store
+            .keep_signed_in_device(&granted.device, now().0)
+            .unwrap();
+        Device {
+            ui,
+            store,
+            copy,
+            id: granted.device,
+            person: granted.person.expect("a personal device has a person"),
+            _dir: dir,
+        }
+    }
+
+    /// Ask until the answer holds what is looked for (sync is not instant).
+    async fn until<M: Message>(device: &mut Device, kind: &str, found: impl Fn(&M) -> bool) -> M {
+        for _ in 0..100 {
+            let answer: M = device.ui.ask(kind, json!({})).await;
+            if found(&answer) {
+                return answer;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("{kind} never held what was looked for");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_saved_setting_and_a_timer_reach_the_other_device() {
+        let data = tempfile::tempdir().unwrap();
+        let mut config = ServerConfig::new(data.path());
+        config.https_port = 0;
+        config.http_port = 0;
+        config.announce_on_mdns = false;
+        let server = start(config).await.expect("the server starts");
+        let sink = SmtpSink::start().await;
+        let address = format!("127.0.0.1:{}", server.https_addr.port());
+        let key = server.server_key_fingerprint.clone();
+
+        // Device 1 is the first: it sets the mail account up, then pairs.
+        let dir = tempfile::tempdir().unwrap();
+        let (core, store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        ui.connect(&address, Some(&key)).await;
+        let _: SetupSaved = ui
+            .ask(
+                "setup.mail_account",
+                json!({
+                    "host": "127.0.0.1", "port": sink.port, "security": "none",
+                    "username": "", "password": "", "from_address": "heem@example.org",
+                }),
+            )
+            .await;
+        ui.sign_in(&sink).await;
+        let granted: Granted = ui
+            .ask(
+                "signin.register",
+                json!({
+                    "kind": "personal", "form": "desktop", "name": "Desk",
+                    "capabilities": { "screen": true, "text_input": true },
+                }),
+            )
+            .await;
+        store
+            .keep_signed_in_device(&granted.device, now().0)
+            .unwrap();
+        let mut one = Device {
+            ui,
+            store,
+            copy,
+            id: granted.device,
+            person: granted.person.expect("a personal device has a person"),
+            _dir: dir,
+        };
+        let mut two = pair(&address, &key, &sink).await;
+
+        // Device 1 saves a household setting: the server applies it.
+        let saved: DeviceSettingSaved = one
+            .ui
+            .ask(
+                "device_copy.setting_save",
+                json!({
+                    "owner": { "type": "household" },
+                    "setting_key": "interface_language",
+                    "value": "en",
+                }),
+            )
+            .await;
+        let DeviceSettingSaveOutcome::Applied { version } = saved.outcome else {
+            panic!("not applied: {:?}", saved.outcome);
+        };
+
+        // Device 2 reads it, with that version, after sync.
+        let settings: DeviceSettings = until(
+            &mut two,
+            "device_copy.settings_read",
+            |s: &DeviceSettings| !s.settings.is_empty(),
+        )
+        .await;
+        assert_eq!(settings.settings[0].setting_key, "interface_language");
+        assert_eq!(settings.settings[0].value, json!("en"));
+        assert_eq!(settings.settings[0].version, version);
+
+        // A save based on an older version is refused with the current value.
+        let stale: DeviceSettingSaved = two
+            .ui
+            .ask(
+                "device_copy.setting_save",
+                json!({
+                    "owner": { "type": "household" },
+                    "setting_key": "interface_language",
+                    "value": "nl",
+                    "based_on_version": 0,
+                }),
+            )
+            .await;
+        match stale.outcome {
+            DeviceSettingSaveOutcome::Refused {
+                current_value,
+                current_version,
+                ..
+            } => {
+                assert_eq!(current_value, json!("en"));
+                assert_eq!(current_version, version);
+            }
+            other => panic!("not refused: {other:?}"),
+        }
+
+        // Device 2 pushes a timer; device 1 takes it into its copy and reads it.
+        let timer_id = "0f5e3a52-1c7d-4a3e-9d0e-1f6a9a7b8c01";
+        let set = TimerSet {
+            timer_id: heem_protocol::ids::TimerId(timer_id.into()),
+            kind: TimerKind::Timer,
+            label: "eggs".into(),
+            set_by: Some(two.person.clone()),
+            set_on: two.id.clone(),
+            ring_on: None,
+            duration_ms: Some(3_600_000),
+            minute_of_day: None,
+            repeat_days: Vec::new(),
+            started_at: Some(now()),
+            next_due_at: None,
+        };
+        SyncClient::new(two.store.sync_stores())
+            .change(Change {
+                change: ChangeId("set-eggs".into()),
+                // Timers and alarms are the household's.
+                log: LogId::Household,
+                record_key: Some(format!("timer:{timer_id}")),
+                based_on: None,
+                kind: TIMER_SET.into(),
+                data: serde_json::to_value(&set).unwrap(),
+            })
+            .await
+            .unwrap();
+        let fired = Arc::new(AtomicUsize::new(0));
+        let notice = one.copy.timers_notice();
+        notice.set({
+            let fired = fired.clone();
+            move || {
+                fired.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let runner =
+            DesktopTimers::new(one.store.clone(), Arc::new(Silent)).with_notice(notice.clone());
+        let mut timers = DeviceTimers { timers: vec![] };
+        for _ in 0..100 {
+            runner
+                .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
+                .await
+                .unwrap();
+            timers = one.ui.ask("device_copy.timers_read", json!({})).await;
+            if !timers.timers.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(timers.timers.len(), 1);
+        assert_eq!(timers.timers[0].timer.label, "eggs");
+        assert_eq!(timers.timers[0].timer.set_on, two.id);
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
+
+        server.shutdown().await;
+    }
 }
