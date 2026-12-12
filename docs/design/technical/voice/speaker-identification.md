@@ -268,3 +268,12 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- Where does the chip's name come from? The server stores no person's
+  name, so `speaker.recognised` leaves it out for now.
+  Suggested answer: the people module stores a person's name, set on
+  their page (decision 519), in a package of its own. Until then the
+  chip shows the photo alone.
+- Which part of the utterance is the wake word snippet? The speech to
+  text gives no word times.
+  Suggested answer: the first two seconds of the utterance that was
+  matched.
