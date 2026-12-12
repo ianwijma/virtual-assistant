@@ -1385,7 +1385,7 @@ Design: [web-admin](design/technical/clients/web-admin.md), [vault](design/techn
 A building thread. Follow-up to Speaker match: its enrolment stores are in memory and lose everything on a restart.
 
 - The enrolment recordings, the voiceprints and the enrolment attempts stored in database tables, as blobs, in place of the memory store.
-- The wrong-match reports with their snippet, the whole utterance that was matched (wake word and request, decision 1523), in a table; a snippet is removed with its notice, or after 30 days at the latest.
+- The wrong-match reports with their snippet, the whole utterance that was matched (wake word and request, decision 1532), in a table; a snippet is removed with its notice, or after 30 days at the latest.
 - A person deletes their own recordings and voiceprint in one transaction.
 - A migration folder of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
 
@@ -1611,7 +1611,7 @@ Design: [harness core](design/technical/harness/core.md), [assistants](design/te
 A building thread. A backend package: Speaker match is server-side only, and no message tells a household device who was recognised or carries a wrong-match report back (`crates/protocol/src/voice.rs` has none; `VoiceMatchReport` is only a notification kind).
 
 - The message that tells a household device, for the current turn, the recognised person's name, photo and accent, or that the speaker is a guest, for the chip and the Guest chip of the tablet design.
-- The wrong-match report a person sends with a touch on the chip, stored by Voices kept with its snippet: the whole utterance that was matched (decision 1523).
+- The wrong-match report a person sends with a touch on the chip, stored by Voices kept with its snippet: the whole utterance that was matched (decision 1532).
 - In a file of its own (`crates/protocol/src/speaker.rs`); the handling in the enrolment module, through a small pull request there, since Speaker match and Voices kept own it.
 
 - The wrong-match report reaches the server through the connection's dispatch, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
