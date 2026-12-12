@@ -341,10 +341,10 @@ recovery_stage() {
   say "recovery: restarting the server"
   kill -TERM "$SERVER_PID" 2>/dev/null || true
   wait_for 30 "the server to stop" '! kill -0 "$SERVER_PID"' || kill -9 "$SERVER_PID" 2>/dev/null || true
-  # The server stays down until the phone has had no connection for 35 s: the
+  # The server stays down until the phone has had no connection for 20 s: the
   # ongoing notification must then say it is trying again.
   local stopped_at=$SECONDS
-  sleep $((35 - (SECONDS - stopped_at)))
+  sleep $((20 - (SECONDS - stopped_at)))
   check_ongoing_title reconnecting "No connection to the server. Trying again…" || return 1
   # The server log has no line for a device that connects: its connection on the
   # server's own port is what shows the device is back.

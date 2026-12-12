@@ -141,6 +141,7 @@ class VoiceService : Service() {
     active = null
     microphoneThread?.interrupt()
     playbackThread?.interrupt()
+    mainHandler.removeCallbacks(noConnectionCheck)
     releaseWakeLock()
     super.onDestroy()
   }
@@ -610,7 +611,7 @@ class VoiceService : Service() {
     private const val RECREATE_TRIES = 2
     private const val MAX_RECOVERIES = 3
 
-    private const val NO_CONNECTION_MILLIS = 30_000L
+    private const val NO_CONNECTION_MILLIS = 10_000L
     private const val TITLE_LISTENING = "Listening"
     private const val TITLE_NO_CONNECTION = "No connection to the server. Trying again…"
 
