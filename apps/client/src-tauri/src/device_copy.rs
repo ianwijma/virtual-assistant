@@ -22,6 +22,7 @@ use futures::channel::oneshot;
 use futures::future::{Either, select};
 use futures_timer::Delay;
 use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply};
+use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
@@ -30,11 +31,12 @@ use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::Envelope;
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
-    DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto, DevicePersonPhotoRead,
-    DeviceSettingSave, DeviceSettingSaveOutcome, DeviceSettingSaved, DeviceSettingValue,
-    DeviceSettings, DeviceSettingsRead, DeviceTimers, DeviceTimersRead,
+    DeviceFigurePackage, DeviceFigurePackageRead, DevicePeople, DevicePeopleRead, DevicePerson,
+    DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingSave, DeviceSettingSaveOutcome,
+    DeviceSettingSaved, DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceTimers,
+    DeviceTimersRead,
 };
-use heem_protocol::ids::{ChangeId, LogId, PersonId, Seq, Version};
+use heem_protocol::ids::{AssistantId, ChangeId, LogId, PersonId, Seq, Version};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{Change, LogEvent, PushResult};
@@ -357,7 +359,37 @@ impl DeviceCopyHost for DeviceCopy {
         if let Some(Ok(read)) = message.decode::<DevicePersonPhotoRead>() {
             return DeviceCopyReply::of(&self.photo(read.person_id).await);
         }
+        if let Some(Ok(read)) = message.decode::<DeviceFigurePackageRead>() {
+            return DeviceCopyReply::of(&self.figure_package(read.assistant_id));
+        }
         None
+    }
+}
+
+impl DeviceCopy {
+    /// The figure package kept for an assistant: the hash the assistant is told
+    /// to show, and the zip kept under it. Both are absent when the assistant
+    /// shows the sound wave or its package is not kept.
+    fn figure_package(&self, assistant_id: AssistantId) -> DeviceFigurePackage {
+        let found = self
+            .store
+            .assistant_figures()
+            .into_iter()
+            .find(|figure| figure.assistant_id == assistant_id)
+            .and_then(|figure| figure.figure)
+            .and_then(|figure| {
+                let bytes = self.store.stored(&figure.package_hash)?;
+                Some((figure.package_hash, bytes))
+            });
+        let (package_hash, package_base64) = match found {
+            Some((hash, bytes)) => (Some(hash), Some(STANDARD.encode(bytes))),
+            None => (None, None),
+        };
+        DeviceFigurePackage {
+            assistant_id,
+            package_hash,
+            package_base64,
+        }
     }
 }
 
@@ -476,6 +508,58 @@ mod tests {
             id: granted.device,
             person: granted.person.expect("a personal device has a person"),
             _dir: dir,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_kept_figure_package_of_an_assistant_is_answered() {
+        use heem_core::figures::port::StoredFigurePackage;
+        use heem_protocol::MessageIds;
+        use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (_core, store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let hash = "ab12".to_owned();
+        store.keep(
+            StoredFigurePackage {
+                package_hash: hash.clone(),
+                figure_id: "axolotl".into(),
+                figure_version: "1".into(),
+            },
+            vec![0, 1, 2],
+        );
+        store.replace_assistant_figures(&[
+            AssistantFigure {
+                assistant_id: AssistantId("a1".into()),
+                figure: Some(FigurePackageRef {
+                    figure_id: "axolotl".into(),
+                    figure_version: "1".into(),
+                    package_hash: hash.clone(),
+                    choices: Default::default(),
+                }),
+            },
+            AssistantFigure {
+                assistant_id: AssistantId("a2".into()),
+                figure: None,
+            },
+        ]);
+        let mut ids = MessageIds::new();
+        for (assistant, found) in [("a1", true), ("a2", false), ("a3", false)] {
+            let read = DeviceFigurePackageRead {
+                assistant_id: AssistantId(assistant.into()),
+            };
+            let envelope = Envelope::new(ids.next(), &read).unwrap();
+            let reply = copy.answer(&envelope).await.unwrap();
+            assert_eq!(reply.kind, "device_copy.figure_package");
+            let package: DeviceFigurePackage = serde_json::from_value(reply.body).unwrap();
+            assert_eq!(package.package_hash.is_some(), found);
+            if found {
+                assert_eq!(package.package_hash.as_deref(), Some("ab12"));
+                assert_eq!(package.package_base64.as_deref(), Some("AAEC"));
+            } else {
+                assert_eq!(package.package_base64, None);
+            }
         }
     }
 
