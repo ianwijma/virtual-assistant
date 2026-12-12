@@ -4,6 +4,7 @@ mod clock;
 mod device_forms;
 mod devices;
 mod household;
+mod household_people;
 mod names;
 mod people;
 mod permission;

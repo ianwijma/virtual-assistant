@@ -1,9 +1,9 @@
 import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
-import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./safe-area.css";
+import "./styles.css";
 
 // No StrictMode: the walk through the screens runs its steps once.
 // The walk is for development builds only.

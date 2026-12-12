@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CARD_STAY_MS, createCardShelf } from "./cardShelf";
-import { fakeNotificationFeed, sampleQuestion, sampleReminder } from "./feed";
+import {
+  fakeNotificationFeed,
+  sampleQuestion,
+  sampleReminder,
+} from "./feed.fake";
 import { createNotificationHistory } from "./history";
 
 beforeEach(() => {
@@ -17,6 +21,10 @@ function wired() {
   feed.onDelivered(({ notification }) => {
     history.add(notification);
     shelf.add(notification);
+  });
+  feed.onRemoved(({ notification_id }) => {
+    history.remove(notification_id);
+    shelf.dismiss(notification_id);
   });
   return { feed, shelf, history };
 }
@@ -63,4 +71,44 @@ test("the newest card is first, and dismiss removes one", () => {
   ]);
   shelf.dismiss(sampleQuestion.notification_id);
   expect(shelf.cards()).toHaveLength(1);
+});
+
+test("a settled change dismisses the card, and an unseen change is listed", () => {
+  const { feed, shelf, history } = wired();
+  feed.onChanged(({ notification }) => {
+    history.update(notification);
+    shelf.update(notification);
+  });
+  feed.deliver(sampleQuestion);
+  feed.change({ ...sampleQuestion, section: "settled" });
+  expect(shelf.cards()).toHaveLength(0);
+  expect(history.all()[0]?.section).toBe("settled");
+  feed.change(sampleReminder);
+  expect(history.all()).toHaveLength(2);
+  expect(shelf.cards()).toHaveLength(0);
+});
+
+test("an ordinary update keeps the card's timer, and an unseen change is placed by arrival", () => {
+  const shelf = createCardShelf();
+  shelf.add(sampleReminder);
+  vi.advanceTimersByTime(7000);
+  shelf.update({ ...sampleReminder, title: "changed" });
+  vi.advanceTimersByTime(1000);
+  expect(shelf.cards()).toHaveLength(0);
+
+  const history = createNotificationHistory();
+  history.add({ ...sampleQuestion, arrived_at: 2000 });
+  history.update({ ...sampleReminder, arrived_at: 1000 });
+  expect(history.all().map((n) => n.notification_id)).toEqual([
+    sampleQuestion.notification_id,
+    sampleReminder.notification_id,
+  ]);
+});
+
+test("a removed notification takes its card and history entry away", () => {
+  const { feed, shelf, history } = wired();
+  feed.deliver(sampleQuestion);
+  feed.remove(sampleQuestion.notification_id);
+  expect(shelf.cards()).toHaveLength(0);
+  expect(history.all()).toHaveLength(0);
 });
