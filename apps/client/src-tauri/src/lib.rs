@@ -9,6 +9,7 @@
 mod device_copy;
 #[cfg(desktop)]
 mod discovery;
+#[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
 mod storage;
@@ -23,10 +24,12 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+#[cfg(debug_assertions)]
 use fake_core::FakeCore;
 use heem_bridge::Bridge;
 use heem_bridge::native_network::PinnedNetwork;
 use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
+#[cfg(debug_assertions)]
 use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
@@ -44,10 +47,8 @@ use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 /// screens, for screenshots. Empty or `1` is the plain walk, anything else
 /// names a variant, such as `refused` or `household`. In development builds
 /// only: a release always opens the plain page.
+#[cfg(debug_assertions)]
 fn page() -> String {
-    if !cfg!(debug_assertions) {
-        return "index.html".to_owned();
-    }
     match std::env::var("HEEM_CLIENT_WALK") {
         Err(_) => "index.html".to_owned(),
         Ok(walk) if walk.is_empty() || walk == "1" => "index.html?walk".to_owned(),
@@ -55,19 +56,30 @@ fn page() -> String {
     }
 }
 
+#[cfg(not(debug_assertions))]
+fn page() -> String {
+    "index.html".to_owned()
+}
+
 /// Whether the fake core answers: for a walk, or when asked for. In
 /// development builds only: a release always uses the real core.
+#[cfg(debug_assertions)]
 fn use_fake_core() -> bool {
-    cfg!(debug_assertions)
-        && (std::env::var_os("HEEM_CLIENT_WALK").is_some()
-            || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1"))
+    std::env::var_os("HEEM_CLIENT_WALK").is_some()
+        || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1")
+}
+
+#[cfg(not(debug_assertions))]
+fn use_fake_core() -> bool {
+    false
 }
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The bridge in front of the fake core.
+/// The bridge in front of the fake core. Development builds only.
+#[cfg(debug_assertions)]
 fn fake_bridge() -> Bridge {
     let run = futures::executor::block_on(reference_conversation())
         .expect("the reference conversation runs");
@@ -382,9 +394,16 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
+            #[cfg(debug_assertions)]
             let bridge = if fake {
                 fake_bridge()
             } else {
+                relay_bridge(app)?
+            };
+            #[cfg(not(debug_assertions))]
+            let bridge = {
+                // `fake` is false in a release: no fake core is built.
+                let _ = fake;
                 relay_bridge(app)?
             };
             heem_bridge::tauri::attach(app.handle(), bridge);

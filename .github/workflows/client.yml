@@ -96,6 +96,13 @@ jobs:
         working-directory: apps/client
         run: bun run build
 
+      - name: The release build holds no fakes
+        run: bash scripts/check-release-fakes.sh
+
+      - name: The release app builds without the fake core
+        working-directory: apps/client/src-tauri
+        run: cargo check --locked --release
+
       - name: Formatting
         working-directory: apps/client/src-tauri
         run: cargo fmt --check
