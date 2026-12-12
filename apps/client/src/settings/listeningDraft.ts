@@ -45,13 +45,29 @@ export function shownListening(saved: ListeningStatus, draft: ListeningDraft) {
   };
 }
 
-/** Saves the keys when they changed, then the switch when it changed. */
+/**
+ * Saves the switch first, so turning listening off never waits for the keys,
+ * then the keys, each on its own. Rejects with the first failure after both
+ * were tried; a field that failed stays in the draft at the re-read.
+ */
 export async function saveListening(
   api: ListeningApi,
   draft: ListeningDraft,
 ): Promise<void> {
-  if (draft.pushToTalkKeys !== undefined)
-    await api.setKeys(draft.pushToTalkKeys);
-  if (draft.alwaysListeningOn !== undefined)
-    await api.setAlways(draft.alwaysListeningOn);
+  let failure: unknown = null;
+  if (draft.alwaysListeningOn !== undefined) {
+    try {
+      await api.setAlways(draft.alwaysListeningOn);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (draft.pushToTalkKeys !== undefined) {
+    try {
+      await api.setKeys(draft.pushToTalkKeys);
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure !== null) throw failure;
 }

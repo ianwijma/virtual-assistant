@@ -20,8 +20,15 @@ export interface ListeningApi {
   setAlways(on: boolean): Promise<void>;
   /** Rejects with a text when a key does not parse. Calling it again with the same keys tries again. */
   setKeys(keys: string[]): Promise<void>;
-  /** Told when the status changes. Returns the way to stop listening. */
-  onStatus(callback: (status: ListeningStatus) => void): () => void;
+  /**
+   * Told when the status changes. `onSubscribed` is called once the
+   * subscription stands, so a read after it misses no change. Returns the way
+   * to stop listening.
+   */
+  onStatus(
+    callback: (status: ListeningStatus) => void,
+    onSubscribed?: () => void,
+  ): () => void;
 }
 
 /** The commands of the desktop app. */
@@ -39,7 +46,7 @@ export function tauriListeningApi(): ListeningApi {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("listening_set_push_to_talk_keys", { keys });
     },
-    onStatus(callback) {
+    onStatus(callback, onSubscribed) {
       let stopped = false;
       let stop: (() => void) | undefined;
       import("@tauri-apps/api/event")
@@ -50,7 +57,10 @@ export function tauriListeningApi(): ListeningApi {
         )
         .then((unlisten) => {
           if (stopped) unlisten();
-          else stop = unlisten;
+          else {
+            stop = unlisten;
+            onSubscribed?.();
+          }
         });
       return () => {
         stopped = true;
@@ -87,8 +97,9 @@ export function fakeListeningApi(
         throw new Error("That key cannot be used.");
       change({ pushToTalkKeys: keys, unregisteredKeys: [] });
     },
-    onStatus(callback) {
+    onStatus(callback, onSubscribed) {
       listeners.add(callback);
+      onSubscribed?.();
       return () => listeners.delete(callback);
     },
   };

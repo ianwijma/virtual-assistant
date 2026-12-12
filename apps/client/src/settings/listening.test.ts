@@ -42,7 +42,17 @@ test("Tauri key text is shown as a chord", () => {
   expect(chordWords("Control+Shift+Space")).toBe("Ctrl Shift Space");
 });
 
-test("Save sends the keys, then the switch, and the draft empties", async () => {
+test("Off is saved even when the keys are refused, and the keys stay in the draft", async () => {
+  const api = fakeListeningApi();
+  await api.setAlways(true);
+  const draft = { alwaysListeningOn: false, pushToTalkKeys: [""] };
+  await expect(saveListening(api, draft)).rejects.toBeTruthy();
+  const next = await api.read();
+  expect(next.alwaysListeningOn).toBe(false);
+  expect(normalise(draft, next)).toEqual({ pushToTalkKeys: [""] });
+});
+
+test("Save sends the switch and the keys, and the draft empties", async () => {
   const api = fakeListeningApi();
   const saved = await api.read();
   const draft = {

@@ -21,11 +21,21 @@ export function useListening(
 
   useEffect(() => {
     let current = true;
-    api
-      .read()
-      .then((status) => current && setSaved(status))
-      .catch(() => {});
-    const stop = api.onStatus((status) => setSaved(status));
+    // Subscribe first, then read; a status event that came in meanwhile is
+    // newer than the read and wins.
+    let eventSeen = false;
+    const stop = api.onStatus(
+      (status) => {
+        eventSeen = true;
+        setSaved(status);
+      },
+      () => {
+        api
+          .read()
+          .then((status) => current && !eventSeen && setSaved(status))
+          .catch(() => {});
+      },
+    );
     return () => {
       current = false;
       stop();
