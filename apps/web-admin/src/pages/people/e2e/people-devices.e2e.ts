@@ -237,6 +237,36 @@ test("people and devices on a real server", async ({ browser }) => {
     });
     await expect(approvedRow).toBeVisible();
 
+    // A second invite stays open on screen while a device claims it: the
+    // sheet closes on its own once the code is claimed (decision 1515). The
+    // invite counts as used when the admin approves the device.
+    await admin
+      .getByRole("button", { name: "Invite a household device" })
+      .click();
+    await admin.getByRole("button", { name: "Make invite" }).click();
+    const claimedCode = await admin.getByLabel("Invite code").inputValue();
+    await openDeviceCore(admin, "hall");
+    await waitFor(admin, "hall", "session.welcome");
+    await deviceSend(admin, "hall", "signin.invite", { code: claimedCode });
+    const hallRegistered = await deviceAsk(admin, "hall", "signin.register", {
+      kind: "household",
+      form: "tablet",
+      name: "Hall tablet",
+      room: "Hall",
+      capabilities: { screen: true },
+    });
+    expect(hallRegistered.type).toBe("signin.waiting");
+    await expect(admin.getByLabel("Invite code")).toBeVisible();
+    const waiting = await ask(admin, "devices.list_waiting", {});
+    const hall = (
+      waiting.body as Messages["devices.waiting_list"]
+    ).devices.find((one) => one.name === "Hall tablet");
+    await ask(admin, "devices.approve", { device: hall?.device ?? "" });
+    await expect(admin.getByLabel("Invite code")).toBeHidden({
+      timeout: 10_000,
+    });
+    await expect(admin.getByText(claimedCode)).toBeHidden();
+
     // The approved tablet's own settings save on the real server.
     await approvedRow.click();
     await admin.getByRole("combobox", { name: "Light and dark" }).click();
