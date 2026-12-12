@@ -120,7 +120,13 @@ state of the screen, and every visit loads from the server.
   their own. The server checks in the handler who added the picture and
   refuses a member's change or removal of a gallery or of another
   person's picture; the page shows the remove action only on a member's
-  own pictures. The settings search finds only the settings that the member
+  own pictures. A member's own assistant gets its AI provider and model
+  from the household's assistant: the server copies them when the member
+  creates it and keeps them when the member changes it; only an admin
+  changes them, and the panel leaves those fields out for a member. A
+  member sees no feature pages (Timers, Lists, Notifications) for now: the
+  panel leaves them out and the server refuses them. This may be widened
+  in a later package. The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
@@ -513,27 +519,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   timings of each assistant (250 ms and 600 ms, set per assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
-
-Admin pages: a member's own things.
-
-- Notifications page for a member: the notification routing rules are
-  stored at household scope ([settings](../server/settings.md): owner
-  Household, `notification_routing_rules`), so the server refuses them to
-  a member and the member's panel leaves Notifications out. a) Keep it
-  hidden for a member for now. b) Let a member read and change only the
-  rules they own (a rule has an `owner`): the server filters the rules by
-  owner for a member.
-- AI provider and model of a member's own assistant: a member may not
-  list the AI providers (decision 1369), so the panel leaves the provider
-  and model fields out for a member. Which provider and model does a
-  member's assistant get? a) The server copies them from the household's
-  assistant when the member creates it, and keeps them when the member
-  changes it; only an admin changes them. b) The server lets a member
-  read the provider names and models (no keys), and the member chooses.
-  c) A household setting "provider and model for members' assistants"
-  that an admin sets.
-  Suggested answer: a). It is what is built now, and it keeps the AI
-  providers page and its data the admin's.
 
 - Reading: a feature page in the admin panel is mainly for configuration
   and for admin tasks, such as creating and managing wallpaper galleries.

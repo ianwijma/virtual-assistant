@@ -25,7 +25,7 @@ export const MEMBER_DESTINATIONS: Destination[] = [
   { name: PROFILE, icon: UserCircle, summary: "Your own page." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
-  // Notifications is left out: open question 90 (the routing rules are household-scoped).
+  // No feature pages (Timers, Lists, Notifications) for a member for now (decision 1526).
   { name: OWN_SETTINGS, icon: GearSix, summary: "Your own settings." },
 ];
 

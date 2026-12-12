@@ -261,35 +261,9 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
-Admin pages: a member's own things (suggested answers):
-
-91. AI provider and model of a member's own assistant: a member may not
-    list the AI providers (decision 1369), so the panel leaves the
-    provider and model fields out for a member. Which provider and model
-    does a member's assistant get? a) The server copies them from the
-    household's assistant when the member creates it, and keeps them
-    when the member changes it; only an admin changes them. b) The
-    server lets a member read the provider names and models (no keys),
-    and the member chooses. c) A household setting "provider and model
-    for members' assistants" that an admin sets.
-    Suggested answer: a). It is what is built now, and it keeps the AI
-    providers page and its data the admin's.
-    (from 2. Next) [web admin], [assistants]
-
 ## 1. Now
 
 ## 2. Next
-
-### Admin pages: a member's own things
-
-90. Notifications page for a member: the notification routing rules are
-    stored at household scope ([settings](design/technical/server/settings.md):
-    owner Household, `notification_routing_rules`), so the server refuses
-    them to a member and the member's panel leaves Notifications out. a)
-    Keep it hidden for a member for now. b) Let a member read and change
-    only the rules they own (a rule has an `owner`): the server filters
-    the rules by owner for a member.
-    [admin panel], [notifications]
 
 ### Summoning
 

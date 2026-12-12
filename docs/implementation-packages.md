@@ -1341,8 +1341,8 @@ A building thread.
     and the sign-in grant), 256 (a member gets no removed devices), 281
     (the member pages) and 280 (the wiring), and one more pull request
     with the end-to-end check below.
-  - Part 2: the member's own devices, own profile and own assistants,
-    and the features page only as far as a member sees it. What a
+  - Part 2: the member's own devices, own profile and own assistants.
+    A member sees no feature pages for now (decision 1526). What a
     member sees is decided in decisions 1367 to 1373 (own profile as
     the landing page, a "Profile" entry, and the People, AI providers,
     Speech, AI command-line tool, Feedback, log and household assistant
