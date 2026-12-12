@@ -30,15 +30,22 @@ mod linux {
     /// How long one read may take.
     const READ_TIMEOUT: Duration = Duration::from_secs(2);
 
-    /// The lock hint of this session, as the login manager keeps it.
-    fn read_locked() -> Result<bool, dbus::Error> {
-        let connection = Connection::new_system()?;
-        let session = connection.with_proxy(
-            "org.freedesktop.login1",
-            "/org/freedesktop/login1/session/auto",
-            READ_TIMEOUT,
-        );
-        session.get("org.freedesktop.login1.Session", "LockedHint")
+    /// The lock hint of this session, as the login manager keeps it. The
+    /// connection is opened once and opened again after a failed read.
+    fn read_locked(kept: &mut Option<Connection>) -> Result<bool, dbus::Error> {
+        let connection = match kept.take() {
+            Some(connection) => connection,
+            None => Connection::new_system()?,
+        };
+        let locked = connection
+            .with_proxy(
+                "org.freedesktop.login1",
+                "/org/freedesktop/login1/session/auto",
+                READ_TIMEOUT,
+            )
+            .get("org.freedesktop.login1.Session", "LockedHint")?;
+        *kept = Some(connection);
+        Ok(locked)
     }
 
     pub fn start(control: ListeningControl) {
@@ -47,9 +54,10 @@ mod linux {
             .spawn(move || {
                 let mut reported: Option<bool> = None;
                 let mut failed_before = false;
+                let mut connection: Option<Connection> = None;
                 loop {
                     // A state that cannot be read counts as locked.
-                    let locked = match read_locked() {
+                    let locked = match read_locked(&mut connection) {
                         Ok(locked) => {
                             failed_before = false;
                             locked
