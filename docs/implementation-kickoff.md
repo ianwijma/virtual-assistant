@@ -906,8 +906,7 @@ Using $delegate, finish only the work package "Shared screens on the phone" in d
 ### Timers follow-up
 
 Start when: these are merged: Timers and reminders, Timer and list
-messages, Notifications wired in the server; and the owner has answered
-open question 24 on its "Owns" and "Done when". Part of stage 4.
+messages, Notifications wired in the server. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Timers follow-up" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

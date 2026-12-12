@@ -134,6 +134,14 @@ Status: draft. Only the outline is decided.
   The sync of timers to clients moves from it to "Timer and list
   messages", which adds the timer and list protocol messages before the
   lists and timers screens (decisions 1196 and 1209).
+- **The follow-up timers package owns the folders of Timers and
+  reminders** (`crates/core/src/timers`, `apps/server/src/timers`,
+  `crates/modules/src/timers`). The screens are "Shared screens: lists
+  and timers". It is done when, in a test against the real server, a test
+  client snoozes a ringing alarm and a due reminder and each returns at
+  the chosen time, a running timer reaches the test client as a "being
+  worked on" item in Notifications, and acknowledging one ring settles
+  the others.
 - **The relay also sends the outbox while connected.** The package "Timer
   and list messages" changes `crates/bridge` in one more small pull
   request, so a ring from the device's own copy reaches the server at
@@ -142,16 +150,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- The follow-up timers package has no recorded "Owns" and "Done when" in
-  the work packages. What are they?
-  Suggested answer: Owns the folders of the Timers and reminders package
-  (`crates/core/src/timers`, `apps/server/src/timers`,
-  `crates/modules/src/timers`); the screens are Shared screens: lists
-  and timers'. Done when: in a test against the real server, a test
-  client snoozes a ringing alarm and a due reminder and each returns at
-  the chosen time, a running timer reaches the test client as a "being
-  worked on" item in Notifications, and acknowledging one ring settles
-  the others. The sync itself is Timer and list messages'.
 - How does a timer that the desktop app rings from its own copy reach the
   person? The app emits a `heem-timers:ringing` event that nothing shows
   or plays yet. Options: (a) the page plays the alarm sound on repeat and
