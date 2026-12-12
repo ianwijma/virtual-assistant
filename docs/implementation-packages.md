@@ -1342,7 +1342,7 @@ A building thread.
     (the member pages) and 280 (the wiring), and one more pull request
     with the end-to-end check below.
   - Part 2: the member's own devices, own profile and own assistants.
-    A member sees no feature pages for now (decision 1526). What a
+    A member sees no feature pages for now (decision 1531). What a
     member sees is decided in decisions 1367 to 1373 (own profile as
     the landing page, a "Profile" entry, and the People, AI providers,
     Speech, AI command-line tool, Feedback, log and household assistant
@@ -1811,13 +1811,13 @@ A building thread.
 - The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player.
 - Sending what a person enters back to the assistant.
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
-- The media player's front end, playing what Media sources serves (decision 1207).
+- The media player's front end, playing what Media sources serves (decision 1207). For a YouTube item the card holds YouTube's own embedded player, kept visible and not covered or restyled (decision 1524).
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
 Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
 
-Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a source of Media sources.
+Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
 Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
 
@@ -1825,6 +1825,7 @@ Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
 
 A research thread. The back end of the media player starts with research (decisions 1207 and 1208).
 
+- Done on 12 December 2026.
 - How music reaches the media player from self-hosted media servers (Plex, Jellyfin, and open-source self-hostable music servers), from YouTube and from Spotify. Which can be integrated, and through which interface.
 - Whether each one's terms and licence allow GPLv3 and hardware that is sold. A platform whose terms forbid it is a finding for the owner, by the research rules; it is not dropped quietly.
 - Other platforms are out of scope: they come after the first release (reading, to confirm).
@@ -1840,7 +1841,7 @@ Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/techni
 
 A building thread. The back end of the media player (decisions 1207 and 1208).
 
-- The integrations the research recommends, in the first release, YouTube and Spotify among them where the owner's choice keeps them: an admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music.
+- The integrations the owner chose (decisions 1522 to 1526), in the first release: OpenSubsonic and Jellyfin by plain HTTP, and YouTube by the official search API plus its embedded player, video only, with the install owner's own Google API key. Plex and Spotify are not in the first release. An admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music. For the servers, the Heem server adds the login to the stream and passes it on.
 - The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - The tool with which an assistant finds music and puts it in a media player card.
 
@@ -1848,7 +1849,7 @@ Owns: `crates/protocol/src/media.rs`, `apps/server/src/media`, `crates/modules/s
 
 Needs: Research: media sources, Admin backend, S3 AI and tools.
 
-Done when: Against a test instance or test account of each source the owner chose, an admin's test client connects it, an assistant's tool finds a track, and a test device streams it.
+Done when: Against a test instance or test account of each source the owner chose (an OpenSubsonic server, a Jellyfin server, and YouTube with a test API key), an admin's test client connects it, an assistant's tool finds a track, and for the two servers a test device streams it. For YouTube, with the install owner's key, the assistant's tool finds a video and returns its video id to the test client.
 
 Design: [a2ui](design/technical/a2ui.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md).
 

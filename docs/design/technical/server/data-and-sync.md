@@ -279,4 +279,4 @@ own. See [timers](timers.md).
   is. Found in review of pull request 378; the behaviour is already on
   develop.
   Suggested answer: a). It matches "the server sends a member only what
-  they may see" (decision 1355) and decision 1526.
+  they may see" (decision 1355) and decision 1531.

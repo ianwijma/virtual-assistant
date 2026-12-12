@@ -59,7 +59,7 @@ impl Admin {
             "devices.list" => {
                 if self.decode::<ListDevices>(envelope).is_some() {
                     // A member gets only their own personal devices, no
-                    // household devices (decision 1522).
+                    // household devices (decision 1527).
                     let shown: Vec<DeviceRecord> = self
                         .identity
                         .list_devices()?

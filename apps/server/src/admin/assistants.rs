@@ -72,7 +72,7 @@ fn new_assistant(draft: AssistantDraft) -> Result<NewAssistant, ()> {
     Ok(NewAssistant {
         name: draft.name,
         language: draft.language,
-        // An assistant with a person owner is never a guest assistant (decision 1523).
+        // An assistant with a person owner is never a guest assistant (decision 1528).
         serves_guests: draft.serves_guests && owner_of(&draft.owner).is_none(),
         owner: owner_of(&draft.owner),
         shared_with_household: draft.shared_with_household,
@@ -640,7 +640,7 @@ impl Admin {
             required_owner.as_ref(),
             |current| {
                 let mut new = NewAssistant::from(current.clone());
-                // An assistant with a person owner is never a guest assistant (decision 1523).
+                // An assistant with a person owner is never a guest assistant (decision 1528).
                 new.serves_guests = new.serves_guests && owner.is_none();
                 new.owner = owner;
                 new.devices = merged_devices(&current.devices, devices, &shown);
