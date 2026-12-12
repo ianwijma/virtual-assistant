@@ -142,6 +142,24 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others.
+- **A running timer has one "being worked on" item** in
+  [Notifications](notifications-and-routing.md). It is silent, owned by the
+  person who set the timer, or by the household when nobody was
+  recognised, with kind timer and the label as its title. The server posts
+  it within a second of the timer running or paused, and removes it when
+  the timer rings, stops or is cancelled. Alarms and reminders get none.
+- **The table `timer_running_items`** holds the item of each running
+  timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
+  not post it twice. A row stays until its item is removed.
+- **Acknowledging one ring settles the others of the same occurrence.**
+  The notifications on the other devices end settled and the timer stops
+  once. The same holds for an early acknowledgment.
+- **A snooze returns at the time the person chose, within a second.** The
+  timers tick returns every due snooze. A snoozed alarm stays in the state
+  ringing and stops when the returned ring is acknowledged.
+- **A ring whose every send fails is retried with a growing delay,** from
+  1 second, doubling up to 60 seconds. The error is logged on the first
+  failure and at each retry.
 - **The relay also sends the outbox while connected.** The package "Timer
   and list messages" changes `crates/bridge` in one more small pull
   request, so a ring from the device's own copy reaches the server at

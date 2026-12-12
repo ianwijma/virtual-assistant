@@ -1,0 +1,367 @@
+//! Timers and notifications over real connections: a running timer is a "being
+//! worked on" item, a snoozed ring returns at the chosen time, and acknowledging
+//! one ring settles the others of the occurrence.
+
+mod common;
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use common::client::TestClient;
+use common::{SmtpSink, start_server};
+use heem_core::timers::sync::set_timer_change;
+use heem_core::timers::{NewTimer, TimerKind as CoreKind, TimerState, Timers};
+use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, Timestamp};
+use heem_protocol::notifications::{
+    Notification, NotificationActed, NotificationAction, NotificationChanged,
+    NotificationDelivered, NotificationId, NotificationKind, NotificationRemoved, Section,
+};
+use heem_protocol::people::Role;
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::sync::{Push, PushResult};
+use heem_protocol::timers::{TimerKind, TimerSet};
+
+const ADMIN_EMAIL: &str = "admin@example.org";
+
+fn now() -> Timestamp {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    Timestamp(i64::try_from(ms).unwrap())
+}
+
+fn timer_state(server: &heem_server::RunningServer, id: &str) -> TimerState {
+    server
+        .state
+        .timers
+        .household_timers()
+        .into_iter()
+        .find(|timer| timer.id.0 == id)
+        .expect("the server holds the timer")
+        .state
+}
+
+/// Read messages until a change of this notification satisfies `wanted`.
+async fn changed_until(
+    client: &mut TestClient,
+    id: &NotificationId,
+    wanted: impl Fn(&Notification) -> bool,
+) -> Notification {
+    loop {
+        let (changed, _) = client.expect::<NotificationChanged>().await;
+        if changed.notification.notification_id == *id && wanted(&changed.notification) {
+            return changed.notification;
+        }
+    }
+}
+
+/// Read messages until every one of these notifications changed to a state that
+/// satisfies `wanted`, whatever order the changes arrive in.
+async fn all_changed(
+    client: &mut TestClient,
+    ids: &[NotificationId],
+    wanted: impl Fn(&Notification) -> bool,
+) -> Vec<(Notification, Timestamp)> {
+    let mut found: Vec<(Notification, Timestamp)> = Vec::new();
+    while found.len() < ids.len() {
+        let (changed, _) = client.expect::<NotificationChanged>().await;
+        let received_at = now();
+        let notification = changed.notification;
+        if ids.contains(&notification.notification_id)
+            && wanted(&notification)
+            && !found
+                .iter()
+                .any(|(seen, _)| seen.notification_id == notification.notification_id)
+        {
+            found.push((notification, received_at));
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn a_running_timer_reaches_the_client_as_being_worked_on() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    let person = admin.invite_person("p@example.org", Role::Member).await;
+    let mut phone = TestClient::connect(&server).await;
+    phone.hello(None).await;
+    // A phone holds no copy of the timers of its own, so the server rings it.
+    let granted = phone
+        .sign_in_personal_as(
+            &sink,
+            "p@example.org",
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
+    let actor = server
+        .state
+        .identity
+        .actor(&granted.device, Some(&person))
+        .unwrap();
+    server
+        .state
+        .timers
+        .set(
+            &actor,
+            NewTimer {
+                kind: CoreKind::Timer,
+                label: "tea".to_string(),
+                duration_ms: Some(3000),
+                minute_of_day: None,
+                repeat_days: Vec::new(),
+                ring_on: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    // The running timer arrives first, as an item that is being worked on.
+    let (running, _) = phone.expect::<NotificationDelivered>().await;
+    assert_eq!(running.notification.kind, NotificationKind::Timer);
+    assert_eq!(running.notification.section, Section::BeingWorkedOn);
+    let running_id = running.notification.notification_id;
+
+    // When it rings the item is removed and the ring needs attention.
+    let mut removed = false;
+    let mut ring = None;
+    while !removed || ring.is_none() {
+        let envelope = phone
+            .next_envelope()
+            .await
+            .expect("the phone stays connected");
+        if let Some(Ok(gone)) = envelope.decode::<NotificationRemoved>() {
+            assert_eq!(gone.notification_id, running_id);
+            removed = true;
+        }
+        if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            assert_eq!(delivered.notification.section, Section::NeedsAttention);
+            ring = Some(delivered.notification.notification_id);
+        }
+    }
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    admin.invite_person("p@example.org", Role::Member).await;
+    let mut phone = TestClient::connect(&server).await;
+    phone.hello(None).await;
+    let granted: Granted = phone
+        .sign_in_personal_as(
+            &sink,
+            "p@example.org",
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
+
+    // An alarm and a reminder, both due in about two seconds.
+    let due = Timestamp(now().0 + 2000);
+    let alarm_id = "5b0f0f0e-0000-4000-8000-0000000000a1";
+    let reminder_id = "5b0f0f0e-0000-4000-8000-0000000000a2";
+    for (index, (id, kind)) in [
+        (alarm_id, TimerKind::Alarm),
+        (reminder_id, TimerKind::Reminder),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let set = TimerSet {
+            timer_id: heem_protocol::ids::TimerId(id.to_string()),
+            kind,
+            label: "wake".to_string(),
+            set_by: granted.person.clone(),
+            set_on: granted.device.clone(),
+            ring_on: (kind == TimerKind::Alarm).then(|| granted.device.clone()),
+            duration_ms: None,
+            minute_of_day: Some(0),
+            repeat_days: Vec::new(),
+            started_at: None,
+            next_due_at: Some(due),
+        };
+        let result: PushResult = phone
+            .ask(&Push {
+                changes: vec![set_timer_change(
+                    ChangeId(format!("set-{index}")),
+                    if kind == TimerKind::Reminder {
+                        LogId::Person(granted.person.clone().unwrap())
+                    } else {
+                        LogId::Household
+                    },
+                    &set,
+                )],
+            })
+            .await;
+        assert_eq!(result.accepted.len(), 1, "{result:?}");
+    }
+
+    // Both rings arrive. Each is snoozed for about two seconds.
+    let mut rings: Vec<NotificationId> = Vec::new();
+    while rings.len() < 2 {
+        let (delivered, _) = phone.expect::<NotificationDelivered>().await;
+        if delivered.notification.section == Section::NeedsAttention {
+            rings.push(delivered.notification.notification_id);
+        }
+    }
+    let until = Timestamp(now().0 + 2000);
+    for id in &rings {
+        phone
+            .send(&NotificationActed {
+                notification_id: id.clone(),
+                action: NotificationAction::Snooze { until: Some(until) },
+            })
+            .await;
+    }
+    for (snoozed, _) in all_changed(&mut phone, &rings, |n| n.snoozed_until.is_some()).await {
+        assert_eq!(snoozed.snoozed_until, Some(until));
+    }
+    // The alarm keeps ringing on the server while its ring is snoozed.
+    assert_eq!(timer_state(&server, alarm_id), TimerState::Ringing);
+
+    // Each returns to the sections that need attention, not before and soon after.
+    let seen_back = all_changed(&mut phone, &rings, |n| {
+        n.snoozed_until.is_none() && n.section == Section::NeedsAttention
+    })
+    .await;
+    for (back, received_at) in seen_back {
+        assert!(
+            received_at.0 >= until.0,
+            "returned {} ms early",
+            until.0 - received_at.0
+        );
+        assert!(
+            received_at.0 <= until.0 + 2500,
+            "returned {} ms late",
+            received_at.0 - until.0
+        );
+        assert_eq!(back.section, Section::NeedsAttention);
+    }
+
+    // Acknowledging the returned alarm ring stops the alarm.
+    let alarm_ring = rings
+        .iter()
+        .find(|id| {
+            server
+                .state
+                .notifications
+                .notification(id)
+                .is_some_and(|ring| ring.kind == NotificationKind::Timer)
+        })
+        .expect("one ring is the alarm's")
+        .clone();
+    phone
+        .send(&NotificationActed {
+            notification_id: alarm_ring,
+            action: NotificationAction::Acknowledge,
+        })
+        .await;
+    for _ in 0..50 {
+        if timer_state(&server, alarm_id) == TimerState::Done {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(timer_state(&server, alarm_id), TimerState::Done);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn acknowledging_one_ring_settles_the_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let granted = admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+
+    // Two connected household devices.
+    let mut devices = Vec::new();
+    for name in ["Kitchen", "Hall"] {
+        let mut device = TestClient::connect(&server).await;
+        device.hello(None).await;
+        let _: WaitingForApproval = device
+            .ask(&Register {
+                kind: DeviceKind::Household,
+                form: DeviceForm::Desktop,
+                name: name.to_string(),
+                room: None,
+                capabilities: Capabilities::default(),
+                waiting_token: None,
+            })
+            .await;
+        let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+        let _: DeviceDone = admin
+            .ask(&ApproveDevice {
+                device: waiting.devices[0].device.clone(),
+            })
+            .await;
+        device.expect::<Granted>().await;
+        devices.push(device);
+    }
+
+    // The timer was set on a device that is not connected, by a person without a
+    // phone: it rings on every connected household device.
+    let actor = server
+        .state
+        .identity
+        .actor(&DeviceId("not-connected".into()), granted.person.as_ref())
+        .unwrap();
+    let timer = server
+        .state
+        .timers
+        .set(
+            &actor,
+            NewTimer {
+                kind: CoreKind::Timer,
+                label: "tea".to_string(),
+                duration_ms: Some(1000),
+                minute_of_day: None,
+                repeat_days: Vec::new(),
+                ring_on: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    let mut rings = Vec::new();
+    for device in &mut devices {
+        loop {
+            let (delivered, _) = device.expect::<NotificationDelivered>().await;
+            if delivered.notification.section == Section::NeedsAttention {
+                assert_eq!(delivered.notification.kind, NotificationKind::Timer);
+                rings.push(delivered.notification.notification_id);
+                break;
+            }
+        }
+    }
+    let (first, second) = devices.split_at_mut(1);
+    first[0]
+        .send(&NotificationActed {
+            notification_id: rings[0].clone(),
+            action: NotificationAction::Acknowledge,
+        })
+        .await;
+    changed_until(&mut second[0], &rings[1], |n| n.section == Section::Settled).await;
+    assert_eq!(timer_state(&server, &timer.id.0), TimerState::Done);
+
+    server.shutdown().await;
+}
