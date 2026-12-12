@@ -43,6 +43,7 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
+use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
 use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -637,6 +638,11 @@ impl Session {
                 }
             }
             WireDelete::TYPE => self.on_enrolment_delete(re),
+            ReportWrongMatch::TYPE => {
+                if let Some(Ok(report)) = envelope.decode::<ReportWrongMatch>() {
+                    self.on_wrong_match_report(report.chip);
+                }
+            }
             Played::TYPE => {
                 if let Some(Ok(played)) = envelope.decode::<Played>()
                     && let Some(voice_session) = &self.voice_session
@@ -796,6 +802,15 @@ impl Session {
                 let _ = commands.send(Command::Send(envelope));
             }
         });
+    }
+
+    /// The device says the person on one chip was the wrong person. Nothing is sent back.
+    fn on_wrong_match_report(&self, chip: SpeakerChipId) {
+        if let Some(principal) = &self.principal {
+            self.state
+                .speaker_reports
+                .on_wrong_match(&principal.device, self.connection, chip);
+        }
     }
 
     /// Delete the person's voice.

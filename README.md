@@ -14,7 +14,7 @@ hub, and it keeps your data in your home.
 **Status: under construction.** The design is done far enough and the
 plan for the first release is agreed. Building has not started yet.
 
-- [The Heem Build Plan](https://claude.ai/artifact/7QZYoxQqhskwZCwkJxurtQ):
+- [The Heem Build Plan](https://artifact.wijma.cloud/page/fo0i8qsc):
   the plan as an interactive page, with a goal to copy for every step.
   The page is private to the owner.
 - [docs/implementation-plan.md](docs/implementation-plan.md): the same
