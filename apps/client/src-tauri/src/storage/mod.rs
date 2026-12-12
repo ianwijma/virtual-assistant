@@ -4,6 +4,7 @@
 mod figure_packages;
 pub mod lists;
 mod person_photos;
+pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
 
@@ -344,6 +345,7 @@ impl SavedEventStore for DeviceStore {
         let log_id = log_id_text(log);
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
+        setting_values::apply_setting_events(&transaction, &events)?;
         for event in events {
             let fields = serde_json::to_string(&event.data).map_err(json_error)?;
             transaction
@@ -469,6 +471,7 @@ impl SignInStore for DeviceStore {
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
     for table in [
         "saved_log_events",
+        "device_setting_values",
         "log_read_positions",
         "outbox_changes",
         "timer_repeat_days",

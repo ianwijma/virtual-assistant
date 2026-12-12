@@ -1,9 +1,9 @@
 //! What the page asks of the device's own copy of the household's data
 //! (`device_copy.*`), answered from the device store, also while offline.
 //!
-//! - Settings are not kept in a table of their own: they are folded from the
-//!   `setting.changed` events in the saved copy of the logs. The latest event of
-//!   a record is the value, and its `seq` is the record's version. A save is a
+//! - Settings are read from `device_setting_values`, which the store fills as
+//!   it saves synced `setting.changed` events. The latest event of a record is
+//!   the value, and its `seq` is the record's version. A save is a
 //!   batch of `setting.changed` changes in the outbox, each with its own change
 //!   id. A change stays in the outbox until the server settles it. The save
 //!   waits up to 15 s for the server's push results, which the relay hands over
@@ -364,7 +364,8 @@ impl DeviceCopy {
         }
     }
 
-    /// Every setting the device holds, with the log it came from.
+    /// Every setting in the saved events, with the log it came from. Only for
+    /// finding the log of a device's setting (`log_of`): the table has no log.
     async fn folded_settings(&self) -> Result<Vec<(LogId, DeviceSettingValue)>, PortError> {
         let mut found = Vec::new();
         for position in ReadPositionStore::all(&*self.store).await? {
@@ -399,14 +400,29 @@ impl DeviceCopy {
         Ok(found)
     }
 
+    /// Every setting value in the device's table, in a fixed order.
+    fn held_settings(&self) -> Result<Vec<DeviceSettingValue>, PortError> {
+        let mut found: Vec<DeviceSettingValue> = self
+            .store
+            .setting_values()?
+            .into_iter()
+            .map(|stored| DeviceSettingValue {
+                owner: owner_for_page(&stored.owner),
+                setting_key: stored.setting_key,
+                value: stored.value,
+                version: Version(stored.version),
+            })
+            .collect();
+        found.sort_by(|a, b| {
+            (format!("{:?}", a.owner), &a.setting_key)
+                .cmp(&(format!("{:?}", b.owner), &b.setting_key))
+        });
+        Ok(found)
+    }
+
     async fn settings(&self) -> Result<DeviceSettings, PortError> {
         Ok(DeviceSettings {
-            settings: self
-                .folded_settings()
-                .await?
-                .into_iter()
-                .map(|(_, setting)| setting)
-                .collect(),
+            settings: self.held_settings()?,
             waiting_changes: OutboxStore::waiting(&*self.store)
                 .await?
                 .iter()
@@ -600,15 +616,14 @@ impl DeviceCopy {
         };
         // The person's own `accent` setting, as the settings fold holds it.
         let accent = self
-            .folded_settings()
-            .await
+            .held_settings()
             .unwrap_or_default()
             .into_iter()
-            .find(|(_, setting)| {
+            .find(|setting| {
                 setting.setting_key == "accent"
                     && matches!(&setting.owner, SettingOwner::Person { person } if *person == person_id)
             })
-            .map(|(_, setting)| setting.value);
+            .map(|setting| setting.value);
         let has_photo = self.store.has_kept_person_photo(&person_id.0);
         DevicePeople {
             people: vec![DevicePerson {
@@ -1332,6 +1347,41 @@ mod tests {
         assert_eq!(*told.lock().unwrap(), 0);
         copy.sync_handled(&events(SETTING_CHANGED), &[]).await;
         assert_eq!(*told.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_synced_setting_lands_in_the_table_and_a_later_version_replaces_it() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let event = |seq: u64, value: serde_json::Value| LogEvent {
+            seq: Seq(seq),
+            kind: SETTING_CHANGED.to_owned(),
+            record_key: Some("setting/household/language".to_owned()),
+            by: None,
+            at: heem_protocol::ids::Timestamp(0),
+            data: serde_json::to_value(SettingChanged {
+                owner: settings::SettingOwner::Household,
+                setting_key: "language".to_owned(),
+                value,
+            })
+            .unwrap(),
+        };
+        SavedEventStore::save(&*store, &LogId::Household, vec![event(3, json!("en"))])
+            .await
+            .unwrap();
+        let held = copy.settings().await.unwrap().settings;
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].value, json!("en"));
+        assert_eq!(held[0].version, Version(3));
+
+        SavedEventStore::save(&*store, &LogId::Household, vec![event(5, json!("nl"))])
+            .await
+            .unwrap();
+        let held = copy.settings().await.unwrap().settings;
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].value, json!("nl"));
+        assert_eq!(held[0].version, Version(5));
     }
 
     #[tokio::test]
