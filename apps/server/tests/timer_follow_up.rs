@@ -18,6 +18,7 @@ use heem_protocol::notifications::{
     NotificationDelivered, NotificationId, NotificationKind, NotificationRemoved, Section,
 };
 use heem_protocol::people::Role;
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::sync::{Push, PushResult};
@@ -149,6 +150,86 @@ async fn a_running_timer_reaches_the_client_as_being_worked_on() {
             ring = Some(delivered.notification.notification_id);
         }
     }
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_snoozed_running_timer_item_returns_without_ringing() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    let person = admin.invite_person("p@example.org", Role::Member).await;
+    let mut phone = TestClient::connect(&server).await;
+    phone.hello(None).await;
+    let granted = phone
+        .sign_in_personal_as(
+            &sink,
+            "p@example.org",
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
+    let actor = server
+        .state
+        .identity
+        .actor(&granted.device, Some(&person))
+        .unwrap();
+    server
+        .state
+        .timers
+        .set(
+            &actor,
+            NewTimer {
+                kind: CoreKind::Timer,
+                label: "bread".to_string(),
+                duration_ms: Some(600_000),
+                minute_of_day: None,
+                repeat_days: Vec::new(),
+                ring_on: None,
+            },
+        )
+        .await
+        .unwrap();
+    let (running, _) = phone.expect::<NotificationDelivered>().await;
+    let running_id = running.notification.notification_id;
+
+    phone
+        .send(&NotificationActed {
+            notification_id: running_id.clone(),
+            action: NotificationAction::Snooze {
+                until: Some(Timestamp(now().0 + 1000)),
+            },
+        })
+        .await;
+    changed_until(&mut phone, &running_id, |n| {
+        n.snoozed_until.is_none() && n.section == Section::NeedsAttention
+    })
+    .await;
+
+    // No ring: it is not delivered again.
+    let rang_again = tokio::time::timeout(Duration::from_millis(1500), async {
+        loop {
+            let Some(envelope) = phone.next_envelope().await else {
+                return false;
+            };
+            if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>()
+                && delivered.notification.notification_id == running_id
+            {
+                return true;
+            }
+        }
+    })
+    .await
+    .unwrap_or(false);
+    assert!(
+        !rang_again,
+        "the running-timer item rang when its snooze ended"
+    );
 
     server.shutdown().await;
 }
@@ -462,6 +543,15 @@ async fn a_ring_settled_meanwhile_is_not_snoozed_by_another_rings_snooze() {
         })
         .await;
     changed_until(&mut devices[0], &rings[0], |n| n.snoozed_until.is_some()).await;
+
+    // A late snooze of the settled ring itself is refused.
+    devices[1]
+        .send(&NotificationActed {
+            notification_id: rings[1].clone(),
+            action: NotificationAction::Snooze { until: Some(until) },
+        })
+        .await;
+    let _: (PermissionDenied, _) = devices[1].expect::<PermissionDenied>().await;
     tokio::time::sleep(Duration::from_millis(2500)).await;
 
     // The settled ring stays settled; it was never snoozed back to life.

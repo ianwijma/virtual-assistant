@@ -64,6 +64,8 @@ pub enum NotificationError {
     NoSource,
     /// The action is for the approvals to settle, not the hub.
     NotForHub,
+    /// The ring of a timer or an alarm is settled: it is not snoozed.
+    SettledRing,
 }
 
 impl std::fmt::Display for NotificationError {
@@ -74,11 +76,31 @@ impl std::fmt::Display for NotificationError {
             NotificationError::NeedsAnswer => "this notification needs an answer",
             NotificationError::NoSource => "this notification has no source device",
             NotificationError::NotForHub => "the approvals settle this action",
+            NotificationError::SettledRing => "a settled ring is not snoozed",
         })
     }
 }
 
 impl std::error::Error for NotificationError {}
+
+/// Whether a notification is the ring of a timer or an alarm, sent by the
+/// server: not the running-timer item and not a forwarded one.
+pub fn is_timer_ring(notification: &Notification) -> bool {
+    notification.kind == NotificationKind::Timer
+        && notification.forwarded_from.is_none()
+        && notification.source_name != RUNNING_TIMER_ITEM_SOURCE
+}
+
+/// Whether a notification is the "being worked on" item of a running timer,
+/// posted by the server (a forwarded one never is).
+pub fn is_running_timer_item(notification: &Notification) -> bool {
+    notification.kind == NotificationKind::Timer
+        && notification.forwarded_from.is_none()
+        && notification.source_name == RUNNING_TIMER_ITEM_SOURCE
+}
+
+/// The source name of the item of a running timer.
+pub const RUNNING_TIMER_ITEM_SOURCE: &str = "timers";
 
 /// A notification that is about to be posted.
 #[derive(Clone, Debug)]
@@ -498,6 +520,11 @@ impl NotificationHub {
                 self.send_source_action(id, SourceRequest::Open, &mut out);
             }
             NotificationAction::Snooze { until } => {
+                // A settled ring stays settled: a late snooze would make it ring again.
+                let stored = &self.notifications[id].notification;
+                if stored.kind == NotificationKind::Timer && stored.section == Section::Settled {
+                    return Err(NotificationError::SettledRing);
+                }
                 let until = until.unwrap_or_else(|| {
                     let morning = person
                         .and_then(|person| self.morning_minutes.get(person))
@@ -543,10 +570,11 @@ impl NotificationHub {
             self.notify_changed(&id, &mut out);
             // A snoozed timer or alarm rings again where it rang: a change alone
             // is silent, and an alarm always rings (design: server/timers.md).
+            // The silent item of a running timer is no ring.
             let rang_on: Vec<DeviceId> = self
                 .notifications
                 .get(&id)
-                .filter(|stored| stored.notification.kind == NotificationKind::Timer)
+                .filter(|stored| is_timer_ring(&stored.notification))
                 .map(|stored| stored.delivered_to.iter().cloned().collect())
                 .unwrap_or_default();
             for device in rang_on {

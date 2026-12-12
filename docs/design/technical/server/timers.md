@@ -149,7 +149,9 @@ Status: draft. Only the outline is decided.
   nobody was recognised. It is removed when the timer rings, is stopped
   or is cancelled.
 - **Snoozing one ring snoozes the other rings of the same occurrence** on
-  the other devices, to the same time.
+  the other devices, to the same time. Notifications applies the snooze
+  and the snoozes of the other rings in one step, asking the timers
+  which rings belong to the occurrence.
 - **The table `timer_running_items`** holds the item of each running
   timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
   not post it twice. A row stays until its item is removed.
@@ -160,12 +162,15 @@ Status: draft. Only the outline is decided.
   timers tick returns every due snooze. A snoozed alarm stays in the state
   ringing and stops when the returned ring is acknowledged. A returned
   timer or alarm ring is delivered again, with sound, to the devices it
-  rang on, so it rings again. A ring that is settled is never snoozed
-  along with another ring of its occurrence.
+  rang on, so it rings again. The silent item of a running timer is not
+  delivered again. A settled ring of a timer or an alarm is not snoozed:
+  a snooze of it is refused.
 - **After a start, the server puts Notifications in step with its
-  timers once:** a ring the timers hold as settled is settled in
-  Notifications, and a running-timer item the timers do not know is
-  removed.
+  timers once:** a ring the timers hold as settled, and an open ring the
+  timers do not know (its timer was cancelled, or its ring was never
+  recorded), is settled in Notifications, and a running-timer item the
+  timers do not know is removed. A running-timer item is known by its
+  kind timer, its source `timers` and that it was not forwarded.
 - **A ring whose every send fails is retried with a growing delay,** from
   1 second, doubling up to 60 seconds. The error is logged on the first
   failure and at each retry.

@@ -819,7 +819,11 @@ impl RingSettler for RecordingSettler {
         None
     }
 
-    fn snooze(&self, _notification: &NotificationId, _until: Timestamp) {}
+    fn snooze_siblings(&self, _ring: &NotificationId) {}
+
+    fn open_rings(&self) -> Vec<NotificationId> {
+        Vec::new()
+    }
 
     fn is_open(&self, notification: &NotificationId) -> bool {
         !self.0.lock().unwrap().contains(notification)

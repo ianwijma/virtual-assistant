@@ -1,6 +1,6 @@
 //! The notification service: the hub, joined to the clock, the directory and the devices.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use heem_core::notifications::{
     Directory, LocalCalendar, NewNotification, NotificationHub, NotificationSender, Outgoing,
@@ -51,6 +51,16 @@ pub struct NotificationService {
     devices: Arc<dyn DeviceSender>,
     // One counter for every device: ids only need to be unique per connection.
     message_ids: Mutex<MessageIds>,
+    /// Finds the other rings of a timer ring's occurrence. Called with the
+    /// hub locked: it must never call back into this service.
+    /// Weak: the timers hold this service, so a strong link would be a cycle.
+    ring_siblings: OnceLock<Weak<dyn RingSiblings>>,
+}
+
+/// Finds the other open rings of the occurrence a timer ring rang for.
+pub trait RingSiblings: Send + Sync {
+    /// The other open rings of `ring`'s occurrence. Empty when it is no ring.
+    fn open_siblings(&self, ring: &NotificationId) -> Vec<NotificationId>;
 }
 
 impl NotificationService {
@@ -84,6 +94,7 @@ impl NotificationService {
             calendar,
             devices,
             message_ids: Mutex::new(MessageIds::new()),
+            ring_siblings: OnceLock::new(),
         })
     }
 
@@ -122,6 +133,7 @@ impl NotificationService {
                     let now = self.clock.now();
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
+                    let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
                     let result = hub.act(
                         &actor.device,
                         actor.person.as_ref(),
@@ -131,7 +143,15 @@ impl NotificationService {
                         self.calendar.as_ref(),
                     );
                     match result {
-                        Ok(out) => {
+                        Ok(mut out) => {
+                            if snoozes {
+                                // One step with the snooze: the rings end at one time.
+                                out.extend(self.snooze_siblings_in(
+                                    &mut hub,
+                                    &message.notification_id,
+                                    now,
+                                ));
+                            }
                             let sends = self.envelopes(out);
                             self.save(&hub);
                             drop(hub);
@@ -149,6 +169,72 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Say how to find the other open rings of a ring's occurrence. Set once.
+    pub fn set_ring_siblings(&self, siblings: Weak<dyn RingSiblings>) {
+        if self.ring_siblings.set(siblings).is_err() {
+            tracing::warn!("the ring siblings were already set");
+        }
+    }
+
+    /// Snooze the other open rings of `ring`'s occurrence to the time `ring`
+    /// is snoozed until, as their owners would (decision 1523). Called with
+    /// the hub locked, in the same step as the snooze of `ring`, so two
+    /// snoozes at once end at one time. A settled ring is left alone.
+    fn snooze_siblings_in(
+        &self,
+        hub: &mut NotificationHub,
+        ring: &NotificationId,
+        now: Timestamp,
+    ) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        let Some(siblings) = self.ring_siblings.get().and_then(Weak::upgrade) else {
+            return out;
+        };
+        let Some(until) = hub.notification(ring).and_then(|n| n.snoozed_until) else {
+            return out;
+        };
+        for sibling in siblings.open_siblings(ring) {
+            let Some(item) = hub.notification(&sibling) else {
+                continue;
+            };
+            if item.section == Section::Settled || item.snoozed_until == Some(until) {
+                continue;
+            }
+            let owner = match &item.owner {
+                NotificationOwner::Person { person } => Some(person.clone()),
+                NotificationOwner::Household => None,
+            };
+            match hub.act(
+                &DeviceId(String::new()),
+                owner.as_ref(),
+                &sibling,
+                NotificationAction::Snooze { until: Some(until) },
+                now,
+                self.calendar.as_ref(),
+            ) {
+                Ok(more) => out.extend(more),
+                Err(error) => tracing::warn!("cannot snooze a ring with its sibling: {error}"),
+            }
+        }
+        out
+    }
+
+    /// Pass the snooze of `ring` on to the other open rings of its
+    /// occurrence, for a ring snoozed before the others were recorded.
+    pub fn snooze_siblings_of(&self, ring: &NotificationId) {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let out = self.snooze_siblings_in(&mut hub, ring, now);
+        if out.is_empty() {
+            return;
+        }
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// A device connected: send it what waited for it.
@@ -372,46 +458,8 @@ impl NotificationService {
         }
     }
 
-    /// Snooze an item until `until` as its owner would, only while it is not
-    /// settled; the check and the snooze are one step. True when it was snoozed.
-    pub fn snooze_if_open(&self, id: &NotificationId, until: Timestamp) -> bool {
-        let now = self.clock.now();
-        let _order = self.send_order.lock().unwrap();
-        let mut hub = self.hub.lock().unwrap();
-        let Some(item) = hub.notification(id) else {
-            return false;
-        };
-        if item.section == Section::Settled {
-            return false;
-        }
-        let owner = match &item.owner {
-            NotificationOwner::Person { person } => Some(person.clone()),
-            NotificationOwner::Household => None,
-        };
-        match hub.act(
-            &DeviceId(String::new()),
-            owner.as_ref(),
-            id,
-            NotificationAction::Snooze { until: Some(until) },
-            now,
-            self.calendar.as_ref(),
-        ) {
-            Ok(out) => {
-                let sends = self.envelopes(out);
-                self.save(&hub);
-                drop(hub);
-                self.send_envelopes(sends);
-                true
-            }
-            Err(error) => {
-                tracing::warn!("cannot snooze a ring: {error}");
-                false
-            }
-        }
-    }
-
-    /// The ids of the notifications from this source that sit in `section`.
-    pub fn ids_from_source(&self, source_name: &str, section: Section) -> Vec<NotificationId> {
+    /// The ids of the notifications that `wanted` picks, in any section.
+    pub fn ids_where(&self, wanted: impl Fn(&Notification) -> bool) -> Vec<NotificationId> {
         self.hub
             .lock()
             .unwrap()
@@ -419,7 +467,7 @@ impl NotificationService {
             .notifications
             .into_iter()
             .map(|record| record.notification)
-            .filter(|n| n.source_name == source_name && n.section == section)
+            .filter(|n| wanted(n))
             .map(|n| n.notification_id)
             .collect()
     }

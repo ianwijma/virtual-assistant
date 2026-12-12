@@ -34,6 +34,7 @@ use super::running_items::RunningTimerItems;
 use super::store::SqliteTimerStore;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
+use crate::notifications::RingSiblings;
 
 /// How long after a start the server holds back the occurrences that fell due
 /// while it was down, in milliseconds.
@@ -98,9 +99,6 @@ pub struct TimerService {
     send_failures: Mutex<HashMap<Occurrence, (u32, Timestamp)>>,
     started_at: Timestamp,
     ticking: AtomicBool,
-    /// Held while a snooze is passed on to the other rings of its occurrence,
-    /// so two snoozes at once end at one time.
-    snoozing: Mutex<()>,
     /// Whether the first tick has put the notifications in step with the
     /// book, after a stop that may have ended halfway.
     caught_up: AtomicBool,
@@ -171,7 +169,6 @@ impl TimerService {
             posted_items: Mutex::new(posted_items),
             send_failures: Mutex::new(HashMap::new()),
             ticking: AtomicBool::new(false),
-            snoozing: Mutex::new(()),
             caught_up: AtomicBool::new(false),
         })
     }
@@ -249,10 +246,6 @@ impl TimerService {
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
             return false;
         };
-        if matches!(acted.action, NotificationAction::Snooze { .. }) {
-            self.snooze_siblings(&acted.notification_id);
-            return false;
-        }
         if !hub_accepted {
             return false;
         }
@@ -285,30 +278,6 @@ impl TimerService {
             self.settle(&others);
         }
         appended.is_ok_and(|appended| any_stored(&appended))
-    }
-
-    /// A ring was snoozed: snooze the other open rings of its occurrence on the
-    /// other devices to the same time (decision 1523). The hub has the last
-    /// word: only a snooze it stored is passed on, read back from it, and a
-    /// ring that is settled meanwhile is not snoozed. One at a time, so the
-    /// rings of two snoozes at once end at one time.
-    fn snooze_siblings(&self, notification: &NotificationId) {
-        let Some(settler) = &self.settler else {
-            return;
-        };
-        let _one_at_a_time = self.snoozing.lock().unwrap();
-        let siblings = self.book.lock().unwrap().open_sibling_rings(notification);
-        if siblings.is_empty() {
-            return;
-        }
-        let Some(until) = settler.snoozed_until(notification) else {
-            return;
-        };
-        for sibling in siblings {
-            if settler.snoozed_until(&sibling) != Some(until) {
-                settler.snooze(&sibling, until);
-            }
-        }
     }
 
     /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,
@@ -884,7 +853,7 @@ impl TimerService {
             if let Some(settler) = &self.settler
                 && let Some(snoozed) = sent.iter().find(|n| settler.snoozed_until(n).is_some())
             {
-                self.snooze_siblings(snoozed);
+                settler.snooze_siblings(snoozed);
             }
         }
         self.reconcile_running_items();
@@ -898,12 +867,19 @@ impl TimerService {
     fn catch_up(&self) {
         if let Some(settler) = &self.settler {
             let rings = self.book.lock().unwrap().export().rings;
-            let settled: Vec<NotificationId> = rings
-                .into_iter()
+            let mut settled: Vec<NotificationId> = rings
+                .iter()
                 .filter(|ring| ring.settled_at.is_some())
-                .map(|ring| ring.notification_id)
+                .map(|ring| ring.notification_id.clone())
                 .filter(|notification| settler.is_open(notification))
                 .collect();
+            // An open ring the book does not know: its timer was cancelled or
+            // its ring never recorded before the server stopped.
+            settled.extend(settler.open_rings().into_iter().filter(|notification| {
+                !rings
+                    .iter()
+                    .any(|ring| &ring.notification_id == notification)
+            }));
             self.settle(&settled);
         }
         if let Some(items) = &self.running_items {
@@ -1168,6 +1144,13 @@ fn port_error(error: TimerError) -> PortError {
     match error {
         TimerError::NotFound => PortError::not_found(error.to_string()),
         TimerError::Invalid(_) => PortError::refused(error.to_string()),
+    }
+}
+
+/// The notifications call this with their hub locked; it takes only the book.
+impl RingSiblings for TimerService {
+    fn open_siblings(&self, ring: &NotificationId) -> Vec<NotificationId> {
+        self.book.lock().unwrap().open_sibling_rings(ring)
     }
 }
 

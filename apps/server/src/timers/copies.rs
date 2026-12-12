@@ -1,10 +1,12 @@
 //! Which devices keep their own copy of the timers, and how the server settles a ring.
 
+use heem_core::notifications::hub::is_timer_ring;
 use heem_core::ports::permission::Actor;
 use heem_core::timers::TimerCopyHolders;
 use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::notifications::{
-    NotificationActed, NotificationAction, NotificationId, NotificationOwner, Section,
+    NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
+    Section,
 };
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::OptionalExtension;
@@ -58,11 +60,12 @@ pub trait RingSettler: Send + Sync {
     fn acknowledge(&self, notification: &NotificationId);
     /// When the notification is snoozed until, if it is snoozed.
     fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp>;
-    /// Snooze the notification until `until`, as its owner would, only while
-    /// it is not settled.
-    fn snooze(&self, notification: &NotificationId, until: Timestamp);
+    /// Pass the snooze of a ring on to the other open rings of its occurrence.
+    fn snooze_siblings(&self, ring: &NotificationId);
     /// Whether the notification exists and is not settled.
     fn is_open(&self, notification: &NotificationId) -> bool;
+    /// Every ring notification of a timer, alarm or reminder that is not settled.
+    fn open_rings(&self) -> Vec<NotificationId>;
 }
 
 impl RingSettler for NotificationService {
@@ -74,13 +77,21 @@ impl RingSettler for NotificationService {
         self.notification(notification)?.snoozed_until
     }
 
-    fn snooze(&self, notification: &NotificationId, until: Timestamp) {
-        self.snooze_if_open(notification, until);
+    fn snooze_siblings(&self, ring: &NotificationId) {
+        self.snooze_siblings_of(ring);
     }
 
     fn is_open(&self, notification: &NotificationId) -> bool {
         self.notification(notification)
             .is_some_and(|item| item.section != Section::Settled)
+    }
+
+    fn open_rings(&self) -> Vec<NotificationId> {
+        self.ids_where(|n| {
+            n.section != Section::Settled
+                && (is_timer_ring(n)
+                    || (n.kind == NotificationKind::Reminder && n.forwarded_from.is_none()))
+        })
     }
 }
 
