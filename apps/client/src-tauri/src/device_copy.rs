@@ -58,6 +58,9 @@ use crate::storage::DeviceStore;
 /// `Waiting`: it stays in the outbox and is sent when the server can be reached.
 const SAVE_WAIT: Duration = Duration::from_secs(15);
 
+/// How long a read of the people waits for the server's answer.
+const PEOPLE_WAIT: Duration = Duration::from_secs(3);
+
 /// What a change id of a setting starts with.
 const SETTING_CHANGE_PREFIX: &str = "setting-";
 
@@ -134,6 +137,8 @@ pub struct DeviceCopy {
     own_person: Mutex<Option<PersonId>>,
     /// The people of the household, once the server has told them.
     household: Mutex<Option<Vec<HouseholdMember>>>,
+    /// Page reads that wait for the household's answer.
+    people_waiters: Mutex<Vec<oneshot::Sender<()>>>,
     /// The ready connection, to ask the server for the people on.
     session: Mutex<Option<SessionSender>>,
     changes_made: AtomicU64,
@@ -153,6 +158,7 @@ impl DeviceCopy {
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
             household: Mutex::new(None),
+            people_waiters: Mutex::new(Vec::new()),
             session: Mutex::new(None),
             changes_made: AtomicU64::new(0),
             save_wait: SAVE_WAIT,
@@ -202,6 +208,9 @@ impl DeviceCopy {
         };
         if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
             *lock(&self.household) = Some(people.people);
+            for waiter in lock(&self.people_waiters).drain(..) {
+                let _ = waiter.send(());
+            }
             return;
         }
         // The person of this device, for the people list (kept in memory: the
@@ -442,7 +451,13 @@ impl DeviceCopy {
         change: &ChangeId,
         answer: oneshot::Receiver<DeviceSettingSaveOutcome>,
     ) -> DeviceSettingSaveOutcome {
-        let mut answer = match select(answer, Delay::new(self.save_wait)).await {
+        // With no connection nothing can answer: the change waits at once.
+        let wait = if lock(&self.session).is_some() {
+            self.save_wait
+        } else {
+            Duration::ZERO
+        };
+        let mut answer = match select(answer, Delay::new(wait)).await {
             Either::Left((Ok(outcome), _)) => return outcome,
             Either::Left((Err(_), _)) => return DeviceSettingSaveOutcome::Waiting,
             Either::Right((_, answer)) => answer,
@@ -473,7 +488,22 @@ impl DeviceCopy {
     /// The people of the household as the server last told them. Before any
     /// answer, only this device's own person: no name, no photo, and the accent
     /// of the settings fold.
+    /// When none is cached and a connection is kept, the page may have read
+    /// before the answer: ask, and wait up to [`PEOPLE_WAIT`] for it.
     async fn people(&self) -> DevicePeople {
+        let sender = lock(&self.session).clone();
+        if let Some(sender) = sender
+            && lock(&self.household).is_none()
+        {
+            let (told, answered) = oneshot::channel();
+            lock(&self.people_waiters).push(told);
+            sender.send_message(&HouseholdPeopleRead {}).await;
+            let _ = select(answered, Delay::new(PEOPLE_WAIT)).await;
+        }
+        self.people_now().await
+    }
+
+    async fn people_now(&self) -> DevicePeople {
         if let Some(members) = lock(&self.household).clone() {
             return DevicePeople {
                 people: members
@@ -774,7 +804,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
         let mut copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
-        copy.save_wait = Duration::from_millis(50);
+        copy.save_wait = Duration::from_secs(60);
         (Arc::new(copy), store, dir)
     }
 
@@ -795,16 +825,20 @@ mod tests {
             let told = told.clone();
             move |results| told.lock().unwrap().push(results)
         });
-        let saved = copy
-            .save(DeviceSettingsSave {
+        // Offline (no session): answered `Waiting` at once, not after the wait.
+        let saved = tokio::time::timeout(
+            Duration::from_secs(5),
+            copy.save(DeviceSettingsSave {
                 changes: vec![DeviceSettingChange {
                     owner: SettingOwner::Household,
                     setting_key: "interface_language".into(),
                     value: json!("en"),
                     based_on_version: None,
                 }],
-            })
-            .await;
+            }),
+        )
+        .await
+        .expect("an offline save does not wait");
         assert_eq!(saved.results[0].outcome, DeviceSettingSaveOutcome::Waiting);
         // The change is kept, and the page reads it back as waiting.
         let waiting = copy.settings().await.unwrap().waiting_changes;
