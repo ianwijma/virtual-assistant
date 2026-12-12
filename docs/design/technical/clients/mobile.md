@@ -108,7 +108,12 @@ from the screens that Tauri draws. It covers:
 
 - listening with the screen off. The microphone foreground service must
   already be running for this, since Android does not let an app start one
-  from the background;
+  from the background. Its ongoing foreground notification reads
+  "Listening". While the phone has had no connection to the server for
+  30 seconds and is trying again, it reads "No connection to the server.
+  Trying again…", and when a connection is ready it reads "Listening"
+  again. There is no second notification and no sound. Start-up before
+  the first connection counts as no connection;
 - kiosk mode;
 - notifications without Google's push: the app's own foreground service
   holds one connection to the server. Android's Doze can pause it, so a
@@ -205,7 +210,3 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- What does the person see while a device tries again after its
-  connection to the server drops? For now nothing is shown. Options:
-  (a) keep showing nothing; (b) a "Reconnecting" line after 30 s
-  without a connection.

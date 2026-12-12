@@ -115,6 +115,11 @@ described above. The thread that builds the admin pages for assistants,
 AI and speech makes this change in a small server pull request of its
 own, and meets its "Done when" clause with it.
 
+The Ollama row has an address field, stored with the household's AI
+provider settings. Empty means Ollama's own address, `localhost:11434`,
+so an Ollama that runs elsewhere on the home network is set there. There
+is no `OLLAMA_HOST` environment variable.
+
 ## Confirmation
 
 An assistant does not ask for confirmation before it acts, for now, with
@@ -157,8 +162,4 @@ never kept for the new provider.
 
 ## Open questions
 
-- Where is the address of an Ollama that runs elsewhere on the home
-  network set? By default the server uses Ollama's own address,
-  `localhost:11434`. Options: a) an address field on Ollama in the admin
-  panel's provider list, stored with the household's AI provider
-  settings; b) a setting on the server only; c) both, the field winning.
+None at the moment.

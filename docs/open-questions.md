@@ -440,12 +440,6 @@ Admin pages: people and devices (suggested answers and readings):
 
 ### Clients
 
-57. Where is the address of an Ollama that runs elsewhere on the home
-   network set ([ai providers])? By default the server uses Ollama's own
-   address, `localhost:11434`. Options: a) an address field on Ollama in
-   the admin panel's provider list, stored with the household's AI
-   provider settings; b) a setting on the server only; c) both, the
-   field winning. [ai providers]
 62. How does a timer that the desktop app rings from its own copy reach
    the person? The app emits a `heem-timers:ringing` event, and nothing
    shows or plays it yet. The design has the alarm sound, repeated while
@@ -457,11 +451,6 @@ Admin pages: people and devices (suggested answers and readings):
    sound, through a notification plugin; (c) both. For the lists and
    timers screens thread, which settles it; the pull requests of "Timer
    and list messages" do not wait for it. [timers], [desktop]
-
-86. What does the person see while a device tries again after its
-   connection to the server drops? For now nothing is shown. Options:
-   (a) keep showing nothing; (b) a "Reconnecting" line after 30 s
-   without a connection. [mobile]
 
 ### Described screens, tokens and the repository
 

@@ -1997,6 +1997,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app |
+| Ollama address fixed at the default; no field in the provider list (decision 1457) | `crates/ai/src/ollama`, `apps/web-admin/src/pages/ai` | Admin pages: assistants, AI and speech |
 | Glass trial app with generated rows | `apps/glass-trial` | Not part of the release; issue 30 tracks its removal |
 
 ## Stage 6: Release
