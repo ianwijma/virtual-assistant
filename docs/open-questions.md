@@ -267,15 +267,13 @@ Desktop listening setting (suggested answers):
     Each press turns the microphone on or off."
     (from 6. Visual design, The clients) [visual desktop], [desktop]
 
-Notification row menu (suggested answer):
+Typed turns and reply tags (reading):
 
-29. Should a notification's row menu offer Acknowledge (mark it seen) for
-    a notification that needs no reply? The row menu lists only Snooze,
-    Mark as settled and Move to; a notification sent with the
-    Notifications tool can be snoozed or settled but stays unseen.
-    Suggested answer: add Acknowledge to the row menu for notifications
-    that need no reply.
-    (from 2. Next) [visual components], [notifications]
+29. On a typed turn, is `[[listen]]` offered and acted on?
+    Reading: a tag is used only where the figure and the device support
+    it; `[[listen]]` on a typed turn is offered only when the device can
+    listen, and is otherwise not offered.
+    (from GitHub issue 418, point 2) [reply tags]
 
 ## 1. Now
 
