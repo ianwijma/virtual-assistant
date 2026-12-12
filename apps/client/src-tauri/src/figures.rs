@@ -403,6 +403,7 @@ impl FigureService {
             .iter()
             .filter_map(|entry| Some((entry.assistant_id.clone(), entry.figure.clone()?)))
             .collect();
+        let readable_before = self.store.readable_figure_packages();
         self.files.apply(told);
         // On the worker thread, like the store work above and below.
         // Packages being downloaded or written are never removed.
@@ -412,6 +413,21 @@ impl FigureService {
             .map(|(_, hash)| hash.clone())
             .collect();
         self.store.remove_unused_figure_packages(&in_flight_hashes);
+        // An assistant whose read now returns another package (or none) is
+        // told, though nothing was downloaded: a kept package was assigned, or
+        // an assignment was removed.
+        if let Some(notice) = &self.on_stored {
+            let readable_after = self.store.readable_figure_packages();
+            let assistants: HashSet<&AssistantId> = readable_before
+                .keys()
+                .chain(readable_after.keys())
+                .collect();
+            for assistant_id in assistants {
+                if readable_before.get(assistant_id) != readable_after.get(assistant_id) {
+                    notice.fire(assistant_id.clone());
+                }
+            }
+        }
         let mut wanted: BTreeMap<String, FigurePackageRef> = BTreeMap::new();
         for (assistant_id, figure) in with_figure {
             if self.files.package_for(&assistant_id).await.is_err() {
@@ -889,6 +905,54 @@ mod tests {
             .unwrap()
             .to_json()
             .unwrap()
+    }
+
+    /// A kept package assigned to another assistant, or an assignment removed:
+    /// no download happens, and the page is still told.
+    #[test]
+    fn a_change_to_a_kept_package_or_a_removed_assignment_is_told() {
+        let (_dir, store) = new_store();
+        FigurePackageStore::keep(
+            &store,
+            StoredFigurePackage {
+                package_hash: package_hash(AXOLOTL),
+                figure_id: "axolotl".to_owned(),
+                figure_version: "1".to_owned(),
+            },
+            AXOLOTL.to_vec(),
+        );
+        store.replace_assistant_figures(&told_for("assistant-1").assistants);
+        let (_current, source) = switchable(connection("home.local:8443", "credential"));
+        let network = FakeNetwork::new(false);
+        let told = Arc::new(StdMutex::new(Vec::new()));
+        let notice = Arc::new(crate::device_copy::Notice::default());
+        notice.set({
+            let told = told.clone();
+            move |assistant: AssistantId| lock(&told).push(assistant.0)
+        });
+        let queue = start(
+            FigureService::with_fetcher_builder(source, &store, network.builder())
+                .with_stored_notice(notice),
+        );
+
+        // The same package, now for assistant 2 as well.
+        let both = AssistantFigures {
+            assistants: [
+                told_for("assistant-1").assistants,
+                told_for("assistant-2").assistants,
+            ]
+            .concat(),
+        };
+        queue.push(&text_of(&both, 1));
+        wait_for(|| lock(&told).contains(&"assistant-2".to_owned()));
+        // Assistant 1 is told nothing of a package that did not change.
+        assert_eq!(*lock(&told), ["assistant-2"]);
+
+        // Assistant 1 loses its figure: told, though nothing was downloaded.
+        queue.push(&text_of(&told_for("assistant-2"), 2));
+        wait_for(|| lock(&told).len() == 2);
+        assert_eq!(*lock(&told), ["assistant-2", "assistant-1"]);
+        assert!(network.requests().is_empty());
     }
 
     #[test]

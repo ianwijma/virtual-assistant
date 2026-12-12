@@ -1,0 +1,26 @@
+   Compiling heem-client v0.0.0 (/workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/apps/client/src-tauri)
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+   --> /workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/crates/bridge/src/native_network.rs:142:51
+    |
+142 |     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    |                                                   ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+   --> /workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/crates/bridge/src/native_network.rs:293:54
+    |
+293 |             provider: Arc::new(rustls::crypto::ring::default_provider()),
+    |                                                      ^^^^^^^^^^^^^^^^
+
+warning: `heem-bridge` (lib) generated 2 warnings
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+   --> /workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/apps/server/src/tls/mod.rs:104:31
+    |
+104 |         rustls::crypto::ring::default_provider(),
+    |                               ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: `heem-server` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.05s

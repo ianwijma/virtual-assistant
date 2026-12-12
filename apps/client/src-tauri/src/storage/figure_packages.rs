@@ -146,6 +146,36 @@ impl FigurePackageStore for DeviceStore {
     }
 }
 
+impl DeviceStore {
+    /// The package each assistant is told to show, for the assistants whose
+    /// package is kept: what a read of an assistant's figure package returns.
+    pub fn readable_figure_packages(&self) -> BTreeMap<AssistantId, String> {
+        let kept = |package_hash: &str| {
+            self.lock()
+                .and_then(|connection| {
+                    connection
+                        .query_row(
+                            "SELECT 1 FROM figure_packages WHERE package_hash = ?1",
+                            params![package_hash],
+                            |_| Ok(()),
+                        )
+                        .optional()
+                        .map_err(super::port_error)
+                })
+                .ok()
+                .flatten()
+                .is_some()
+        };
+        self.assistant_figures()
+            .into_iter()
+            .filter_map(|assistant| {
+                let hash = assistant.figure?.package_hash;
+                kept(&hash).then_some((assistant.assistant_id, hash))
+            })
+            .collect()
+    }
+}
+
 /// How long a package of a figure no assistant shows is kept without use.
 const UNUSED_FIGURE_PACKAGE_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
