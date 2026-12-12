@@ -126,7 +126,8 @@ export function useSettingsDraft(
       const unsent = new Set(outcome.unsent);
       const sent = all.filter((change) => !unsent.has(change.change));
       const next = applyOutcome(saved, sent, outcome);
-      for (const sentChange of sent) delete editedFrom.current[sentChange.setting_key];
+      for (const sentChange of sent)
+        delete editedFrom.current[sentChange.setting_key];
       setSaved(next.saved);
       // A change made while the save was in flight stays in the draft.
       setDraft((latest) => draftAfterSave(sent, latest));
