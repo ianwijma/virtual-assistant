@@ -60,6 +60,46 @@ pub struct ListedPerson {
     pub role: Role,
 }
 
+/// Device to server: every member of the household, with name, accent and
+/// whether they have a photo. Open to any signed-in device, personal or
+/// household.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct HouseholdPeopleRead {}
+
+impl Message for HouseholdPeopleRead {
+    const TYPE: &'static str = "people.household_read";
+}
+
+/// One member of the household, as any signed-in device sees them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct HouseholdMember {
+    /// The id of the person.
+    pub person: PersonId,
+    /// The name of the person. Absent when no name is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    /// The value of the person's `accent` setting. Absent when not set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "unknown")]
+    pub accent: Option<serde_json::Value>,
+    /// Whether the person has a photo.
+    pub has_photo: bool,
+}
+
+/// Server to device: the members of the household who are not removed,
+/// oldest first. Answers `people.household_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct HouseholdPeople {
+    /// The members, oldest first.
+    pub people: Vec<HouseholdMember>,
+}
+
+impl Message for HouseholdPeople {
+    const TYPE: &'static str = "people.household";
+}
+
 /// Server to device: the people of the household who are not removed. Answers
 /// `people.list`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

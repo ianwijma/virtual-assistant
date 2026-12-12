@@ -110,6 +110,9 @@ pub fn protocol_ts() -> String {
     o.message::<people::ListPeople>();
     o.plain::<people::ListedPerson>();
     o.message::<people::PeopleListed>();
+    o.message::<people::HouseholdPeopleRead>();
+    o.plain::<people::HouseholdMember>();
+    o.message::<people::HouseholdPeople>();
     // Devices.
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();
