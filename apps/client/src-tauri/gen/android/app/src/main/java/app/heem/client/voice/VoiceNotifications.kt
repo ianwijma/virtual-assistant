@@ -79,7 +79,7 @@ object VoiceNotifications {
   }
 
   // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
-  // audibly. Who speaks a spoken one is open question 34: the phone only shows it.
+  // audibly. Who speaks a spoken one is decision 1508: the phone only shows it.
   private fun notify(
     context: Context,
     notificationId: String,
