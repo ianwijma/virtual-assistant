@@ -6,6 +6,7 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+mod device_copy;
 #[cfg(desktop)]
 mod discovery;
 mod fake_core;
@@ -127,11 +128,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let taps = android_voice_taps();
     #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
-    let (core, store) = relay_core_with(&app.path().app_data_dir()?, taps)?;
+    let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    let timers_notice = copy.timers_notice();
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not: the server rings its timers.
     #[cfg(desktop)]
-    timers::start(app.handle(), store)?;
+    timers::start(app.handle(), store, timers_notice.clone())?;
     #[cfg(not(desktop))]
     drop(store);
     let core = Arc::new(core);
@@ -152,6 +154,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     );
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
+    // After a sync changed the timers, the page reads them again.
+    timers_notice.set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move || core.tell_ui(&ui, &heem_protocol::device_copy::DeviceTimersChanged {})
+    });
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
 }
@@ -254,10 +261,21 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
 }
 
 /// Like [`relay_core`], with the voice's taps on the relay.
+#[cfg(test)]
 fn relay_core_with(
     data_dir: &Path,
     voice: VoiceTaps,
 ) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn Error>> {
+    let (core, store, _copy) = relay_core_with_copy(data_dir, voice)?;
+    Ok((core, store))
+}
+
+/// The relay core, its device store and the device's copy the page reads.
+type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
+
+/// Like [`relay_core_with`], and the device's copy the page reads
+/// (`device_copy.*`), which the relay answers from.
+fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, Box<dyn Error>> {
     let file = stored_server::path(data_dir);
     let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);
@@ -303,10 +321,19 @@ fn relay_core_with(
     // message at a time in the order they came. It knows the server the app is
     // connected to, and only with a pinned key.
     let connection = figures::connection_source(kept.clone(), store.clone());
+    // The page's reads of the device's copy: answered from the store, and told
+    // about the server's push results.
+    let copy = Arc::new(device_copy::DeviceCopy::new(
+        store.clone(),
+        connection.clone(),
+    ));
     let figure_queue = figures::start(figures::FigureService::new(connection, &store));
     let voice_text = voice.text;
-    let mut core = core.with_server_message_observer(move |text| {
+    let copy_text = copy.clone();
+    let mut core = core.with_device_copy(copy.clone());
+    core = core.with_server_message_observer(move |text| {
         figure_queue.push(text);
+        copy_text.on_server_text(text);
         if let Some(voice_text) = &voice_text {
             voice_text(text);
         }
@@ -344,7 +371,7 @@ fn relay_core_with(
         }
     });
 
-    Ok((core, store))
+    Ok((core, store, copy))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

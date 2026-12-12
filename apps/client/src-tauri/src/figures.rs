@@ -173,6 +173,60 @@ impl SnapshotFetcher {
     }
 }
 
+/// The largest photo the server keeps: 2 MB.
+const PHOTO_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+impl SnapshotFetcher {
+    /// The photo of a person: `GET /people/{person_id}/photo` over the same
+    /// pinned connection, with the credential. Its media type and bytes, or
+    /// none when the person has no photo.
+    pub async fn person_photo(
+        &self,
+        person_id: &str,
+    ) -> Result<Option<(String, Vec<u8>)>, PortError> {
+        // An id is a plain token: nothing that could change the path.
+        if person_id.is_empty()
+            || !person_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Ok(None);
+        }
+        let mut response = self
+            .client
+            .get(format!("https://{}/people/{person_id}/photo", self.origin))
+            .bearer_auth(&self.credential)
+            .send()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(PortError::other(format!(
+                "the server answered {} for the photo",
+                response.status()
+            )));
+        }
+        check_length(response.content_length(), PHOTO_MAX_BYTES)?;
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("application/octet-stream")
+            .to_owned();
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?
+        {
+            push_chunk(&mut body, &chunk, PHOTO_MAX_BYTES)?;
+        }
+        Ok(Some((content_type, body)))
+    }
+}
+
 impl PackageGet for SnapshotFetcher {
     fn get(&self, package_hash: &str) -> BoxFuture<'static, Result<Vec<u8>, FetchError>> {
         let url = format!(
