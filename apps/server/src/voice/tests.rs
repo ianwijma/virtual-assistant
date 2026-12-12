@@ -52,7 +52,11 @@ struct AlwaysForAssistant;
 
 #[async_trait::async_trait]
 impl SummonCheck for AlwaysForAssistant {
-    async fn check(&self, heard_text: &str) -> SummonVerdict {
+    async fn check(
+        &self,
+        heard_text: &str,
+        _utterance: &[heem_protocol::audio::AudioFrame],
+    ) -> SummonVerdict {
         SummonVerdict::ForAssistant {
             request_text: heard_text.to_owned(),
         }

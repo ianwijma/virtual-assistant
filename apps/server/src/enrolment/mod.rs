@@ -6,6 +6,7 @@
 //! voiceprint.
 
 mod report;
+pub mod speaker;
 mod store;
 
 #[cfg(test)]
@@ -21,7 +22,7 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
 
 pub use report::{
-    AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
+    AdminNotices, DatabaseWrongMatchLog, NoAdminNotices, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
     WrongMatchReport, WrongMatchReportId,
 };
@@ -278,8 +279,8 @@ impl WrongMatchReporter {
         report: WrongMatchReport,
         keep_snippets: bool,
     ) -> Result<SpeakerMatch, PortError> {
-        let (wake_word_snippet, snippet_kept_until) =
-            match (&report.wake_word_snippet, keep_snippets) {
+        let (matched_utterance, snippet_kept_until) =
+            match (&report.matched_utterance, keep_snippets) {
                 (Some(snippet), true) => (
                     Some(snippet.clone()),
                     Some(Timestamp(self.clock.now().0 + SNIPPET_KEEP_MILLISECONDS)),
@@ -292,8 +293,8 @@ impl WrongMatchReporter {
             assistant: report.assistant.clone(),
             matched_person: report.matched_person.clone(),
             report_method: report.report_method,
-            snippet_sent: wake_word_snippet.is_some(),
-            wake_word_snippet,
+            snippet_sent: matched_utterance.is_some(),
+            matched_utterance,
             snippet_kept_until,
         })?;
         self.notices.send_wrong_match(WrongMatchNotice {

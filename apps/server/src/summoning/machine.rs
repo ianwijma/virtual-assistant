@@ -69,6 +69,8 @@ struct DeviceSlot {
     conversation_open: bool,
     /// The current turn's request opened the conversation. Cleared on Idle.
     conversation_opened_by_turn: bool,
+    /// Counts the conversations opened on the device. Not cleared on Idle.
+    conversation_serial: u64,
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
@@ -99,6 +101,7 @@ impl DeviceSlot {
             speaker_wait_ms: None,
             conversation_open: false,
             conversation_opened_by_turn: false,
+            conversation_serial: 0,
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
@@ -177,6 +180,13 @@ impl Summoner {
         self.slots
             .get(device)
             .is_some_and(|slot| slot.conversation_open)
+    }
+
+    /// The number of the device's open conversation: `None` when none is open. Each
+    /// conversation that opens gets a new number.
+    pub fn open_conversation_serial(&self, device: &DeviceId) -> Option<u64> {
+        let slot = self.slots.get(device)?;
+        slot.conversation_open.then_some(slot.conversation_serial)
     }
 
     /// The device shows the character winding down.
@@ -728,6 +738,7 @@ impl Summoner {
         let slot = self.slot(device);
         if !slot.conversation_open {
             slot.conversation_opened_by_turn = true;
+            slot.conversation_serial = slot.conversation_serial.wrapping_add(1);
         }
         slot.conversation_open = true;
         slot.last_speech_ms = now;

@@ -60,7 +60,8 @@ pub trait VoiceStore: Send + Sync {
     ) -> Result<bool, PortError>;
     /// The voiceprint of a person, if there is one.
     fn voiceprint(&self, person: &PersonId) -> Result<Option<Voiceprint>, PortError>;
-    /// Every voiceprint.
+    /// Every voiceprint of a person who has not been removed. The prints of a removed
+    /// person are kept for a restore.
     fn voiceprints(&self) -> Result<Vec<Voiceprint>, PortError>;
     /// Every person who has kept recordings.
     fn people_with_recordings(&self) -> Result<Vec<PersonId>, PortError>;
@@ -273,7 +274,12 @@ impl VoiceStore for DatabaseVoiceStore {
     fn voiceprints(&self) -> Result<Vec<Voiceprint>, PortError> {
         self.db.with(|conn| {
             let mut statement = conn.prepare(
-                "SELECT person_id, voiceprint_bytes FROM voiceprints ORDER BY person_id",
+                "SELECT person_id, voiceprint_bytes FROM voiceprints
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM people p
+                     WHERE p.person_id = voiceprints.person_id AND p.removed_at IS NOT NULL
+                 )
+                 ORDER BY person_id",
             )?;
             statement
                 .query_map([], |row| {
@@ -331,5 +337,32 @@ mod tests {
         let bytes = encode_frames(&frames);
         assert_eq!(decode_frames(&bytes).unwrap(), frames);
         assert!(decode_frames(&bytes[..bytes.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn a_removed_persons_voiceprint_is_not_returned_but_is_kept() {
+        let database = Database::open_in_memory().unwrap();
+        database
+            .with(|conn| {
+                for (person, removed_at) in [("ana", None), ("bo", Some(5_i64))] {
+                    conn.execute(
+                        "INSERT INTO people (person_id, email, role, invited_at, removed_at)
+                         VALUES (?1, ?2, 'member', 1, ?3)",
+                        params![person, format!("{person}@example.test"), removed_at],
+                    )?;
+                    conn.execute(
+                        "INSERT INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, x'01')",
+                        params![person],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let store = DatabaseVoiceStore::new(database);
+        let prints = store.voiceprints().unwrap();
+        assert_eq!(prints.len(), 1);
+        assert_eq!(prints[0].person, PersonId("ana".into()));
+        // The stored print stays for a restore.
+        assert!(store.voiceprint(&PersonId("bo".into())).unwrap().is_some());
     }
 }

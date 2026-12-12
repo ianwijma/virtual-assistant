@@ -221,7 +221,7 @@ struct AlwaysForAssistant;
 
 #[async_trait::async_trait]
 impl SummonCheck for AlwaysForAssistant {
-    async fn check(&self, heard_text: &str) -> SummonVerdict {
+    async fn check(&self, heard_text: &str, _utterance: &[AudioFrame]) -> SummonVerdict {
         SummonVerdict::ForAssistant {
             request_text: heard_text.to_owned(),
         }
@@ -233,7 +233,7 @@ struct HelloIsOverheard;
 
 #[async_trait::async_trait]
 impl SummonCheck for HelloIsOverheard {
-    async fn check(&self, heard_text: &str) -> SummonVerdict {
+    async fn check(&self, heard_text: &str, _utterance: &[AudioFrame]) -> SummonVerdict {
         if heard_text == "hello" {
             SummonVerdict::NotForAssistant
         } else {
@@ -643,7 +643,7 @@ struct CountingStopWords(Mutex<usize>);
 
 #[async_trait::async_trait]
 impl SummonCheck for CountingStopWords {
-    async fn check(&self, heard_text: &str) -> SummonVerdict {
+    async fn check(&self, heard_text: &str, _utterance: &[AudioFrame]) -> SummonVerdict {
         SummonVerdict::ForAssistant {
             request_text: heard_text.to_owned(),
         }
