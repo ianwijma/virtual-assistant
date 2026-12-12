@@ -83,8 +83,12 @@ the owner.
 2. Reading: a desktop that always listens does so only while the
    computer is unlocked. Where a computer holds several accounts, the
    passcode is asked at each unlock, unless a person chooses to keep
-   their account unlocked, which is off by default. [summoning],
-   [desktop], [identity]
+   their account unlocked, which is off by default. On Linux the
+   desktop reads the lock from the logind session property `LockedHint`
+   (system D-Bus), polled every 500 ms. When it cannot be read (no
+   logind, other operating systems), the computer counts as locked, so
+   always listening and push-to-talk stay off. [summoning], [desktop],
+   [identity]
 
 3. Reading: an admin can set after how long the database copies made
    before updates are removed, and can switch that removal off. [server],
@@ -287,6 +291,43 @@ Admin pages: people and devices (suggested answers and readings):
     device, the code is used, and then it's never shown again because it
     is used."
     (from 2. Next) [web admin], [pairing]
+
+Desktop listening setting (suggested answers and readings):
+
+90. How does a person switch listening on before a settings screen
+    exists (question 86)? The package builds three commands for that
+    screen (`listening_setting`, `listening_set_always`,
+    `listening_set_push_to_talk_key`), but nothing in the running app
+    calls them, so listening stays off until the screen is built.
+    Suggested answer: yes, the commands are the whole interface for now;
+    the settings screen thread calls them. No interim way, such as an
+    environment variable or a tray item.
+    (from 2. Next, Desktop listening setting) [desktop]
+
+91. Does push-to-talk work without the wake word, and what happens at
+    release? Summoning says a shortcut wakes the assistant and makes it
+    listen with no wake word (decisions 199 and 1492). The server has no
+    message that says the person pressed push-to-talk, so the desktop
+    only opens the microphone while the key is held, and the wake word
+    is still needed. At release the microphone closes at once, so the
+    server hears no trailing silence and may not see the end of the
+    request.
+    Suggested answer: a later package adds a "push-to-talk pressed /
+    released" voice message, so the server starts listening without the
+    wake word and ends the request at release. Until then the microphone
+    closes at release.
+    (from 2. Next, Desktop listening setting) [desktop], [summoning]
+
+92. Reading: the global shortcut for push-to-talk works on X11 only for
+    now. The Tauri global-shortcut plugin registers keys on X11. The
+    GlobalShortcuts portal on Wayland and the command to bind in the
+    desktop's own settings are not in the package. On Wayland the
+    registration fails, is logged, and push-to-talk stays off. Suggested:
+    a GitHub issue or a follow-up package. [desktop]
+
+93. Reading: the listening setting is per device, one row per desktop and
+    not per account, as keyboard shortcuts are per device (decision 41).
+    [desktop]
 
 ## 1. Now
 

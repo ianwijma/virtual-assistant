@@ -150,7 +150,10 @@ item. A new feature adds commands, and they can be bound at once.
   turns it on, only while the computer is unlocked. The desktop settings
   work builds the stored listening setting, the push-to-talk key and the
   lock check; until then the microphone stays off in the app (decision
-  1469).
+  1469). The setting is per device, one row per desktop, not per
+  account, as shortcuts are. On Linux the lock check reads the logind
+  session property `LockedHint`, polled every 500 ms; when it cannot be
+  read, the computer counts as locked.
   Each person chooses. See [voice](../voice/README.md). While a person
   talks, the launcher widens: the character stands on the left at about a
   third of the width, and the conversation and the field to type are on
@@ -254,6 +257,9 @@ screen that holds the pointer. On Wayland each is different:
   The extension and the app talk over D-Bus.
 - **Until the extension is there,** GNOME shows the system's own
   notifications.
+- **The push-to-talk key is registered on X11 only for now.** On Wayland
+  the registration fails, is logged, and push-to-talk stays off, until
+  the portal and the command above are built.
 
 ## Requirements
 
@@ -449,10 +455,37 @@ are not gates.
 - Which screen holds the desktop's listening switch and push-to-talk
   key? The package "Desktop listening setting" builds the setting
   (decision 1470), but no document describes a screen for it.
+- How does a person switch listening on before that screen exists? The
+  package builds three commands for it, and nothing in the running app
+  calls them, so listening stays off until the screen is built.
+  Suggested answer: yes, the commands are the whole interface for now;
+  the settings screen thread calls them. No interim way, such as an
+  environment variable or a tray item.
+- Does push-to-talk work without the wake word, and what happens at
+  release? Summoning says a shortcut wakes the assistant with no wake
+  word. The server has no message that says the person pressed
+  push-to-talk, so the desktop only opens the microphone while the key
+  is held, and the wake word is still needed. At release the microphone
+  closes at once, so the server hears no trailing silence and may not
+  see the end of the request.
+  Suggested answer: a later package adds a "push-to-talk pressed /
+  released" voice message, so the server starts listening without the
+  wake word and ends the request at release. Until then the microphone
+  closes at release. See
+  [summoning](../voice/summoning.md#open-questions).
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
-  unlocked, which is off by default.
+  unlocked, which is off by default. On Linux the lock is read from the
+  logind session property `LockedHint`, polled every 500 ms. When it
+  cannot be read, the computer counts as locked, so always listening and
+  push-to-talk stay off.
+- Reading: the push-to-talk key is registered on X11 only for now. On
+  Wayland the registration fails, is logged, and push-to-talk stays off.
+  The portal and the command to bind in the desktop's own settings are
+  not built yet.
+- Reading: the listening setting is per device, one row per desktop and
+  not per account, as keyboard shortcuts are per device (decision 41).
 - Reading: "the canvas effect looks way better on our own elements"
   means that the owner chose the canvas for the glass on Linux. "If the
   operating system supports blurring behind the window, we should be

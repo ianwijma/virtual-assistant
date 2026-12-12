@@ -216,6 +216,17 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Does push-to-talk work without the wake word, and what happens at
+  release? Summoning says a shortcut wakes the assistant with no wake
+  word. The server has no message that says the person pressed
+  push-to-talk, so the desktop only opens the microphone while the key
+  is held, and the wake word is still needed. At release the microphone
+  closes at once, so the server hears no trailing silence and may not
+  see the end of the request.
+  Suggested answer: a later package adds a "push-to-talk pressed /
+  released" voice message, so the server starts listening without the
+  wake word and ends the request at release. Until then the microphone
+  closes at release.
 - What are the key and the admin page of the setting for the long silence
   that ends a conversation?
 - How long are the rows of the summoning log, the access-log entries and
