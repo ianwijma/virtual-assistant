@@ -11,6 +11,8 @@ export function needsAnswer(notification: Notification): boolean {
 export type CardShelf = {
   /** Shows a card on top. A card with the same id is replaced. */
   add(notification: Notification): void;
+  /** Replaces a card still shown, where it is. No card is added. */
+  update(notification: Notification): void;
   /** Removes a card now. */
   dismiss(id: NotificationId): void;
   /**
@@ -63,6 +65,16 @@ export function createCardShelf(): CardShelf {
           (c) => c.notification_id !== notification.notification_id,
         ),
       ];
+      start(notification);
+      changed();
+    },
+    update(notification) {
+      const id = notification.notification_id;
+      if (!shown.some((card) => card.notification_id === id)) return;
+      shown = shown.map((card) =>
+        card.notification_id === id ? notification : card,
+      );
+      // A card that now needs an answer stops timing out.
       start(notification);
       changed();
     },
