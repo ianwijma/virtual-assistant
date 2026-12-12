@@ -308,12 +308,9 @@ test("people and devices on a real server", async ({ browser }) => {
       owner: { type: "person", person: grace?.person ?? "" },
       setting_keys: ["accent"],
     });
-    const own = (
-      accent.body as Messages["settings.values"]
-    ).values.find((one) => one.setting_key === "accent")?.value as Record<
-      string,
-      unknown
-    >;
+    const own = (accent.body as Messages["settings.values"]).values.find(
+      (one) => one.setting_key === "accent",
+    )?.value as Record<string, unknown>;
     expect(own.accent_name).toBe("own");
     for (const field of [
       "accent_own_first_light_colour",
