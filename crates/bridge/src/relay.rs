@@ -30,7 +30,7 @@ use heem_protocol::session::{
     Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
-use heem_protocol::sync::{Events, Push, PushResult};
+use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
@@ -73,6 +73,16 @@ impl DeviceCopyReply {
 pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
     /// Answer one `device_copy.*` message. None: nothing to answer.
     async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply>;
+
+    /// The sign-in was forgotten and the stores are emptied: drop what the host
+    /// keeps in memory for it.
+    async fn sign_in_forgotten(&self) {}
+
+    /// The device's sync has handled one message of the server (`sync.events`
+    /// or `sync.push_result`): its events are saved and its outbox is settled.
+    /// `refused` holds the changes a push result refused, as they were in the
+    /// outbox before it removed them.
+    async fn sync_handled(&self, _message: &Envelope, _refused: &[(Change, RefusedChange)]) {}
 }
 
 #[derive(Default)]
@@ -977,6 +987,13 @@ impl RelayCore {
         None
     }
 
+    /// Tell the device copy that sync handled `message`.
+    async fn tell_sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
+        if let Some(host) = &self.device_copy {
+            host.sync_handled(message, refused).await;
+        }
+    }
+
     /// The device's side of sync, for one envelope from the server. It starts
     /// once the connection is signed in: on a welcome that names the device,
     /// or on the sign-in grant. Then it sends the follow and the push, saves
@@ -1011,8 +1028,9 @@ impl RelayCore {
             match sync.on_events(events).await {
                 Ok(Some(read_to)) => {
                     self.send_new(connection, &read_to).await;
+                    self.tell_sync_handled(envelope, &[]).await;
                 }
-                Ok(None) => {}
+                Ok(None) => self.tell_sync_handled(envelope, &[]).await,
                 Err(_) => run.stopped = true,
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
@@ -1030,7 +1048,8 @@ impl RelayCore {
                 }
             }
             run.pushes.retain(|_, push| !push.change_ids.is_empty());
-            let _ = sync.on_push_result(result).await;
+            let refused = sync.on_push_result(result).await.unwrap_or_default();
+            self.tell_sync_handled(envelope, &refused).await;
         } else if envelope.is::<PermissionDenied>()
             && let Some(re) = envelope.re
             && run.pushes.remove(&re).is_some()
@@ -1195,6 +1214,9 @@ impl Core for RelayCore {
             }
             if let Some(store) = &self.last_page_store {
                 let _ = store.forget().await;
+            }
+            if let Some(host) = &self.device_copy {
+                host.sign_in_forgotten().await;
             }
             // The UI waits for this answer: the storage is cleared by now.
             let id = lock(&self.state).wire_ids.next();
