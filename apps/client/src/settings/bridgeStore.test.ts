@@ -1,6 +1,7 @@
 import type { Bridge, Envelope } from "@heem/bridge";
 import { expect, it } from "vitest";
 import { bridgeSettingsStore } from "./bridgeStore";
+import type { SettledSettings } from "./store";
 
 const thisDevice = { type: "device", device: "d1" } as const;
 
@@ -45,6 +46,7 @@ it("gives a stale change back with the current value", async () => {
 
 it("reads only the settings of this device", async () => {
   const bridge = bridgeAnswering(() => ({
+    waiting_changes: [],
     settings: [
       { owner: thisDevice, setting_key: "density", value: "roomy", version: 2 },
       {
@@ -171,4 +173,93 @@ it("leaves every change unsent when the batch fails", async () => {
 
   expect(outcome.applied).toEqual([]);
   expect(outcome.unsent).toEqual(["c1", "c2"]);
+});
+
+it("keeps a change the core could not queue to retry", async () => {
+  const bridge = bridgeAnswering(() => ({
+    results: [
+      {
+        owner: thisDevice,
+        setting_key: "density",
+        outcome: { type: "invalid", reason: "storage" },
+      },
+    ],
+  }));
+
+  const outcome = await bridgeSettingsStore(bridge, thisDevice).save([
+    { change: "c1", setting_key: "density", value: "roomy" },
+  ]);
+
+  expect(outcome.denied).toEqual([]);
+  expect(outcome.unsent).toEqual(["c1"]);
+});
+
+it("shows kept changes on load and reports a late refusal when they settle", async () => {
+  let kept = true;
+  let settledHandler: (body: unknown) => void = () => {};
+  const bridge = {
+    async request() {
+      return {
+        type: "reply",
+        id: 1,
+        re: 1,
+        body: {
+          settings: kept
+            ? []
+            : [
+                {
+                  owner: thisDevice,
+                  setting_key: "density",
+                  value: "compact",
+                  version: 4,
+                },
+              ],
+          waiting_changes: kept
+            ? [
+                {
+                  owner: thisDevice,
+                  setting_key: "density",
+                  value: "roomy",
+                  based_on_version: 3,
+                },
+              ]
+            : [],
+        },
+      };
+    },
+    on(_type: string, handler: (body: unknown) => void) {
+      settledHandler = handler;
+      return () => {};
+    },
+  } as unknown as Bridge;
+  const store = bridgeSettingsStore(bridge, thisDevice);
+
+  await store.load();
+  expect(store.waiting?.()).toEqual(["density"]);
+
+  const settled = new Promise<SettledSettings>((resolve) =>
+    store.onSettled?.(resolve),
+  );
+  kept = false;
+  settledHandler({
+    results: [
+      {
+        owner: thisDevice,
+        setting_key: "density",
+        outcome: {
+          type: "stale",
+          current_value: "compact",
+          current_version: 4,
+        },
+      },
+    ],
+  });
+  const result = await settled;
+
+  expect(result.waiting).toEqual([]);
+  expect(result.saved.find((s) => s.setting_key === "density")?.version).toBe(
+    4,
+  );
+  expect(result.refused).toHaveLength(1);
+  expect(result.refused[0]?.change.value).toBe("roomy");
 });
