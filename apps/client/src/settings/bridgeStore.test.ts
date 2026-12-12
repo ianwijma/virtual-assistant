@@ -263,3 +263,93 @@ it("shows kept changes on load and reports a late refusal when they settle", asy
   expect(result.refused).toHaveLength(1);
   expect(result.refused[0]?.change.value).toBe("roomy");
 });
+
+it("shows a kept change as the value on load", async () => {
+  const bridge = bridgeAnswering(() => ({
+    settings: [
+      {
+        owner: thisDevice,
+        setting_key: "density",
+        value: "compact",
+        version: 3,
+      },
+    ],
+    waiting_changes: [
+      {
+        owner: thisDevice,
+        setting_key: "density",
+        value: "roomy",
+        based_on_version: 3,
+      },
+    ],
+  }));
+  const loaded = await bridgeSettingsStore(bridge, thisDevice).load();
+  expect(loaded.find((s) => s.setting_key === "density")).toEqual({
+    setting_key: "density",
+    value: "roomy",
+    version: 3,
+  });
+});
+
+it("reports a refusal that comes before the Save reply", async () => {
+  let settledHandler: (body: unknown) => void = () => {};
+  let reply!: (body: unknown) => void;
+  const stale = {
+    owner: thisDevice,
+    setting_key: "density",
+    outcome: { type: "stale", current_value: "compact", current_version: 4 },
+  };
+  const bridge = {
+    async request(type: string) {
+      if (type === "device_copy.settings_save")
+        return new Promise((resolve) => {
+          reply = (body) => resolve({ type: "reply", id: 1, re: 1, body });
+        });
+      return {
+        type: "reply",
+        id: 1,
+        re: 1,
+        body: {
+          settings: [
+            {
+              owner: thisDevice,
+              setting_key: "density",
+              value: "compact",
+              version: 4,
+            },
+          ],
+          waiting_changes: [],
+        },
+      };
+    },
+    on(_type: string, handler: (body: unknown) => void) {
+      settledHandler = handler;
+      return () => {};
+    },
+  } as unknown as Bridge;
+  const store = bridgeSettingsStore(bridge, thisDevice);
+  const settled = new Promise<SettledSettings>((resolve) =>
+    store.onSettled?.(resolve),
+  );
+  const saving = store.save([
+    { change: "c1", setting_key: "density", value: "roomy", based_on: 3 },
+  ]);
+  await Promise.resolve();
+  await Promise.resolve();
+  settledHandler({ results: [stale] });
+  expect((await settled).refused).toHaveLength(1);
+  reply({
+    results: [
+      {
+        owner: thisDevice,
+        setting_key: "density",
+        outcome: { type: "waiting" },
+      },
+    ],
+  });
+  const outcome = await saving;
+  expect(outcome.refused).toEqual([
+    { change: "c1", current: "compact", version: 4 },
+  ]);
+  expect(store.waiting?.()).toEqual([]);
+});
