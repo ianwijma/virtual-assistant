@@ -268,7 +268,7 @@ pub async fn discovery_stop(searching: State<'_, Searching>) -> Result<(), Strin
 }
 
 #[cfg(test)]
-mod joined;
+pub(crate) mod joined;
 
 #[cfg(test)]
 mod tests {

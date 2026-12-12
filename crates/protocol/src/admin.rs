@@ -552,9 +552,87 @@ impl Message for ProviderTested {
     const TYPE: &'static str = "ai_providers.tested";
 }
 
+/// Device to server: the models of one AI provider.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ListModels {
+    /// The provider.
+    pub provider_name: String,
+}
+
+impl Message for ListModels {
+    const TYPE: &'static str = "ai_providers.list_models";
+}
+
+/// One model of an AI provider.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedModel {
+    /// The name the provider knows the model by, which an assistant's record
+    /// holds, for example `openai/gpt-4o-mini`.
+    pub model_name: String,
+    /// The name to show. The same as `model_name` when the provider gives no
+    /// other.
+    pub display_name: String,
+    /// The person who asked starred it.
+    pub favourite: bool,
+}
+
+/// Server to device: the models. Answers `ai_providers.list_models`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ModelsListed {
+    /// The provider.
+    pub provider_name: String,
+    /// The models, in the provider's order.
+    pub models: Vec<ListedModel>,
+}
+
+impl Message for ModelsListed {
+    const TYPE: &'static str = "ai_providers.models_listed";
+}
+
 // ---------------------------------------------------------------------------
 // Speech.
 // ---------------------------------------------------------------------------
+
+/// Device to server: the voices an admin can choose.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListVoices {}
+
+impl Message for ListVoices {
+    const TYPE: &'static str = "speech.list_voices";
+}
+
+/// One voice an admin can choose.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedVoice {
+    /// The id of the voice, which an assistant's record holds.
+    pub voice_id: String,
+    /// The name to show.
+    pub name: String,
+    /// The speech provider the voice belongs to.
+    pub provider_name: String,
+    /// The language it speaks, for example `en`.
+    pub language: String,
+    /// The voice can be used now. A voice in the cloud is always installed.
+    pub installed: bool,
+    /// How many bytes the download is. Absent when the voice is installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub download_bytes: Option<u64>,
+    /// The person who asked starred it.
+    pub favourite: bool,
+}
+
+/// Server to device: the voices. Answers `speech.list_voices`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct VoicesListed {
+    /// The voices. Empty while the server has none.
+    pub voices: Vec<ListedVoice>,
+}
+
+impl Message for VoicesListed {
+    const TYPE: &'static str = "speech.voices_listed";
+}
 
 /// Device to server: speak a sentence with a voice.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

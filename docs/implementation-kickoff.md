@@ -759,7 +759,7 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-28 threads. Some start later than this wave; their "Start when" line
+29 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Voice wired in the server
@@ -779,6 +779,15 @@ cancelling, Voice wired in the server. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Desktop voice" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Desktop listening setting
+
+Start when: these are merged: S4 Desktop shell, Desktop voice. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Desktop listening setting" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Harness instructions
@@ -1129,7 +1138,8 @@ Start when: these are merged: M1 The joined path, Voice loop, Summoning,
 Wake word, Speaker match, Echo cancelling, Figure driven by the server,
 Notifications and routing, Timers and reminders, Lists, Voices kept,
 Assistant voice and character, Voice parts wired with their stores,
-Voice wired in the server, Desktop voice. Part of stage 4.
+Voice wired in the server, Desktop voice, Desktop listening setting.
+Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "M2 The joined voice path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

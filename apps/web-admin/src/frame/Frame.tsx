@@ -1,11 +1,14 @@
 import {
-  Chat,
   Cpu,
   Desktop,
+  Ear,
   Key,
+  ListMagnifyingGlass,
   Microphone,
   Plus,
+  Receipt,
   Robot,
+  ShieldCheck,
   SignOut as SignOutIcon,
   Users,
 } from "@heem/assets/icons";
@@ -18,15 +21,44 @@ import {
   Button,
   Glass,
   Icon,
+  LeaveSheetLayer,
   List,
   Path,
   RoundButton,
   Row,
   Search,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AiProvidersPage } from "../pages/ai";
+import {
+  type AiProvider,
+  createFakeAiProvidersApi,
+  createServerAiProvidersApi,
+} from "../pages/ai/api";
+import { AssistantPage, AssistantsList } from "../pages/assistants";
+import {
+  type Assistant,
+  createFakeAssistantsApi,
+  createServerAssistantsApi,
+} from "../pages/assistants/api";
+import {
+  createFakeFeaturesInterface,
+  createServerFeaturesInterface,
+  SHOWN_PAGES,
+} from "../pages/features";
+import {
+  createFakeLogsApi,
+  createServerLogsApi,
+  LogsPage,
+  type LogsView,
+} from "../pages/logs";
 import { destinationsFor, landingFor } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
+import { SpeechPage } from "../pages/speech";
+import {
+  createFakeSpeechApi,
+  createServerSpeechApi,
+} from "../pages/speech/api";
 import {
   createFakeVaultApi,
   createServerVaultApi,
@@ -52,8 +84,31 @@ const DESTINATIONS = [
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
   { name: "Vault", icon: Key, summary: "The secrets the server uses." },
-  { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
+  { name: "Summoning", icon: Ear, summary: "Why a device woke or not." },
+  {
+    name: "Requests",
+    icon: ListMagnifyingGlass,
+    summary: "Every request, step by step.",
+  },
+  {
+    name: "Admin access",
+    icon: ShieldCheck,
+    summary: "Admins who read others' things.",
+  },
+  { name: "Audit", icon: Receipt, summary: "Every change of a setting." },
+  ...SHOWN_PAGES.map((page) => ({
+    name: page.title,
+    icon: page.icon,
+    summary: page.summary,
+  })),
 ];
+
+const LOGS_VIEWS: Record<string, LogsView | undefined> = {
+  Summoning: "summoning",
+  Requests: "requests",
+  "Admin access": "access",
+  Audit: "audit",
+};
 
 const PHONE_QUERY = "(max-width: 599px)";
 const NARROW_QUERY = "(min-width: 600px) and (max-width: 1000px)";
@@ -73,7 +128,55 @@ function useMedia(queryText: string) {
   return matches;
 }
 
-/** The admin panel: three columns, "Three columns, calmer". Only People has content. */
+/** The assistants of the list column and which one the page shows. */
+function useAssistants(shown: boolean, bridge: Bridge, onServer: boolean) {
+  // The built panel talks to the real server; the dev mock keeps the fakes.
+  const [apis] = useState(() =>
+    onServer
+      ? {
+          assistantsApi: createServerAssistantsApi(bridge),
+          aiProvidersApi: createServerAiProvidersApi(bridge),
+          speechApi: createServerSpeechApi(bridge),
+        }
+      : {
+          assistantsApi: createFakeAssistantsApi(),
+          aiProvidersApi: createFakeAiProvidersApi(),
+          speechApi: createFakeSpeechApi(),
+        },
+  );
+  const [assistants, setAssistants] = useState<Assistant[]>([]);
+  const [providers, setProviders] = useState<AiProvider[]>([]);
+  const [chosenId, setChosenId] = useState<string | undefined>();
+  const [adding, setAdding] = useState(false);
+
+  const reload = useCallback(async () => {
+    const [listed, listedProviders] = await Promise.all([
+      apis.assistantsApi.list(),
+      apis.aiProvidersApi.list(),
+    ]);
+    setAssistants(listed);
+    setProviders(listedProviders);
+  }, [apis]);
+
+  // Listed on each visit, so a changed AI provider shows.
+  useEffect(() => {
+    if (shown) reload().catch(() => {});
+  }, [shown, reload]);
+
+  const chosen = assistants.find((one) => one.assistantId === chosenId);
+  return {
+    apis,
+    assistants,
+    providers,
+    chosen,
+    adding,
+    setChosenId,
+    setAdding,
+    reload,
+  };
+}
+
+/** The admin panel: three columns, "Three columns, calmer". */
 export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const { bridge, opened } = props;
   const onServer = !import.meta.env.DEV;
@@ -84,6 +187,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer
       ? createServerVaultApi(bridge)
       : createFakeVaultApi(["openrouter_api_key"]),
+  );
+  const [logsApi] = useState(() =>
+    onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),
   );
   const [signingOut, setSigningOut] = useState(false);
   const [peopleProblem, setPeopleProblem] = useState("");
@@ -97,8 +203,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     member ? "member" : "admin",
     DESTINATIONS,
   );
-  const [destination, setDestination] = useState(() =>
-    landingFor(member ? "member" : "admin"),
+  // After a reload the features page that was open, else the landing place.
+  const [destination, setDestination] = useState(
+    () =>
+      (member
+        ? undefined
+        : SHOWN_PAGES.find((page) => page.name === opened.featureName)
+            ?.title) ?? landingFor(member ? "member" : "admin"),
   );
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
@@ -126,6 +237,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         : `people/${personId}`,
     );
   }, [bridge, destination, known, personId, detailVisible]);
+
+  // A features page is kept as "features/<page key>". Another destination
+  // without a kept place of its own yet clears it back to "people", so a
+  // reload does not return to a features page left earlier.
+  const keptFeature = SHOWN_PAGES.find(
+    (page) => page.title === destination,
+  )?.name;
+  useEffect(() => {
+    if (destination === "People" || member) return;
+    keepPageLocation(
+      bridge,
+      keptFeature === undefined ? "people" : `features/${keptFeature}`,
+    );
+  }, [bridge, destination, keptFeature, member]);
 
   // The built panel asks the real server for the people; the dev mock keeps
   // what the set-up learned.
@@ -169,19 +294,74 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
   const shown = destinations.find((one) => one.name === destination);
-  // With two columns the third level (a person) turns the side bar into a rail.
+  const assistants = useAssistants(
+    destination === "Assistants",
+    bridge,
+    onServer,
+  );
+  // Whether the assistant page shows unsaved changes (decision 296).
+  const [pageChanged, setPageChanged] = useState(false);
+  // Where the admin wanted to go, held while the leave sheet asks first.
+  const [asking, setAsking] = useState<{ go: () => void } | null>(null);
+  // Where to go once the Save pressed on the leave sheet has finished.
+  const [afterSave, setAfterSave] = useState<{ go: () => void } | null>(null);
+  const [saveRequest, setSaveRequest] = useState(0);
+  // Leaving the assistant page with changes asks first: Save, Discard or Stay.
+  // The same holds for Speech and AI providers.
+  const leave = (go: () => void) => {
+    const hasSave =
+      destination === "Assistants" ||
+      destination === "Speech" ||
+      destination === "AI providers";
+    if (hasSave && pageChanged) setAsking({ go });
+    else go();
+  };
+  // Speech and AI providers report no "saved": their page is clean again when
+  // the Save pressed on the leave sheet has finished.
+  useEffect(() => {
+    if (afterSave && !pageChanged && destination !== "Assistants") {
+      afterSave.go();
+      setAfterSave(null);
+    }
+  }, [afterSave, pageChanged, destination]);
+  const assistantOpen = assistants.adding || assistants.chosen !== undefined;
+  // The built panel talks to the real server; the dev mock runs on the fake.
+  const features = useMemo(
+    () =>
+      onServer
+        ? createServerFeaturesInterface(bridge)
+        : createFakeFeaturesInterface(),
+    [bridge, onServer],
+  );
+  // A features page brings its own list: the frame shows it in one wide column.
+  const featurePage = member
+    ? undefined
+    : SHOWN_PAGES.find((page) => page.title === destination);
+  const logsView = LOGS_VIEWS[destination];
+  // A member, a destination without a list of items, a log and a features
+  // page (it brings its own list) have two columns.
+  const noList =
+    member ||
+    destination === "AI providers" ||
+    destination === "Speech" ||
+    destination === "Vault" ||
+    logsView !== undefined ||
+    featurePage !== undefined;
+  // With two columns the third level (an item) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
-    narrow && deep && destination === "People" && person !== undefined;
-  // A member and the vault have no list column: the page takes its place.
-  const noList = member || destination === "Vault";
+    narrow &&
+    deep &&
+    ((destination === "People" && person !== undefined) ||
+      (destination === "Assistants" && assistantOpen));
+  // With no list column, the page takes the place of the list.
   const shownLevel = noList && level === "list" ? "page" : level;
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
   const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
-  else if (member) columns = "grid-cols-[15rem_1fr]";
+  else if (noList) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
   else if (narrow || noList) columns = "grid-cols-[15rem_1fr]";
 
@@ -197,11 +377,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               title={one.name}
               on={one.name === destination}
               icon={<Icon icon={one.icon} />}
-              onClick={() => {
-                setDestination(one.name);
-                setLevel("list");
-                setDeep(false);
-              }}
+              onClick={() =>
+                leave(() => {
+                  setDestination(one.name);
+                  setLevel("list");
+                  setDeep(false);
+                })
+              }
             />
           ))}
           {signOutControl ? (
@@ -226,11 +408,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 leading={<Icon icon={one.icon} />}
                 title={one.name}
                 selected={one.name === destination}
-                onClick={() => {
-                  setDestination(one.name);
-                  setLevel(listLevel);
-                  setDeep(false);
-                }}
+                onClick={() =>
+                  leave(() => {
+                    setDestination(one.name);
+                    setLevel(listLevel);
+                    setDeep(false);
+                  })
+                }
               />
             ))}
           </List>
@@ -254,7 +438,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         {phone ? (
           <BackLink
             className="self-start px-3"
-            onClick={() => setLevel("destinations")}
+            onClick={() => leave(() => setLevel("destinations"))}
           >
             Back
           </BackLink>
@@ -286,20 +470,45 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               Invite a person
             </Button>
           </>
+        ) : destination === "Assistants" ? (
+          <AssistantsList
+            assistants={assistants.assistants}
+            providers={assistants.providers}
+            chosenId={
+              assistants.adding ? undefined : assistants.chosen?.assistantId
+            }
+            onChoose={(assistantId) =>
+              leave(() => {
+                assistants.setAdding(false);
+                assistants.setChosenId(assistantId);
+                setLevel("page");
+                setDeep(true);
+              })
+            }
+            onAdd={() =>
+              leave(() => {
+                assistants.setAdding(true);
+                setLevel("page");
+                setDeep(true);
+              })
+            }
+          />
         ) : (
           <p className="type-body px-3 text-text-2">{shown?.summary}</p>
         )}
       </div>
       <main
-        className={`min-w-0 flex-col gap-4 p-6 ${showPage ? "flex" : "hidden"}`}
+        className={`relative min-w-0 flex-col gap-4 overflow-y-auto p-6 ${showPage ? "flex" : "hidden"}`}
       >
         {phone ? (
           <BackLink
             className="self-start"
-            onClick={() => {
-              setLevel(noList ? "destinations" : "list");
-              setDeep(false);
-            }}
+            onClick={() =>
+              leave(() => {
+                setLevel(noList ? "destinations" : "list");
+                setDeep(false);
+              })
+            }
           >
             Back
           </BackLink>
@@ -314,6 +523,47 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null
         ) : destination === "Vault" ? (
           <VaultPage api={vaultApi} />
+        ) : logsView ? (
+          <LogsPage api={logsApi} view={logsView} />
+        ) : featurePage ? (
+          <featurePage.Page features={features} />
+        ) : destination === "AI providers" ? (
+          <AiProvidersPage
+            aiProvidersApi={assistants.apis.aiProvidersApi}
+            onChangedChange={setPageChanged}
+            saveRequest={saveRequest}
+          />
+        ) : destination === "Speech" ? (
+          <SpeechPage
+            speechApi={assistants.apis.speechApi}
+            onChangedChange={setPageChanged}
+            saveRequest={saveRequest}
+          />
+        ) : destination === "Assistants" && assistantOpen ? (
+          <AssistantPage
+            {...assistants.apis}
+            assistant={assistants.adding ? null : (assistants.chosen ?? null)}
+            onChangedChange={setPageChanged}
+            saveRequest={saveRequest}
+            onSaved={(kept) => {
+              if (afterSave) {
+                setPageChanged(false);
+                afterSave.go();
+                setAfterSave(null);
+              } else {
+                assistants.setAdding(false);
+                assistants.setChosenId(kept.assistantId);
+              }
+              assistants.reload().catch(() => {});
+            }}
+            onDiscarded={() => assistants.setAdding(false)}
+            onRemoved={(removedId) => {
+              assistants.setChosenId((now) =>
+                now === removedId ? undefined : now,
+              );
+              assistants.reload().catch(() => {});
+            }}
+          />
         ) : destination === "People" && person ? (
           <>
             <Path parts={["People", person.name]} />
@@ -336,6 +586,28 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               : (shown?.summary ?? "")}
           </p>
         )}
+        {asking ? (
+          <LeaveSheetLayer
+            changes={[
+              destination === "Speech"
+                ? "Speech settings"
+                : destination === "AI providers"
+                  ? "This provider"
+                  : "This assistant",
+            ]}
+            onSave={() => {
+              setAfterSave(asking);
+              setAsking(null);
+              setSaveRequest((now) => now + 1);
+            }}
+            onDiscard={() => {
+              setPageChanged(false);
+              asking.go();
+              setAsking(null);
+            }}
+            onStay={() => setAsking(null)}
+          />
+        ) : null}
       </main>
     </Backdrop>
   );

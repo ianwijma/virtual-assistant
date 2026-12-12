@@ -133,6 +133,8 @@ export type Opened = {
   /** The signed-in person and their role, from the welcome or the grant. */
   person?: string;
   role?: Role;
+  /** After a reload: the features page that was open, by its key. */
+  featureName?: string;
   /** What the set-up learned; only right after the set-up. */
   household?: Household;
 };
@@ -348,6 +350,27 @@ export async function saveAiProviderOnServer(
       everyDevice: true,
     },
   };
+}
+
+// The speech the assistant starts with (decision 722); the pane has no pickers.
+export const SPEECH_ENGINE_PROVIDER = "local";
+export const SPEECH_VOICE = "en_US-ljspeech-medium";
+
+/**
+ * Saves the speech step with `setup.speech`: the fixed provider and voice, in
+ * the language chosen on the welcome step. Rejects with one line when the
+ * server refuses it.
+ */
+export async function saveSpeech(bridge: Bridge, language: string) {
+  const answer = await bridge.request("setup.speech", {
+    speech_to_text_provider: SPEECH_ENGINE_PROVIDER,
+    text_to_speech_provider: SPEECH_ENGINE_PROVIDER,
+    language,
+    voice: SPEECH_VOICE,
+  });
+  if (answer.type === "setup.refused") {
+    throw new Error("The server did not save the speech settings.");
+  }
 }
 
 /** A person on the people page. */

@@ -13,8 +13,9 @@ use heem_core::settings::{
     LOCAL_SPEECH_PROVIDER, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
     TEXT_TO_SPEECH_PROVIDER,
 };
+use heem_protocol::admin::ListedVoice;
 use heem_voice::stt::LocalSpeechToText;
-use heem_voice::tts::{KokoroVoice, LocalTextToSpeech};
+use heem_voice::tts::{KOKORO_VOICE_NAMES, KokoroVoice, LocalTextToSpeech};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -25,6 +26,50 @@ use crate::settings::SqliteSettingStore;
 /// The folder with the speech models.
 pub fn models_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("models")
+}
+
+/// The voices installed in the models folder: each Piper `.onnx` file, and
+/// each Kokoro speaker when its `voices.bin` is there. A missing folder gives
+/// no voices.
+pub fn installed_voices(models_dir: &Path) -> Vec<ListedVoice> {
+    let local_voice = |voice_id: String, name: String, language: String| ListedVoice {
+        voice_id,
+        name,
+        provider_name: LOCAL_SPEECH_PROVIDER.to_string(),
+        language,
+        installed: true,
+        download_bytes: None,
+        favourite: false,
+    };
+    let mut voices = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(models_dir.join("piper")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("onnx") {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            let language = stem.split(['_', '-']).next().unwrap_or("").to_lowercase();
+            voices.push(local_voice(stem.to_string(), stem.to_string(), language));
+        }
+    }
+    if models_dir
+        .join("kokoro-en-v0_19")
+        .join("voices.bin")
+        .is_file()
+    {
+        for speaker in KOKORO_VOICE_NAMES {
+            voices.push(local_voice(
+                format!("kokoro:{speaker}"),
+                speaker.to_string(),
+                "en".to_string(),
+            ));
+        }
+    }
+    voices.sort_by(|a, b| a.voice_id.cmp(&b.voice_id));
+    voices
 }
 
 /// The household's text value of a setting, when there is one.
@@ -180,6 +225,7 @@ pub fn spawn_speech_engine_reloads(
             }
             first = false;
             written.borrow_and_update();
+            admin.set_voices(installed_voices(&models_dir));
             let wanted = match wanted(&settings) {
                 Ok(wanted) => wanted,
                 Err(reason) => {
@@ -210,4 +256,31 @@ pub fn spawn_speech_engine_reloads(
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_voices_lists_piper_files_and_kokoro_speakers() {
+        let models = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(models.path().join("piper")).unwrap();
+        std::fs::write(models.path().join("piper/en_US-amy-low.onnx"), b"").unwrap();
+        std::fs::write(models.path().join("piper/readme.txt"), b"").unwrap();
+        std::fs::create_dir_all(models.path().join("kokoro-en-v0_19")).unwrap();
+        std::fs::write(models.path().join("kokoro-en-v0_19/voices.bin"), b"").unwrap();
+
+        let voices = installed_voices(models.path());
+        let ids: Vec<&str> = voices.iter().map(|voice| voice.voice_id.as_str()).collect();
+        assert_eq!(ids.len(), 1 + KOKORO_VOICE_NAMES.len());
+        assert!(ids.contains(&"en_US-amy-low"));
+        assert!(ids.contains(&"kokoro:af_bella"));
+        let amy = voices
+            .iter()
+            .find(|voice| voice.voice_id == "en_US-amy-low");
+        assert_eq!(amy.unwrap().language, "en");
+        assert!(ids.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!(installed_voices(&models.path().join("missing")).is_empty());
+    }
 }

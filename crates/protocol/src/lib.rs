@@ -9,6 +9,7 @@ pub mod character;
 pub mod devices;
 pub mod enrolment;
 mod envelope;
+pub mod favourites;
 pub mod figure;
 pub mod figure_files;
 pub mod health;

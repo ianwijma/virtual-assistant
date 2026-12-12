@@ -203,7 +203,7 @@ fn sound_in_replays_and_sound_out_position_follows_clock() {
         assert_eq!(out.position().samples_played, 640);
         clock.advance(10);
         assert_eq!(out.position().samples_played, 640 + 160);
-        out.stop().await;
+        assert_eq!(out.stop().await.samples_played, 640 + 160);
         assert_eq!(out.position().samples_played, 0);
         assert!(out.frames().is_empty());
     });
