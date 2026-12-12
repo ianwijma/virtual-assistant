@@ -541,6 +541,22 @@ impl NotificationHub {
                 n.section = Section::NeedsAttention;
             });
             self.notify_changed(&id, &mut out);
+            // A snoozed timer or alarm rings again where it rang: a change alone
+            // is silent, and an alarm always rings (design: server/timers.md).
+            let rang_on: Vec<DeviceId> = self
+                .notifications
+                .get(&id)
+                .filter(|stored| stored.notification.kind == NotificationKind::Timer)
+                .map(|stored| stored.delivered_to.iter().cloned().collect())
+                .unwrap_or_default();
+            for device in rang_on {
+                let delivery = Delivery {
+                    notification_id: id.clone(),
+                    device,
+                    arrival: Arrival::Sound,
+                };
+                self.deliver(delivery, now, at, &mut out);
+            }
         }
         for delivery in std::mem::take(&mut self.held) {
             self.deliver(delivery, now, at, &mut out);

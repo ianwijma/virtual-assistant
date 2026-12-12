@@ -8,12 +8,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
+use heem_core::ports::permission::Actor;
 use heem_core::timers::sync::set_timer_change;
 use heem_core::timers::{NewTimer, TimerKind as CoreKind, TimerState, Timers};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Timestamp};
 use heem_protocol::notifications::{
-    Notification, NotificationActed, NotificationAction, NotificationChanged,
+    Arrival, Notification, NotificationActed, NotificationAction, NotificationChanged,
     NotificationDelivered, NotificationId, NotificationKind, NotificationRemoved, Section,
 };
 use heem_protocol::people::Role;
@@ -21,6 +22,7 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::sync::{Push, PushResult};
 use heem_protocol::timers::{TimerKind, TimerSet};
+use heem_protocol::{Envelope, MessageId};
 
 const ADMIN_EMAIL: &str = "admin@example.org";
 
@@ -399,14 +401,18 @@ async fn snoozing_one_ring_snoozes_the_others_and_both_return() {
     assert_eq!(snoozed.snoozed_until, Some(until));
     assert_eq!(timer_state(&server, &timer_id), TimerState::Ringing);
 
-    // Both return at the chosen time, each on its own device.
+    // Both return at the chosen time, each on its own device, and ring again:
+    // the ring is delivered anew, with sound.
     for (device, ring) in devices.iter_mut().zip(&rings) {
-        let (back, received_at) = all_changed(device, std::slice::from_ref(ring), |n| {
-            n.snoozed_until.is_none() && n.section == Section::NeedsAttention
-        })
-        .await
-        .remove(0);
+        let (back, received_at) = loop {
+            let (delivered, _) = device.expect::<NotificationDelivered>().await;
+            if delivered.notification.notification_id == *ring {
+                assert_eq!(delivered.arrival, Arrival::Sound);
+                break (delivered.notification, now());
+            }
+        };
         assert_eq!(back.section, Section::NeedsAttention);
+        assert_eq!(back.snoozed_until, None);
         assert!(
             received_at.0 >= until.0,
             "returned {} ms early",
@@ -418,6 +424,87 @@ async fn snoozing_one_ring_snoozes_the_others_and_both_return() {
             received_at.0 - until.0
         );
     }
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_ring_settled_meanwhile_is_not_snoozed_by_another_rings_snooze() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (_admin, mut devices, rings, _timer_id) =
+        rings_on_two_household_devices(&server, &sink).await;
+
+    // The second ring is settled in Notifications before the timers hear of
+    // it, as when an acknowledgment races a snooze.
+    let acted = NotificationActed {
+        notification_id: rings[1].clone(),
+        action: NotificationAction::Acknowledge,
+    };
+    let actor = Actor {
+        device: DeviceId(String::new()),
+        person: None,
+        role: None,
+    };
+    assert!(
+        server
+            .state
+            .notifications
+            .handle(&actor, &Envelope::new(MessageId(0), &acted).unwrap())
+    );
+
+    let until = Timestamp(now().0 + 1000);
+    devices[0]
+        .send(&NotificationActed {
+            notification_id: rings[0].clone(),
+            action: NotificationAction::Snooze { until: Some(until) },
+        })
+        .await;
+    changed_until(&mut devices[0], &rings[0], |n| n.snoozed_until.is_some()).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    // The settled ring stays settled; it was never snoozed back to life.
+    let settled = server.state.notifications.notification(&rings[1]).unwrap();
+    assert_eq!(settled.section, Section::Settled);
+    assert_eq!(settled.snoozed_until, None);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn two_snoozes_at_once_end_at_one_time() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (_admin, mut devices, rings, _timer_id) =
+        rings_on_two_household_devices(&server, &sink).await;
+
+    let start = now().0;
+    for (index, device) in devices.iter_mut().enumerate() {
+        device
+            .send(&NotificationActed {
+                notification_id: rings[index].clone(),
+                action: NotificationAction::Snooze {
+                    until: Some(Timestamp(start + 300_000 * (index as i64 + 1))),
+                },
+            })
+            .await;
+    }
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let ends: Vec<Option<Timestamp>> = rings
+        .iter()
+        .map(|ring| {
+            server
+                .state
+                .notifications
+                .notification(ring)
+                .unwrap()
+                .snoozed_until
+        })
+        .collect();
+    assert!(ends[0].is_some(), "{ends:?}");
+    assert_eq!(ends[0], ends[1]);
 
     server.shutdown().await;
 }

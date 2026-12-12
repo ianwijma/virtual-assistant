@@ -158,7 +158,14 @@ Status: draft. Only the outline is decided.
   once. The same holds for an early acknowledgment.
 - **A snooze returns at the time the person chose, within a second.** The
   timers tick returns every due snooze. A snoozed alarm stays in the state
-  ringing and stops when the returned ring is acknowledged.
+  ringing and stops when the returned ring is acknowledged. A returned
+  timer or alarm ring is delivered again, with sound, to the devices it
+  rang on, so it rings again. A ring that is settled is never snoozed
+  along with another ring of its occurrence.
+- **After a start, the server puts Notifications in step with its
+  timers once:** a ring the timers hold as settled is settled in
+  Notifications, and a running-timer item the timers do not know is
+  removed.
 - **A ring whose every send fails is retried with a growing delay,** from
   1 second, doubling up to 60 seconds. The error is logged on the first
   failure and at each retry.

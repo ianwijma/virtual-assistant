@@ -4,7 +4,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::timers::TimerCopyHolders;
 use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::notifications::{
-    NotificationActed, NotificationAction, NotificationId, NotificationOwner,
+    NotificationActed, NotificationAction, NotificationId, NotificationOwner, Section,
 };
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::OptionalExtension;
@@ -58,8 +58,11 @@ pub trait RingSettler: Send + Sync {
     fn acknowledge(&self, notification: &NotificationId);
     /// When the notification is snoozed until, if it is snoozed.
     fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp>;
-    /// Snooze the notification until `until`, as its owner would.
+    /// Snooze the notification until `until`, as its owner would, only while
+    /// it is not settled.
     fn snooze(&self, notification: &NotificationId, until: Timestamp);
+    /// Whether the notification exists and is not settled.
+    fn is_open(&self, notification: &NotificationId) -> bool;
 }
 
 impl RingSettler for NotificationService {
@@ -72,16 +75,17 @@ impl RingSettler for NotificationService {
     }
 
     fn snooze(&self, notification: &NotificationId, until: Timestamp) {
-        act_as_owner(
-            self,
-            notification,
-            NotificationAction::Snooze { until: Some(until) },
-        );
+        self.snooze_if_open(notification, until);
+    }
+
+    fn is_open(&self, notification: &NotificationId) -> bool {
+        self.notification(notification)
+            .is_some_and(|item| item.section != Section::Settled)
     }
 }
 
 /// Act on a notification as its owner would.
-fn act_as_owner(
+pub(super) fn act_as_owner(
     service: &NotificationService,
     notification: &NotificationId,
     action: NotificationAction,

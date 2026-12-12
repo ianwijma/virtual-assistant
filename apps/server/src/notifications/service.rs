@@ -9,7 +9,7 @@ use heem_core::notifications::{
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
-use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
     NotificationId, NotificationKind, NotificationOwner, Section,
@@ -370,6 +370,58 @@ impl NotificationService {
             }
             Err(error) => tracing::warn!("cannot settle an approval item: {error}"),
         }
+    }
+
+    /// Snooze an item until `until` as its owner would, only while it is not
+    /// settled; the check and the snooze are one step. True when it was snoozed.
+    pub fn snooze_if_open(&self, id: &NotificationId, until: Timestamp) -> bool {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let Some(item) = hub.notification(id) else {
+            return false;
+        };
+        if item.section == Section::Settled {
+            return false;
+        }
+        let owner = match &item.owner {
+            NotificationOwner::Person { person } => Some(person.clone()),
+            NotificationOwner::Household => None,
+        };
+        match hub.act(
+            &DeviceId(String::new()),
+            owner.as_ref(),
+            id,
+            NotificationAction::Snooze { until: Some(until) },
+            now,
+            self.calendar.as_ref(),
+        ) {
+            Ok(out) => {
+                let sends = self.envelopes(out);
+                self.save(&hub);
+                drop(hub);
+                self.send_envelopes(sends);
+                true
+            }
+            Err(error) => {
+                tracing::warn!("cannot snooze a ring: {error}");
+                false
+            }
+        }
+    }
+
+    /// The ids of the notifications from this source that sit in `section`.
+    pub fn ids_from_source(&self, source_name: &str, section: Section) -> Vec<NotificationId> {
+        self.hub
+            .lock()
+            .unwrap()
+            .export()
+            .notifications
+            .into_iter()
+            .map(|record| record.notification)
+            .filter(|n| n.source_name == source_name && n.section == section)
+            .map(|n| n.notification_id)
+            .collect()
     }
 
     /// The notifications of an owner, for the list `viewer` sees.

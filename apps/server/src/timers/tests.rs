@@ -820,6 +820,10 @@ impl RingSettler for RecordingSettler {
     }
 
     fn snooze(&self, _notification: &NotificationId, _until: Timestamp) {}
+
+    fn is_open(&self, notification: &NotificationId) -> bool {
+        !self.0.lock().unwrap().contains(notification)
+    }
 }
 
 struct Gated {

@@ -98,6 +98,12 @@ pub struct TimerService {
     send_failures: Mutex<HashMap<Occurrence, (u32, Timestamp)>>,
     started_at: Timestamp,
     ticking: AtomicBool,
+    /// Held while a snooze is passed on to the other rings of its occurrence,
+    /// so two snoozes at once end at one time.
+    snoozing: Mutex<()>,
+    /// Whether the first tick has put the notifications in step with the
+    /// book, after a stop that may have ended halfway.
+    caught_up: AtomicBool,
 }
 
 /// A `timer.*` event of the server's own, on the timer's record.
@@ -165,6 +171,8 @@ impl TimerService {
             posted_items: Mutex::new(posted_items),
             send_failures: Mutex::new(HashMap::new()),
             ticking: AtomicBool::new(false),
+            snoozing: Mutex::new(()),
+            caught_up: AtomicBool::new(false),
         })
     }
 
@@ -281,11 +289,14 @@ impl TimerService {
 
     /// A ring was snoozed: snooze the other open rings of its occurrence on the
     /// other devices to the same time (decision 1523). The hub has the last
-    /// word: only a snooze it stored is passed on, read back from it.
+    /// word: only a snooze it stored is passed on, read back from it, and a
+    /// ring that is settled meanwhile is not snoozed. One at a time, so the
+    /// rings of two snoozes at once end at one time.
     fn snooze_siblings(&self, notification: &NotificationId) {
         let Some(settler) = &self.settler else {
             return;
         };
+        let _one_at_a_time = self.snoozing.lock().unwrap();
         let siblings = self.book.lock().unwrap().open_sibling_rings(notification);
         if siblings.is_empty() {
             return;
@@ -725,6 +736,9 @@ impl TimerService {
         }
         let mut stored_events = false;
         let _guard = TickGuard(&self.ticking);
+        if !self.caught_up.swap(true, Ordering::AcqRel) {
+            self.catch_up();
+        }
         let now = self.clock.now();
         self.early_acks
             .lock()
@@ -859,12 +873,52 @@ impl TimerService {
                 }
             }
             self.note_send_result(&occurrence, rings.is_empty() && send_failed, now);
+            let sent: Vec<NotificationId> = rings
+                .iter()
+                .map(|ring| ring.notification_id.clone())
+                .collect();
             let (to_settle, stored) = self.record_rings(&timer, occurrence, rings, now);
             stored_events |= stored;
             self.settle(&to_settle);
+            // A ring snoozed before the others were recorded is passed on now.
+            if let Some(settler) = &self.settler
+                && let Some(snoozed) = sent.iter().find(|n| settler.snoozed_until(n).is_some())
+            {
+                self.snooze_siblings(snoozed);
+            }
         }
         self.reconcile_running_items();
         stored_events
+    }
+
+    /// Once after a start: settle in the hub the rings the book holds as
+    /// settled (a stop may have ended before the other rings were settled),
+    /// and remove running-timer items the book does not know (one may have
+    /// been posted before its row was saved).
+    fn catch_up(&self) {
+        if let Some(settler) = &self.settler {
+            let rings = self.book.lock().unwrap().export().rings;
+            let settled: Vec<NotificationId> = rings
+                .into_iter()
+                .filter(|ring| ring.settled_at.is_some())
+                .map(|ring| ring.notification_id)
+                .filter(|notification| settler.is_open(notification))
+                .collect();
+            self.settle(&settled);
+        }
+        if let Some(items) = &self.running_items {
+            let orphans: Vec<NotificationId> = {
+                let posted = self.posted_items.lock().unwrap();
+                items
+                    .posted()
+                    .into_iter()
+                    .filter(|notification| !posted.values().any(|known| known == notification))
+                    .collect()
+            };
+            for orphan in orphans {
+                items.remove(&orphan);
+            }
+        }
     }
 
     /// Remember that every send of an occurrence failed, with a doubling wait
