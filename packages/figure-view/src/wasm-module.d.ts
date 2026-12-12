@@ -33,6 +33,7 @@ declare module "#heem-figure-wasm" {
     addTagEvent(json: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;
     setTagSampleRate(sampleRate: number): void;
+    setShownTextChars(shownChars: number): void;
     speechPlaybackStopped(): void;
     clearSpeech(): void;
     /** `audioPosition` in seconds; below 0 means none. Returns a Pose as JSON. */
