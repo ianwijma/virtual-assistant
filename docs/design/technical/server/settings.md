@@ -85,7 +85,11 @@ A setting is kept at one or more of three scopes:
   `archive_old_conversations`, `pinned_glance_bar` and
   `interruption_numbers`. The accent is saved as `accent` at every
   level, an object with `accent_name`, and for a person also
-  `accent_own_first_colour` and `accent_own_second_colour`.
+  `accent_own_first_light_colour`, `accent_own_first_dark_colour`,
+  `accent_own_second_light_colour` and `accent_own_second_dark_colour`.
+  Each is `#RRGGBB`. A ready pair stores the same colour as light and
+  dark. A wheel colour outside sRGB is fitted into hex by lowering its
+  chroma, which keeps the hue. The wheel works its hues out from the hex.
 - **A list is a list.** The glance bar kinds are saved as
   `glance_bar_kinds`, a list in order.
 - **`null` clears the setting** at that scope, and only `null`. An empty
@@ -232,7 +236,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 
 | Setting | Table | Column | Type |
 |---|---|---|---|
-| Accent | household, device; person | `accent_name`; in person only also `accent_own_first_colour`, `accent_own_second_colour` | household and device: `TEXT`, one of the seven built-in names; person: `TEXT`, one of the seven or `own`, and `TEXT` `#RRGGBB` for each own colour |
+| Accent | household, device; person | `accent_name`; in person only also `accent_own_first_light_colour`, `accent_own_first_dark_colour`, `accent_own_second_light_colour`, `accent_own_second_dark_colour` | household and device: `TEXT`, one of the seven built-in names; person: `TEXT`, one of the seven or `own`, and `TEXT` `#RRGGBB` for each of the four own colours (a ready pair stores the same colour as light and dark; a wheel colour outside sRGB is fitted into hex by lowering its chroma) |
 | Light and dark | device | `light_and_dark` | `TEXT`: `follow_device`, `light`, `dark`, `time_of_day`, `room_light` |
 | How dark a tablet gets, and its hours | device | `night_screen`; `night_starts_at`, `night_ends_at` | `TEXT`: `clock`, `figure_asleep`; `TEXT` `HH:MM` each |
 | Density | device | `density` | `TEXT`: `compact`, `roomy` |

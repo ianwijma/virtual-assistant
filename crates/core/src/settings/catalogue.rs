@@ -182,8 +182,10 @@ pub const SETTINGS: &[SettingDefinition] = &[
         scopes: HOUSEHOLD_PERSON_DEVICE,
         shape: SettingShape::Columns(&[
             column("accent_name", ColumnType::Choice(PERSON_ACCENTS)),
-            column("accent_own_first_colour", ColumnType::Colour),
-            column("accent_own_second_colour", ColumnType::Colour),
+            column("accent_own_first_light_colour", ColumnType::Colour),
+            column("accent_own_first_dark_colour", ColumnType::Colour),
+            column("accent_own_second_light_colour", ColumnType::Colour),
+            column("accent_own_second_dark_colour", ColumnType::Colour),
         ]),
     },
     single!(
@@ -585,6 +587,29 @@ fn check_schedule(key: &str, schedule: &WeeklySchedule, may_be_empty: bool) -> R
     Ok(())
 }
 
+/// An accent needs a name. The own accent needs all four colours, a built-in
+/// accent none.
+fn check_accent_cells(cells: &[(&'static str, Cell)]) -> Result<(), String> {
+    let is_set = |(name, cell): &&(&'static str, Cell)| {
+        name.starts_with("accent_own_") && *cell != Cell::Null
+    };
+    let own_colours = cells.iter().filter(is_set).count();
+    let name_cell = cells
+        .iter()
+        .find(|(name, _)| *name == "accent_name")
+        .map(|(_, cell)| cell);
+    match name_cell {
+        None | Some(Cell::Null) => Err("accent needs an accent_name".to_string()),
+        Some(Cell::Text(name)) if name == "own" && own_colours != 4 => {
+            Err("an own accent needs all four colours".to_string())
+        }
+        Some(Cell::Text(name)) if name != "own" && own_colours != 0 => {
+            Err("a built-in accent has no own colours".to_string())
+        }
+        Some(_) => Ok(()),
+    }
+}
+
 impl SettingDefinition {
     /// The columns this setting has at a scope, on the scope's table. Empty for
     /// a setting kept in rows. The accent is the one setting whose columns differ
@@ -645,6 +670,9 @@ impl SettingDefinition {
                             .cell(&format!("{}.{}", self.key, column.name), field)?,
                     };
                     cells.push((column.name, cell));
+                }
+                if self.key == "accent" {
+                    check_accent_cells(&cells)?;
                 }
                 if cells.iter().all(|(_, cell)| *cell == Cell::Null) {
                     return Err(format!("{} needs at least one field", self.key));
@@ -816,8 +844,27 @@ mod tests {
 
     #[test]
     fn only_a_person_may_have_an_own_accent() {
-        let own = json!({"accent_name": "own", "accent_own_first_colour": "#112233"});
+        let own = json!({
+            "accent_name": "own",
+            "accent_own_first_light_colour": "#112233",
+            "accent_own_first_dark_colour": "#223344",
+            "accent_own_second_light_colour": "#445566",
+            "accent_own_second_dark_colour": "#556677"
+        });
         assert!(cells("accent", SettingScope::Person, own.clone()).is_ok());
+        let person = SettingScope::Person;
+        let partial = json!({
+            "accent_name": "own",
+            "accent_own_first_light_colour": "#112233",
+            "accent_own_first_dark_colour": null
+        });
+        assert!(cells("accent", person, partial).is_err());
+        let colours_only = json!({"accent_own_first_light_colour": "#112233"});
+        assert!(cells("accent", person, colours_only).is_err());
+        let built_in_with_colour =
+            json!({"accent_name": "moss", "accent_own_first_light_colour": "#112233"});
+        assert!(cells("accent", person, built_in_with_colour).is_err());
+        assert!(cells("accent", person, json!(null)).is_ok());
         for scope in [SettingScope::Household, SettingScope::Device] {
             assert!(cells("accent", scope, json!({"accent_name": "own"})).is_err());
             assert!(cells("accent", scope, own.clone()).is_err());

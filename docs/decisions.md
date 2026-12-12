@@ -1614,3 +1614,4 @@ points through the question input.
 | 1503 | In the continuous mode anyone may speak without the wake word. Decided on 12 December 2026 | [summoning](design/technical/voice/summoning.md), [reply tags](design/technical/voice/reply-tags.md) |
 | 1504 | An approval expires after its own fixed two minutes from the conversation's last entry, no longer tied to a memory setting. Decided on 12 December 2026 | [approvals](design/technical/server/approvals.md) |
 | 1505 | The long silence that ends a wake-word or typed conversation is 30 seconds by default. Decided on 12 December 2026 | [summoning](design/technical/voice/summoning.md), [settings](design/technical/server/settings.md), [assistants](design/technical/voice/assistants.md) |
+| 1506 | A self-made accent is stored as four hex colours: first and second, each light and dark. Decided on 12 December 2026 | [settings](design/technical/server/settings.md) |
