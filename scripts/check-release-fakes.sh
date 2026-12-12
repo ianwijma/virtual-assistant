@@ -12,6 +12,7 @@ markers=(
   "createFakeCoreTransport"
   "Add eggs to the shopping list"
   "fakeNotificationFeed"
+  "That key cannot be used."
 )
 
 failed=0

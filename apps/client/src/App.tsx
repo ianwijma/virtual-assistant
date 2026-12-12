@@ -37,9 +37,10 @@ const feed =
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview = previewFromUrl(location.search);
-const listeningApi = inMock
-  ? fakeListeningApi(listeningPreview.status)
-  : tauriListeningApi();
+const listeningApi =
+  import.meta.env.DEV && inMock
+    ? fakeListeningApi(listeningPreview.status)
+    : tauriListeningApi();
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
@@ -160,7 +161,9 @@ export function App(props: { walk?: boolean }) {
           <SettingsView
             store={settingsStore}
             listeningApi={listeningApi}
-            initialListeningDraft={inMock ? listeningPreview.draft : undefined}
+            initialListeningDraft={
+              import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
+            }
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}

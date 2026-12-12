@@ -22,7 +22,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import type { SettingsDraft } from "./draft";
 import { ListeningPage } from "./ListeningPage";
-import { fakeListeningApi, type ListeningApi } from "./listening";
+import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import {
   type SettingDefinition,
@@ -48,14 +48,12 @@ export type SettingsViewProps = {
   /** Called when the person leaves Settings. */
   onLeave?: () => void;
   /** The listening setting of this desktop. */
-  listeningApi?: ListeningApi;
+  listeningApi: ListeningApi;
   /** A listening draft to start with, for a preview. */
   initialListeningDraft?: ListeningDraft;
   /** The group to open at start, for a preview. */
   initialGroupId?: string;
 };
-
-const fallbackListeningApi = fakeListeningApi();
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -78,11 +76,11 @@ export function SettingsView({
   initialDraft,
   active = true,
   onLeave,
-  listeningApi = fallbackListeningApi,
+  listeningApi,
   initialListeningDraft,
   initialGroupId,
 }: SettingsViewProps) {
-  const settings = useSettingsDraft(store, initialDraft);
+  const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(listeningApi, initialListeningDraft);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);

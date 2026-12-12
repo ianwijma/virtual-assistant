@@ -18,6 +18,8 @@ export function useSettingsDraft(
   store: SettingsStore,
   /** A draft to start with, for a preview. */
   initialDraft: SettingsDraft = {},
+  /** True while the person is looking at the settings: each entry reads the snapshot again. */
+  active = true,
 ) {
   const [saved, setSaved] = useState<SavedSetting[]>([]);
   const [draft, setDraft] = useState<SettingsDraft>(initialDraft);
@@ -28,6 +30,9 @@ export function useSettingsDraft(
   const [saveError, setSaveError] = useState(false);
   const [waiting, setWaiting] = useState<string[]>([]);
   const saveRunning = useRef(false);
+  // The version each unsaved edit was made from, kept when the snapshot moves.
+  const editedFrom = useRef<Record<string, number | undefined>>({});
+  const loadedOnce = useRef(false);
 
   useEffect(() => {
     let current = true;
@@ -35,6 +40,7 @@ export function useSettingsDraft(
       .load()
       .then((loaded) => {
         if (!current) return;
+        loadedOnce.current = true;
         setSaved(loaded);
         setWaiting(store.waiting?.() ?? []);
         setLoadError(false);
@@ -70,13 +76,39 @@ export function useSettingsDraft(
     };
   }, [store]);
 
+  // Each entry to the settings reads the snapshot again: another device may
+  // have changed a value. The draft stays over it, with the versions it was
+  // edited from.
+  useEffect(() => {
+    if (!active || !loadedOnce.current) return;
+    let current = true;
+    store
+      .load()
+      .then((loaded) => {
+        if (!current || saveRunning.current) return;
+        setSaved(loaded);
+        setWaiting(store.waiting?.() ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [active, store]);
+
   const change = useCallback(
-    (settingKey: string, value: SettingValue) =>
-      setDraft((before) => changeSetting(before, settingKey, value, saved)),
-    [saved],
+    (settingKey: string, value: SettingValue) => {
+      if (!(settingKey in draft)) {
+        editedFrom.current[settingKey] = saved.find(
+          (setting) => setting.setting_key === settingKey,
+        )?.version;
+      }
+      setDraft((before) => changeSetting(before, settingKey, value, saved));
+    },
+    [saved, draft],
   );
 
   const discard = useCallback(() => {
+    editedFrom.current = {};
     setDraft(discardDraft());
     setNotSaved([]);
   }, []);
@@ -88,12 +120,14 @@ export function useSettingsDraft(
     setSaving(true);
     setSaveError(false);
     try {
-      const all = buildChanges(saved, draft);
+      const all = buildChanges(saved, draft, editedFrom.current);
       const outcome = await store.save(all);
       // Changes the store did not get through stay in the draft, to retry.
       const unsent = new Set(outcome.unsent);
       const sent = all.filter((change) => !unsent.has(change.change));
       const next = applyOutcome(saved, sent, outcome);
+      for (const sentChange of sent)
+        delete editedFrom.current[sentChange.setting_key];
       setSaved(next.saved);
       // A change made while the save was in flight stays in the draft.
       setDraft((latest) => draftAfterSave(sent, latest));
