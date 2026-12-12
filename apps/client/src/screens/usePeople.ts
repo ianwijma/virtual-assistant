@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 
 export type ScreenPerson = {
   personId: string;
-  name: string;
+  /** Absent when the person has no name set: no initial is shown. */
+  name?: string;
   accent?: unknown;
   /** An address of the photo (an object URL), when the person has one. */
   photoUrl?: string;
