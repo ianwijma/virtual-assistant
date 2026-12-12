@@ -197,8 +197,9 @@ struct Runner {
     buffer: Vec<AudioFrame>,
     stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
     stt_events: Option<Stream<'static, SttEvent>>,
-    /// Every frame the open recogniser heard: the audio of the request, for the
-    /// summon check. Cleared when a fresh recogniser opens and after the check.
+    /// The frames of the utterance being heard, for the summon check: cut to a
+    /// short run-up when speech starts, cleared when a fresh recogniser opens,
+    /// after the check, on an end of turn without words and when STT closes.
     utterance: Vec<AudioFrame>,
     /// The stop listener: a second recogniser that hears every microphone
     /// frame while the device speaks, and only ever acts on the whole
@@ -225,6 +226,9 @@ struct Runner {
     /// was paused: it belongs to the next request's timeline.
     paused_speech_started_ms: Option<u64>,
 }
+
+/// Frames kept from before the recogniser reports speech: 200 ms at 20 ms a frame.
+const PRE_ROLL_FRAMES: usize = 10;
 
 /// The whole utterance is the stop word.
 fn is_stop_word(text: &str) -> bool {
@@ -619,6 +623,7 @@ impl Runner {
     async fn on_stt(&mut self, event: Option<SttEvent>) -> Flow {
         let Some(event) = event else {
             self.stt_events = None;
+            self.utterance.clear();
             return Ok(());
         };
         let words = match &event {
@@ -635,7 +640,17 @@ impl Runner {
                 let now = self.config.clock.monotonic_ms();
                 self.paused_speech_started_ms.get_or_insert(now);
             }
-            SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
+            SttEvent::SpeechStarted => {
+                if self.phase == LoopState::Listening {
+                    // Only this utterance is kept, with a short run-up.
+                    let extra = self.utterance.len().saturating_sub(PRE_ROLL_FRAMES);
+                    self.utterance.drain(..extra);
+                }
+                self.mark_once(TimelineStep::SpeechStarted);
+            }
+            SttEvent::EndOfTurn { .. } if self.phase == LoopState::Listening && !words => {
+                self.utterance.clear();
+            }
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
                 let utterance = std::mem::take(&mut self.utterance);
                 match self
