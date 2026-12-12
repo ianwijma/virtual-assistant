@@ -150,7 +150,10 @@ fn speaker_messages_round_trip() {
         accent: Some(serde_json::json!("teal")),
     };
     let json = serde_json::to_string(&recognised).unwrap();
-    assert_eq!(json, r#"{"chip":7,"person":"p","has_photo":true,"accent":"teal"}"#);
+    assert_eq!(
+        json,
+        r#"{"chip":7,"person":"p","has_photo":true,"accent":"teal"}"#
+    );
     assert_eq!(
         serde_json::from_str::<SpeakerRecognised>(&json).unwrap(),
         recognised
