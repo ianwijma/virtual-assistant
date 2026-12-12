@@ -2371,6 +2371,143 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type DeviceSettingValue = { 
+/**
+ * Whose setting it is.
+ */
+owner: SettingOwner, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The value, as JSON.
+ */
+value: unknown, 
+/**
+ * The version of the setting on this device.
+ */
+version: Version, };
+
+export type DeviceSettingsRead = Record<string, never>;
+
+export type DeviceSettings = { 
+/**
+ * The settings.
+ */
+settings: Array<DeviceSettingValue>, };
+
+export type DeviceSettingSave = { 
+/**
+ * Whose setting it is.
+ */
+owner: SettingOwner, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The new value, as JSON.
+ */
+value: unknown, 
+/**
+ * The version the new value is based on. Absent when the page has no value yet.
+ */
+based_on_version?: Version, };
+
+export type DeviceSettingSaveOutcome = { "type": "applied", 
+/**
+ * The version of the setting now.
+ */
+version: Version, } | { "type": "refused", 
+/**
+ * The value the setting has now.
+ */
+current_value: unknown, 
+/**
+ * The version of the setting now.
+ */
+current_version: Version, 
+/**
+ * Why it was refused, when it was not only stale.
+ */
+reason?: string, } | { "type": "denied", 
+/**
+ * Why not.
+ */
+reason: string, };
+
+export type DeviceSettingSaved = { 
+/**
+ * Whose setting it was.
+ */
+owner: SettingOwner, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * How the save ended.
+ */
+outcome: DeviceSettingSaveOutcome, };
+
+export type DeviceTimersRead = Record<string, never>;
+
+export type DeviceTimers = { 
+/**
+ * The timers, alarms and reminders, with where each is in its life.
+ */
+timers: Array<HouseholdTimer>, };
+
+export type DeviceTimersChanged = Record<string, never>;
+
+export type DevicePerson = { 
+/**
+ * The id of the person.
+ */
+person_id: PersonId, 
+/**
+ * The name of the person.
+ */
+name: string, 
+/**
+ * The accent of the person: the value of their `accent` setting. Absent when
+ * they have not chosen one.
+ */
+accent?: unknown, 
+/**
+ * Whether the person has a photo.
+ */
+has_photo: boolean, };
+
+export type DevicePeopleRead = Record<string, never>;
+
+export type DevicePeople = { 
+/**
+ * The people.
+ */
+people: Array<DevicePerson>, };
+
+export type DevicePersonPhotoRead = { 
+/**
+ * The person.
+ */
+person_id: PersonId, };
+
+export type DevicePersonPhoto = { 
+/**
+ * The person.
+ */
+person_id: PersonId, 
+/**
+ * The media type of the photo. Absent when the person has no photo.
+ */
+content_type?: string, 
+/**
+ * The bytes of the photo, in base64. Absent when the person has no photo.
+ */
+photo_base64?: string, };
+
 export type LogFilter = { 
 /**
  * Only entries at or after this time.
@@ -2811,6 +2948,17 @@ export type Messages = {
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
+  "device_copy.settings_read": DeviceSettingsRead,
+  "device_copy.settings": DeviceSettings,
+  "device_copy.setting_save": DeviceSettingSave,
+  "device_copy.setting_saved": DeviceSettingSaved,
+  "device_copy.timers_read": DeviceTimersRead,
+  "device_copy.timers": DeviceTimers,
+  "device_copy.timers_changed": DeviceTimersChanged,
+  "device_copy.people_read": DevicePeopleRead,
+  "device_copy.people": DevicePeople,
+  "device_copy.person_photo_read": DevicePersonPhotoRead,
+  "device_copy.person_photo": DevicePersonPhoto,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,
   "logs.list_summoning": ListSummoningDecisions,
