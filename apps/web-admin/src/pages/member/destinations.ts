@@ -1,4 +1,10 @@
-import { GearSix, type Icon, UserCircle } from "@heem/assets/icons";
+import {
+  Desktop,
+  GearSix,
+  type Icon,
+  Robot,
+  UserCircle,
+} from "@heem/assets/icons";
 import type { Role } from "@heem/bridge";
 
 /** A place in the side bar. */
@@ -10,12 +16,16 @@ export const PROFILE = "Profile";
 export const OWN_SETTINGS = "Settings";
 
 /**
- * What a member reaches today. People, AI providers, Speech and Feedback are
- * left out: the server refuses them to a member. A member's own assistants
- * and devices join in part 2, once their pages exist.
+ * What a member reaches. People, AI providers, Speech, Feedback and the logs
+ * are left out: the server refuses them to a member. Assistants and Devices
+ * use the admin's pages (the frame matches them by name); the server leaves
+ * out what is not the member's own.
  */
 export const MEMBER_DESTINATIONS: Destination[] = [
   { name: PROFILE, icon: UserCircle, summary: "Your own page." },
+  { name: "Assistants", icon: Robot, summary: "The assistants you made." },
+  { name: "Devices", icon: Desktop, summary: "The devices signed in." },
+  // No feature pages (Timers, Lists, Notifications) for a member for now (decision 1539).
   { name: OWN_SETTINGS, icon: GearSix, summary: "Your own settings." },
 ];
 

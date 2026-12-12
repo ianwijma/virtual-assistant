@@ -77,8 +77,14 @@ export function DevicePage(props: {
   onRemoved: () => void;
   /** Whether the refreshed devices list says the device is online; the loaded record's value is used until it is known. */
   connected?: boolean;
+  /**
+   * A member's own device: its settings are read and saved as for an admin,
+   * but the household's values and the owner's email are left out; the
+   * server refuses them to a member.
+   */
+  member?: boolean;
 }) {
-  const { api, device, onChanged, onRemoved, connected } = props;
+  const { api, device, onChanged, onRemoved, connected, member } = props;
   const [loaded, setLoaded] = useState<Loaded>();
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
@@ -107,16 +113,18 @@ export function DevicePage(props: {
         .filter((line) => line.followsHousehold)
         .map((line) => line.key);
       const [rooms, values, householdValues, signedInAs] = await Promise.all([
-        api.listRooms(),
+        member ? api.listRooms().catch(() => []) : api.listRooms(),
         api.readSettings(device, keysOf(groups)),
-        followingKeys.length > 0
+        followingKeys.length > 0 && !member
           ? api.readHouseholdSettings(followingKeys)
           : Promise.resolve([]),
-        record.device.person
-          ? api
-              .personEmail(record.device.person)
-              .catch(() => record.device.person as string)
-          : Promise.resolve("Household"),
+        member
+          ? Promise.resolve("You")
+          : record.device.person
+            ? api
+                .personEmail(record.device.person)
+                .catch(() => record.device.person as string)
+            : Promise.resolve("Household"),
       ]);
       const shown = stateWithHousehold(groups, values, householdValues);
       const saved: Draft = {
@@ -143,7 +151,7 @@ export function DevicePage(props: {
     return () => {
       current = false;
     };
-  }, [api, device]);
+  }, [api, device, member]);
 
   if (!loaded || !draft) {
     return problem ? <Banner kind="error">{problem}</Banner> : null;
@@ -236,11 +244,38 @@ export function DevicePage(props: {
   const followHousehold = (key: string) =>
     setDraft({
       ...draft,
-      settings: { ...draft.settings, [key]: householdValues[key] },
+      // A member cannot read the household's value: back to the line's start value.
+      settings: {
+        ...draft.settings,
+        [key]: member ? saved.settings[key] : householdValues[key],
+      },
       following: { ...draft.following, [key]: true },
     });
 
   const renderLine = (line: SettingLine) => {
+    // A member may not read the household's value, so a following line shows
+    // no value, only that it follows (no invented number).
+    if (member && line.followsHousehold && draft.following[line.key]) {
+      return (
+        <SettingsLine key={line.key}>
+          <span className="type-label text-text-2">
+            {line.title}: follows the household.
+          </span>
+          <Button
+            kind="quiet"
+            size="small"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                following: { ...draft.following, [line.key]: false },
+              })
+            }
+          >
+            Set my own value
+          </Button>
+        </SettingsLine>
+      );
+    }
     const control = renderControl(line);
     if (!control || !line.followsHousehold) return control;
     const following = draft.following[line.key];
@@ -387,7 +422,9 @@ export function DevicePage(props: {
             onValueChange={(roomName) => setDraft({ ...draft, roomName })}
           />
           <Field label="Kind" readOnly value={kindLabel(kind)} />
-          <Field label="Signed in as" readOnly value={loaded.signedInAs} />
+          {member ? null : (
+            <Field label="Signed in as" readOnly value={loaded.signedInAs} />
+          )}
         </SettingsGrid>
         <datalist id={ROOM_LIST_ID}>
           {loaded.roomNames.map((roomName) => (

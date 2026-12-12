@@ -84,18 +84,19 @@ state of the screen, and every visit loads from the server.
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel
-  and manages their own settings and their own things there. The pages
-  for a member's own things are not built yet, so until they are, the
-  panel tells a person who is not an admin "Only an admin can sign in to
-  the admin panel." and removes the browser's device again. This is a
-  stand-in that goes before the first release (decisions 1090 and 1091).
-  The package "Admin pages: a member's own things" (Stage 4) builds the
-  member's pages and removes the stand-in (decision 1092). A member who
+  and manages their own settings and their own things there. The
+  member's own pages (profile, own settings, own devices and own
+  assistants) are built, and the panel does not refuse a person who is
+  not an admin (decisions 1091 and 1092). A member sees no feature pages
+  (decision 1539). A member who
   is not an admin uses the same admin pages. What they have no access to
   is left out: pages, list entries, fields and actions. There is no
   separate design for a member's pages (decision 1093). The pages are
   filtered to the member's own things: the devices list, for example,
-  shows only their own devices. The leaving-out is done by the server
+  shows only their own personal devices, and the household's devices
+  are hidden from a member. The guest setting is left out on a member's
+  own assistant, since an own assistant is never a guest assistant. The
+  leaving-out is done by the server
   only: it sends a member only what they may see, and the panel holds no
   access table of its own. The panel hides only the actions that the
   server would refuse. A member creates only their own assistants and
@@ -116,8 +117,20 @@ state of the screen, and every visit loads from the server.
   them. A member sees only their own assistants: the household's
   assistants are hidden from a member, and the server refuses a member's
   request for them. A member sees the wallpaper galleries read-only and
-  may add pictures; the server refuses a member's change or removal of a
-  gallery or of another person's picture. The settings search finds only the settings that the member
+  may add pictures and remove a picture they added themselves, only
+  their own. The server checks in the handler who added the picture and
+  refuses a member's change or removal of a gallery or of another
+  person's picture; the page shows the remove action only on a member's
+  own pictures. A member's own assistant gets its AI provider and model
+  from the household's assistant: the server copies them when the member
+  creates it and keeps them when the member changes it; only an admin
+  changes them, and the panel leaves those fields out for a member. A
+  member sees no feature pages (Timers, Lists, Notifications) for now: the
+  panel leaves them out and the server refuses them. This may be widened
+  in a later package. The server leaves the voice assignment snapshot
+  (the household assistant's id, name and wake phrases) out for
+  admin-panel sessions, so a member's panel never receives it; voice
+  devices keep it (decision 1541). The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
@@ -511,27 +524,17 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
   not on the Speech page for now.
 
-Admin pages: a member's own things.
-
-- Household devices in a member's Devices list (needs preview): a)
-  hidden, or b) shown read-only, in their own group?
-  Suggested answer: a). The decided example says "only their own
-  devices".
-- Guest setting on a member's own assistant (needs preview): a) left out,
-  since an own assistant is never a guest, or b) shown?
-  Suggested answer: a), once the reading that an own assistant is never a
-  guest is confirmed.
-- May a member remove a picture they added themselves to a wallpaper
-  gallery? a) Yes, only their own pictures. b) No, a member only adds;
-  removing is for an admin.
-  Suggested answer: a). It matches "a member may delete their own
-  things"; others' pictures and the galleries stay the admin's.
-
 - Reading: a feature page in the admin panel is mainly for configuration
   and for admin tasks, such as creating and managing wallpaper galleries.
   Content that belongs to people is not managed there; that happens
   through the clients. A feature page may show such content read-only, so
   an admin can see what people are doing.
+  Feedback (owner, 2026-12-12): "I think a feature page is not needed to
+  be read by the end user. By a normal member."
+  Reading: feature pages are for admins only. A normal member does not
+  need to read them, so a member sees no feature pages (decision 1539).
+  Whether an admin's feature page shows people's content read-only is
+  still to confirm.
 - What does the read-only view of people's content on a feature page
   leave out? The owner's example: a birthday gift list that the admin
   should not see. It belongs to the design of the timers, lists, email
@@ -563,3 +566,4 @@ Admin pages: people and devices.
   to a device or to a person for their device. They register their
   device, the code is used, and then it's never shown again because it
   is used."
+

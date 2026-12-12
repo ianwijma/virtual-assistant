@@ -31,7 +31,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
     Migrations::from_directory(&MIGRATION_FILES).expect("the migrations folder is valid")
 });
 
-fn port_error(error: rusqlite::Error) -> PortError {
+pub(crate) fn port_error(error: rusqlite::Error) -> PortError {
     PortError::other(format!("device store: {error}"))
 }
 
@@ -157,7 +157,7 @@ impl DeviceStore {
         }
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
+    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
         self.connection.lock().map_err(poisoned)
     }
 }

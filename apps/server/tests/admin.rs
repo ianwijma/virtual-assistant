@@ -20,15 +20,16 @@ use heem_protocol::admin::{
     ListSecretNames, ModuleChoice, ModulesListed, PersonChanged, PersonFound, PreviewReport,
     ProviderState, ProviderTested, ProvidersListed, ReadSettings, RemoveAssistant, RemovePerson,
     RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed, RestorePerson, SecretNames,
-    SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret, SettingOwner, SettingValue,
-    SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink, TestProvider,
-    TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase, WriteSettings,
+    SecretRemoved, SecretSaved, SetDeviceRoom, SetPersonName, SetSecret, SettingOwner,
+    SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink,
+    TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
+    WriteSettings,
 };
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
-use heem_protocol::people::Role;
+use heem_protocol::people::{HouseholdPeople, HouseholdPeopleRead, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::{ListRooms, RoomsListed};
 use heem_protocol::session::Capabilities;
@@ -591,6 +592,59 @@ fn register() -> Register {
 }
 
 #[tokio::test]
+async fn a_signed_in_member_device_reads_every_household_member() {
+    let mut w = world().await;
+    let admin_person = w.admin_granted.person.clone().unwrap();
+    let _: PersonChanged = w
+        .admin
+        .ask(&SetPersonName {
+            person: w.member_id.clone(),
+            name: "Bo".to_string(),
+        })
+        .await;
+    let written: SettingsWritten = w
+        .admin
+        .ask(&WriteSettings {
+            owner: SettingOwner::Person {
+                person: w.member_id.clone(),
+            },
+            values: vec![SettingValue {
+                setting_key: "accent".to_string(),
+                value: json!({ "accent_name": "tide" }),
+            }],
+        })
+        .await;
+    assert!(written.denied.is_empty());
+    let ca = w.server.ca_certificate_pem.clone();
+    let bearer = format!("Bearer {}", w.member_granted.credential.0);
+    let put = https_request(
+        &w.server,
+        &ca,
+        "PUT",
+        &format!("/people/{}/photo", w.member_id.0),
+        &[("Authorization", &bearer), ("Content-Type", "image/png")],
+        PHOTO,
+    )
+    .await;
+    assert_eq!(put.status, 204);
+
+    let read: HouseholdPeople = w.member.ask(&HouseholdPeopleRead {}).await;
+    assert_eq!(read.people.len(), 2);
+    assert_eq!(read.people[0].person, admin_person);
+    assert_eq!(read.people[0].name, None);
+    assert_eq!(read.people[0].accent, None);
+    assert!(!read.people[0].has_photo);
+    assert_eq!(read.people[1].person, w.member_id);
+    assert_eq!(read.people[1].name.as_deref(), Some("Bo"));
+    assert_eq!(
+        read.people[1].accent,
+        Some(json!({ "accent_name": "tide" }))
+    );
+    assert!(read.people[1].has_photo);
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_member_gets_only_their_own_things() {
     let mut w = world().await;
     let admin_person = w.admin_granted.person.clone().unwrap();
@@ -689,6 +743,10 @@ async fn an_admin_reads_every_list() {
 #[tokio::test]
 async fn a_member_does_not_get_their_removed_devices() {
     let mut w = world().await;
+    // A member's own assistant copies the household's, which must exist first.
+    let mut household = draft("Household", AssistantOwner::Household);
+    household.devices = DeviceChoice::Chosen { devices: vec![] };
+    let _: AssistantCreated = w.admin.ask(&CreateAssistant { draft: household }).await;
     let mut old_phone = TestClient::connect(&w.server).await;
     old_phone.hello(None).await;
     let removed = old_phone
@@ -820,5 +878,50 @@ async fn a_member_does_not_get_their_removed_devices() {
     );
     let found: DeviceFound = w.admin.ask(&GetDevice { device: removed }).await;
     assert!(found.device.revoked);
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_members_save_keeps_an_assistant_on_every_device() {
+    let mut w = world().await;
+    let owner = AssistantOwner::Person {
+        person: w.member_id.clone(),
+    };
+    // The admin puts the member's assistant on every device.
+    let created: AssistantCreated = w
+        .admin
+        .ask(&CreateAssistant {
+            draft: draft("Everywhere", owner.clone()),
+        })
+        .await;
+    let assistant = created.assistant.assistant;
+    assert_eq!(created.assistant.devices, DeviceChoice::All);
+
+    // The member saves with a chosen device: the assignment stays All.
+    let mut saved = draft("Everywhere", owner.clone());
+    saved.devices = DeviceChoice::Chosen {
+        devices: vec![w.member_granted.device.clone()],
+    };
+    let changed: AssistantChanged = w
+        .member
+        .ask(&ChangeAssistant {
+            assistant: assistant.clone(),
+            draft: saved,
+        })
+        .await;
+    assert_eq!(changed.assistant.devices, DeviceChoice::All);
+    let assigned: AssistantChanged = w
+        .member
+        .ask(&AssignAssistant {
+            assistant: assistant.clone(),
+            owner,
+            devices: DeviceChoice::Chosen {
+                devices: vec![w.member_granted.device.clone()],
+            },
+        })
+        .await;
+    assert_eq!(assigned.assistant.devices, DeviceChoice::All);
+    let found: AssistantFound = w.admin.ask(&GetAssistant { assistant }).await;
+    assert_eq!(found.assistant.devices, DeviceChoice::All);
     w.server.shutdown().await;
 }

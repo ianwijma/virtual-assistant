@@ -52,6 +52,8 @@ export type DevicesListProps = {
   onChoose: (device: string) => void;
   onInvite: () => void;
   onWithdraw: (code: string) => void;
+  /** A member sees only the devices list: no waiting devices, invites or invite button. */
+  member?: boolean;
 };
 
 /**
@@ -59,7 +61,9 @@ export type DevicesListProps = {
  * waiting devices, all devices and the open invites, as plain lists.
  */
 export function DevicesList(props: DevicesListProps) {
-  const { devices, waiting, invites, chosenId, onChoose, onInvite } = props;
+  const { devices, chosenId, onChoose, onInvite, member } = props;
+  const waiting = member ? [] : props.waiting;
+  const invites = member ? [] : props.invites;
   const signedIn = devices.filter((one) => !one.revoked);
   return (
     <>
@@ -139,14 +143,16 @@ export function DevicesList(props: DevicesListProps) {
           </div>
         ) : null}
       </div>
-      <Button
-        kind="quiet"
-        icon={<Plus />}
-        className="self-start"
-        onClick={onInvite}
-      >
-        Invite a household device
-      </Button>
+      {member ? null : (
+        <Button
+          kind="quiet"
+          icon={<Plus />}
+          className="self-start"
+          onClick={onInvite}
+        >
+          Invite a household device
+        </Button>
+      )}
     </>
   );
 }

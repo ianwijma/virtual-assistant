@@ -69,12 +69,9 @@ Status: agreed.
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code. It is built from the set-up's own email
   and code card, without the step dots. Every member can sign in to the
-  panel and manages their own settings and their own things there. The
-  pages for a member's own things are not built yet, so until they are,
-  the panel tells a person who is not an admin "Only an admin can sign in
-  to the admin panel." and removes the browser's device again. This is a
-  stand-in that goes before the first release (decisions 1090 and 1091).
-  A member who is not an admin uses the same admin pages, with what they
+  panel and manages their own settings and their own things there; the
+  panel does not refuse a person who is not an admin (decisions 1091 and
+  1092). A member who is not an admin uses the same admin pages, with what they
   have no access to left out: pages, list entries, fields and actions.
   There is no separate design for a member's pages (decision 1093).
 - **The setup of a new device is the same design.** A phone, a tablet or

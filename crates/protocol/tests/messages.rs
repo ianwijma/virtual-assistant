@@ -2,8 +2,10 @@
 
 use heem_protocol::admin::SetPersonName;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
+use heem_protocol::character::TagMoment;
 use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
+use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
@@ -184,6 +186,47 @@ fn set_person_name_round_trips() {
     assert_eq!(json, r#"{"person":"p","name":"Ada"}"#);
     assert_eq!(serde_json::from_str::<SetPersonName>(&json).unwrap(), set);
     assert_eq!(SetPersonName::TYPE, "people.set_name");
+}
+
+#[test]
+fn household_people_round_trips() {
+    let people = HouseholdPeople {
+        people: vec![
+            HouseholdMember {
+                person: PersonId("p".into()),
+                name: Some("Ada".into()),
+                accent: Some(serde_json::json!("blue")),
+                has_photo: true,
+            },
+            HouseholdMember {
+                person: PersonId("q".into()),
+                name: None,
+                accent: None,
+                has_photo: false,
+            },
+        ],
+    };
+    let json = serde_json::to_string(&people).unwrap();
+    assert_eq!(
+        json,
+        r#"{"people":[{"person":"p","name":"Ada","accent":"blue","has_photo":true},{"person":"q","has_photo":false}]}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<HouseholdPeople>(&json).unwrap(),
+        people
+    );
+    assert_eq!(HouseholdPeople::TYPE, "people.household");
+    assert_eq!(HouseholdPeopleRead::TYPE, "people.household_read");
+}
+
+#[test]
+fn a_tag_at_a_text_offset_round_trips() {
+    let moment = TagMoment::AtTextOffset {
+        text_offset_chars: 7,
+    };
+    let json = serde_json::to_string(&moment).unwrap();
+    assert_eq!(json, r#"{"kind":"at_text_offset","text_offset_chars":7}"#);
+    assert_eq!(serde_json::from_str::<TagMoment>(&json).unwrap(), moment);
 }
 
 #[test]

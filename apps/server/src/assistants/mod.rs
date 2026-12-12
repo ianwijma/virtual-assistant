@@ -414,19 +414,56 @@ impl AssistantStore {
         id: &AssistantId,
         new: NewAssistant,
     ) -> Result<Option<Assistant>, PortError> {
-        self.update_with(id, new, |_, _| Ok(()))
+        Ok(match self.update_with(id, new, None, |_, _| Ok(()))? {
+            Guarded::Done(assistant) => Some(assistant),
+            Guarded::NotFound | Guarded::NotOwned => None,
+        })
     }
 
     /// Replace an assistant; `also` writes more in the same transaction, so a
-    /// failure leaves the assistant unchanged.
+    /// failure leaves the assistant unchanged. With `required_owner`, the
+    /// owner is read in the same transaction and a different one is refused.
     pub fn update_with(
         &self,
         id: &AssistantId,
         new: NewAssistant,
+        required_owner: Option<&PersonId>,
         also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
-    ) -> Result<Option<Assistant>, PortError> {
+    ) -> Result<Guarded<Assistant>, PortError> {
+        self.update_merging(id, required_owner, |_| new, also)
+    }
+
+    /// Like `update_with`, but the assistant to store is computed by `merge`
+    /// from the row read inside the same transaction, so what the caller keeps
+    /// from the stored row is never older than the write.
+    pub fn update_merging(
+        &self,
+        id: &AssistantId,
+        required_owner: Option<&PersonId>,
+        merge: impl FnOnce(&Assistant) -> NewAssistant,
+        also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
+    ) -> Result<Guarded<Assistant>, PortError> {
         let found = self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            match owner_check(&transaction, id, required_owner)? {
+                Guarded::Done(()) => {}
+                Guarded::NotFound => return Ok(Guarded::NotFound),
+                Guarded::NotOwned => return Ok(Guarded::NotOwned),
+            }
+            let row = transaction
+                .query_row(
+                    &format!("SELECT {ASSISTANT_COLUMNS} FROM assistants WHERE assistant_id = ?1"),
+                    [&id.0],
+                    read_assistant,
+                )
+                .optional()?;
+            let Some(current) = complete(&transaction, row.into_iter().collect())?
+                .into_iter()
+                .next()
+            else {
+                return Ok(Guarded::NotFound);
+            };
+            let new = merge(&current);
             let changed = transaction.execute(
                 "UPDATE assistants SET name = ?2, language = ?3, serves_guests = ?4,
                     owner_person_id = ?5, provider_name = ?6, model_name = ?7,
@@ -450,7 +487,7 @@ impl AssistantStore {
                 ],
             )?;
             if changed == 0 {
-                return Ok(false);
+                return Ok(Guarded::NotFound);
             }
             for table in [
                 "assistant_wake_phrase_spellings",
@@ -467,9 +504,9 @@ impl AssistantStore {
             insert_parts(&transaction, id, &new)?;
             also(&transaction, id)?;
             transaction.commit()?;
-            Ok(true)
+            Ok(Guarded::Done(Assistant::from_new(id.clone(), new)))
         })?;
-        Ok(found.then(|| Assistant::from_new(id.clone(), new)))
+        Ok(found)
     }
 
     /// What a device is told about its assistants: the ones assigned to it and
@@ -538,8 +575,23 @@ impl AssistantStore {
     /// Remove an assistant. `false` when there is none with this id. The last
     /// remaining assistant is not removed: that is refused.
     pub fn remove(&self, id: &AssistantId) -> Result<bool, PortError> {
+        Ok(matches!(self.remove_checked(id, None)?, Guarded::Done(())))
+    }
+
+    /// Remove an assistant. With `required_owner`, the owner is read in the
+    /// same transaction and a different one is refused.
+    pub fn remove_checked(
+        &self,
+        id: &AssistantId,
+        required_owner: Option<&PersonId>,
+    ) -> Result<Guarded<()>, PortError> {
         let result = self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            match owner_check(&transaction, id, required_owner)? {
+                Guarded::Done(()) => {}
+                Guarded::NotFound => return Ok(Some(Guarded::NotFound)),
+                Guarded::NotOwned => return Ok(Some(Guarded::NotOwned)),
+            }
             let count: i64 =
                 transaction.query_row("SELECT count(*) FROM assistants", [], |r| r.get(0))?;
             let exists: bool = transaction.query_row(
@@ -553,8 +605,45 @@ impl AssistantStore {
             let removed =
                 transaction.execute("DELETE FROM assistants WHERE assistant_id = ?1", [&id.0])?;
             transaction.commit()?;
-            Ok(Some(removed > 0))
+            Ok(Some(if removed > 0 {
+                Guarded::Done(())
+            } else {
+                Guarded::NotFound
+            }))
         })?;
         result.ok_or_else(|| PortError::refused("the last assistant cannot be removed"))
     }
+}
+
+/// What a write that checks the owner did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Guarded<T> {
+    Done(T),
+    NotFound,
+    /// The owner is not the required one.
+    NotOwned,
+}
+
+/// Read the owner inside the transaction: `NotOwned` when `required_owner` is
+/// given and the assistant has another owner.
+fn owner_check(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &AssistantId,
+    required_owner: Option<&PersonId>,
+) -> rusqlite::Result<Guarded<()>> {
+    let Some(required) = required_owner else {
+        return Ok(Guarded::Done(()));
+    };
+    let owner: Option<Option<String>> = transaction
+        .query_row(
+            "SELECT owner_person_id FROM assistants WHERE assistant_id = ?1",
+            [&id.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(match owner {
+        None => Guarded::NotFound,
+        Some(owner) if owner.as_deref() == Some(required.0.as_str()) => Guarded::Done(()),
+        Some(_) => Guarded::NotOwned,
+    })
 }

@@ -182,6 +182,9 @@ assistant.
   held of it. The server adds an event `share.ended` to the log of the
   person the share was with, naming the owner and the record. A device
   that reads it drops its copy of that record's events.
+- **Notification routing-rule events go only to admins' sessions.** The
+  server does the routing, so a member's devices get none of them, though
+  the rules sit in the household log (decision 1540).
 - A household device gets a person's own data only for the length of a
   request that person made with a recognised voice. It does not keep it.
 

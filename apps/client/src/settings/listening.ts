@@ -1,0 +1,255 @@
+// The listening setting of the desktop: its status, the commands of
+// apps/client/src-tauri/src/listening/commands.rs behind a small interface,
+// an in-memory fake for a plain browser, and the key text helpers.
+import type { ListeningDraft } from "./listeningDraft";
+
+/** What the listening page shows. Mirrors `ListeningStatus` of the desktop. */
+export type ListeningStatus = {
+  alwaysListeningOn: boolean;
+  /** Tauri global-shortcut text, such as `Control+Shift+Space`. */
+  pushToTalkKeys: string[];
+  /** Kept keys that the desktop did not register. */
+  unregisteredKeys: string[];
+  /** Key text to the key the system reports for it (Wayland), when it has one. */
+  systemKeys: Record<string, string>;
+  lockStateKnown: boolean;
+  keyChoice: "inApp" | "systemDialog";
+};
+
+export interface ListeningApi {
+  read(): Promise<ListeningStatus>;
+  /** Rejects with a text. */
+  setAlways(on: boolean): Promise<void>;
+  /** Rejects with a text when a key does not parse. Calling it again with the same keys tries again. */
+  setKeys(keys: string[]): Promise<void>;
+  /**
+   * Told when the status changes. `onSubscribed` is called once the
+   * subscription stands, so a read after it misses no change. Returns the way
+   * to stop listening.
+   */
+  onStatus(
+    callback: (status: ListeningStatus) => void,
+    onSubscribed?: () => void,
+  ): () => void;
+}
+
+/** The commands of the desktop app. */
+export function tauriListeningApi(): ListeningApi {
+  return {
+    async read() {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<ListeningStatus>("listening_setting");
+    },
+    async setAlways(on) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_always", { on });
+    },
+    async setKeys(keys) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_push_to_talk_keys", { keys });
+    },
+    onStatus(callback, onSubscribed) {
+      let stopped = false;
+      let stop: (() => void) | undefined;
+      import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<ListeningStatus>("heem-listening:status", (event) =>
+            callback(event.payload),
+          ),
+        )
+        .then((unlisten) => {
+          if (stopped) unlisten();
+          else {
+            stop = unlisten;
+            onSubscribed?.();
+          }
+        });
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
+  };
+}
+
+/** The first start: always listening off, no key. */
+export const firstStartStatus: ListeningStatus = {
+  alwaysListeningOn: false,
+  pushToTalkKeys: [],
+  unregisteredKeys: [],
+  systemKeys: {},
+  lockStateKnown: true,
+  keyChoice: "inApp",
+};
+
+/**
+ * The keys shown for a kept key: the key the system reports for it when it
+ * has one (decision 1555), else the key text as a chord.
+ */
+export function keysShown(
+  keyText: string,
+  systemKeys: Record<string, string>,
+): string[] {
+  const system = systemKeys[keyText];
+  if (system)
+    return system
+      .split("+")
+      .map((part) => part.trim())
+      .filter((part) => part !== "");
+  return chordShown(keyText);
+}
+
+/** In memory, for a browser. */
+export function fakeListeningApi(
+  start: ListeningStatus = firstStartStatus,
+): ListeningApi {
+  let status = start;
+  const listeners = new Set<(status: ListeningStatus) => void>();
+  const change = (next: Partial<ListeningStatus>) => {
+    status = { ...status, ...next };
+    for (const listener of listeners) listener(status);
+  };
+  return {
+    read: async () => status,
+    setAlways: async (on) => change({ alwaysListeningOn: on }),
+    setKeys: async (keys) => {
+      if (keys.some((key) => !key.trim()))
+        throw new Error("That key cannot be used.");
+      const systemKeys = Object.fromEntries(
+        Object.entries(status.systemKeys).filter(([key]) => keys.includes(key)),
+      );
+      change({ pushToTalkKeys: keys, unregisteredKeys: [], systemKeys });
+    },
+    onStatus(callback, onSubscribed) {
+      listeners.add(callback);
+      onSubscribed?.();
+      return () => listeners.delete(callback);
+    },
+  };
+}
+
+const CS = "Control+Shift+Space";
+
+/**
+ * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown`.
+ * `set`, as on the design page: Ctrl Shift Space is saved, and F9 and always
+ * listening on are an unsaved draft.
+ */
+export function previewFromUrl(search: string): {
+  status: ListeningStatus;
+  draft?: ListeningDraft;
+} {
+  const which = new URLSearchParams(search).get("listening");
+  const base = firstStartStatus;
+  switch (which) {
+    case "set":
+      return {
+        status: { ...base, pushToTalkKeys: [CS] },
+        draft: { alwaysListeningOn: true, pushToTalkKeys: [CS, "F9"] },
+      };
+    case "wayland":
+      return {
+        status: { ...base, pushToTalkKeys: [CS], keyChoice: "systemDialog" },
+      };
+    case "not-registered":
+      return {
+        status: { ...base, pushToTalkKeys: [CS], unregisteredKeys: [CS] },
+      };
+    case "lock-unknown":
+      return {
+        status: {
+          ...base,
+          pushToTalkKeys: [CS],
+          alwaysListeningOn: true,
+          lockStateKnown: false,
+        },
+      };
+    default:
+      return { status: base };
+  }
+}
+
+// --- Key text ---------------------------------------------------------
+
+const modifierCodes = new Set([
+  "ControlLeft",
+  "ControlRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+  "OSLeft",
+  "OSRight",
+]);
+
+export type KeyEventLike = {
+  code: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+};
+
+/** The keys held, in the Tauri order, and the one non-modifier key if any. */
+export function heldKeys(event: KeyEventLike): {
+  modifiers: string[];
+  key?: string;
+} {
+  const modifiers: string[] = [];
+  if (event.ctrlKey) modifiers.push("Control");
+  if (event.altKey) modifiers.push("Alt");
+  if (event.shiftKey) modifiers.push("Shift");
+  if (event.metaKey) modifiers.push("Super");
+  return {
+    modifiers,
+    key: modifierCodes.has(event.code) ? undefined : event.code,
+  };
+}
+
+/** F1 to F24: the only keys that may be used alone (decision 1554). */
+export function isFunctionKey(code: string): boolean {
+  const match = /^F(\d{1,2})$/.exec(code);
+  return match !== null && Number(match[1]) >= 1 && Number(match[1]) <= 24;
+}
+
+/**
+ * The Tauri key text of a key event, such as `Control+Shift+Space` or `F9`.
+ * Null when there is no other key, or no modifier with a key that is not F1
+ * to F24: it is ignored.
+ */
+export function keyTextOf(event: KeyEventLike): string | null {
+  const { modifiers, key } = heldKeys(event);
+  if (!key) return null;
+  if (modifiers.length === 0 && !isFunctionKey(key)) return null;
+  return [...modifiers, key].join("+");
+}
+
+const shown: Record<string, string> = {
+  Control: "Ctrl",
+  Shift: "⇧",
+  Alt: "Alt",
+  Super: "Super",
+};
+
+function showKey(part: string): string {
+  if (shown[part]) return shown[part];
+  const letter = /^Key([A-Z])$/.exec(part);
+  if (letter) return letter[1];
+  const digit = /^Digit(\d)$/.exec(part);
+  if (digit) return digit[1];
+  return part;
+}
+
+/** The keys of a key text as they are shown: `Control+Shift+Space` is Ctrl, ⇧, Space. */
+export function chordShown(keyText: string): string[] {
+  return keyText.split("+").map(showKey);
+}
+
+/** The same keys as words for a sentence: Ctrl Shift Space. */
+export function chordWords(keyText: string): string {
+  return chordShown(keyText)
+    .map((part) => (part === "⇧" ? "Shift" : part))
+    .join(" ");
+}

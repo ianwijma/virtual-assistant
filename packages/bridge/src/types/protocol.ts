@@ -416,6 +416,32 @@ export type PeopleListed = {
  */
 people: Array<ListedPerson>, };
 
+export type HouseholdPeopleRead = Record<string, never>;
+
+export type HouseholdMember = { 
+/**
+ * The id of the person.
+ */
+person: PersonId, 
+/**
+ * The name of the person. Absent when no name is set.
+ */
+name?: string, 
+/**
+ * The value of the person's `accent` setting. Absent when not set.
+ */
+accent?: unknown, 
+/**
+ * Whether the person has a photo.
+ */
+has_photo: boolean, };
+
+export type HouseholdPeople = { 
+/**
+ * The members, oldest first.
+ */
+people: Array<HouseholdMember>, };
+
 export type ListWaitingDevices = Record<string, never>;
 
 export type WaitingDevice = { 
@@ -1043,7 +1069,11 @@ clause_start_sample: number,
 /**
  * Time from the clause's start, in milliseconds.
  */
-at_ms: number, } | { "kind": "after_answer" };
+at_ms: number, } | { "kind": "at_text_offset", 
+/**
+ * Characters of the reply text as sent, counted in Unicode scalar values, with the tags removed.
+ */
+text_offset_chars: number, } | { "kind": "after_answer" };
 
 export type Ping = Record<string, never>;
 
@@ -2418,6 +2448,22 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type DeviceIdentityRead = Record<string, never>;
+
+export type DeviceIdentity = { 
+/**
+ * The device.
+ */
+device_id?: DeviceId, 
+/**
+ * The person the device is signed in as.
+ */
+person_id?: PersonId, 
+/**
+ * The assistant assigned to the device.
+ */
+assistant_id?: AssistantId, };
+
 export type DeviceSettingValue = { 
 /**
  * Whose setting it is.
@@ -2926,6 +2972,8 @@ export type Messages = {
   "people.invited": PersonInvited,
   "people.list": ListPeople,
   "people.listed": PeopleListed,
+  "people.household_read": HouseholdPeopleRead,
+  "people.household": HouseholdPeople,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
   "devices.approve": ApproveDevice,
@@ -3053,6 +3101,8 @@ export type Messages = {
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
+  "device_copy.identity_read": DeviceIdentityRead,
+  "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,
   "device_copy.settings": DeviceSettings,
   "device_copy.settings_save": DeviceSettingsSave,
