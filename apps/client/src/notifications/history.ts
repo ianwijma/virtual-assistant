@@ -3,7 +3,7 @@ import type { Notification, NotificationId } from "@heem/bridge";
 export type NotificationHistory = {
   /** Adds a delivered notification, or replaces one with the same id. */
   add(notification: Notification): void;
-  /** Replaces a notification kept, where it is. Nothing is added. */
+  /** Replaces a notification kept, where it is. An unseen one is added. */
   update(notification: Notification): void;
   /** Forgets a notification that is gone. */
   remove(id: NotificationId): void;
@@ -24,11 +24,21 @@ export function createNotificationHistory(): NotificationHistory {
   };
   return {
     update(notification) {
-      if (!kept.some((n) => n.notification_id === notification.notification_id))
-        return;
-      kept = kept.map((n) =>
-        n.notification_id === notification.notification_id ? notification : n,
-      );
+      if (
+        kept.some((n) => n.notification_id === notification.notification_id)
+      ) {
+        kept = kept.map((n) =>
+          n.notification_id === notification.notification_id ? notification : n,
+        );
+      } else {
+        // A change for an unseen id (missed while offline) goes in by its
+        // arrival time, so the newest stays first.
+        const at = kept.findIndex(
+          (n) => n.arrived_at < notification.arrived_at,
+        );
+        const index = at === -1 ? kept.length : at;
+        kept = [...kept.slice(0, index), notification, ...kept.slice(index)];
+      }
       changed();
     },
     remove(id) {

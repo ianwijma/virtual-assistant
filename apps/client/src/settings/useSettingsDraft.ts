@@ -36,6 +36,7 @@ export function useSettingsDraft(
       .then((loaded) => {
         if (!current) return;
         setSaved(loaded);
+        setWaiting(store.waiting?.() ?? []);
         setLoadError(false);
       })
       .catch(() => {
@@ -44,8 +45,28 @@ export function useSettingsDraft(
       .finally(() => {
         if (current) setLoading(false);
       });
+    // Kept changes the server settled: take the fresh snapshot, and report
+    // what was not accepted. The draft stays over it.
+    const stop = store.onSettled?.((settled) => {
+      if (!current) return;
+      setSaved(settled.saved);
+      setWaiting(settled.waiting);
+      setNotSaved((before) =>
+        mergeNotSaved(before, [
+          ...settled.refused.map((entry) => ({
+            kind: "refused" as const,
+            ...entry,
+          })),
+          ...settled.denied.map((change) => ({
+            kind: "denied" as const,
+            change,
+          })),
+        ]),
+      );
+    });
     return () => {
       current = false;
+      stop?.();
     };
   }, [store]);
 

@@ -59,9 +59,22 @@ export type SaveOutcome = {
   waiting?: string[];
 };
 
+/** Kept changes the server has since settled: a fresh snapshot, and what was not accepted. */
+export type SettledSettings = {
+  saved: SavedSetting[];
+  /** Keys still kept on the device. */
+  waiting: string[];
+  refused: { change: SettingChange; current?: SettingValue; version: number }[];
+  denied: SettingChange[];
+};
+
 export interface SettingsStore {
   load(): Promise<SavedSetting[]>;
   save(changes: SettingChange[]): Promise<SaveOutcome>;
+  /** Keys of the settings kept on the device, as of the last load. */
+  waiting?(): string[];
+  /** Called when changes kept on the device are settled. Returns a stop function. */
+  onSettled?(listener: (settled: SettledSettings) => void): () => void;
 }
 
 /** How a setting is shown: a toggle, or a segmented choice. */

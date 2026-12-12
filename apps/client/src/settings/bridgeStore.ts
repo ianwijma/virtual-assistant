@@ -5,6 +5,7 @@
 import type {
   Bridge,
   DeviceSettings,
+  DeviceSettingsChanged,
   DeviceSettingsSaved,
   SettingOwner,
 } from "@heem/bridge";
@@ -15,6 +16,7 @@ import {
   type SettingChange,
   type SettingsStore,
   type SettingValue,
+  type SettledSettings,
 } from "./store";
 
 function isSettingValue(value: unknown): value is SettingValue {
@@ -32,23 +34,71 @@ export function bridgeSettingsStore(
   bridge: Bridge,
   device: DeviceOwner | Promise<DeviceOwner>,
 ): SettingsStore {
+  // The changes kept on the device, by setting key.
+  const pending = new Map<string, SettingChange>();
+
+  async function read(): Promise<SavedSetting[]> {
+    const owner = await device;
+    const reply = await bridge.request("device_copy.settings_read", {});
+    const { settings, waiting_changes } = reply.body as DeviceSettings;
+    const saved: SavedSetting[] = [];
+    for (const setting of settings) {
+      if (setting.owner.type !== "device") continue;
+      if (setting.owner.device !== owner.device) continue;
+      if (!isSettingValue(setting.value)) continue;
+      saved.push({
+        setting_key: setting.setting_key,
+        value: setting.value,
+        version: setting.version,
+      });
+    }
+    pending.clear();
+    for (const kept of waiting_changes) {
+      if (kept.owner.type !== "device" || kept.owner.device !== owner.device)
+        continue;
+      if (!isSettingValue(kept.value)) continue;
+      pending.set(kept.setting_key, {
+        change: `waiting:${kept.setting_key}`,
+        setting_key: kept.setting_key,
+        value: kept.value,
+        based_on: kept.based_on_version,
+      });
+    }
+    return overlayOnDefaults(saved);
+  }
+
   return {
-    async load() {
-      const owner = await device;
-      const reply = await bridge.request("device_copy.settings_read", {});
-      const { settings } = reply.body as DeviceSettings;
-      const saved: SavedSetting[] = [];
-      for (const setting of settings) {
-        if (setting.owner.type !== "device") continue;
-        if (setting.owner.device !== owner.device) continue;
-        if (!isSettingValue(setting.value)) continue;
-        saved.push({
-          setting_key: setting.setting_key,
-          value: setting.value,
-          version: setting.version,
-        });
-      }
-      return overlayOnDefaults(saved);
+    load: read,
+    waiting: () => [...pending.keys()],
+    onSettled(listener) {
+      return bridge.on("device_copy.settings_changed", (body) => {
+        const { results } = body as DeviceSettingsChanged;
+        const kept = new Map(pending);
+        void read()
+          .then((saved) => {
+            const settled: SettledSettings = {
+              saved,
+              waiting: [...pending.keys()],
+              refused: [],
+              denied: [],
+            };
+            for (const { setting_key, outcome } of results) {
+              const change = kept.get(setting_key);
+              if (!change || pending.has(setting_key)) continue;
+              if (outcome.type === "stale")
+                settled.refused.push({
+                  change,
+                  current: isSettingValue(outcome.current_value)
+                    ? outcome.current_value
+                    : undefined,
+                  version: outcome.current_version,
+                });
+              else if (outcome.type === "denied") settled.denied.push(change);
+            }
+            listener(settled);
+          })
+          .catch(() => {});
+      });
     },
     async save(changes: SettingChange[]) {
       const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
@@ -75,6 +125,8 @@ export function bridgeSettingsStore(
         const result = results.find(
           (r) => r.setting_key === change.setting_key,
         )?.outcome;
+        if (result?.type === "waiting") pending.set(change.setting_key, change);
+        else pending.delete(change.setting_key);
         if (!result) {
           unsent.push(change.change);
         } else if (result.type === "applied") {
@@ -102,8 +154,11 @@ export function bridgeSettingsStore(
               : undefined,
             version: result.current_version,
           });
+        } else if (result.type === "invalid") {
+          // The core could not take it, such as a storage error: it stays
+          // in the draft to try again.
+          unsent.push(change.change);
         } else {
-          // Invalid or denied: the reason is in the result.
           outcome.denied.push(change.change);
         }
       }

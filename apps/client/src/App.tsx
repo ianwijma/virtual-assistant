@@ -4,6 +4,7 @@ import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
 import {
   bridgeNotificationFeed,
+  fakeNotificationFeed,
   NotificationCards,
   useNotificationCards,
 } from "./notifications";
