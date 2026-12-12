@@ -13,17 +13,21 @@ function bridgeAnswering(answer: (type: string, n: number) => unknown) {
   } as unknown as Bridge;
 }
 
-it("gives a refused change back with the current value", async () => {
+it("gives a stale change back with the current value", async () => {
   const bridge = bridgeAnswering((type) =>
-    type === "device_copy.setting_save"
+    type === "device_copy.settings_save"
       ? {
-          owner: thisDevice,
-          setting_key: "density",
-          outcome: {
-            type: "refused",
-            current_value: "roomy",
-            current_version: 4,
-          },
+          results: [
+            {
+              owner: thisDevice,
+              setting_key: "density",
+              outcome: {
+                type: "stale",
+                current_value: "roomy",
+                current_version: 4,
+              },
+            },
+          ],
         }
       : {},
   );
@@ -63,29 +67,57 @@ it("reads only the settings of this device", async () => {
   ]);
 });
 
-it("keeps the answers already given when a later save fails", async () => {
+it("sends one batch and maps each result", async () => {
+  const requests: string[] = [];
   const bridge = {
-    async request(_type: string, body: { setting_key: string }) {
-      if (body.setting_key === "glass_level") throw new Error("down");
+    async request(type: string, body: { changes: { setting_key: string }[] }) {
+      requests.push(type);
+      const outcomes: Record<string, unknown> = {
+        density: { type: "applied", version: 2 },
+        glass_level: { type: "waiting" },
+        chat_text_size: { type: "denied", reason: "not_allowed" },
+      };
       return {
         type: "reply",
         id: 1,
         re: 1,
         body: {
-          owner: thisDevice,
-          setting_key: body.setting_key,
-          outcome: { type: "applied", version: 2 },
+          results: body.changes.map((c) => ({
+            owner: thisDevice,
+            setting_key: c.setting_key,
+            outcome: outcomes[c.setting_key],
+          })),
         },
       };
     },
   } as unknown as Bridge;
 
   const outcome = await bridgeSettingsStore(bridge, thisDevice).save([
-    { change: "c1", setting_key: "density", value: "roomy" },
-    { change: "c2", setting_key: "glass_level", value: "solid" },
+    { change: "c1", setting_key: "density", value: "roomy", based_on: 1 },
+    { change: "c2", setting_key: "glass_level", value: "solid", based_on: 1 },
     { change: "c3", setting_key: "chat_text_size", value: "large" },
   ]);
 
-  expect(outcome.applied.map((a) => a.change)).toEqual(["c1"]);
-  expect(outcome.unsent).toEqual(["c2", "c3"]);
+  expect(requests).toEqual(["device_copy.settings_save"]);
+  expect(outcome.applied.map((a) => [a.change, a.version])).toEqual([
+    ["c1", 2],
+    ["c2", 1],
+  ]);
+  expect(outcome.denied).toEqual(["c3"]);
+});
+
+it("leaves every change unsent when the batch fails", async () => {
+  const bridge = {
+    async request() {
+      throw new Error("down");
+    },
+  } as unknown as Bridge;
+
+  const outcome = await bridgeSettingsStore(bridge, thisDevice).save([
+    { change: "c1", setting_key: "density", value: "roomy" },
+    { change: "c2", setting_key: "glass_level", value: "solid" },
+  ]);
+
+  expect(outcome.applied).toEqual([]);
+  expect(outcome.unsent).toEqual(["c1", "c2"]);
 });

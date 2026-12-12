@@ -4,8 +4,8 @@
 
 import type {
   Bridge,
-  DeviceSettingSaved,
   DeviceSettings,
+  DeviceSettingsSaved,
   SettingOwner,
 } from "@heem/bridge";
 import type {
@@ -47,30 +47,47 @@ export function bridgeSettingsStore(
     },
     async save(changes: SettingChange[]) {
       const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
-      // One at a time, so a later change of a setting sees the earlier one.
-      for (const [index, change] of changes.entries()) {
-        let result: DeviceSettingSaved["outcome"];
-        try {
-          const reply = await bridge.request("device_copy.setting_save", {
+      if (changes.length === 0) return outcome;
+      // One batch for the whole Save.
+      let results: DeviceSettingsSaved["results"];
+      try {
+        const reply = await bridge.request("device_copy.settings_save", {
+          changes: changes.map((change) => ({
             owner,
             setting_key: change.setting_key,
             value: change.value,
             based_on_version: change.based_on,
-          });
-          result = (reply.body as DeviceSettingSaved).outcome;
-        } catch {
-          // Keep what was answered; this change and the rest are retried.
-          outcome.unsent = changes.slice(index).map((c) => c.change);
-          break;
-        }
-        if (result.type === "applied") {
+          })),
+        });
+        results = (reply.body as DeviceSettingsSaved).results;
+      } catch {
+        outcome.unsent = changes.map((c) => c.change);
+        return outcome;
+      }
+      const unsent: string[] = [];
+      for (const change of changes) {
+        const result = results.find(
+          (r) => r.setting_key === change.setting_key,
+        )?.outcome;
+        if (!result) {
+          unsent.push(change.change);
+        } else if (result.type === "applied") {
           outcome.applied.push({
             change: change.change,
             setting_key: change.setting_key,
             value: change.value,
             version: result.version,
           });
-        } else if (result.type === "refused") {
+        } else if (result.type === "waiting") {
+          // Kept on the device and sent when the server can be reached: shown
+          // as saved, at the version the person saw.
+          outcome.applied.push({
+            change: change.change,
+            setting_key: change.setting_key,
+            value: change.value,
+            version: change.based_on ?? 0,
+          });
+        } else if (result.type === "stale") {
           outcome.refused.push({
             change: change.change,
             current: isSettingValue(result.current_value)
@@ -79,9 +96,11 @@ export function bridgeSettingsStore(
             version: result.current_version,
           });
         } else {
+          // Invalid or denied: the reason is in the result.
           outcome.denied.push(change.change);
         }
       }
+      if (unsent.length > 0) outcome.unsent = unsent;
       return outcome;
     },
   };
