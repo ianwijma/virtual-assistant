@@ -10,7 +10,13 @@ import {
   Toggle,
 } from "@heem/ui";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { chordShown, chordWords, heldKeys, keyTextOf } from "./listening";
+import {
+  chordShown,
+  chordWords,
+  heldKeys,
+  keysShown,
+  keyTextOf,
+} from "./listening";
 import type { useListening } from "./useListening";
 
 export type ListeningState = ReturnType<typeof useListening>;
@@ -98,7 +104,11 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
         <Banner
           kind="warning"
           action={
-            <Button size="small" onClick={() => void listening.tryAgain()}>
+            <Button
+              size="small"
+              disabled={listening.saving}
+              onClick={() => void listening.tryAgain()}
+            >
               Try again
             </Button>
           }
@@ -151,7 +161,7 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
             keys.map((keyText) => (
               <Setting
                 key={keyText}
-                title={<Keys keys={chordShown(keyText)} />}
+                title={<Keys keys={keysShown(keyText, saved.systemKeys)} />}
                 description="Hold to talk. Say the wake word while you hold it."
                 changed={!saved.pushToTalkKeys.includes(keyText)}
               >

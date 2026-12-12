@@ -3,6 +3,7 @@ import {
   chordShown,
   chordWords,
   fakeListeningApi,
+  keysShown,
   keyTextOf,
 } from "./listening";
 import {
@@ -40,6 +41,12 @@ test("Tauri key text is shown as a chord", () => {
   expect(chordShown("Alt+Digit1")).toEqual(["Alt", "1"]);
   expect(chordShown("Control+Alt+KeyH")).toEqual(["Ctrl", "Alt", "H"]);
   expect(chordWords("Control+Shift+Space")).toBe("Ctrl Shift Space");
+});
+
+test("The key the system reports is shown in place of the suggested one", () => {
+  expect(keysShown("F9", { F9: "F10" })).toEqual(["F10"]);
+  expect(keysShown("F9", { F9: "Ctrl + F10" })).toEqual(["Ctrl", "F10"]);
+  expect(keysShown("Control+Shift+Space", {})).toEqual(["Ctrl", "⇧", "Space"]);
 });
 
 test("Off is saved even when the keys are refused, and the keys stay in the draft", async () => {

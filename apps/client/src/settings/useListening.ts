@@ -70,16 +70,24 @@ export function useListening(
     return ok;
   }, [api, draft, reread]);
 
+  // Runs one at a time with Save, and registers the keys the desktop has
+  // kept now, not the page's copy, so a key removed by a Save meanwhile is
+  // never put back.
   const tryAgain = useCallback(async () => {
-    if (!saved) return;
+    if (running.current) return;
+    running.current = true;
+    setSaving(true);
     setError(null);
     try {
-      await api.setKeys(saved.pushToTalkKeys);
+      const current = await api.read();
+      await api.setKeys(current.pushToTalkKeys);
       await reread();
     } catch (failure) {
       setError(String(failure instanceof Error ? failure.message : failure));
     }
-  }, [api, saved, reread]);
+    running.current = false;
+    setSaving(false);
+  }, [api, reread]);
 
   const change = useCallback(
     (next: ListeningDraft) =>

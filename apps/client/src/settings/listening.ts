@@ -10,6 +10,8 @@ export type ListeningStatus = {
   pushToTalkKeys: string[];
   /** Kept keys that the desktop did not register. */
   unregisteredKeys: string[];
+  /** Key text to the key the system reports for it (Wayland), when it has one. */
+  systemKeys: Record<string, string>;
   lockStateKnown: boolean;
   keyChoice: "inApp" | "systemDialog";
 };
@@ -75,9 +77,27 @@ export const firstStartStatus: ListeningStatus = {
   alwaysListeningOn: false,
   pushToTalkKeys: [],
   unregisteredKeys: [],
+  systemKeys: {},
   lockStateKnown: true,
   keyChoice: "inApp",
 };
+
+/**
+ * The keys shown for a kept key: the key the system reports for it when it
+ * has one (decision 1534), else the key text as a chord.
+ */
+export function keysShown(
+  keyText: string,
+  systemKeys: Record<string, string>,
+): string[] {
+  const system = systemKeys[keyText];
+  if (system)
+    return system
+      .split("+")
+      .map((part) => part.trim())
+      .filter((part) => part !== "");
+  return chordShown(keyText);
+}
 
 /** In memory, for a browser. */
 export function fakeListeningApi(
@@ -95,7 +115,10 @@ export function fakeListeningApi(
     setKeys: async (keys) => {
       if (keys.some((key) => !key.trim()))
         throw new Error("That key cannot be used.");
-      change({ pushToTalkKeys: keys, unregisteredKeys: [] });
+      const systemKeys = Object.fromEntries(
+        Object.entries(status.systemKeys).filter(([key]) => keys.includes(key)),
+      );
+      change({ pushToTalkKeys: keys, unregisteredKeys: [], systemKeys });
     },
     onStatus(callback, onSubscribed) {
       listeners.add(callback);
