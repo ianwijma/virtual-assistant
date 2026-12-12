@@ -65,7 +65,7 @@ export function SettingsView({
   active = true,
   onLeave,
 }: SettingsViewProps) {
-  const settings = useSettingsDraft(store, initialDraft);
+  const settings = useSettingsDraft(store, initialDraft, active);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
@@ -133,6 +133,7 @@ export function SettingsView({
     if (settingKey in settings.draft) return settings.draft[settingKey];
     return (
       settings.saved.find((saved) => saved.setting_key === settingKey)?.value ??
+      settingDefinitions.find((d) => d.setting_key === settingKey)?.starts_as ??
       false
     );
   };
@@ -238,6 +239,19 @@ export function SettingsView({
         <PageHead title="Settings" sentence="The settings of this device." />
         {settings.saveError ? (
           <Banner kind="error">Your changes were not saved. Try again.</Banner>
+        ) : null}
+        {settings.waiting.length > 0 ? (
+          <Banner kind="warning">
+            Waiting to send:{" "}
+            {settings.waiting
+              .map(
+                (key) =>
+                  settingDefinitions.find((d) => d.setting_key === key)
+                    ?.label ?? key,
+              )
+              .join(", ")}
+            . Sent when the server can be reached.
+          </Banner>
         ) : null}
         {settings.notSaved.map((entry) => {
           const settingKey = entry.change.setting_key;
