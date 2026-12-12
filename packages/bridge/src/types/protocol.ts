@@ -2442,9 +2442,13 @@ export type DeviceSettings = {
 /**
  * The settings.
  */
-settings: Array<DeviceSettingValue>, };
+settings: Array<DeviceSettingValue>, 
+/**
+ * Changes kept on the device that the server has not settled yet.
+ */
+waiting_changes: Array<DeviceSettingChange>, };
 
-export type DeviceSettingSave = { 
+export type DeviceSettingChange = { 
 /**
  * Whose setting it is.
  */
@@ -2462,11 +2466,17 @@ value: unknown,
  */
 based_on_version?: Version, };
 
+export type DeviceSettingsSave = { 
+/**
+ * The changes.
+ */
+changes: Array<DeviceSettingChange>, };
+
 export type DeviceSettingSaveOutcome = { "type": "applied", 
 /**
  * The version of the setting now.
  */
-version: Version, } | { "type": "refused", 
+version: Version, } | { "type": "waiting" } | { "type": "stale", 
 /**
  * The value the setting has now.
  */
@@ -2474,17 +2484,17 @@ current_value: unknown,
 /**
  * The version of the setting now.
  */
-current_version: Version, 
+current_version: Version, } | { "type": "invalid", 
 /**
- * Why it was refused, when it was not only stale.
+ * Why the change is not valid.
  */
-reason?: string, } | { "type": "denied", 
+reason: string, } | { "type": "denied", 
 /**
  * Why not.
  */
 reason: string, };
 
-export type DeviceSettingSaved = { 
+export type DeviceSettingResult = { 
 /**
  * Whose setting it was.
  */
@@ -2497,6 +2507,30 @@ setting_key: string,
  * How the save ended.
  */
 outcome: DeviceSettingSaveOutcome, };
+
+export type DeviceSettingsSaved = { 
+/**
+ * The result of each change.
+ */
+results: Array<DeviceSettingResult>, };
+
+export type DeviceSettingsChanged = { 
+/**
+ * How each settled change ended.
+ */
+results: Array<DeviceSettingResult>, };
+
+export type DeviceFigurePackageChanged = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, };
+
+export type DeviceCopyReadFailed = { 
+/**
+ * Why the read failed.
+ */
+reason: string, };
 
 export type DeviceTimersRead = Record<string, never>;
 
@@ -2514,9 +2548,9 @@ export type DevicePerson = {
  */
 person_id: PersonId, 
 /**
- * The name of the person.
+ * The name of the person. Absent when no name is set.
  */
-name: string, 
+name?: string, 
 /**
  * The accent of the person: the value of their `accent` setting. Absent when
  * they have not chosen one.
@@ -3021,8 +3055,11 @@ export type Messages = {
   "signin.link": SignInLink,
   "device_copy.settings_read": DeviceSettingsRead,
   "device_copy.settings": DeviceSettings,
-  "device_copy.setting_save": DeviceSettingSave,
-  "device_copy.setting_saved": DeviceSettingSaved,
+  "device_copy.settings_save": DeviceSettingsSave,
+  "device_copy.settings_saved": DeviceSettingsSaved,
+  "device_copy.settings_changed": DeviceSettingsChanged,
+  "device_copy.figure_package_changed": DeviceFigurePackageChanged,
+  "device_copy.read_failed": DeviceCopyReadFailed,
   "device_copy.timers_read": DeviceTimersRead,
   "device_copy.timers": DeviceTimers,
   "device_copy.timers_changed": DeviceTimersChanged,
