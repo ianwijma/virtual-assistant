@@ -86,10 +86,6 @@ the owner.
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]
 
-3. Reading: UniFFI is used for the Kotlin bindings if it works in the
-   build. If it does not, the bindings are written by hand over JNI.
-   [repository]
-
 4. Reading: an admin can set after how long the database copies made
    before updates are removed, and can switch that removal off. [server],
    [visual admin panel]
@@ -292,18 +288,6 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
-Notifications (suggested answers):
-
-33. Who speaks a notification that arrives "spoken" (a notification with
-    `Arrival::Spoken`, an announcement)? The server sends
-    `notifications.delivered` with the arrival, and no design file says
-    whether the server also speaks it over the voice path or the device
-    speaks it itself. For now the phone only shows it, on the audible
-    notification channel, and does not speak it.
-    Suggested answer: the server speaks it over the voice path, like any
-    answer, so every device with a voice path needs nothing of its own.
-    (from 3. Later) [notifications]
-
 ## 1. Now
 
 ## 2. Next
@@ -400,10 +384,6 @@ Notifications (suggested answers):
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-46. How often is a ping sent, and after how long without an answer does a
-   connection count as lost? [protocol]
-   For now the native client pings every 15 s, counts a connection lost
-   after 30 s without any frame, and gives a dial 10 s.
 47. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
@@ -478,11 +458,10 @@ Notifications (suggested answers):
    timers screens thread, which settles it; the pull requests of "Timer
    and list messages" do not wait for it. [timers], [desktop]
 
-86. How often does a device try again after its connection to the server
-   drops, and does the person see it? For now the relay retries the
-   stored server after 1 s, doubling to at most 30 s, and shows nothing.
-   Options: (a) keep these numbers and show nothing; (b) these numbers,
-   and a "Reconnecting" line after 30 s without a connection. [mobile]
+86. What does the person see while a device tries again after its
+   connection to the server drops? For now nothing is shown. Options:
+   (a) keep showing nothing; (b) a "Reconnecting" line after 30 s
+   without a connection. [mobile]
 
 ### Described screens, tokens and the repository
 

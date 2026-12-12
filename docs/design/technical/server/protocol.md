@@ -100,6 +100,12 @@ with four fields:
 - The message interface between a UI and the core uses the same
   envelope.
 
+### Keeping the connection alive
+
+- A device sends a ping every 15 seconds. A ping with no answer within
+  30 seconds counts as a lost connection.
+- Each dial, and each write to the socket, may take at most 10 seconds.
+
 ### The session messages
 
 - `session.hello` carries the protocol version as a major and a minor
@@ -357,10 +363,6 @@ components that its version knows.
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
-- How often is a ping sent, and after how long without an answer does a
-  connection count as lost?
-  For now the native client pings every 15 s, counts a connection lost
-  after 30 s without any frame, and gives a dial 10 s.
 - The advanced line of a conversation shows "Tools: ..." (decision 675),
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which

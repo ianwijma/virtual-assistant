@@ -193,7 +193,11 @@ approvals and questions from an assistant. How it looks is in
   with a sound, as the fallback says.
 - **An announcement is a notification that arrives spoken.** Sent to a
   person, it goes where that person's rules send it, but is spoken. See
-  [modules](../modules/README.md).
+  [modules](../modules/README.md). The server speaks it over the voice
+  path, like any answer, so a device with a voice path needs nothing of
+  its own. This is not built yet and is work for the notifications area
+  ("Notifications wired in the server"). Until then the Android phone
+  shows it on the audible notification channel and does not speak it.
 - An admin can view and change a person's routing, to help when
   notifications do not arrive.
 - **The Routing admin page** is a list of people. For each person it shows
@@ -288,8 +292,3 @@ row, and never changes the `notifications` table.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
-- Who speaks a notification that arrives spoken? No design file says
-  whether the server speaks it over the voice path or the device speaks
-  it itself. For now the Android phone only shows it, on the audible
-  notification channel. Suggested answer: the server speaks it over the
-  voice path, like any answer, so a device needs nothing of its own.
