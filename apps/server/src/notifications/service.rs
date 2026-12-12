@@ -183,6 +183,48 @@ impl NotificationService {
         self.send_envelopes(sends);
     }
 
+    /// Bring back the snoozes that are due. The server calls this every
+    /// second: it saves only when something returned.
+    pub fn return_due_snoozes(&self) {
+        let now = self.clock.now();
+        if !self.hub.lock().unwrap().snooze_due(now) {
+            return;
+        }
+        self.tick();
+    }
+
+    /// Post an item to the "being worked on" section, silently. The owner's
+    /// devices get it by the normal routing. Remove it with `settle_item`.
+    pub fn post_being_worked_on(
+        &self,
+        owner: NotificationOwner,
+        kind: NotificationKind,
+        source_name: &str,
+        title: &str,
+        body: &str,
+    ) -> NotificationId {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner,
+            kind,
+            source_name: source_name.to_owned(),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            needs_answer: false,
+            forwarded_from: None,
+            arrival_override: Some(Arrival::Silent),
+        };
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let (id, out) = hub.post_in_section(new, Section::BeingWorkedOn, now, at);
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
+        id
+    }
+
     /// Replace the routing rules.
     pub fn set_rules(&self, rules: Vec<RoutingRule>) {
         self.hub.lock().unwrap().set_rules(rules);

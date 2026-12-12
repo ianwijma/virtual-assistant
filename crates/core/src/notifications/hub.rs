@@ -304,6 +304,38 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
+        self.post_in(new, Section::NeedsAttention, now, at)
+    }
+
+    /// Post a notification straight into `section`, and deliver it to the
+    /// devices the rules name. The delivered copy already carries the section.
+    pub fn post_in_section(
+        &mut self,
+        new: NewNotification,
+        section: Section,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> (NotificationId, Vec<Outgoing>) {
+        self.post_in(new, section, now, at)
+    }
+
+    /// Whether a snoozed notification is due to return at `now`.
+    pub fn snooze_due(&self, now: Timestamp) -> bool {
+        self.notifications.values().any(|stored| {
+            stored
+                .notification
+                .snoozed_until
+                .is_some_and(|until| until <= now)
+        })
+    }
+
+    fn post_in(
+        &mut self,
+        new: NewNotification,
+        section: Section,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> (NotificationId, Vec<Outgoing>) {
         self.latest_now = now;
         let arrival_override = new.arrival_override;
         let origin_device = new
@@ -311,6 +343,7 @@ impl NotificationHub {
             .as_ref()
             .map(|origin| origin.device.clone());
         let id = self.create(new, now);
+        self.edit(&id, |n| n.section = section);
         let notification = self.notifications[&id].notification.clone();
         let handed_to = people_handed_to(&notification, &self.rules, at);
         if let Some(stored) = self.notifications.get_mut(&id) {

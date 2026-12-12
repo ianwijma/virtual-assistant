@@ -177,7 +177,8 @@ impl AppState {
                 notifications.clone(),
             )?
             .with_own_copies(Arc::new(TableCopyHolders::new(database.clone())))
-            .with_settler(notifications.clone()),
+            .with_settler(notifications.clone())
+            .with_running_items(notifications.clone()),
         );
         // Devices push list and timer events through this log, so they reach those tables too.
         let event_log = Arc::new(TimersEventLog::new(positions.clone(), timers.clone()));
