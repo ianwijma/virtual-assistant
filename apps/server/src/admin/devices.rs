@@ -58,8 +58,8 @@ impl Admin {
         match envelope.kind.as_str() {
             "devices.list" => {
                 if self.decode::<ListDevices>(envelope).is_some() {
-                    // Open question (Q28): household devices are not shown in a
-                    // member's Devices list. Drop `record.person.is_some()` to show them.
+                    // A member gets only their own personal devices, no
+                    // household devices (decision 1522).
                     let shown: Vec<DeviceRecord> = self
                         .identity
                         .list_devices()?

@@ -25,7 +25,7 @@ export const MEMBER_DESTINATIONS: Destination[] = [
   { name: PROFILE, icon: UserCircle, summary: "Your own page." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
-  // Open (lead question): a member's own notification routing needs per-person rules; hidden until then.
+  // Notifications is left out: open question 90 (the routing rules are household-scoped).
   { name: OWN_SETTINGS, icon: GearSix, summary: "Your own settings." },
 ];
 
