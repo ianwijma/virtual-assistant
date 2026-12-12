@@ -27,7 +27,6 @@ test("a member sees only their own destinations and lands on their profile", () 
     "Profile",
     "Assistants",
     "Devices",
-    "Notifications",
     "Settings",
   ]);
   expect(destinationsFor("admin", admin)).toBe(admin);

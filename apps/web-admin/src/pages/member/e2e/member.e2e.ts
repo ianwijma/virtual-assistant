@@ -46,14 +46,7 @@ test("a member signs in to the admin panel on a real server", async ({
     await expect(member.getByText("Member", { exact: true })).toBeVisible();
     await expect
       .poll(() => buttons(member))
-      .toEqual([
-        "Profile",
-        "Assistants",
-        "Devices",
-        "Notifications",
-        "Settings",
-        "Sign out",
-      ]);
+      .toEqual(["Profile", "Assistants", "Devices", "Settings", "Sign out"]);
     await shot(member, "profile");
 
     // The admin has the household assistant (from set-up) and a personal one.
@@ -135,11 +128,6 @@ test("a member signs in to the admin panel on a real server", async ({
       member.getByRole("button", { name: "Invite a household device" }),
     ).toHaveCount(0);
     await shot(member, "devices");
-
-    // The Notifications page is reachable.
-    await member.getByRole("button", { name: "Notifications" }).click();
-    await member.waitForLoadState("networkidle");
-    await shot(member, "features");
 
     // The server refuses what is not the member's.
     const refused = [

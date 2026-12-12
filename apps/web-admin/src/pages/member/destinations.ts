@@ -1,5 +1,4 @@
 import {
-  Bell,
   Desktop,
   GearSix,
   type Icon,
@@ -18,19 +17,15 @@ export const OWN_SETTINGS = "Settings";
 
 /**
  * What a member reaches. People, AI providers, Speech, Feedback and the logs
- * are left out: the server refuses them to a member. Assistants, Devices and
- * Notifications use the admin's pages (the frame matches them by name); the
- * server leaves out what is not the member's own.
+ * are left out: the server refuses them to a member. Assistants and Devices
+ * use the admin's pages (the frame matches them by name); the server leaves
+ * out what is not the member's own.
  */
 export const MEMBER_DESTINATIONS: Destination[] = [
   { name: PROFILE, icon: UserCircle, summary: "Your own page." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
-  {
-    name: "Notifications",
-    icon: Bell,
-    summary: "Where each person's notifications go.",
-  },
+  // Open (lead question): a member's own notification routing needs per-person rules; hidden until then.
   { name: OWN_SETTINGS, icon: GearSix, summary: "Your own settings." },
 ];
 
