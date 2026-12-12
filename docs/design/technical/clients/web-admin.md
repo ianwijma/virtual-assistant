@@ -85,9 +85,10 @@ state of the screen, and every visit loads from the server.
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel
   and manages their own settings and their own things there. The
-  package "Admin pages: a member's own things" (Stage 4) builds the
-  member's pages; the panel no longer refuses a person who is not an
-  admin (decisions 1091 and 1092). A member who
+  member's own pages (profile, own settings, own devices and own
+  assistants) are built, and the panel does not refuse a person who is
+  not an admin (decisions 1091 and 1092). A member sees no feature pages
+  (decision 1531). A member who
   is not an admin uses the same admin pages. What they have no access to
   is left out: pages, list entries, fields and actions. There is no
   separate design for a member's pages (decision 1093). The pages are
@@ -126,7 +127,10 @@ state of the screen, and every visit loads from the server.
   changes them, and the panel leaves those fields out for a member. A
   member sees no feature pages (Timers, Lists, Notifications) for now: the
   panel leaves them out and the server refuses them. This may be widened
-  in a later package. The settings search finds only the settings that the member
+  in a later package. The server leaves the voice assignment snapshot
+  (the household assistant's id, name and wake phrases) out for
+  admin-panel sessions, so a member's panel never receives it; voice
+  devices keep it (decision 1533). The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
@@ -557,15 +561,3 @@ Admin pages: people and devices.
   device, the code is used, and then it's never shown again because it
   is used."
 
-Admin pages: a member's own things.
-
-- Voice assignment snapshot for an admin-panel session (question 91): at
-  sign-in a member's panel session (a browser) receives the household
-  assistant's id, name and wake phrases when it is assigned to all
-  devices, although the panel hides household assistants from a member
-  (decision 1370). Phones and other voice devices need it to talk to the
-  assistant. Options: a) the server leaves the voice assignment snapshot
-  out for admin-panel sessions, and voice devices keep it; b) keep as is.
-  Found in review of pull request 378; the behaviour is already on
-  develop.
-  Suggested answer: a).

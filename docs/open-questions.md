@@ -262,31 +262,6 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
-Admin pages: a member's own things (suggested answers):
-
-90. Notification routing rules in the household sync: today every
-    personal device of a member receives the routing-rule events from the
-    household event log, including rules that target other people or
-    devices. Options: a) the server sends routing-rule events only to
-    admins' sessions, and a member's devices get none (the server does the
-    routing); b) a member's devices get only the rules they own; c) keep
-    as is. Found in review of pull request 378; the behaviour is already
-    on develop.
-    Suggested answer: a). It matches "the server sends a member only what
-    they may see" (decision 1355) and decision 1531.
-    (from 2. Next) [data], [notifications]
-
-91. Voice assignment snapshot for an admin-panel session: at sign-in a
-    member's panel session (a browser) receives the household assistant's
-    id, name and wake phrases when it is assigned to all devices, although
-    the panel hides household assistants from a member (decision 1370).
-    Phones and other voice devices need it to talk to the assistant.
-    Options: a) the server leaves the voice assignment snapshot out for
-    admin-panel sessions, and voice devices keep it; b) keep as is. Found
-    in review of pull request 378; the behaviour is already on develop.
-    Suggested answer: a).
-    (from 2. Next) [admin panel], [assistants]
-
 ## 1. Now
 
 ## 2. Next
