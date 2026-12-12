@@ -228,7 +228,12 @@ function AssistantForm(props: {
     // A member's new assistant is their own: the list holds only the member.
     const self = people[0];
     return member && self
-      ? { ...blank, owner: { kind: "person", personId: self.personId } }
+      ? {
+          ...blank,
+          owner: { kind: "person", personId: self.personId },
+          // The server refuses "All devices" to a member; they pick their own.
+          devices: { kind: "chosen", deviceIds: [] },
+        }
       : blank;
   });
   const [draft, setDraft] = useState<NewAssistant>(saved);
