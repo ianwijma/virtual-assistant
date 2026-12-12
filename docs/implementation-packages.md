@@ -1611,7 +1611,7 @@ Design: [harness core](design/technical/harness/core.md), [assistants](design/te
 A building thread. A backend package: Speaker match is server-side only, and no message tells a household device who was recognised or carries a wrong-match report back (`crates/protocol/src/voice.rs` has none; `VoiceMatchReport` is only a notification kind).
 
 - The message that tells a household device, for the current turn, the recognised person's name, photo and accent, or that the speaker is a guest, for the chip and the Guest chip of the tablet design.
-- The wrong-match report a person sends with a touch on the chip, stored with its wake word snippet by Voices kept.
+- The wrong-match report a person sends with a touch on the chip, stored by Voices kept with its snippet: the whole utterance that was matched (decision 1523).
 - In a file of its own (`crates/protocol/src/speaker.rs`); the handling in the enrolment module, through a small pull request there, since Speaker match and Voices kept own it.
 
 - The wrong-match report reaches the server through the connection's dispatch, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.

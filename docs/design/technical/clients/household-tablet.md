@@ -141,7 +141,8 @@ Mute, Chat, End and the field to type. See
 - **A wrong match is reported** by a touch on the chip, or by saying that
   the match is wrong. The touch does not offer other people: it only
   reports. The conversation carries on as a guest, and the admins are
-  told, with a short snippet of the wake word to listen to, unless an
+  told, with the whole utterance that was matched, the wake word and
+  the request, to listen to, unless an
   admin has switched snippets off. See
   [speaker identification](../voice/speaker-identification.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
