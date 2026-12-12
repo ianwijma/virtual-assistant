@@ -15,7 +15,18 @@ export function useSession(bridge: Bridge): SessionFacts {
   useEffect(() => {
     const stops = [
       bridge.on("session.welcome", (body) =>
-        setFacts((current) => ({ ...current, personId: body.person })),
+        setFacts((current) => ({
+          ...current,
+          personId: body.person ?? current.personId,
+        })),
+      ),
+      // The welcome before sign-in names no person, and the grant that ends
+      // the set-up is the message that carries the person of this device.
+      bridge.on("signin.granted", (body) =>
+        setFacts((current) => ({
+          ...current,
+          personId: body.person ?? current.personId,
+        })),
       ),
       bridge.on("assistants.assigned", (body) => {
         const first = body.assistants[0];
