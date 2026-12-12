@@ -463,7 +463,7 @@ impl SignInStore for DeviceStore {
 }
 
 /// Deletes every saved event, read position, outbox change, timer, timer apply
-/// position, person photo row and the kept device id. The caller's transaction decides when it
+/// position, person photo row, figure assignment and the kept device id. The caller's transaction decides when it
 /// becomes final. Repeat days go before their timers, so this does not rely on
 /// the foreign-key pragma.
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
@@ -477,6 +477,10 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "signed_in_device",
         "signed_in_person",
         "person_photos",
+        // The assistants' figure assignments belong to the household of the
+        // sign-in; the packages (by hash) may stay.
+        "assistant_figure_choices",
+        "assistant_figures",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])

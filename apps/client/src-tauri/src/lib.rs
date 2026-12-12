@@ -37,6 +37,8 @@ use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::sync::SyncClient;
 use heem_protocol::session::Capabilities;
 #[cfg(desktop)]
+use heem_protocol::session::CharacterView;
+#[cfg(desktop)]
 use heem_voice::audio::device::{DeviceSoundIn, DeviceSoundOut};
 use storage::DeviceStore;
 use stored_server::StoredServer;
@@ -238,7 +240,18 @@ fn desktop_voice_taps() -> (
         Ok(speaker) => Arc::new(speaker),
         Err(error) => {
             eprintln!("heem: running without voice: {error}");
-            return (VoiceTaps::default(), None);
+            // The screen still shows the live character, so the server sends
+            // the figure's tags.
+            let taps = VoiceTaps {
+                capabilities: Some(Capabilities {
+                    screen: true,
+                    text_input: true,
+                    character: Some(CharacterView::Live),
+                    ..Capabilities::default()
+                }),
+                ..VoiceTaps::default()
+            };
+            return (taps, None);
         }
     };
     let (taps, voice, listening) = voice_taps(
@@ -267,6 +280,8 @@ fn voice_taps(
         capabilities: Some(Capabilities {
             screen: true,
             text_input: true,
+            // The desktop draws the live character from the figure's package.
+            character: Some(CharacterView::Live),
             microphone: true,
             speaker: true,
             ..Capabilities::default()
