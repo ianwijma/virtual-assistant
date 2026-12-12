@@ -144,8 +144,12 @@ Status: draft. Only the outline is decided.
   the others.
 - **A running timer has one "being worked on" item** in
   [Notifications](notifications-and-routing.md). It is silent, with kind
-  timer and the label as its title. Alarms and reminders get none. Who
-  owns it and when it is removed is an open question below.
+  timer and the label as its title. Alarms and reminders get none. It
+  belongs to the person who set the timer, or to the household when
+  nobody was recognised. It is removed when the timer rings, is stopped
+  or is cancelled.
+- **Snoozing one ring snoozes the other rings of the same occurrence** on
+  the other devices, to the same time.
 - **The table `timer_running_items`** holds the item of each running
   timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
   not post it twice. A row stays until its item is removed.
@@ -181,10 +185,3 @@ Status: draft. Only the outline is decided.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- When a ring goes to several devices and one of its rings is snoozed,
-  are the other rings of the same occurrence snoozed too?
-  Suggested answer: yes, to the same time.
-- Who owns the "being worked on" item of a running timer in
-  Notifications?
-  Suggested answer: the person who set the timer, else the household;
-  it is removed when the timer rings or ends.
