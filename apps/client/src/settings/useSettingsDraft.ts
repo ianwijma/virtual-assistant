@@ -26,6 +26,7 @@ export function useSettingsDraft(
   const [loadError, setLoadError] = useState(false);
   const [notSaved, setNotSaved] = useState<NotSaved[]>([]);
   const [saveError, setSaveError] = useState(false);
+  const [waiting, setWaiting] = useState<string[]>([]);
   const saveRunning = useRef(false);
 
   useEffect(() => {
@@ -76,6 +77,13 @@ export function useSettingsDraft(
       // A change made while the save was in flight stays in the draft.
       setDraft((latest) => draftAfterSave(sent, latest));
       setNotSaved((before) => mergeNotSaved(before, next.notSaved));
+      // Settings kept on the device leave the list once a save is answered.
+      setWaiting((before) => [
+        ...before.filter(
+          (key) => !sent.some((change) => change.setting_key === key),
+        ),
+        ...(outcome.waiting ?? []),
+      ]);
       if (unsent.size > 0) {
         setSaveError(true);
         return false;
@@ -106,6 +114,8 @@ export function useSettingsDraft(
     loadError,
     saveError,
     notSaved,
+    /** Keys of the settings kept on this device, not yet sent to the server. */
+    waiting,
     changeCount: changeCount(draft),
     /** For the shell's close event: ask Save, Discard or Stay when true. */
     hasUnsavedChanges: changeCount(draft) > 0,

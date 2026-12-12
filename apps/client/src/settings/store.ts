@@ -11,7 +11,8 @@ export type SettingValue = boolean | string;
 export type SavedSetting = {
   setting_key: string;
   value: SettingValue;
-  version: number;
+  /** Absent for a setting never written: it shows its default. */
+  version?: number;
 };
 
 /** One setting to save. */
@@ -42,7 +43,8 @@ export type AppliedSetting = {
   change: string;
   setting_key: string;
   value: SettingValue;
-  version: number;
+  /** Absent for a change still waiting to be sent, on a setting never written. */
+  version?: number;
 };
 
 /** What happened to a batch. Each change is judged on its own. */
@@ -53,6 +55,8 @@ export type SaveOutcome = {
   denied: string[];
   /** The ids of the changes not sent, or not answered: they stay in the draft. */
   unsent?: string[];
+  /** The keys of the settings kept on this device, sent when the server can be reached. */
+  waiting?: string[];
 };
 
 export interface SettingsStore {
@@ -165,6 +169,20 @@ export function startingSettings(): SavedSetting[] {
     value: definition.starts_as,
     version: 1,
   }));
+}
+
+/** The defaults with no version, and over them the values that were written. */
+export function overlayOnDefaults(written: SavedSetting[]): SavedSetting[] {
+  const byKey = new Map(
+    written.map((setting) => [setting.setting_key, setting]),
+  );
+  return settingDefinitions.map(
+    (definition) =>
+      byKey.get(definition.setting_key) ?? {
+        setting_key: definition.setting_key,
+        value: definition.starts_as,
+      },
+  );
 }
 
 /**

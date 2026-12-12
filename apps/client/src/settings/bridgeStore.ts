@@ -8,28 +8,33 @@ import type {
   DeviceSettingsSaved,
   SettingOwner,
 } from "@heem/bridge";
-import type {
-  SavedSetting,
-  SaveOutcome,
-  SettingChange,
-  SettingsStore,
-  SettingValue,
+import {
+  overlayOnDefaults,
+  type SavedSetting,
+  type SaveOutcome,
+  type SettingChange,
+  type SettingsStore,
+  type SettingValue,
 } from "./store";
 
 function isSettingValue(value: unknown): value is SettingValue {
   return typeof value === "boolean" || typeof value === "string";
 }
 
+type DeviceOwner = Extract<SettingOwner, { type: "device" }>;
+
 /**
- * The settings of one device. `owner` is that device: only its settings are
- * read, and every save is made for it.
+ * The settings of one device. `owner` is that device, or a promise of it for
+ * when the id is not known yet: load and save wait for it, only its settings
+ * are read, and every save is made for it.
  */
 export function bridgeSettingsStore(
   bridge: Bridge,
-  owner: Extract<SettingOwner, { type: "device" }>,
+  device: DeviceOwner | Promise<DeviceOwner>,
 ): SettingsStore {
   return {
     async load() {
+      const owner = await device;
       const reply = await bridge.request("device_copy.settings_read", {});
       const { settings } = reply.body as DeviceSettings;
       const saved: SavedSetting[] = [];
@@ -43,11 +48,12 @@ export function bridgeSettingsStore(
           version: setting.version,
         });
       }
-      return saved;
+      return overlayOnDefaults(saved);
     },
     async save(changes: SettingChange[]) {
       const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
       if (changes.length === 0) return outcome;
+      const owner = await device;
       // One batch for the whole Save.
       let results: DeviceSettingsSaved["results"];
       try {
@@ -85,8 +91,9 @@ export function bridgeSettingsStore(
             change: change.change,
             setting_key: change.setting_key,
             value: change.value,
-            version: change.based_on ?? 0,
+            version: change.based_on,
           });
+          outcome.waiting = [...(outcome.waiting ?? []), change.setting_key];
         } else if (result.type === "stale") {
           outcome.refused.push({
             change: change.change,
