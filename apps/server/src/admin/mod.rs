@@ -176,6 +176,7 @@ impl Admin {
             "people.get"
             | "people.list_removed"
             | "people.set_role"
+            | "people.set_name"
             | "people.remove"
             | "people.restore" => self.handle_people(actor, envelope),
             "devices.list"

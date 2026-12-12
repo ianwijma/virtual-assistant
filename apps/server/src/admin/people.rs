@@ -9,7 +9,7 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
     AdminRefusedReason, GetPerson, ListRemovedPeople, PersonChanged, PersonFound, PersonRecord,
-    RemovePerson, RemovedPeopleListed, RestorePerson, SetPersonRole,
+    RemovePerson, RemovedPeopleListed, RestorePerson, SetPersonName, SetPersonRole,
 };
 use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::PersonId;
@@ -23,6 +23,7 @@ impl Admin {
         Ok(PersonRecord {
             has_photo: self.has_photo(&person.id)?,
             devices: self.identity.devices_of_person(&person.id)?,
+            name: self.identity.person_name(&person.id)?,
             person: person.id,
             email: person.email,
             name: None,
@@ -123,6 +124,20 @@ impl Admin {
                         .set_person_role(&message.person, message.role)?;
                     self.reply_person_change(actor, envelope, change)?;
                 }
+            }
+            "people.set_name" => {
+                let Some(message) = self.decode::<SetPersonName>(envelope) else {
+                    return Ok(true);
+                };
+                // A person changes their own page; an admin anyone's.
+                if !admin_or_self(actor, &message.person) {
+                    self.deny(actor, re, "you may only change your own name");
+                    return Ok(true);
+                }
+                let change = self
+                    .identity
+                    .set_person_name(&message.person, &message.name)?;
+                self.reply_person_change(actor, envelope, change)?;
             }
             "people.remove" => {
                 if !admin_only(actor) {
@@ -271,6 +286,40 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    #[tokio::test]
+    async fn an_admin_sets_a_name_and_a_blank_name_clears_it() {
+        let w = world();
+        let admin = actor_of(&w.ann, CoreRole::Admin);
+        w.harness
+            .send(
+                &admin,
+                SetPersonName {
+                    person: w.bob.id.clone(),
+                    name: "  Bob  ".into(),
+                },
+            )
+            .await;
+        let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
+        assert_eq!(changed.person.name.as_deref(), Some("Bob"));
+        let identity = &w.harness.admin.identity;
+        assert_eq!(
+            identity.person_name(&w.bob.id).unwrap().as_deref(),
+            Some("Bob")
+        );
+        w.harness
+            .send(
+                &admin,
+                SetPersonName {
+                    person: w.bob.id.clone(),
+                    name: " ".into(),
+                },
+            )
+            .await;
+        let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
+        assert_eq!(changed.person.name, None);
+        assert_eq!(identity.person_name(&w.bob.id).unwrap(), None);
     }
 
     #[tokio::test]

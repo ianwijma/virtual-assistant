@@ -1,3 +1,5 @@
+use heem_protocol::audio::AudioFrame;
+
 /// Whether heard speech is meant for the assistant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SummonVerdict {
@@ -13,8 +15,9 @@ pub enum SummonVerdict {
 /// Asked before the loop shows any state for heard speech.
 #[async_trait::async_trait]
 pub trait SummonCheck: Send + Sync {
-    /// Is this finished turn of speech for the assistant?
-    async fn check(&self, heard_text: &str) -> SummonVerdict;
+    /// Is this finished turn of speech for the assistant? `utterance` is the
+    /// audio of the turn, for the check to tell who spoke.
+    async fn check(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict;
 
     /// The person said a stop word while the device spoke, and the loop cut
     /// the answer. Called before the assistant hears how the answer ended.
