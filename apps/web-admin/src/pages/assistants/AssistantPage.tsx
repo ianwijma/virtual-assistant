@@ -550,30 +550,30 @@ function AssistantForm(props: {
               />
             </SettingsLine>
             {member ? null : (
-            <SettingsLine>
-              <SettingsField
-                label="Devices"
-                changed={draft.devices.kind !== saved.devices.kind}
-              >
-                <Segmented
-                  aria-label="Devices"
-                  block
-                  options={[
-                    { value: "all", label: "All" },
-                    { value: "chosen", label: "Chosen" },
-                  ]}
-                  value={draft.devices.kind}
-                  onValueChange={(value) =>
-                    change({
-                      devices:
-                        value === "chosen"
-                          ? { kind: "chosen", deviceIds: chosenDeviceIds }
-                          : { kind: "all" },
-                    })
-                  }
-                />
-              </SettingsField>
-            </SettingsLine>
+              <SettingsLine>
+                <SettingsField
+                  label="Devices"
+                  changed={draft.devices.kind !== saved.devices.kind}
+                >
+                  <Segmented
+                    aria-label="Devices"
+                    block
+                    options={[
+                      { value: "all", label: "All" },
+                      { value: "chosen", label: "Chosen" },
+                    ]}
+                    value={draft.devices.kind}
+                    onValueChange={(value) =>
+                      change({
+                        devices:
+                          value === "chosen"
+                            ? { kind: "chosen", deviceIds: chosenDeviceIds }
+                            : { kind: "all" },
+                      })
+                    }
+                  />
+                </SettingsField>
+              </SettingsLine>
             )}
             {member || draft.devices.kind === "chosen"
               ? devices.map((one) => (
