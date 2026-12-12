@@ -1,0 +1,198 @@
+// The settings store over the bridge: the page asks the core for the copy of
+// the settings this device holds, and saves a change through the core, which
+// sends it to the server. Messages: crates/protocol/src/device_copy.rs.
+
+import type {
+  Bridge,
+  DeviceSettings,
+  DeviceSettingsChanged,
+  DeviceSettingsSaved,
+  SettingOwner,
+} from "@heem/bridge";
+import {
+  overlayOnDefaults,
+  type SavedSetting,
+  type SaveOutcome,
+  type SettingChange,
+  type SettingsStore,
+  type SettingValue,
+  type SettledSettings,
+} from "./store";
+
+function isSettingValue(value: unknown): value is SettingValue {
+  return typeof value === "boolean" || typeof value === "string";
+}
+
+type DeviceOwner = Extract<SettingOwner, { type: "device" }>;
+
+/**
+ * The settings of one device. `owner` is that device, or a promise of it for
+ * when the id is not known yet: load and save wait for it, only its settings
+ * are read, and every save is made for it.
+ */
+export function bridgeSettingsStore(
+  bridge: Bridge,
+  device: DeviceOwner | Promise<DeviceOwner>,
+): SettingsStore {
+  // The changes kept on the device, by setting key.
+  const pending = new Map<string, SettingChange>();
+  // The changes of a Save whose reply has not come yet, and what the server
+  // settled for them meanwhile: a notice can come before the reply.
+  const inflight = new Map<string, SettingChange>();
+  const settledEarly = new Map<
+    string,
+    DeviceSettingsSaved["results"][number]["outcome"]
+  >();
+
+  async function read(): Promise<SavedSetting[]> {
+    const owner = await device;
+    const reply = await bridge.request("device_copy.settings_read", {});
+    const { settings, waiting_changes } = reply.body as DeviceSettings;
+    const saved: SavedSetting[] = [];
+    for (const setting of settings) {
+      if (setting.owner.type !== "device") continue;
+      if (setting.owner.device !== owner.device) continue;
+      if (!isSettingValue(setting.value)) continue;
+      saved.push({
+        setting_key: setting.setting_key,
+        value: setting.value,
+        version: setting.version,
+      });
+    }
+    pending.clear();
+    for (const kept of waiting_changes) {
+      if (kept.owner.type !== "device" || kept.owner.device !== owner.device)
+        continue;
+      if (!isSettingValue(kept.value)) continue;
+      pending.set(kept.setting_key, {
+        change: `waiting:${kept.setting_key}`,
+        setting_key: kept.setting_key,
+        value: kept.value,
+        based_on: kept.based_on_version,
+      });
+    }
+    // A change kept on the device shows as the value, at the version the person saw.
+    const shown = saved.map((setting) => {
+      const kept = pending.get(setting.setting_key);
+      return kept ? { ...setting, value: kept.value } : setting;
+    });
+    for (const kept of pending.values())
+      if (!shown.some((setting) => setting.setting_key === kept.setting_key))
+        shown.push({
+          setting_key: kept.setting_key,
+          value: kept.value,
+          version: kept.based_on,
+        });
+    return overlayOnDefaults(shown);
+  }
+
+  return {
+    load: read,
+    waiting: () => [...pending.keys()],
+    onSettled(listener) {
+      return bridge.on("device_copy.settings_changed", (body) => {
+        const { results } = body as DeviceSettingsChanged;
+        const kept = new Map([...pending, ...inflight]);
+        for (const { setting_key, outcome } of results)
+          if (inflight.has(setting_key) && outcome.type !== "waiting")
+            settledEarly.set(setting_key, outcome);
+        void read()
+          .then((saved) => {
+            const settled: SettledSettings = {
+              saved,
+              waiting: [...pending.keys()],
+              refused: [],
+              denied: [],
+            };
+            for (const { setting_key, outcome } of results) {
+              const change = kept.get(setting_key);
+              if (!change || pending.has(setting_key)) continue;
+              if (outcome.type === "stale")
+                settled.refused.push({
+                  change,
+                  current: isSettingValue(outcome.current_value)
+                    ? outcome.current_value
+                    : undefined,
+                  version: outcome.current_version,
+                });
+              else if (outcome.type === "denied") settled.denied.push(change);
+            }
+            listener(settled);
+          })
+          .catch(() => {});
+      });
+    },
+    async save(changes: SettingChange[]) {
+      const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
+      if (changes.length === 0) return outcome;
+      const owner = await device;
+      // One batch for the whole Save.
+      let results: DeviceSettingsSaved["results"];
+      settledEarly.clear();
+      for (const change of changes) inflight.set(change.setting_key, change);
+      try {
+        const reply = await bridge.request("device_copy.settings_save", {
+          changes: changes.map((change) => ({
+            owner,
+            setting_key: change.setting_key,
+            value: change.value,
+            based_on_version: change.based_on,
+          })),
+        });
+        results = (reply.body as DeviceSettingsSaved).results;
+      } catch {
+        outcome.unsent = changes.map((c) => c.change);
+        return outcome;
+      } finally {
+        inflight.clear();
+      }
+      const unsent: string[] = [];
+      for (const change of changes) {
+        let result = results.find(
+          (r) => r.setting_key === change.setting_key,
+        )?.outcome;
+        // A field that waited in the reply may have been settled by a notice already.
+        if (result?.type === "waiting")
+          result = settledEarly.get(change.setting_key) ?? result;
+        if (result?.type === "waiting") pending.set(change.setting_key, change);
+        else pending.delete(change.setting_key);
+        if (!result) {
+          unsent.push(change.change);
+        } else if (result.type === "applied") {
+          outcome.applied.push({
+            change: change.change,
+            setting_key: change.setting_key,
+            value: change.value,
+            version: result.version,
+          });
+        } else if (result.type === "waiting") {
+          // Kept on the device and sent when the server can be reached: shown
+          // as saved, at the version the person saw.
+          outcome.applied.push({
+            change: change.change,
+            setting_key: change.setting_key,
+            value: change.value,
+            version: change.based_on,
+          });
+          outcome.waiting = [...(outcome.waiting ?? []), change.setting_key];
+        } else if (result.type === "stale") {
+          outcome.refused.push({
+            change: change.change,
+            current: isSettingValue(result.current_value)
+              ? result.current_value
+              : undefined,
+            version: result.current_version,
+          });
+        } else if (result.type === "invalid") {
+          // The core could not take it, such as a storage error: it stays
+          // in the draft to try again.
+          unsent.push(change.change);
+        } else {
+          outcome.denied.push(change.change);
+        }
+      }
+      if (unsent.length > 0) outcome.unsent = unsent;
+      return outcome;
+    },
+  };
+}
