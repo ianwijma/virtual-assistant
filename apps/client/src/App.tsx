@@ -8,11 +8,7 @@ import {
   useNotificationCards,
 } from "./notifications";
 import { DesktopScreens } from "./screens";
-import {
-  bridgeSettingsStore,
-  type SettingsStore,
-  SettingsView,
-} from "./settings";
+import { bridgeSettingsStore, SettingsView } from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
 type Screen = "setup" | "main" | "settings";
@@ -33,38 +29,24 @@ const feed =
 // This device's id, from the server's welcome, or from the grant that registers
 // it: the welcome before sign-in has none, and the grant is the one message
 // that comes with the id when set-up ends.
-let deviceId: string | undefined;
-bridge.on("session.welcome", (body) => {
-  deviceId = body.device ?? deviceId;
-});
-bridge.on("signin.granted", (body) => {
-  deviceId = body.device;
-});
+const deviceOwner = new Promise<{ type: "device"; device: string }>(
+  (resolve) => {
+    const stopWelcome = bridge.on("session.welcome", (body) => {
+      if (!body.device) return;
+      stopWelcome();
+      stopGranted();
+      resolve({ type: "device", device: body.device });
+    });
+    const stopGranted = bridge.on("signin.granted", (body) => {
+      stopWelcome();
+      stopGranted();
+      resolve({ type: "device", device: body.device });
+    });
+  },
+);
 
-// The store of this device's settings, made on first use after the welcome.
-// Before the welcome nothing is read and nothing is sent.
-function deviceSettingsStore(): SettingsStore {
-  let store: SettingsStore | undefined;
-  const real = () => {
-    if (deviceId)
-      store ??= bridgeSettingsStore(bridge, {
-        type: "device",
-        device: deviceId,
-      });
-    return store;
-  };
-  return {
-    load: async () => (await real()?.load()) ?? [],
-    save: async (changes) =>
-      (await real()?.save(changes)) ?? {
-        applied: [],
-        refused: [],
-        denied: [],
-        unsent: changes.map((change) => change.change),
-      },
-  };
-}
-const settingsStore = deviceSettingsStore();
+// The store of this device's settings: it reads and saves once the id is known.
+const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
 
 /** `?view=settings` opens the settings at start. */
 function startScreen(): Screen {
@@ -96,6 +78,33 @@ export function App(props: { walk?: boolean }) {
     before.current.push(screen);
     setScreen("settings");
   };
+
+  // A device with a kept sign-in opens the main screens: on an authenticated
+  // welcome (a kept credential resumed), and, offline, on the page location
+  // the core replays at start. Only the set-up is left; a visit to Settings
+  // stays. An unpaired device keeps the set-up.
+  useEffect(() => {
+    const toMain = () =>
+      setScreen((current) => (current === "setup" ? "main" : current));
+    const stops = [
+      bridge.on("session.welcome", (body) => {
+        if (body.device) toMain();
+      }),
+      bridge.on("session.page_location", (body) => {
+        if (body.location === "main") toMain();
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, []);
+
+  // The main screens are where a restart returns to: tell the core, which
+  // keeps it with the sign-in and forgets it with the sign-in.
+  useEffect(() => {
+    if (screen === "main")
+      bridge.send("session.page_location", { location: "main" });
+  }, [screen]);
 
   // Ctrl+, opens Settings (Settings handles its own Escape).
   useEffect(() => {
