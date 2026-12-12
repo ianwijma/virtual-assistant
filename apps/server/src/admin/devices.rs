@@ -109,9 +109,10 @@ impl Admin {
                         }
                         let assistants = self
                             .assistants
-                            .assigned_to(&record.id)?
+                            .for_device(&record.id)?
                             .into_iter()
-                            .map(|assigned| assigned.assistant)
+                            .filter(|assistant| super::assistants::may_see(actor, assistant))
+                            .map(|assistant| assistant.id)
                             .collect();
                         self.reply(
                             actor,
@@ -289,6 +290,40 @@ mod tests {
                 .name,
             "new name"
         );
+    }
+
+    #[tokio::test]
+    async fn a_member_opening_a_device_gets_only_their_own_assistants() {
+        let harness = Harness::new();
+        let identity = &harness.admin.identity;
+        let ann = identity
+            .create_first_admin("ann@example.org")
+            .unwrap()
+            .unwrap();
+        let bob = identity
+            .invite_person("bob@example.org", Role::Member)
+            .unwrap();
+        identity
+            .register_device(device("d1", &bob.id, "bob phone"))
+            .unwrap();
+        let mut household = crate::assistants::NewAssistant::default_household("H", "p", "m");
+        household.devices = crate::assistants::AssistantDevices::Every;
+        harness.admin.assistants.create(household).unwrap();
+        let mut own = crate::assistants::NewAssistant::default_household("Own", "p", "m");
+        own.owner = Some(bob.id.clone());
+        own.serves_guests = false;
+        let own = harness.admin.assistants.create(own).unwrap();
+        let get = GetDevice {
+            device: DeviceId("d1".into()),
+        };
+        harness
+            .send(&actor(&bob.id, CoreRole::Member), get.clone())
+            .await;
+        let found: DeviceFound = harness.next().decode().unwrap().unwrap();
+        assert_eq!(found.assistants, vec![own.id.clone()]);
+        harness.send(&actor(&ann.id, CoreRole::Admin), get).await;
+        let found: DeviceFound = harness.next().decode().unwrap().unwrap();
+        assert_eq!(found.assistants.len(), 2);
     }
 
     #[tokio::test]

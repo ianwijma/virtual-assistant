@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use heem_core::fakes::FakeClock;
 use heem_modules::AssistantModules;
-use heem_protocol::ids::{DeviceId, Timestamp};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 
 use super::*;
 
@@ -137,4 +137,36 @@ fn the_last_assistant_cannot_be_removed() {
     assert!(store.remove(&first.id).unwrap());
     assert!(store.remove(&second.id).is_err());
     assert_eq!(store.list().unwrap(), vec![second]);
+}
+
+#[test]
+fn a_write_that_requires_an_owner_is_refused_inside_the_transaction() {
+    let store = store();
+    let bob = PersonId("bob".into());
+    let cat = PersonId("cat".into());
+    let mut new = NewAssistant::default_household("A", "openrouter", "m");
+    new.owner = Some(cat.clone());
+    let made = store.create(new).unwrap();
+    store
+        .create(NewAssistant::default_household("B", "openrouter", "m"))
+        .unwrap();
+    // Bob is not the owner now: neither a change nor a removal lands.
+    let mut changed = NewAssistant::from(made.clone());
+    changed.name = "Bob's".into();
+    assert_eq!(
+        store
+            .update_with(&made.id, changed, Some(&bob), |_, _| Ok(()))
+            .unwrap(),
+        Guarded::NotOwned
+    );
+    assert_eq!(
+        store.remove_checked(&made.id, Some(&bob)).unwrap(),
+        Guarded::NotOwned
+    );
+    assert_eq!(store.get(&made.id).unwrap(), Some(made.clone()));
+    // The owner's write lands.
+    assert_eq!(
+        store.remove_checked(&made.id, Some(&cat)).unwrap(),
+        Guarded::Done(())
+    );
 }
