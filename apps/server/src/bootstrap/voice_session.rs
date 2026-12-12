@@ -743,6 +743,12 @@ pub struct SessionLink {
     /// The conversation is muted. The voice session reads it to drop the device's sound;
     /// the summoner holds the state itself.
     muted: Arc<AtomicBool>,
+    /// The utterance of a lone wake phrase, matched together with the request that
+    /// follows.
+    wake_utterance: Mutex<Vec<AudioFrame>>,
+    /// Who spoke the turns of the household devices. The device's turn is forgotten when
+    /// the session closes.
+    turns: OnceLock<Arc<TurnSpeakers>>,
 }
 
 impl SessionLink {
@@ -764,7 +770,19 @@ impl SessionLink {
             talked_over_early: AtomicBool::new(false),
             stopped_while_thinking: AtomicBool::new(false),
             muted: Arc::new(AtomicBool::new(false)),
+            wake_utterance: Mutex::new(Vec::new()),
+            turns: OnceLock::new(),
         }
+    }
+
+    /// Keep the utterance of a lone wake phrase for the request that follows.
+    fn keep_wake_utterance(&self, utterance: &[AudioFrame]) {
+        *self.wake_utterance.lock().unwrap() = utterance.to_vec();
+    }
+
+    /// The kept utterance of a lone wake phrase. Forgets it.
+    fn take_wake_utterance(&self) -> Vec<AudioFrame> {
+        std::mem::take(&mut *self.wake_utterance.lock().unwrap())
     }
 
     /// Start a call: the summoner listens at once, so the next speech goes to
@@ -840,6 +858,10 @@ impl SessionLink {
             self.closed.store(true, Ordering::SeqCst);
         }
         self.cancel_listen_timer();
+        self.take_wake_utterance();
+        if let Some(turns) = self.turns.get() {
+            turns.forget(&self.device);
+        }
     }
 
     fn is_closed(&self) -> bool {
@@ -901,6 +923,7 @@ impl SessionLink {
                 }
                 summoner.on_request_end(&link.device, false);
             }
+            link.take_wake_utterance();
             link.state_sink.refresh();
         });
     }
@@ -987,6 +1010,7 @@ pub struct HouseholdSpeakers {
 impl SummonerCheck {
     /// Let the check tell who speaks on a household device, and tell the device.
     pub fn with_household_speakers(mut self, household: HouseholdSpeakers) -> Self {
+        let _ = self.link.turns.set(household.turns.clone());
         self.household = Some(household);
         self
     }
@@ -1052,6 +1076,10 @@ impl SummonerCheck {
     async fn take_request(&self, request_text: String, utterance: &[AudioFrame]) -> SummonVerdict {
         // A request ends the wait of a lone wake word or of a talk-over.
         self.link.cancel_listen_timer();
+        // A lone wake phrase before the request is matched and reported with it.
+        let mut frames = self.link.take_wake_utterance();
+        frames.extend_from_slice(utterance);
+        let utterance = frames.as_slice();
         // A household device tells who spoke by the voice, before the summoner is locked.
         // Without the engines the summoner's time-out decides.
         let household_match = match (&self.speaker.owner, &self.household) {
@@ -1063,44 +1091,86 @@ impl SummonerCheck {
             ),
             _ => None,
         };
+        let household_policy = household_match.as_ref().map(|_| self.turn_policy());
         let mut summoner = self.summoner.lock().unwrap();
         // The call ended while this request waited: it moves nothing of a later call.
         if self.link.is_closed() {
             return SummonVerdict::NotForAssistant;
         }
+        let conversation_was_open = summoner.conversation_open(&self.device);
         if let Some(owner) = &self.speaker.owner {
             summoner.on_speaker(
                 &self.device,
                 SpeakerMatch::Person(owner.clone()),
                 &self.speaker.policy,
             );
-        } else if let Some(matched) = household_match.clone() {
-            summoner.on_speaker(&self.device, matched, &self.speaker.policy);
         }
         summoner.on_request_end(&self.device, true);
         let thinking = summoner.state(&self.device) == SummoningState::Thinking;
+        // The voice of a household device is judged once the request is Thinking, so a
+        // refused voice is refused as at the speaker time-out: the answer that follows
+        // ends in `Refusing`, not in a stuck device.
+        if let (Some(matched), Some(policy)) = (household_match.clone(), &household_policy) {
+            summoner.on_speaker(&self.device, matched, policy);
+        }
         let assistant = summoner.assistant(&self.device).cloned();
         // The summoner keeps the speaker for the whole conversation: a follow-up does not
         // change it, so only the speaker the summoner holds is told to the device.
-        let turn_person = match summoner.speaker(&self.device) {
-            Some(Speaker::Person(person)) => Some(person.clone()),
-            _ => None,
-        };
+        let refused = summoner.state(&self.device) == SummoningState::Refusing;
+        let turn_speaker = summoner.speaker(&self.device).map(|speaker| match speaker {
+            Speaker::Person(person) => Some(person.clone()),
+            Speaker::Guest => None,
+        });
         drop(summoner);
         if let (Some(household), Some(_)) = (&self.household, household_match) {
-            if thinking {
-                if household.turns.person_of(&self.device) != Some(turn_person.clone()) {
-                    self.tell_speaker(household, turn_person, assistant, utterance);
+            match turn_speaker {
+                Some(turn_person) if thinking => {
+                    // A new conversation starts with a chip of its own.
+                    if !conversation_was_open {
+                        household.turns.forget(&self.device);
+                    }
+                    if household.turns.person_of(&self.device) != Some(turn_person.clone()) {
+                        self.tell_speaker(household, turn_person, assistant, utterance);
+                    }
                 }
-            } else {
+                // Not known yet: the speaker time-out decides, and nothing is told.
+                None if thinking && !refused => {}
                 // A refused voice gets no speaker message, and nothing to report.
-                household.turns.forget(&self.device);
+                _ => household.turns.forget(&self.device),
             }
         }
         if thinking {
             SummonVerdict::ForAssistant { request_text }
         } else {
             SummonVerdict::NotForAssistant
+        }
+    }
+
+    /// The guest switches of the assistant this turn is with: its own serves-guests switch,
+    /// and the device's and the household's, which do not change between assistants. The
+    /// session's own assistant stands in when the summoner names none or it cannot be read.
+    fn turn_policy(&self) -> GuestPolicy {
+        let turn_assistant = self
+            .summoner
+            .lock()
+            .unwrap()
+            .assistant(&self.device)
+            .cloned();
+        match turn_assistant {
+            Some(turn_assistant) if turn_assistant != self.assistant => {
+                match self.assistants.get(&turn_assistant) {
+                    Ok(Some(record)) => GuestPolicy {
+                        guest_assistant: record.serves_guests,
+                        ..self.speaker.policy
+                    },
+                    Ok(None) => self.speaker.policy,
+                    Err(error) => {
+                        tracing::warn!(%error, "cannot read the assistant of the turn");
+                        self.speaker.policy
+                    }
+                }
+            }
+            _ => self.speaker.policy,
         }
     }
 
@@ -1117,7 +1187,7 @@ impl SummonerCheck {
             TurnSpeaker {
                 assistant: assistant.unwrap_or_else(|| self.assistant.clone()),
                 person: person.clone(),
-                wake_word_snippet: utterance.to_vec(),
+                matched_utterance: utterance.to_vec(),
             },
         );
         match person {
@@ -1147,6 +1217,8 @@ impl SummonerCheck {
             return SummonVerdict::NotForAssistant;
         };
         let request_text = strip_wake_phrase(heard_text, &found.spelling);
+        // A new wake drops what an earlier lone wake phrase left.
+        self.link.take_wake_utterance();
         {
             let mut summoner = self.summoner.lock().unwrap();
             if self.link.is_closed() {
@@ -1175,6 +1247,7 @@ impl SummonerCheck {
         self.state_sink.refresh();
         if request_text.is_empty() {
             // The wake phrase alone: the next thing said is the request, until the time is up.
+            self.link.keep_wake_utterance(utterance);
             self.link.start_listen_timer();
             SummonVerdict::NotForAssistant
         } else {
@@ -1926,6 +1999,60 @@ mod tests {
             check.check("Hey Jeff and tomorrow", &[]).await,
             for_assistant("and tomorrow")
         );
+    }
+
+    /// A matcher that knows nobody.
+    struct NobodyMatcher;
+
+    #[async_trait::async_trait]
+    impl SpeakerMatcher for NobodyMatcher {
+        async fn enrol(
+            &self,
+            _person: &PersonId,
+            _recordings: Vec<Vec<AudioFrame>>,
+        ) -> Result<heem_core::ports::speaker_match::Voiceprint, PortError> {
+            Err(PortError::unavailable("not used"))
+        }
+
+        async fn identify(
+            &self,
+            _utterance: &[AudioFrame],
+            _enrolled: &[heem_core::ports::speaker_match::Voiceprint],
+            _strictness: f32,
+        ) -> Result<SpeakerMatch, PortError> {
+            Ok(SpeakerMatch::Unrecognised)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_household_voice_is_refused_and_the_device_is_not_stuck() {
+        let (mut check, summoner, _, sent) = rig_with_owner(None);
+        check.speaker.policy.guests_allowed_on_device = false;
+        let database = check.link().database.clone();
+        let check = check.with_household_speakers(HouseholdSpeakers {
+            enrolment: Enrolment::new(
+                Arc::new(DatabaseVoiceStore::new(database.clone())),
+                Arc::new(NobodyMatcher),
+            ),
+            turns: Arc::new(TurnSpeakers::new()),
+            database,
+        });
+        assert_eq!(
+            check.check("Hey Jeff what time is it", &[]).await,
+            for_assistant("what time is it")
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+        let guest_chips = sent
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|envelope| envelope.decode::<SpeakerGuest>().is_some())
+            .count();
+        assert_eq!(guest_chips, 0);
+        // The answer ends: the refusal is spoken and the device goes back to Idle.
+        end_turn(&summoner, completed(), false);
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
     }
 
     #[tokio::test]

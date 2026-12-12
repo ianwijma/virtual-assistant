@@ -28,7 +28,7 @@ pub struct TurnSpeaker {
     /// The person who was recognised. `None` when the voice carries on as a guest.
     pub person: Option<PersonId>,
     /// The whole utterance that was matched, wake word and request. Kept with a report.
-    pub wake_word_snippet: Vec<AudioFrame>,
+    pub matched_utterance: Vec<AudioFrame>,
 }
 
 /// Sent and forgotten: who spoke the current turn on each household device. Lost on
@@ -73,7 +73,7 @@ impl TurnSpeakers {
         Some((
             turn.assistant.clone(),
             person,
-            std::mem::take(&mut turn.wake_word_snippet),
+            std::mem::take(&mut turn.matched_utterance),
         ))
     }
 }
@@ -164,7 +164,7 @@ impl SpeakerReports {
             assistant,
             matched_person,
             report_method: ReportedBy::Touch,
-            wake_word_snippet: Some(snippet),
+            matched_utterance: Some(snippet),
         };
         if let Err(error) = self.reporter.report_wrong_match(report, keep_snippets) {
             tracing::warn!(%error, "cannot log the wrong match report");
@@ -215,7 +215,7 @@ mod tests {
         TurnSpeaker {
             assistant: AssistantId("heem".into()),
             person: person.map(|name| PersonId(name.into())),
-            wake_word_snippet: vec![AudioFrame {
+            matched_utterance: vec![AudioFrame {
                 samples: vec![7; 4],
             }],
         }
@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(entries[0].1.matched_person, PersonId("ana".into()));
         assert_eq!(entries[0].1.report_method, ReportedBy::Touch);
         assert_eq!(
-            entries[0].1.wake_word_snippet,
+            entries[0].1.matched_utterance,
             Some(vec![AudioFrame {
                 samples: vec![7; 4]
             }])

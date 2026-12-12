@@ -37,7 +37,7 @@ pub struct WrongMatchReport {
     /// How it was reported.
     pub report_method: ReportedBy,
     /// The whole utterance that was matched, wake word and request, when there is some.
-    pub wake_word_snippet: Option<Vec<AudioFrame>>,
+    pub matched_utterance: Option<Vec<AudioFrame>>,
 }
 
 /// The id of one logged report.
@@ -60,9 +60,9 @@ pub struct WrongMatchLogEntry {
     pub report_method: ReportedBy,
     /// Whether a snippet went with the notice.
     pub snippet_sent: bool,
-    /// The wake word audio kept with the notice. Both this and
-    /// `snippet_kept_until` are set, or neither.
-    pub wake_word_snippet: Option<Vec<AudioFrame>>,
+    /// The whole utterance that was matched, wake word and request, kept with the
+    /// notice. Both this and `snippet_kept_until` are set, or neither.
+    pub matched_utterance: Option<Vec<AudioFrame>>,
     /// Until when the snippet is kept.
     pub snippet_kept_until: Option<Timestamp>,
 }
@@ -118,7 +118,7 @@ fn delete_expired(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
 impl WrongMatchLog for DatabaseWrongMatchLog {
     fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportId, PortError> {
         let snippet = entry
-            .wake_word_snippet
+            .matched_utterance
             .as_deref()
             .zip(entry.snippet_kept_until)
             .map(|(frames, kept_until)| (encode_frames(frames), kept_until));
@@ -218,7 +218,7 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
                     frames,
                     kept_until,
                 )| {
-                    let wake_word_snippet =
+                    let matched_utterance =
                         frames.map(|bytes| decode_frames(&bytes)).transpose()?;
                     Ok((
                         WrongMatchReportId(report_id),
@@ -233,7 +233,7 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
                                 ReportedBy::Touch
                             },
                             snippet_sent,
-                            wake_word_snippet,
+                            matched_utterance,
                             snippet_kept_until: kept_until.map(Timestamp),
                         },
                     ))
