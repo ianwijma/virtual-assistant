@@ -30,11 +30,13 @@ use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::Envelope;
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
-    DevicePeople, DevicePeopleRead, DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingSave,
-    DeviceSettingSaveOutcome, DeviceSettingSaved, DeviceSettingValue, DeviceSettings,
-    DeviceSettingsRead, DeviceTimers, DeviceTimersRead,
+    DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto, DevicePersonPhotoRead,
+    DeviceSettingSave, DeviceSettingSaveOutcome, DeviceSettingSaved, DeviceSettingValue,
+    DeviceSettings, DeviceSettingsRead, DeviceTimers, DeviceTimersRead,
 };
-use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
+use heem_protocol::ids::{ChangeId, LogId, PersonId, Seq, Version};
+use heem_protocol::session::Welcome;
+use heem_protocol::signin::Granted;
 use heem_protocol::sync::{Change, LogEvent, PushResult};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 
@@ -79,6 +81,8 @@ pub struct DeviceCopy {
     connection: ConnectionSource,
     /// Saves that wait for the server's answer, by their change.
     waiting: Mutex<HashMap<ChangeId, oneshot::Sender<DeviceSettingSaveOutcome>>>,
+    /// The person this device belongs to, once the server has said so.
+    own_person: Mutex<Option<PersonId>>,
     changes_made: AtomicU64,
     timers_notice: Arc<TimersNotice>,
 }
@@ -90,6 +94,7 @@ impl DeviceCopy {
             store,
             connection,
             waiting: Mutex::new(HashMap::new()),
+            own_person: Mutex::new(None),
             changes_made: AtomicU64::new(0),
             timers_notice: Arc::new(TimersNotice::default()),
         }
@@ -102,12 +107,25 @@ impl DeviceCopy {
 
     /// Look at a message from the server: a push result settles a waiting save.
     pub fn on_server_text(&self, text: &str) {
-        if !text.contains("sync.push_result") {
+        let signed_in = text.contains("session.welcome") || text.contains("signin.granted");
+        if !signed_in && !text.contains("sync.push_result") {
             return;
         }
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
+        // The person of this device, for the people list (kept in memory: the
+        // device store has no place for it).
+        let person = match envelope.decode::<Welcome>() {
+            Some(Ok(welcome)) => welcome.person,
+            _ => match envelope.decode::<Granted>() {
+                Some(Ok(granted)) => granted.person,
+                _ => None,
+            },
+        };
+        if person.is_some() {
+            *lock(&self.own_person) = person;
+        }
         let Some(Ok(result)) = envelope.decode::<PushResult>() else {
             return;
         };
@@ -279,6 +297,25 @@ impl DeviceCopy {
         })
     }
 
+    /// The people the device knows: the server writes no household person
+    /// events yet, so only this device's own person, with no name and a photo
+    /// flag from asking the server (offline: false).
+    async fn people(&self) -> DevicePeople {
+        let own = lock(&self.own_person).clone();
+        let Some(person_id) = own else {
+            return DevicePeople { people: Vec::new() };
+        };
+        let has_photo = self.photo(person_id.clone()).await.photo_base64.is_some();
+        DevicePeople {
+            people: vec![DevicePerson {
+                person_id,
+                name: String::new(),
+                accent: None,
+                has_photo,
+            }],
+        }
+    }
+
     async fn photo(&self, person_id: heem_protocol::ids::PersonId) -> DevicePersonPhoto {
         let none = DevicePersonPhoto {
             person_id: person_id.clone(),
@@ -315,7 +352,7 @@ impl DeviceCopyHost for DeviceCopy {
             return DeviceCopyReply::of(&self.timers().ok()?);
         }
         if message.is::<DevicePeopleRead>() {
-            return DeviceCopyReply::of(&DevicePeople { people: Vec::new() });
+            return DeviceCopyReply::of(&self.people().await);
         }
         if let Some(Ok(read)) = message.decode::<DevicePersonPhotoRead>() {
             return DeviceCopyReply::of(&self.photo(read.person_id).await);
@@ -609,6 +646,12 @@ mod tests {
         assert_eq!(timers.timers[0].timer.label, "eggs");
         assert_eq!(timers.timers[0].timer.set_on, two.id);
         assert_eq!(fired.load(Ordering::SeqCst), 1);
+
+        // The people list holds this device's person, with no photo yet.
+        let people: DevicePeople = one.ui.ask("device_copy.people_read", json!({})).await;
+        assert_eq!(people.people.len(), 1);
+        assert_eq!(people.people[0].person_id, one.person);
+        assert!(!people.people[0].has_photo);
 
         server.shutdown().await;
     }
