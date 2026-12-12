@@ -190,6 +190,9 @@ fn merged_devices(
             chosen.extend(stored.difference(shown).cloned());
             AssistantDevices::Named(chosen)
         }
+        // The stored row is on chosen devices (an admin narrowed it after the
+        // member's early check): a member's "All devices" must not widen it.
+        (AssistantDevices::Named(_), AssistantDevices::Every, Some(_)) => stored.clone(),
         (_, chosen, _) => chosen,
     }
 }
@@ -804,7 +807,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::testing::Harness;
-    use super::{AssistantDevices, owners_of_changed_devices};
+    use super::{AssistantDevices, merged_devices, owners_of_changed_devices};
     use crate::identity::NewDevice;
     use heem_protocol::ids::PersonId;
 
@@ -823,6 +826,22 @@ mod tests {
             &all,
         );
         assert_eq!(noted, [PersonId("bob".into())].into());
+    }
+
+    #[test]
+    fn a_member_saving_all_devices_does_not_widen_a_narrowed_assistant() {
+        let tablet = DeviceId("alice-tablet".into());
+        let stored = AssistantDevices::Named([tablet.clone()].into());
+        let shown = Some([tablet].into());
+        assert_eq!(
+            merged_devices(&stored, AssistantDevices::Every, &shown),
+            stored
+        );
+        // An admin's choice is stored as it is.
+        assert_eq!(
+            merged_devices(&stored, AssistantDevices::Every, &None),
+            AssistantDevices::Every
+        );
     }
 
     struct Setup {
