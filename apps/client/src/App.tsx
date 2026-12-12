@@ -59,11 +59,22 @@ const deviceOwner = new Promise<{ type: "device"; device: string }>(
     });
     const stopGranted = bridge.on("signin.granted", (body) => {
       stopWelcome();
+      stopIdentity();
       stopGranted();
       resolve({ type: "device", device: body.device });
     });
+    // Offline at start there is no welcome: the identity the device kept
+    // names it until a live welcome or grant does.
+    const stopIdentity = bridge.on("device_copy.identity", (body) => {
+      if (!body.device_id) return;
+      stopWelcome();
+      stopIdentity();
+      stopGranted();
+      resolve({ type: "device", device: body.device_id });
+    });
   },
 );
+bridge.send("device_copy.identity_read", {});
 
 // The store of this device's settings: it reads and saves once the id is known.
 const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
