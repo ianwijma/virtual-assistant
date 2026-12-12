@@ -268,8 +268,19 @@ screen that holds the pointer. On Wayland each is different:
   notifications.
 - **The push-to-talk key is registered through the GlobalShortcuts
   portal on Wayland, and through the Tauri global-shortcut plugin on
-  X11.** Where the portal is missing, the registration fails, is logged,
-  and push-to-talk stays off, until the command above is built.
+  X11.** Where the portal is missing, the registration fails and is
+  logged, and the person binds the command above in the desktop's own
+  settings.
+- **The bound command toggles the microphone.** A bound command runs
+  once on press and cannot tell press from release, so it cannot hold the
+  microphone open. The first run opens the microphone and the next closes
+  it. The command starts the app again, and the new start reaches the
+  running app through the Tauri single-instance plugin and quits.
+- **The app writes its own desktop file.** The GlobalShortcuts portal on
+  GNOME only accepts an app that it finds by its desktop file. Until
+  packaging installs it, the app writes
+  `~/.local/share/applications/app.heem.client.desktop` at start-up when
+  it is missing.
 
 ## Requirements
 
@@ -462,21 +473,6 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
-- What does the command do that a person binds in the desktop's own
-  settings, on desktops without the GlobalShortcuts portal (COSMIC,
-  Sway, older GNOME)? A bound command runs once on press and cannot
-  tell press from release, so it cannot hold the microphone open. It is
-  not built.
-  Suggested answer: the command toggles the microphone. The first run
-  opens it and the next closes it, reaching the running app through the
-  single-instance plugin.
-- Who installs the desktop file `app.heem.client.desktop`? The
-  GlobalShortcuts portal on GNOME only accepts an app that it finds by
-  its desktop file. The desktop app has no bundle yet, so nothing
-  installs the file, and the portal path fails in a real install.
-  Suggested answer: the app writes
-  `~/.local/share/applications/app.heem.client.desktop` at start-up when
-  it is missing, until packaging installs it.
 - Reading: a desktop that always listens does so only while the computer
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account

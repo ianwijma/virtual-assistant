@@ -288,27 +288,6 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
-Desktop listening setting (suggested answers and readings):
-
-90. What does the command do that a person binds in the desktop's own
-    settings, on desktops without the GlobalShortcuts portal (COSMIC,
-    Sway, older GNOME)? A bound command runs once on press and cannot
-    tell press from release, so it cannot hold the microphone open. It is
-    not built.
-    Suggested answer: the command toggles the microphone. The first run
-    opens it and the next closes it, reaching the running app through
-    the single-instance plugin.
-    (from 2. Next, Desktop listening setting) [desktop]
-
-91. Who installs the desktop file `app.heem.client.desktop`? The
-    GlobalShortcuts portal on GNOME only accepts an app that it finds by
-    its desktop file. The desktop app has no bundle yet, so nothing
-    installs the file, and the portal path fails in a real install.
-    Suggested answer: the app writes
-    `~/.local/share/applications/app.heem.client.desktop` at start-up
-    when it is missing, until packaging installs it.
-    (from 2. Next, Desktop listening setting) [desktop]
-
 ## 1. Now
 
 ## 2. Next
