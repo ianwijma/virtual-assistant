@@ -1,0 +1,40 @@
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+   --> /workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/crates/bridge/src/native_network.rs:142:51
+    |
+142 |     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    |                                                   ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+   --> /workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/crates/bridge/src/native_network.rs:293:54
+    |
+293 |             provider: Arc::new(rustls::crypto::ring::default_provider()),
+    |                                                      ^^^^^^^^^^^^^^^^
+
+warning: `heem-bridge` (lib) generated 2 warnings
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+   --> /workspace/build-cache/ian/claude-tmp/claude-1000/-home-ian--t3-worktrees-virtual-assistant-t3-3fc4a14e-00cd66886dd049fc/8efdcebb-007d-4bc5-ba7a-f4c7433b5d4b/scratchpad/wt-core/apps/server/src/tls/mod.rs:104:31
+    |
+104 |         rustls::crypto::ring::default_provider(),
+    |                               ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: `heem-server` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+────────────
+ Nextest run ID e545cfbd-8ab4-4b12-9475-26cb12dd9704 with nextest profile: default
+    Starting 10 tests across 2 binaries (94 tests skipped)
+        PASS [   0.011s] ( 1/10) heem-client figures::tests::a_new_pairing_with_the_same_server_is_another_identity
+        PASS [   0.012s] ( 2/10) heem-client figures::tests::a_body_over_the_limit_is_refused_as_soon_as_it_passes_the_limit
+        PASS [   0.016s] ( 3/10) heem-client storage::tests::the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows
+        PASS [   0.032s] ( 4/10) heem-client figures::tests::a_frame_that_only_mentions_the_figures_type_is_ignored
+        PASS [   0.073s] ( 5/10) heem-client figures::tests::only_the_newest_waiting_snapshot_is_kept
+        PASS [   0.112s] ( 6/10) heem-client figures::tests::a_snapshot_on_the_connection_the_app_really_stored_is_applied_and_fetched
+        PASS [   0.123s] ( 7/10) heem-client figures::tests::after_a_switch_no_request_of_the_old_snapshot_reaches_the_new_server
+        PASS [   0.145s] ( 8/10) heem-client figures::tests::a_change_to_a_kept_package_or_a_removed_assignment_is_told
+        PASS [   0.179s] ( 9/10) heem-client figures::tests::a_stalled_download_does_not_delay_the_next_snapshot_or_start_a_second_one
+        PASS [   0.281s] (10/10) heem-client figures::tests::an_updated_figure_is_fetched_once_and_then_used_from_the_store
+────────────
+     Summary [   0.281s] 10 tests run: 10 passed, 94 skipped
