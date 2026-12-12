@@ -12,9 +12,9 @@
 //!   The settings read also returns the changes still in the outbox.
 //! - Timers are read from the device's timer tables. A read the store cannot
 //!   answer gets `device_copy.read_failed`.
-//! - People: on every sign-in the core asks the server for the household's
-//!   people (`people.household_read`) and keeps the answer in memory. Until
-//!   then the list is the device's own person alone.
+//! - People: on every sign-in, and on every read while connected, the core asks
+//!   the server for the household's people (`people.household_read`) and keeps
+//!   the answer in memory. Until then the list is the device's own person alone.
 //! - A photo is fetched from the server for each request when connected, and
 //!   kept in `person_photos`; a 404 removes the kept one. Offline, or when the
 //!   fetch fails, the kept photo is answered.
@@ -490,13 +490,12 @@ impl DeviceCopy {
     /// The people of the household as the server last told them. Before any
     /// answer, only this device's own person: no name, no photo, and the accent
     /// of the settings fold.
-    /// When none is cached and a connection is kept, the page may have read
-    /// before the answer: ask, and wait up to [`PEOPLE_WAIT`] for it.
+    /// With a connection kept, every read asks again and waits up to
+    /// [`PEOPLE_WAIT`] for the answer, so a photo or a name that came after the
+    /// sign-in shows; when no answer comes, the cached one is used.
     async fn people(&self) -> DevicePeople {
         let sender = lock(&self.session).clone();
-        if let Some(sender) = sender
-            && lock(&self.household).is_none()
-        {
+        if let Some(sender) = sender {
             let (told, answered) = oneshot::channel();
             lock(&self.people_waiters).push(told);
             sender.send_message(&HouseholdPeopleRead {}).await;
