@@ -1,5 +1,6 @@
 import { Banner, Button, Code, Field, Sheet } from "@heem/ui";
-import { useState } from "react";
+import type { ListedInvite } from "@heem/bridge";
+import { useEffect, useRef, useState } from "react";
 import type { DevicesApi } from "./api";
 import { problemLine, SheetOverlay } from "./SheetOverlay";
 
@@ -16,12 +17,29 @@ export function HouseholdInviteSheet(props: {
   onClose: () => void;
   /** An invite was made: the caller reloads its list. */
   onMade: () => void;
+  /**
+   * The open invites, as the list holds them. The server leaves out an invite
+   * that is used up, withdrawn or run out, so once the code has been in this
+   * list and is gone, the sheet closes: a code is shown only while it can
+   * still be claimed (decision 1515).
+   */
+  invites?: ListedInvite[];
 }) {
-  const { api, onClose, onMade } = props;
+  const { api, onClose, onMade, invites } = props;
   const [typedCount, setTypedCount] = useState("1");
   const [code, setCode] = useState<string>();
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
+
+  // The list may not hold the new code yet; only a code that was there and is gone has been claimed.
+  const seenInList = useRef(false);
+  const inList =
+    code !== undefined && invites?.some((one) => one.code === code);
+  useEffect(() => {
+    if (invites === undefined || code === undefined) return;
+    if (inList) seenInList.current = true;
+    else if (seenInList.current) onClose();
+  }, [invites, code, inList, onClose]);
 
   const count = Number(typedCount);
   const valid = Number.isInteger(count) && count >= 1 && count <= MOST_DEVICES;

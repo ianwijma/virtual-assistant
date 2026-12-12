@@ -193,6 +193,18 @@ export function PersonPage(props: PersonPageProps) {
     );
   };
 
+  // A sign-in code is shown only while it can still be claimed (decision 1515).
+  // The server does not say when one is claimed, so the sheet closes when the
+  // code runs out.
+  useEffect(() => {
+    if (open?.kind !== "code") return;
+    const timer = setTimeout(
+      () => setOpen(undefined),
+      Math.max(0, open.issued.validUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [open]);
+
   return (
     <>
       <PageHead

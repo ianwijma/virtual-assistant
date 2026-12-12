@@ -546,11 +546,12 @@ Admin pages: a member's own things.
 
 Admin pages: people and devices.
 
-- Reading: the admin panel shows no code from a signed-in device, and the
-  people and devices package builds no screen for it; it proves
-  `signin.code_for_device` in its end-to-end test only. Whether a client
-  app (phone, desktop) shows such a code to sign in a further device is
-  left to the client packages.
+- Reading: the admin panel has no screen for a code from a signed-in
+  device; the client apps show it, and only while it can still be
+  claimed. The people and devices package proves
+  `signin.code_for_device` in its end-to-end test only.
   Feedback (owner, 2026-12-12): "A code is single use only. So once
   signed in, it's not needed anymore. So we don't need to show it
   anywhere"
+  Feedback (owner, 2026-12-12): "We only show the code to ones still
+  active to be claimed, so we don't show it after it's claimed"
