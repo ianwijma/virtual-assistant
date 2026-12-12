@@ -1,3 +1,4 @@
+export { bridgeSettingsStore } from "./bridgeStore";
 export * from "./draft";
 export * from "./listening";
 export * from "./listeningDraft";

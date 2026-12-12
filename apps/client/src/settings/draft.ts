@@ -34,10 +34,15 @@ export function changeCount(draft: SettingsDraft): number {
   return Object.keys(draft).length;
 }
 
-/** The batch to save: each change says the version it was based on. */
+/**
+ * The batch to save: each change says the version it was based on. That is
+ * the version the person saw when they edited (`editedFrom`), or the saved
+ * one when none was kept.
+ */
 export function buildChanges(
   saved: SavedSetting[],
   draft: SettingsDraft,
+  editedFrom: Readonly<Record<string, number | undefined>> = {},
 ): SettingChange[] {
   const changes: SettingChange[] = [];
   for (const [settingKey, value] of Object.entries(draft)) {
@@ -46,7 +51,8 @@ export function buildChanges(
       change: crypto.randomUUID(),
       setting_key: settingKey,
       value,
-      based_on: current?.version,
+      based_on:
+        settingKey in editedFrom ? editedFrom[settingKey] : current?.version,
     });
   }
   return changes;

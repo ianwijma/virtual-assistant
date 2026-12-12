@@ -1,6 +1,6 @@
 // The settings of this device, and the store they are saved in.
-// There is no settings message in the bridge yet: the view is built against
-// this store and the fake below. The shapes of a change, a refusal and an
+// The real store is bridgeSettingsStore (bridgeStore.ts); the fake below is
+// for tests and development. The shapes of a change, a refusal and an
 // outcome follow SettingWrite, RefusedSetting and SaveOutcome in
 // apps/server/src/settings/service.rs.
 
@@ -11,7 +11,8 @@ export type SettingValue = boolean | string;
 export type SavedSetting = {
   setting_key: string;
   value: SettingValue;
-  version: number;
+  /** Absent for a setting never written: it shows its default. */
+  version?: number;
 };
 
 /** One setting to save. */
@@ -42,7 +43,8 @@ export type AppliedSetting = {
   change: string;
   setting_key: string;
   value: SettingValue;
-  version: number;
+  /** Absent for a change still waiting to be sent, on a setting never written. */
+  version?: number;
 };
 
 /** What happened to a batch. Each change is judged on its own. */
@@ -51,11 +53,28 @@ export type SaveOutcome = {
   refused: RefusedSetting[];
   /** The ids of the changes the person may not make. */
   denied: string[];
+  /** The ids of the changes not sent, or not answered: they stay in the draft. */
+  unsent?: string[];
+  /** The keys of the settings kept on this device, sent when the server can be reached. */
+  waiting?: string[];
+};
+
+/** Kept changes the server has since settled: a fresh snapshot, and what was not accepted. */
+export type SettledSettings = {
+  saved: SavedSetting[];
+  /** Keys still kept on the device. */
+  waiting: string[];
+  refused: { change: SettingChange; current?: SettingValue; version: number }[];
+  denied: SettingChange[];
 };
 
 export interface SettingsStore {
   load(): Promise<SavedSetting[]>;
   save(changes: SettingChange[]): Promise<SaveOutcome>;
+  /** Keys of the settings kept on the device, as of the last load. */
+  waiting?(): string[];
+  /** Called when changes kept on the device are settled. Returns a stop function. */
+  onSettled?(listener: (settled: SettledSettings) => void): () => void;
 }
 
 /** How a setting is shown: a toggle, or a segmented choice. */
@@ -88,11 +107,11 @@ export const settingDefinitions: SettingDefinition[] = [
     description: "Follow the device, or always light or dark.",
     group_id: "look",
     choices: [
-      { value: "device", label: "Follow device" },
+      { value: "follow_device", label: "Follow device" },
       { value: "light", label: "Light" },
       { value: "dark", label: "Dark" },
     ],
-    starts_as: "device",
+    starts_as: "follow_device",
   },
   {
     setting_key: "density",
@@ -165,6 +184,20 @@ export function startingSettings(): SavedSetting[] {
     value: definition.starts_as,
     version: 1,
   }));
+}
+
+/** The defaults with no version, and over them the values that were written. */
+export function overlayOnDefaults(written: SavedSetting[]): SavedSetting[] {
+  const byKey = new Map(
+    written.map((setting) => [setting.setting_key, setting]),
+  );
+  return settingDefinitions.map(
+    (definition) =>
+      byKey.get(definition.setting_key) ?? {
+        setting_key: definition.setting_key,
+        value: definition.starts_as,
+      },
+  );
 }
 
 /**
