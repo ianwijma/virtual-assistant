@@ -35,7 +35,6 @@ type LogEvent = {
   record_key?: string;
   data: Body;
 };
-const startedAt = Date.now();
 
 const socket = new WebSocket(`wss://localhost:${httpsPort}/connection`, {
   tls: { rejectUnauthorized: false },
@@ -117,12 +116,13 @@ if (mode === "route") {
 } else if (mode === "timer") {
   // A timer id is a UUID.
   const timerId = crypto.randomUUID();
+  const changeId = `proof-change-${timerId}`;
   const result = await ask(
     "sync.push",
     {
       changes: [
         {
-          change: `proof-change-${timerId}`,
+          change: changeId,
           log: "household",
           record_key: `timer:${timerId}`,
           kind: "timer.set",
@@ -142,6 +142,11 @@ if (mode === "route") {
     "sync.push_result",
   );
   console.log(`[second-device] timer ${timerId}: ${JSON.stringify(result)}`);
+  // The exact change must be among the accepted ones, not just any answer.
+  const accepted = (result.accepted ?? []) as { change: string }[];
+  if (!accepted.some((a) => a.change === changeId))
+    throw new Error(`the push of ${changeId} was not accepted`);
+  console.log(`[second-device] accepted ${changeId}`);
   socket.close();
 } else {
   const logs: unknown[] = ["household"];
@@ -153,8 +158,12 @@ if (mode === "route") {
       body: { from: logs.map((log) => ({ log, after: 0 })) },
     }),
   );
-  console.log("[second-device] following; waiting for setting.changed");
-  const until = Date.now() + Number(argument ?? 120) * 1000;
+  // Only a change after this moment counts: the log is replayed from its start.
+  const readyAt = Date.now();
+  console.log(
+    `[second-device] following; ready at ${readyAt}; waiting for setting.changed`,
+  );
+  const until = readyAt + Number(argument ?? 120) * 1000;
   while (Date.now() < until) {
     const message = inbox.shift();
     if (!message) {
@@ -163,9 +172,7 @@ if (mode === "route") {
     }
     if (message.type !== "sync.events") continue;
     for (const event of (message.body.events ?? []) as LogEvent[]) {
-      // The log is replayed from its start: only a change made after this
-      // device began to follow counts.
-      if (event.kind === "setting.changed" && Number(event.at) >= startedAt)
+      if (event.kind === "setting.changed" && Number(event.at) >= readyAt)
         console.log(`[second-device] setting.changed ${JSON.stringify(event)}`);
     }
   }

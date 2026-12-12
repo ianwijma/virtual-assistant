@@ -346,29 +346,28 @@ async function main() {
   // device: route everything of this person to the desktop. The server reads
   // its settings once a minute.
   const routeStart = Date.now();
-  {
-    const deviceId = await new Promise<string>((resolve) => {
-      const child = spawn("sqlite3", [
-        env("DB"),
-        `select device_id from devices where device_name='${DEVICE_NAME}'`,
-      ]);
-      let out = "";
-      child.stdout.on("data", (chunk) => {
-        out += chunk;
-      });
-      child.on("close", () => resolve(out.trim()));
+  let deviceId = "";
+  deviceId = await new Promise<string>((resolve) => {
+    const child = spawn("sqlite3", [
+      env("DB"),
+      `select device_id from devices where device_name='${DEVICE_NAME}'`,
+    ]);
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
     });
-    await runBun(
-      [
-        "scripts/proof-second-device.ts",
-        HTTPS_PORT,
-        ADMIN_FILE,
-        "route",
-        deviceId,
-      ],
-      join(EVIDENCE, "second-device-route.txt"),
-    );
-  }
+    child.on("close", () => resolve(out.trim()));
+  });
+  await runBun(
+    [
+      "scripts/proof-second-device.ts",
+      HTTPS_PORT,
+      ADMIN_FILE,
+      "route",
+      deviceId,
+    ],
+    join(EVIDENCE, "second-device-route.txt"),
+  );
 
   await clause(
     "timer from a second device on the Timeline",
@@ -536,11 +535,14 @@ async function main() {
     async () => {
       await click("Chat");
       await sleep(500);
-      const canvas = await first("//canvas");
-      if (!canvas)
-        throw new Error(
-          "no canvas: the soft stand-in is shown, not the figure",
-        );
+      // The server sends the figure after the assignment and the core stores
+      // it asynchronously: wait until the desktop has loaded it (the canvas
+      // replaces the soft stand-in) before anything is filmed.
+      const canvas = await waitFor(
+        "the figure's canvas: the desktop has loaded the assigned figure",
+        () => first("//canvas"),
+        90,
+      );
       // The figure is a WebGL canvas: a grab of the X display shows it black and
       // an element screenshot comes out empty, so the film is made of the
       // webview's own screenshots, taken one after the other.
@@ -687,7 +689,12 @@ async function main() {
         ],
         notes,
       );
-      await sleep(3000);
+      // The follower says when it is ready; only a change after that counts.
+      await waitFor(
+        "the second device to follow",
+        async () => readFileSync(notes, "utf8").includes("following; ready at"),
+        30,
+      );
       // Note what the page sends to the core, for the evidence.
       await run(
         `window.__sent = [];
@@ -711,6 +718,10 @@ async function main() {
           `//*[@role='radiogroup' and @aria-label='Density']//*[@role='radio' and @aria-checked='false']`,
         ),
       );
+      const chosen = await run<string>(
+        `return arguments[0].getAttribute("aria-label") || arguments[0].textContent.trim()`,
+        { [ELEMENT]: other },
+      );
       await wd("POST", session(`/element/${other}/click`), {});
       await click("Save");
       await sleep(3000);
@@ -721,9 +732,30 @@ async function main() {
         `${sent.join("\n")}\n`,
       );
       await follower;
-      const seen = readFileSync(notes, "utf8").includes("setting.changed {");
-      if (!seen) throw new Error("the second device saw no setting.changed");
-      return "setting.changed on the second device";
+      // A new Density change, for this desktop device, with the chosen value.
+      const events = readFileSync(notes, "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith("[second-device] setting.changed "))
+        .map(
+          (line) =>
+            JSON.parse(
+              line.slice("[second-device] setting.changed ".length),
+            ) as {
+              data?: { setting_key?: string; value?: unknown; owner?: unknown };
+            },
+        );
+      const wanted = String(chosen).trim().toLowerCase();
+      const seen = events.some(
+        (event) =>
+          event.data?.setting_key === "density" &&
+          String(event.data.value).toLowerCase() === wanted &&
+          JSON.stringify(event.data.owner).includes(deviceId),
+      );
+      if (!seen)
+        throw new Error(
+          `no density=${wanted} change for device ${deviceId} after the follower was ready (${events.length} setting.changed seen)`,
+        );
+      return `setting.changed density=${wanted} for the desktop on the second device`;
     },
   );
 

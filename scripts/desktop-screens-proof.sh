@@ -60,6 +60,10 @@ RESULTS=()
 port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 say() { printf '\n== %s\n' "$*"; }
 db() { sqlite3 "$DB" "$@"; }
+# The proof's own notification (its title) is snoozed, or settled by an answer.
+notification_acted() {
+  [ "$(db "select count(*) from notifications n where n.title='Heem desktop proof' and (n.section='settled' or exists (select 1 from notification_snoozes s where s.notification_id=n.notification_id) or exists (select 1 from notification_answers a where a.notification_id=n.notification_id))")" -ge 1 ]
+}
 shot() { ffmpeg -loglevel error -y -f x11grab -i "${DISPLAY:?no display}" -frames:v 1 "$EVIDENCE/$1.png"; }
 # Note a clause: ok or failed. A failed clause does not stop the proof.
 clause() { RESULTS+=("$1: $2"); echo "[clause] $1: $2"; }
@@ -176,12 +180,16 @@ if [ -n "${DRIVE:-}" ]; then
     db -header -column "select * from notification_answers"
     db -header -column "select * from notification_snoozes"
   } | tee "$EVIDENCE/db-notification-acted.txt"
-  clause "notification answered, in the database" "$([ "$(db "select (select count(*) from notification_answers) + (select count(*) from notification_snoozes)")" -ge 1 ] && echo ok || echo failed)"
+  DESKTOP_ID="$(db "select device_id from devices where device_name='$DEVICE_NAME'")"
+  clause "the target notification is snoozed or settled, in the database" "$(notification_acted && echo ok || echo failed)"
   db -header -column "select person_id, media_type, byte_size from person_photos" | tee -a "$EVIDENCE/photo-upload.txt"
   # The server's summoner notes the call in its decision log (a table).
-  db -header -column "select decided_at, from_state, to_state, reason_code from summoning_decisions where reason_code like 'call%' or reason_code like '%mute%'" | tee "$EVIDENCE/server-call-decisions.txt"
-  clause "the server saw the call start and end (summoning decisions)" "$(grep -q 'call_started' "$EVIDENCE/server-call-decisions.txt" && grep -q 'call_ended' "$EVIDENCE/server-call-decisions.txt" && echo ok || echo 'no call_started and call_ended rows')"
-  clause "setting.changed on the second device" "$(grep -q 'setting.changed {' "$EVIDENCE/second-device-setting.txt" 2>/dev/null && echo ok || echo failed)"
+  db -header -column "select decision_id, decided_at, from_state, to_state, reason_code from summoning_decisions where device_id='$DESKTOP_ID' order by decision_id" | tee "$EVIDENCE/server-call-decisions.txt"
+  # The server logs no mute; the drive checks Muted / Mute in the stage. The
+  # server's side of the call is its two states, in order.
+  CALL_ORDER="$(db "select group_concat(reason_code, ',') from (select reason_code from summoning_decisions where device_id='$DESKTOP_ID' and reason_code in ('call_started','call_ended') order by decision_id)")"
+  clause "the server saw the call start and then end, in order (summoning decisions)" "$([ "$CALL_ORDER" = "call_started,call_ended" ] && echo ok || echo "got: $CALL_ORDER")"
+  clause "Density changed for the desktop on the second device" "$(grep 'setting.changed {' "$EVIDENCE/second-device-setting.txt" 2>/dev/null | grep '"density"' | grep -q "$DESKTOP_ID" && echo ok || echo failed)"
   clause "the app runs without a fake core" "$(grep -qi 'fake' "$LOG/tauri-driver.log" 2>/dev/null && echo failed || echo ok)"
   say "summary"
   { cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null; printf '%s\n' "${RESULTS[@]}"; } | tee "$EVIDENCE/summary.txt"
@@ -224,7 +232,7 @@ say "second device: a timer change by sync.push"
 bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" | tee "$EVIDENCE/second-device-timer.txt"
 manual "open Timeline: the timer 'Proof timer' is listed"
 shot 02-timeline-timer
-clause "timer from a second device on Timeline" "$(grep -q 'accepted' "$EVIDENCE/second-device-timer.txt" && echo 'pushed ok; Timeline screenshot 02 to check' || echo failed)"
+clause "timer from a second device on Timeline" "$(grep -q 'accepted proof-change-' "$EVIDENCE/second-device-timer.txt" && echo 'pushed ok; Timeline screenshot 02 to check' || echo failed)"
 
 # ---- Notification on Overview + card, answered from the row menu
 say "notification: a typed turn makes the stub AI call notifications.send"
@@ -240,7 +248,7 @@ shot 04-notification-acted
   db -header -column "select * from notification_snoozes"
 } | tee "$EVIDENCE/db-notification-acted.txt"
 grep -c 'acted' "$LOG/server.log" | sed 's/^/server log lines with "acted": /' | tee "$EVIDENCE/server-log-acted.txt" || true
-clause "notification answered from the row menu" "$([ "$(db "select (select count(*) from notification_answers) + (select count(*) from notification_snoozes)")" -ge 1 ] && echo ok || echo failed)"
+clause "notification answered from the row menu" "$(notification_acted && echo ok || echo failed)"
 
 # ---- Chat reply
 manual "in Chat type: hello. The stub's text reply shows (the reply tags are not shown)"
