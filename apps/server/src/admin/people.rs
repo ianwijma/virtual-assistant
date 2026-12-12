@@ -25,6 +25,7 @@ impl Admin {
             devices: self.identity.devices_of_person(&person.id)?,
             person: person.id,
             email: person.email,
+            name: None,
             role: person.role,
             removed: person.removed,
         })
