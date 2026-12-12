@@ -1,0 +1,262 @@
+import type { Bridge } from "@heem/bridge";
+import {
+  AppLayout,
+  AssistantScreen,
+  CallScreen,
+  ChatScreen,
+  callTimeLabel,
+  defaultBarKeys,
+  hasUnseen,
+  OverviewScreen,
+  Placeholder,
+  StageScreen,
+  screenAreas,
+  TimelineScreen,
+  timelineEntriesFromNotifications,
+  useCall,
+  useConversation,
+  useNotifications,
+  useWidthClass,
+} from "@heem/screens";
+import { Avatar, type SideBarPerson } from "@heem/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AssistantFigure } from "./AssistantFigure";
+import {
+  moveAction,
+  sendActed,
+  settleAction,
+  snoozeAction,
+} from "./notificationActions";
+import { usePeople } from "./usePeople";
+import { useSession } from "./useSession";
+import { useTimerEntries } from "./useTimerEntries";
+
+export type DesktopScreensProps = {
+  bridge: Bridge;
+  /** The area open at first. Left out: the Overview. */
+  startArea?: string;
+  /** Called when the person asks for Settings from the sheet or the side bar. */
+  onOpenSettings?: () => void;
+};
+
+const accents = [
+  "tide",
+  "ember",
+  "aurora",
+  "moss",
+  "blossom",
+  "cherry",
+  "graphite",
+] as const;
+
+function accentOf(value: unknown): SideBarPerson["accent"] {
+  return accents.find((accent) => accent === value) ?? "tide";
+}
+
+/**
+ * The shared screens on the desktop's real bridge: the bar of the four default
+ * areas, the Overview, the assistant with its call, the Timeline and the Chat.
+ * A call runs with the microphone off.
+ */
+export function DesktopScreens({
+  bridge,
+  startArea = "overview",
+  onOpenSettings,
+}: DesktopScreensProps) {
+  const [openKey, setOpenKey] = useState(startArea);
+  const [barKeys, setBarKeys] = useState(defaultBarKeys);
+  const [now, setNow] = useState(Date.now());
+  const [assistantChat, setAssistantChat] = useState(false);
+  const [captionsOn, setCaptionsOn] = useState(false);
+  const widthClass = useWidthClass();
+
+  const session = useSession(bridge);
+  const assistantId = session.assistantId ?? "";
+  const assistantName = session.assistantName ?? "Assistant";
+  const notifications = useNotifications(bridge);
+  const conversation = useConversation(bridge, assistantId);
+  const timerEntries = useTimerEntries(bridge);
+  // The id of the `call.start` the server has not yet accepted or refused.
+  const startId = useRef<number | undefined>(undefined);
+  const call = useCall({
+    onStart: () => {
+      startId.current = bridge.send("call.start", { assistant: assistantId });
+    },
+    onMute: (muted) => bridge.send("call.mute", { muted }),
+    onEnd: () => bridge.send("call.end", {}),
+  });
+  const resetCall = call.reset;
+  // The server refused the start, or the call is gone with the session: drop
+  // the local call too.
+  useEffect(() => {
+    const stops = [
+      bridge.on("permission.denied", (_, envelope) => {
+        if (envelope.re !== undefined && envelope.re === startId.current)
+          resetCall();
+      }),
+      bridge.on("voice.closed", () => resetCall()),
+      // The connection dropped: the call is lost with it.
+      bridge.on("session.connect_failed", () => resetCall()),
+      // A new session (after a lost connection) starts with no call.
+      bridge.on("session.welcome", () => resetCall()),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [bridge, resetCall]);
+  // Read again once the person is known, and when a screen or a call opens:
+  // a photo uploaded since the last read shows then.
+  const people = usePeople(
+    bridge,
+    `${session.personId ?? ""}|${openKey}|${call.callOn}`,
+  );
+  const me = people.find((entry) => entry.personId === session.personId);
+  const personId = session.personId ?? "";
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const entries = useMemo(
+    () => [...timelineEntriesFromNotifications(notifications), ...timerEntries],
+    [notifications, timerEntries],
+  );
+
+  const name = me?.name ?? "";
+  const initial = name.trim().slice(0, 1).toUpperCase();
+  const accent = accentOf(me?.accent);
+  const sidePerson: SideBarPerson = {
+    name,
+    initial,
+    accent,
+    photo: me?.photoUrl,
+  };
+  const callPerson = { name, initial, photo: me?.photoUrl };
+  const avatar = (
+    <Avatar size={32} photo={me?.photoUrl} name={name}>
+      {initial}
+    </Avatar>
+  );
+
+  const figure = <AssistantFigure bridge={bridge} assistantId={assistantId} />;
+  const callState: "listening" | "speaking" | "thinking" | "muted" = call.muted
+    ? "muted"
+    : conversation.deviceState === "speaking"
+      ? "speaking"
+      : conversation.deviceState === "thinking"
+        ? "thinking"
+        : "listening";
+  const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
+  const startCall = () => {
+    if (assistantId === "" || !session.signedIn) return;
+    call.startCall();
+    setOpenKey("assistant");
+  };
+  const callProps = {
+    assistantName,
+    figure,
+    state: callState,
+    time,
+    person: callPerson,
+    muted: call.muted,
+    onMute: call.toggleMute,
+    onEnd: call.endCall,
+    captionsOn,
+    onToggleCaptions: () => setCaptionsOn((on) => !on),
+  } as const;
+  const foldedCall = call.callOn
+    ? {
+        face: <div className="size-11 rounded-full bg-accent-soft" />,
+        name: assistantName,
+        state: callState,
+        onUnfold: () => setOpenKey("assistant"),
+        onMute: call.toggleMute,
+        onEnd: call.endCall,
+      }
+    : undefined;
+
+  const open = screenAreas.find((area) => area.key === openKey);
+  const stageOn =
+    call.callOn && openKey === "assistant" && widthClass !== "narrow";
+
+  const onOpen = (key: string) => {
+    if (key === "settings" && onOpenSettings) {
+      onOpenSettings();
+      return;
+    }
+    setOpenKey(key);
+  };
+
+  if (stageOn) {
+    return (
+      <StageScreen
+        {...callProps}
+        onChat={call.toggleChat}
+        chatShown={call.chatShown}
+        entries={conversation.entries}
+        onSend={conversation.sendTyped}
+      />
+    );
+  }
+
+  return (
+    <AppLayout
+      areas={screenAreas}
+      barKeys={barKeys}
+      openKey={openKey}
+      onOpen={onOpen}
+      onBarChange={setBarKeys}
+      widthClass={widthClass}
+      dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
+      person={sidePerson}
+    >
+      {openKey === "overview" ? (
+        <OverviewScreen
+          notifications={notifications}
+          assistantName={assistantName}
+          onTalk={() => setOpenKey("assistant")}
+          widthClass={widthClass}
+          personId={personId}
+          now={now}
+          onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
+          onSettle={(id) => sendActed(bridge, id, settleAction)}
+          onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
+        />
+      ) : openKey === "timeline" ? (
+        <TimelineScreen entries={entries} widthClass={widthClass} now={now} />
+      ) : openKey === "assistant" ? (
+        call.callOn && widthClass === "narrow" ? (
+          <CallScreen {...callProps} onChat={() => setOpenKey("chat")} />
+        ) : (
+          <AssistantScreen
+            assistantName={assistantName}
+            assistantId={assistantId}
+            avatar={avatar}
+            figure={figure}
+            widthClass={widthClass}
+            onStartCall={startCall}
+            unreachable={!session.signedIn}
+            chatShown={assistantChat}
+            onToggleChat={() => setAssistantChat((shown) => !shown)}
+            entries={conversation.entries}
+            onSend={conversation.sendTyped}
+          />
+        )
+      ) : openKey === "chat" ? (
+        <ChatScreen
+          assistantName={assistantName}
+          assistantId={assistantId}
+          entries={conversation.entries}
+          widthClass={widthClass}
+          conversations={[]}
+          onSend={conversation.sendTyped}
+          onCall={session.signedIn ? startCall : undefined}
+          foldedCall={foldedCall}
+        />
+      ) : (
+        <Placeholder name={open?.label ?? openKey} />
+      )}
+    </AppLayout>
+  );
+}

@@ -471,8 +471,11 @@ rules above hold for all of them. Each is drawn on its page in
 - **The days of Settled are named Today, Yesterday, then the date,** such as
   "Friday 27 November".
 - **A person moves a notification by hand with a menu on the row,** held or
-  right-clicked: Snooze until later, Mark as settled, and Move to..., which
-  lists the three sections. "Snooze until later" and Ctrl+L are the one
+  right-clicked: Acknowledge (Eye icon), Snooze until later, Mark as
+  settled, and Move to..., which lists the three sections. Acknowledge is
+  the first entry and is offered only for a notification that needs no
+  reply; it marks the notification seen (`notifications.acted`,
+  acknowledge). "Snooze until later" and Ctrl+L are the one
   snooze action, until tomorrow morning. A menu that opens inside a glass
   column has a solid ground, so it can be read. The work package
   "Notification cards and settings view" builds this menu, with the

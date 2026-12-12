@@ -16,6 +16,8 @@
       "dependencies": {
         "@heem/assets": "workspace:*",
         "@heem/bridge": "workspace:*",
+        "@heem/figure-view": "workspace:*",
+        "@heem/screens": "workspace:*",
         "@heem/tokens": "workspace:*",
         "@heem/ui": "workspace:*",
         "@tauri-apps/api": "catalog:",

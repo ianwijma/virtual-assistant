@@ -5,6 +5,8 @@ dist/
 
 # Browser build of heem-bridge-wasm
 packages/bridge/wasm/
+# Browser build of heem-figure (the figure view's core)
+packages/figure-view/wasm/
 
 # Storybook build
 storybook-static/

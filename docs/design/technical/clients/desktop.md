@@ -365,6 +365,41 @@ core.
   and nothing is registered. See
   [pairing](../server/pairing.md#the-five-steps-of-setting-up-a-device).
 
+### The shared screens
+
+- **The page reads the data the device holds through messages between
+  the page and the core.** Settings, timers and reminders, and people
+  and photos are asked for with messages in a protocol file of their
+  own, and the core answers from the device store. It works offline. A
+  small contract pull request comes first. See
+  [settings](../server/settings.md#saving-a-change).
+- **The shared Overview replaces the Notifications view of the app, and
+  the shared Chat replaces the client's own chat screen.** The
+  notification cards stay. `NotificationsView` and `chat/ChatScreen` are
+  removed.
+- **Until the setting "Desktop listening" is built, a call runs with the
+  microphone off** (decision 1469). In the proof, the reply and the
+  figure's movement come from a turn typed in the folded chat.
+- **The bar shows the four default areas (Overview, the assistant,
+  Timeline and Chat) and All,** taken from `defaultBarKeys`. The pinned
+  areas setting is read later.
+- **The page gets the assistant's figure package from the core.** It
+  asks with `device_copy.figure_package_read { assistant_id }`, answered
+  with `device_copy.figure_package { assistant_id, package_hash?,
+  package_base64? }` (none when no package is kept), so it works offline
+  and the same on the phone.
+- **The device takes a person's name and accent from the server's
+  account.** The server asks with `people.household_read`, open to any
+  signed-in device, and answers with `people.household { people: [{
+  person, name?, accent?, has_photo }] }`: every household member not
+  removed. The core's `device_copy.people_read` answers from it, kept in
+  memory; before an answer it knows only its own person. A person
+  without a photo shows the initial of their name in the ring. See
+  [identity and sharing](../server/identity-and-sharing.md).
+- **The package is proven by a scripted proof run,**
+  `scripts/desktop-screens-proof.sh`, with the evidence in the pull
+  request. CI keeps only the release-fakes check and the unit tests.
+
 ### Connecting to a server
 
 - **The UI sends the address to the core** as `session.connect { address,

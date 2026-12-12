@@ -1,0 +1,128 @@
+import type { Bridge, DeviceFigurePackage } from "@heem/bridge";
+import { createDrivePlayer, type DrivePlayer } from "@heem/figure-view";
+import { useEffect, useRef, useState } from "react";
+
+/** The size the figure and its stand-in are drawn at. */
+const figureSize = { height: "min(40dvh, 320px)", aspectRatio: "1" };
+
+/** A soft shape for an assistant without a figure, or while it loads. */
+function FigureFallback() {
+  return <div className="rounded-full bg-accent-soft" style={figureSize} />;
+}
+
+/** The package loaded last, kept across mounts, keyed by assistant and hash. */
+let loaded: { assistantId: string; packageHash?: string; url: string } | null =
+  null;
+
+/**
+ * The address of the assistant's figure package, an object URL read from the
+ * device store (`device_copy.figure_package_read`). `null` while it loads and
+ * when the assistant keeps no package.
+ */
+function useFigurePackageUrl(
+  bridge: Bridge,
+  assistantId: string,
+): string | null {
+  const [url, setUrl] = useState<string | null>(
+    loaded?.assistantId === assistantId ? loaded.url : null,
+  );
+  // Bumped when the core stores a package for this assistant: read it again.
+  const [storedCount, setStoredCount] = useState(0);
+  useEffect(() => {
+    if (assistantId === "") return;
+    return bridge.on("device_copy.figure_package_changed", (body) => {
+      if (body.assistant_id === assistantId)
+        setStoredCount((count) => count + 1);
+    });
+  }, [bridge, assistantId]);
+  useEffect(() => {
+    setUrl(loaded?.assistantId === assistantId ? loaded.url : null);
+    if (assistantId === "") return;
+    let stopped = false;
+    bridge
+      .request("device_copy.figure_package_read", { assistant_id: assistantId })
+      .then((answer) => {
+        const body = answer.body as DeviceFigurePackage;
+        if (stopped) return;
+        // The assistant keeps no package now: drop the one shown before.
+        if (body.package_base64 === undefined) {
+          if (loaded?.assistantId === assistantId) {
+            URL.revokeObjectURL(loaded.url);
+            loaded = null;
+          }
+          setUrl(null);
+          return;
+        }
+        // The same package as the one already loaded: keep its address.
+        if (
+          loaded?.assistantId === assistantId &&
+          loaded.packageHash === body.package_hash
+        ) {
+          setUrl(loaded.url);
+          return;
+        }
+        const text = atob(body.package_base64);
+        const bytes = new Uint8Array(text.length);
+        for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+        const made = URL.createObjectURL(
+          new Blob([bytes], { type: "application/zip" }),
+        );
+        // A player reads its package when it starts, so the old address may go.
+        if (loaded) URL.revokeObjectURL(loaded.url);
+        loaded = { assistantId, packageHash: body.package_hash, url: made };
+        setUrl(made);
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+    };
+  }, [bridge, assistantId, storedCount]);
+  return url;
+}
+
+/**
+ * The assistant's figure, driven by the server: `voice.state` sets what it
+ * is doing and `character.tag` plays the tags of the reply. Without a package,
+ * or when it cannot be drawn, a soft shape stands in.
+ */
+export function AssistantFigure({
+  bridge,
+  assistantId,
+}: {
+  bridge: Bridge;
+  assistantId: string;
+}) {
+  const packageUrl = useFigurePackageUrl(bridge, assistantId);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!packageUrl || !canvas) return;
+    setFailed(false);
+    let stopped = false;
+    let player: DrivePlayer | null = null;
+    const stops: (() => void)[] = [];
+    createDrivePlayer(canvas, packageUrl, null)
+      .then((made) => {
+        if (stopped) {
+          made.dispose();
+          return;
+        }
+        player = made;
+        stops.push(
+          bridge.on("voice.state", (body) => made.setVoiceState(body)),
+          bridge.on("character.tag", (body) => made.addTagEvent(body)),
+        );
+      })
+      .catch(() => setFailed(true));
+    return () => {
+      stopped = true;
+      for (const stop of stops) stop();
+      player?.dispose();
+    };
+  }, [bridge, packageUrl]);
+
+  if (!packageUrl || failed) return <FigureFallback />;
+  return <canvas ref={canvasRef} style={figureSize} />;
+}
