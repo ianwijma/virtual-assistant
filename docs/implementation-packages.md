@@ -1813,7 +1813,7 @@ A building thread.
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
-Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list; its YouTube part also waits for the answer on how the media player card shows a YouTube item.
+Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
 
 Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
@@ -1839,7 +1839,7 @@ Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/techni
 
 A building thread. The back end of the media player (decisions 1207 and 1208).
 
-- The integrations the owner chose (decisions 1522 to 1525), in the first release: OpenSubsonic and Jellyfin by plain HTTP, and YouTube by the official search API plus its embedded player, video only, with the install owner's own Google API key. Plex and Spotify are not in the first release. An admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music. For the servers, the Heem server adds the login to the stream and passes it on.
+- The integrations the owner chose (decisions 1522 to 1526), in the first release: OpenSubsonic and Jellyfin by plain HTTP, and YouTube by the official search API plus its embedded player, video only, with the install owner's own Google API key. Plex and Spotify are not in the first release. An admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music. For the servers, the Heem server adds the login to the stream and passes it on.
 - The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - The tool with which an assistant finds music and puts it in a media player card.
 

@@ -219,7 +219,7 @@ the owner.
 24. Reading: platforms other than the self-hosted servers, YouTube, Plex
     and Spotify come to the media player after the first release, not in
     it. The rest of the media player answer is decisions 1207,
-    1208 and 1522 to 1525.
+    1208 and 1522 to 1526.
     [a2ui], [packages]
 
 25. Reading: a device that is not yet registered may read the rooms
@@ -288,20 +288,6 @@ Admin pages: people and devices (suggested answers and readings):
     device, the code is used, and then it's never shown again because it
     is used."
     (from 2. Next) [web admin], [pairing]
-
-Media player (suggested answer):
-
-90. How does the media player card show a YouTube item, so that
-    YouTube's own player stays visible and is not covered or restyled,
-    and what happens when the card would collapse into a row? The card
-    collapses after 10 seconds into a row with no video, and the visual
-    design gives video Heem's own controls; YouTube's terms need its own
-    player visible, unobstructed and not restyled (decision 1524).
-    Suggested answer: A YouTube item shows YouTube's own player with
-    YouTube's controls in the opened card, at least 200 by 200. Heem's
-    own controls are not drawn over it. The card does not collapse into a
-    row while a YouTube item plays; closing the card stops it.
-    (from 2. Next) [a2ui], [components]
 
 ## 1. Now
 

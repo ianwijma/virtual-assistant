@@ -4,7 +4,7 @@ Where the music of the media player comes from, and how it reaches the
 player. Research from the package "Research: media sources", checked on
 12 December 2026 against each platform's own terms, and measured on public
 demo servers where possible. The player is described in
-[a2ui](a2ui.md). The choices are decisions 1522 to 1525.
+[a2ui](a2ui.md). The choices are decisions 1522 to 1526.
 
 ## The choice
 
