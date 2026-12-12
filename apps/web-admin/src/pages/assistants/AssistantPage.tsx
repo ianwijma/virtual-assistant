@@ -549,6 +549,12 @@ function AssistantForm(props: {
                 }
               />
             </SettingsLine>
+            {member && draft.devices.kind === "all" ? (
+              // On all devices: a member cannot narrow that, so it is read-only.
+              <SettingsLine>
+                <Field label="Devices" readOnly value="All" />
+              </SettingsLine>
+            ) : null}
             {member ? null : (
               <SettingsLine>
                 <SettingsField
@@ -575,7 +581,7 @@ function AssistantForm(props: {
                 </SettingsField>
               </SettingsLine>
             )}
-            {member || draft.devices.kind === "chosen"
+            {draft.devices.kind === "chosen"
               ? devices.map((one) => (
                   <Setting
                     key={one.deviceId}

@@ -244,7 +244,11 @@ export function DevicePage(props: {
   const followHousehold = (key: string) =>
     setDraft({
       ...draft,
-      settings: { ...draft.settings, [key]: householdValues[key] },
+      // A member cannot read the household's value: back to the line's start value.
+      settings: {
+        ...draft.settings,
+        [key]: member ? saved.settings[key] : householdValues[key],
+      },
       following: { ...draft.following, [key]: true },
     });
 
@@ -257,6 +261,18 @@ export function DevicePage(props: {
           <span className="type-label text-text-2">
             {line.title}: follows the household.
           </span>
+          <Button
+            kind="quiet"
+            size="small"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                following: { ...draft.following, [line.key]: false },
+              })
+            }
+          >
+            Set my own value
+          </Button>
         </SettingsLine>
       );
     }
