@@ -3,6 +3,7 @@
 //! positions, the saved events, the sign-in and the last page survive a restart.
 mod figure_packages;
 pub mod lists;
+mod person_photos;
 pub mod signed_in_device;
 pub mod timers;
 
