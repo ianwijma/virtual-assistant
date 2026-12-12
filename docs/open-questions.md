@@ -642,6 +642,11 @@ detail.
    key? The package "Desktop listening setting" builds the setting
    (decision 1470), but no document describes a screen for it. [desktop]
    [visual desktop]
+87. What does a household tablet show when a recognised person's chip
+   is up and a later voice in the same conversation is refused? The
+   server forgets the chip, but no message tells the tablet, so the chip
+   stays and a touch on it does nothing. [speaker identification]
+   [visual tablet]
 
 ### The mockups
 
