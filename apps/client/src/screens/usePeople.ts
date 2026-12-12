@@ -24,8 +24,11 @@ function photoUrlOf(body: DevicePersonPhoto): string | undefined {
  * The people the device knows, with their photos, read from the core
  * (`device_copy.people_read`, `device_copy.person_photo_read`). A photo
  * address is an object URL, freed when the hook ends.
+ *
+ * The list is read again when `readAgain` changes: the screens mount before
+ * the device is signed in, and a photo or name may come after the first read.
  */
-export function usePeople(bridge: Bridge): ScreenPerson[] {
+export function usePeople(bridge: Bridge, readAgain = ""): ScreenPerson[] {
   const [people, setPeople] = useState<ScreenPerson[]>([]);
   useEffect(() => {
     let stopped = false;
@@ -66,6 +69,6 @@ export function usePeople(bridge: Bridge): ScreenPerson[] {
       stopped = true;
       for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [bridge]);
+  }, [bridge, readAgain]);
   return people;
 }

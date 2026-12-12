@@ -76,15 +76,19 @@ export function DesktopScreens({
   const notifications = useNotifications(bridge);
   const conversation = useConversation(bridge, assistantId);
   const timerEntries = useTimerEntries(bridge);
-  const people = usePeople(bridge);
-  const me = people.find((entry) => entry.personId === session.personId);
-  const personId = session.personId ?? "";
-
   const call = useCall({
     onStart: () => bridge.send("call.start", { assistant: assistantId }),
     onMute: (muted) => bridge.send("call.mute", { muted }),
     onEnd: () => bridge.send("call.end", {}),
   });
+  // Read again once the person is known, and when a screen or a call opens:
+  // a photo uploaded since the last read shows then.
+  const people = usePeople(
+    bridge,
+    `${session.personId ?? ""}|${openKey}|${call.callOn}`,
+  );
+  const me = people.find((entry) => entry.personId === session.personId);
+  const personId = session.personId ?? "";
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
