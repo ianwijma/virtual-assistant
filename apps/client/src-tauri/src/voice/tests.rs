@@ -36,6 +36,8 @@ use heem_voice::vad::SpeechDetector;
 use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
+use crate::storage::DeviceStore;
+
 use super::{DesktopVoice, EchoCancelling, ListeningSwitch, VoiceInbox, VoiceLink, desktop_voice};
 use crate::discovery::joined::{SmtpSink, Ui};
 
@@ -68,7 +70,7 @@ struct LoudnessStt {
 }
 
 /// The loudness of what the person says: a request and a stop.
-const REQUEST_AMPLITUDE: f32 = 6000.0;
+pub(crate) const REQUEST_AMPLITUDE: f32 = 6000.0;
 const STOP_AMPLITUDE: f32 = 12000.0;
 
 /// The text of a turn by its loudest sample. The bands are far apart so the
@@ -187,7 +189,7 @@ impl TextToSpeech for NoisySpeech {
 }
 
 #[derive(Default)]
-struct RoomState {
+pub(crate) struct RoomState {
     /// Queued to the speaker, not yet played.
     to_play: VecDeque<i16>,
     /// Samples played since the speaker was last stopped.
@@ -205,30 +207,30 @@ struct RoomState {
     /// What the speaker had played since its last stop, at each stop.
     played_at_stop: Vec<u64>,
     /// How often the microphone was opened.
-    opens: usize,
+    pub(crate) opens: usize,
 }
 
 /// The room: a speaker that plays in real time, and a microphone that hears
 /// the person and the speaker's echo. Both run on the 20 ms tick of the
 /// microphone.
 #[derive(Clone, Default)]
-struct Room {
+pub(crate) struct Room {
     state: Arc<Mutex<RoomState>>,
 }
 
 impl Room {
-    fn state(&self) -> std::sync::MutexGuard<'_, RoomState> {
+    pub(crate) fn state(&self) -> std::sync::MutexGuard<'_, RoomState> {
         self.state.lock().unwrap()
     }
 
     /// The person speaks: this much loud speech, then silence.
-    fn person_says(&self, seed: u32, frames: usize, amplitude: f32) {
+    pub(crate) fn person_says(&self, seed: u32, frames: usize, amplitude: f32) {
         self.state()
             .person
             .extend(speech_like_noise(seed, frames * FRAME_SAMPLES, amplitude));
     }
 
-    fn played_total(&self) -> u64 {
+    pub(crate) fn played_total(&self) -> u64 {
         self.state().played_total
     }
 
@@ -334,12 +336,12 @@ struct Report {
 }
 
 /// The relay as the voice's link, which notes what the voice reported.
-struct RecordingLink {
+pub(crate) struct RecordingLink {
     relay: Arc<RelayCore>,
     room: Room,
     played: Mutex<Vec<Report>>,
     /// Binary messages sent to the server.
-    binaries: AtomicUsize,
+    pub(crate) binaries: AtomicUsize,
 }
 
 impl RecordingLink {
@@ -374,7 +376,7 @@ impl VoiceLink for RecordingLink {
 /// What a desk's server runs on: the wake phrase, the scripted answers (the
 /// AI provider is always scripted), the speech engines, and where the text of
 /// every heard turn is noted.
-struct Script {
+pub(crate) struct Script {
     wake_phrase: &'static str,
     answers: Vec<Vec<AiEvent>>,
     engines: VoiceEngines,
@@ -382,11 +384,11 @@ struct Script {
 }
 
 /// A server with a signed-in desktop whose voice runs on a fake room.
-struct Desk {
-    server: RunningServer,
-    room: Room,
-    link: Arc<RecordingLink>,
-    switch: ListeningSwitch,
+pub(crate) struct Desk {
+    pub(crate) server: RunningServer,
+    pub(crate) room: Room,
+    pub(crate) link: Arc<RecordingLink>,
+    pub(crate) switch: ListeningSwitch,
     /// What the server said about the device's state, in order.
     states: Arc<Mutex<Vec<DeviceState>>>,
     /// Frames of speech the server sent.
@@ -395,7 +397,7 @@ struct Desk {
     heard: Arc<Mutex<Vec<String>>>,
     _data: tempfile::TempDir,
     /// The app core's data folder, when the desktop runs through the app.
-    _client_data: Option<tempfile::TempDir>,
+    client_data: Option<tempfile::TempDir>,
     _sink: SmtpSink,
     _ui: Ui,
 }
@@ -487,6 +489,12 @@ impl Desk {
         hold_after_first: Option<Duration>,
         listening: bool,
     ) -> Self {
+        Self::start_scripted(echo, listening, Self::standard_script(hold_after_first)).await
+    }
+
+    /// The scripted server of most tests: "Hey Jeff", a long answer and a
+    /// short one, a recogniser that hears by loudness.
+    pub(crate) fn standard_script(hold_after_first: Option<Duration>) -> Script {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let text = |piece: &str| AiEvent::Text(piece.to_string());
         let answer = |pieces: &[&str]| {
@@ -496,7 +504,7 @@ impl Desk {
             });
             events
         };
-        let script = Script {
+        Script {
             wake_phrase: "Hey Jeff",
             answers: vec![
                 answer(&[
@@ -518,8 +526,7 @@ impl Desk {
                 speech_gate: Arc::new(|| Box::new(LoudnessGate)),
             },
             heard,
-        };
-        Self::start_scripted(echo, listening, script).await
+        }
     }
 
     /// A desk on the given engines and scripted answers.
@@ -596,7 +603,7 @@ impl Desk {
             speech_frames,
             heard,
             _data: data,
-            _client_data: None,
+            client_data: None,
             _sink: sink,
             _ui: ui,
         }
@@ -610,6 +617,15 @@ impl Desk {
     /// test. The core's link is wrapped in a `RecordingLink` to see the stop
     /// reports; the taps are wrapped to see the server's states and speech.
     async fn start_through_app(script: Script) -> Self {
+        let (desk, _store) = Self::start_through_app_unswitched(script).await;
+        desk.switch.set(true);
+        desk
+    }
+
+    /// Like [`Desk::start_through_app`], but listening is left as it is (off)
+    /// and the app's device store is given, so a test can put its own
+    /// listening control on the switch.
+    pub(crate) async fn start_through_app_unswitched(script: Script) -> (Self, Arc<DeviceStore>) {
         let Script {
             wake_phrase,
             answers,
@@ -646,7 +662,7 @@ impl Desk {
             }
         }));
         let client_data = tempfile::tempdir().unwrap();
-        let (core, _store) =
+        let (core, store) =
             crate::relay_core_with(client_data.path(), taps).expect("the app's core starts");
         let core = Arc::new(core);
         let link = Arc::new(RecordingLink {
@@ -663,8 +679,7 @@ impl Desk {
         )
         .await;
         register_desktop(&mut ui, &sink).await;
-        switch.set(true);
-        Self {
+        let desk = Self {
             server,
             room,
             link,
@@ -673,13 +688,23 @@ impl Desk {
             speech_frames,
             heard,
             _data: data,
-            _client_data: Some(client_data),
+            client_data: Some(client_data),
             _sink: sink,
             _ui: ui,
-        }
+        };
+        (desk, store)
     }
 
-    fn states(&self) -> Vec<DeviceState> {
+    /// The app core's data folder. Only a desk through the app has one.
+    pub(crate) fn client_data_path(&self) -> PathBuf {
+        self.client_data
+            .as_ref()
+            .expect("the desk runs through the app")
+            .path()
+            .to_path_buf()
+    }
+
+    pub(crate) fn states(&self) -> Vec<DeviceState> {
         self.states.lock().unwrap().clone()
     }
 
@@ -696,18 +721,18 @@ impl Desk {
     }
 
     /// The speaker has played all the speech the server sent.
-    fn speaker_caught_up(&self) -> bool {
+    pub(crate) fn speaker_caught_up(&self) -> bool {
         let sent = self.speech_frames.load(Ordering::SeqCst) as u64;
         sent > 0 && self.room.played_total() >= sent * FRAME_SAMPLES as u64
     }
 
     /// The text of the turns heard so far.
-    fn heard(&self) -> Vec<String> {
+    pub(crate) fn heard(&self) -> Vec<String> {
         self.heard.lock().unwrap().clone()
     }
 
     /// The server has left `Speaking` after it started.
-    fn answer_over(&self) -> bool {
+    pub(crate) fn answer_over(&self) -> bool {
         self.states_while_answering()
             .iter()
             .any(|state| *state != DeviceState::Speaking)
@@ -715,7 +740,7 @@ impl Desk {
 }
 
 /// Wait until `done` holds, at most `limit`. Gives whether it held.
-async fn wait_for(limit: Duration, done: impl Fn() -> bool) -> bool {
+pub(crate) async fn wait_for(limit: Duration, done: impl Fn() -> bool) -> bool {
     let until = Instant::now() + limit;
     while !done() {
         if Instant::now() >= until {
@@ -732,7 +757,7 @@ const ANSWER: &str = "Hey Jeff, what time is it";
 const ONE_SECOND: u64 = 16_000;
 
 /// Samples in the whole scripted answer: its 21 words, each of a few frames.
-const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * FRAME_SAMPLES) as u64;
+pub(crate) const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * FRAME_SAMPLES) as u64;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wake_it() {
