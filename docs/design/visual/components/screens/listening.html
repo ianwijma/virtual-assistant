@@ -70,10 +70,10 @@
 
 <section class="spec" id="wayland">
   <h2>4. Choosing a key on Wayland</h2>
-  <p>On Wayland the system's own shortcut dialog (the GlobalShortcuts portal) chooses the key, so the app only has a button that opens it.</p>
+  <p>On Wayland the system's own shortcut dialog (the GlobalShortcuts portal) confirms the key. The button first opens the same “New key” field as on X11; the keys taken there go to the portal as the suggested keys at Save, and the system's dialog then confirms or changes them (decision 1532).</p>
   <div class="demo screen-demo" data-ground="bare" data-wall="wallpaper" data-density="compact" data-id="wayland"></div>
   <div class="notes">
-    <div class="note">The button says “Choose in system dialog” and opens the desktop's own window, which is not drawn here. The keys the system holds are listed as on X11, with Remove.</div>
+    <div class="note">The button says “Choose in system dialog”. It opens the “New key” field (frame 3); at Save the desktop's own window opens, which is not drawn here. The keys the system holds are listed as on X11, with Remove.</div>
     <div class="note">The second line under the group heading tells a person where the key is chosen, so the different button is not a surprise.</div>
   </div>
 </section>

@@ -234,3 +234,9 @@ clipboard item are decided as drawn. They are written out in
   `heem-client --toggle-microphone` with a Copy button and the line "Add
   this command as a shortcut in your desktop's keyboard settings. Each
   press turns the microphone on or off."
+- On Wayland the system's dialog may change the suggested key, for
+  example F9 to F10. The page and the stored setting then still show F9,
+  while F10 opens the microphone. What does the page show?
+  Suggested answer: the page shows the key the system reports for that
+  shortcut; the stored row keeps the suggested key as its identity and
+  stores the system's key beside it.

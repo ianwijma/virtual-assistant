@@ -301,6 +301,14 @@ Desktop listening setting (suggested answers):
     Each press turns the microphone on or off."
     (from 6. Visual design, The clients) [visual desktop], [desktop]
 
+91. On Wayland the system's dialog may change the suggested key, for
+    example F9 to F10. The page and the stored setting then still show
+    F9, while F10 opens the microphone. What does the page show?
+    Suggested answer: the page shows the key the system reports for that
+    shortcut; the stored row keeps the suggested key as its identity and
+    stores the system's key beside it.
+    (from 2. Next, Desktop listening setting) [desktop], [visual desktop]
+
 ## 1. Now
 
 ## 2. Next
