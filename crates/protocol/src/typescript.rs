@@ -110,6 +110,9 @@ pub fn protocol_ts() -> String {
     o.message::<people::ListPeople>();
     o.plain::<people::ListedPerson>();
     o.message::<people::PeopleListed>();
+    o.message::<people::HouseholdPeopleRead>();
+    o.plain::<people::HouseholdMember>();
+    o.message::<people::HouseholdPeople>();
     // Devices.
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();
@@ -337,9 +340,14 @@ pub fn protocol_ts() -> String {
     o.plain::<device_copy::DeviceSettingValue>();
     o.message::<device_copy::DeviceSettingsRead>();
     o.message::<device_copy::DeviceSettings>();
-    o.message::<device_copy::DeviceSettingSave>();
+    o.plain::<device_copy::DeviceSettingChange>();
+    o.message::<device_copy::DeviceSettingsSave>();
     o.plain::<device_copy::DeviceSettingSaveOutcome>();
-    o.message::<device_copy::DeviceSettingSaved>();
+    o.plain::<device_copy::DeviceSettingResult>();
+    o.message::<device_copy::DeviceSettingsSaved>();
+    o.message::<device_copy::DeviceSettingsChanged>();
+    o.message::<device_copy::DeviceFigurePackageChanged>();
+    o.message::<device_copy::DeviceCopyReadFailed>();
     o.message::<device_copy::DeviceTimersRead>();
     o.message::<device_copy::DeviceTimers>();
     o.message::<device_copy::DeviceTimersChanged>();

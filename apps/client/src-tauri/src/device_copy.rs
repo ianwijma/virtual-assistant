@@ -4,12 +4,20 @@
 //! - Settings are not kept in a table of their own: they are folded from the
 //!   `setting.changed` events in the saved copy of the logs. The latest event of
 //!   a record is the value, and its `seq` is the record's version. A save is a
-//!   `setting.changed` change in the outbox; the relay pushes it, and the answer
-//!   is the server's push result, seen through the server message observer.
-//! - Timers are read from the device's timer tables.
-//! - People: the server writes no household person events yet (it keeps no
-//!   name for a person), so the list is empty until it does.
+//!   batch of `setting.changed` changes in the outbox, each with its own change
+//!   id. A change stays in the outbox until the server settles it. The save
+//!   waits up to 15 s for the server's push results (seen through the server
+//!   message observer); a change not settled by then is `Waiting`, and when a
+//!   later push result settles it the page gets `device_copy.settings_changed`.
+//!   The settings read also returns the changes still in the outbox.
+//! - Timers are read from the device's timer tables. A read the store cannot
+//!   answer gets `device_copy.read_failed`.
+//! - People: on every sign-in the core asks the server for the household's
+//!   people (`people.household_read`) and keeps the answer in memory. Until
+//!   then the list is the device's own person alone.
 //! - A photo is fetched from the server as bytes for each request, not kept.
+//! - Notices to the page (timers, settings, a stored figure package) are set
+//!   late by the host, once the page's way in exists.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,33 +29,40 @@ use base64::engine::general_purpose::STANDARD;
 use futures::channel::oneshot;
 use futures::future::{Either, select};
 use futures_timer::Delay;
-use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply};
+use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionSender};
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
-use heem_protocol::Envelope;
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
-    DeviceFigurePackage, DeviceFigurePackageRead, DevicePeople, DevicePeopleRead, DevicePerson,
-    DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingSave, DeviceSettingSaveOutcome,
-    DeviceSettingSaved, DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceTimers,
-    DeviceTimersRead,
+    DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DevicePeople,
+    DevicePeopleRead, DevicePerson, DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingChange,
+    DeviceSettingResult, DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings,
+    DeviceSettingsRead, DeviceSettingsSave, DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
 };
 use heem_protocol::ids::{AssistantId, ChangeId, LogId, PersonId, Seq, Version};
+use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{Change, LogEvent, PushResult};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
+use heem_protocol::{Envelope, Message};
 
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 
-/// How long a save waits for the server's answer. After it the change leaves
-/// the outbox and the page is told it was not saved.
+/// How long a save waits for the server's answer. After it the change is
+/// `Waiting`: it stays in the outbox and is sent when the server can be reached.
 const SAVE_WAIT: Duration = Duration::from_secs(15);
+
+/// How long a read of the people waits for the server's answer.
+const PEOPLE_WAIT: Duration = Duration::from_secs(3);
+
+/// What a change id of a setting starts with.
+const SETTING_CHANGE_PREFIX: &str = "setting-";
 
 /// The reason the server gives a setting change the person may not make.
 const NOT_ALLOWED: &str = "you may not change this setting";
@@ -72,6 +87,41 @@ impl TimersNotice {
     }
 }
 
+/// Tells the page something that carries a value. Set late, like
+/// [`TimersNotice`].
+pub struct Notice<T>(Mutex<Option<NoticeTell<T>>>);
+
+type NoticeTell<T> = Arc<dyn Fn(T) + Send + Sync>;
+
+impl<T> Default for Notice<T> {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+impl<T> Notice<T> {
+    /// What to do on a notice.
+    pub fn set(&self, tell: impl Fn(T) + Send + Sync + 'static) {
+        *lock(&self.0) = Some(Arc::new(tell));
+    }
+
+    /// Tell the page, when it can be told.
+    pub fn fire(&self, value: T) {
+        let tell = lock(&self.0).clone();
+        if let Some(tell) = tell {
+            tell(value);
+        }
+    }
+}
+
+/// A setting change that has not been settled by the server yet.
+struct WaitingChange {
+    owner: SettingOwner,
+    setting_key: String,
+    /// Where a save that still waits is told. Taken when the save stops waiting.
+    answer: Option<oneshot::Sender<DeviceSettingSaveOutcome>>,
+}
+
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -81,12 +131,22 @@ pub struct DeviceCopy {
     store: Arc<DeviceStore>,
     sync: SyncClient,
     connection: ConnectionSource,
-    /// Saves that wait for the server's answer, by their change.
-    waiting: Mutex<HashMap<ChangeId, oneshot::Sender<DeviceSettingSaveOutcome>>>,
+    /// Setting changes the server has not settled, by their change id.
+    waiting: Mutex<HashMap<ChangeId, WaitingChange>>,
     /// The person this device belongs to, once the server has said so.
     own_person: Mutex<Option<PersonId>>,
+    /// The people of the household, once the server has told them.
+    household: Mutex<Option<Vec<HouseholdMember>>>,
+    /// Page reads that wait for the household's answer.
+    people_waiters: Mutex<Vec<oneshot::Sender<()>>>,
+    /// The ready connection, to ask the server for the people on.
+    session: Mutex<Option<SessionSender>>,
     changes_made: AtomicU64,
+    /// How long a save waits for the server; [`SAVE_WAIT`] but in tests.
+    save_wait: Duration,
     timers_notice: Arc<TimersNotice>,
+    settings_notice: Arc<Notice<Vec<DeviceSettingResult>>>,
+    figure_notice: Arc<Notice<AssistantId>>,
 }
 
 impl DeviceCopy {
@@ -97,8 +157,14 @@ impl DeviceCopy {
             connection,
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
+            household: Mutex::new(None),
+            people_waiters: Mutex::new(Vec::new()),
+            session: Mutex::new(None),
             changes_made: AtomicU64::new(0),
+            save_wait: SAVE_WAIT,
             timers_notice: Arc::new(TimersNotice::default()),
+            settings_notice: Arc::new(Notice::default()),
+            figure_notice: Arc::new(Notice::default()),
         }
     }
 
@@ -107,59 +173,128 @@ impl DeviceCopy {
         self.timers_notice.clone()
     }
 
-    /// Look at a message from the server: a push result settles a waiting save.
+    /// The notice fired when waiting setting changes were settled.
+    pub fn settings_notice(&self) -> Arc<Notice<Vec<DeviceSettingResult>>> {
+        self.settings_notice.clone()
+    }
+
+    /// The notice fired when a figure package for an assistant was stored.
+    pub fn figure_notice(&self) -> Arc<Notice<AssistantId>> {
+        self.figure_notice.clone()
+    }
+
+    /// Keep the connection the people are asked on.
+    pub fn on_session_event(&self, event: &SessionEvent) {
+        match event {
+            SessionEvent::Started(sender) => *lock(&self.session) = Some(sender.clone()),
+            SessionEvent::Ended(_) => *lock(&self.session) = None,
+            SessionEvent::SignedIn(_) => {}
+        }
+    }
+
+    /// Look at a message from the server: a push result settles setting
+    /// changes, a sign-in sets the own person, and the household's people are
+    /// kept.
     pub fn on_server_text(&self, text: &str) {
-        let signed_in = text.contains("session.welcome") || text.contains("signin.granted");
-        if !signed_in && !text.contains("sync.push_result") {
+        let wanted = ["session.welcome", "signin.granted", "sync.push_result"]
+            .iter()
+            .chain(&[HouseholdPeople::TYPE])
+            .any(|kind| text.contains(kind));
+        if !wanted {
             return;
         }
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
-        // The person of this device, for the people list (kept in memory: the
-        // device store has no place for it).
-        let person = match envelope.decode::<Welcome>() {
-            Some(Ok(welcome)) => welcome.person,
-            _ => match envelope.decode::<Granted>() {
-                Some(Ok(granted)) => granted.person,
-                _ => None,
-            },
-        };
-        if person.is_some() {
-            *lock(&self.own_person) = person;
+        if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
+            *lock(&self.household) = Some(people.people);
+            for waiter in lock(&self.people_waiters).drain(..) {
+                let _ = waiter.send(());
+            }
+            return;
         }
-        let Some(Ok(result)) = envelope.decode::<PushResult>() else {
+        // The person of this device, for the people list (kept in memory: the
+        // device store has no place for it). A sign-in without a person
+        // clears it, and what was cached of the household goes with it.
+        let signed_in = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
+            (Some(Ok(welcome)), _) => Some(welcome.person),
+            (_, Some(Ok(granted))) => Some(granted.person),
+            _ => None,
+        };
+        if let Some(person) = signed_in {
+            *lock(&self.own_person) = person;
+            *lock(&self.household) = None;
+            self.ask_for_people();
+            return;
+        }
+        if let Some(Ok(result)) = envelope.decode::<PushResult>() {
+            self.settle(result);
+        }
+    }
+
+    /// Ask the server for the household's people, on the ready connection.
+    fn ask_for_people(&self) {
+        let Some(sender) = lock(&self.session).clone() else {
             return;
         };
-        let mut waiting = lock(&self.waiting);
-        for accepted in result.accepted {
-            if let Some(sender) = waiting.remove(&accepted.change) {
-                let _ = sender.send(DeviceSettingSaveOutcome::Applied {
+        tauri::async_runtime::spawn(async move {
+            sender.send_message(&HouseholdPeopleRead {}).await;
+        });
+    }
+
+    /// A push result: tell the saves that wait, and the page about changes
+    /// that were waiting after their save stopped.
+    fn settle(&self, result: PushResult) {
+        let mut late = Vec::new();
+        let mut unknown_setting = false;
+        {
+            let mut waiting = lock(&self.waiting);
+            let accepted = result.accepted.iter().map(|accepted| {
+                let outcome = DeviceSettingSaveOutcome::Applied {
                     version: Version(accepted.seq.0),
-                });
+                };
+                (&accepted.change, outcome)
+            });
+            let refused = result.refused.iter().map(|refused| {
+                let outcome = match refused.reason.as_deref() {
+                    Some(NOT_ALLOWED) => DeviceSettingSaveOutcome::Denied {
+                        reason: NOT_ALLOWED.to_owned(),
+                    },
+                    Some(reason) => DeviceSettingSaveOutcome::Invalid {
+                        reason: reason.to_owned(),
+                    },
+                    // The server's current event: its data holds the value.
+                    None => DeviceSettingSaveOutcome::Stale {
+                        current_value: refused
+                            .current
+                            .get("value")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                        current_version: refused.version,
+                    },
+                };
+                (&refused.change, outcome)
+            });
+            for (change, outcome) in accepted.chain(refused) {
+                let Some(entry) = waiting.remove(change) else {
+                    unknown_setting |= change.0.starts_with(SETTING_CHANGE_PREFIX);
+                    continue;
+                };
+                match entry.answer {
+                    Some(answer) => {
+                        let _ = answer.send(outcome);
+                    }
+                    None => late.push(DeviceSettingResult {
+                        owner: entry.owner,
+                        setting_key: entry.setting_key,
+                        outcome,
+                    }),
+                }
             }
         }
-        for refused in result.refused {
-            let Some(sender) = waiting.remove(&refused.change) else {
-                continue;
-            };
-            let outcome = if refused.reason.as_deref() == Some(NOT_ALLOWED) {
-                DeviceSettingSaveOutcome::Denied {
-                    reason: NOT_ALLOWED.to_owned(),
-                }
-            } else {
-                DeviceSettingSaveOutcome::Refused {
-                    // The server's current event: its data holds the value.
-                    current_value: refused
-                        .current
-                        .get("value")
-                        .cloned()
-                        .unwrap_or(serde_json::Value::Null),
-                    current_version: refused.version,
-                    reason: refused.reason,
-                }
-            };
-            let _ = sender.send(outcome);
+        // A change of an earlier run settled: the page reads again.
+        if !late.is_empty() || unknown_setting {
+            self.settings_notice.fire(late);
         }
     }
 
@@ -206,6 +341,21 @@ impl DeviceCopy {
                 .into_iter()
                 .map(|(_, setting)| setting)
                 .collect(),
+            waiting_changes: OutboxStore::waiting(&*self.store)
+                .await?
+                .iter()
+                .filter(|change| change.kind == SETTING_CHANGED)
+                .filter_map(|change| {
+                    let changed =
+                        serde_json::from_value::<SettingChanged>(change.data.clone()).ok()?;
+                    Some(DeviceSettingChange {
+                        owner: owner_for_page(&changed.owner),
+                        setting_key: changed.setting_key,
+                        value: changed.value,
+                        based_on_version: change.based_on,
+                    })
+                })
+                .collect(),
         })
     }
 
@@ -226,24 +376,33 @@ impl DeviceCopy {
         })
     }
 
-    async fn save(&self, save: DeviceSettingSave) -> DeviceSettingSaved {
-        let outcome =
-            self.try_save(&save)
-                .await
-                .unwrap_or_else(|error| DeviceSettingSaveOutcome::Denied {
+    /// Put every change in the outbox, then wait for the server's results, all
+    /// together, up to [`SAVE_WAIT`]. A change not settled by then is `Waiting`:
+    /// it stays in the outbox with its change id, so a resend is the same change.
+    async fn save(&self, save: DeviceSettingsSave) -> DeviceSettingsSaved {
+        let results = save.changes.into_iter().map(|change| async move {
+            let outcome = match self.queue(&change).await {
+                Ok((id, answer)) => self.wait_for(&id, answer).await,
+                Err(error) => DeviceSettingSaveOutcome::Invalid {
                     reason: format!("not saved: {error}"),
-                });
-        DeviceSettingSaved {
-            owner: save.owner,
-            setting_key: save.setting_key,
-            outcome,
+                },
+            };
+            DeviceSettingResult {
+                owner: change.owner,
+                setting_key: change.setting_key,
+                outcome,
+            }
+        });
+        DeviceSettingsSaved {
+            results: futures::future::join_all(results).await,
         }
     }
 
-    async fn try_save(
+    /// Put one change in the outbox and note it as waiting.
+    async fn queue(
         &self,
-        save: &DeviceSettingSave,
-    ) -> Result<DeviceSettingSaveOutcome, PortError> {
+        save: &DeviceSettingChange,
+    ) -> Result<(ChangeId, oneshot::Receiver<DeviceSettingSaveOutcome>), PortError> {
         let owner = owner_for_core(&save.owner);
         let data = SettingChanged {
             owner: owner.clone(),
@@ -255,7 +414,7 @@ impl DeviceCopy {
             .unwrap_or_default()
             .as_nanos();
         let change = ChangeId(format!(
-            "setting-{nanos}-{}",
+            "{SETTING_CHANGE_PREFIX}{nanos}-{}",
             self.changes_made.fetch_add(1, Ordering::Relaxed)
         ));
         let change_record = Change {
@@ -268,23 +427,50 @@ impl DeviceCopy {
                 .map_err(|e| PortError::other(format!("setting data: {e}")))?,
         };
         let (sender, answer) = oneshot::channel();
-        lock(&self.waiting).insert(change.clone(), sender);
+        lock(&self.waiting).insert(
+            change.clone(),
+            WaitingChange {
+                owner: save.owner.clone(),
+                setting_key: save.setting_key.clone(),
+                answer: Some(sender),
+            },
+        );
         // The relay pushes the outbox about once a second while connected.
         if let Err(error) = self.sync.change(change_record).await {
             lock(&self.waiting).remove(&change);
             return Err(error);
         }
-        match select(answer, Delay::new(SAVE_WAIT)).await {
-            Either::Left((Ok(outcome), _)) => Ok(outcome),
-            _ => {
-                // No answer: take the change back, so it is not saved later
-                // after the page was told it was not.
-                lock(&self.waiting).remove(&change);
-                OutboxStore::remove(&*self.store, vec![change]).await?;
-                Ok(DeviceSettingSaveOutcome::Denied {
-                    reason: "the server could not be reached".to_owned(),
-                })
-            }
+        Ok((change, answer))
+    }
+
+    /// The outcome of a queued change: the server's result, or `Waiting` when it
+    /// did not come in time. The change stays noted, so a later result is told
+    /// to the page as a notice.
+    async fn wait_for(
+        &self,
+        change: &ChangeId,
+        answer: oneshot::Receiver<DeviceSettingSaveOutcome>,
+    ) -> DeviceSettingSaveOutcome {
+        // With no connection nothing can answer: the change waits at once.
+        let wait = if lock(&self.session).is_some() {
+            self.save_wait
+        } else {
+            Duration::ZERO
+        };
+        let mut answer = match select(answer, Delay::new(wait)).await {
+            Either::Left((Ok(outcome), _)) => return outcome,
+            Either::Left((Err(_), _)) => return DeviceSettingSaveOutcome::Waiting,
+            Either::Right((_, answer)) => answer,
+        };
+        // Stop waiting. A result that came just now was sent under the same
+        // lock that removes the entry, so it is in the channel.
+        let still_waiting = lock(&self.waiting)
+            .get_mut(change)
+            .map(|entry| entry.answer = None)
+            .is_some();
+        match (still_waiting, answer.try_recv()) {
+            (false, Ok(Some(outcome))) => outcome,
+            _ => DeviceSettingSaveOutcome::Waiting,
         }
     }
 
@@ -299,15 +485,42 @@ impl DeviceCopy {
         })
     }
 
-    /// The people the device knows: the server writes no household person
-    /// events yet, so only this device's own person, with no name and a photo
-    /// flag from asking the server (offline: false).
+    /// The people of the household as the server last told them. Before any
+    /// answer, only this device's own person: no name, no photo, and the accent
+    /// of the settings fold.
+    /// When none is cached and a connection is kept, the page may have read
+    /// before the answer: ask, and wait up to [`PEOPLE_WAIT`] for it.
     async fn people(&self) -> DevicePeople {
+        let sender = lock(&self.session).clone();
+        if let Some(sender) = sender
+            && lock(&self.household).is_none()
+        {
+            let (told, answered) = oneshot::channel();
+            lock(&self.people_waiters).push(told);
+            sender.send_message(&HouseholdPeopleRead {}).await;
+            let _ = select(answered, Delay::new(PEOPLE_WAIT)).await;
+        }
+        self.people_now().await
+    }
+
+    async fn people_now(&self) -> DevicePeople {
+        if let Some(members) = lock(&self.household).clone() {
+            return DevicePeople {
+                people: members
+                    .into_iter()
+                    .map(|member| DevicePerson {
+                        person_id: member.person,
+                        name: member.name,
+                        accent: member.accent,
+                        has_photo: member.has_photo,
+                    })
+                    .collect(),
+            };
+        }
         let own = lock(&self.own_person).clone();
         let Some(person_id) = own else {
             return DevicePeople { people: Vec::new() };
         };
-        let has_photo = self.photo(person_id.clone()).await.photo_base64.is_some();
         // The person's own `accent` setting, as the settings fold holds it.
         let accent = self
             .folded_settings()
@@ -322,9 +535,9 @@ impl DeviceCopy {
         DevicePeople {
             people: vec![DevicePerson {
                 person_id,
-                name: String::new(),
+                name: None,
                 accent,
-                has_photo,
+                has_photo: false,
             }],
         }
     }
@@ -356,13 +569,19 @@ impl DeviceCopy {
 impl DeviceCopyHost for DeviceCopy {
     async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
         if message.is::<DeviceSettingsRead>() {
-            return DeviceCopyReply::of(&self.settings().await.ok()?);
+            return match self.settings().await {
+                Ok(settings) => DeviceCopyReply::of(&settings),
+                Err(error) => read_failed(&error),
+            };
         }
-        if let Some(Ok(save)) = message.decode::<DeviceSettingSave>() {
+        if let Some(Ok(save)) = message.decode::<DeviceSettingsSave>() {
             return DeviceCopyReply::of(&self.save(save).await);
         }
         if message.is::<DeviceTimersRead>() {
-            return DeviceCopyReply::of(&self.timers().ok()?);
+            return match self.timers() {
+                Ok(timers) => DeviceCopyReply::of(&timers),
+                Err(error) => read_failed(&error),
+            };
         }
         if message.is::<DevicePeopleRead>() {
             return DeviceCopyReply::of(&self.people().await);
@@ -402,6 +621,13 @@ impl DeviceCopy {
             package_base64,
         }
     }
+}
+
+/// The answer to a read the device store could not answer.
+fn read_failed(error: &PortError) -> Option<DeviceCopyReply> {
+    DeviceCopyReply::of(&DeviceCopyReadFailed {
+        reason: error.to_string(),
+    })
 }
 
 fn owner_for_page(owner: &settings::SettingOwner) -> SettingOwner {
@@ -574,6 +800,111 @@ mod tests {
         }
     }
 
+    fn offline_copy() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        let mut copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        copy.save_wait = Duration::from_secs(60);
+        (Arc::new(copy), store, dir)
+    }
+
+    fn text_of<M: Message>(message: &M) -> String {
+        Envelope::new(heem_protocol::MessageId(1), message)
+            .unwrap()
+            .to_json()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_change_the_server_did_not_answer_waits_and_a_later_result_is_told() {
+        use heem_protocol::sync::Accepted;
+
+        let (copy, store, _dir) = offline_copy();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        copy.settings_notice().set({
+            let told = told.clone();
+            move |results| told.lock().unwrap().push(results)
+        });
+        // Offline (no session): answered `Waiting` at once, not after the wait.
+        let saved = tokio::time::timeout(
+            Duration::from_secs(5),
+            copy.save(DeviceSettingsSave {
+                changes: vec![DeviceSettingChange {
+                    owner: SettingOwner::Household,
+                    setting_key: "interface_language".into(),
+                    value: json!("en"),
+                    based_on_version: None,
+                }],
+            }),
+        )
+        .await
+        .expect("an offline save does not wait");
+        assert_eq!(saved.results[0].outcome, DeviceSettingSaveOutcome::Waiting);
+        // The change is kept, and the page reads it back as waiting.
+        let waiting = copy.settings().await.unwrap().waiting_changes;
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].setting_key, "interface_language");
+        let change = OutboxStore::waiting(&*store)
+            .await
+            .unwrap()
+            .remove(0)
+            .change;
+
+        copy.on_server_text(&text_of(&PushResult {
+            accepted: vec![Accepted {
+                change,
+                seq: Seq(4),
+            }],
+            refused: vec![],
+        }));
+        let told = told.lock().unwrap();
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0][0].setting_key, "interface_language");
+        assert_eq!(
+            told[0][0].outcome,
+            DeviceSettingSaveOutcome::Applied {
+                version: Version(4)
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_sets_the_own_person_and_the_household_answer_is_mapped() {
+        let (copy, _store, _dir) = offline_copy();
+        let welcome = |person: Option<&str>| Welcome {
+            version: heem_protocol::session::PROTOCOL_VERSION,
+            server_version: "1".into(),
+            household_name: "Home".into(),
+            device: None,
+            person: person.map(|id| PersonId(id.into())),
+            role: None,
+        };
+        copy.on_server_text(&text_of(&welcome(Some("p1"))));
+        let people = copy.people().await.people;
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].person_id, PersonId("p1".into()));
+        assert_eq!(people[0].name, None);
+        assert!(!people[0].has_photo);
+
+        copy.on_server_text(&text_of(&HouseholdPeople {
+            people: vec![HouseholdMember {
+                person: PersonId("p2".into()),
+                name: Some("Sam".into()),
+                accent: Some(json!("teal")),
+                has_photo: true,
+            }],
+        }));
+        let people = copy.people().await.people;
+        assert_eq!(people[0].person_id, PersonId("p2".into()));
+        assert_eq!(people[0].name.as_deref(), Some("Sam"));
+        assert_eq!(people[0].accent, Some(json!("teal")));
+        assert!(people[0].has_photo);
+
+        // A sign-in without a person clears the person and the cached household.
+        copy.on_server_text(&text_of(&welcome(None)));
+        assert!(copy.people().await.people.is_empty());
+    }
+
     /// Ask until the answer holds what is looked for (sync is not instant).
     async fn until<M: Message>(device: &mut Device, kind: &str, found: impl Fn(&M) -> bool) -> M {
         for _ in 0..100 {
@@ -637,19 +968,20 @@ mod tests {
         let mut two = pair(&address, &key, &sink).await;
 
         // Device 1 saves a household setting: the server applies it.
-        let saved: DeviceSettingSaved = one
+        let saved: DeviceSettingsSaved = one
             .ui
             .ask(
-                "device_copy.setting_save",
-                json!({
+                "device_copy.settings_save",
+                json!({ "changes": [{
                     "owner": { "type": "household" },
                     "setting_key": "interface_language",
                     "value": "en",
-                }),
+                }] }),
             )
             .await;
-        let DeviceSettingSaveOutcome::Applied { version } = saved.outcome else {
-            panic!("not applied: {:?}", saved.outcome);
+        let outcome = saved.results[0].outcome.clone();
+        let DeviceSettingSaveOutcome::Applied { version } = outcome else {
+            panic!("not applied: {outcome:?}");
         };
 
         // Device 2 reads it, with that version, after sync.
@@ -664,28 +996,27 @@ mod tests {
         assert_eq!(settings.settings[0].version, version);
 
         // A save based on an older version is refused with the current value.
-        let stale: DeviceSettingSaved = two
+        let stale: DeviceSettingsSaved = two
             .ui
             .ask(
-                "device_copy.setting_save",
-                json!({
+                "device_copy.settings_save",
+                json!({ "changes": [{
                     "owner": { "type": "household" },
                     "setting_key": "interface_language",
                     "value": "nl",
                     "based_on_version": 0,
-                }),
+                }] }),
             )
             .await;
-        match stale.outcome {
-            DeviceSettingSaveOutcome::Refused {
+        match stale.results[0].outcome.clone() {
+            DeviceSettingSaveOutcome::Stale {
                 current_value,
                 current_version,
-                ..
             } => {
                 assert_eq!(current_value, json!("en"));
                 assert_eq!(current_version, version);
             }
-            other => panic!("not refused: {other:?}"),
+            other => panic!("not stale: {other:?}"),
         }
 
         // Device 2 pushes a timer; device 1 takes it into its copy and reads it.

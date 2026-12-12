@@ -296,8 +296,9 @@ The first rules of the permission check:
   [web admin](../clients/web-admin.md#signing-in-and-out)). The server
   also refuses a member the People list, the AI providers, Speech and AI
   command-line tool pages, Feedback and all logs. A member sees the
-  galleries read-only and may add pictures, and changes no gallery and
-  no one else's picture.
+  galleries read-only, may add pictures and may remove a picture they
+  added themselves from a wallpaper gallery. A member changes no gallery
+  and no one else's picture.
   A member creates only their own assistants and their own settings,
   with no cap on their own assistants, and no people, household devices,
   invites, galleries or household assistants. A member may delete their
@@ -341,12 +342,3 @@ private reminders and private lists.
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-
-Admin pages: a member's own things. The same questions sit in
-[the admin panel](../clients/web-admin.md#open-questions).
-
-- May a member remove a picture they added themselves to a wallpaper
-  gallery? a) Yes, only their own pictures. b) No, a member only adds;
-  removing is for an admin.
-  Suggested answer: a). It matches "a member may delete their own
-  things"; others' pictures and the galleries stay the admin's.

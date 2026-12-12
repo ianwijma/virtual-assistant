@@ -689,6 +689,10 @@ async fn an_admin_reads_every_list() {
 #[tokio::test]
 async fn a_member_does_not_get_their_removed_devices() {
     let mut w = world().await;
+    // A member's own assistant copies the household's, which must exist first.
+    let mut household = draft("Household", AssistantOwner::Household);
+    household.devices = DeviceChoice::Chosen { devices: vec![] };
+    let _: AssistantCreated = w.admin.ask(&CreateAssistant { draft: household }).await;
     let mut old_phone = TestClient::connect(&w.server).await;
     old_phone.hello(None).await;
     let removed = old_phone
@@ -820,5 +824,50 @@ async fn a_member_does_not_get_their_removed_devices() {
     );
     let found: DeviceFound = w.admin.ask(&GetDevice { device: removed }).await;
     assert!(found.device.revoked);
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_members_save_keeps_an_assistant_on_every_device() {
+    let mut w = world().await;
+    let owner = AssistantOwner::Person {
+        person: w.member_id.clone(),
+    };
+    // The admin puts the member's assistant on every device.
+    let created: AssistantCreated = w
+        .admin
+        .ask(&CreateAssistant {
+            draft: draft("Everywhere", owner.clone()),
+        })
+        .await;
+    let assistant = created.assistant.assistant;
+    assert_eq!(created.assistant.devices, DeviceChoice::All);
+
+    // The member saves with a chosen device: the assignment stays All.
+    let mut saved = draft("Everywhere", owner.clone());
+    saved.devices = DeviceChoice::Chosen {
+        devices: vec![w.member_granted.device.clone()],
+    };
+    let changed: AssistantChanged = w
+        .member
+        .ask(&ChangeAssistant {
+            assistant: assistant.clone(),
+            draft: saved,
+        })
+        .await;
+    assert_eq!(changed.assistant.devices, DeviceChoice::All);
+    let assigned: AssistantChanged = w
+        .member
+        .ask(&AssignAssistant {
+            assistant: assistant.clone(),
+            owner,
+            devices: DeviceChoice::Chosen {
+                devices: vec![w.member_granted.device.clone()],
+            },
+        })
+        .await;
+    assert_eq!(assigned.assistant.devices, DeviceChoice::All);
+    let found: AssistantFound = w.admin.ask(&GetAssistant { assistant }).await;
+    assert_eq!(found.assistant.devices, DeviceChoice::All);
     w.server.shutdown().await;
 }

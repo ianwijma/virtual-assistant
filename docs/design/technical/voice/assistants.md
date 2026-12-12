@@ -128,6 +128,14 @@ device. A household can have several, each a distinct character.
   release, but the setting is there from the start.
 - **Each assistant has one AI provider,** chosen from those configured on
   the server. See [AI providers](../server/ai-providers.md).
+- **A member's own assistant gets its AI provider and model from the
+  household's assistant.** The server copies them when the assistant is
+  created and keeps them when it is changed. Only an admin changes them.
+  When the household has no assistant, there is nothing to copy: the
+  server refuses a member's create of an own assistant, and the panel
+  shows "Ask an admin to set up the household's assistant first".
+- **The server stores `serves_guests` as false for an assistant with a
+  person owner,** on create, change and transfer, whoever sends it.
 - An assistant acting for a person can read what others have shared with
   that person.
 - On a device with a screen, an assistant can answer with a screen. On a
@@ -225,10 +233,6 @@ is used.
 
 ## Open questions
 
-- Reading: an admin's own assistant is a personal assistant like any other.
-  It answers only the admin unless they share it with the household, and
-  it is never a guest assistant. Only a household assistant can be a guest
-  assistant.
 - What are the key and the admin page of the setting for the long silence
   that ends a conversation? See
   [summoning](summoning.md#open-questions).
