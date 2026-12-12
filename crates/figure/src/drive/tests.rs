@@ -364,6 +364,23 @@ fn a_tag_at_a_text_offset_fires_when_the_page_has_shown_that_much() {
 }
 
 #[test]
+fn a_leading_text_tag_waits_for_the_end_while_no_count_is_reported() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::AtTextOffset {
+            text_offset_chars: 0,
+        },
+    });
+    figure.step(0.1, None);
+    assert_eq!(figure.status().expression, None);
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    assert_eq!(figure.status().expression.as_deref(), Some("smile"));
+}
+
+#[test]
 fn stop_wins_when_the_server_goes_idle_first() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));

@@ -75,7 +75,9 @@ pub struct FigureDriver {
     playback_stopped: bool,
     speech_rate: Option<f32>,
     /// How many characters of the reply text the page has shown, for a typed reply.
-    shown_text_chars: u32,
+    /// None until the page reports a count: no transcript is shown, and the tags at a text
+    /// offset wait for the end of the reply.
+    shown_text_chars: Option<u32>,
     dropped_tags: Vec<String>,
 }
 
@@ -157,7 +159,7 @@ impl FigureDriver {
             queue: Vec::new(),
             playback_stopped: false,
             speech_rate: None,
-            shown_text_chars: 0,
+            shown_text_chars: None,
             dropped_tags: Vec::new(),
         })
     }
@@ -242,7 +244,7 @@ impl FigureDriver {
     /// the actions go quickly; any other end fires the tags for after the answer.
     fn reply_ended(&mut self, next: DeviceState) {
         let queued = std::mem::take(&mut self.queue);
-        self.shown_text_chars = 0;
+        self.shown_text_chars = None;
         if next == DeviceState::Listening {
             self.actions.release_all(INTERRUPT_SECONDS);
             return;
@@ -339,16 +341,18 @@ impl FigureDriver {
     /// Tells the driver how many characters of the reply text the page has shown. The tags
     /// at a text offset fire once the count reaches their offset.
     pub fn set_shown_text_chars(&mut self, shown_chars: u32) {
-        self.shown_text_chars = shown_chars;
+        self.shown_text_chars = Some(shown_chars);
         self.fire_text_tags();
     }
 
     /// Fires the queued tags whose text offset the page has shown.
     fn fire_text_tags(&mut self) {
+        let Some(shown) = self.shown_text_chars else {
+            return;
+        };
         if self.device_state != DeviceState::Speaking {
             return;
         }
-        let shown = self.shown_text_chars;
         let mut due = Vec::new();
         self.queue.retain(|queued| match queued.moment {
             TagMoment::AtTextOffset { text_offset_chars } if text_offset_chars <= shown => {
