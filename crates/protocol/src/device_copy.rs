@@ -44,15 +44,17 @@ impl Message for DeviceSettingsRead {
 pub struct DeviceSettings {
     /// The settings.
     pub settings: Vec<DeviceSettingValue>,
+    /// Changes kept on the device that the server has not settled yet.
+    pub waiting_changes: Vec<DeviceSettingChange>,
 }
 
 impl Message for DeviceSettings {
     const TYPE: &'static str = "device_copy.settings";
 }
 
-/// Page to core: save one setting.
+/// One change to a setting: the old value is replaced by a new one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct DeviceSettingSave {
+pub struct DeviceSettingChange {
     /// Whose setting it is.
     pub owner: SettingOwner,
     /// The key of the setting.
@@ -66,11 +68,18 @@ pub struct DeviceSettingSave {
     pub based_on_version: Option<Version>,
 }
 
-impl Message for DeviceSettingSave {
-    const TYPE: &'static str = "device_copy.setting_save";
+/// Page to core: save changes to settings, all in one batch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceSettingsSave {
+    /// The changes.
+    pub changes: Vec<DeviceSettingChange>,
 }
 
-/// How a save of a setting ended.
+impl Message for DeviceSettingsSave {
+    const TYPE: &'static str = "device_copy.settings_save";
+}
+
+/// How the save of one setting ended.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(rename_all = "snake_case")]
@@ -80,17 +89,20 @@ pub enum DeviceSettingSaveOutcome {
         /// The version of the setting now.
         version: Version,
     },
-    /// The value was not saved: the setting is newer, or the change is not valid.
-    Refused {
+    /// The change is kept on the device and is sent when the server can be reached.
+    Waiting,
+    /// The value was not saved: someone changed the setting first.
+    Stale {
         /// The value the setting has now.
         #[ts(type = "unknown")]
         current_value: serde_json::Value,
         /// The version of the setting now.
         current_version: Version,
-        /// Why it was refused, when it was not only stale.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        reason: Option<String>,
+    },
+    /// The value was not saved: the setting is unknown or the value is wrong.
+    Invalid {
+        /// Why the change is not valid.
+        reason: String,
     },
     /// The person may not change this setting.
     Denied {
@@ -99,9 +111,9 @@ pub enum DeviceSettingSaveOutcome {
     },
 }
 
-/// Core to page: how the save ended. Answers `device_copy.setting_save`.
+/// How the save of one setting ended, with whose setting and which key.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct DeviceSettingSaved {
+pub struct DeviceSettingResult {
     /// Whose setting it was.
     pub owner: SettingOwner,
     /// The key of the setting.
@@ -110,8 +122,50 @@ pub struct DeviceSettingSaved {
     pub outcome: DeviceSettingSaveOutcome,
 }
 
-impl Message for DeviceSettingSaved {
-    const TYPE: &'static str = "device_copy.setting_saved";
+/// Core to page: how each change ended. Answers `device_copy.settings_save`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceSettingsSaved {
+    /// The result of each change.
+    pub results: Vec<DeviceSettingResult>,
+}
+
+impl Message for DeviceSettingsSaved {
+    const TYPE: &'static str = "device_copy.settings_saved";
+}
+
+/// Core to page: changes that were waiting have been settled. Read the settings
+/// again. The results may be empty when they are not known.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceSettingsChanged {
+    /// How each settled change ended.
+    pub results: Vec<DeviceSettingResult>,
+}
+
+impl Message for DeviceSettingsChanged {
+    const TYPE: &'static str = "device_copy.settings_changed";
+}
+
+/// Core to page: a figure package for this assistant was stored. Read it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceFigurePackageChanged {
+    /// The assistant.
+    pub assistant_id: AssistantId,
+}
+
+impl Message for DeviceFigurePackageChanged {
+    const TYPE: &'static str = "device_copy.figure_package_changed";
+}
+
+/// Core to page: the answer to a `device_copy.*` read the device store could not
+/// answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceCopyReadFailed {
+    /// Why the read failed.
+    pub reason: String,
+}
+
+impl Message for DeviceCopyReadFailed {
+    const TYPE: &'static str = "device_copy.read_failed";
 }
 
 // ---------------------------------------------------------------------------
@@ -157,8 +211,10 @@ impl Message for DeviceTimersChanged {
 pub struct DevicePerson {
     /// The id of the person.
     pub person_id: PersonId,
-    /// The name of the person.
-    pub name: String,
+    /// The name of the person. Absent when no name is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
     /// The accent of the person: the value of their `accent` setting. Absent when
     /// they have not chosen one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -284,36 +340,63 @@ mod tests {
                 value: serde_json::json!({"accent_name": "tide"}),
                 version: Version(4),
             }],
+            waiting_changes: vec![],
         });
     }
 
     #[test]
-    fn setting_save_and_outcomes_round_trip() {
-        round_trip(DeviceSettingSave {
-            owner: owner(),
-            setting_key: "accent".into(),
-            value: serde_json::json!("ember"),
-            based_on_version: Some(Version(4)),
+    fn settings_save_and_outcomes_round_trip() {
+        round_trip(DeviceSettingsSave {
+            changes: vec![DeviceSettingChange {
+                owner: owner(),
+                setting_key: "accent".into(),
+                value: serde_json::json!("ember"),
+                based_on_version: Some(Version(4)),
+            }],
         });
-        for outcome in [
+        let results: Vec<DeviceSettingResult> = [
             DeviceSettingSaveOutcome::Applied {
                 version: Version(5),
             },
-            DeviceSettingSaveOutcome::Refused {
+            DeviceSettingSaveOutcome::Waiting,
+            DeviceSettingSaveOutcome::Stale {
                 current_value: serde_json::json!("tide"),
                 current_version: Version(6),
-                reason: None,
+            },
+            DeviceSettingSaveOutcome::Invalid {
+                reason: "unknown setting".into(),
             },
             DeviceSettingSaveOutcome::Denied {
                 reason: "not yours".into(),
             },
-        ] {
-            round_trip(DeviceSettingSaved {
+        ]
+        .into_iter()
+        .map(|outcome| DeviceSettingResult {
+            owner: owner(),
+            setting_key: "accent".into(),
+            outcome,
+        })
+        .collect();
+        round_trip(DeviceSettingsSaved {
+            results: results.clone(),
+        });
+        round_trip(DeviceSettingsChanged { results });
+        round_trip(DeviceSettingsChanged { results: vec![] });
+        round_trip(DeviceFigurePackageChanged {
+            assistant_id: AssistantId("a1".into()),
+        });
+        round_trip(DeviceCopyReadFailed {
+            reason: "store closed".into(),
+        });
+        round_trip(DeviceSettings {
+            settings: vec![],
+            waiting_changes: vec![DeviceSettingChange {
                 owner: owner(),
                 setting_key: "accent".into(),
-                outcome,
-            });
-        }
+                value: serde_json::json!("ember"),
+                based_on_version: None,
+            }],
+        });
         let json = serde_json::to_string(&DeviceSettingSaveOutcome::Applied {
             version: Version(5),
         })
@@ -353,11 +436,14 @@ mod tests {
         round_trip(DevicePeople {
             people: vec![DevicePerson {
                 person_id: PersonId("p1".into()),
-                name: "Sam".into(),
+                name: Some("Sam".into()),
                 accent: Some(serde_json::json!("tide")),
                 has_photo: true,
             }],
         });
+        let nameless: DevicePerson =
+            serde_json::from_str(r#"{"person_id":"p1","has_photo":false}"#).unwrap();
+        assert_eq!(nameless.name, None);
         round_trip(DevicePersonPhotoRead {
             person_id: PersonId("p1".into()),
         });
