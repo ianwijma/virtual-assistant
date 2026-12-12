@@ -200,9 +200,11 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
     let emails: Vec<_> = listed.people.iter().map(|p| p.email.as_str()).collect();
     assert_eq!(emails, ["admin@example.org", "member@example.org"]);
     assert_eq!(listed.people[0].role, Role::Admin);
-    let id = device.send(&ListPeople {}).await;
-    let (_, envelope) = device.expect::<PermissionDenied>().await;
-    assert_eq!(envelope.re, Some(id));
+    // A member gets only themselves.
+    let own: PeopleListed = device.ask(&ListPeople {}).await;
+    assert_eq!(own.people.len(), 1);
+    assert_eq!(own.people[0].email, "member@example.org");
+    assert_eq!(own.people[0].role, Role::Member);
 
     server.shutdown().await;
 }

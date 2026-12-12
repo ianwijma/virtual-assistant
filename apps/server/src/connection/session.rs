@@ -1707,11 +1707,33 @@ impl Session {
     }
 
     async fn on_list_people(&mut self, re: MessageId) -> Result<(), PortError> {
+        // A member gets only themselves: the panel's pickers of a person hold
+        // nobody else. A device without a person gets the refusal.
+        let own_person = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.clone());
         let people = {
-            let Some(_held) = self.lock_allowed(re, "people", Owner::Household).await? else {
+            let Some(_held) = self.lock_writes().await? else {
                 return Ok(());
             };
-            self.state.identity.list_people()?
+            match self
+                .decide("people", Risk::Change, Owner::Household)
+                .await?
+            {
+                Decision::Allow => self.state.identity.list_people()?,
+                Decision::Deny { .. } if own_person.is_some() => self
+                    .state
+                    .identity
+                    .list_people()?
+                    .into_iter()
+                    .filter(|person| Some(&person.id) == own_person.as_ref())
+                    .collect(),
+                Decision::Deny { reason } => {
+                    self.deny(re, &reason);
+                    return Ok(());
+                }
+            }
         };
         let people = people
             .into_iter()

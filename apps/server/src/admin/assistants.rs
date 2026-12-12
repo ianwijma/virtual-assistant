@@ -1,8 +1,8 @@
 //! The assistant messages of the admin panel.
 //!
-//! An admin may do everything. A member sees their own assistants and the
-//! household's, and makes, changes, removes and assigns only their own, and
-//! puts them only on their own personal devices.
+//! An admin may do everything. A member sees, makes, changes, removes and
+//! assigns only their own assistants, and puts them only on their own
+//! personal devices.
 
 use std::collections::BTreeSet;
 
@@ -148,11 +148,26 @@ fn is_own(actor: &Actor, assistant: &Assistant) -> bool {
     assistant.owner.is_some() && assistant.owner == actor.person
 }
 
+/// An admin sees every assistant, a member only their own (decision 1370).
 fn may_see(actor: &Actor, assistant: &Assistant) -> bool {
-    admin_only(actor)
-        || assistant.owner.is_none()
-        || assistant.shared_with_household
-        || is_own(actor, assistant)
+    admin_only(actor) || is_own(actor, assistant)
+}
+
+/// The provider and model a member's assistant gets: a member may not list the
+/// AI providers, so the draft's choice is ignored. A new assistant takes those
+/// of the household's first assistant (empty when there is none), a changed
+/// one keeps its own.
+// QUESTION (lead): a member's assistant uses the household default provider and model.
+fn member_provider_of(existing: Option<&Assistant>, all: &[Assistant]) -> (String, String) {
+    let source = existing.or_else(|| all.iter().find(|assistant| assistant.owner.is_none()));
+    source
+        .map(|assistant| {
+            (
+                assistant.provider_name.clone(),
+                assistant.model_name.clone(),
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// The owner a member may give an assistant: themselves.
@@ -364,11 +379,15 @@ impl Admin {
         &self,
         actor: &Actor,
         re: MessageId,
-        draft: AssistantDraft,
+        mut draft: AssistantDraft,
     ) -> Result<(), PortError> {
         if !admin_only(actor) && !is_self(actor, &owner_of(&draft.owner)) {
             self.deny(actor, re, "a member may only make their own assistants");
             return Ok(());
+        }
+        if !admin_only(actor) {
+            (draft.provider_name, draft.model_name) =
+                member_provider_of(None, &self.assistants.list()?);
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
         let Some(new) = self.checked(actor, re, draft)? else {
@@ -407,7 +426,7 @@ impl Admin {
         actor: &Actor,
         re: MessageId,
         id: &AssistantId,
-        draft: AssistantDraft,
+        mut draft: AssistantDraft,
     ) -> Result<(), PortError> {
         let Some(existing) = self.assistants.get(id)? else {
             self.refuse(actor, re, AdminRefusedReason::NotFound, None);
@@ -418,6 +437,9 @@ impl Admin {
         {
             self.deny(actor, re, "a member may only change their own assistants");
             return Ok(());
+        }
+        if !admin_only(actor) {
+            (draft.provider_name, draft.model_name) = member_provider_of(Some(&existing), &[]);
         }
         // Checked before the draft, so a member's removed device is refused
         // as an unknown one.
@@ -702,7 +724,7 @@ mod tests {
     use heem_core::ports::permission::{Actor, Role as ActorRole};
     use heem_protocol::admin::{
         AssignAssistant, AssistantDraft, AssistantOwner, ChangeAssistant, CreateAssistant,
-        DeviceChoice, ModuleChoice, RemoveAssistant, WakePhrase,
+        DeviceChoice, GetAssistant, ListAssistants, ModuleChoice, RemoveAssistant, WakePhrase,
     };
     use heem_protocol::ids::{AssistantId, DeviceId};
     use heem_protocol::people::Role;
@@ -909,6 +931,75 @@ mod tests {
             )
             .await;
         assert_eq!(setup.harness.next().kind, "assistants.changed");
+    }
+
+    #[tokio::test]
+    async fn a_member_sees_only_their_own_assistants_and_gets_the_household_provider() {
+        let setup = setup();
+        let none = || DeviceChoice::Chosen { devices: vec![] };
+        let mut household = draft(&setup.admin, none());
+        household.owner = AssistantOwner::Household;
+        household.provider_name = "household-provider".into();
+        household.model_name = "household-model".into();
+        let household_id = create(&setup, &setup.admin, household).await;
+        let mut shared = draft(&setup.other, none());
+        shared.shared_with_household = true;
+        create(&setup, &setup.admin, shared).await;
+
+        // The member's draft names another provider: the household's is used.
+        let mut own = draft(&setup.member, none());
+        own.provider_name = "chosen".into();
+        own.model_name = "chosen".into();
+        let own_id = create(&setup, &setup.member, own).await;
+        let stored = setup
+            .harness
+            .admin
+            .assistants
+            .get(&own_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.provider_name, "household-provider");
+        assert_eq!(stored.model_name, "household-model");
+
+        // A change by the member keeps it.
+        let mut changed = draft(&setup.member, none());
+        changed.provider_name = "chosen".into();
+        setup
+            .harness
+            .send(
+                &setup.member,
+                ChangeAssistant {
+                    assistant: own_id.clone(),
+                    draft: changed,
+                },
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        let stored = setup
+            .harness
+            .admin
+            .assistants
+            .get(&own_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.provider_name, "household-provider");
+
+        setup.harness.send(&setup.member, ListAssistants {}).await;
+        let listed = setup.harness.next();
+        assert_eq!(listed.kind, "assistants.listed");
+        let names = listed.body["assistants"].as_array().unwrap();
+        assert_eq!(names.len(), 1);
+        assert_eq!(names[0]["assistant"], own_id.0);
+        setup
+            .harness
+            .send(
+                &setup.member,
+                GetAssistant {
+                    assistant: household_id,
+                },
+            )
+            .await;
+        assert_eq!(setup.harness.next().kind, "permission.denied");
     }
 
     #[tokio::test]
