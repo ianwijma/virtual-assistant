@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CARD_STAY_MS, createCardShelf } from "./cardShelf";
-import { fakeNotificationFeed, sampleQuestion, sampleReminder } from "./feed";
+import {
+  fakeNotificationFeed,
+  sampleQuestion,
+  sampleReminder,
+} from "./feed.fake";
 import { createNotificationHistory } from "./history";
 
 beforeEach(() => {
@@ -17,6 +21,10 @@ function wired() {
   feed.onDelivered(({ notification }) => {
     history.add(notification);
     shelf.add(notification);
+  });
+  feed.onRemoved(({ notification_id }) => {
+    history.remove(notification_id);
+    shelf.dismiss(notification_id);
   });
   return { feed, shelf, history };
 }
@@ -63,4 +71,12 @@ test("the newest card is first, and dismiss removes one", () => {
   ]);
   shelf.dismiss(sampleQuestion.notification_id);
   expect(shelf.cards()).toHaveLength(1);
+});
+
+test("a removed notification takes its card and history entry away", () => {
+  const { feed, shelf, history } = wired();
+  feed.deliver(sampleQuestion);
+  feed.remove(sampleQuestion.notification_id);
+  expect(shelf.cards()).toHaveLength(0);
+  expect(history.all()).toHaveLength(0);
 });

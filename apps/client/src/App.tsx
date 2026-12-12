@@ -4,14 +4,16 @@ import { ChatScreen } from "./chat/ChatScreen";
 import { watchAssignedAssistant } from "./chat/conversation";
 import {
   bridgeNotificationFeed,
-  fakeNotificationFeed,
   NotificationCards,
   NotificationsView,
+  useNotificationCards,
+} from "./notifications";
+import {
+  fakeNotificationFeed,
   sampleQuestion,
   sampleReminder,
   sampleTimer,
-  useNotificationCards,
-} from "./notifications";
+} from "./notifications/feed.fake";
 import { fakeSettingsStore, SettingsView } from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
