@@ -84,6 +84,9 @@ Status: agreed.
   reduce motion and the chat text size; Sound holds the sounds of a
   conversation and other sounds; General, Voice and Account are as on the
   board.
+- **The listening switch and the push-to-talk keys sit on a page in the
+  Voice group.** It is one of the pages of the three-column settings
+  view, with the same controls and Save bar as the others.
 - **A change the server denies leaves the unsaved changes.** The person
   may not change that setting, such as a setting of the household for
   someone who is not an admin. Its control goes back to the value before,
