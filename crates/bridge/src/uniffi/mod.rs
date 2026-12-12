@@ -90,6 +90,11 @@ pub trait VoiceListener: Send + Sync {
     /// track generation (`voice_speech_reset`).
     fn voice_session_ended(&self);
 
+    /// A connection to the server became ready (`true`) or ended (`false`).
+    /// Also told once, with the current state, when the listener is
+    /// registered. Must return quickly.
+    fn connection_changed(&self, connected: bool);
+
     /// Show a notification. `arrival` is `silent`, `sound` or `spoken`.
     fn show_notification(
         &self,
@@ -358,6 +363,9 @@ struct Attached {
 struct Listening {
     listener: Option<Arc<dyn VoiceListener>>,
     held: VecDeque<HeldNotification>,
+    /// Whether a connection to the server is ready, whether or not the
+    /// voice is attached.
+    connected: bool,
 }
 
 #[derive(Default)]
@@ -387,11 +395,12 @@ impl Hub {
     /// Register the listener and give it the notifications held so far. The
     /// listener is called with no lock held.
     fn listen(&self, listener: Arc<dyn VoiceListener>) {
-        let held = {
+        let (held, connected) = {
             let mut listening = lock(&self.listening);
             listening.listener = Some(listener.clone());
-            std::mem::take(&mut listening.held)
+            (std::mem::take(&mut listening.held), listening.connected)
         };
+        listener.connection_changed(connected);
         for (id, title, body, arrival) in held {
             listener.show_notification(id, title, body, arrival);
         }
@@ -442,6 +451,23 @@ impl Hub {
         if let Some(attached) = lock(&self.attached).as_ref() {
             attached.outbox.start_session(sender);
         }
+        self.set_connected(true);
+    }
+
+    /// Remember whether a connection is ready, and tell the listener (no
+    /// lock held) when that changed.
+    fn set_connected(&self, connected: bool) {
+        let listener = {
+            let mut listening = lock(&self.listening);
+            if listening.connected == connected {
+                return;
+            }
+            listening.connected = connected;
+            listening.listener.clone()
+        };
+        if let Some(listener) = listener {
+            listener.connection_changed(connected);
+        }
     }
 
     /// A session ended: queued items and the echo and track state are
@@ -466,6 +492,7 @@ impl Hub {
         if had_session && let Some(listener) = self.listener() {
             listener.voice_session_ended();
         }
+        self.set_connected(false);
     }
 
     fn microphone_frame(&self, pcm: &[u8], track_generation: u64, playback_head_samples: u64) {
@@ -685,9 +712,14 @@ mod tests {
         shown: mpsc::Sender<HeldNotification>,
         played: mpsc::Sender<Vec<u8>>,
         states: mpsc::Sender<String>,
+        connections: Mutex<Vec<bool>>,
     }
 
     impl VoiceListener for FakeListener {
+        fn connection_changed(&self, connected: bool) {
+            lock(&self.connections).push(connected);
+        }
+
         fn play_speech_frame(&self, pcm: Vec<u8>) {
             self.played.send(pcm).unwrap();
         }
@@ -719,6 +751,7 @@ mod tests {
                 shown,
                 played,
                 states,
+                connections: Mutex::default(),
             }),
             shown_rx,
             played_rx,
@@ -761,6 +794,18 @@ mod tests {
             .unwrap()
             .to_json()
             .unwrap()
+    }
+
+    #[test]
+    fn the_listener_hears_when_a_connection_starts_and_ends() {
+        let hub = Hub::default();
+        let (listener, ..) = fake_listener();
+        hub.listen(listener.clone());
+        hub.session_started(live_sender());
+        hub.session_started(live_sender());
+        hub.session_ended();
+        hub.session_ended();
+        assert_eq!(*lock(&listener.connections), [false, true, false]);
     }
 
     #[test]
