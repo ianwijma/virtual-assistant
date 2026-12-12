@@ -4,15 +4,30 @@
 #   automated: the server, the stub AI, first-run set-up, the app's start, the
 #     second device (a timer push, the setting follow), the photo upload, the
 #     screenshots of each step, and the checks of the server's database and log.
-#   by hand (the repo has no driver for the Tauri webview): the clicks in the
-#     app. The script says what to do, waits for Enter, then takes the
-#     screenshot and checks the server's side. The microphone stays off.
+#   by hand (without DRIVE=1): the clicks in the app. The script says what to
+#     do, waits for Enter, then takes the screenshot and checks the server's
+#     side. The microphone stays off.
 # Evidence (screenshots, logs, database rows) goes to $EVIDENCE.
 #
 # Needs: bun, cargo, sqlite3, ffmpeg (screenshots and the recording), curl, the
 # Tauri system libraries, and a display. XVFB=1 runs the whole proof under a
 # virtual display (xvfb-run): then nothing can be clicked, so only the
 # automated steps are checked. NONINTERACTIVE=1 does not wait for Enter.
+#
+# DRIVE=1 needs no person and no display: it starts Xvfb (DRIVE_DISPLAY,
+# default :77) and tauri-driver, and scripts/desktop-screens-drive.ts clicks
+# through every clause, with a screenshot per step and a film of the call.
+# It also needs Xvfb, a built app (cd apps/client && bun run tauri build
+# --debug --no-bundle; the binary embeds the frontend, APP_BINARY overrides
+# its path) and two tools, whose paths come from the environment:
+#   TAURI_DRIVER     the tauri-driver binary:
+#                    cargo binstall --root "$DIR" tauri-driver   ($DIR/bin/tauri-driver)
+#   WEBKIT_WEBDRIVER the WebKitWebDriver of the same version as the system
+#                    WebKitGTK, without a system install:
+#                    apt-get download webkitgtk-webdriver && dpkg -x webkitgtk-webdriver_*.deb "$DIR"
+#                    ($DIR/usr/bin/WebKitWebDriver)
+# Build the frontend, the figure's wasm (bun run --filter @heem/figure-view
+# wasm:build) and the app before any network-less run (unshare -rn).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -92,11 +107,25 @@ for port in "$STUB_PORT" "$HTTPS_PORT" "$MAIL_PORT"; do
     exit 1
   fi
 done
-[ -n "${DISPLAY:-}" ] || { echo "no DISPLAY: set one, or run with XVFB=1" >&2; exit 1; }
+APP_BINARY="${APP_BINARY:-$REPO/apps/client/src-tauri/target/debug/heem-client}"
+DRIVER_PORT=4444
+if [ -n "${DRIVE:-}" ]; then
+  [ -x "${TAURI_DRIVER:-}" ] || { echo "DRIVE=1: set TAURI_DRIVER to the tauri-driver binary (see the header)" >&2; exit 1; }
+  [ -x "${WEBKIT_WEBDRIVER:-}" ] || { echo "DRIVE=1: set WEBKIT_WEBDRIVER to the WebKitWebDriver binary (see the header)" >&2; exit 1; }
+  [ -x "$APP_BINARY" ] || { echo "DRIVE=1: build the app first: cd apps/client && bun run tauri build --debug --no-bundle" >&2; exit 1; }
+  port_free "$DRIVER_PORT" || { echo "127.0.0.1:$DRIVER_PORT is taken (tauri-driver)" >&2; exit 1; }
+  DRIVE_DISPLAY="${DRIVE_DISPLAY:-:77}"
+else
+  [ -n "${DISPLAY:-}" ] || { echo "no DISPLAY: set one, or run with XVFB=1" >&2; exit 1; }
+fi
 
 mkdir -p "$LOG" "$EVIDENCE" "$DATA" "$APP_HOME"
 echo "this run's folder: $OUT"
 chmod 700 "$DATA"
+# The voice models (the server's speech engines), when they are on this machine:
+# a call needs them on the server's side. HEEM_VOICE_MODELS names the folder.
+MODELS="${HEEM_VOICE_MODELS:-$HOME/.cache/heem-voice-models}"
+[ -d "$MODELS" ] && ln -s "$MODELS" "$DATA/models"
 cd "$REPO"
 
 say "building the server"
@@ -108,7 +137,7 @@ RUST_LOG=info start server target/debug/heem-server --data-dir "$DATA" --https-p
 wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
 
 say "first-run set-up over the connection (mail, admin, assistant, speech)"
-PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
+PROOF_FIGURE=axolotl PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
 ADMIN_CREDENTIAL="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).credential)' "$ADMIN_FILE")"
 echo "admin person: $ADMIN_PERSON"
@@ -123,6 +152,42 @@ STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_REPLY="$STUB_REPLY" \
   STUB_TOOL_ARGS="{\"person\":\"$ADMIN_PERSON\",\"title\":\"Heem desktop proof\",\"body\":\"Sent by the assistant\"}" \
   start stub-ollama bun scripts/stub-ollama.ts
 wait_for 20 "the stub" 'grep -q listening "$LOG/stub-ollama.log"'
+
+if [ -n "${DRIVE:-}" ]; then
+  say "DRIVE=1: a virtual display, tauri-driver, and the drive script walk every clause"
+  start xvfb Xvfb "$DRIVE_DISPLAY" -screen 0 1440x900x24 -nolisten tcp
+  export DISPLAY="$DRIVE_DISPLAY"
+  wait_for 20 "the display" "[ -e /tmp/.X11-unix/X${DRIVE_DISPLAY#:} ]"
+  # tauri-driver starts the app with its own environment: no HEEM_CLIENT_FAKE,
+  # and the app's data dir under XDG_DATA_HOME, so it starts unpaired.
+  unset HEEM_CLIENT_FAKE HEEM_CLIENT_WALK
+  XDG_DATA_HOME="$APP_HOME" \
+    start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
+  wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
+  drive_status=0
+  DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
+    MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
+    ADMIN_FILE="$ADMIN_FILE" ADMIN_PERSON="$ADMIN_PERSON" ADMIN_CREDENTIAL="$ADMIN_CREDENTIAL" REPO="$REPO" DB="$DB" \
+    bun scripts/desktop-screens-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
+  say "server-side checks"
+  clause "the desktop is a device of the server" "$([ "$(db "select count(*) from devices where device_name='$DEVICE_NAME'")" = 1 ] && echo ok || echo failed)"
+  db -header -column "select * from notifications" | tee "$EVIDENCE/db-notifications.txt"
+  {
+    db -header -column "select * from notification_answers"
+    db -header -column "select * from notification_snoozes"
+  } | tee "$EVIDENCE/db-notification-acted.txt"
+  clause "notification answered, in the database" "$([ "$(db "select (select count(*) from notification_answers) + (select count(*) from notification_snoozes)")" -ge 1 ] && echo ok || echo failed)"
+  db -header -column "select person_id, media_type, byte_size from person_photos" | tee -a "$EVIDENCE/photo-upload.txt"
+  # The server's summoner notes the call in its decision log (a table).
+  db -header -column "select decided_at, from_state, to_state, reason_code from summoning_decisions where reason_code like 'call%' or reason_code like '%mute%'" | tee "$EVIDENCE/server-call-decisions.txt"
+  clause "the server saw the call start and end (summoning decisions)" "$(grep -q 'call_started' "$EVIDENCE/server-call-decisions.txt" && grep -q 'call_ended' "$EVIDENCE/server-call-decisions.txt" && echo ok || echo 'no call_started and call_ended rows')"
+  clause "setting.changed on the second device" "$(grep -q 'setting.changed {' "$EVIDENCE/second-device-setting.txt" 2>/dev/null && echo ok || echo failed)"
+  clause "the app runs without a fake core" "$(grep -qi 'fake' "$LOG/tauri-driver.log" 2>/dev/null && echo failed || echo ok)"
+  say "summary"
+  { cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null; printf '%s\n' "${RESULTS[@]}"; } | tee "$EVIDENCE/summary.txt"
+  echo "evidence: $EVIDENCE"
+  exit "$drive_status"
+fi
 
 say "starting the desktop app (debug build, real core, microphone off)"
 (

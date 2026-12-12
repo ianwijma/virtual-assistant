@@ -146,7 +146,15 @@ const listed = (await ask("assistants.list", {}, "assistants.listed")) as {
   assistants: Body[];
 };
 const { assistant, ...record } = listed.assistants[0];
-const draft = { ...record, wake_phrases: [{ spellings: ["nightfall"] }] };
+// PROOF_FIGURE (for example axolotl): the assistant shows that figure, so a
+// device is sent its package. Without it the assistant has the sound wave.
+const draft = {
+  ...record,
+  wake_phrases: [{ spellings: ["nightfall"] }],
+  ...(process.env.PROOF_FIGURE
+    ? { figure: { figure_id: process.env.PROOF_FIGURE, choices: {} } }
+    : {}),
+};
 await ask("assistants.change", { assistant, draft }, "assistants.changed");
 console.log(`[proof-setup] done: assistant ${assistant} wakes on "nightfall"`);
 socket.close();

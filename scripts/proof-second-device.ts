@@ -4,6 +4,11 @@
 //
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> timer [label]
 //       sync.push of a timer.set (a 10 minute timer) to the household log.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> route <device-id>
+//       a household routing rule that sends every notification of the admin's
+//       person to that device. Without a rule a notification goes to the
+//       person's phone only, and the desktop is not one. The server reads the
+//       rule within a minute.
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> follow [seconds]
 //       follow the household and the admin's own log; print every
 //       setting.changed event, as one JSON line, until the time is up
@@ -11,9 +16,9 @@
 import { readFileSync } from "node:fs";
 
 const [httpsPort, adminFile, mode, argument] = process.argv.slice(2);
-if (!adminFile || (mode !== "timer" && mode !== "follow"))
+if (!adminFile || (mode !== "timer" && mode !== "follow" && mode !== "route"))
   throw new Error(
-    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] | follow [seconds]",
+    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] | follow [seconds] | route <device-id>",
   );
 const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
   credential: string;
@@ -23,7 +28,14 @@ const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
 
 type Body = Record<string, unknown>;
 type Envelope = { type: string; id: number; re?: number; body: Body };
-type LogEvent = { seq: number; kind: string; record_key?: string; data: Body };
+type LogEvent = {
+  seq: number;
+  kind: string;
+  at?: number;
+  record_key?: string;
+  data: Body;
+};
+const startedAt = Date.now();
 
 const socket = new WebSocket(`wss://localhost:${httpsPort}/connection`, {
   tls: { rejectUnauthorized: false },
@@ -72,8 +84,39 @@ await ask(
   "session.welcome",
 );
 
-if (mode === "timer") {
-  const timerId = `proof-${Date.now()}`;
+if (mode === "route") {
+  const rule = {
+    rule_id: "proof-desktop",
+    owner: { type: "person", person: admin.person },
+    what: "everything",
+    when: "always",
+    targets: [{ device: argument }],
+    arrival: "sound",
+  };
+  const result = await ask(
+    "sync.push",
+    {
+      changes: [
+        {
+          change: `proof-route-${Date.now()}`,
+          log: "household",
+          record_key: "setting/household/notification_routing_rules",
+          kind: "setting.changed",
+          data: {
+            owner: "household",
+            setting_key: "notification_routing_rules",
+            value: [rule],
+          },
+        },
+      ],
+    },
+    "sync.push_result",
+  );
+  console.log(`[second-device] route: ${JSON.stringify(result)}`);
+  socket.close();
+} else if (mode === "timer") {
+  // A timer id is a UUID.
+  const timerId = crypto.randomUUID();
   const result = await ask(
     "sync.push",
     {
@@ -120,7 +163,9 @@ if (mode === "timer") {
     }
     if (message.type !== "sync.events") continue;
     for (const event of (message.body.events ?? []) as LogEvent[]) {
-      if (event.kind === "setting.changed")
+      // The log is replayed from its start: only a change made after this
+      // device began to follow counts.
+      if (event.kind === "setting.changed" && Number(event.at) >= startedAt)
         console.log(`[second-device] setting.changed ${JSON.stringify(event)}`);
     }
   }
