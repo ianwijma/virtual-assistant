@@ -348,10 +348,14 @@ core.
   with `device_copy.figure_package { assistant_id, package_hash?,
   package_base64? }` (none when no package is kept), so it works offline
   and the same on the phone.
-- Reading: the device takes a person's name and accent from the
-  person's account, as the server holds it, and not from a new
-  household-log event. Until the server gives the name, the people read
-  knows only the device's own person.
+- **The device takes a person's name and accent from the server's
+  account.** The server asks with `people.household_read`, open to any
+  signed-in device, and answers with `people.household { people: [{
+  person, name?, accent?, has_photo }] }`: every household member not
+  removed. The core's `device_copy.people_read` answers from it, kept in
+  memory; before an answer it knows only its own person. A person
+  without a photo shows the initial of their name in the ring. See
+  [identity and sharing](../server/identity-and-sharing.md).
 - **The package is proven by a scripted proof run,**
   `scripts/desktop-screens-proof.sh`, with the evidence in the pull
   request. CI keeps only the release-fakes check and the unit tests.
@@ -492,12 +496,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- Where does the device get a person's name and accent? Decision 519 keeps
-  a person's name, photo and accent in the household log, but the server
-  writes no such event yet, so the desktop's people read only knows its own
-  person (no name; photo checked by fetching it).
-  Reading: the device takes a person's name and accent from the person's
-  account, as the server holds it, and not from a new household-log event.
-  The server's account (`people` table) holds only an email, role and
-  dates, no name; the accent is a person setting. Building the name needs
-  a server change; that choice is put to the owner. [identity]

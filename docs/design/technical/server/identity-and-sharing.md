@@ -58,6 +58,11 @@ devices and assistants.
   and the person's record carries it. It is the name in the chip of a
   household device. See
   [speaker identification](../voice/speaker-identification.md).
+- **The people read** is `people.household_read`, open to any signed-in
+  device, household devices too. It is answered with `people.household {
+  people: [{ person, name?, accent?, has_photo }] }`: every household
+  member not removed. A client uses it to show a person's name, accent
+  and photo or initial.
 - **The accent** is one of the built-in ones or the person's own, a pair
   of colours. It is set per person, and wins over a device's and the
   household's. See [settings](settings.md).
