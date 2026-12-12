@@ -17,7 +17,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use super::{KeyChoice, ListeningControl, SystemKeyReport};
 
 /// The shortcut a text names. A key needs a modifier, so typing cannot open
-/// the microphone; only F1 to F24 may be used alone (decision 1533).
+/// the microphone; only F1 to F24 may be used alone (decision 1554).
 fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
     let shortcut = Shortcut::from_str(text).map_err(|error| error.to_string())?;
     if shortcut.mods == Modifiers::empty() && !is_function_key(shortcut.key) {

@@ -183,6 +183,22 @@ impl TimerBook {
             .any(|ring| &ring.notification_id == notification)
     }
 
+    /// The other open rings of the occurrence that `notification` rang for.
+    /// Empty when it is not a ring of the book.
+    pub fn open_sibling_rings(&self, notification: &NotificationId) -> Vec<NotificationId> {
+        let Some(ring) = self
+            .rings
+            .iter()
+            .find(|ring| &ring.notification_id == notification)
+        else {
+            return Vec::new();
+        };
+        self.rings_of(&ring.timer_id, ring.due_at)
+            .filter(|other| &other.notification_id != notification && other.settled_at.is_none())
+            .map(|other| other.notification_id.clone())
+            .collect()
+    }
+
     /// Mark every open ring record of the occurrence settled at `now`.
     /// Returns their notifications, for the notification service to settle.
     pub fn settle_occurrence(

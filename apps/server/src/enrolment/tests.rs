@@ -355,7 +355,7 @@ fn report(snippet: Option<Vec<AudioFrame>>) -> WrongMatchReport {
         assistant: AssistantId("heem".to_string()),
         matched_person: person("ana"),
         report_method: ReportedBy::Touch,
-        wake_word_snippet: snippet,
+        matched_utterance: snippet,
     }
 }
 
@@ -395,8 +395,8 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
     assert_eq!(entries.len(), 2);
     assert!(entries[0].1.snippet_sent);
     assert!(!entries[1].1.snippet_sent);
-    assert_eq!(entries[0].1.wake_word_snippet, Some(clip(7)));
-    assert_eq!(entries[1].1.wake_word_snippet, None);
+    assert_eq!(entries[0].1.matched_utterance, Some(clip(7)));
+    assert_eq!(entries[1].1.matched_utterance, None);
     let sent = notices.sent();
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].report, entries[0].0);
@@ -456,15 +456,15 @@ async fn voices_and_reports_survive_a_restart() {
         );
         let reports = log.reports().unwrap();
         assert_eq!(reports.len(), 2);
-        assert!(reports.iter().all(|(_, r)| r.wake_word_snippet.is_some()));
+        assert!(reports.iter().all(|(_, r)| r.matched_utterance.is_some()));
 
         // The clock passes 30 days after the first report, with no new report:
         // the read itself leaves the old snippet out.
         clock.set(Timestamp(t0 + SNIPPET_KEEP_MILLISECONDS));
         let reports = log.reports().unwrap();
         assert_eq!(reports.len(), 2);
-        assert_eq!(reports[0].1.wake_word_snippet, None);
-        assert!(reports[1].1.wake_word_snippet.is_some());
+        assert_eq!(reports[0].1.matched_utterance, None);
+        assert!(reports[1].1.matched_utterance.is_some());
 
         enrolment.delete(&person("ana")).unwrap();
     }

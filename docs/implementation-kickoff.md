@@ -134,17 +134,17 @@ four items at a time. Update
 
 The Heem Build Plan is a page that shows every part of the plan and
 what can start next:
-<https://claude.ai/artifact/7QZYoxQqhskwZCwkJxurtQ>. Every thread keeps
+<https://artifact.wijma.cloud/page/fo0i8qsc>. Every thread keeps
 its own part on it up to date, so the owner sees the state of the build
 in one place.
 
+- The page is on the owner's own Personal Artifacts server, with the id
+  `fo0i8qsc`. Any thread on the development machine can read and change
+  it with the `pa` tool, on any provider.
 - The page has no source in the repository. The published page is the
-  source: read it with the Artifact tool, which saves its HTML to a
-  file, change that file, and publish it again with the page's address
-  as `url`.
-- Only the provider "Claude 1" can read and change the page. A thread
-  that runs on another provider, such as "Claude 2", hands the update to
-  a child agent on "Claude 1". It does not ask the owner to do it.
+  source: fetch it with `pa pull fo0i8qsc --out <folder> --json`, change
+  the `index.html` in that folder with the file tools, and publish it
+  again with `pa publish <folder>/index.html --id fo0i8qsc --json`.
 - Read the page first and build on the version that is there. Another
   thread may have changed it since you last looked.
 - Change only your own part: its state, and the link to your pull
@@ -155,7 +155,8 @@ in one place.
   when it is merged. A part with `"merged": true` in the page's data
   shows as merged, and what waits for it shows as able to start.
 - Do not redraw or rewrite the page.
-- Publish to the same address. Do not make a second page.
+- Publish to the same address, always with `--id fo0i8qsc`. Without
+  the id a second page is made. Do not make a second page.
 
 ## Wave 0: can start now
 
@@ -195,11 +196,10 @@ Using $delegate, finish only "Research: tag timing" in docs/implementation-packa
 
 ### Research: media sources
 
-Start when: now. Part of stage 5.
+Start when: done. Part of stage 5.
 
-```text
-Using $delegate, finish only "Research: media sources" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design, in a pull request ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
+No thread. The owner chose from the finding, and it is recorded in
+[media sources](design/technical/media-sources.md).
 
 ### Design: overview and timeline screens
 
@@ -906,8 +906,7 @@ Using $delegate, finish only the work package "Shared screens on the phone" in d
 ### Timers follow-up
 
 Start when: these are merged: Timers and reminders, Timer and list
-messages, Notifications wired in the server; and the owner has answered
-open question 24 on its "Owns" and "Done when". Part of stage 4.
+messages, Notifications wired in the server. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Timers follow-up" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

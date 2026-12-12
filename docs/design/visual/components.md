@@ -144,6 +144,9 @@ drawn in
   card grown large in place in its list or column, showing the content of
   its sheet. Nothing is dimmed and it is not modal. After the 10 seconds
   it folds back into a row. This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
+  A YouTube item in the media player is the exception: the card does not
+  fold into a row while it plays, and closing the card stops it
+  (decision 1526).
 - **While a timer rings, Stop is the one primary button,** on its card
   and in its sheet, in every client. This is option A of question 4 on
   [the second composed board](examples/composed-2-board.html).
@@ -965,7 +968,10 @@ This is "A", the picture on top, on
   pause in the accent, and Next. A volume slider sits under them between a
   quiet and a loud speaker.
 - **Audio and video look and behave the same.** Previous and Next go to the
-  previous and next track or video. With one item only they are off.
+  previous and next track or video. With one item only they are off. A
+  YouTube item is the exception (decisions 1524 and 1526): the opened
+  card shows YouTube's own player with YouTube's controls, at least 200
+  by 200, and Heem's own controls are not drawn over it.
 - **The player can hold several items in a row,** such as the tracks of an
   album. Previous and Next move between them.
 - **A touch or click on the left half of the picture goes back 10

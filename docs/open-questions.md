@@ -81,7 +81,7 @@ the owner.
    data in the browser. [a2ui]
 
 2. Reading: a desktop that always listens does so only while the
-   computer is unlocked (decided, decisions 1469 and 1523). Where a
+   computer is unlocked (decided, decisions 1469 and 1544). Where a
    computer holds several accounts, the
    passcode is asked at each unlock, unless a person chooses to keep
    their account unlocked, which is off by default. [summoning],
@@ -129,11 +129,6 @@ the owner.
     see-through; where it does not, we show our own background" is what
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
-
-12. Reading: an admin's own assistant is a personal assistant like any
-    other. It answers only the admin unless they share it with the
-    household, and it is never a guest assistant. Only a household
-    assistant can be a guest assistant. [assistants]
 
 13. Reading: "I want to support resizing in the future" means that the
     person can resize the desktop's set-up and chat window later. It is
@@ -203,75 +198,46 @@ the owner.
     written in the same transaction. This is the owner's loose answer on
     whether the events table is the only store. [data]
 
-23. The follow-up timers package (snooze, the running timer as a "being
-    worked on" item) has no recorded
-    "Owns" and "Done when" in the work packages. What are they?
-    Suggested answer: Owns the folders of the Timers and reminders
-    package (`crates/core/src/timers`, `apps/server/src/timers`,
-    `crates/modules/src/timers`); the screens are Shared screens: lists
-    and timers'. Done when: in a test against the real server, a test
-    client snoozes a ringing alarm and a due reminder and each returns
-    at the chosen time, a running timer reaches the test client as a
-    "being worked on" item in Notifications, and acknowledging one ring
-    settles the others. The sync itself is Timer and list messages'
-    (decision 1196).
-    (from 3. Later) [timers]
-
-24. Reading: platforms other than the self-hosted servers, YouTube and
-    Spotify come to the media player after the first release, not in
-    it. The rest of the media player answer is decisions 1207 and 1208.
+23. Reading: platforms other than the self-hosted servers, YouTube, Plex
+    and Spotify come to the media player after the first release, not in
+    it. The rest of the media player answer is decisions 1207,
+    1208 and 1522 to 1526.
     [a2ui], [packages]
 
-25. Reading: a device that is not yet registered may read the rooms
+24. Reading: a device that is not yet registered may read the rooms
     list (`rooms.list`, decision 1206) only once its code or invite is
     accepted, so a stranger on the network does not see the household's
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-26. Reading: a false wake counts at the time the summoner logs it (the
+25. Reading: a false wake counts at the time the summoner logs it (the
     `decided_at` of the summoning log row, when the wake is classified as
     false, a few seconds after the wake itself), not at the time of the
     wake. A wake at 23:59:58 that is classified at 00:00:04 counts for the
     next day. [wake word]
 
-27. Reading: stored request timelines are deleted after 30 days. The
+26. Reading: stored request timelines are deleted after 30 days. The
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
-Admin pages: a member's own things (suggested answers):
+Admin pages: a member's own things (readings):
 
-28. Household devices in a member's Devices list (needs preview): a)
-    hidden, only own personal devices, or b) shown read-only, in their own
-    group?
-    Suggested answer: a). The decided example says "only their own
-    devices".
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-29. Guest setting on a member's own assistant (needs preview): a) left
-    out, since an own assistant is never a guest (reading 12), or b)
-    shown?
-    Suggested answer: a), once reading 12 is confirmed.
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-30. May a member remove a picture they added themselves to a wallpaper
-    gallery (decision on a member's wallpaper galleries)? a) Yes, only
-    their own pictures. b) No, a member only adds; removing is for an
-    admin.
-    Suggested answer: a). It matches "a member may delete their own
-    things"; others' pictures and the galleries stay the admin's.
-    (from 2. Next, Admin pages: a member's own things) [admin panel],
-    [identity]
-
-31. Reading: a feature page in the admin panel is mainly for
+30. Reading: a feature page in the admin panel is mainly for
     configuration and for admin tasks, such as creating and managing
     wallpaper galleries. Content that belongs to people is not managed
     there; that happens through the clients. A feature page may show such
     content read-only, so an admin can see what people are doing.
+    Feedback (owner, 2026-12-12): "I think a feature page is not needed
+    to be read by the end user. By a normal member."
+    Reading: feature pages are for admins only. A normal member does not
+    need to read them, so a member sees no feature pages (decision 1539).
+    Whether an admin's feature page shows people's content read-only is
+    still to confirm.
     [admin panel]
 
 Admin pages: people and devices (suggested answers and readings):
 
-89. Reading: the admin panel has no screen for a code from a signed-in
+31. Reading: the admin panel has no screen for a code from a signed-in
     device; the owner describes only codes an admin generates. Whether a
     client app shows a code from a signed-in device is a question for the
     client packages. The people and devices package proves
@@ -464,19 +430,24 @@ Desktop listening setting (suggested answers):
    sound, through a notification plugin; (c) both. For the lists and
    timers screens thread, which settles it; the pull requests of "Timer
    and list messages" do not wait for it. [timers], [desktop]
+61. Which of the three container routes brings Spotify to the media
+   player after the first release: Soloist, the desktop client, or
+   go-librespot? The user adds the client; Heem ships only its own
+   side. See [media sources](design/technical/media-sources.md#spotify).
+   [a2ui]
 
 ### Described screens, tokens and the repository
 
-61. Where the translations live, when a second language is added. English
+62. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-62. Which web address does the project use? heem.com, heem.app, heem.nl
+63. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-63. How does the core wait, for a time-out or the next ping, without a
+64. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -511,7 +482,7 @@ product, not a complete study.
 
 ### Data and settings
 
-64. Whether audio on the same connection is fast enough, or needs a
+65. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -524,7 +495,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-65. Which small model finds the wake word in a stream, after the first
+66. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -535,25 +506,15 @@ product, not a complete study.
 
 ### The harness
 
-66. How a local model on a small box fares with our own loop, and whether
+67. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-67. Which share of what a household says the fast path can handle. Home
+68. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-68. How fast a small box reads the kept memories at the start of a
+69. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
-
-### Clients
-
-69. How does music reach the media player of the composed cards from
-    self-hosted media servers (Plex, Jellyfin, and open-source
-    self-hostable music servers), from YouTube and from Spotify? Which
-    can be integrated, through which interface, and do each one's terms
-    and licence allow GPLv3 and hardware that is sold? Done in the
-    package "Research: media sources"; its recommendation is built by
-    "Media sources" in the first release (decision 1208). [a2ui]
 
 ### Described screens, tokens and the repository
 
@@ -655,6 +616,11 @@ detail.
 85. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
+86. What does a household tablet show when a recognised person's chip
+   is up and a later voice in the same conversation is refused? The
+   server forgets the chip, but no message tells the tablet, so the chip
+   stays and a touch on it does nothing. [speaker identification]
+   [visual tablet]
 
 ### The mockups
 

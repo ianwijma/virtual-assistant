@@ -1071,11 +1071,11 @@ A building thread. Issue 163 holds the details.
 - Settling the other ring notifications of a timer when one is acknowledged.
 - The backend comes before the screens that show snooze and the running timer (Shared screens: lists and timers, A2UI renderer and bundled layouts, Launcher), by the backend-first rule; it no longer waits for them.
 
-Owns: to be decided (open question in [timers](design/technical/server/timers.md)).
+Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/timers` (the folders of Timers and reminders). The screens are Shared screens: lists and timers'.
 
 Needs: Timers and reminders, Timer and list messages, Notifications wired in the server.
 
-Done when: to be decided (open question in [timers](design/technical/server/timers.md)).
+Done when: In a test against the real server, a test client snoozes a ringing alarm and a due reminder and each returns at the chosen time; a running timer reaches the test client as a "being worked on" item in Notifications; and acknowledging one ring settles the others.
 
 Design: [timers](design/technical/server/timers.md).
 
@@ -1341,15 +1341,16 @@ A building thread.
     and the sign-in grant), 256 (a member gets no removed devices), 281
     (the member pages) and 280 (the wiring), and one more pull request
     with the end-to-end check below.
-  - Part 2: the member's own devices, own profile and own assistants,
-    and the features page only as far as a member sees it. What a
+  - Part 2: the member's own devices, own profile and own assistants.
+    A member sees no feature pages for now (decision 1539). What a
     member sees is decided in decisions 1367 to 1373 (own profile as
     the landing page, a "Profile" entry, and the People, AI providers,
     Speech, AI command-line tool, Feedback, log and household assistant
     pages hidden; galleries read-only with pictures added). The role
-    field on the own profile page is read-only. Three questions on a
-    member's own pages are still open (household devices, guest
-    setting, removing an own picture). It waits for "Admin pages:
+    field on the own profile page is read-only. A member's Devices
+    list hides household devices, the guest setting is left out on an own
+    assistant, and a member removes only pictures they added themselves.
+    It waits for "Admin pages:
     people and devices" and "Admin pages: assistants, AI and speech" to
     be merged.
 - An end-to-end job in CI checks that a member signs in on a real
@@ -1385,7 +1386,7 @@ Design: [web-admin](design/technical/clients/web-admin.md), [vault](design/techn
 A building thread. Follow-up to Speaker match: its enrolment stores are in memory and lose everything on a restart.
 
 - The enrolment recordings, the voiceprints and the enrolment attempts stored in database tables, as blobs, in place of the memory store.
-- The wrong-match reports with their wake word snippet, in a table; a snippet is removed with its notice, or after 30 days at the latest.
+- The wrong-match reports with their snippet, the whole utterance that was matched (wake word and request, decision 1532), in a table; a snippet is removed with its notice, or after 30 days at the latest.
 - A person deletes their own recordings and voiceprint in one transaction.
 - A migration folder of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
 
@@ -1578,7 +1579,7 @@ A building thread. A device package: the desktop app has no stored listening set
 - The stored listening setting, in tables of the package's own with its own migration folder; the thread chooses the table names.
 - Push-to-talk with a global shortcut as the default way to start talking. No keys are set for it at first. The shortcut is registered through the GlobalShortcuts portal on Wayland and through the Tauri global-shortcut plugin on X11. For now it only opens the microphone while the key is held; the wake word is still needed.
 - The setting is stored per device, not per account.
-- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check (decision 1523: logind `LockedHint`, polled every 500 ms; a lock state that cannot be read counts as locked). Only the passcode rule for computers with several accounts is still a "Reading" to confirm.
+- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check (decision 1544: logind `LockedHint`, polled every 500 ms; a lock state that cannot be read counts as locked). Only the passcode rule for computers with several accounts is still a "Reading" to confirm.
 - Switching the microphone of "Desktop voice" on and off through the listening switch and push-to-talk.
 - A small wiring pull request to S4's `src-tauri` for the app's start-up.
 - The screen for the setting is designed and built by this package, as a further pull request. It is a page in the Voice group of the desktop settings. The three app commands of the setting are called by that screen, and there is no interim way to switch listening on.
@@ -1612,7 +1613,7 @@ Design: [harness core](design/technical/harness/core.md), [assistants](design/te
 A building thread. A backend package: Speaker match is server-side only, and no message tells a household device who was recognised or carries a wrong-match report back (`crates/protocol/src/voice.rs` has none; `VoiceMatchReport` is only a notification kind).
 
 - The message that tells a household device, for the current turn, the recognised person's name, photo and accent, or that the speaker is a guest, for the chip and the Guest chip of the tablet design.
-- The wrong-match report a person sends with a touch on the chip, stored with its wake word snippet by Voices kept.
+- The wrong-match report a person sends with a touch on the chip, stored by Voices kept with its snippet: the whole utterance that was matched (decision 1532).
 - In a file of its own (`crates/protocol/src/speaker.rs`); the handling in the enrolment module, through a small pull request there, since Speaker match and Voices kept own it.
 
 - The wrong-match report reaches the server through the connection's dispatch, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
@@ -1621,7 +1622,7 @@ Owns: `crates/protocol/src/speaker.rs`, `apps/server/src/enrolment` (the speaker
 
 Needs: Speaker match, Voices kept, Voice parts wired with their stores, Voice wired in the server, Admin backend.
 
-Done when: In a test against the real server, a recorded voice of an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet.
+Done when: In a test against the real server, a stand-in voice matched to an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet. The voice is stand-in sound frames with a matcher written in the test; real recorded speech is tested in M2 The joined voice path.
 
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [household-tablet](design/technical/clients/household-tablet.md), [tablet](design/visual/tablet.md).
 
@@ -1722,6 +1723,7 @@ A building thread.
 
 - Galleries, upload and scaled copies.
 - Assigning a wallpaper to a device or person.
+- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1524).
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
@@ -1810,13 +1812,13 @@ A building thread.
 - The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player.
 - Sending what a person enters back to the assistant.
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
-- The media player's front end, playing what Media sources serves (decision 1207).
+- The media player's front end, playing what Media sources serves (decision 1207). For a YouTube item the card holds YouTube's own embedded player, kept visible and not covered or restyled (decision 1524).
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
 Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
 
-Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a source of Media sources.
+Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
 Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
 
@@ -1824,6 +1826,7 @@ Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
 
 A research thread. The back end of the media player starts with research (decisions 1207 and 1208).
 
+- Done on 12 December 2026.
 - How music reaches the media player from self-hosted media servers (Plex, Jellyfin, and open-source self-hostable music servers), from YouTube and from Spotify. Which can be integrated, and through which interface.
 - Whether each one's terms and licence allow GPLv3 and hardware that is sold. A platform whose terms forbid it is a finding for the owner, by the research rules; it is not dropped quietly.
 - Other platforms are out of scope: they come after the first release (reading, to confirm).
@@ -1839,7 +1842,7 @@ Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/techni
 
 A building thread. The back end of the media player (decisions 1207 and 1208).
 
-- The integrations the research recommends, in the first release, YouTube and Spotify among them where the owner's choice keeps them: an admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music.
+- The integrations the owner chose (decisions 1522 to 1526), in the first release: OpenSubsonic and Jellyfin by plain HTTP, and YouTube by the official search API plus its embedded player, video only, with the install owner's own Google API key. Plex and Spotify are not in the first release. An admin connects a media server or an account, its credential goes to the vault, and an assistant can find and play its music. For the servers, the Heem server adds the login to the stream and passes it on.
 - The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - The tool with which an assistant finds music and puts it in a media player card.
 
@@ -1847,7 +1850,7 @@ Owns: `crates/protocol/src/media.rs`, `apps/server/src/media`, `crates/modules/s
 
 Needs: Research: media sources, Admin backend, S3 AI and tools.
 
-Done when: Against a test instance or test account of each source the owner chose, an admin's test client connects it, an assistant's tool finds a track, and a test device streams it.
+Done when: Against a test instance or test account of each source the owner chose (an OpenSubsonic server, a Jellyfin server, and YouTube with a test API key), an admin's test client connects it, an assistant's tool finds a track, and for the two servers a test device streams it. For YouTube, with the install owner's key, the assistant's tool finds a video and returns its video id to the test client.
 
 Design: [a2ui](design/technical/a2ui.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md).
 

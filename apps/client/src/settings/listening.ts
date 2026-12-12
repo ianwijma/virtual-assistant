@@ -84,7 +84,7 @@ export const firstStartStatus: ListeningStatus = {
 
 /**
  * The keys shown for a kept key: the key the system reports for it when it
- * has one (decision 1534), else the key text as a chord.
+ * has one (decision 1555), else the key text as a chord.
  */
 export function keysShown(
   keyText: string,
@@ -208,7 +208,7 @@ export function heldKeys(event: KeyEventLike): {
   };
 }
 
-/** F1 to F24: the only keys that may be used alone (decision 1533). */
+/** F1 to F24: the only keys that may be used alone (decision 1554). */
 export function isFunctionKey(code: string): boolean {
   const match = /^F(\d{1,2})$/.exec(code);
   return match !== null && Number(match[1]) >= 1 && Number(match[1]) <= 24;
