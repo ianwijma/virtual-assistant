@@ -414,3 +414,18 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
+- How does the shared page in the desktop app read the data the device
+  holds: settings, timers and reminders, people and photos? a) New
+  messages between the page and the core, in a protocol file of their
+  own, answered by the core from the device store; a small contract pull
+  request first. It works offline and on the phone too. b) Tauri
+  commands in the app's own Rust code that read the device store
+  directly. No protocol, desktop only. c) The page asks the server,
+  online only (`settings.read` and `settings.write`,
+  `timers.household_read`, `people.list`).
+  Suggested answer: a). The device works from a saved copy of its
+  settings and keeps offline edits, and the log carries the changes; the
+  phone builds its Timeline itself; the package says the changes are
+  "saved through sync". a) adds only messages between the page and the
+  core, not a message to the server. (from the package "Shared screens in
+  the desktop app")

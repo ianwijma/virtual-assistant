@@ -288,6 +288,67 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
+Shared screens in the desktop app (suggested answers):
+
+90. How does the shared page in the desktop app read the data the
+    device holds: settings, timers and reminders, people and photos?
+    a) New messages between the page and the core, in a protocol file of
+    their own. The core answers them from the device store. This needs a
+    small pull request for the contract first, and it works offline and
+    on the phone too. b) Tauri commands in the desktop app's own Rust
+    code that read the device store directly. No protocol, desktop only.
+    c) The page asks the server, online only (`settings.read` and
+    `settings.write`, `timers.household_read`, `people.list`).
+    Suggested answer: a). The device works from a saved copy of its
+    settings and keeps offline edits, and the log carries the changes;
+    the phone builds its Timeline itself; and the package says the
+    changes are "saved through sync". The package also says it "writes no
+    protocol" under the call bullet; a) adds only messages between the
+    page and the core, not a message to the server.
+    (from the package "Shared screens in the desktop app") [desktop],
+    [settings], [mobile]
+
+91. Does the shared Overview take the place of the desktop's own
+    Notifications view, and the shared Chat the place of the client's own
+    chat screen? a) Yes to both. The cards stay, and the client's
+    `NotificationsView` and `chat/ChatScreen` are removed. b) Keep the
+    Notifications view beside the Overview.
+    Suggested answer: a). The Overview is the Notifications with the
+    assistant's card on top, and the package mounts the Overview and the
+    Chat in the app.
+    (from the package "Shared screens in the desktop app") [desktop],
+    [mobile]
+
+92. How does a call work in the desktop app before the package "Desktop
+    listening setting" is built, given decision 1469 that the microphone
+    stays off? a) The call runs with the microphone off. The reply and
+    the figure's movement in the proof come from a turn typed in the
+    folded chat. b) Starting a call opens the microphone for that call
+    only. c) Wait for "Desktop listening setting" before the call
+    clause.
+    Suggested answer: a). It keeps decision 1469 and the packages
+    unchanged.
+    (from the package "Shared screens in the desktop app") [desktop]
+
+93. Which areas does the desktop's bar show? a) The four default areas
+    (Overview, the assistant, Timeline and Chat) and All, taken from
+    `defaultBarKeys`. The "four pinned areas" setting is read later.
+    b) Read the device's pinned-areas setting now.
+    Suggested answer: a), for the first working version. No source
+    settles it fully.
+    (from the package "Shared screens in the desktop app") [desktop],
+    [settings]
+
+94. How is the "Done when" of the package proven? a) A scripted proof
+    run (`scripts/desktop-screens-proof.sh`) with the evidence in the
+    pull request, like the Android voice proof. CI keeps only the
+    release-fakes check and the unit tests. b) A Playwright or WebDriver
+    test against the Tauri app in CI.
+    Suggested answer: a). It fits "first version first, few tests"; `just
+    e2e` covers only the admin panel today; and the kick-off has no rule
+    on it.
+    (from the package "Shared screens in the desktop app") [desktop]
+
 ## 1. Now
 
 ## 2. Next
