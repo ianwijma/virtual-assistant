@@ -1071,11 +1071,11 @@ A building thread. Issue 163 holds the details.
 - Settling the other ring notifications of a timer when one is acknowledged.
 - The backend comes before the screens that show snooze and the running timer (Shared screens: lists and timers, A2UI renderer and bundled layouts, Launcher), by the backend-first rule; it no longer waits for them.
 
-Owns: to be decided (open question in [timers](design/technical/server/timers.md)).
+Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/timers` (the folders of Timers and reminders). The screens are Shared screens: lists and timers'.
 
 Needs: Timers and reminders, Timer and list messages, Notifications wired in the server.
 
-Done when: to be decided (open question in [timers](design/technical/server/timers.md)).
+Done when: In a test against the real server, a test client snoozes a ringing alarm and a due reminder and each returns at the chosen time; a running timer reaches the test client as a "being worked on" item in Notifications; and acknowledging one ring settles the others.
 
 Design: [timers](design/technical/server/timers.md).
 
@@ -1342,7 +1342,7 @@ A building thread.
     (the member pages) and 280 (the wiring), and one more pull request
     with the end-to-end check below.
   - Part 2: the member's own devices, own profile and own assistants.
-    A member sees no feature pages for now (decision 1531). What a
+    A member sees no feature pages for now (decision 1535). What a
     member sees is decided in decisions 1367 to 1373 (own profile as
     the landing page, a "Profile" entry, and the People, AI providers,
     Speech, AI command-line tool, Feedback, log and household assistant

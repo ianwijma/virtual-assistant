@@ -19,6 +19,7 @@
 mod copies;
 mod edits;
 mod event_log;
+mod running_items;
 mod service;
 mod store;
 
@@ -27,5 +28,6 @@ mod tests;
 
 pub use copies::{RingSettler, TableCopyHolders};
 pub use event_log::TimersEventLog;
+pub use running_items::RunningTimerItems;
 pub use service::{RESTART_WAIT_MS, TimerService};
 pub use store::SqliteTimerStore;

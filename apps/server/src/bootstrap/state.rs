@@ -177,8 +177,11 @@ impl AppState {
                 notifications.clone(),
             )?
             .with_own_copies(Arc::new(TableCopyHolders::new(database.clone())))
-            .with_settler(notifications.clone()),
+            .with_settler(notifications.clone())
+            .with_running_items(notifications.clone()),
         );
+        let ring_siblings: Arc<dyn crate::notifications::RingSiblings> = timers.clone();
+        notifications.set_ring_siblings(Arc::downgrade(&ring_siblings));
         // Devices push list and timer events through this log, so they reach those tables too.
         let event_log = Arc::new(TimersEventLog::new(positions.clone(), timers.clone()));
         let layouts = LayoutService::new(database.clone())?;

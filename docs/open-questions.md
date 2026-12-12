@@ -197,45 +197,31 @@ the owner.
     written in the same transaction. This is the owner's loose answer on
     whether the events table is the only store. [data]
 
-23. The follow-up timers package (snooze, the running timer as a "being
-    worked on" item) has no recorded
-    "Owns" and "Done when" in the work packages. What are they?
-    Suggested answer: Owns the folders of the Timers and reminders
-    package (`crates/core/src/timers`, `apps/server/src/timers`,
-    `crates/modules/src/timers`); the screens are Shared screens: lists
-    and timers'. Done when: in a test against the real server, a test
-    client snoozes a ringing alarm and a due reminder and each returns
-    at the chosen time, a running timer reaches the test client as a
-    "being worked on" item in Notifications, and acknowledging one ring
-    settles the others. The sync itself is Timer and list messages'
-    (decision 1196).
-    (from 3. Later) [timers]
-
-24. Reading: platforms other than the self-hosted servers, YouTube, Plex
+23. Reading: platforms other than the self-hosted servers, YouTube, Plex
     and Spotify come to the media player after the first release, not in
     it. The rest of the media player answer is decisions 1207,
     1208 and 1522 to 1526.
     [a2ui], [packages]
 
-25. Reading: a device that is not yet registered may read the rooms
+24. Reading: a device that is not yet registered may read the rooms
     list (`rooms.list`, decision 1206) only once its code or invite is
     accepted, so a stranger on the network does not see the household's
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-26. Reading: a false wake counts at the time the summoner logs it (the
+25. Reading: a false wake counts at the time the summoner logs it (the
     `decided_at` of the summoning log row, when the wake is classified as
     false, a few seconds after the wake itself), not at the time of the
     wake. A wake at 23:59:58 that is classified at 00:00:04 counts for the
     next day. [wake word]
 
-27. Reading: stored request timelines are deleted after 30 days. The
+26. Reading: stored request timelines are deleted after 30 days. The
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
 Admin pages: a member's own things (readings):
 
-31. Reading: a feature page in the admin panel is mainly for
+30. Reading: a feature page in the admin panel is mainly for
     configuration and for admin tasks, such as creating and managing
     wallpaper galleries. Content that belongs to people is not managed
     there; that happens through the clients. A feature page may show such
@@ -244,7 +230,7 @@ Admin pages: a member's own things (readings):
 
 Admin pages: people and devices (suggested answers and readings):
 
-89. Reading: the admin panel has no screen for a code from a signed-in
+31. Reading: the admin panel has no screen for a code from a signed-in
     device; the owner describes only codes an admin generates. Whether a
     client app shows a code from a signed-in device is a question for the
     client packages. The people and devices package proves
