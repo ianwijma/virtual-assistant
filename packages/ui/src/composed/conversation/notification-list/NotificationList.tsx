@@ -1,4 +1,10 @@
-import { Alarm, ArrowRight, Check, ClockCountdown } from "@heem/assets/icons";
+import {
+  Alarm,
+  ArrowRight,
+  Check,
+  ClockCountdown,
+  Eye,
+} from "@heem/assets/icons";
 import {
   Children,
   type HTMLAttributes,
@@ -203,6 +209,8 @@ export type NotificationItemProps = Omit<RowProps, "float" | "fresh"> & {
   chip?: boolean;
   /** From 600 up the items are plain cards on a plain page; on a narrow screen glass. */
   plain?: boolean;
+  /** Acknowledge: the first menu item. Give it only for an item that needs no reply. */
+  onAcknowledge?: () => void;
   /** Snooze until later: the menu item and Ctrl L (until tomorrow morning). */
   onSnooze?: () => void;
   /** Mark as settled: the menu item and Ctrl D. */
@@ -231,6 +239,7 @@ const moveReach = 208;
  * by hand (a held touch or a right-click) and the keys Ctrl D and Ctrl L.
  */
 export function NotificationItem({
+  onAcknowledge,
   onSnooze,
   onSettle,
   onMoveTo,
@@ -251,7 +260,7 @@ export function NotificationItem({
   const [beside, setBeside] = useState(true);
   // Choosing Move to closes the menu it is in; the second menu must stay.
   const moving = useRef(false);
-  const acts = Boolean(onSnooze || onSettle || onMoveTo);
+  const acts = Boolean(onAcknowledge || onSnooze || onSettle || onMoveTo);
 
   useEffect(() => () => window.clearTimeout(hold.current.timer), []);
 
@@ -362,6 +371,11 @@ export function NotificationItem({
         className="w-[220px] bg-glass-solid!"
         style={{ right: "var(--s-6)" }}
       >
+        {onAcknowledge ? (
+          <MenuItem icon={<Icon icon={Eye} small />} onSelect={onAcknowledge}>
+            Acknowledge
+          </MenuItem>
+        ) : null}
         {onSnooze ? (
           <MenuItem
             icon={<Icon icon={ClockCountdown} small />}
@@ -431,6 +445,7 @@ function ItemRow({
   ...rest
 }: Omit<
   NotificationItemProps,
+  | "onAcknowledge"
   | "onSnooze"
   | "onSettle"
   | "onMoveTo"

@@ -30,7 +30,8 @@ export type OverviewScreenProps = {
   personId: string;
   /** The time now, in milliseconds. */
   now: number;
-  /** The row menu: snooze (until tomorrow morning), settle, move to a section. */
+  /** The row menu: acknowledge (only a notification that needs no answer), snooze (until tomorrow morning), settle, move to a section. */
+  onAcknowledge?: (notificationId: string) => void;
   onSnooze?: (notificationId: string) => void;
   onSettle?: (notificationId: string) => void;
   onMoveTo?: (notificationId: string, section: Section) => void;
@@ -66,6 +67,7 @@ export function OverviewScreen({
   widthClass,
   personId,
   now,
+  onAcknowledge,
   onSnooze,
   onSettle,
   onMoveTo,
@@ -88,6 +90,14 @@ export function OverviewScreen({
         fresh={!notification.seen_by.includes(personId)}
         onClick={() => {}}
         section={sectionNames[notification.section]}
+        onAcknowledge={
+          onAcknowledge &&
+          !notification.needs_answer &&
+          (notification.owner.type === "household" ||
+            notification.owner.person === personId)
+            ? () => onAcknowledge(notification.notification_id)
+            : undefined
+        }
         onSnooze={onSnooze && (() => onSnooze(notification.notification_id))}
         onSettle={onSettle && (() => onSettle(notification.notification_id))}
         onMoveTo={

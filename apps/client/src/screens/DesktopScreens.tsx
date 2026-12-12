@@ -22,6 +22,7 @@ import { Avatar, type SideBarPerson } from "@heem/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AssistantFigure } from "./AssistantFigure";
 import {
+  acknowledgeAction,
   moveAction,
   sendActed,
   settleAction,
@@ -219,6 +220,7 @@ export function DesktopScreens({
           widthClass={widthClass}
           personId={personId}
           now={now}
+          onAcknowledge={(id) => sendActed(bridge, id, acknowledgeAction)}
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}

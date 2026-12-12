@@ -1,5 +1,8 @@
 import type { Bridge, NotificationAction, Section } from "@heem/bridge";
 
+/** Acknowledge: only for a notification that needs no answer. */
+export const acknowledgeAction: NotificationAction = { type: "acknowledge" };
+
 /** Snooze until tomorrow morning: no `until`, the server chooses. */
 export const snoozeAction: NotificationAction = { type: "snooze" };
 
