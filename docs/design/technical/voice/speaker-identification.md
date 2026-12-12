@@ -174,7 +174,10 @@ Members missed in noise:
   person's name, photo and accent, in `speaker.recognised`; the name is
   the one set on the person's page (see
   [identity and sharing](../server/identity-and-sharing.md#a-persons-profile)). An unrecognised voice that carries on
-  as a guest gets a Guest chip. See [colour](../../visual/colour.md).
+  as a guest gets a Guest chip. Each recognised chip has an id, made for
+  one accepted match. A touch sends `speaker.wrong_match` with that id;
+  the server takes it only from the connection the chip was sent over,
+  while the conversation it was sent in is open, and only once. See [colour](../../visual/colour.md).
 - **The device takes the person's accent** while the conversation lasts,
   and returns to its own or the household's when it ends. An unrecognised
   voice changes nothing. This holds for a household device only; a

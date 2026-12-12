@@ -1385,7 +1385,7 @@ Design: [web-admin](design/technical/clients/web-admin.md), [vault](design/techn
 A building thread. Follow-up to Speaker match: its enrolment stores are in memory and lose everything on a restart.
 
 - The enrolment recordings, the voiceprints and the enrolment attempts stored in database tables, as blobs, in place of the memory store.
-- The wrong-match reports with their wake word snippet, in a table; a snippet is removed with its notice, or after 30 days at the latest.
+- The wrong-match reports with their snippet, the whole utterance that was matched (wake word and request, decision 1523), in a table; a snippet is removed with its notice, or after 30 days at the latest.
 - A person deletes their own recordings and voiceprint in one transaction.
 - A migration folder of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
 
