@@ -351,13 +351,6 @@ pub struct FigureService {
 
 impl FigureService {
     /// Fire `notice` for each assistant whose package was just stored.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the app's start-up wires it in a pull request of its own"
-        )
-    )]
     pub fn with_stored_notice(
         mut self,
         notice: Arc<crate::device_copy::Notice<AssistantId>>,
