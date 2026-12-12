@@ -57,9 +57,10 @@ fails with error 153. Some music videos block embedding.
 
 ## Code to use
 
-Rust crates looked at: opensubsonic 0.7.1, submarine, jellyfin-sdk and
-plex-api. None is mature enough. Plain `reqwest` and `serde` suffice:
-four or five calls per integration, and no new dependency.
+Finding from the research, not a decision: rust crates looked at were
+opensubsonic 0.7.1, submarine, jellyfin-sdk and plex-api. None is mature
+enough. Plain `reqwest` and `serde` suffice: four or five calls per
+integration, and no new dependency.
 
 ## Not verified
 
@@ -118,22 +119,8 @@ Not verified:
 | Whether Spotify would give written approval |
 | Widevine in our webviews |
 
-## Recommendation
-
-1. Build OpenSubsonic and Jellyfin in the first release.
-2. Leave Plex out of the first release: unclear terms, and it needs the
-   cloud.
-3. Build YouTube as video only, through the official player, with the
-   install owner's own key.
-4. Leave Spotify out of the first release: its policy bans an assistant,
-   and no client may be shipped. After it, a client the user adds in a
-   container.
-
-The owner chose all four on 12 December 2026.
-
 ## Open questions
 
 - Which of the three container routes brings Spotify to the media player
   after the first release: Soloist, the desktop client, or go-librespot?
-  The user adds the client; Heem ships only its own side. Question 61 in
-  [the open questions](../../open-questions.md).
+  The user adds the client; Heem ships only its own side.

@@ -195,11 +195,10 @@ Using $delegate, finish only "Research: tag timing" in docs/implementation-packa
 
 ### Research: media sources
 
-Start when: now. Part of stage 5.
+Start when: done. Part of stage 5.
 
-```text
-Using $delegate, finish only "Research: media sources" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design, in a pull request ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
+No thread. The owner chose from the finding, and it is recorded in
+[media sources](design/technical/media-sources.md).
 
 ### Design: overview and timeline screens
 
@@ -907,7 +906,8 @@ Using $delegate, finish only the work package "Shared screens on the phone" in d
 
 Start when: these are merged: Timers and reminders, Timer and list
 messages, Notifications wired in the server; and the owner has answered
-open question 24 on its "Owns" and "Done when". Part of stage 4.
+the open question on its "Owns" and "Done when" under To confirm. Part
+of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Timers follow-up" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

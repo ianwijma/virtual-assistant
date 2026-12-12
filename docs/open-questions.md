@@ -216,9 +216,9 @@ the owner.
     (decision 1196).
     (from 3. Later) [timers]
 
-24. Reading: platforms other than the self-hosted servers and YouTube,
-    and Spotify too, come to the media player after the first release,
-    not in it. The rest of the media player answer is decisions 1207,
+24. Reading: platforms other than the self-hosted servers, YouTube, Plex
+    and Spotify come to the media player after the first release, not in
+    it. The rest of the media player answer is decisions 1207,
     1208 and 1522 to 1525.
     [a2ui], [packages]
 

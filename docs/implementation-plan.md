@@ -405,9 +405,9 @@ Each is also in [the open questions list](open-questions.md).
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
-- Reading: platforms other than the self-hosted servers and YouTube
-  come to the media player after the first release (decisions 1207,
-  1208 and 1522 to 1525 settle the rest). Also in
+- Reading: platforms other than the self-hosted servers, YouTube, Plex
+  and Spotify come to the media player after the first release, not in
+  it (decisions 1207, 1208 and 1522 to 1525 settle the rest). Also in
   [a2ui](design/technical/a2ui.md).
 - Reading: a device that is not yet registered reads the rooms list
   only once its code or invite is accepted. Also in

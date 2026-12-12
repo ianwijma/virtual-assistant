@@ -350,9 +350,9 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Reading: platforms other than the self-hosted servers and YouTube,
-  and Spotify too, come to the media player after the first release,
-  not in it.
+- Reading: platforms other than the self-hosted servers, YouTube, Plex
+  and Spotify come to the media player after the first release, not in
+  it.
 - Which of the three container routes brings Spotify to the media
   player after the first release: Soloist, the desktop client, or
   go-librespot? The user adds the client; Heem ships only its own side.
