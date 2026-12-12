@@ -25,7 +25,7 @@ export const MEMBER_DESTINATIONS: Destination[] = [
   { name: PROFILE, icon: UserCircle, summary: "Your own page." },
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
-  // No feature pages (Timers, Lists, Notifications) for a member for now (decision 1535).
+  // No feature pages (Timers, Lists, Notifications) for a member for now (decision 1539).
   { name: OWN_SETTINGS, icon: GearSix, summary: "Your own settings." },
 ];
 

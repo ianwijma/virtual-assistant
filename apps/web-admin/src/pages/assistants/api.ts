@@ -154,7 +154,7 @@ function toDraft(
     name: assistant.assistantName,
     language: assistant.language,
     // Only a household assistant can be a guest assistant; a person's own
-    // assistant never is (decision 1532).
+    // assistant never is (decision 1536).
     serves_guests:
       assistant.owner.kind === "household"
         ? (base?.serves_guests ?? false)

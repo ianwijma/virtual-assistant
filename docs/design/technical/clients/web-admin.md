@@ -88,7 +88,7 @@ state of the screen, and every visit loads from the server.
   member's own pages (profile, own settings, own devices and own
   assistants) are built, and the panel does not refuse a person who is
   not an admin (decisions 1091 and 1092). A member sees no feature pages
-  (decision 1535). A member who
+  (decision 1539). A member who
   is not an admin uses the same admin pages. What they have no access to
   is left out: pages, list entries, fields and actions. There is no
   separate design for a member's pages (decision 1093). The pages are
@@ -130,7 +130,7 @@ state of the screen, and every visit loads from the server.
   in a later package. The server leaves the voice assignment snapshot
   (the household assistant's id, name and wake phrases) out for
   admin-panel sessions, so a member's panel never receives it; voice
-  devices keep it (decision 1537). The settings search finds only the settings that the member
+  devices keep it (decision 1541). The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The

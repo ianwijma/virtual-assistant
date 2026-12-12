@@ -72,7 +72,7 @@ fn new_assistant(draft: AssistantDraft) -> Result<NewAssistant, ()> {
     Ok(NewAssistant {
         name: draft.name,
         language: draft.language,
-        // An assistant with a person owner is never a guest assistant (decision 1532).
+        // An assistant with a person owner is never a guest assistant (decision 1536).
         serves_guests: draft.serves_guests && owner_of(&draft.owner).is_none(),
         owner: owner_of(&draft.owner),
         shared_with_household: draft.shared_with_household,
@@ -417,7 +417,7 @@ impl Admin {
         if !admin_only(actor) {
             let all = self.assistants.list()?;
             if !all.iter().any(|assistant| assistant.owner.is_none()) {
-                // Nothing to copy the provider and model from (decision 1538).
+                // Nothing to copy the provider and model from (decision 1542).
                 self.deny(actor, re, NO_HOUSEHOLD_ASSISTANT);
                 return Ok(());
             }
@@ -652,7 +652,7 @@ impl Admin {
             required_owner.as_ref(),
             |current| {
                 let mut new = NewAssistant::from(current.clone());
-                // An assistant with a person owner is never a guest assistant (decision 1532).
+                // An assistant with a person owner is never a guest assistant (decision 1536).
                 new.serves_guests = new.serves_guests && owner.is_none();
                 new.owner = owner;
                 new.devices = merged_devices(&current.devices, devices, &shown);
