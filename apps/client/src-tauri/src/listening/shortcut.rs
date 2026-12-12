@@ -1,19 +1,20 @@
-//! Push-to-talk on a global shortcut: the microphone is open while the keys
-//! are held. How the key is taken depends on the desktop, chosen once at
+//! Push-to-talk on global shortcuts: the microphone is open while any of the
+//! keys is held. How the keys are taken depends on the desktop, chosen once at
 //! start-up:
 //!
-//! - Windows, macOS and Linux on X11: the app registers the key itself, with
+//! - Windows, macOS and Linux on X11: the app registers each key itself, with
 //!   the Tauri plugin.
 //! - Linux on Wayland: the GlobalShortcuts portal ([`super::portal`]).
-//! - Other Linux desktops (a command bound in the desktop's own settings): not
-//!   built yet.
+//! - Any desktop: a command bound in the desktop's own settings runs the app
+//!   with `--toggle-microphone`, which opens or closes the microphone
+//!   ([`super::ListeningControl::toggle_microphone`]).
 
 use std::str::FromStr;
 
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-use super::ListeningControl;
+use super::{KeyChoice, ListeningControl};
 
 /// The shortcut a text names. Two or more keys together are needed, never a
 /// single letter, so typing cannot open the microphone.
@@ -25,11 +26,11 @@ fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
-/// How the push-to-talk key is taken on this desktop.
+/// How the push-to-talk keys are taken on this desktop.
 pub enum PushToTalkKeys {
-    /// The app registers the key itself, with the Tauri plugin.
+    /// The app registers the keys itself, with the Tauri plugin.
     Plugin,
-    /// The desktop's GlobalShortcuts portal holds the key (Wayland).
+    /// The desktop's GlobalShortcuts portal holds the keys (Wayland).
     #[cfg(target_os = "linux")]
     Portal(super::portal::PortalKeys),
 }
@@ -47,65 +48,98 @@ impl PushToTalkKeys {
         Self::Plugin
     }
 
-    /// Take the stored key at start-up. A key that cannot be taken is logged
-    /// and left. The portal may wait for the person, so it runs in the
-    /// background.
-    pub fn start(&self, app: &AppHandle, control: &ListeningControl, key: &str) {
+    /// Who picks the keys: the app, or the desktop's own dialog.
+    pub fn key_choice(&self) -> KeyChoice {
         match self {
-            Self::Plugin => {
-                if let Err(error) = register_push_to_talk(app, control, key) {
-                    eprintln!("heem: could not set the push-to-talk key {key}: {error}");
-                }
-            }
+            Self::Plugin => KeyChoice::InApp,
+            #[cfg(target_os = "linux")]
+            Self::Portal(_) => KeyChoice::SystemDialog,
+        }
+    }
+
+    /// Take the stored keys at start-up. A key that cannot be taken is logged
+    /// and shows in the status. The portal may wait for the person, so it runs
+    /// in the background.
+    pub fn start(&self, app: &AppHandle, control: &ListeningControl) {
+        let keys = control.setting().push_to_talk_keys;
+        match self {
+            Self::Plugin => register_all(app, control, &keys),
             #[cfg(target_os = "linux")]
             Self::Portal(_) => {
-                let (app, control, key) = (app.clone(), control.clone(), key.to_owned());
+                let (app, control) = (app.clone(), control.clone());
                 tauri::async_runtime::spawn(async move {
-                    let keys = tauri::Manager::state::<PushToTalkKeys>(&app);
-                    if let Err(error) = keys.bind_portal(&control, &key).await {
-                        eprintln!("heem: could not set the push-to-talk key {key}: {error}");
-                    }
+                    let shortcuts = tauri::Manager::state::<PushToTalkKeys>(&app);
+                    shortcuts.bind_portal(&control, &keys).await;
                 });
             }
         }
     }
 
     #[cfg(target_os = "linux")]
-    async fn bind_portal(&self, control: &ListeningControl, key: &str) -> Result<(), String> {
-        match self {
-            Self::Portal(portal) => {
-                checked_key_combination(key)?;
-                portal.bind(control, key).await
+    async fn bind_portal(&self, control: &ListeningControl, keys: &[String]) {
+        let Self::Portal(portal) = self else {
+            return;
+        };
+        let failed = match portal.bind(control, keys).await {
+            Ok(()) => Vec::new(),
+            Err(error) => {
+                eprintln!("heem: could not set the push-to-talk keys: {error}");
+                keys.to_vec()
             }
-            Self::Plugin => Err("not a portal session".to_owned()),
-        }
+        };
+        control.set_unregistered_keys(failed);
     }
 
-    /// Change the push-to-talk key (None clears it). The new key is taken
-    /// before it is kept; when it cannot be, the old key stays.
+    /// Change the push-to-talk keys (an empty list clears them). Every key is
+    /// checked first: one that does not parse is an error and nothing
+    /// changes. Then the old keys are dropped and the new ones registered. The
+    /// list is kept whole, also the keys that could not be registered: those
+    /// show in the status.
     pub async fn set(
         &self,
         app: &AppHandle,
         control: &ListeningControl,
-        key: Option<String>,
+        keys: Vec<String>,
     ) -> Result<(), String> {
-        match self {
-            Self::Plugin => set_push_to_talk_key(app, control, key),
-            #[cfg(target_os = "linux")]
-            Self::Portal(portal) => {
-                match key.as_deref() {
-                    Some(key) => {
-                        checked_key_combination(key)?;
-                        portal.bind(control, key).await?;
-                    }
-                    None => portal.clear(control).await,
-                }
-                control
-                    .keep_push_to_talk_key(key.as_deref())
-                    .map_err(|error| error.to_string())
+        let mut unique: Vec<String> = Vec::new();
+        for key in keys {
+            checked_key_combination(&key)?;
+            if !unique.contains(&key) {
+                unique.push(key);
             }
         }
+        let old_keys = control.setting().push_to_talk_keys;
+        control
+            .keep_push_to_talk_keys(&unique)
+            .map_err(|error| error.to_string())?;
+        match self {
+            Self::Plugin => {
+                for old_key in &old_keys {
+                    if let Ok(shortcut) = checked_key_combination(old_key) {
+                        // An old key that is already gone is no error.
+                        let _ = app.global_shortcut().unregister(shortcut);
+                    }
+                }
+                register_all(app, control, &unique);
+            }
+            #[cfg(target_os = "linux")]
+            Self::Portal(_) => self.bind_portal(control, &unique).await,
+        }
+        Ok(())
     }
+}
+
+/// Register every key with the plugin; the ones that fail are logged and go
+/// into the status.
+fn register_all(app: &AppHandle, control: &ListeningControl, keys: &[String]) {
+    let mut failed = Vec::new();
+    for key in keys {
+        if let Err(error) = register_push_to_talk(app, control, key) {
+            eprintln!("heem: could not set the push-to-talk key {key}: {error}");
+            failed.push(key.clone());
+        }
+    }
+    control.set_unregistered_keys(failed);
 }
 
 /// Make the key hold the microphone open while it is pressed. A key that
@@ -118,43 +152,11 @@ fn register_push_to_talk(
 ) -> Result<(), String> {
     let shortcut = checked_key_combination(key)?;
     let control = control.clone();
+    let key = key.to_owned();
     app.global_shortcut()
         .on_shortcut(shortcut, move |_app, _shortcut, event| {
-            control.push_to_talk(event.state == ShortcutState::Pressed);
+            control.push_to_talk(&key, event.state == ShortcutState::Pressed);
         })
-        .map_err(|error| error.to_string())
-}
-
-/// Change the push-to-talk key (None clears it). The new key is registered
-/// before it is kept; when it cannot be, the old key stays.
-fn set_push_to_talk_key(
-    app: &AppHandle,
-    control: &ListeningControl,
-    key: Option<String>,
-) -> Result<(), String> {
-    if let Some(key) = key.as_deref() {
-        checked_key_combination(key)?;
-    }
-    let old_key = control.setting().push_to_talk_key;
-    let old_shortcut = old_key
-        .as_deref()
-        .and_then(|text| checked_key_combination(text).ok());
-    if let Some(old_shortcut) = old_shortcut {
-        // An old key that is already gone is no error.
-        let _ = app.global_shortcut().unregister(old_shortcut);
-    }
-    // A key held down at the change no longer counts.
-    control.push_to_talk(false);
-    if let Some(key) = key.as_deref()
-        && let Err(error) = register_push_to_talk(app, control, key)
-    {
-        if let Some(old_key) = old_key.as_deref() {
-            let _ = register_push_to_talk(app, control, old_key);
-        }
-        return Err(error);
-    }
-    control
-        .keep_push_to_talk_key(key.as_deref())
         .map_err(|error| error.to_string())
 }
 

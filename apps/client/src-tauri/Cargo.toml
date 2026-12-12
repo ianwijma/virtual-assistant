@@ -37,6 +37,7 @@ tauri = { version = "2.13.0", features = [] }
 heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
 mdns-sd = { version = "0.22.1", default-features = false }
 tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-single-instance = "2.5.5"
 
 # The lock state of the computer is read from the system bus. Wayland has no
 # global keys for an app, so push-to-talk asks the GlobalShortcuts portal.

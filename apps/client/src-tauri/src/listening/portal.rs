@@ -14,8 +14,11 @@ use tauri::async_runtime::JoinHandle;
 
 use super::ListeningControl;
 
-/// The one shortcut this app asks the portal for.
-const PUSH_TO_TALK_ID: &str = "push-to-talk";
+/// The id of the shortcut the portal is asked for, for the key at `index`
+/// (counted from 0): `push-to-talk-1`, `push-to-talk-2`, and so on.
+fn push_to_talk_id(index: usize) -> String {
+    format!("push-to-talk-{}", index + 1)
+}
 
 /// The app id the portal knows this app by (`identifier` in `tauri.conf.json`).
 const APP_ID: &str = "app.heem.client";
@@ -27,17 +30,19 @@ pub enum PortalEvent {
     Deactivated { shortcut_id: String },
 }
 
-/// Hold the microphone open while the push-to-talk shortcut is active. Other
-/// shortcuts are ignored.
-pub fn on_portal_event(control: &ListeningControl, event: PortalEvent) {
-    match event {
-        PortalEvent::Activated { shortcut_id } if shortcut_id == PUSH_TO_TALK_ID => {
-            control.push_to_talk(true);
-        }
-        PortalEvent::Deactivated { shortcut_id } if shortcut_id == PUSH_TO_TALK_ID => {
-            control.push_to_talk(false);
-        }
-        _ => {}
+/// Hold the microphone open while a push-to-talk shortcut is active. `keys`
+/// are the keys asked for, in the order of their ids. Other shortcuts are
+/// ignored.
+pub fn on_portal_event(control: &ListeningControl, keys: &[String], event: PortalEvent) {
+    let (shortcut_id, held) = match event {
+        PortalEvent::Activated { shortcut_id } => (shortcut_id, true),
+        PortalEvent::Deactivated { shortcut_id } => (shortcut_id, false),
+    };
+    if let Some(key) = (0..keys.len())
+        .find(|&index| push_to_talk_id(index) == shortcut_id)
+        .map(|index| &keys[index])
+    {
+        control.push_to_talk(key, held);
     }
 }
 
@@ -146,53 +151,40 @@ impl OpenSession {
     }
 }
 
-/// The push-to-talk key held in a portal session.
+/// The push-to-talk keys held in a portal session.
 #[derive(Default)]
 pub struct PortalKeys {
-    open: Mutex<Option<(String, OpenSession)>>,
+    open: Mutex<Option<OpenSession>>,
 }
 
 impl PortalKeys {
-    /// Make `key` the push-to-talk key: the old session is closed, a new one is
-    /// opened and the key asked for. When that fails, the old key is asked for
-    /// again and the error comes back.
-    pub async fn bind(&self, control: &ListeningControl, key: &str) -> Result<(), String> {
-        let trigger = xdg_trigger(key)?;
+    /// Make `keys` the push-to-talk keys: the old session is closed, a new one
+    /// is opened and one shortcut asked for per key. An empty list leaves no
+    /// session. When the portal fails, no key is held and the error comes
+    /// back.
+    pub async fn bind(&self, control: &ListeningControl, keys: &[String]) -> Result<(), String> {
+        let triggers = keys
+            .iter()
+            .map(|key| xdg_trigger(key))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut open = self.open.lock().await;
-        let old_key = open.as_ref().map(|(old_key, _)| old_key.clone());
-        if let Some((_, old)) = open.take() {
+        if let Some(old) = open.take() {
             old.close().await;
         }
-        // A key held down at the change no longer counts.
-        control.push_to_talk(false);
-        match open_session(control, &trigger).await {
-            Ok(session) => {
-                *open = Some((key.to_owned(), session));
-                Ok(())
-            }
-            Err(error) => {
-                if let Some(old_key) = old_key
-                    && let Ok(old_trigger) = xdg_trigger(&old_key)
-                    && let Ok(session) = open_session(control, &old_trigger).await
-                {
-                    *open = Some((old_key, session));
-                }
-                Err(error)
-            }
+        if triggers.is_empty() {
+            return Ok(());
         }
-    }
-
-    /// Close the session: no push-to-talk key.
-    pub async fn clear(&self, control: &ListeningControl) {
-        if let Some((_, old)) = self.open.lock().await.take() {
-            old.close().await;
-        }
-        control.push_to_talk(false);
+        *open = Some(open_session(control, keys, &triggers).await?);
+        Ok(())
     }
 }
 
-/// Create a session, ask for the one shortcut and listen to it.
-async fn open_session(control: &ListeningControl, trigger: &str) -> Result<OpenSession, String> {
+/// Create a session, ask for one shortcut per key and listen to them.
+async fn open_session(
+    control: &ListeningControl,
+    keys: &[String],
+    triggers: &[String],
+) -> Result<OpenSession, String> {
     let connection = zbus::Connection::session()
         .await
         .map_err(|error| format!("no session bus: {error}"))?;
@@ -228,9 +220,16 @@ async fn open_session(control: &ListeningControl, trigger: &str) -> Result<OpenS
         .map(|signal| PortalEvent::Deactivated {
             shortcut_id: signal.shortcut_id().to_owned(),
         });
-    let shortcut = NewShortcut::new(PUSH_TO_TALK_ID, "Push to talk").preferred_trigger(trigger);
+    let shortcuts = triggers
+        .iter()
+        .enumerate()
+        .map(|(index, trigger)| {
+            NewShortcut::new(push_to_talk_id(index), "Push to talk")
+                .preferred_trigger(trigger.as_str())
+        })
+        .collect::<Vec<_>>();
     let bound = match portal
-        .bind_shortcuts(&session, &[shortcut], None, Default::default())
+        .bind_shortcuts(&session, &shortcuts, None, Default::default())
         .await
         .map_err(|error| error.to_string())
         .and_then(|request| request.response().map_err(|error| error.to_string()))
@@ -246,11 +245,11 @@ async fn open_session(control: &ListeningControl, trigger: &str) -> Result<OpenS
         }
     };
     drop(bound);
-    let control = control.clone();
+    let (control, keys) = (control.clone(), keys.to_vec());
     let mut events = Box::pin(futures::stream::select(activated, deactivated));
     let listener = tauri::async_runtime::spawn(async move {
         while let Some(event) = events.next().await {
-            on_portal_event(&control, event);
+            on_portal_event(&control, &keys, event);
         }
     });
     Ok(OpenSession { session, listener })

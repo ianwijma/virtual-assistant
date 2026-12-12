@@ -16,6 +16,8 @@ use crate::voice::tests::{
 };
 
 const KEY: &str = "Control+Shift+Space";
+#[cfg(target_os = "linux")]
+const OTHER_KEY: &str = "Control+Alt+KeyH";
 
 /// A desk through the app with its listening control, both off.
 async fn desk_with_control() -> (Desk, ListeningControl) {
@@ -52,12 +54,12 @@ async fn always_listening_on_and_unlocked_gets_the_reply_on_the_speaker() {
 async fn push_to_talk_held_gets_the_reply_on_the_speaker() {
     let (desk, control) = desk_with_control().await;
     control.on_lock_changed(false);
-    control.push_to_talk(true);
+    control.push_to_talk(KEY, true);
     desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
 
     // The key is held through the reply.
     answer_plays_out(&desk).await;
-    control.push_to_talk(false);
+    control.push_to_talk(KEY, false);
     desk.server.shutdown().await;
 }
 
@@ -79,7 +81,7 @@ async fn with_both_off_or_locked_no_audio_leaves_the_device() {
     // Always listening, but the computer is locked.
     control.on_lock_changed(true);
     control.set_always_listening(true).unwrap();
-    control.push_to_talk(true);
+    control.push_to_talk(KEY, true);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(nothing_left_the_device(), "locked");
 
@@ -88,6 +90,70 @@ async fn with_both_off_or_locked_no_audio_leaves_the_device() {
         wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
         "unlocking opens the microphone"
     );
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_microphone_is_open_while_any_of_two_keys_is_held() {
+    let (desk, control) = desk_with_control().await;
+    control.on_lock_changed(false);
+    let open = || control.state().microphone_on;
+
+    control.push_to_talk("Control+A", true);
+    control.push_to_talk("Control+B", true);
+    assert!(open());
+    control.push_to_talk("Control+A", false);
+    assert!(open(), "the other key is still held");
+    control.push_to_talk("Control+B", false);
+    assert!(!open());
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_toggle_opens_and_closes_and_locking_clears_it() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    control.on_lock_changed(false);
+
+    control.toggle_microphone();
+    assert!(open());
+    control.toggle_microphone();
+    assert!(!open());
+
+    control.toggle_microphone();
+    control.on_lock_changed(true);
+    assert!(!open());
+    control.on_lock_changed(false);
+    assert!(!open(), "the toggle does not come back at unlock");
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_status_tells_whether_the_lock_state_is_known() {
+    let (desk, control) = desk_with_control().await;
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = heard.clone();
+    control.set_notifier(std::sync::Arc::new(move |status| {
+        sink.lock().unwrap().push(status);
+    }));
+    assert!(!control.status().lock_state_known);
+
+    control.on_lock_changed(false);
+    assert!(control.status().lock_state_known);
+    control.on_lock_unreadable();
+    assert!(!control.status().lock_state_known);
+    assert!(
+        !control.state().microphone_on,
+        "unreadable counts as locked"
+    );
+
+    let known: Vec<bool> = heard
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|status| status.lock_state_known)
+        .collect();
+    assert_eq!(known, [false, true, false], "every change was sent");
     desk.server.shutdown().await;
 }
 
@@ -105,25 +171,26 @@ async fn the_portal_shortcut_holds_the_microphone_open() {
     };
     let (desk, control) = desk_with_control().await;
     control.on_lock_changed(false);
+    let keys = vec![KEY.to_owned(), OTHER_KEY.to_owned()];
 
     // Another shortcut does nothing.
-    on_portal_event(&control, event(true, "something-else"));
+    on_portal_event(&control, &keys, event(true, "something-else"));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(desk.room.state().opens, 0);
 
-    on_portal_event(&control, event(true, "push-to-talk"));
+    on_portal_event(&control, &keys, event(true, "push-to-talk-1"));
     assert!(
         wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
         "pressing the key opens the microphone"
     );
-    assert!(control.state().push_to_talk_held, "the key is held");
-    on_portal_event(&control, event(false, "something-else"));
+    assert!(control.state().held_keys.contains(KEY), "the key is held");
+    on_portal_event(&control, &keys, event(false, "something-else"));
     assert!(
-        control.state().push_to_talk_held,
+        control.state().held_keys.contains(KEY),
         "another shortcut does not let go"
     );
-    on_portal_event(&control, event(false, "push-to-talk"));
-    assert!(!control.state().push_to_talk_held, "letting go closes it");
+    on_portal_event(&control, &keys, event(false, "push-to-talk-1"));
+    assert!(control.state().held_keys.is_empty(), "letting go closes it");
     desk.server.shutdown().await;
 }
 
@@ -194,12 +261,12 @@ async fn real_models_always_listening_on_gets_the_reply_on_the_speaker() {
 async fn real_models_push_to_talk_held_gets_the_reply_on_the_speaker() {
     let (desk, control, recording) = real_desk_with_control().await;
     control.on_lock_changed(false);
-    control.push_to_talk(true);
+    control.push_to_talk(KEY, true);
     desk.room.person_plays(&recording);
 
     // The key is held through the reply.
     real_reply_plays_on_the_speaker(&desk).await;
-    control.push_to_talk(false);
+    control.push_to_talk(KEY, false);
     desk.server.shutdown().await;
 }
 
@@ -232,7 +299,7 @@ async fn real_models_with_both_off_or_locked_no_audio_leaves_the_device() {
     // Always listening and the key held, but the computer is locked.
     control.on_lock_changed(true);
     control.set_always_listening(true).unwrap();
-    control.push_to_talk(true);
+    control.push_to_talk(KEY, true);
     desk.room.person_plays(&recording);
     recording_played_out(&desk).await;
     assert!(nothing_left_the_device(), "locked");
@@ -243,7 +310,7 @@ async fn real_models_with_both_off_or_locked_no_audio_leaves_the_device() {
     control.on_lock_changed(false);
     desk.room.person_plays(&recording);
     real_reply_plays_on_the_speaker(&desk).await;
-    control.push_to_talk(false);
+    control.push_to_talk(KEY, false);
     desk.server.shutdown().await;
 }
 
@@ -251,7 +318,7 @@ async fn real_models_with_both_off_or_locked_no_audio_leaves_the_device() {
 async fn the_setting_survives_a_restart() {
     let (desk, control) = desk_with_control().await;
     control.set_always_listening(true).unwrap();
-    control.keep_push_to_talk_key(Some(KEY)).unwrap();
+    control.keep_push_to_talk_keys(&[KEY.to_owned()]).unwrap();
     drop(control);
 
     // The app starts again on the same data folder.
@@ -260,7 +327,7 @@ async fn the_setting_survives_a_restart() {
     let control = ListeningControl::start(store, desk.switch.clone()).unwrap();
     let setting = control.setting();
     assert!(setting.always_listening_on);
-    assert_eq!(setting.push_to_talk_key.as_deref(), Some(KEY));
+    assert_eq!(setting.push_to_talk_keys, [KEY]);
 
     // Until the computer is known unlocked the microphone stays closed.
     tokio::time::sleep(Duration::from_millis(300)).await;

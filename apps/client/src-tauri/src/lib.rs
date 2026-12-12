@@ -354,7 +354,20 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First of the plugins: a second start hands its command line to this
+    // process and quits. `--toggle-microphone` opens or closes the microphone.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        if argv
+            .iter()
+            .any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG)
+            && let Some(control) = app.try_state::<listening::ListeningControl>()
+        {
+            control.toggle_microphone();
+        }
+    }));
+    let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
             let bridge = if fake {
@@ -362,6 +375,13 @@ pub fn run() {
             } else {
                 relay_bridge(app)?
             };
+            // The first start itself may carry the flag.
+            #[cfg(desktop)]
+            if std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG)
+                && let Some(control) = app.try_state::<listening::ListeningControl>()
+            {
+                control.toggle_microphone();
+            }
             heem_bridge::tauri::attach(app.handle(), bridge);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()));
             #[cfg(desktop)]
@@ -386,7 +406,7 @@ pub fn run() {
         discovery::discovery_stop,
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
-        listening::commands::listening_set_push_to_talk_key
+        listening::commands::listening_set_push_to_talk_keys
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![

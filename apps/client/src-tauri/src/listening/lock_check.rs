@@ -52,7 +52,7 @@ mod linux {
         let spawned = std::thread::Builder::new()
             .name("heem-lock-check".to_owned())
             .spawn(move || {
-                let mut reported: Option<bool> = None;
+                let mut reported: Option<Option<bool>> = None;
                 let mut failed_before = false;
                 let mut connection: Option<Connection> = None;
                 loop {
@@ -60,19 +60,22 @@ mod linux {
                     let locked = match read_locked(&mut connection) {
                         Ok(locked) => {
                             failed_before = false;
-                            locked
+                            Some(locked)
                         }
                         Err(error) => {
                             if !failed_before {
                                 eprintln!("heem: could not read the lock state: {error}");
                                 failed_before = true;
                             }
-                            true
+                            None
                         }
                     };
                     if reported != Some(locked) {
                         reported = Some(locked);
-                        control.on_lock_changed(locked);
+                        match locked {
+                            Some(locked) => control.on_lock_changed(locked),
+                            None => control.on_lock_unreadable(),
+                        }
                     }
                     std::thread::sleep(POLL);
                 }

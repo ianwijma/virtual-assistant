@@ -1,16 +1,19 @@
-//! When the desktop's microphone is open. The person chooses two ways to
-//! listen: always (off at first), and push-to-talk on a global shortcut (no
-//! key at first), which holds the microphone open while it is pressed. The
+//! When the desktop's microphone is open. The person chooses ways to listen:
+//! always (off at first), push-to-talk on one or more global shortcuts (none
+//! at first), which hold the microphone open while one is pressed, and a
+//! command line flag that opens or closes it each time it is used. The
 //! microphone is open only while the computer is known to be unlocked and one
-//! of the two asks for it. A lock state that is not known counts as locked.
+//! of these asks for it. A lock state that is not known counts as locked.
 //!
 //! The setting is kept in the device store ([`store`]). The controller here is
 //! free of devices: the lock check ([`lock_check`]) and the global shortcut
 //! ([`shortcut`]) tell it what happened, and it switches the voice's
-//! [`ListeningSwitch`]. The settings screen will reach it through
-//! [`commands`].
+//! [`ListeningSwitch`]. The settings screen reaches it through [`commands`]
+//! and hears of every change through a notifier, which the app turns into the
+//! `heem-listening:status` event.
 
 pub mod commands;
+pub mod desktop_file;
 mod lock_check;
 #[cfg(target_os = "linux")]
 mod portal;
@@ -19,30 +22,84 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use heem_core::ports::PortError;
-use tauri::{AppHandle, Manager};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
 
 pub use store::ListeningSetting;
 
 use crate::storage::DeviceStore;
 use crate::voice::ListeningSwitch;
 
+/// The event the page hears when the status changes.
+const STATUS_EVENT: &str = "heem-listening:status";
+
+/// Who picks the push-to-talk keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KeyChoice {
+    /// The app takes the keys itself.
+    InApp,
+    /// The desktop's own dialog confirms the keys (the portal).
+    SystemDialog,
+}
+
+/// What the listening page shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListeningStatus {
+    pub always_listening_on: bool,
+    pub push_to_talk_keys: Vec<String>,
+    /// Kept keys that the desktop did not register.
+    pub unregistered_keys: Vec<String>,
+    /// Whether the lock state could be read.
+    pub lock_state_known: bool,
+    pub key_choice: KeyChoice,
+}
+
+/// Told of every change of the status.
+type Notifier = Arc<dyn Fn(ListeningStatus) + Send + Sync>;
+
 /// What decides whether the microphone is open.
 struct ListeningState {
     /// The person's setting: listen always.
     always_listening_on: bool,
-    /// The push-to-talk key that is kept, if any.
-    push_to_talk_key: Option<String>,
-    /// Whether the push-to-talk key is held down now.
-    push_to_talk_held: bool,
+    /// The push-to-talk keys that are kept.
+    push_to_talk_keys: Vec<String>,
+    /// Kept keys that could not be registered.
+    unregistered_keys: Vec<String>,
+    /// The push-to-talk keys held down now.
+    held_keys: HashSet<String>,
+    /// Whether the microphone was opened by the toggle command and not yet
+    /// closed by it.
+    toggled_open: bool,
     /// Whether the computer is known to be unlocked. False until the lock
     /// check says so.
     unlocked: bool,
+    /// Whether the lock state could be read the last time.
+    lock_state_known: bool,
+    key_choice: KeyChoice,
     /// What the voice was last told.
     microphone_on: bool,
+    notifier: Option<Notifier>,
+    /// What the notifier heard last.
+    notified: Option<ListeningStatus>,
+}
+
+impl ListeningState {
+    fn status(&self) -> ListeningStatus {
+        ListeningStatus {
+            always_listening_on: self.always_listening_on,
+            push_to_talk_keys: self.push_to_talk_keys.clone(),
+            unregistered_keys: self.unregistered_keys.clone(),
+            lock_state_known: self.lock_state_known,
+            key_choice: self.key_choice,
+        }
+    }
 }
 
 /// Decides when the microphone is open and keeps the setting. Clones share
@@ -64,10 +121,16 @@ impl ListeningControl {
             switch,
             state: Arc::new(Mutex::new(ListeningState {
                 always_listening_on: setting.always_listening_on,
-                push_to_talk_key: setting.push_to_talk_key,
-                push_to_talk_held: false,
+                push_to_talk_keys: setting.push_to_talk_keys,
+                unregistered_keys: Vec::new(),
+                held_keys: HashSet::new(),
+                toggled_open: false,
                 unlocked: false,
+                lock_state_known: false,
+                key_choice: KeyChoice::InApp,
                 microphone_on: false,
+                notifier: None,
+                notified: None,
             })),
         })
     }
@@ -81,8 +144,26 @@ impl ListeningControl {
         let state = self.state();
         ListeningSetting {
             always_listening_on: state.always_listening_on,
-            push_to_talk_key: state.push_to_talk_key.clone(),
+            push_to_talk_keys: state.push_to_talk_keys.clone(),
         }
+    }
+
+    /// What the listening page shows, as it is now.
+    pub fn status(&self) -> ListeningStatus {
+        self.state().status()
+    }
+
+    /// Tell `notifier` of every change of the status from now on.
+    pub fn set_notifier(&self, notifier: Notifier) {
+        let mut state = self.state();
+        state.notifier = Some(notifier);
+        self.notify(&mut state);
+    }
+
+    fn set_key_choice(&self, key_choice: KeyChoice) {
+        let mut state = self.state();
+        state.key_choice = key_choice;
+        self.notify(&mut state);
     }
 
     /// Switch listening always on or off: kept first, then applied.
@@ -94,33 +175,86 @@ impl ListeningControl {
         Ok(())
     }
 
-    /// Keep the push-to-talk key (None clears it).
-    fn keep_push_to_talk_key(&self, key: Option<&str>) -> Result<(), PortError> {
-        store::write_push_to_talk_key(&self.store, key, now_ms())?;
-        self.state().push_to_talk_key = key.map(str::to_owned);
+    /// Keep the push-to-talk keys. Keys held down no longer count, and none
+    /// is known to be unregistered until the registering says so.
+    fn keep_push_to_talk_keys(&self, keys: &[String]) -> Result<(), PortError> {
+        store::write_push_to_talk_keys(&self.store, keys, now_ms())?;
+        let kept = store::read_listening_setting(&self.store)?.push_to_talk_keys;
+        let mut state = self.state();
+        state.push_to_talk_keys = kept;
+        state.unregistered_keys.clear();
+        state.held_keys.clear();
+        self.apply(&mut state);
         Ok(())
     }
 
-    /// The push-to-talk key was pressed (`held`) or let go.
-    pub fn push_to_talk(&self, held: bool) {
+    /// These kept keys could not be registered.
+    fn set_unregistered_keys(&self, keys: Vec<String>) {
         let mut state = self.state();
-        state.push_to_talk_held = held;
+        state.unregistered_keys = keys;
+        self.notify(&mut state);
+    }
+
+    /// The push-to-talk `key` was pressed (`held`) or let go.
+    pub fn push_to_talk(&self, key: &str, held: bool) {
+        let mut state = self.state();
+        if held {
+            state.held_keys.insert(key.to_owned());
+        } else {
+            state.held_keys.remove(key);
+        }
         self.apply(&mut state);
     }
 
-    /// The computer was locked or unlocked.
+    /// The toggle command was used: the microphone opens, or closes when the
+    /// last use opened it.
+    pub fn toggle_microphone(&self) {
+        let mut state = self.state();
+        state.toggled_open = !state.toggled_open;
+        self.apply(&mut state);
+    }
+
+    /// The computer was locked or unlocked. Locking drops the toggle, so the
+    /// microphone does not open again at unlock.
     pub fn on_lock_changed(&self, locked: bool) {
         let mut state = self.state();
         state.unlocked = !locked;
+        state.lock_state_known = true;
+        if locked {
+            state.toggled_open = false;
+        }
         self.apply(&mut state);
     }
 
-    /// Tell the voice when the microphone has to change.
+    /// The lock state could not be read: the computer counts as locked.
+    pub fn on_lock_unreadable(&self) {
+        let mut state = self.state();
+        state.unlocked = false;
+        state.lock_state_known = false;
+        state.toggled_open = false;
+        self.apply(&mut state);
+    }
+
+    /// Tell the voice when the microphone has to change, and the notifier when
+    /// the status has.
     fn apply(&self, state: &mut ListeningState) {
-        let wanted = state.unlocked && (state.always_listening_on || state.push_to_talk_held);
+        let wanted = state.unlocked
+            && (state.always_listening_on || !state.held_keys.is_empty() || state.toggled_open);
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
             self.switch.set(wanted);
+        }
+        self.notify(state);
+    }
+
+    fn notify(&self, state: &mut ListeningState) {
+        let status = state.status();
+        if state.notified.as_ref() == Some(&status) {
+            return;
+        }
+        state.notified = Some(status.clone());
+        if let Some(notifier) = &state.notifier {
+            notifier(status);
         }
     }
 }
@@ -129,23 +263,35 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
+/// The flag of the command that opens or closes the microphone.
+pub const TOGGLE_MICROPHONE_FLAG: &str = "--toggle-microphone";
+
 /// Start listening control in the app: the lock check, the stored push-to-talk
-/// key (when it cannot be registered it is logged and left), and the control
-/// kept in the app's state so the commands reach it.
+/// keys (a key that cannot be registered is logged and reported in the
+/// status), the desktop file on Linux, and the control kept in the app's state
+/// so the commands reach it.
 pub fn start_in_app(
     app: &AppHandle,
     store: Arc<DeviceStore>,
     switch: ListeningSwitch,
 ) -> Result<ListeningControl, Box<dyn Error>> {
     let control = ListeningControl::start(store, switch).map_err(|e| e.to_string())?;
+    let emitter = app.clone();
+    control.set_notifier(Arc::new(move |status| {
+        if let Err(error) = emitter.emit(STATUS_EVENT, status) {
+            eprintln!("heem: could not send the listening status: {error}");
+        }
+    }));
+    // The portal knows the app by its desktop file, so it is there first.
+    #[cfg(target_os = "linux")]
+    desktop_file::write_in_app();
     lock_check::start_lock_check(control.clone());
     app.manage(control.clone());
-    // The keys are kept before the stored key is taken: the portal's
+    // The keys are kept before the stored keys are taken: the portal's
     // background task finds them there.
     app.manage(shortcut::PushToTalkKeys::choose());
-    if let Some(key) = control.setting().push_to_talk_key {
-        app.state::<shortcut::PushToTalkKeys>()
-            .start(app, &control, &key);
-    }
+    let keys = app.state::<shortcut::PushToTalkKeys>();
+    control.set_key_choice(keys.key_choice());
+    keys.start(app, &control);
     Ok(control)
 }
