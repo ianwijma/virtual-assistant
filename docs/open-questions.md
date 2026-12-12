@@ -216,9 +216,10 @@ the owner.
     (decision 1196).
     (from 3. Later) [timers]
 
-24. Reading: platforms other than the self-hosted servers, YouTube and
-    Spotify come to the media player after the first release, not in
-    it. The rest of the media player answer is decisions 1207 and 1208.
+24. Reading: platforms other than the self-hosted servers and YouTube,
+    and Spotify too, come to the media player after the first release,
+    not in it. The rest of the media player answer is decisions 1207,
+    1208 and 1522 to 1525.
     [a2ui], [packages]
 
 25. Reading: a device that is not yet registered may read the rooms
@@ -451,19 +452,24 @@ Admin pages: people and devices (suggested answers and readings):
    sound, through a notification plugin; (c) both. For the lists and
    timers screens thread, which settles it; the pull requests of "Timer
    and list messages" do not wait for it. [timers], [desktop]
+61. Which of the three container routes brings Spotify to the media
+   player after the first release: Soloist, the desktop client, or
+   go-librespot? The user adds the client; Heem ships only its own
+   side. See [media sources](design/technical/media-sources.md#spotify).
+   [a2ui]
 
 ### Described screens, tokens and the repository
 
-61. Where the translations live, when a second language is added. English
+62. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-62. Which web address does the project use? heem.com, heem.app, heem.nl
+63. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-63. How does the core wait, for a time-out or the next ping, without a
+64. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -498,7 +504,7 @@ product, not a complete study.
 
 ### Data and settings
 
-64. Whether audio on the same connection is fast enough, or needs a
+65. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -511,7 +517,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-65. Which small model finds the wake word in a stream, after the first
+66. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -522,22 +528,15 @@ product, not a complete study.
 
 ### The harness
 
-66. How a local model on a small box fares with our own loop, and whether
+67. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-67. Which share of what a household says the fast path can handle. Home
+68. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-68. How fast a small box reads the kept memories at the start of a
+69. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
-
-### Clients
-
-69. Can Spotify feed the media player of the composed cards, and do its
-    terms allow it? Self-hosted servers and YouTube are decided
-    (decisions 1522 to 1524, in [media sources](design/technical/media-sources.md)).
-    Done in the package "Research: media sources". [a2ui]
 
 ### Described screens, tokens and the repository
 

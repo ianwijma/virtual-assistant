@@ -296,7 +296,7 @@ first release. Each has a spoken form.
   hold several items in a row, such as the tracks of an album. Previous and
   Next move between them.
 - **The media player's music comes from self-hosted media servers and
-  YouTube** (decisions 1207, 1208 and 1522 to 1524). The player's front
+  YouTube** (decisions 1207, 1208 and 1522 to 1525). The player's front
   end is built in the package Cards an assistant composes. The backend
   package "Media sources" builds the integrations in the first release,
   and the player waits for it. The research is in
@@ -315,8 +315,10 @@ first release. Each has a spoken form.
   player is not covered or restyled. The owner of each install brings
   their own Google API key, kept in the vault. Tools that extract
   YouTube's streams are not used.
-- Spotify is still being decided in "Research: media sources". Other
-  platforms come after the first release (reading, to confirm).
+- **Spotify is not in the first release** (decision 1525). It comes after
+  it, through a client the user adds in a container; see
+  [media sources](media-sources.md#spotify). Other platforms come after
+  the first release too (reading, to confirm).
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -348,10 +350,12 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Reading: platforms other than the self-hosted servers and YouTube
-  come to the media player after the first release, not in it.
-- To research: whether Spotify can feed the media player (in "Research:
-  media sources").
+- Reading: platforms other than the self-hosted servers and YouTube,
+  and Spotify too, come to the media player after the first release,
+  not in it.
+- Which of the three container routes brings Spotify to the media
+  player after the first release: Soloist, the desktop client, or
+  go-librespot? The user adds the client; Heem ships only its own side.
 
 - Reading: lists and timers work in full while the server cannot be
   reached, in the clients that store data: the desktop client and the

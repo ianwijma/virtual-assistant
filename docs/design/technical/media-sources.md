@@ -4,7 +4,7 @@ Where the music of the media player comes from, and how it reaches the
 player. Research from the package "Research: media sources", checked on
 12 December 2026 against each platform's own terms, and measured on public
 demo servers where possible. The player is described in
-[a2ui](a2ui.md). The choices are decisions 1522 to 1524.
+[a2ui](a2ui.md). The choices are decisions 1522 to 1525.
 
 ## The choice
 
@@ -14,7 +14,7 @@ demo servers where possible. The player is described in
 | Jellyfin | Yes | Its own integration, plain HTTP |
 | YouTube | Yes, video only | Official search API (YouTube Data API v3) and YouTube's embedded player in the media player card |
 | Plex | No. Looked at again after the first release | |
-| Spotify | Not decided yet. See [Spotify](#spotify) | |
+| Spotify | No. Built after the first release, as a client the user adds | See [Spotify](#spotify) |
 
 ## Terms and licence
 
@@ -71,8 +71,52 @@ four or five calls per integration, and no new dependency.
 
 ## Spotify
 
-Not yet decided. The owner has not chosen. The finding is added here when
-it is put to the owner.
+Not in the first release (decision 1525). It is built after it.
+
+| Rule | What it means |
+|---|---|
+| Developer Policy III.3 (effective 7 January 2027): "Do not create an agent or assistant (including any AI agent or AI assistant) or any SDA that enables a user to control Spotify with their voice, eyes, haptics, or any other gesture or biological output" | Covers the Web API, the Web Playback SDK and embeds |
+| Policy IV.2 | No commercial use of streaming apps |
+| Web Playback SDK | Not in commercial projects without Spotify's prior written approval |
+| Hardware SDK (eSDK) | Organisations only, through a systems integrator or with Alexa or Google Assistant |
+
+Heem may not ship a Spotify client:
+
+| Client | Why not |
+|---|---|
+| Soloist (official headless Connect client, August 2026) | "Do not redistribute Spotify Soloist archives or binaries directly". Builds expire after 90 days |
+| Desktop client | Licensed for personal, non-commercial use |
+| librespot | Unofficial (MIT). Its README says use is "probably forbidden" |
+
+Comparable projects: Home Assistant uses the Web API with the user's own
+client id. Music Assistant plays through librespot or Soloist.
+
+### After the first release
+
+The idea: the user adds a Spotify client in a container on the server,
+with their own Premium account. Heem controls it from outside and passes
+its sound on to the device. Heem ships only its own side.
+
+| Variant | Control | Sound | Weak points |
+|---|---|---|---|
+| A: Soloist | Local WebSocket: status, now, queue, pause, play, volume. Plays one Spotify URI | PipeWire or PulseAudio | No search. Expires every 90 days |
+| B: desktop client under a virtual screen | MPRIS or UI automation | Captured | Untested, fragile |
+| C: go-librespot | REST API and WebSocket events | Raw named-pipe output. Published container image | Search is experimental and off by default. Breaks when Spotify changes things |
+
+For the user the terms stay unclear in all three: personal, non-commercial
+use; "You agree that you will not redistribute, sell or or transfer the
+Spotify Service or the Content"; and the assistant ban. There is a risk of
+breakage or an account ban. Which variant is built is not decided.
+
+Not verified:
+
+| What |
+|---|
+| Whether the Developer Policy covers Soloist |
+| A pipe or stdout output of Soloist |
+| MPRIS and headless behaviour of the desktop client |
+| Whether Spotify would give written approval |
+| Widevine in our webviews |
 
 ## Recommendation
 
@@ -81,12 +125,15 @@ it is put to the owner.
    cloud.
 3. Build YouTube as video only, through the official player, with the
    install owner's own key.
-4. Spotify is decided separately.
+4. Leave Spotify out of the first release: its policy bans an assistant,
+   and no client may be shipped. After it, a client the user adds in a
+   container.
 
-The owner chose 1 to 3 on 12 December 2026.
+The owner chose all four on 12 December 2026.
 
 ## Open questions
 
-- To research: whether Spotify can feed the media player. See
-  [Spotify](#spotify) and question 69 in
+- Which of the three container routes brings Spotify to the media player
+  after the first release: Soloist, the desktop client, or go-librespot?
+  The user adds the client; Heem ships only its own side. Question 61 in
   [the open questions](../../open-questions.md).

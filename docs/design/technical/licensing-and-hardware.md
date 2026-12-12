@@ -149,6 +149,9 @@ Third-party service terms that bind the product:
   its API, on conditions: the video stays visible, no audio-only or
   background play, and no API key in open-source code. See
   [media sources](media-sources.md).
+- Spotify's developer policy bans an assistant that controls Spotify by
+  voice, and no Spotify client may be shipped by Heem. So Spotify is not
+  in the first release. See [media sources](media-sources.md#spotify).
 
 Assumed:
 
