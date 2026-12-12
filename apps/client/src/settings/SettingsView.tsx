@@ -65,7 +65,7 @@ export function SettingsView({
   active = true,
   onLeave,
 }: SettingsViewProps) {
-  const settings = useSettingsDraft(store, initialDraft);
+  const settings = useSettingsDraft(store, initialDraft, active);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
