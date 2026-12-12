@@ -30,6 +30,16 @@ test("a change is saved and the draft empties", async () => {
   );
 });
 
+test("an edit is based on the version it was made from, not a newer snapshot", async () => {
+  const saved = await fakeSettingsStore().load();
+  const draft = changeSetting(discardDraft(), "density", "roomy", saved);
+  const newer = saved.map((s) =>
+    s.setting_key === "density" ? { ...s, version: 9 } : s,
+  );
+  const [change] = buildChanges(newer, draft, { density: 3 });
+  expect(change.based_on).toBe(3);
+});
+
 test("changing back to the saved value leaves no change", async () => {
   const saved = await fakeSettingsStore().load();
   let draft = changeSetting(discardDraft(), "density", "roomy", saved);
