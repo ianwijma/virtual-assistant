@@ -7,9 +7,9 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, devices, enrolment, favourites, figure,
-    figure_files, health, ids, layouts, lists, notifications, people, permission, reference, rooms,
-    session, setup, signin, speaker, sync, timers, voice,
+    admin, admin_logs, assistants, audio, call, character, device_copy, devices, enrolment,
+    favourites, figure, figure_files, health, ids, layouts, lists, notifications, people,
+    permission, reference, rooms, session, setup, signin, speaker, sync, timers, voice,
 };
 
 const HEADER: &str = "\
@@ -333,6 +333,30 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::HouseholdTimer>();
     o.message::<timers::HouseholdTimers>();
     o.message::<admin::SignInLink>();
+    // Device copy.
+    o.message::<device_copy::DeviceIdentityRead>();
+    o.message::<device_copy::DeviceIdentity>();
+    o.plain::<device_copy::DeviceSettingValue>();
+    o.message::<device_copy::DeviceSettingsRead>();
+    o.message::<device_copy::DeviceSettings>();
+    o.plain::<device_copy::DeviceSettingChange>();
+    o.message::<device_copy::DeviceSettingsSave>();
+    o.plain::<device_copy::DeviceSettingSaveOutcome>();
+    o.plain::<device_copy::DeviceSettingResult>();
+    o.message::<device_copy::DeviceSettingsSaved>();
+    o.message::<device_copy::DeviceSettingsChanged>();
+    o.message::<device_copy::DeviceFigurePackageChanged>();
+    o.message::<device_copy::DeviceCopyReadFailed>();
+    o.message::<device_copy::DeviceTimersRead>();
+    o.message::<device_copy::DeviceTimers>();
+    o.message::<device_copy::DeviceTimersChanged>();
+    o.plain::<device_copy::DevicePerson>();
+    o.message::<device_copy::DevicePeopleRead>();
+    o.message::<device_copy::DevicePeople>();
+    o.message::<device_copy::DevicePersonPhotoRead>();
+    o.message::<device_copy::DevicePersonPhoto>();
+    o.message::<device_copy::DeviceFigurePackageRead>();
+    o.message::<device_copy::DeviceFigurePackage>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();

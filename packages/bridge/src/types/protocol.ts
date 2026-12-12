@@ -2418,6 +2418,213 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type DeviceIdentityRead = Record<string, never>;
+
+export type DeviceIdentity = { 
+/**
+ * The device.
+ */
+device_id?: DeviceId, 
+/**
+ * The person the device is signed in as.
+ */
+person_id?: PersonId, 
+/**
+ * The assistant assigned to the device.
+ */
+assistant_id?: AssistantId, };
+
+export type DeviceSettingValue = { 
+/**
+ * Whose setting it is.
+ */
+owner: SettingOwner, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The value, as JSON.
+ */
+value: unknown, 
+/**
+ * The version of the setting on this device.
+ */
+version: Version, };
+
+export type DeviceSettingsRead = Record<string, never>;
+
+export type DeviceSettings = { 
+/**
+ * The settings.
+ */
+settings: Array<DeviceSettingValue>, 
+/**
+ * Changes kept on the device that the server has not settled yet.
+ */
+waiting_changes: Array<DeviceSettingChange>, };
+
+export type DeviceSettingChange = { 
+/**
+ * Whose setting it is.
+ */
+owner: SettingOwner, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * The new value, as JSON.
+ */
+value: unknown, 
+/**
+ * The version the new value is based on. Absent when the page has no value yet.
+ */
+based_on_version?: Version, };
+
+export type DeviceSettingsSave = { 
+/**
+ * The changes.
+ */
+changes: Array<DeviceSettingChange>, };
+
+export type DeviceSettingSaveOutcome = { "type": "applied", 
+/**
+ * The version of the setting now.
+ */
+version: Version, } | { "type": "waiting" } | { "type": "stale", 
+/**
+ * The value the setting has now.
+ */
+current_value: unknown, 
+/**
+ * The version of the setting now.
+ */
+current_version: Version, } | { "type": "invalid", 
+/**
+ * Why the change is not valid.
+ */
+reason: string, } | { "type": "denied", 
+/**
+ * Why not.
+ */
+reason: string, };
+
+export type DeviceSettingResult = { 
+/**
+ * Whose setting it was.
+ */
+owner: SettingOwner, 
+/**
+ * The key of the setting.
+ */
+setting_key: string, 
+/**
+ * How the save ended.
+ */
+outcome: DeviceSettingSaveOutcome, };
+
+export type DeviceSettingsSaved = { 
+/**
+ * The result of each change.
+ */
+results: Array<DeviceSettingResult>, };
+
+export type DeviceSettingsChanged = { 
+/**
+ * How each settled change ended.
+ */
+results: Array<DeviceSettingResult>, };
+
+export type DeviceFigurePackageChanged = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, };
+
+export type DeviceCopyReadFailed = { 
+/**
+ * Why the read failed.
+ */
+reason: string, };
+
+export type DeviceTimersRead = Record<string, never>;
+
+export type DeviceTimers = { 
+/**
+ * The timers, alarms and reminders, with where each is in its life.
+ */
+timers: Array<HouseholdTimer>, };
+
+export type DeviceTimersChanged = Record<string, never>;
+
+export type DevicePerson = { 
+/**
+ * The id of the person.
+ */
+person_id: PersonId, 
+/**
+ * The name of the person. Absent when no name is set.
+ */
+name?: string, 
+/**
+ * The accent of the person: the value of their `accent` setting. Absent when
+ * they have not chosen one.
+ */
+accent?: unknown, 
+/**
+ * Whether the person has a photo.
+ */
+has_photo: boolean, };
+
+export type DevicePeopleRead = Record<string, never>;
+
+export type DevicePeople = { 
+/**
+ * The people.
+ */
+people: Array<DevicePerson>, };
+
+export type DevicePersonPhotoRead = { 
+/**
+ * The person.
+ */
+person_id: PersonId, };
+
+export type DevicePersonPhoto = { 
+/**
+ * The person.
+ */
+person_id: PersonId, 
+/**
+ * The media type of the photo. Absent when the person has no photo.
+ */
+content_type?: string, 
+/**
+ * The bytes of the photo, in base64. Absent when the person has no photo.
+ */
+photo_base64?: string, };
+
+export type DeviceFigurePackageRead = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, };
+
+export type DeviceFigurePackage = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, 
+/**
+ * The hash of the package. Absent when no package is kept.
+ */
+package_hash?: string, 
+/**
+ * The bytes of the package (a zip), in base64. Absent when no package is kept.
+ */
+package_base64?: string, };
+
 export type LogFilter = { 
 /**
  * Only entries at or after this time.
@@ -2862,6 +3069,24 @@ export type Messages = {
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
+  "device_copy.identity_read": DeviceIdentityRead,
+  "device_copy.identity": DeviceIdentity,
+  "device_copy.settings_read": DeviceSettingsRead,
+  "device_copy.settings": DeviceSettings,
+  "device_copy.settings_save": DeviceSettingsSave,
+  "device_copy.settings_saved": DeviceSettingsSaved,
+  "device_copy.settings_changed": DeviceSettingsChanged,
+  "device_copy.figure_package_changed": DeviceFigurePackageChanged,
+  "device_copy.read_failed": DeviceCopyReadFailed,
+  "device_copy.timers_read": DeviceTimersRead,
+  "device_copy.timers": DeviceTimers,
+  "device_copy.timers_changed": DeviceTimersChanged,
+  "device_copy.people_read": DevicePeopleRead,
+  "device_copy.people": DevicePeople,
+  "device_copy.person_photo_read": DevicePersonPhotoRead,
+  "device_copy.person_photo": DevicePersonPhoto,
+  "device_copy.figure_package_read": DeviceFigurePackageRead,
+  "device_copy.figure_package": DeviceFigurePackage,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,
   "logs.list_summoning": ListSummoningDecisions,
