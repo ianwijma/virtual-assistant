@@ -182,8 +182,7 @@ GitHub. It follows the release workflow of the earlier assistant.
   browser from the first commit.
 - Native Kotlin parts on Android reach the core through bindings generated
   by UniFFI (MPL-2.0), behind the same message interface the screens
-  use. If UniFFI proves not to work in the build, the bindings are
-  written by hand over JNI with the `jni` crate.
+  use. There is no hand-written JNI fallback.
 - A language other than Rust is allowed only in the UI and platform-glue
   layer. See principle 4 in [the overarching design](../README.md).
 
@@ -423,8 +422,6 @@ Assumed:
 
 ## Open questions
 
-- Reading: UniFFI is used for the Kotlin bindings if it works in the
-  build. If it does not, the bindings are written by hand over JNI.
 - Reading: the Rust tools are approved as suggested. The owner's answer
   changed only pnpm.
 - Reading: Bun is the first choice and is used unless a tool we need

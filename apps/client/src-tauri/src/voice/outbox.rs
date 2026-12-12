@@ -50,6 +50,8 @@ impl Outbox {
     /// The connection the device was signed in on, or lost.
     pub fn on_session_event(&mut self, event: SessionEvent) {
         match event {
+            // Only the Android voice service needs the handle of a connection.
+            SessionEvent::Started(_) => {}
             SessionEvent::SignedIn(session) => self.set_session(Some(session)),
             SessionEvent::Ended(session) => {
                 if self.session == Some(session) {

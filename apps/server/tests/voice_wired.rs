@@ -756,6 +756,107 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
     setup.server.shutdown().await;
 }
 
+// A voice slot that changed marks the running loop stale: once the device is idle, the next
+// frame closes it and starts a new one on the engines now held.
+#[tokio::test]
+async fn a_stale_loop_is_recycled_at_the_next_frame_when_idle() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it", "Hey Jeff, old engine"]).await;
+    say(&mut setup.client, 6, 4).await;
+    let mut first = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut first,
+        Duration::from_secs(5),
+        |heard| {
+            heard
+                .texts
+                .iter()
+                .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+    setup
+        .client
+        .send(&Played {
+            samples_played: 10_000_000,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    collect(
+        &mut setup.client,
+        &mut first,
+        Duration::from_secs(3),
+        |heard| heard.states.last() == Some(&DeviceState::Idle),
+    )
+    .await;
+
+    // Cleared, then restored with another recogniser.
+    setup.server.state.voice.clear_engines();
+    setup.server.state.voice.set_engines(VoiceEngines {
+        speech_to_text: Arc::new(ScriptedStt::new(vec!["Hey Jeff, new engine"])),
+        text_to_speech: Arc::new(FakeTextToSpeech::new()),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speech_gate: Arc::new(|| Box::new(LoudnessGate)),
+    });
+    say(&mut setup.client, 6, 4).await;
+    let mut second = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut second,
+        Duration::from_secs(5),
+        |heard| {
+            heard
+                .texts
+                .iter()
+                .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+    assert_eq!(second.heard_text(), "new engine", "{:?}", second.texts);
+    setup.server.shutdown().await;
+}
+
+// A speech reload that finds no engines to build leaves a slot someone else filled alone.
+#[tokio::test]
+async fn a_reload_without_engines_leaves_engines_installed_by_others() {
+    use heem_protocol::admin::{SettingOwner, SettingValue, SettingsWritten, WriteSettings};
+    let mut setup = setup(vec!["Hey Jeff, what time is it"]).await;
+    let before = setup.server.state.voice.slot_changes();
+    // A speech setting without a provider: the reload runs and builds no engines.
+    let _: SettingsWritten = setup
+        .client
+        .ask(&WriteSettings {
+            owner: SettingOwner::Household,
+            values: vec![SettingValue {
+                setting_key: "speech_voice".to_string(),
+                value: serde_json::json!("en_US-ljspeech-medium"),
+            }],
+        })
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(setup.server.state.voice.slot_changes(), before);
+    assert!(setup.server.state.voice.enrolment().is_some());
+    setup.server.shutdown().await;
+}
+
+// The install lands after the worker noted the slot: the compare and clear is one step, so
+// the newer engines stay, and only a clear at the current revision takes effect.
+#[tokio::test]
+async fn a_clear_at_an_old_revision_leaves_newer_engines() {
+    let setup = setup(vec!["Hey Jeff, what time is it"]).await;
+    let voice = &setup.server.state.voice;
+    let noted = voice.slot_changes();
+    // Someone installs after the worker read `noted`.
+    let installed = voice.set_engines(fake_engines());
+    assert_eq!(installed, noted + 1);
+    assert_eq!(voice.clear_if_revision(noted), None);
+    assert!(voice.enrolment().is_some());
+    assert_eq!(voice.clear_if_revision(installed), Some(installed + 1));
+    assert!(voice.enrolment().is_none());
+    setup.server.shutdown().await;
+}
+
 // A short "stop" (about 0.5 s of sound) while the answer plays stops it at once, and the
 // device goes Idle: the word is not the start of a request (decision 1432).
 #[tokio::test]

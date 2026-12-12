@@ -1,0 +1,128 @@
+//! Echo cancelling: the device's own voice is taken out of the microphone.
+//!
+//! The speaker plays the answer and the microphone hears it again. Without
+//! this, the device cannot tell its own voice from the person, and a spoken
+//! "stop" is lost under the answer. [`EchoCanceller`] is told exactly what the
+//! speaker plays, and removes that from each microphone frame.
+//!
+//! It uses the `sonora` crate (a Rust port of WebRTC's AEC3). This crate has
+//! no speech models, so it also builds for the phone.
+
+use heem_core::ports::PortError;
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use sonora::config::EchoCanceller as EchoCancellerSettings;
+use sonora::{AudioProcessing, Config, StreamConfig};
+
+/// Samples in the 10 ms chunk that sonora works on.
+const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
+
+/// Played frames that sonora keeps for the echo search: 167 blocks of 4 ms,
+/// 668 ms, which is 33 frames of 20 ms. The number comes from sonora-aec3
+/// 0.3.0, `get_render_delay_buffer_size` in `common.rs` with the default
+/// config: (16 * (24 * 5 + 32 + 1) / 16) + 13 + 1 blocks. Played frames
+/// waiting beyond this are overwritten, so they are not counted.
+pub const RENDER_BUFFER_FRAMES: usize = 33;
+
+/// Removes the sound the device plays from the sound the microphone hears.
+pub struct EchoCanceller {
+    processing: AudioProcessing,
+    /// Played frames pushed that no microphone frame has used yet. When a
+    /// microphone frame comes and this is zero, the played side is behind
+    /// and a silent frame takes the missing frame's place.
+    played_ahead: usize,
+    /// Played frames handed to sonora, silence included.
+    played_fed: usize,
+}
+
+impl EchoCanceller {
+    /// A canceller for mono sound at the audio rate.
+    pub fn new() -> Result<Self, PortError> {
+        // Only the echo canceller is on. Noise suppression and gain control
+        // stay off: they change the sound the speech model hears, and sonora
+        // does not need them to cancel echo.
+        let config = Config {
+            echo_canceller: Some(EchoCancellerSettings::default()),
+            ..Config::default()
+        };
+        let stream = StreamConfig::new(SAMPLE_RATE, 1);
+        let processing = AudioProcessing::builder()
+            .config(config)
+            .capture_config(stream)
+            .render_config(stream)
+            .build();
+        Ok(Self {
+            processing,
+            played_ahead: 0,
+            played_fed: 0,
+        })
+    }
+
+    /// Tell the canceller what the speaker plays now: the 20 ms frame that
+    /// goes to the speaker.
+    ///
+    /// The feed must be continuous at the capture cadence: one frame for
+    /// every microphone frame, silence included. Call this for every frame
+    /// the speaker plays, before [`clean`] gets the microphone frame of the
+    /// same moment. Skipping the pauses between replies starves the
+    /// canceller and resets its delay estimate, so echo leaks at the start of
+    /// the next reply. As a safety net, [`clean`] feeds a silent frame when
+    /// nothing was pushed for its microphone frame. A frame of the wrong
+    /// length is ignored.
+    ///
+    /// [`clean`]: EchoCanceller::clean
+    pub fn push_played(&mut self, frame: &AudioFrame) {
+        if frame.samples.len() != FRAME_SAMPLES {
+            return;
+        }
+        self.played_ahead = (self.played_ahead + 1).min(RENDER_BUFFER_FRAMES);
+        self.feed_played(&frame.samples);
+    }
+
+    fn feed_played(&mut self, samples: &[i16]) {
+        self.played_fed += 1;
+        let mut unused = [0_i16; CHUNK_SAMPLES];
+        let (chunks, _) = samples.as_chunks::<CHUNK_SAMPLES>();
+        for chunk in chunks {
+            // The played sound is not changed, and the only errors are for a
+            // wrong format, which the length check above rules out.
+            let _ = self.processing.process_render_i16(chunk, &mut unused);
+        }
+    }
+
+    /// The 20 ms microphone frame with the device's own voice removed.
+    ///
+    /// A frame of the wrong length comes back unchanged. Each microphone frame
+    /// uses up one pushed played frame. When none is left over, a silent one
+    /// is fed in its place, so the played side never falls behind.
+    pub fn clean(&mut self, frame: &AudioFrame) -> AudioFrame {
+        if frame.samples.len() != FRAME_SAMPLES {
+            return frame.clone();
+        }
+        if self.played_ahead == 0 {
+            self.feed_played(&[0_i16; FRAME_SAMPLES]);
+        } else {
+            self.played_ahead -= 1;
+        }
+        let mut samples = vec![0_i16; FRAME_SAMPLES];
+        let (heard_chunks, _) = frame.samples.as_chunks::<CHUNK_SAMPLES>();
+        let (cleaned_chunks, _) = samples.as_chunks_mut::<CHUNK_SAMPLES>();
+        for (heard, cleaned) in heard_chunks.iter().zip(cleaned_chunks) {
+            if self.processing.process_capture_i16(heard, cleaned).is_err() {
+                cleaned.copy_from_slice(heard);
+            }
+        }
+        AudioFrame { samples }
+    }
+
+    /// Played frames handed to sonora so far, silence included. For tests.
+    #[doc(hidden)]
+    pub fn played_frames_fed(&self) -> usize {
+        self.played_fed
+    }
+
+    /// Played frames pushed that no microphone frame has used yet. For tests.
+    #[doc(hidden)]
+    pub fn played_frames_waiting(&self) -> usize {
+        self.played_ahead
+    }
+}

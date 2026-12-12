@@ -147,8 +147,8 @@ fn played_frames_pushed_in_pairs_add_no_silence() {
             canceller.clean(heard_frame);
         }
     }
-    assert_eq!(canceller.played_fed, heard.len());
-    assert_eq!(canceller.played_ahead, 0);
+    assert_eq!(canceller.played_frames_fed(), heard.len());
+    assert_eq!(canceller.played_frames_waiting(), 0);
 }
 
 #[test]
@@ -162,14 +162,17 @@ fn a_long_stall_of_the_microphone_does_not_count_unbounded_played_frames() {
     for _ in 0..150 {
         canceller.push_played(&silent);
     }
-    assert_eq!(canceller.played_ahead, super::RENDER_BUFFER_FRAMES);
+    assert_eq!(
+        canceller.played_frames_waiting(),
+        super::RENDER_BUFFER_FRAMES
+    );
     // Once the microphone is back and playback has ended, the silent frames
     // are fed again after at most that many frames.
-    let fed_before = canceller.played_fed;
+    let fed_before = canceller.played_frames_fed();
     for _ in 0..=super::RENDER_BUFFER_FRAMES {
         canceller.clean(&silent);
     }
-    assert_eq!(canceller.played_fed, fed_before + 1);
+    assert_eq!(canceller.played_frames_fed(), fed_before + 1);
 }
 
 // Only Linux: the mangled name below spells `int64_t` as `long`, which is

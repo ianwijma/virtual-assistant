@@ -115,6 +115,8 @@ pub struct Session {
     turns: Option<TurnTask>,
     /// The voice loop of this device. Started on the first frame of sound.
     voice_session: Option<VoiceSession>,
+    /// How many times the voice slot had changed when the voice loop started.
+    voice_slot_changes: u64,
     /// When a voice loop was last tried and could not start (no engines, no assistant).
     voice_tried_at: Option<Instant>,
 }
@@ -175,14 +177,30 @@ impl Session {
             sync: None,
             turns: None,
             voice_session: None,
+            voice_slot_changes: 0,
             voice_tried_at: None,
         }
     }
 
     /// A binary message came from the device: a frame of microphone sound. It
     /// starts the voice loop when the device is signed in and the server can
-    /// speak; otherwise the frame is dropped.
+    /// speak; otherwise the frame is dropped. A loop that runs on engines the server
+    /// has since replaced or removed is closed at the first frame that finds the device
+    /// idle, and the frame starts a new one on the engines now held (none: dropped).
     pub fn on_binary(&mut self, bytes: &[u8]) {
+        if let Some(principal) = &self.principal
+            && self.voice_session.is_some()
+            && self
+                .state
+                .voice
+                .stale_and_idle(&principal.device, self.voice_slot_changes)
+        {
+            self.voice_session = None;
+            self.voice_tried_at = None;
+            self.state
+                .voice
+                .connection_closed(&principal.device, self.connection);
+        }
         if self.voice_session.is_none() {
             self.start_voice_session(None);
         }
@@ -234,6 +252,7 @@ impl Session {
             capabilities: self.capabilities.clone(),
         };
         let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
+        self.voice_slot_changes = self.state.voice.slot_changes();
         self.voice_session =
             self.state
                 .voice

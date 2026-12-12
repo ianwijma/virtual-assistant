@@ -123,7 +123,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // no speaker it runs without voice.
     #[cfg(desktop)]
     let (taps, voice) = desktop_voice_taps();
-    #[cfg(not(desktop))]
+    #[cfg(target_os = "android")]
+    let taps = android_voice_taps();
+    #[cfg(all(not(desktop), not(target_os = "android")))]
     let taps = VoiceTaps::default();
     let (core, store) = relay_core_with(&app.path().app_data_dir()?, taps)?;
     // A desktop rings its own timers from its copy, also without the server.
@@ -141,6 +143,13 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         app.manage(listening);
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
+    // The phone's microphone frames and playback reports go out on the relay, queued
+    // short and dropped when the connection ends.
+    #[cfg(target_os = "android")]
+    heem_bridge::android_voice::attach(
+        core.clone(),
+        tauri::async_runtime::handle().inner().clone(),
+    );
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tauri::async_runtime::spawn(async move { core.run(ui).await });
@@ -162,6 +171,32 @@ struct VoiceTaps {
 type TextTap = Box<dyn Fn(&str) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// On Android the voice service also hears the server: notifications and
+/// speech frames go to it (see `relay_bridge` for the way back out).
+#[cfg(target_os = "android")]
+fn android_voice_taps() -> VoiceTaps {
+    VoiceTaps {
+        text: Some(Box::new(heem_bridge::android_voice::server_text)),
+        binary: Some(Box::new(heem_bridge::android_voice::server_binary)),
+        // Audio is queued and sent for one connection only, through its own
+        // handle: what was queued for a connection is never sent on the next.
+        session: Some(Box::new(|event| match event {
+            SessionEvent::Started(sender) => {
+                heem_bridge::android_voice::session_started(sender);
+            }
+            SessionEvent::Ended(_) => heem_bridge::android_voice::session_ended(),
+            SessionEvent::SignedIn(_) => {}
+        })),
+        capabilities: Some(Capabilities {
+            screen: true,
+            text_input: true,
+            microphone: true,
+            speaker: true,
+            ..Capabilities::default()
+        }),
+    }
+}
 
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.

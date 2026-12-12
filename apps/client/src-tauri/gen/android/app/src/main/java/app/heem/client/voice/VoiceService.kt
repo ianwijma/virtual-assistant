@@ -1,0 +1,635 @@
+package app.heem.client.voice
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import uniffi.heem_bridge.voiceMicrophoneFrame
+import uniffi.heem_bridge.voicePlaybackReport
+import uniffi.heem_bridge.voiceSpeechReset
+import uniffi.heem_bridge.voiceSpeechWritten
+
+// Keeps the microphone open while the screen is off and streams it to the
+// server through the Rust relay, and plays the speech frames the server sends
+// back. The Rust side (UniFFI) does the echo removal and the talking to the
+// server; this class only moves audio. VoiceNotifications owns the one relay
+// listener and hands speech and state to this service while it runs.
+//
+// Audio is 16 kHz mono 16-bit little-endian in frames of 20 ms (640 bytes).
+class VoiceService : Service() {
+  // What the relay hands over, in the order it arrived.
+  private sealed interface Event {
+    class Pcm(val bytes: ByteArray) : Event
+    class State(val name: String) : Event
+    object SessionEnd : Event
+  }
+
+  // How far a write got, and whether the track was found dead.
+  private class Fed(val offset: Int, val dead: Boolean)
+
+  // The track the microphone thread reads the head of: the generation says
+  // which run of the track the head counts, so Rust never mixes two runs.
+  private class TrackState(val track: AudioTrack, val generation: Long, val headBase: Long)
+
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private val events = LinkedBlockingQueue<Event>()
+  // Raised on every state other than `speaking`: a write in progress gives up.
+  private val stopGeneration = AtomicInteger()
+  @Volatile private var running = false
+  @Volatile private var destroyed = false
+  @Volatile private var trackState: TrackState? = null
+  // Only touched on the main thread.
+  private var wakeLock: PowerManager.WakeLock? = null
+  private var microphoneThread: Thread? = null
+  private var playbackThread: Thread? = null
+  private var showingNoConnection = false
+
+  // The three below are called on the relay's read task: only queue, never block.
+  fun speechFrame(pcm: ByteArray) {
+    if (destroyed || !running) return
+    events.offer(Event.Pcm(pcm))
+  }
+
+  fun speechState(state: String) {
+    if (destroyed || !running) return
+    if (state != STATE_SPEAKING) dropQueuedSpeech()
+    events.offer(Event.State(state))
+  }
+
+  // The session is over: flush what is queued and playing, report nothing.
+  fun sessionEnded() {
+    if (destroyed || !running) return
+    dropQueuedSpeech()
+    events.offer(Event.SessionEnd)
+  }
+
+  // Speech that is queued is dropped; the order is load-bearing (see play).
+  private fun dropQueuedSpeech() {
+    events.removeIf { it is Event.Pcm }
+    stopGeneration.incrementAndGet()
+  }
+
+  override fun onCreate() {
+    super.onCreate()
+    active = this
+  }
+
+  // Not sticky: the relay only exists while the app's own process runs, and
+  // that process starts this service. A restarted bare process would have
+  // nothing to relay to.
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (running) return START_NOT_STICKY
+    // A microphone service may only start with the permission, so check first.
+    if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      Log.w(TAG, "no microphone permission, not listening")
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    try {
+      startForeground(
+        ONGOING_ID,
+        ongoingNotification(),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+      )
+    } catch (error: RuntimeException) {
+      Log.e(TAG, "could not start in the foreground", error)
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    running = true
+    // Start-up counts as no connection: the clock starts now.
+    applyConnection()
+    try {
+      wakeLock = getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:voice")
+        .apply { acquire() }
+      microphoneThread = Thread({ guarded { listen() } }, "heem-microphone").also { it.start() }
+      playbackThread = Thread({ guarded { play() } }, "heem-playback").also { it.start() }
+    } catch (error: Exception) {
+      Log.e(TAG, "could not start listening", error)
+      workerFailed()
+    }
+    return START_NOT_STICKY
+  }
+
+  override fun onDestroy() {
+    destroyed = true
+    running = false
+    active = null
+    microphoneThread?.interrupt()
+    playbackThread?.interrupt()
+    mainHandler.removeCallbacks(noConnectionCheck)
+    releaseWakeLock()
+    super.onDestroy()
+  }
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  // Main thread only: the one place the wake lock is released.
+  private fun releaseWakeLock() {
+    wakeLock?.let { if (it.isHeld) it.release() }
+    wakeLock = null
+  }
+
+  // A worker that fails ends the service, so it does not sit there deaf.
+  private fun guarded(body: () -> Unit) {
+    try {
+      body()
+    } catch (_: InterruptedException) {
+      // The service is stopping.
+    } catch (error: Throwable) {
+      Log.e(TAG, "voice worker failed", error)
+      workerFailed()
+    }
+  }
+
+  // Callable from any thread; the teardown runs on the main thread.
+  private fun workerFailed() {
+    if (!running) return
+    running = false
+    mainHandler.post {
+      releaseWakeLock()
+      stopSelf()
+    }
+  }
+
+  // Called on the relay's read task: only hand over to the main thread.
+  fun connectionChanged() {
+    if (destroyed || !running) return
+    mainHandler.post { applyConnection() }
+  }
+
+  // Main thread only. With no connection for NO_CONNECTION_MILLIS the ongoing
+  // notification says so; a ready connection puts `Listening` back. The same
+  // notification id is posted again, silently.
+  private fun applyConnection() {
+    if (destroyed || !running) return
+    mainHandler.removeCallbacks(noConnectionCheck)
+    if (connected) {
+      if (showingNoConnection) showOngoing(false)
+    } else if (!showingNoConnection) {
+      mainHandler.postDelayed(noConnectionCheck, NO_CONNECTION_MILLIS)
+    }
+  }
+
+  private val noConnectionCheck = Runnable {
+    if (!destroyed && running && !connected && !showingNoConnection) showOngoing(true)
+  }
+
+  private fun showOngoing(noConnection: Boolean) {
+    showingNoConnection = noConnection
+    Log.i(TAG, "ongoing notification: ${if (noConnection) "no connection" else "listening"}")
+    getSystemService(NotificationManager::class.java)
+      .notify(ONGOING_ID, ongoingNotification())
+  }
+
+  private fun ongoingNotification(): Notification =
+    NotificationCompat.Builder(this, VoiceNotifications.CHANNEL_VOICE)
+      .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+      .setContentTitle(if (showingNoConnection) TITLE_NO_CONNECTION else TITLE_LISTENING)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setOngoing(true)
+      .setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .build()
+
+  // The playback head, in samples since the track was last flushed.
+  private fun relativeHead(state: TrackState): Long {
+    val raw = state.track.playbackHeadPosition.toLong() and HEAD_MASK
+    return (raw - state.headBase) and HEAD_MASK
+  }
+
+  // Reads the microphone in exact 640-byte frames. A microphone that delivers
+  // only zeros for a while (the emulator's does after a reply plays) is
+  // released and opened again; the wait doubles while it stays silent, so a
+  // muted microphone does not loop, and starts over once sound returns.
+  // This only runs on the Android emulator: it works around the emulator's
+  // audio HAL delivering only zeros after playback. Real devices never
+  // reopen the capture.
+  private fun listen() {
+    var silenceMillis = SILENCE_MILLIS
+    while (running) {
+      val heardSound = listenOnce(silenceMillis)
+      if (!running) return
+      silenceMillis =
+        if (heardSound) SILENCE_MILLIS else minOf(silenceMillis * 2, SILENCE_MAX_MILLIS)
+      Log.w(TAG, "microphone gave only zeros, opening it again (next wait ${silenceMillis} ms)")
+    }
+  }
+
+  // One microphone, until the service stops or it was silent for the given
+  // time. Returns whether any sound came in before it went silent.
+  private fun listenOnce(silenceMillis: Long): Boolean {
+    var heardSound = false
+    val minimum = AudioRecord.getMinBufferSize(
+      SAMPLE_RATE,
+      AudioFormat.CHANNEL_IN_MONO,
+      AudioFormat.ENCODING_PCM_16BIT,
+    )
+    val record = try {
+      AudioRecord(
+        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        SAMPLE_RATE,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+        maxOf(minimum, FRAME_BYTES * 8),
+      )
+    } catch (error: SecurityException) {
+      Log.e(TAG, "microphone not allowed", error)
+      workerFailed()
+      return false
+    }
+    try {
+      if (record.state != AudioRecord.STATE_INITIALIZED) {
+        Log.e(TAG, "microphone not available")
+        workerFailed()
+        return false
+      }
+      record.startRecording()
+      val frame = ByteArray(FRAME_BYTES)
+      var lastSound = SystemClock.elapsedRealtime()
+      while (running) {
+        var filled = 0
+        while (filled < FRAME_BYTES && running) {
+          val read = record.read(frame, filled, FRAME_BYTES - filled)
+          if (read < 0) {
+            Log.e(TAG, "microphone read failed: $read")
+            workerFailed()
+            return false
+          }
+          filled += read
+        }
+        if (filled == FRAME_BYTES) {
+          val now = SystemClock.elapsedRealtime()
+          if (frame.any { it != 0.toByte() }) {
+            heardSound = true
+            lastSound = now
+          } else if (ON_EMULATOR && now - lastSound >= silenceMillis) {
+            return heardSound
+          }
+          // One snapshot, so the generation and the head are of the same run.
+          // No track yet: generation 0 is never current, the frame is only sent.
+          val state = trackState
+          val generation = state?.generation ?: 0L
+          val head = if (state == null) 0L else relativeHead(state)
+          voiceMicrophoneFrame(frame.copyOf(), generation.toULong(), head.toULong())
+        }
+      }
+    } finally {
+      if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
+      record.release()
+    }
+    return heardSound
+  }
+
+  private fun buildTrack(): AudioTrack {
+    val built = AudioTrack.Builder()
+      .setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ASSISTANT)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+      )
+      .setAudioFormat(
+        AudioFormat.Builder()
+          .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+          .setSampleRate(SAMPLE_RATE)
+          .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+          .build()
+      )
+      .setBufferSizeInBytes(FRAME_BYTES * 16)
+      .setTransferMode(AudioTrack.MODE_STREAM)
+      .build()
+    // Start on one frame: a short answer must not wait for a full buffer.
+    built.setStartThresholdInFrames(FRAME_SAMPLES)
+    return built
+  }
+
+  // Plays the speech the relay queued and tells the server how far it got.
+  private fun play() {
+    val player = Playback(buildTrack())
+    try {
+      while (running) {
+        // Read the generation before taking an event: a state change that
+        // removes the queued speech raises it, so a frame taken just before
+        // the removal is dropped on write.
+        val generation = stopGeneration.get()
+        val event = events.poll(POLL_MILLIS, TimeUnit.MILLISECONDS)
+        when (event) {
+          is Event.Pcm -> player.speech(event.bytes, generation)
+          is Event.State -> player.state(event.name)
+          Event.SessionEnd -> player.sessionEnd()
+          null -> {}
+        }
+        player.tick()
+      }
+    } finally {
+      player.release()
+    }
+  }
+
+  // What is playing now, counted from the start of the current answer.
+  private inner class Playback(private var audio: AudioTrack) {
+    private var speaking = false
+    private var previousState = STATE_IDLE
+    // Samples of the answer played before the current run of the track.
+    private var answerBase = 0L
+    private var answerLive = false
+    // Samples the track accepted since its last flush.
+    private var written = 0L
+    private var writing = false
+    // Set when the track could not be brought back; speech is dropped until
+    // the next state change.
+    private var broken = false
+    // An answer began and its one stopped report has not gone out yet.
+    private var stopReportOwed = false
+    private var lastReport = 0L
+    private var generation = 0L
+    // The PCM the track accepted in this run, from sample `unplayedFrom` of the
+    // run on (trimmed by the playback head), so a dead track's unplayed part
+    // can be written to its replacement.
+    private var unplayed = ByteArray(0)
+    private var unplayedFrom = 0L
+
+    init {
+      startNewRun()
+    }
+
+    // A new run of the track: head counted again from here, and Rust told so.
+    private fun startNewRun() {
+      unplayed = ByteArray(0)
+      unplayedFrom = 0
+      generation += 1
+      voiceSpeechReset(generation.toULong())
+      trackState = TrackState(audio, generation, audio.playbackHeadPosition.toLong() and HEAD_MASK)
+    }
+
+    private fun head() = trackState?.let { relativeHead(it) } ?: 0L
+
+    // A dead track reads a head that is too low: what was trimmed as played
+    // before it died still counts.
+    private fun position() = answerBase + maxOf(minOf(head(), written), unplayedFrom)
+
+    // Drops the PCM the head has passed, now and then.
+    private fun trimUnplayed() {
+      val drop = minOf(head(), written) - unplayedFrom
+      if (drop < TRIM_SAMPLES) return
+      unplayed = unplayed.copyOfRange(minOf(drop * 2, unplayed.size.toLong()).toInt(), unplayed.size)
+      unplayedFrom += drop
+    }
+
+    fun release() {
+      trackState = null
+      audio.stop()
+      audio.release()
+    }
+
+    fun state(name: String) {
+      broken = false
+      if (name == STATE_SPEAKING) {
+        startSpeaking()
+      } else {
+        previousState = name
+        stop()
+      }
+    }
+
+    // `speaking` after `listening` goes on with the same answer, from the start
+    // of the frame the server resumes at; after any other state it is a new one.
+    private fun startSpeaking() {
+      if (speaking) return
+      if (previousState == STATE_LISTENING && answerLive) {
+        answerBase = answerBase / FRAME_SAMPLES * FRAME_SAMPLES
+      } else {
+        answerBase = 0
+      }
+      answerLive = true
+      stopReportOwed = true
+      speaking = true
+      audio.play()
+    }
+
+    // Any state other than `speaking`: cut the track and, while an answer is
+    // open, acknowledge the stop once with where it really stopped (zero
+    // included). This is the only report with `stopped` set; a track that ran
+    // dry on its own is reported as progress in `tick`.
+    private fun stop() {
+      if (!speaking && written == 0L && !stopReportOwed) return
+      val finalPosition = position()
+      if (stopReportOwed) {
+        reportPlayed(finalPosition, 0, true)
+        stopReportOwed = false
+      }
+      cut(finalPosition)
+    }
+
+    // Halts the track locally and counts on from `finalPosition`, with no
+    // report: the server's stop acknowledgement is still owed if it was.
+    private fun cut(finalPosition: Long) {
+      audio.pause()
+      audio.flush()
+      startNewRun()
+      answerBase = finalPosition
+      written = 0
+      speaking = false
+    }
+
+    // The session ended: flush the track and forget the answer; no report, the
+    // connection it would go to is gone.
+    fun sessionEnd() {
+      audio.pause()
+      audio.flush()
+      startNewRun()
+      answerBase = 0
+      answerLive = false
+      written = 0
+      speaking = false
+      stopReportOwed = false
+      previousState = STATE_IDLE
+      broken = false
+    }
+
+    // The track died: a new one takes over, counting on from where the answer
+    // had got, and the PCM the dead track had accepted but not played is
+    // written to it first. Two tries; false when neither worked.
+    private fun recreateTrack(stopGen: Int): Boolean {
+      repeat(RECREATE_TRIES) {
+        val played = position()
+        val replay = unplayed.copyOfRange(
+          minOf((played - answerBase - unplayedFrom) * 2, unplayed.size.toLong()).toInt(),
+          unplayed.size,
+        )
+        try {
+          val replacement = buildTrack()
+          if (replacement.state != AudioTrack.STATE_INITIALIZED) {
+            replacement.release()
+          } else {
+            try {
+              audio.release()
+            } catch (error: RuntimeException) {
+              Log.w(TAG, "could not release the failed track", error)
+            }
+            audio = replacement
+            answerBase = played
+            written = 0
+            startNewRun()
+            if (speaking) audio.play()
+            if (!feed(replay, 0, stopGen).dead) return true
+            // Died again while replaying: nothing of it counts, try once more.
+            startNewRun()
+            written = 0
+            unplayed = replay
+          }
+        } catch (error: RuntimeException) {
+          Log.e(TAG, "could not recreate the track", error)
+        }
+      }
+      return false
+    }
+
+    // Writes `pcm` from `from` on, as far as the track takes it. Stops early
+    // without `dead` when the answer was stopped meanwhile.
+    private fun feed(pcm: ByteArray, from: Int, stopGen: Int): Fed {
+      var offset = from
+      while (offset < pcm.size) {
+        if (!running || stopGen != stopGeneration.get()) return Fed(offset, false)
+        val accepted = audio.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+        if (accepted < 0) {
+          Log.e(TAG, "speech write failed: $accepted")
+          return Fed(offset, true)
+        }
+        if (accepted > 0) {
+          val chunk = pcm.copyOfRange(offset, offset + accepted)
+          // Register the bytes at once, on the run they were written to.
+          voiceSpeechWritten(chunk, this.generation.toULong())
+          unplayed += chunk
+          written += accepted / 2
+          offset += accepted
+        } else {
+          Thread.sleep(WRITE_RETRY_MILLIS)
+        }
+        tick()
+      }
+      return Fed(offset, false)
+    }
+
+    fun speech(pcm: ByteArray, generation: Int) {
+      if (broken) return
+      if (!speaking) startSpeaking()
+      var offset = 0
+      var recoveries = 0
+      writing = true
+      try {
+        while (offset < pcm.size) {
+          val fed = feed(pcm, offset, generation)
+          offset = fed.offset
+          if (!fed.dead) return
+          if (recoveries++ < MAX_RECOVERIES && recreateTrack(generation)) continue
+          // Not a server stop: no report, the acknowledgement stays owed.
+          broken = true
+          cut(position())
+          return
+        }
+      } finally {
+        writing = false
+      }
+    }
+
+    // Progress about every 100 ms while playing. When the track has played
+    // everything it was given, the full position goes on being sent at the same
+    // pace until the server leaves `speaking` (`stop`/`cut` zero `written`), so
+    // a report the bridge dropped is made up. Progress is a maximum on the
+    // server, so repeating it is harmless. Never a stop: that is only the
+    // acknowledgement in `stop`.
+    fun tick() {
+      trimUnplayed()
+      if (written == 0L || broken) return
+      val now = System.nanoTime() / 1_000_000
+      if (now - lastReport < REPORT_MILLIS) return
+      val head = head()
+      if (head >= written && !writing && events.isEmpty()) {
+        reportPlayed(answerBase + written, 0, false)
+      } else {
+        val played = minOf(head, written)
+        val delayMillis = (written - played) * 1000 / SAMPLE_RATE
+        reportPlayed(answerBase + played, delayMillis, false)
+      }
+      lastReport = now
+    }
+
+    private fun reportPlayed(samples: Long, delayMillis: Long, stopped: Boolean) {
+      voicePlaybackReport(samples.toULong(), delayMillis.toUInt(), stopped)
+    }
+  }
+
+  companion object {
+    private const val TAG = "HeemVoice"
+    private const val STATE_IDLE = "idle"
+    private const val STATE_LISTENING = "listening"
+    private const val STATE_SPEAKING = "speaking"
+    private const val ONGOING_ID = 1
+    private const val SAMPLE_RATE = 16_000
+    private const val FRAME_BYTES = 640
+    private const val FRAME_SAMPLES = 320
+    private const val SILENCE_MILLIS = 3_000L
+
+    // The standard emulator checks; only there is the all-zero watchdog on.
+    private val ON_EMULATOR: Boolean =
+      Build.HARDWARE == "ranchu" ||
+        Build.HARDWARE == "goldfish" ||
+        Build.FINGERPRINT.startsWith("generic") ||
+        Build.FINGERPRINT.contains("emulator")
+    private const val SILENCE_MAX_MILLIS = 30_000L
+    private const val REPORT_MILLIS = 100L
+    private const val POLL_MILLIS = 20L
+    private const val WRITE_RETRY_MILLIS = 5L
+    private const val HEAD_MASK = 0xFFFFFFFFL
+    private const val TRIM_SAMPLES = 1_600L
+    private const val RECREATE_TRIES = 2
+    private const val MAX_RECOVERIES = 3
+
+    private const val NO_CONNECTION_MILLIS = 10_000L
+    private const val TITLE_LISTENING = "Listening"
+    private const val TITLE_NO_CONNECTION = "No connection to the server. Trying again…"
+
+    // The running service, for the application's relay listener.
+    @Volatile var active: VoiceService? = null
+      private set
+
+    // Whether a connection to the server is ready. Kept here because the
+    // listener is told once when it is registered, before the service runs.
+    @Volatile private var connected = false
+
+    fun connectionChanged(connected: Boolean) {
+      this.connected = connected
+      active?.connectionChanged()
+    }
+
+    fun start(context: Context) {
+      context.startForegroundService(Intent(context, VoiceService::class.java))
+    }
+  }
+}

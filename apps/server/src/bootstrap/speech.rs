@@ -8,17 +8,23 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use heem_core::ports::text_to_speech::TextToSpeech;
+use heem_core::ports::speaker_match::SpeakerMatcher;
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::{PortError, Stream};
 use heem_core::settings::{
     LOCAL_SPEECH_PROVIDER, SPEECH_TO_TEXT_PROVIDER, SPEECH_VOICE, SettingOwner,
     TEXT_TO_SPEECH_PROVIDER,
 };
 use heem_protocol::admin::ListedVoice;
+use heem_voice::speaker::LocalSpeakerMatcher;
+use heem_voice::stream::{LoudnessGate, SpeechGate};
 use heem_voice::stt::LocalSpeechToText;
 use heem_voice::tts::{KOKORO_VOICE_NAMES, KokoroVoice, LocalTextToSpeech};
+use heem_voice::vad::SpeechDetector;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use super::{VoiceEngines, VoiceWiring};
 use crate::admin::{Admin, SpeechEngines, VoiceLoader};
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
@@ -111,6 +117,88 @@ fn load_text_to_speech(models_dir: &Path, voice: &str) -> Result<LocalTextToSpee
         .map_err(|error| format!("cannot load the piper voice: {}", error.message))
 }
 
+/// How a voice's engine is loaded. Blocks while the model loads.
+type VoiceLoadFn = Arc<dyn Fn(&str) -> Result<Arc<dyn TextToSpeech>, String> + Send + Sync>;
+
+/// The load of one voice: set once, to the engine or to None when it failed.
+type VoiceCell = Arc<tokio::sync::OnceCell<Option<Arc<dyn TextToSpeech>>>>;
+
+/// Speaks each turn with the voice the turn asks for. Engines are loaded once,
+/// the first time a voice is asked for, off the async thread, and kept by voice
+/// id; a voice that failed is not tried again. The household voice, and any
+/// voice that cannot load, use the household engine.
+struct PerVoiceTextToSpeech {
+    household_voice: Option<String>,
+    household: Arc<dyn TextToSpeech>,
+    loaded: std::sync::Mutex<std::collections::HashMap<String, VoiceCell>>,
+    load: VoiceLoadFn,
+}
+
+impl PerVoiceTextToSpeech {
+    async fn engine_for(&self, voice_id: &str) -> Arc<dyn TextToSpeech> {
+        if voice_id.trim().is_empty() || self.household_voice.as_deref() == Some(voice_id) {
+            return self.household.clone();
+        }
+        // One cell per voice: concurrent asks wait for the one load, and a
+        // failed load is remembered (None) for the wrapper's lifetime.
+        let cell = self
+            .loaded
+            .lock()
+            .unwrap()
+            .entry(voice_id.to_string())
+            .or_default()
+            .clone();
+        let loaded = cell
+            .get_or_init(|| async {
+                let load = self.load.clone();
+                let wanted = voice_id.to_string();
+                let result = tokio::task::spawn_blocking(move || load(&wanted))
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|result| result);
+                match result {
+                    Ok(engine) => Some(engine),
+                    Err(reason) => {
+                        tracing::warn!(
+                            "voice {voice_id} cannot load, the household voice speaks: {reason}"
+                        );
+                        None
+                    }
+                }
+            })
+            .await;
+        loaded.clone().unwrap_or_else(|| self.household.clone())
+    }
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for PerVoiceTextToSpeech {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        self.engine_for(&voice.id).await.speak(voice, clauses).await
+    }
+}
+
+/// The text to speech of the voice slot: it follows the turn's voice.
+fn per_voice_text_to_speech(
+    household: Arc<dyn TextToSpeech>,
+    household_voice: Option<String>,
+    models_dir: PathBuf,
+) -> Arc<dyn TextToSpeech> {
+    Arc::new(PerVoiceTextToSpeech {
+        household_voice,
+        household,
+        loaded: Default::default(),
+        load: Arc::new(move |voice| {
+            load_text_to_speech(&models_dir, voice)
+                .map(|engine| Arc::new(engine) as Arc<dyn TextToSpeech>)
+        }),
+    })
+}
+
 fn load_speech_to_text(models_dir: &Path) -> Result<LocalSpeechToText, String> {
     LocalSpeechToText::new(
         &models_dir.join("sherpa-onnx-moonshine-tiny-en-int8"),
@@ -187,6 +275,38 @@ fn build_speech_engines(
     )
 }
 
+/// The model file of the speaker matcher, in the models folder.
+const SPEAKER_MODEL_FILE: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
+
+/// The model file of the speech gate, in the models folder.
+const SPEECH_GATE_MODEL_FILE: &str = "silero_vad.onnx";
+
+/// The models a voice loop needs besides speech to text and text to speech.
+struct VoiceModels {
+    speaker_matcher: Arc<dyn SpeakerMatcher>,
+    speech_gate: Arc<dyn Fn() -> Box<dyn SpeechGate> + Send + Sync>,
+}
+
+/// Load the speaker matcher and check the speech gate model loads. Blocks.
+fn load_voice_models(models_dir: &Path) -> Result<VoiceModels, String> {
+    let speaker_matcher = LocalSpeakerMatcher::new(&models_dir.join(SPEAKER_MODEL_FILE))
+        .map_err(|error| format!("cannot load the speaker matcher: {}", error.message))?;
+    let gate_model = models_dir.join(SPEECH_GATE_MODEL_FILE);
+    SpeechDetector::new(&gate_model)
+        .map_err(|error| format!("cannot load the speech gate: {}", error.message))?;
+    Ok(VoiceModels {
+        speaker_matcher: Arc::new(speaker_matcher),
+        // Each voice loop has a detector of its own, because it remembers what it heard.
+        speech_gate: Arc::new(move || match SpeechDetector::new(&gate_model) {
+            Ok(detector) => Box::new(detector) as Box<dyn SpeechGate>,
+            Err(error) => {
+                tracing::warn!("the speech gate falls back to loudness: {}", error.message);
+                Box::new(LoudnessGate)
+            }
+        }),
+    })
+}
+
 /// How the admin loads a voice that is not saved yet, for a voice test.
 pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
     Arc::new(move |voice: String| {
@@ -209,15 +329,33 @@ pub fn voice_loader(models_dir: PathBuf) -> VoiceLoader {
 /// setting does not load the models again; after a failed build the next
 /// notice tries again. One build runs at a time;
 /// notices that come during a build coalesce into one.
-pub fn spawn_speech_engine_reloads(
+///
+/// The engines also go to the voice loop slot.
+pub fn spawn_speech_engine_reloads_with_voice(
     database: Database,
     admin: Arc<Admin>,
+    voice: Arc<VoiceWiring>,
+    models_dir: PathBuf,
+    written: watch::Receiver<u64>,
+) -> JoinHandle<()> {
+    spawn_reloads(database, admin, Some(voice), models_dir, written)
+}
+
+fn spawn_reloads(
+    database: Database,
+    admin: Arc<Admin>,
+    voice: Option<Arc<VoiceWiring>>,
     models_dir: PathBuf,
     mut written: watch::Receiver<u64>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
         let mut attempted: Option<Wanted> = None;
+        // Loaded once, when the first complete pair of engines exists.
+        let mut voice_models: Option<VoiceModels> = None;
+        // The slot's change count after this task last filled or cleared it. A slot
+        // that changed since was filled by someone else (a test's fakes) and is left alone.
+        let mut slot_owned_at: u64 = 0;
         let mut first = true;
         loop {
             if !first && written.changed().await.is_err() {
@@ -237,20 +375,67 @@ pub fn spawn_speech_engine_reloads(
                 continue;
             }
             let current = admin.speech_engines();
-            let models_dir = models_dir.clone();
+            let build_dir = models_dir.clone();
             let for_build = wanted.clone();
             match tokio::task::spawn_blocking(move || {
-                build_speech_engines(&for_build, &models_dir, current)
+                build_speech_engines(&for_build, &build_dir, current)
             })
             .await
             {
                 Ok((engines, complete)) => {
-                    admin.set_speech_engines(engines);
+                    admin.set_speech_engines(engines.clone());
                     tracing::info!("the speech engines are built");
-                    // A failed build is tried again at the next notice.
-                    if complete {
-                        attempted = Some(wanted);
+                    // The selection is complete only when the speech sides and the
+                    // voice models (speaker matcher and gate) are all loaded.
+                    let mut complete = complete;
+                    if let Some(voice) = &voice {
+                        let mut voice_ready = false;
+                        if let (Some(speech_to_text), Some(text_to_speech)) =
+                            (engines.speech_to_text, engines.text_to_speech)
+                        {
+                            if voice_models.is_none() {
+                                let dir = models_dir.clone();
+                                match tokio::task::spawn_blocking(move || load_voice_models(&dir))
+                                    .await
+                                {
+                                    Ok(Ok(models)) => voice_models = Some(models),
+                                    Ok(Err(reason)) => {
+                                        tracing::warn!("no voice loop engines: {reason}");
+                                    }
+                                    Err(error) => tracing::warn!("no voice loop engines: {error}"),
+                                }
+                            }
+                            if let Some(models) = &voice_models {
+                                slot_owned_at = voice.set_engines(VoiceEngines {
+                                    speech_to_text,
+                                    text_to_speech: per_voice_text_to_speech(
+                                        text_to_speech,
+                                        engines.voice_id.clone(),
+                                        models_dir.clone(),
+                                    ),
+                                    speaker_matcher: models.speaker_matcher.clone(),
+                                    speech_gate: models.speech_gate.clone(),
+                                });
+                                voice_ready = true;
+                            } else {
+                                complete = false;
+                            }
+                        }
+                        if !voice_ready {
+                            // A side is missing or the voice models failed: new sessions
+                            // get no stale pair. Running loops are recycled by their
+                            // connection when idle. Compared and cleared in one step, so
+                            // engines installed by someone else in between stay.
+                            if let Some(revision) = voice.clear_if_revision(slot_owned_at) {
+                                slot_owned_at = revision;
+                            }
+                        }
                     }
+                    // A failed build is tried again at the next notice. An incomplete
+                    // build may have changed the installed engines or cleared the voice
+                    // slot, so the earlier fingerprint no longer describes what runs:
+                    // a revert to those settings must rebuild.
+                    attempted = if complete { Some(wanted) } else { None };
                 }
                 Err(error) => tracing::warn!("no speech engine: {error}"),
             }
@@ -282,5 +467,76 @@ mod tests {
         assert_eq!(amy.unwrap().language, "en");
         assert!(ids.windows(2).all(|pair| pair[0] <= pair[1]));
         assert!(installed_voices(&models.path().join("missing")).is_empty());
+    }
+
+    /// An engine that answers every `speak` with an error carrying its name.
+    struct Named(&'static str);
+
+    #[async_trait::async_trait]
+    impl TextToSpeech for Named {
+        async fn speak(
+            &self,
+            _voice: Voice,
+            _clauses: Stream<'static, Clause>,
+        ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+            Err(PortError::other(self.0))
+        }
+    }
+
+    async fn spoken_by(engine: &PerVoiceTextToSpeech, voice: &str) -> String {
+        let voice = Voice {
+            id: voice.to_string(),
+            language: "en".to_string(),
+        };
+        let clauses: Stream<'static, Clause> = Box::pin(futures::stream::empty());
+        match engine.speak(voice, clauses).await {
+            Err(error) => error.message,
+            Ok(_) => String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn each_turn_speaks_with_its_own_voice() {
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = loads.clone();
+        let engine = PerVoiceTextToSpeech {
+            household_voice: Some("house".to_string()),
+            household: Arc::new(Named("house")),
+            loaded: Default::default(),
+            load: Arc::new(move |voice| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                match voice {
+                    "other" => Ok(Arc::new(Named("other")) as Arc<dyn TextToSpeech>),
+                    _ => Err("missing".to_string()),
+                }
+            }),
+        };
+        assert_eq!(spoken_by(&engine, "house").await, "house");
+        assert_eq!(spoken_by(&engine, "other").await, "other");
+        assert_eq!(spoken_by(&engine, "other").await, "other");
+        assert_eq!(spoken_by(&engine, "broken").await, "house");
+        assert_eq!(spoken_by(&engine, "broken").await, "house");
+        // One load per voice: the good one and the failed one.
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn concurrent_asks_load_a_voice_once() {
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = loads.clone();
+        let engine = PerVoiceTextToSpeech {
+            household_voice: None,
+            household: Arc::new(Named("house")),
+            loaded: Default::default(),
+            load: Arc::new(move |_| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                Ok(Arc::new(Named("other")) as Arc<dyn TextToSpeech>)
+            }),
+        };
+        let (first, second) =
+            tokio::join!(spoken_by(&engine, "other"), spoken_by(&engine, "other"));
+        assert_eq!((first.as_str(), second.as_str()), ("other", "other"));
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

@@ -85,6 +85,13 @@ struct SentPush {
 /// How often the relay looks for new changes in the outbox while connected.
 const OUTBOX_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
+/// The wait before the first try to reconnect to the signed-in server. It
+/// doubles on each failed try, and starts again after a connection got ready.
+const RECONNECT_FIRST_WAIT: Duration = Duration::from_secs(1);
+
+/// The longest wait between tries to reconnect to the signed-in server.
+const RECONNECT_LONGEST_WAIT: Duration = Duration::from_secs(30);
+
 /// How many outbox checks (about 10 s) a push waits for its result. Then its
 /// changes are sent again; their change ids make the resend idempotent on the
 /// server. Steps are counted, not wall time, so it works the same on wasm.
@@ -106,8 +113,15 @@ struct State {
     signed_in: bool,
     /// The number of the open connection, set with `ready`.
     session: Option<SessionId>,
+    /// The `wss` URL of the last connection the server signed in. After a
+    /// lost connection `run` dials it again. An explicit `session.connect`
+    /// and `ForgetSignIn` clear it, so a server never signed in is not retried.
+    retry_url: Option<String>,
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
+    /// The server signed this device in since `run` last looked: it resets
+    /// the reconnect wait. A server that only accepts the hello does not.
+    was_signed_in: bool,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -158,7 +172,7 @@ pub struct RelayCore {
     network: Arc<dyn Network>,
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
     /// Where the sign-in is kept, when the host gives a store.
     sign_in_store: Option<Arc<dyn SignInStore>>,
     /// Where the page location is kept, when the host gives a store.
@@ -194,13 +208,107 @@ type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 pub struct SessionId(pub u64);
 
 /// What happened to a connection, for the host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionEvent {
+    /// A connection became ready. The handle is bound to that connection.
+    Started(SessionSender),
     /// The server signed the device in on this connection.
     SignedIn(SessionId),
     /// A connection that had been opened ended: it dropped, was closed,
     /// failed after the hello, or was replaced by a connect to another server.
     Ended(SessionId),
+}
+
+/// Sends on one connection of the relay, as long as it is the ready one.
+#[derive(Clone)]
+pub struct SessionSender {
+    state: Arc<Mutex<State>>,
+    connection: Arc<dyn Connection>,
+    session: SessionId,
+}
+
+impl std::fmt::Debug for SessionSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionSender")
+            .field("session", &self.session)
+            .finish()
+    }
+}
+
+/// Two handles are equal when they are bound to the same connection number.
+impl PartialEq for SessionSender {
+    fn eq(&self, other: &Self) -> bool {
+        self.session == other.session
+    }
+}
+
+impl Eq for SessionSender {}
+
+impl SessionSender {
+    /// A handle on `connection`, ready and signed in, for tests of the host.
+    #[cfg(test)]
+    #[allow(dead_code)] // used by the UniFFI module's tests, in the next pull request
+    pub(crate) fn for_test(connection: Arc<dyn Connection>) -> Self {
+        let session = SessionId(1);
+        let state = State {
+            ready: Some(connection.clone()),
+            session: Some(session),
+            signed_in: true,
+            ..State::default()
+        };
+        Self {
+            state: Arc::new(Mutex::new(state)),
+            connection,
+            session,
+        }
+    }
+
+    /// Whether the connection is still the relay's ready one.
+    fn is_ready(&self, state: &State) -> bool {
+        state.session == Some(self.session)
+            && (state.ready.as_ref()).is_some_and(|ready| Arc::ptr_eq(ready, &self.connection))
+    }
+
+    /// Send a binary frame. False when the connection is no longer the ready
+    /// one, the device is not signed in on it, or the send failed.
+    pub async fn send_binary(&self, bytes: Vec<u8>) -> bool {
+        {
+            let state = lock(&self.state);
+            if !state.signed_in || !self.is_ready(&state) {
+                return false;
+            }
+        }
+        self.connection.send(Frame::Binary(bytes)).await.is_ok()
+    }
+
+    /// End this session: close its connection when it is still the ready one.
+    /// The relay then ends the session as for any lost connection, and
+    /// retries the last signed-in server. Does nothing for an older session.
+    /// Closing is bounded, so a stalled write cannot hold it.
+    pub async fn end_session(&self) {
+        if self.is_ready(&lock(&self.state)) {
+            close_in_time(&*self.connection).await;
+        }
+    }
+
+    /// Send a message with a new wire id. False when the connection is no
+    /// longer the ready one, or the send failed.
+    pub async fn send_message<M: Message>(&self, message: &M) -> bool {
+        let id = {
+            let mut state = lock(&self.state);
+            if !self.is_ready(&state) {
+                return false;
+            }
+            state.wire_ids.next()
+        };
+        let Some(text) = Envelope::new(id, message)
+            .ok()
+            .and_then(|e| e.to_json().ok())
+        else {
+            return false;
+        };
+        self.connection.send(Frame::Text(text)).await.is_ok()
+    }
 }
 
 /// A `session.connect` of the UI: its id, the server, and its attempt number.
@@ -227,10 +335,10 @@ impl RelayCore {
         Self {
             network,
             address,
-            state: Mutex::new(State {
+            state: Arc::new(Mutex::new(State {
                 connecting: true,
                 ..State::default()
-            }),
+            })),
             sign_in_store: None,
             last_page_store: None,
             sync: None,
@@ -305,6 +413,32 @@ impl RelayCore {
         if let Some(observer) = &self.session_observer {
             observer(event);
         }
+    }
+
+    /// Tell the host that a connection is ready.
+    fn session_started(&self, connection: &Arc<dyn Connection>, session: SessionId) {
+        if let Some(observer) = &self.session_observer {
+            observer(SessionEvent::Started(self.sender_for(connection, session)));
+        }
+    }
+
+    fn sender_for(&self, connection: &Arc<dyn Connection>, session: SessionId) -> SessionSender {
+        SessionSender {
+            state: Arc::clone(&self.state),
+            connection: Arc::clone(connection),
+            session,
+        }
+    }
+
+    /// A handle bound to the connection that is ready now, or none. Its sends
+    /// fail once that connection is no longer the ready one, so nothing sent
+    /// through it can reach a later connection.
+    pub fn session_sender(&self) -> Option<SessionSender> {
+        let (connection, session) = {
+            let state = lock(&self.state);
+            (state.ready.clone()?, state.session?)
+        };
+        Some(self.sender_for(&connection, session))
     }
 
     /// The capabilities the hello carries. The default is a screen and text input.
@@ -439,8 +573,11 @@ impl RelayCore {
     /// connection is closed. When a connection cannot be made, or drops, the
     /// UI gets `session.connect_failed` and the relay waits for the next
     /// `session.connect`. A relay made with [`new`](Self::new) first connects
-    /// to its start address, and ends when that connection ends, unless the UI
-    /// has already asked for another.
+    /// to its start address. After a connection that the server signed in is
+    /// lost, the relay tries that server again after a wait (1 s, doubling to
+    /// 30 s, again from 1 s after the server signed the device in). A new
+    /// `session.connect` replaces that server and ends the wait. A server
+    /// that never signed in is not tried again.
     pub async fn run(&self, ui: Ui) {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
             return;
@@ -451,10 +588,19 @@ impl RelayCore {
                 let _ = ui.forward(&envelope);
             }
         }
+        // A device already signed in to its start server is retried even when
+        // the very first dial fails (the phone boots before Wi-Fi).
+        if let Some(address) = &self.address {
+            let mut state = lock(&self.state);
+            if state.credentials.contains_key(address) {
+                state.retry_url = Some(address.clone());
+            }
+        }
         let mut next: Option<Target> = self
             .address
             .clone()
             .map(|address| (address, None, lock(&self.state).attempt));
+        let mut wait = RECONNECT_FIRST_WAIT;
         loop {
             let target = match next.take() {
                 Some(target) => target,
@@ -463,13 +609,32 @@ impl RelayCore {
                     None => break,
                 },
             };
-            let start = target.1.is_none();
             next = self.session(target, &ui, &mut inbox).await;
-            if next.is_none() && start {
-                // The start address is done. Go on only if the UI has asked for another.
-                match inbox.try_recv() {
-                    Ok(request) => next = Some(self.accept(request)),
-                    Err(_) => break,
+            if next.is_none() {
+                // The connection ended. Go to the server the UI has asked
+                // for, else try the last signed-in server again after a wait.
+                if std::mem::take(&mut lock(&self.state).was_signed_in) {
+                    wait = RECONNECT_FIRST_WAIT;
+                }
+                if let Ok(request) = inbox.try_recv() {
+                    next = Some(self.accept(request));
+                    continue;
+                }
+                if lock(&self.state).retry_url.is_none() {
+                    continue;
+                }
+                match select(Delay::new(wait), inbox.next()).await {
+                    Either::Left(_) => {
+                        wait = (wait * 2).min(RECONNECT_LONGEST_WAIT);
+                        let mut state = lock(&self.state);
+                        // A `session.connect` may have cleared it meanwhile.
+                        if let Some(url) = state.retry_url.clone() {
+                            state.connecting = true;
+                            next = Some((url, None, state.attempt));
+                        }
+                    }
+                    Either::Right((Some(request), _)) => next = Some(self.accept(request)),
+                    Either::Right((None, _)) => break,
                 }
             }
         }
@@ -570,6 +735,7 @@ impl RelayCore {
         // Flush what the UI queued. The connection becomes ready under the
         // same lock that finds the queue empty, so no envelope is stranded.
         // A replaced attempt leaves the queue to the newer one.
+        let mut became_ready = false;
         loop {
             let next = {
                 let mut state = lock(&self.state);
@@ -578,6 +744,7 @@ impl RelayCore {
                 } else if state.waiting.is_empty() {
                     state.ready = Some(Arc::clone(&connection));
                     state.session = Some(session_id);
+                    became_ready = true;
                     break;
                 } else {
                     let envelope = state.waiting.remove(0);
@@ -596,6 +763,9 @@ impl RelayCore {
             }
         }
 
+        if became_ready {
+            self.session_started(&connection, session_id);
+        }
         let mut sync_run = SyncRun {
             generation: lock(&self.state).sign_in_generation,
             ..SyncRun::default()
@@ -657,6 +827,8 @@ impl RelayCore {
                         let first = open && !state.signed_in;
                         if open {
                             state.signed_in = true;
+                            state.retry_url = Some(url.to_owned());
+                            state.was_signed_in = true;
                         }
                         first
                     };
@@ -897,8 +1069,9 @@ impl RelayCore {
     }
 }
 
-/// How long closing a connection may take. A stalled socket write holds the
-/// lock that closing needs; after this the connection is just dropped.
+/// How long closing a connection may take, whatever the `Connection` does (the
+/// native one bounds it by its write deadline too); after this the connection is
+/// just dropped.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Close a connection, but not for longer than `CLOSE_TIMEOUT`.
@@ -952,6 +1125,7 @@ impl Core for RelayCore {
             {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
+                state.retry_url = None;
                 state.sign_in_generation += 1;
             }
             if let Some(store) = &self.sign_in_store {
@@ -978,6 +1152,7 @@ impl Core for RelayCore {
                     state.ready = None;
                     state.session = None;
                     state.signed_in = false;
+                    state.retry_url = None;
                     state.connecting = true;
                     state.attempt += 1;
                     state.waiting.clear();
@@ -1013,7 +1188,6 @@ mod tests {
     use std::sync::Mutex;
 
     use futures::executor::block_on;
-    use futures::join;
     use heem_core::fakes::FakeNetwork;
     use heem_protocol::Message;
     use heem_protocol::health::{Ping, Pong};
@@ -1119,8 +1293,9 @@ mod tests {
                 server.send(reply(2, queued.id.0, Pong::TYPE)).unwrap();
                 server.send(reply(3, live.id.0, Pong::TYPE)).unwrap();
                 network.cut();
+                wait_until(|| got.lock().unwrap().len() == 4).await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         let got = got.lock().unwrap();
@@ -1176,7 +1351,7 @@ mod tests {
                 wait_until(|| !heard.lock().unwrap().is_empty()).await;
                 network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         assert_eq!(*heard.lock().unwrap(), vec![vec![1, 2, 3]]);
@@ -1188,8 +1363,13 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&events);
         let relay = Arc::new(
-            RelayCore::new(network.clone(), "wss://example/connection")
-                .with_session_observer(move |event| sink.lock().unwrap().push(event)),
+            RelayCore::new(network.clone(), "wss://example/connection").with_session_observer(
+                move |event| {
+                    if !matches!(event, SessionEvent::Started(_)) {
+                        sink.lock().unwrap().push(event);
+                    }
+                },
+            ),
         );
         let bridge = Bridge::new(relay.clone());
 
@@ -1200,8 +1380,9 @@ mod tests {
                 wait_until(|| lock(&relay.state).ready.is_some()).await;
                 assert!(events.lock().unwrap().is_empty());
                 network.cut();
+                wait_until(|| events.lock().unwrap().len() == 1).await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         assert_eq!(
@@ -1257,7 +1438,11 @@ mod tests {
         let relay = Arc::new(
             RelayCore::waiting(network.clone())
                 .with_sync(SyncClient::new(heem_core::fakes::memory_sync_stores()))
-                .with_session_observer(move |event| sink.lock().unwrap().push(event)),
+                .with_session_observer(move |event| {
+                    if !matches!(event, SessionEvent::Started(_)) {
+                        sink.lock().unwrap().push(event);
+                    }
+                }),
         );
         let bridge = Bridge::new(relay.clone());
         let _got = collect(&bridge);
@@ -1301,6 +1486,221 @@ mod tests {
                 SessionEvent::Ended(SessionId(1))
             ]
         );
+    }
+
+    #[test]
+    fn a_send_through_a_dead_session_handle_fails() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let handle = relay.session_sender().unwrap();
+                assert!(handle.send_message(&Ping {}).await);
+                assert_eq!(text(server.recv().await).kind, Ping::TYPE);
+                // The connection ends: the handle is dead.
+                network.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                assert!(!handle.send_message(&Ping {}).await);
+                assert!(!handle.send_binary(vec![1]).await);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn ending_a_session_through_its_handle_ends_it_and_the_relay_dials_again() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                let handle = relay.session_sender().unwrap();
+                handle.end_session().await;
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                assert!(!handle.send_message(&Ping {}).await);
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(again.recv().await).kind, "session.hello");
+                // A handle of the ended session ends nothing of the new one.
+                handle.end_session().await;
+                turns(5).await;
+                assert!(lock(&relay.state).session.is_some());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// The text of a `signin.granted`, as the server sends it.
+    fn granted_json() -> String {
+        let granted = Granted {
+            credential: Credential("secret".into()),
+            device: DeviceId("device-1".into()),
+            person: None,
+            role: None,
+        };
+        Envelope::new(MessageId(1), &granted)
+            .unwrap()
+            .to_json()
+            .unwrap()
+    }
+
+    /// Let the other futures run a few turns.
+    async fn turns(count: u32) {
+        let seen = std::cell::Cell::new(0);
+        wait_until(|| {
+            seen.set(seen.get() + 1);
+            seen.get() > count
+        })
+        .await;
+    }
+
+    #[test]
+    fn a_lost_signed_in_connection_is_tried_again() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                network.cut();
+                // The relay waits one second, then connects again.
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(again.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// The first dial fails, later ones reach the fake network.
+    struct FailFirstNetwork {
+        inner: FakeNetwork,
+        dials: Mutex<u32>,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for FailFirstNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            {
+                let mut dials = self.dials.lock().unwrap();
+                *dials += 1;
+                if *dials == 1 {
+                    return Err(heem_core::ports::PortError::unavailable("no route"));
+                }
+            }
+            self.inner.connect(address).await
+        }
+    }
+
+    #[test]
+    fn a_kept_sign_in_is_retried_after_a_failed_first_dial() {
+        let network = Arc::new(FailFirstNetwork {
+            inner: FakeNetwork::new(),
+            dials: Mutex::new(0),
+        });
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection").with_credential(
+                "wss://example/connection",
+                None,
+                Credential("kept".into()),
+            ),
+        );
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = loop {
+                    if let Some(server) = network.inner.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_server_that_never_signed_in_is_not_tried_again() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                network.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                // Longer than the first wait to reconnect.
+                Delay::new(RECONNECT_FIRST_WAIT * 3 / 2).await;
+                assert!(network.take_server_end().is_none());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_server_chosen_by_the_ui_is_tried_again_and_a_new_choice_preempts_the_wait() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                network.cut();
+                wait_until(|| lock(&relay.state).ready.is_none()).await;
+                // A new choice goes at once, and the old server is forgotten.
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                let mut second = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(second.recv().await).kind, "session.hello");
+                assert_eq!(
+                    lock(&relay.state).retry_url,
+                    None,
+                    "a server not yet signed in is not the one to retry"
+                );
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     #[test]
@@ -1367,30 +1767,20 @@ mod tests {
             let script = async {
                 let mut server = network.take_server_end().unwrap();
                 text(server.recv().await);
-                let granted = Granted {
-                    credential: Credential("secret".into()),
-                    device: DeviceId("device-1".into()),
-                    person: None,
-                    role: None,
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).retry_url.is_some()).await;
+                network.cut();
+                // The same relay run connects again, with the saved credential.
+                let mut again = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
                 };
-                let envelope = Envelope::new(MessageId(1), &granted).unwrap();
-                server
-                    .send(Frame::Text(envelope.to_json().unwrap()))
-                    .unwrap();
-                network.cut();
-            };
-            join!(relay.run(bridge.ui()), script);
-
-            let script = async {
-                let mut server = network.take_server_end().unwrap();
-                let hello = text(server.recv().await)
-                    .decode::<Hello>()
-                    .unwrap()
-                    .unwrap();
+                let hello = text(again.recv().await).decode::<Hello>().unwrap().unwrap();
                 assert_eq!(hello.credential, Some(Credential("secret".into())));
-                network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
     }
 
@@ -1727,8 +2117,9 @@ mod tests {
                     .send(Frame::Text(granted.to_json().unwrap()))
                     .unwrap();
                 network.cut();
+                wait_until(|| got.lock().unwrap().len() >= 2).await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         let got = got.lock().unwrap();
@@ -1776,8 +2167,13 @@ mod tests {
                     .send(Frame::Text(envelope.to_json().unwrap()))
                     .unwrap();
                 network.cut();
+                wait_until(|| {
+                    let state = lock(&relay.state);
+                    !state.credentials.is_empty() && state.ready.is_none()
+                })
+                .await;
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
 
         // A reload: a new relay with the same stores, no new sign-in.
@@ -1797,7 +2193,7 @@ mod tests {
                 assert_eq!(hello.credential, Some(Credential("secret".into())));
                 network.cut();
             };
-            join!(relay.run(bridge.ui()), script);
+            run_until_done(relay.run(bridge.ui()), script).await;
         });
         let got = got.lock().unwrap();
         // The kept page location reaches the UI first, without `re`.

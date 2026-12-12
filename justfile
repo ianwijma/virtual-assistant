@@ -44,6 +44,7 @@ fmt-check:
 # Lint Rust and TypeScript.
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p heem-bridge --features android-voice --all-targets -- -D warnings
     bunx biome lint .
 
 # Type-check every TypeScript package.
@@ -53,6 +54,7 @@ typecheck:
 # Run the tests.
 test:
     cargo nextest run --workspace --no-tests=pass
+    cargo nextest run -p heem-bridge --features android-voice
     bunx vitest run --passWithNoTests
 
 # Build the core for the browser.
@@ -68,6 +70,19 @@ wasm-bundle:
 # Find unused dependencies.
 unused:
     cargo shear
+
+# Make the Kotlin bindings of the Android voice service. They are read from
+# the client's Android library, so that is built first.
+android-bindings:
+    cd apps/client && bun run tauri android build --apk --debug --target x86_64 --ci --config '{"version":"0.0.1-dev"}'
+    cargo run -p heem-bridge --features uniffi-cli --bin uniffi-bindgen -- generate --library apps/client/src-tauri/target/x86_64-linux-android/debug/libheem_client_lib.so --language kotlin --out-dir apps/client/src-tauri/gen/android/app/src/main/java
+
+# Prove the Android voice service on a real server and the emulator `heem-phone`:
+# a wake clip fed to the microphone, screen off, starts a request, and a
+# notification sent by the assistant shows on the phone. Evidence goes to
+# target/android-voice-proof/evidence.
+android-voice-proof:
+    scripts/android-voice-proof.sh
 
 # Sign in to the built admin panel on a real server, in a browser.
 # Other browser versions on the machine are left alone (no clean-up).

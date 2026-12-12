@@ -1,0 +1,15 @@
+[package]
+name = "heem-echo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+heem-core.workspace = true
+heem-protocol.workspace = true
+sonora.workspace = true
