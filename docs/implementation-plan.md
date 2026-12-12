@@ -254,9 +254,10 @@ no shipped program constructs a fake, against
   to the two open questions on the catalogue and on entered input.
 - **Admin panel:** the features pages whose backend is built in this
   stage: wallpapers, backups, email and clipboard.
-- **Media:** a research thread on music from self-hosted media servers,
-  then a backend thread that builds the chosen integrations for the
-  cards' media player: OpenSubsonic, Jellyfin and YouTube (video only).
+- **Media:** the research is done (12 December 2026; see
+  [media sources](design/technical/media-sources.md)). The backend thread
+  "Media sources" builds OpenSubsonic, Jellyfin and YouTube search (video
+  only) for the cards' media player.
 - **Providers:** Claude Code and Codex, the cloud speech services.
 - **Running it:** Tailscale, updates and backups.
 - **Models and notices:** the local speech model and voice, downloaded

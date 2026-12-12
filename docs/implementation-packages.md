@@ -1813,9 +1813,9 @@ A building thread.
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
-Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
+Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list; its YouTube part also waits for the answer on how the media player card shows a YouTube item.
 
-Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a source of Media sources.
+Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
 Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
 
@@ -1847,7 +1847,7 @@ Owns: `crates/protocol/src/media.rs`, `apps/server/src/media`, `crates/modules/s
 
 Needs: Research: media sources, Admin backend, S3 AI and tools.
 
-Done when: Against a test instance or test account of each source the owner chose (an OpenSubsonic server, a Jellyfin server, and YouTube with a test API key), an admin's test client connects it, an assistant's tool finds a track, and a test device plays it: streamed by the server for the two servers, in YouTube's embedded player for YouTube.
+Done when: Against a test instance or test account of each source the owner chose (an OpenSubsonic server, a Jellyfin server, and YouTube with a test API key), an admin's test client connects it, an assistant's tool finds a track, and for the two servers a test device streams it. For YouTube, with the install owner's key, the assistant's tool finds a video and returns its video id to the test client.
 
 Design: [a2ui](design/technical/a2ui.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md).
 

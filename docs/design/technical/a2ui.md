@@ -376,6 +376,13 @@ first release. Each has a spoken form.
   measured when it is built.
 - Who gives the media player its items, and does a video ever have a next
   one?
+- How does the media player card show a YouTube item, so that YouTube's
+  own player stays visible and is not covered or restyled, and what
+  happens when the card would collapse into a row? Suggested answer: A
+  YouTube item shows YouTube's own player with YouTube's controls in the
+  opened card, at least 200 by 200. Heem's own controls are not drawn
+  over it. The card does not collapse into a row while a YouTube item
+  plays; closing the card stops it.
 - Which base components does the catalog hold at the first release, and
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to

@@ -289,6 +289,20 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
+Media player (suggested answer):
+
+90. How does the media player card show a YouTube item, so that
+    YouTube's own player stays visible and is not covered or restyled,
+    and what happens when the card would collapse into a row? The card
+    collapses after 10 seconds into a row with no video, and the visual
+    design gives video Heem's own controls; YouTube's terms need its own
+    player visible, unobstructed and not restyled (decision 1524).
+    Suggested answer: A YouTube item shows YouTube's own player with
+    YouTube's controls in the opened card, at least 200 by 200. Heem's
+    own controls are not drawn over it. The card does not collapse into a
+    row while a YouTube item plays; closing the card stops it.
+    (from 2. Next) [a2ui], [components]
+
 ## 1. Now
 
 ## 2. Next

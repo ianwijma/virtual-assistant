@@ -1097,6 +1097,13 @@ dark, built from [components.css](examples/components.css).
   component thread designs the card.
 - Who gives the media player its items, and does a video ever have a next
   one?
+- How does the media player card show a YouTube item, so that YouTube's
+  own player stays visible and is not covered or restyled, and what
+  happens when the card would collapse into a row? Suggested answer: A
+  YouTube item shows YouTube's own player with YouTube's controls in the
+  opened card, at least 200 by 200. Heem's own controls are not drawn
+  over it. The card does not collapse into a row while a YouTube item
+  plays; closing the card stops it.
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
