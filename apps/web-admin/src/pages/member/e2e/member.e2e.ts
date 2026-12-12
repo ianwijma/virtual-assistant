@@ -139,13 +139,10 @@ test("a member signs in to the admin panel on a real server", async ({
       await ask(member, "people.get", { person: adminPerson as string }),
       await ask(member, "ai_providers.list", {}),
       await ask(member, "feedback.list", {}),
+      await ask(member, "people.list", {}),
     ];
     for (const answer of refused) {
-      expect(answer.type).not.toBe("assistants.found");
-      expect(answer.type).not.toBe("devices.renamed");
-      expect(answer.type).not.toBe("people.found");
-      expect(answer.type).not.toBe("providers.listed");
-      expect(answer.type).not.toBe("reports.listed");
+      expect(answer.type).toBe("permission.denied");
     }
 
     // Go back to Settings for the stored-setting check.

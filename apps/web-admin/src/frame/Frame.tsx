@@ -154,6 +154,7 @@ function useAssistants(
   bridge: Bridge,
   onServer: boolean,
   member: boolean,
+  ownPerson: string | undefined,
 ) {
   // The built panel talks to the real server; the dev mock keeps the fakes.
   // A member's page asks neither AI providers nor speech (the server refuses
@@ -161,7 +162,10 @@ function useAssistants(
   const [apis] = useState(() =>
     onServer
       ? {
-          assistantsApi: createServerAssistantsApi(bridge),
+          assistantsApi: createServerAssistantsApi(
+            bridge,
+            member ? ownPerson : undefined,
+          ),
           aiProvidersApi: member
             ? createFakeAiProvidersApi()
             : createServerAiProvidersApi(bridge),
@@ -339,6 +343,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     bridge,
     onServer,
     member,
+    opened.person,
   );
   // Whether the assistant page shows unsaved changes (decision 296).
   const [pageChanged, setPageChanged] = useState(false);

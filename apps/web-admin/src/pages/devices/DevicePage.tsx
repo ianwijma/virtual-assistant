@@ -249,6 +249,17 @@ export function DevicePage(props: {
     });
 
   const renderLine = (line: SettingLine) => {
+    // A member may not read the household's value, so a following line shows
+    // no value, only that it follows (no invented number).
+    if (member && line.followsHousehold && draft.following[line.key]) {
+      return (
+        <SettingsLine key={line.key}>
+          <span className="type-label text-text-2">
+            {line.title}: follows the household.
+          </span>
+        </SettingsLine>
+      );
+    }
     const control = renderControl(line);
     if (!control || !line.followsHousehold) return control;
     const following = draft.following[line.key];

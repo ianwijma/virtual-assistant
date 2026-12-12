@@ -549,6 +549,7 @@ function AssistantForm(props: {
                 }
               />
             </SettingsLine>
+            {member ? null : (
             <SettingsLine>
               <SettingsField
                 label="Devices"
@@ -573,7 +574,8 @@ function AssistantForm(props: {
                 />
               </SettingsField>
             </SettingsLine>
-            {draft.devices.kind === "chosen"
+            )}
+            {member || draft.devices.kind === "chosen"
               ? devices.map((one) => (
                   <Setting
                     key={one.deviceId}
