@@ -88,22 +88,30 @@ function useFigurePackageUrl(
 export function AssistantFigure({
   bridge,
   assistantId,
-  textShown,
+  shownReply,
 }: {
   bridge: Bridge;
   assistantId: string;
-  /** The reply's text is on the page, so its count can steer the tags. */
-  textShown: boolean;
+  /**
+   * The newest assistant line of the transcript on the page, as committed:
+   * its id and its length in characters (code points, as the server counts).
+   * Missing while no transcript is shown.
+   */
+  shownReply?: { id: string; chars: number };
 }) {
   const packageUrl = useFigurePackageUrl(bridge, assistantId);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
-  const textShownRef = useRef(textShown);
+  const shownRef = useRef(shownReply);
   const reportRef = useRef<(() => void) | null>(null);
+  const shownId = shownReply?.id;
+  const shownChars = shownReply?.chars;
+  // Runs after the transcript is committed, so the count never runs ahead of
+  // the text on the page.
   useEffect(() => {
-    textShownRef.current = textShown;
+    shownRef.current = shownReply;
     reportRef.current?.();
-  }, [textShown]);
+  }, [shownId, shownChars]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -119,33 +127,16 @@ export function AssistantFigure({
           return;
         }
         player = made;
-        // How many characters of the current assistant line the page shows
-        // (the chat's text, tags removed): the tags at a text offset fire
-        // when the count reaches them. A new line starts again from zero, and
-        // so does a new conversation (line numbers start over after it).
-        // Nothing is reported while no transcript is shown: the driver then
-        // fires the tags when the reply ends.
-        let shownLine = -1;
-        let shownChars = 0;
-        const report = () => {
-          if (textShownRef.current) made.setShownTextChars(shownChars);
+        // How many characters of the reply the page shows (the committed
+        // chat text, tags removed): the tags at a text offset fire when the
+        // count reaches them. Nothing is reported while no transcript is
+        // shown: the driver then fires the tags when the reply ends.
+        reportRef.current = () => {
+          const shown = shownRef.current;
+          if (shown) made.setShownTextChars(shown.chars);
         };
-        reportRef.current = report;
+        reportRef.current();
         stops.push(
-          bridge.on("voice.text", (body) => {
-            if (body.from !== "assistant") return;
-            if (body.line !== shownLine) {
-              shownLine = body.line;
-              shownChars = 0;
-            }
-            // Count characters as code points, as the server does.
-            shownChars += [...body.append].length;
-            report();
-          }),
-          bridge.on("voice.closed", () => {
-            shownLine = -1;
-            shownChars = 0;
-          }),
           bridge.on("voice.state", (body) => made.setVoiceState(body)),
           bridge.on("character.tag", (body) => made.addTagEvent(body)),
         );

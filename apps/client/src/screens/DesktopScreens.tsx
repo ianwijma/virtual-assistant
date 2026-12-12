@@ -146,11 +146,22 @@ export function DesktopScreens({
     call.callOn && openKey === "assistant" && widthClass !== "narrow"
       ? call.chatShown
       : widthClass !== "narrow" && assistantChat;
+  // The newest assistant line of the committed transcript, in code points as
+  // the server counts them.
+  const newestReply = [...conversation.entries]
+    .reverse()
+    .find((entry) => entry.kind === "message" && entry.side === "assistant");
+  const shownReply =
+    replyTextShown &&
+    newestReply?.kind === "message" &&
+    typeof newestReply.text === "string"
+      ? { id: newestReply.id, chars: [...newestReply.text].length }
+      : undefined;
   const figure = (
     <AssistantFigure
       bridge={bridge}
       assistantId={assistantId}
-      textShown={replyTextShown}
+      shownReply={shownReply}
     />
   );
   const callState: "listening" | "speaking" | "thinking" | "muted" = call.muted
