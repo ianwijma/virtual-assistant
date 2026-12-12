@@ -31,9 +31,8 @@
 //!   late by the host, once the page's way in exists.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -162,13 +161,15 @@ pub struct DeviceCopy {
     waiting: Mutex<HashMap<ChangeId, WaitingChange>>,
     /// The person this device belongs to, once the server has said so.
     own_person: Mutex<Option<PersonId>>,
+    /// The own person was told before the sign-in was kept, so it is not in the
+    /// store yet.
+    person_unkept: Mutex<bool>,
     /// The people of the household, once the server has told them.
     household: Mutex<Option<Vec<HouseholdMember>>>,
     /// Page reads that wait for the household's answer.
     people_waiting: Mutex<PeopleWaiting>,
     /// The ready connection, to ask the server for the people on.
     session: Mutex<Option<SessionSender>>,
-    changes_made: AtomicU64,
     /// How long a save waits for the server; [`SAVE_WAIT`] but in tests.
     save_wait: Duration,
     timers_notice: Arc<TimersNotice>,
@@ -184,10 +185,10 @@ impl DeviceCopy {
             connection,
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
+            person_unkept: Mutex::new(false),
             household: Mutex::new(None),
             people_waiting: Mutex::new(PeopleWaiting::default()),
             session: Mutex::new(None),
-            changes_made: AtomicU64::new(0),
             save_wait: SAVE_WAIT,
             timers_notice: Arc::new(TimersNotice::default()),
             settings_notice: Arc::new(Notice::default()),
@@ -278,14 +279,26 @@ impl DeviceCopy {
     /// Keep the own person in the store, so it is known offline after a
     /// restart. Only while a sign-in is kept: the store empties the person with
     /// the sign-in, so one written before the first sign-in is kept would be
-    /// lost, and the household's answer writes it again.
+    /// lost. The relay keeps the sign-in just after it shows a grant to the
+    /// host, so the person then waits (`person_unkept`) and is written by
+    /// [`Self::keep_waiting_person`] once the sign-in is kept.
     fn keep_person(&self) {
         if !self.is_signed_in() {
+            *lock(&self.person_unkept) = true;
             return;
         }
+        *lock(&self.person_unkept) = false;
         let person = lock(&self.own_person).clone();
         if let Err(error) = self.store.keep_signed_in_person(person.as_ref()) {
             eprintln!("heem: could not keep the person: {error}");
+        }
+    }
+
+    /// Write the person that was told before the sign-in was kept.
+    fn keep_waiting_person(&self) {
+        let waiting = *lock(&self.person_unkept);
+        if waiting {
+            self.keep_person();
         }
     }
 
@@ -462,14 +475,8 @@ impl DeviceCopy {
             setting_key: save.setting_key.clone(),
             value: save.value.clone(),
         };
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let change = ChangeId(format!(
-            "{SETTING_CHANGE_PREFIX}{nanos}-{}",
-            self.changes_made.fetch_add(1, Ordering::Relaxed)
-        ));
+        // A random id per queued change; a resend of the outbox row keeps it.
+        let change = ChangeId(format!("{SETTING_CHANGE_PREFIX}{}", uuid::Uuid::new_v4()));
         let change_record = Change {
             change: change.clone(),
             log: self.log_of(&save.owner).await?,
@@ -580,7 +587,14 @@ impl DeviceCopy {
                     .collect(),
             };
         }
-        let own = lock(&self.own_person).clone();
+        // The person told this run, or else the one kept from the last sign-in
+        // (offline after a restart).
+        let told = lock(&self.own_person).clone();
+        let own = match told {
+            Some(person) => Some(person),
+            None if self.is_signed_in() => self.store.signed_in_person().ok().flatten(),
+            None => None,
+        };
         let Some(person_id) = own else {
             return DevicePeople { people: Vec::new() };
         };
@@ -611,6 +625,10 @@ impl DeviceCopy {
     /// An error when the store cannot be read, or when the sign-in ended while
     /// the photo was fetched (it is then not kept, nor answered).
     async fn photo(&self, person_id: PersonId) -> Result<DevicePersonPhoto, PortError> {
+        self.keep_waiting_person();
+        // The sign-in this read belongs to: a write after a forget or a switch
+        // is refused by the store itself.
+        let generation = self.store.signed_in_generation()?;
         let kept = self.store.kept_person_photo(&person_id.0)?;
         let target = if lock(&self.session).is_some() {
             (self.connection)()
@@ -633,18 +651,24 @@ impl DeviceCopy {
         } else {
             fetch.await
         };
-        let same_sign_in = (self.connection)().is_some_and(|now| now.identity == target.identity);
+        let same_sign_in = (self.connection)().is_some_and(|now| now.identity == target.identity)
+            && self.store.signed_in_generation()? == generation;
         if !same_sign_in {
             return Err(PortError::other("the sign-in changed"));
         }
         let kept = match fetched {
-            // Fetched: keep it.
+            // Fetched: keep it, unless the sign-in ended meanwhile (the store
+            // checks that in the transaction of the write).
             Some(Some((content_type, bytes))) => {
-                if let Err(error) =
-                    self.store
-                        .keep_person_photo(&person_id.0, &content_type, &bytes)
-                {
-                    eprintln!("heem: person photo {}: {error}", person_id.0);
+                match self.store.keep_person_photo(
+                    generation.as_ref(),
+                    &person_id.0,
+                    &content_type,
+                    &bytes,
+                ) {
+                    Ok(true) => {}
+                    Ok(false) => return Err(PortError::other("the sign-in changed")),
+                    Err(error) => eprintln!("heem: person photo {}: {error}", person_id.0),
                 }
                 Some((content_type, bytes))
             }
@@ -663,6 +687,7 @@ impl DeviceCopy {
     /// person and the assistant of the kept assignments. Each is absent when not
     /// kept, so a device that is not signed in answers none.
     fn identity(&self) -> Result<DeviceIdentity, PortError> {
+        self.keep_waiting_person();
         if self.store.kept_now()?.is_none() {
             // Not signed in: nothing of an earlier sign-in is told.
             return Ok(DeviceIdentity {
@@ -746,10 +771,12 @@ impl DeviceCopyHost for DeviceCopy {
 
     async fn sign_in_forgotten(&self) {
         *lock(&self.own_person) = None;
+        *lock(&self.person_unkept) = false;
         *lock(&self.household) = None;
     }
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
+        self.keep_waiting_person();
         if let Some(Ok(result)) = message.decode::<PushResult>() {
             self.settle(result, refused);
         } else if let Some(Ok(saved)) = message.decode::<Events>()
@@ -879,7 +906,8 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
 /// and device store: what one saves the other reads after sync.
 #[cfg(all(test, desktop))]
 mod tests {
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_protocol::Message;
@@ -1127,7 +1155,7 @@ mod tests {
     async fn a_kept_photo_is_answered_without_a_connection() {
         let (copy, store, _dir) = offline_copy();
         store
-            .keep_person_photo("p1", "image/png", &[0, 1, 2])
+            .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
             .unwrap();
         let photo = copy.photo(PersonId("p1".into())).await.unwrap();
         assert_eq!(photo.content_type.as_deref(), Some("image/png"));
@@ -1142,7 +1170,7 @@ mod tests {
 
         let (_copy, store, dir) = offline_copy();
         store
-            .keep_person_photo("p1", "image/png", &[0, 1, 2])
+            .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
             .unwrap();
         let file = dir.path().join("person_photos").join("p1.photo");
         assert_eq!(std::fs::read(&file).unwrap(), [0, 1, 2]);
@@ -1187,7 +1215,7 @@ mod tests {
     async fn a_photo_the_store_cannot_read_is_a_failed_read_not_an_absent_photo() {
         let (copy, store, dir) = offline_copy();
         store
-            .keep_person_photo("p1", "image/png", &[0, 1, 2])
+            .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
             .unwrap();
         // The file is gone and something that cannot be read stands in its place.
         let file = dir.path().join("person_photos").join("p1.photo");
@@ -1340,6 +1368,97 @@ mod tests {
         let identity = copy.identity().unwrap();
         assert_eq!(identity.device_id, None);
         assert_eq!(identity.person_id, None);
+    }
+
+    #[tokio::test]
+    async fn forgetting_the_sign_in_clears_the_figures_and_refuses_a_late_photo() {
+        use heem_core::figures::port::AssistantFigureStore;
+        use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+        use heem_protocol::ids::DeviceId;
+
+        let (copy, store, _dir) = offline_copy();
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 1)
+            .unwrap();
+        store.replace_assistant_figures(&[AssistantFigure {
+            assistant_id: AssistantId("a1".into()),
+            figure: Some(FigurePackageRef {
+                figure_id: "axolotl".into(),
+                figure_version: "1".into(),
+                package_hash: "ab12".into(),
+                choices: Default::default(),
+            }),
+        }]);
+        let generation = store.signed_in_generation().unwrap();
+        futures::executor::block_on(heem_core::ports::storage::SignInStore::forget(&*store))
+            .unwrap();
+        copy.sign_in_forgotten().await;
+        assert!(store.assistant_figures().is_empty());
+        // A photo fetched for the forgotten sign-in is not written.
+        let kept = store
+            .keep_person_photo(generation.as_ref(), "p1", "image/png", &[0, 1, 2])
+            .unwrap();
+        assert!(!kept);
+        assert!(!store.has_kept_person_photo("p1"));
+    }
+
+    #[tokio::test]
+    async fn the_kept_person_and_its_photo_are_listed_offline_after_a_restart() {
+        let (copy, store, _dir) = offline_copy();
+        store
+            .keep_signed_in_person(Some(&PersonId("p1".into())))
+            .unwrap();
+        store
+            .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
+            .unwrap();
+        // A fresh core: nothing told this run.
+        let people = copy.people().await.people;
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].person_id, PersonId("p1".into()));
+        assert!(people[0].has_photo);
+    }
+
+    #[tokio::test]
+    async fn a_person_told_before_the_sign_in_was_kept_is_kept_afterwards() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        copy.on_server_text(&text_of(&Welcome {
+            version: heem_protocol::session::PROTOCOL_VERSION,
+            server_version: "1".into(),
+            household_name: "Home".into(),
+            device: None,
+            person: Some(PersonId("p1".into())),
+            role: None,
+        }));
+        assert_eq!(store.signed_in_person().unwrap(), None);
+        sign_in(&store, "credential");
+        let empty = Events {
+            log: LogId::Household,
+            events: Vec::new(),
+        };
+        copy.sync_handled(&Envelope::new(MessageId(1), &empty).unwrap(), &[])
+            .await;
+        assert_eq!(
+            store.signed_in_person().unwrap(),
+            Some(PersonId("p1".into()))
+        );
+    }
+
+    #[tokio::test]
+    async fn every_queued_change_has_its_own_random_id() {
+        let (copy, _store, _dir) = offline_copy();
+        let change = DeviceSettingChange {
+            owner: SettingOwner::Household,
+            setting_key: "interface_language".into(),
+            value: json!("en"),
+            based_on_version: None,
+        };
+        let (first, _) = copy.queue(&change).await.unwrap();
+        let (second, _) = copy.queue(&change).await.unwrap();
+        assert_ne!(first, second);
+        let uuid = first.0.strip_prefix(SETTING_CHANGE_PREFIX).unwrap();
+        assert!(uuid::Uuid::parse_str(uuid).is_ok());
     }
 
     /// Ask until the answer holds what is looked for (sync is not instant).
