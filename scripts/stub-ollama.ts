@@ -66,7 +66,12 @@ Bun.serve({
       };
       text = lines(piece("", { tool_calls: [{ function: call }] }), end);
     } else {
-      text = lines(piece("Done. "), piece("I sent it."), end);
+      // STUB_REPLY, when set, is the text answer, for example one with reply
+      // tags such as "Hello [[smile]] there. [[pause:300]] Done."
+      const reply = process.env.STUB_REPLY;
+      text = reply
+        ? lines(piece(reply), end)
+        : lines(piece("Done. "), piece("I sent it."), end);
     }
     return new Response(text, {
       headers: { "content-type": "application/x-ndjson" },

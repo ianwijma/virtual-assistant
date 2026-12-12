@@ -1,108 +1,150 @@
 import { useEffect, useRef, useState } from "react";
 import { openBridge } from "./bridge";
-import { ChatScreen } from "./chat/ChatScreen";
 import { watchAssignedAssistant } from "./chat/conversation";
+import { devNotificationFeed } from "./devFeed";
+import { createNotificationHub } from "./notificationHub";
+import { NotificationCards, useNotificationCards } from "./notifications";
+import { DesktopScreens } from "./screens";
 import {
-  bridgeNotificationFeed,
-  fakeNotificationFeed,
-  NotificationCards,
-  NotificationsView,
-  sampleQuestion,
-  sampleReminder,
-  sampleTimer,
-  useNotificationCards,
-} from "./notifications";
-import {
+  bridgeSettingsStore,
   fakeListeningApi,
-  fakeSettingsStore,
   previewFromUrl,
   SettingsView,
   tauriListeningApi,
 } from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
-type Screen = "setup" | "chat" | "settings" | "notifications";
+type Screen = "setup" | "main" | "settings";
 
 // One bridge for the whole run of the app.
 const bridge = openBridge();
-// The server names the assistants right after the grant, before the chat
-// screen exists, so listen from the start.
+// The server names the assistants right after the grant, before the main
+// screens exist, so listen from the start.
 watchAssignedAssistant(bridge);
 
-// The same test as bridge.ts: no Tauri around, so a browser with the mock.
+// No Tauri around: a browser with the mock.
 const inMock = !("__TAURI_INTERNALS__" in window);
-const fakeFeed = fakeNotificationFeed();
-const feed = inMock ? fakeFeed : bridgeNotificationFeed(bridge);
-// No settings message in the bridge yet, so the store is in memory.
-const settingsStore = fakeSettingsStore();
+// One subscription to the notification messages feeds the card shelf and the
+// Overview list, so a notification sent before the screens mount reaches both.
+const notificationHub = createNotificationHub(bridge);
+// The fake feed is for a development build in a browser; the app and a
+// release build read the bridge.
+const feed =
+  import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview = previewFromUrl(location.search);
-const listeningApi = inMock
-  ? fakeListeningApi(listeningPreview.status)
-  : tauriListeningApi();
+const listeningApi =
+  import.meta.env.DEV && inMock
+    ? fakeListeningApi(listeningPreview.status)
+    : tauriListeningApi();
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
   ?.split("/")[0];
 
-/** `?view=settings` or `?view=notifications` opens that view at start. */
+// This device's id, from the server's welcome, or from the grant that registers
+// it: the welcome before sign-in has none, and the grant is the one message
+// that comes with the id when set-up ends.
+const deviceOwner = new Promise<{ type: "device"; device: string }>(
+  (resolve) => {
+    const stopWelcome = bridge.on("session.welcome", (body) => {
+      if (!body.device) return;
+      stopWelcome();
+      stopGranted();
+      resolve({ type: "device", device: body.device });
+    });
+    const stopGranted = bridge.on("signin.granted", (body) => {
+      stopWelcome();
+      stopIdentity();
+      stopGranted();
+      resolve({ type: "device", device: body.device });
+    });
+    // Offline at start there is no welcome: the identity the device kept
+    // names it until a live welcome or grant does.
+    const stopIdentity = bridge.on("device_copy.identity", (body) => {
+      if (!body.device_id) return;
+      stopWelcome();
+      stopIdentity();
+      stopGranted();
+      resolve({ type: "device", device: body.device_id });
+    });
+  },
+);
+bridge.send("device_copy.identity_read", {});
+
+// The store of this device's settings: it reads and saves once the id is known.
+const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
+
+/** `?view=settings` opens the settings at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
-  return view === "settings" || view === "notifications" ? view : "setup";
+  return view === "settings" ? view : "setup";
 }
 
-/** The set-up (five panes), then the chat. `walk` goes through them by itself. */
+/** The set-up (five panes), then the shared screens. `walk` goes through the set-up by itself. */
 export function App(props: { walk?: boolean }) {
   const walk = props.walk ?? false;
   const [screen, setScreen] = useState<Screen>(startScreen);
   // The screens to go back to, the last one on top.
   const before = useRef<Screen[]>([]);
   const goBack = () => setScreen(before.current.pop() ?? "setup");
-  const { cards, history, setListOpen } = useNotificationCards(feed);
+  const { cards, setListOpen } = useNotificationCards(feed);
   const [cardListOpen, setCardListOpen] = useState(false);
   // Screens shown once stay mounted, so their state survives a visit elsewhere.
+  // The shared screens mount from the start (hidden): they listen for the
+  // session's welcome, which comes before the set-up ends.
   const [reached, setReached] = useState<ReadonlySet<Screen>>(
-    () => new Set([screen]),
+    () => new Set([screen, "main"]),
   );
   if (!reached.has(screen)) {
     setReached(new Set([...reached, screen]));
   }
 
-  // Mock only: deliver the samples once after start so cards show.
+  const openSettings = () => {
+    if (screen === "settings") return;
+    before.current.push(screen);
+    setScreen("settings");
+  };
+
+  // A device with a kept sign-in opens the main screens: on an authenticated
+  // welcome (a kept credential resumed), and, offline, on the page location
+  // the core replays at start. Only the set-up is left; a visit to Settings
+  // stays. An unpaired device keeps the set-up.
   useEffect(() => {
-    if (!inMock || walk) return;
-    const timers = [
-      setTimeout(() => fakeFeed.deliver(sampleReminder), 1000),
-      setTimeout(() => fakeFeed.deliver(sampleTimer), 1300),
-      setTimeout(() => fakeFeed.deliver(sampleQuestion), 1600),
+    const toMain = () =>
+      setScreen((current) => (current === "setup" ? "main" : current));
+    const stops = [
+      bridge.on("session.welcome", (body) => {
+        if (body.device) toMain();
+      }),
+      bridge.on("session.page_location", (body) => {
+        if (body.location === "main") toMain();
+      }),
     ];
     return () => {
-      for (const timer of timers) clearTimeout(timer);
+      for (const stop of stops) stop();
     };
-  }, [walk]);
+  }, []);
 
-  // Ctrl+, opens Settings; Escape in Notifications goes back (Settings
-  // handles its own Escape).
+  // The main screens are where a restart returns to: tell the core, which
+  // keeps it with the sign-in and forgets it with the sign-in.
+  useEffect(() => {
+    if (screen === "main")
+      bridge.send("session.page_location", { location: "main" });
+  }, [screen]);
+
+  // Ctrl+, opens Settings (Settings handles its own Escape).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key === ",") {
         event.preventDefault();
-        if (screen !== "settings") {
-          before.current.push(screen);
-          setScreen("settings");
-        }
-      } else if (
-        event.key === "Escape" &&
-        screen === "notifications" &&
-        !cardListOpen
-      ) {
-        goBack();
+        openSettings();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [screen, cardListOpen]);
+  });
 
   const slot = (name: Screen) => (screen === name ? "contents" : "hidden");
 
@@ -113,13 +155,16 @@ export function App(props: { walk?: boolean }) {
           <SetupScreen
             bridge={bridge}
             walk={walk}
-            onGranted={() => setScreen("chat")}
+            onGranted={() => setScreen("main")}
           />
         </div>
       )}
-      {reached.has("chat") && (
-        <div className={slot("chat")}>
-          <ChatScreen bridge={bridge} walk={walk} />
+      {reached.has("main") && (
+        <div className={slot("main")}>
+          <DesktopScreens
+            bridge={notificationHub.bridge}
+            onOpenSettings={openSettings}
+          />
         </div>
       )}
       {reached.has("settings") && (
@@ -127,16 +172,13 @@ export function App(props: { walk?: boolean }) {
           <SettingsView
             store={settingsStore}
             listeningApi={listeningApi}
-            initialListeningDraft={inMock ? listeningPreview.draft : undefined}
+            initialListeningDraft={
+              import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
+            }
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
           />
-        </div>
-      )}
-      {reached.has("notifications") && (
-        <div className={slot("notifications")}>
-          <NotificationsView notifications={history} />
         </div>
       )}
       <NotificationCards
