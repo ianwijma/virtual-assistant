@@ -238,12 +238,16 @@ impl TimerService {
     /// (`hub_accepted`). Never consumes the message. True when a stop was
     /// stored, so the caller wakes the followers.
     pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) -> bool {
-        if !hub_accepted {
-            return false;
-        }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
             return false;
         };
+        if matches!(acted.action, NotificationAction::Snooze { .. }) {
+            self.snooze_siblings(&acted.notification_id);
+            return false;
+        }
+        if !hub_accepted {
+            return false;
+        }
         if !matches!(acted.action, NotificationAction::Acknowledge) {
             return false;
         }
@@ -273,6 +277,27 @@ impl TimerService {
             self.settle(&others);
         }
         appended.is_ok_and(|appended| any_stored(&appended))
+    }
+
+    /// A ring was snoozed: snooze the other open rings of its occurrence on the
+    /// other devices to the same time (decision 1523). The hub has the last
+    /// word: only a snooze it stored is passed on, read back from it.
+    fn snooze_siblings(&self, notification: &NotificationId) {
+        let Some(settler) = &self.settler else {
+            return;
+        };
+        let siblings = self.book.lock().unwrap().open_sibling_rings(notification);
+        if siblings.is_empty() {
+            return;
+        }
+        let Some(until) = settler.snoozed_until(notification) else {
+            return;
+        };
+        for sibling in siblings {
+            if settler.snoozed_until(&sibling) != Some(until) {
+                settler.snooze(&sibling, until);
+            }
+        }
     }
 
     /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,

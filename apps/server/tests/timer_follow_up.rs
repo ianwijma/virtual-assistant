@@ -283,20 +283,22 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
     server.shutdown().await;
 }
 
-#[tokio::test]
-async fn acknowledging_one_ring_settles_the_others() {
-    let folder = tempfile::tempdir().unwrap();
-    let server = start_server(folder.path()).await;
-    let sink = SmtpSink::start().await;
-    let mut admin = TestClient::connect(&server).await;
+/// A timer that rings on two connected household devices. Returns the admin
+/// (kept connected), the two devices, their ring notifications in the same
+/// order, and the timer's id.
+async fn rings_on_two_household_devices(
+    server: &heem_server::RunningServer,
+    sink: &SmtpSink,
+) -> (TestClient, Vec<TestClient>, Vec<NotificationId>, String) {
+    let mut admin = TestClient::connect(server).await;
     admin.hello(None).await;
-    admin.set_mail_account(&sink).await;
-    let granted = admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    admin.set_mail_account(sink).await;
+    let granted = admin.sign_in_personal(sink, ADMIN_EMAIL).await;
 
     // Two connected household devices.
     let mut devices = Vec::new();
     for name in ["Kitchen", "Hall"] {
-        let mut device = TestClient::connect(&server).await;
+        let mut device = TestClient::connect(server).await;
         device.hello(None).await;
         let _: WaitingForApproval = device
             .ask(&Register {
@@ -353,6 +355,16 @@ async fn acknowledging_one_ring_settles_the_others() {
             }
         }
     }
+    (admin, devices, rings, timer.id.0)
+}
+
+#[tokio::test]
+async fn acknowledging_one_ring_settles_the_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (_admin, mut devices, rings, timer_id) =
+        rings_on_two_household_devices(&server, &sink).await;
     let (first, second) = devices.split_at_mut(1);
     first[0]
         .send(&NotificationActed {
@@ -361,7 +373,51 @@ async fn acknowledging_one_ring_settles_the_others() {
         })
         .await;
     changed_until(&mut second[0], &rings[1], |n| n.section == Section::Settled).await;
-    assert_eq!(timer_state(&server, &timer.id.0), TimerState::Done);
+    assert_eq!(timer_state(&server, &timer_id), TimerState::Done);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn snoozing_one_ring_snoozes_the_others_and_both_return() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (_admin, mut devices, rings, timer_id) =
+        rings_on_two_household_devices(&server, &sink).await;
+    let until = Timestamp(now().0 + 2000);
+    let (first, second) = devices.split_at_mut(1);
+    first[0]
+        .send(&NotificationActed {
+            notification_id: rings[0].clone(),
+            action: NotificationAction::Snooze { until: Some(until) },
+        })
+        .await;
+
+    // The other device's ring is snoozed with it, to the same time.
+    let snoozed = changed_until(&mut second[0], &rings[1], |n| n.snoozed_until.is_some()).await;
+    assert_eq!(snoozed.snoozed_until, Some(until));
+    assert_eq!(timer_state(&server, &timer_id), TimerState::Ringing);
+
+    // Both return at the chosen time, each on its own device.
+    for (device, ring) in devices.iter_mut().zip(&rings) {
+        let (back, received_at) = all_changed(device, std::slice::from_ref(ring), |n| {
+            n.snoozed_until.is_none() && n.section == Section::NeedsAttention
+        })
+        .await
+        .remove(0);
+        assert_eq!(back.section, Section::NeedsAttention);
+        assert!(
+            received_at.0 >= until.0,
+            "returned {} ms early",
+            until.0 - received_at.0
+        );
+        assert!(
+            received_at.0 <= until.0 + 2500,
+            "returned {} ms late",
+            received_at.0 - until.0
+        );
+    }
 
     server.shutdown().await;
 }

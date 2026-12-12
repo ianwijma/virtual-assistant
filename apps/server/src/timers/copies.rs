@@ -2,7 +2,7 @@
 
 use heem_core::ports::permission::Actor;
 use heem_core::timers::TimerCopyHolders;
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationOwner,
 };
@@ -56,31 +56,56 @@ impl TimerCopyHolders for TableCopyHolders {
 pub trait RingSettler: Send + Sync {
     /// Acknowledge the notification, as its owner would.
     fn acknowledge(&self, notification: &NotificationId);
+    /// When the notification is snoozed until, if it is snoozed.
+    fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp>;
+    /// Snooze the notification until `until`, as its owner would.
+    fn snooze(&self, notification: &NotificationId, until: Timestamp);
 }
 
 impl RingSettler for NotificationService {
     fn acknowledge(&self, notification: &NotificationId) {
-        let Some(item) = self.notification(notification) else {
-            return;
-        };
-        let person = match item.owner {
-            NotificationOwner::Person { person } => Some(person),
-            NotificationOwner::Household => None,
-        };
-        let actor = Actor {
-            device: DeviceId(String::new()),
-            person,
-            role: None,
-        };
-        let acted = NotificationActed {
-            notification_id: notification.clone(),
-            action: NotificationAction::Acknowledge,
-        };
-        match Envelope::new(MessageId(0), &acted) {
-            Ok(envelope) => {
-                self.handle(&actor, &envelope);
-            }
-            Err(error) => tracing::error!("cannot settle a ring: {error}"),
+        act_as_owner(self, notification, NotificationAction::Acknowledge);
+    }
+
+    fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp> {
+        self.notification(notification)?.snoozed_until
+    }
+
+    fn snooze(&self, notification: &NotificationId, until: Timestamp) {
+        act_as_owner(
+            self,
+            notification,
+            NotificationAction::Snooze { until: Some(until) },
+        );
+    }
+}
+
+/// Act on a notification as its owner would.
+fn act_as_owner(
+    service: &NotificationService,
+    notification: &NotificationId,
+    action: NotificationAction,
+) {
+    let Some(item) = service.notification(notification) else {
+        return;
+    };
+    let person = match item.owner {
+        NotificationOwner::Person { person } => Some(person),
+        NotificationOwner::Household => None,
+    };
+    let actor = Actor {
+        device: DeviceId(String::new()),
+        person,
+        role: None,
+    };
+    let acted = NotificationActed {
+        notification_id: notification.clone(),
+        action,
+    };
+    match Envelope::new(MessageId(0), &acted) {
+        Ok(envelope) => {
+            service.handle(&actor, &envelope);
         }
+        Err(error) => tracing::error!("cannot act on a ring: {error}"),
     }
 }

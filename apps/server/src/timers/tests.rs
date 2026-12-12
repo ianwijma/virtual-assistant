@@ -814,6 +814,12 @@ impl RingSettler for RecordingSettler {
     fn acknowledge(&self, notification: &NotificationId) {
         self.0.lock().unwrap().push(notification.clone());
     }
+
+    fn snoozed_until(&self, _notification: &NotificationId) -> Option<Timestamp> {
+        None
+    }
+
+    fn snooze(&self, _notification: &NotificationId, _until: Timestamp) {}
 }
 
 struct Gated {
