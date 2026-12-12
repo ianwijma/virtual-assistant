@@ -308,11 +308,22 @@ impl DeviceCopy {
             return DevicePeople { people: Vec::new() };
         };
         let has_photo = self.photo(person_id.clone()).await.photo_base64.is_some();
+        // The person's own `accent` setting, as the settings fold holds it.
+        let accent = self
+            .folded_settings()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .find(|(_, setting)| {
+                setting.setting_key == "accent"
+                    && matches!(&setting.owner, SettingOwner::Person { person } if *person == person_id)
+            })
+            .map(|(_, setting)| setting.value);
         DevicePeople {
             people: vec![DevicePerson {
                 person_id,
                 name: String::new(),
-                accent: None,
+                accent,
                 has_photo,
             }],
         }
