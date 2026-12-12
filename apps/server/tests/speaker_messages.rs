@@ -23,7 +23,7 @@ use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
-use heem_protocol::speaker::{ReportWrongMatch, SpeakerGuest, SpeakerRecognised};
+use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId, SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
@@ -355,8 +355,25 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
     assert_eq!(photo.status, 200);
     assert_eq!(photo.body_bytes, PHOTO);
 
-    // 2. A touch on the chip files a report whose snippet is the whole utterance said.
-    kitchen.send(&ReportWrongMatch {}).await;
+    // 2. A touch on a chip the device was never sent files nothing.
+    kitchen
+        .send(&ReportWrongMatch {
+            chip: SpeakerChipId(recognised.chip.0 + 1000),
+        })
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        snippets_of_device(&server, &kitchen_granted.device, 0)
+            .await
+            .is_empty(),
+        "a report with a wrong chip id files nothing"
+    );
+    // A touch on the chip files a report whose snippet is the whole utterance said.
+    kitchen
+        .send(&ReportWrongMatch {
+            chip: recognised.chip,
+        })
+        .await;
     let snippets = snippets_of_device(&server, &kitchen_granted.device, 1).await;
     assert_eq!(snippets.len(), 1, "one report is filed with its snippet");
     assert_eq!(
@@ -398,7 +415,11 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
         .await
         .expect("speaker.recognised arrives after the wake phrase alone");
     assert_eq!(recognised.person, person);
-    porch.send(&ReportWrongMatch {}).await;
+    porch
+        .send(&ReportWrongMatch {
+            chip: recognised.chip,
+        })
+        .await;
     let snippets = snippets_of_device(&server, &porch_granted.device, 1).await;
     assert_eq!(snippets.len(), 1);
     assert_eq!(
