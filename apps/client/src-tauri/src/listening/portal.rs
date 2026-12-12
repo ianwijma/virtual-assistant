@@ -3,7 +3,9 @@
 //! itself. The desktop may show its own dialog where the person confirms the
 //! key.
 
+use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use ashpd::desktop::Session;
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
@@ -14,35 +16,68 @@ use tauri::async_runtime::JoinHandle;
 
 use super::ListeningControl;
 
-/// The id of the shortcut the portal is asked for, for the key at `index`
-/// (counted from 0): `push-to-talk-1`, `push-to-talk-2`, and so on.
-fn push_to_talk_id(index: usize) -> String {
-    format!("push-to-talk-{}", index + 1)
+/// The id of the shortcut the portal is asked for, for `key`: it comes from
+/// the key's own text, so removing another key never gives it a new id
+/// (`Control+Shift+Space` becomes `push-to-talk:Control-Shift-Space`).
+fn push_to_talk_id(key: &str) -> String {
+    let text: String = key
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    format!("push-to-talk:{text}")
 }
 
 /// The app id the portal knows this app by (`identifier` in `tauri.conf.json`).
 const APP_ID: &str = "app.heem.client";
 
-/// What the portal tells about the shortcut.
+/// What the portal tells about a shortcut: pressed or let go, and when.
 #[derive(Debug, PartialEq, Eq)]
-pub enum PortalEvent {
-    Activated { shortcut_id: String },
-    Deactivated { shortcut_id: String },
+pub struct PortalEvent {
+    pub shortcut_id: String,
+    pub held: bool,
+    /// The portal's own timestamp, in microseconds.
+    pub timestamp: u64,
+}
+
+/// Keeps the order of the portal's events. Activated and deactivated signals
+/// come in two streams that can interleave, so an event older than the last
+/// one handled for the same shortcut is ignored.
+#[derive(Default)]
+pub struct EventOrder {
+    last_timestamp: HashMap<String, u64>,
+}
+
+impl EventOrder {
+    /// Whether the event is to be handled: it is not older than the last one
+    /// of its shortcut.
+    pub fn accepts(&mut self, shortcut_id: &str, timestamp: u64) -> bool {
+        match self.last_timestamp.get(shortcut_id) {
+            Some(&last) if timestamp < last => false,
+            _ => {
+                self.last_timestamp
+                    .insert(shortcut_id.to_owned(), timestamp);
+                true
+            }
+        }
+    }
 }
 
 /// Hold the microphone open while a push-to-talk shortcut is active. `keys`
-/// are the keys asked for, in the order of their ids. Other shortcuts are
-/// ignored.
-pub fn on_portal_event(control: &ListeningControl, keys: &[String], event: PortalEvent) {
-    let (shortcut_id, held) = match event {
-        PortalEvent::Activated { shortcut_id } => (shortcut_id, true),
-        PortalEvent::Deactivated { shortcut_id } => (shortcut_id, false),
-    };
-    if let Some(key) = (0..keys.len())
-        .find(|&index| push_to_talk_id(index) == shortcut_id)
-        .map(|index| &keys[index])
+/// are the keys asked for. Other shortcuts are ignored, and so are events of
+/// an older registration (`generation`).
+pub fn on_portal_event(
+    control: &ListeningControl,
+    generation: u64,
+    keys: &[String],
+    order: &mut EventOrder,
+    event: PortalEvent,
+) {
+    if let Some(key) = keys
+        .iter()
+        .find(|key| push_to_talk_id(key) == event.shortcut_id)
+        && order.accepts(&event.shortcut_id, event.timestamp)
     {
-        control.push_to_talk(key, held);
+        control.push_to_talk(generation, key, event.held);
     }
 }
 
@@ -138,7 +173,7 @@ fn keysym_name(name: &str) -> Result<String, String> {
 
 /// A session with the portal and the task that listens to it.
 struct OpenSession {
-    session: Session<GlobalShortcuts>,
+    session: Arc<Session<GlobalShortcuts>>,
     listener: JoinHandle<()>,
 }
 
@@ -160,9 +195,16 @@ pub struct PortalKeys {
 impl PortalKeys {
     /// Make `keys` the push-to-talk keys: the old session is closed, a new one
     /// is opened and one shortcut asked for per key. An empty list leaves no
-    /// session. When the portal fails, no key is held and the error comes
-    /// back.
-    pub async fn bind(&self, control: &ListeningControl, keys: &[String]) -> Result<(), String> {
+    /// session. A key that cannot be written for the portal is an error, and
+    /// then nothing changes: the old session stays. When the portal fails, no
+    /// key is held and the error comes back. The keys the portal did not
+    /// register come back in the list.
+    pub async fn bind(
+        &self,
+        control: &ListeningControl,
+        generation: u64,
+        keys: &[String],
+    ) -> Result<Vec<String>, String> {
         let triggers = keys
             .iter()
             .map(|key| xdg_trigger(key))
@@ -172,19 +214,22 @@ impl PortalKeys {
             old.close().await;
         }
         if triggers.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
-        *open = Some(open_session(control, keys, &triggers).await?);
-        Ok(())
+        let (session, unregistered) = open_session(control, generation, keys, &triggers).await?;
+        *open = Some(session);
+        Ok(unregistered)
     }
 }
 
-/// Create a session, ask for one shortcut per key and listen to them.
+/// Create a session, ask for one shortcut per key and listen to them. Also
+/// returns the keys the portal left out of its answer.
 async fn open_session(
     control: &ListeningControl,
+    generation: u64,
     keys: &[String],
     triggers: &[String],
-) -> Result<OpenSession, String> {
+) -> Result<(OpenSession, Vec<String>), String> {
     let connection = zbus::Connection::session()
         .await
         .map_err(|error| format!("no session bus: {error}"))?;
@@ -210,21 +255,29 @@ async fn open_session(
         .receive_activated()
         .await
         .map_err(|error| error.to_string())?
-        .map(|signal| PortalEvent::Activated {
-            shortcut_id: signal.shortcut_id().to_owned(),
+        .map(|signal| {
+            Some(PortalEvent {
+                shortcut_id: signal.shortcut_id().to_owned(),
+                held: true,
+                timestamp: signal.timestamp().as_micros() as u64,
+            })
         });
     let deactivated = portal
         .receive_deactivated()
         .await
         .map_err(|error| error.to_string())?
-        .map(|signal| PortalEvent::Deactivated {
-            shortcut_id: signal.shortcut_id().to_owned(),
+        .map(|signal| {
+            Some(PortalEvent {
+                shortcut_id: signal.shortcut_id().to_owned(),
+                held: false,
+                timestamp: signal.timestamp().as_micros() as u64,
+            })
         });
-    let shortcuts = triggers
+    let shortcuts = keys
         .iter()
-        .enumerate()
-        .map(|(index, trigger)| {
-            NewShortcut::new(push_to_talk_id(index), "Push to talk")
+        .zip(triggers)
+        .map(|(key, trigger)| {
+            NewShortcut::new(push_to_talk_id(key), "Push to talk")
                 .preferred_trigger(trigger.as_str())
         })
         .collect::<Vec<_>>();
@@ -244,15 +297,39 @@ async fn open_session(
             return Err(format!("the desktop refused the push-to-talk key: {error}"));
         }
     };
+    // A requested id the portal left out is not registered.
+    let unregistered = keys
+        .iter()
+        .filter(|key| {
+            let id = push_to_talk_id(key);
+            !bound.shortcuts().iter().any(|shortcut| shortcut.id() == id)
+        })
+        .cloned()
+        .collect();
     drop(bound);
     let (control, keys) = (control.clone(), keys.to_vec());
-    let mut events = Box::pin(futures::stream::select(activated, deactivated));
+    let session = Arc::new(session);
+    let watched = session.clone();
     let listener = tauri::async_runtime::spawn(async move {
-        while let Some(event) = events.next().await {
-            on_portal_event(&control, &keys, event);
+        // `None` says the session was closed.
+        let closed = match watched.receive_closed().await {
+            Ok(closed) => closed.map(|_| None).boxed(),
+            Err(error) => {
+                eprintln!("heem: could not watch the shortcut session: {error}");
+                futures::stream::empty().boxed()
+            }
+        };
+        let mut events =
+            futures::stream::select(futures::stream::select(activated, deactivated), closed)
+                .boxed();
+        let mut order = EventOrder::default();
+        while let Some(Some(event)) = events.next().await {
+            on_portal_event(&control, generation, &keys, &mut order, event);
         }
+        // The session closed or its streams ended: a release may never come.
+        control.clear_held(generation);
     });
-    Ok(OpenSession { session, listener })
+    Ok((OpenSession { session, listener }, unregistered))
 }
 
 #[cfg(test)]
@@ -276,6 +353,37 @@ mod tests {
         assert!(xdg_trigger("Control+Banana").is_err());
         assert!(xdg_trigger("Control+Shift").is_err());
         assert!(xdg_trigger("Control+A+B").is_err());
+    }
+
+    #[test]
+    fn events_in_the_wrong_order_do_not_leave_a_key_held() {
+        // Arrival order: press A (1), release B (3), press B (2), release A (4).
+        let events = [
+            ("a", true, 1),
+            ("b", false, 3),
+            ("b", true, 2),
+            ("a", false, 4),
+        ];
+        let mut order = EventOrder::default();
+        let mut held = std::collections::HashSet::new();
+        for (id, pressed, timestamp) in events {
+            if order.accepts(id, timestamp) {
+                if pressed {
+                    held.insert(id);
+                } else {
+                    held.remove(id);
+                }
+            }
+        }
+        assert!(held.is_empty());
+    }
+
+    #[test]
+    fn a_shortcut_id_comes_from_its_key() {
+        assert_eq!(
+            push_to_talk_id("Control+Shift+Space"),
+            "push-to-talk:Control-Shift-Space"
+        );
     }
 
     #[test]

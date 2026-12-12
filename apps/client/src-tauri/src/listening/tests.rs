@@ -54,12 +54,12 @@ async fn always_listening_on_and_unlocked_gets_the_reply_on_the_speaker() {
 async fn push_to_talk_held_gets_the_reply_on_the_speaker() {
     let (desk, control) = desk_with_control().await;
     control.on_lock_changed(false);
-    control.push_to_talk(KEY, true);
+    control.push_to_talk(control.generation(), KEY, true);
     desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
 
     // The key is held through the reply.
     answer_plays_out(&desk).await;
-    control.push_to_talk(KEY, false);
+    control.push_to_talk(control.generation(), KEY, false);
     desk.server.shutdown().await;
 }
 
@@ -81,7 +81,7 @@ async fn with_both_off_or_locked_no_audio_leaves_the_device() {
     // Always listening, but the computer is locked.
     control.on_lock_changed(true);
     control.set_always_listening(true).unwrap();
-    control.push_to_talk(KEY, true);
+    control.push_to_talk(control.generation(), KEY, true);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(nothing_left_the_device(), "locked");
 
@@ -99,13 +99,58 @@ async fn the_microphone_is_open_while_any_of_two_keys_is_held() {
     control.on_lock_changed(false);
     let open = || control.state().microphone_on;
 
-    control.push_to_talk("Control+A", true);
-    control.push_to_talk("Control+B", true);
+    let generation = control.generation();
+    control.push_to_talk(generation, "Control+A", true);
+    control.push_to_talk(generation, "Control+B", true);
     assert!(open());
-    control.push_to_talk("Control+A", false);
+    control.push_to_talk(generation, "Control+A", false);
     assert!(open(), "the other key is still held");
-    control.push_to_talk("Control+B", false);
+    control.push_to_talk(generation, "Control+B", false);
     assert!(!open());
+
+    // An older registration is ignored, and a key held does not survive a
+    // lock: it needs a fresh press after unlock.
+    control.push_to_talk(generation, "Control+A", true);
+    control.begin_registration();
+    assert!(!open(), "a new registration drops the held keys");
+    control.push_to_talk(generation, "Control+A", true);
+    assert!(!open(), "an old registration is ignored");
+    let generation = control.generation();
+    control.push_to_talk(generation, "Control+A", true);
+    control.on_lock_changed(true);
+    control.push_to_talk(generation, "Control+A", false);
+    control.push_to_talk(generation, "Control+A", true);
+    control.on_lock_changed(false);
+    assert!(!open(), "nothing held is replayed at unlock");
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_toggle_does_nothing_while_locked_and_waits_for_the_first_reading() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+
+    // Used before the lock was read: kept, and applied at an unlocked reading.
+    control.toggle_microphone();
+    assert!(!open());
+    control.on_lock_changed(false);
+    assert!(open());
+    control.toggle_microphone();
+    assert!(!open());
+
+    // Used while locked: nothing, also not at unlock.
+    control.on_lock_changed(true);
+    control.toggle_microphone();
+    control.on_lock_changed(false);
+    assert!(!open());
+    desk.server.shutdown().await;
+
+    // A first reading that is locked or unreadable drops the kept toggle.
+    let (desk, control) = desk_with_control().await;
+    control.toggle_microphone();
+    control.on_lock_unreadable();
+    control.on_lock_changed(false);
+    assert!(!control.state().microphone_on);
     desk.server.shutdown().await;
 }
 
@@ -160,36 +205,58 @@ async fn the_status_tells_whether_the_lock_state_is_known() {
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_portal_shortcut_holds_the_microphone_open() {
-    use super::portal::{PortalEvent, on_portal_event};
-    let event = |activated: bool, id: &str| {
-        let shortcut_id = id.to_owned();
-        if activated {
-            PortalEvent::Activated { shortcut_id }
-        } else {
-            PortalEvent::Deactivated { shortcut_id }
+    use super::portal::{EventOrder, PortalEvent, on_portal_event};
+    let mut timestamp = 0;
+    let mut event = |held: bool, id: &str| {
+        timestamp += 1;
+        PortalEvent {
+            shortcut_id: id.to_owned(),
+            held,
+            timestamp,
         }
     };
     let (desk, control) = desk_with_control().await;
     control.on_lock_changed(false);
     let keys = vec![KEY.to_owned(), OTHER_KEY.to_owned()];
+    let generation = control.generation();
+    let mut order = EventOrder::default();
+    let key_id = "push-to-talk:Control-Shift-Space";
 
     // Another shortcut does nothing.
-    on_portal_event(&control, &keys, event(true, "something-else"));
+    on_portal_event(
+        &control,
+        generation,
+        &keys,
+        &mut order,
+        event(true, "something-else"),
+    );
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(desk.room.state().opens, 0);
 
-    on_portal_event(&control, &keys, event(true, "push-to-talk-1"));
+    on_portal_event(&control, generation, &keys, &mut order, event(true, key_id));
     assert!(
         wait_for(Duration::from_secs(5), || desk.room.state().opens == 1).await,
         "pressing the key opens the microphone"
     );
     assert!(control.state().held_keys.contains(KEY), "the key is held");
-    on_portal_event(&control, &keys, event(false, "something-else"));
+    on_portal_event(
+        &control,
+        generation,
+        &keys,
+        &mut order,
+        event(false, "something-else"),
+    );
     assert!(
         control.state().held_keys.contains(KEY),
         "another shortcut does not let go"
     );
-    on_portal_event(&control, &keys, event(false, "push-to-talk-1"));
+    on_portal_event(
+        &control,
+        generation,
+        &keys,
+        &mut order,
+        event(false, key_id),
+    );
     assert!(control.state().held_keys.is_empty(), "letting go closes it");
     desk.server.shutdown().await;
 }
@@ -261,12 +328,12 @@ async fn real_models_always_listening_on_gets_the_reply_on_the_speaker() {
 async fn real_models_push_to_talk_held_gets_the_reply_on_the_speaker() {
     let (desk, control, recording) = real_desk_with_control().await;
     control.on_lock_changed(false);
-    control.push_to_talk(KEY, true);
+    control.push_to_talk(control.generation(), KEY, true);
     desk.room.person_plays(&recording);
 
     // The key is held through the reply.
     real_reply_plays_on_the_speaker(&desk).await;
-    control.push_to_talk(KEY, false);
+    control.push_to_talk(control.generation(), KEY, false);
     desk.server.shutdown().await;
 }
 
@@ -299,7 +366,7 @@ async fn real_models_with_both_off_or_locked_no_audio_leaves_the_device() {
     // Always listening and the key held, but the computer is locked.
     control.on_lock_changed(true);
     control.set_always_listening(true).unwrap();
-    control.push_to_talk(KEY, true);
+    control.push_to_talk(control.generation(), KEY, true);
     desk.room.person_plays(&recording);
     recording_played_out(&desk).await;
     assert!(nothing_left_the_device(), "locked");
@@ -310,7 +377,7 @@ async fn real_models_with_both_off_or_locked_no_audio_leaves_the_device() {
     control.on_lock_changed(false);
     desk.room.person_plays(&recording);
     real_reply_plays_on_the_speaker(&desk).await;
-    control.push_to_talk(KEY, false);
+    control.push_to_talk(control.generation(), KEY, false);
     desk.server.shutdown().await;
 }
 

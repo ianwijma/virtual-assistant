@@ -82,6 +82,13 @@ struct ListeningState {
     unlocked: bool,
     /// Whether the lock state could be read the last time.
     lock_state_known: bool,
+    /// Whether the lock check has reported at all yet.
+    lock_read: bool,
+    /// A toggle used before the first lock reading.
+    pending_toggle: bool,
+    /// The registration of the push-to-talk keys that counts now. Events of
+    /// an older one are ignored.
+    generation: u64,
     key_choice: KeyChoice,
     /// What the voice was last told.
     microphone_on: bool,
@@ -127,6 +134,9 @@ impl ListeningControl {
                 toggled_open: false,
                 unlocked: false,
                 lock_state_known: false,
+                lock_read: false,
+                pending_toggle: false,
+                generation: 0,
                 key_choice: KeyChoice::InApp,
                 microphone_on: false,
                 notifier: None,
@@ -175,17 +185,48 @@ impl ListeningControl {
         Ok(())
     }
 
-    /// Keep the push-to-talk keys. Keys held down no longer count, and none
-    /// is known to be unregistered until the registering says so.
-    fn keep_push_to_talk_keys(&self, keys: &[String]) -> Result<(), PortError> {
+    /// Keep the push-to-talk keys and start a new registration (see
+    /// [`Self::begin_registration`]). None is known to be unregistered until
+    /// the registering says so. Returns the new generation.
+    fn keep_push_to_talk_keys(&self, keys: &[String]) -> Result<u64, PortError> {
         store::write_push_to_talk_keys(&self.store, keys, now_ms())?;
         let kept = store::read_listening_setting(&self.store)?.push_to_talk_keys;
         let mut state = self.state();
         state.push_to_talk_keys = kept;
         state.unregistered_keys.clear();
+        Ok(self.start_generation(&mut state))
+    }
+
+    /// Start a new registration of the keys (at start-up or a retry): the
+    /// events of the one before no longer count and the keys held are
+    /// dropped. Returns the new generation.
+    fn begin_registration(&self) -> u64 {
+        let mut state = self.state();
+        self.start_generation(&mut state)
+    }
+
+    fn start_generation(&self, state: &mut ListeningState) -> u64 {
+        state.generation += 1;
         state.held_keys.clear();
-        self.apply(&mut state);
-        Ok(())
+        self.apply(state);
+        state.generation
+    }
+
+    /// The generation of the registration that counts now.
+    #[cfg(test)]
+    fn generation(&self) -> u64 {
+        self.state().generation
+    }
+
+    /// The events of the registration `generation` are over (its session
+    /// closed): its held keys no longer count.
+    #[cfg(target_os = "linux")]
+    fn clear_held(&self, generation: u64) {
+        let mut state = self.state();
+        if state.generation == generation {
+            state.held_keys.clear();
+            self.apply(&mut state);
+        }
     }
 
     /// These kept keys could not be registered.
@@ -195,10 +236,19 @@ impl ListeningControl {
         self.notify(&mut state);
     }
 
-    /// The push-to-talk `key` was pressed (`held`) or let go.
-    pub fn push_to_talk(&self, key: &str, held: bool) {
+    /// The push-to-talk `key` of the registration `generation` was pressed
+    /// (`held`) or let go. An older registration is ignored, and so is a press
+    /// while the computer is not known to be unlocked: it is not replayed at
+    /// unlock.
+    pub fn push_to_talk(&self, generation: u64, key: &str, held: bool) {
         let mut state = self.state();
+        if state.generation != generation {
+            return;
+        }
         if held {
+            if !state.unlocked {
+                return;
+            }
             state.held_keys.insert(key.to_owned());
         } else {
             state.held_keys.remove(key);
@@ -207,21 +257,35 @@ impl ListeningControl {
     }
 
     /// The toggle command was used: the microphone opens, or closes when the
-    /// last use opened it.
+    /// last use opened it. While the computer is locked it does nothing. Before
+    /// the lock state was first read, one use is kept and applied if the first
+    /// reading says unlocked.
     pub fn toggle_microphone(&self) {
         let mut state = self.state();
+        if !state.lock_read {
+            state.pending_toggle = true;
+            return;
+        }
+        if !state.unlocked {
+            return;
+        }
         state.toggled_open = !state.toggled_open;
         self.apply(&mut state);
     }
 
-    /// The computer was locked or unlocked. Locking drops the toggle, so the
-    /// microphone does not open again at unlock.
+    /// The computer was locked or unlocked. Locking drops the toggle and the
+    /// keys held, so the microphone does not open again at unlock.
     pub fn on_lock_changed(&self, locked: bool) {
         let mut state = self.state();
         state.unlocked = !locked;
         state.lock_state_known = true;
+        state.lock_read = true;
+        let pending_toggle = std::mem::take(&mut state.pending_toggle);
         if locked {
             state.toggled_open = false;
+            state.held_keys.clear();
+        } else if pending_toggle {
+            state.toggled_open = !state.toggled_open;
         }
         self.apply(&mut state);
     }
@@ -231,7 +295,10 @@ impl ListeningControl {
         let mut state = self.state();
         state.unlocked = false;
         state.lock_state_known = false;
+        state.lock_read = true;
+        state.pending_toggle = false;
         state.toggled_open = false;
+        state.held_keys.clear();
         self.apply(&mut state);
     }
 

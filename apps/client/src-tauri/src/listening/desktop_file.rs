@@ -17,10 +17,30 @@ pub fn write_when_missing(applications_dir: &Path, exe: &Path) -> std::io::Resul
     std::fs::create_dir_all(applications_dir)?;
     let content = format!(
         "[Desktop Entry]\nType=Application\nName=Heem\nExec={}\nTerminal=false\nNoDisplay=true\n",
-        exe.display()
+        quoted_exec(exe)
     );
     std::fs::write(path, content)?;
     Ok(true)
+}
+
+/// The executable as one argument of `Exec=`: in double quotes, with `"`, `` ` ``,
+/// `$` and `\` escaped by a backslash, and `%` doubled. The value is also a
+/// string of the file, where every backslash is written twice.
+fn quoted_exec(exe: &Path) -> String {
+    let mut quoted = String::from("\"");
+    for c in exe.display().to_string().chars() {
+        match c {
+            '"' | '`' | '$' => {
+                quoted.push_str("\\\\");
+                quoted.push(c);
+            }
+            '\\' => quoted.push_str("\\\\\\\\"),
+            '%' => quoted.push_str("%%"),
+            _ => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 /// Write the desktop file of this app into the user's applications folder
@@ -54,6 +74,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_path_with_a_space_is_one_quoted_argument() {
+        assert_eq!(
+            quoted_exec(Path::new("/opt/Heem Client/heem-client")),
+            "\"/opt/Heem Client/heem-client\""
+        );
+        assert_eq!(
+            quoted_exec(Path::new("/a\"b$c\\d")),
+            "\"/a\\\\\"b\\\\$c\\\\\\\\d\""
+        );
+    }
+
+    #[test]
     fn written_when_missing_and_never_overwritten() {
         let directory = tempfile::tempdir().unwrap();
         let applications = directory.path().join("applications");
@@ -61,7 +93,7 @@ mod tests {
 
         assert!(write_when_missing(&applications, exe).unwrap());
         let content = std::fs::read_to_string(applications.join(FILE_NAME)).unwrap();
-        assert!(content.contains("Exec=/opt/heem/heem\n"));
+        assert!(content.contains("Exec=\"/opt/heem/heem\"\n"));
         assert!(content.contains("NoDisplay=true"));
 
         std::fs::write(applications.join(FILE_NAME), "mine").unwrap();

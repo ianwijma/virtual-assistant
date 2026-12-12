@@ -93,26 +93,27 @@ impl PushToTalkKeys {
     /// in the background.
     pub fn start(&self, app: &AppHandle, control: &ListeningControl) {
         let keys = control.setting().push_to_talk_keys;
+        let generation = control.begin_registration();
         match self {
-            Self::Plugin => register_all(app, control, &keys),
+            Self::Plugin => register_all(app, control, generation, &keys),
             #[cfg(target_os = "linux")]
             Self::Portal(_) => {
                 let (app, control) = (app.clone(), control.clone());
                 tauri::async_runtime::spawn(async move {
                     let shortcuts = tauri::Manager::state::<PushToTalkKeys>(&app);
-                    shortcuts.bind_portal(&control, &keys).await;
+                    shortcuts.bind_portal(&control, generation, &keys).await;
                 });
             }
         }
     }
 
     #[cfg(target_os = "linux")]
-    async fn bind_portal(&self, control: &ListeningControl, keys: &[String]) {
+    async fn bind_portal(&self, control: &ListeningControl, generation: u64, keys: &[String]) {
         let Self::Portal(portal) = self else {
             return;
         };
-        let failed = match portal.bind(control, keys).await {
-            Ok(()) => Vec::new(),
+        let failed = match portal.bind(control, generation, keys).await {
+            Ok(unregistered) => unregistered,
             Err(error) => {
                 eprintln!("heem: could not set the push-to-talk keys: {error}");
                 keys.to_vec()
@@ -139,8 +140,17 @@ impl PushToTalkKeys {
                 unique.push(key);
             }
         }
+        // The portal has to be able to write every key too, before anything
+        // changes: the old session stays when one cannot.
+        #[cfg(target_os = "linux")]
+        if matches!(self, Self::Portal(_)) {
+            for key in &unique {
+                super::portal::xdg_trigger(key)?;
+            }
+        }
         let old_keys = control.setting().push_to_talk_keys;
-        control
+        // From here on the callbacks of the old registration are ignored.
+        let generation = control
             .keep_push_to_talk_keys(&unique)
             .map_err(|error| error.to_string())?;
         match self {
@@ -151,10 +161,10 @@ impl PushToTalkKeys {
                         let _ = app.global_shortcut().unregister(shortcut);
                     }
                 }
-                register_all(app, control, &unique);
+                register_all(app, control, generation, &unique);
             }
             #[cfg(target_os = "linux")]
-            Self::Portal(_) => self.bind_portal(control, &unique).await,
+            Self::Portal(_) => self.bind_portal(control, generation, &unique).await,
         }
         Ok(())
     }
@@ -162,10 +172,10 @@ impl PushToTalkKeys {
 
 /// Register every key with the plugin; the ones that fail are logged and go
 /// into the status.
-fn register_all(app: &AppHandle, control: &ListeningControl, keys: &[String]) {
+fn register_all(app: &AppHandle, control: &ListeningControl, generation: u64, keys: &[String]) {
     let mut failed = Vec::new();
     for key in keys {
-        if let Err(error) = register_push_to_talk(app, control, key) {
+        if let Err(error) = register_push_to_talk(app, control, generation, key) {
             eprintln!("heem: could not set the push-to-talk key {key}: {error}");
             failed.push(key.clone());
         }
@@ -179,6 +189,7 @@ fn register_all(app: &AppHandle, control: &ListeningControl, keys: &[String]) {
 fn register_push_to_talk(
     app: &AppHandle,
     control: &ListeningControl,
+    generation: u64,
     key: &str,
 ) -> Result<(), String> {
     let shortcut = checked_key_combination(key)?;
@@ -186,7 +197,7 @@ fn register_push_to_talk(
     let key = key.to_owned();
     app.global_shortcut()
         .on_shortcut(shortcut, move |_app, _shortcut, event| {
-            control.push_to_talk(&key, event.state == ShortcutState::Pressed);
+            control.push_to_talk(generation, &key, event.state == ShortcutState::Pressed);
         })
         .map_err(|error| error.to_string())
 }
