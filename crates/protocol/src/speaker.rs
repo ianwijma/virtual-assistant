@@ -13,7 +13,7 @@ use crate::ids::PersonId;
 pub struct SpeakerRecognised {
     /// The person who was recognised.
     pub person: PersonId,
-    /// The person's name. Absent until the server stores a person's name.
+    /// The person's name. Absent when nobody has set one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub name: Option<String>,

@@ -283,6 +283,7 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ListRemovedPeople>();
     o.message::<admin::RemovedPeopleListed>();
     o.message::<admin::SetPersonRole>();
+    o.message::<admin::SetPersonName>();
     o.message::<admin::RemovePerson>();
     o.message::<admin::RestorePerson>();
     o.message::<admin::PersonChanged>();

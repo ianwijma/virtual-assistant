@@ -1,5 +1,6 @@
 //! A few checks on the wire shape of the messages.
 
+use heem_protocol::admin::SetPersonName;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
@@ -159,6 +160,18 @@ fn speaker_messages_round_trip() {
     assert_eq!(SpeakerGuest::TYPE, "speaker.guest");
     assert_eq!(serde_json::to_string(&ReportWrongMatch {}).unwrap(), "{}");
     assert_eq!(ReportWrongMatch::TYPE, "speaker.wrong_match");
+}
+
+#[test]
+fn set_person_name_round_trips() {
+    let set = SetPersonName {
+        person: PersonId("p".into()),
+        name: "Ada".into(),
+    };
+    let json = serde_json::to_string(&set).unwrap();
+    assert_eq!(json, r#"{"person":"p","name":"Ada"}"#);
+    assert_eq!(serde_json::from_str::<SetPersonName>(&json).unwrap(), set);
+    assert_eq!(SetPersonName::TYPE, "people.set_name");
 }
 
 #[test]

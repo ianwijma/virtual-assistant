@@ -734,7 +734,7 @@ export type SpeakerRecognised = {
  */
 person: PersonId, 
 /**
- * The person's name. Absent until the server stores a person's name.
+ * The person's name. Absent when nobody has set one.
  */
 name?: string, 
 /**
@@ -1350,6 +1350,10 @@ person: PersonId,
  */
 email: string, 
 /**
+ * The person's name, when one is set.
+ */
+name?: string, 
+/**
  * What the person may do.
  */
 role: Role, 
@@ -1921,6 +1925,16 @@ person: PersonId,
  * The new role.
  */
 role: Role, };
+
+export type SetPersonName = { 
+/**
+ * The person.
+ */
+person: PersonId, 
+/**
+ * The name. Blank clears it.
+ */
+name: string, };
 
 export type RemovePerson = { 
 /**
@@ -2812,6 +2826,7 @@ export type Messages = {
   "people.list_removed": ListRemovedPeople,
   "people.removed_list": RemovedPeopleListed,
   "people.set_role": SetPersonRole,
+  "people.set_name": SetPersonName,
   "people.remove": RemovePerson,
   "people.restore": RestorePerson,
   "people.changed": PersonChanged,
