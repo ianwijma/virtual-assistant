@@ -345,9 +345,20 @@ pub struct FigureService {
     next_generation: u64,
     finished: mpsc::UnboundedSender<Finished>,
     finished_queue: Option<mpsc::UnboundedReceiver<Finished>>,
+    /// Told, for each assistant, when a package for it was stored.
+    on_stored: Option<Arc<crate::device_copy::Notice<AssistantId>>>,
 }
 
 impl FigureService {
+    /// Fire `notice` for each assistant whose package was just stored.
+    pub fn with_stored_notice(
+        mut self,
+        notice: Arc<crate::device_copy::Notice<AssistantId>>,
+    ) -> Self {
+        self.on_stored = Some(notice);
+        self
+    }
+
     pub fn new(source: ConnectionSource, store: &DeviceStore) -> Self {
         Self::with_fetcher_builder(source, store, https_builder())
     }
@@ -368,6 +379,7 @@ impl FigureService {
             next_generation: 0,
             finished,
             finished_queue: Some(finished_queue),
+            on_stored: None,
         }
     }
 
@@ -485,6 +497,15 @@ impl FigureService {
         } else {
             // On the worker thread, which is not the async runtime.
             self.store.keep(download.record.clone(), package_bytes);
+            if let Some(notice) = &self.on_stored {
+                use heem_core::figures::port::AssistantFigureStore;
+                for figure in self.store.assistant_figures() {
+                    let wanted = figure.figure.as_ref().map(|f| f.package_hash.as_str());
+                    if wanted == Some(key.1.as_str()) {
+                        notice.fire(figure.assistant_id);
+                    }
+                }
+            }
         }
     }
 
