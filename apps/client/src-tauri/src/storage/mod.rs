@@ -3,6 +3,7 @@
 //! positions, the saved events, the sign-in and the last page survive a restart.
 mod figure_packages;
 pub mod lists;
+mod person_photos;
 pub mod signed_in_device;
 pub mod timers;
 
@@ -31,7 +32,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
     Migrations::from_directory(&MIGRATION_FILES).expect("the migrations folder is valid")
 });
 
-fn port_error(error: rusqlite::Error) -> PortError {
+pub(crate) fn port_error(error: rusqlite::Error) -> PortError {
     PortError::other(format!("device store: {error}"))
 }
 
@@ -99,6 +100,8 @@ pub struct DeviceStore {
     connection: Arc<Mutex<Connection>>,
     /// Where the zips of figure packages are kept: `figures`, next to the file.
     figures_folder: PathBuf,
+    /// Where the photos of people are kept: `person_photos`, next to the file.
+    person_photos_folder: PathBuf,
 }
 
 impl DeviceStore {
@@ -145,6 +148,7 @@ impl DeviceStore {
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             figures_folder: path.with_file_name("figures"),
+            person_photos_folder: path.with_file_name("person_photos"),
         })
     }
 
@@ -157,7 +161,7 @@ impl DeviceStore {
         }
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
+    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
         self.connection.lock().map_err(poisoned)
     }
 }
@@ -413,14 +417,15 @@ impl SignInStore for DeviceStore {
             )
             .optional()
             .map_err(port_error)?;
-        if previous.is_some_and(|(address, fingerprint)| {
+        let switched = previous.is_some_and(|(address, fingerprint)| {
             let same_key = match (&fingerprint, &sign_in.server_key_fingerprint) {
                 (Some(kept), Some(new)) => kept.eq_ignore_ascii_case(new),
                 (None, None) => true,
                 _ => false,
             };
             address != sign_in.address || !same_key
-        }) {
+        });
+        if switched {
             empty_sync_state(&transaction)?;
         }
         transaction
@@ -434,23 +439,31 @@ impl SignInStore for DeviceStore {
                 ],
             )
             .map_err(port_error)?;
-        transaction.commit().map_err(port_error)
+        transaction.commit().map_err(port_error)?;
+        if switched {
+            self.remove_person_photo_files();
+        }
+        Ok(())
     }
 
     /// Forgets the sign-in and empties the sync state, in one transaction.
     async fn forget(&self) -> Result<(), PortError> {
-        let mut connection = self.lock()?;
-        let transaction = connection.transaction().map_err(port_error)?;
-        transaction
-            .execute("DELETE FROM kept_sign_in", [])
-            .map_err(port_error)?;
-        empty_sync_state(&transaction)?;
-        transaction.commit().map_err(port_error)
+        {
+            let mut connection = self.lock()?;
+            let transaction = connection.transaction().map_err(port_error)?;
+            transaction
+                .execute("DELETE FROM kept_sign_in", [])
+                .map_err(port_error)?;
+            empty_sync_state(&transaction)?;
+            transaction.commit().map_err(port_error)?;
+        }
+        self.remove_person_photo_files();
+        Ok(())
     }
 }
 
 /// Deletes every saved event, read position, outbox change, timer, timer apply
-/// position and the kept device id. The caller's transaction decides when it
+/// position, person photo row, figure assignment and the kept device id. The caller's transaction decides when it
 /// becomes final. Repeat days go before their timers, so this does not rely on
 /// the foreign-key pragma.
 fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortError> {
@@ -462,6 +475,12 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "timers",
         "timer_applied_positions",
         "signed_in_device",
+        "signed_in_person",
+        "person_photos",
+        // The assistants' figure assignments belong to the household of the
+        // sign-in; the packages (by hash) may stay.
+        "assistant_figure_choices",
+        "assistant_figures",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])

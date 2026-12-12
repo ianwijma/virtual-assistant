@@ -81,7 +81,8 @@ the owner.
    data in the browser. [a2ui]
 
 2. Reading: a desktop that always listens does so only while the
-   computer is unlocked. Where a computer holds several accounts, the
+   computer is unlocked (decided, decisions 1469 and 1544). Where a
+   computer holds several accounts, the
    passcode is asked at each unlock, unless a person chooses to keep
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]
@@ -128,11 +129,6 @@ the owner.
     see-through; where it does not, we show our own background" is what
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
-
-12. Reading: an admin's own assistant is a personal assistant like any
-    other. It answers only the admin unless they share it with the
-    household, and it is never a guest assistant. Only a household
-    assistant can be a guest assistant. [assistants]
 
 13. Reading: "I want to support resizing in the future" means that the
     person can resize the desktop's set-up and chat window later. It is
@@ -224,35 +220,19 @@ the owner.
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
-Admin pages: a member's own things (suggested answers):
-
-27. Household devices in a member's Devices list (needs preview): a)
-    hidden, only own personal devices, or b) shown read-only, in their own
-    group?
-    Suggested answer: a). The decided example says "only their own
-    devices".
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-28. Guest setting on a member's own assistant (needs preview): a) left
-    out, since an own assistant is never a guest (reading 12), or b)
-    shown?
-    Suggested answer: a), once reading 12 is confirmed.
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-29. May a member remove a picture they added themselves to a wallpaper
-    gallery (decision on a member's wallpaper galleries)? a) Yes, only
-    their own pictures. b) No, a member only adds; removing is for an
-    admin.
-    Suggested answer: a). It matches "a member may delete their own
-    things"; others' pictures and the galleries stay the admin's.
-    (from 2. Next, Admin pages: a member's own things) [admin panel],
-    [identity]
+Admin pages: a member's own things (readings):
 
 30. Reading: a feature page in the admin panel is mainly for
     configuration and for admin tasks, such as creating and managing
     wallpaper galleries. Content that belongs to people is not managed
     there; that happens through the clients. A feature page may show such
     content read-only, so an admin can see what people are doing.
+    Feedback (owner, 2026-12-12): "I think a feature page is not needed
+    to be read by the end user. By a normal member."
+    Reading: feature pages are for admins only. A normal member does not
+    need to read them, so a member sees no feature pages (decision 1539).
+    Whether an admin's feature page shows people's content read-only is
+    still to confirm.
     [admin panel]
 
 Admin pages: people and devices (suggested answers and readings):
@@ -274,6 +254,18 @@ Admin pages: people and devices (suggested answers and readings):
     device, the code is used, and then it's never shown again because it
     is used."
     (from 2. Next) [web admin], [pairing]
+
+Desktop listening setting (suggested answers):
+
+90. What does the listening page show on a desktop without the
+    GlobalShortcuts portal (COSMIC, Sway, older GNOME), where the person
+    binds a command in the desktop's own settings? It is not drawn. For
+    now the page shows the "could not be registered" banner.
+    Suggested answer: the Push-to-talk group shows the command
+    `heem-client --toggle-microphone` with a Copy button and the line
+    "Add this command as a shortcut in your desktop's keyboard settings.
+    Each press turns the microphone on or off."
+    (from 6. Visual design, The clients) [visual desktop], [desktop]
 
 ## 1. Now
 
@@ -624,11 +616,7 @@ detail.
 85. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
-86. Which screen holds the desktop's listening switch and push-to-talk
-   key? The package "Desktop listening setting" builds the setting
-   (decision 1470), but no document describes a screen for it. [desktop]
-   [visual desktop]
-87. What does a household tablet show when a recognised person's chip
+86. What does a household tablet show when a recognised person's chip
    is up and a later voice in the same conversation is refused? The
    server forgets the chip, but no message tells the tablet, so the chip
    stays and a touch on it does nothing. [speaker identification]

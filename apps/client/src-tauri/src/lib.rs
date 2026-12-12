@@ -6,10 +6,20 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the app's start-up wires it in a pull request of its own"
+    )
+)]
+mod device_copy;
 #[cfg(desktop)]
 mod discovery;
 mod fake_core;
 mod figures;
+#[cfg(desktop)]
+mod listening;
 mod storage;
 mod stored_server;
 // Only a desktop starts the timers runner.
@@ -131,16 +141,20 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not: the server rings its timers.
     #[cfg(desktop)]
-    timers::start(app.handle(), store)?;
+    timers::start(
+        app.handle(),
+        store.clone(),
+        Arc::new(device_copy::TimersNotice::default()),
+    )?;
     #[cfg(not(desktop))]
     drop(store);
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
-        // Listening starts off, and nothing switches it on yet: it waits for
-        // the settings (open question). The switch is kept in the app's state
-        // so it stays alive.
-        app.manage(listening);
+        // The microphone starts closed. The listening setting opens it while
+        // the computer is unlocked, and the control that holds the switch is
+        // kept in the app's state.
+        listening::start_in_app(app.handle(), store.clone(), listening)?;
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued
@@ -347,12 +361,146 @@ fn relay_core_with(
     Ok((core, store))
 }
 
+/// The relay core, its device store and the device's copy the page reads.
+#[cfg(test)]
+type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
+
+/// Like [`relay_core_with`], and the device's copy the page reads
+/// (`device_copy.*`), which the relay answers from. The app's own start-up
+/// wires the copy in a pull request of its own; tests use it from here.
+#[cfg(test)]
+fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, Box<dyn Error>> {
+    let file = stored_server::path(data_dir);
+    let (store, sync) = device_sync(data_dir)?;
+    let stored = stored_server::read(&file);
+
+    let pinned = Arc::new(PinnedNetwork::new(
+        stored.as_ref().and_then(|server| server.pin.clone()),
+    ));
+    // The server the page chose last, and the last one written to disk. The
+    // stored one stays until another server has actually connected, so a failed
+    // connect to another address does not lose it.
+    let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    let saved = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    // The first successful connection has shown the server's key: keep the
+    // address and the pin.
+    let network = Arc::new(KeepingNetwork {
+        inner: pinned.clone(),
+        on_connected: {
+            let pinned = pinned.clone();
+            let kept = kept.clone();
+            let saved = saved.clone();
+            let file = file.clone();
+            Box::new(move || {
+                let mut server = lock(&kept);
+                let mut saved = lock(&saved);
+                server.pin = pinned.pinned();
+                match stored_server::write(&file, &server) {
+                    Ok(()) => *saved = server.clone(),
+                    Err(error) => eprintln!("heem: could not keep server.json: {error}"),
+                }
+            })
+        },
+    });
+    let core = match &stored {
+        Some(server) => RelayCore::new(network.clone(), connection_url(&server.address)),
+        None => RelayCore::waiting(network.clone()),
+    };
+    // The relay keeps the sign-in and the last page in the device store, and
+    // runs the device's side of sync over the same store.
+    let core = core
+        .with_stores(store.clone(), store.clone())
+        .with_sync(sync);
+    // The figure files service acts on the figures the server tells, one
+    // message at a time in the order they came. It knows the server the app is
+    // connected to, and only with a pinned key.
+    let connection = figures::connection_source(kept.clone(), store.clone());
+    // The page's reads of the device's copy: answered from the store, and told
+    // about the server's push results.
+    let copy = Arc::new(device_copy::DeviceCopy::new(
+        store.clone(),
+        connection.clone(),
+    ));
+    let figure_queue = figures::start(
+        figures::FigureService::new(connection, &store).with_stored_notice(copy.figure_notice()),
+    );
+    let voice_text = voice.text;
+    let copy_text = copy.clone();
+    let mut core = core.with_device_copy(copy.clone());
+    core = core.with_server_message_observer(move |text| {
+        figure_queue.push(text);
+        copy_text.on_server_text(text);
+        if let Some(voice_text) = &voice_text {
+            voice_text(text);
+        }
+    });
+    if let Some(binary) = voice.binary {
+        core = core.with_binary_observer(binary);
+    }
+    // The device's copy keeps the connection it asks the server for the people
+    // on; the voice hears the same events.
+    let copy_session = copy.clone();
+    let voice_session = voice.session;
+    core = core.with_session_observer(move |event| {
+        copy_session.on_session_event(&event);
+        if let Some(voice_session) = &voice_session {
+            voice_session(event);
+        }
+    });
+    if let Some(capabilities) = voice.capabilities {
+        core = core.with_capabilities(capabilities);
+    }
+    // A credential goes only with the key it was granted under.
+    let core = core.with_connection_key({
+        let pinned = pinned.clone();
+        move || pinned.pinned()
+    });
+
+    // The page chose a server: pin its key (none: trust the first connection).
+    core.on_connect({
+        let pinned = pinned.clone();
+        let kept = kept.clone();
+        let saved = saved.clone();
+        move |connect| {
+            let mut server = lock(&kept);
+            let pin = chosen_pin(
+                &lock(&saved),
+                &connect.address,
+                connect.server_key_fingerprint.clone(),
+            );
+            pinned.set_pinned(pin.clone());
+            server.address = connect.address.clone();
+            server.pin = pin;
+        }
+    });
+
+    Ok((core, store, copy))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Toggles that come before the controller exists are counted here.
+    #[cfg(desktop)]
+    let builder = builder.manage(listening::MicrophoneToggles::new(
+        std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG),
+    ));
+    // First of the plugins: a second start hands its command line to this
+    // process and quits. `--toggle-microphone` opens or closes the microphone.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        if argv
+            .iter()
+            .any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG)
+            && let Some(toggles) = app.try_state::<listening::MicrophoneToggles>()
+        {
+            toggles.toggle();
+        }
+    }));
+    let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
             let bridge = if fake {
@@ -360,6 +508,13 @@ pub fn run() {
             } else {
                 relay_bridge(app)?
             };
+            // Hand the toggles counted so far (the first start's own flag too)
+            // to the controller. With no controller they stay counted.
+            #[cfg(desktop)]
+            if let Some(control) = app.try_state::<listening::ListeningControl>() {
+                app.state::<listening::MicrophoneToggles>()
+                    .attach(control.inner().clone());
+            }
             heem_bridge::tauri::attach(app.handle(), bridge);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()));
             #[cfg(desktop)]
@@ -372,14 +527,19 @@ pub fn run() {
         });
     // Finding servers is the desktop's own; Android uses the system's API.
     #[cfg(desktop)]
-    let builder = builder.manage(discovery::Searching::default());
+    let builder = builder
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(discovery::Searching::default());
     #[cfg(desktop)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
         discovery::discovery_start,
-        discovery::discovery_stop
+        discovery::discovery_stop,
+        listening::commands::listening_setting,
+        listening::commands::listening_set_always,
+        listening::commands::listening_set_push_to_talk_keys
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![

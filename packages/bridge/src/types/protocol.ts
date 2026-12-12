@@ -416,6 +416,32 @@ export type PeopleListed = {
  */
 people: Array<ListedPerson>, };
 
+export type HouseholdPeopleRead = Record<string, never>;
+
+export type HouseholdMember = { 
+/**
+ * The id of the person.
+ */
+person: PersonId, 
+/**
+ * The name of the person. Absent when no name is set.
+ */
+name?: string, 
+/**
+ * The value of the person's `accent` setting. Absent when not set.
+ */
+accent?: unknown, 
+/**
+ * Whether the person has a photo.
+ */
+has_photo: boolean, };
+
+export type HouseholdPeople = { 
+/**
+ * The members, oldest first.
+ */
+people: Array<HouseholdMember>, };
+
 export type ListWaitingDevices = Record<string, never>;
 
 export type WaitingDevice = { 
@@ -2942,6 +2968,8 @@ export type Messages = {
   "people.invited": PersonInvited,
   "people.list": ListPeople,
   "people.listed": PeopleListed,
+  "people.household_read": HouseholdPeopleRead,
+  "people.household": HouseholdPeople,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
   "devices.approve": ApproveDevice,
