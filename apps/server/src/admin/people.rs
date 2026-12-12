@@ -126,16 +126,18 @@ impl Admin {
                 }
             }
             "people.set_name" => {
-                if !admin_only(actor) {
-                    self.deny(actor, re, "only an admin may change a name");
+                let Some(message) = self.decode::<SetPersonName>(envelope) else {
+                    return Ok(true);
+                };
+                // A person changes their own page; an admin anyone's.
+                if !admin_or_self(actor, &message.person) {
+                    self.deny(actor, re, "you may only change your own name");
                     return Ok(true);
                 }
-                if let Some(message) = self.decode::<SetPersonName>(envelope) {
-                    let change = self
-                        .identity
-                        .set_person_name(&message.person, &message.name)?;
-                    self.reply_person_change(actor, envelope, change)?;
-                }
+                let change = self
+                    .identity
+                    .set_person_name(&message.person, &message.name)?;
+                self.reply_person_change(actor, envelope, change)?;
             }
             "people.remove" => {
                 if !admin_only(actor) {
