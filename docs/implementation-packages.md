@@ -1620,7 +1620,7 @@ Owns: `crates/protocol/src/speaker.rs`, `apps/server/src/enrolment` (the speaker
 
 Needs: Speaker match, Voices kept, Voice parts wired with their stores, Voice wired in the server, Admin backend.
 
-Done when: In a test against the real server, a recorded voice of an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet.
+Done when: In a test against the real server, a stand-in voice matched to an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet. The voice is stand-in sound frames with a matcher written in the test; real recorded speech is tested in M2 The joined voice path.
 
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [household-tablet](design/technical/clients/household-tablet.md), [tablet](design/visual/tablet.md).
 

@@ -232,6 +232,10 @@ Verified from the publishers' pages on 2 December 2026:
 - The Rust crate of sherpa-onnx has the speaker embedding and an example
   of matching against enrolled voices.
 
+The messages to a household device are tested on the real server with
+stand-in sound frames and a matcher written in the test. Real recorded
+speech with the real matcher is tested in M2 The joined voice path.
+
 Assumed, needing a build to confirm:
 
 - Accuracy in a real home. The measured clips of a person were mostly
@@ -271,11 +275,3 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- The "Done when" of Speaker messages asks for "a recorded voice of an
-  enrolled person" in a test against the real server. The test sends
-  stand-in sound frames and uses a matcher written in the test, as the
-  other merged server tests do; real speech is used only in ignored
-  tests in `crates/voice`, with models that are not in git.
-  Suggested answer: the stand-in is enough for this package, and the
-  pull request says so. A test with real recorded speech and the real
-  matcher belongs to M2 The joined voice path.
