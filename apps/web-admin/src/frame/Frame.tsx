@@ -724,6 +724,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           api={devicesApi}
           onClose={() => setSheet(undefined)}
           onMade={devicesState.reload}
+          invites={devicesState.invites}
         />
       ) : null}
     </Backdrop>
