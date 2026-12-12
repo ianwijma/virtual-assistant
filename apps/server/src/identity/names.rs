@@ -12,11 +12,12 @@ use crate::db::Database;
 pub fn person_name_in(database: &Database, person: &PersonId) -> Result<Option<String>, PortError> {
     database.with(|c| {
         c.query_row(
-            "SELECT person_name FROM person_names WHERE person_id = ?1",
+            "SELECT person_name FROM people WHERE person_id = ?1",
             [&person.0],
             |row| row.get(0),
         )
         .optional()
+        .map(Option::flatten)
     })
 }
 
@@ -29,19 +30,12 @@ impl Identity {
     /// Set the name of a person, trimmed. A blank name clears it.
     pub fn set_person_name(&self, id: &PersonId, name: &str) -> Result<PersonChange, PortError> {
         let name = name.trim().to_owned();
-        let now = self.clock.now().0;
+        let name = (!name.is_empty()).then_some(name);
         self.change_person(id, false, |tx| {
-            if name.is_empty() {
-                tx.execute("DELETE FROM person_names WHERE person_id = ?1", [&id.0])
-            } else {
-                tx.execute(
-                    "INSERT INTO person_names (person_id, person_name, named_at)
-                     VALUES (?1, ?2, ?3)
-                     ON CONFLICT (person_id) DO UPDATE
-                     SET person_name = excluded.person_name, named_at = excluded.named_at",
-                    params![id.0, name, now],
-                )
-            }
+            tx.execute(
+                "UPDATE people SET person_name = ?1 WHERE person_id = ?2",
+                params![name, id.0],
+            )
         })
     }
 }
