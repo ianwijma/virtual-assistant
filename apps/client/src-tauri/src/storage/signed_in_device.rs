@@ -1,7 +1,7 @@
 //! The device's own id, kept so it survives a restart.
 
 use heem_core::ports::PortError;
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, PersonId};
 use rusqlite::{OptionalExtension, params};
 
 use super::{DeviceStore, port_error};
@@ -31,6 +31,33 @@ impl DeviceStore {
                 params![device.0, signed_in_at_ms],
             )
             .map(|_| ())
+            .map_err(port_error)
+    }
+
+    /// Keep the person this device is signed in as, or none for a household
+    /// device.
+    pub fn keep_signed_in_person(&self, person: Option<&PersonId>) -> Result<(), PortError> {
+        let connection = self.lock()?;
+        match person {
+            Some(person) => connection.execute(
+                "INSERT OR REPLACE INTO signed_in_person (id, person_id) VALUES (1, ?1)",
+                params![person.0],
+            ),
+            None => connection.execute("DELETE FROM signed_in_person", []),
+        }
+        .map(|_| ())
+        .map_err(port_error)
+    }
+
+    /// The kept person of this device.
+    pub fn signed_in_person(&self) -> Result<Option<PersonId>, PortError> {
+        self.lock()?
+            .query_row(
+                "SELECT person_id FROM signed_in_person WHERE id = 1",
+                [],
+                |row| Ok(PersonId(row.get(0)?)),
+            )
+            .optional()
             .map_err(port_error)
     }
 
