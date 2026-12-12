@@ -10,6 +10,7 @@ import type {
   WakePhrase,
 } from "@heem/bridge";
 import type { ProviderName } from "../ai/api";
+import { getOwnPerson } from "../member/memberCalls";
 import { ask } from "./ask";
 import { LAST_ASSISTANT } from "./texts";
 
@@ -152,7 +153,8 @@ function toDraft(
   return {
     name: assistant.assistantName,
     language: assistant.language,
-    // Only a household assistant can be a guest assistant.
+    // Only a household assistant can be a guest assistant; a person's own
+    // assistant never is (decision 1536).
     serves_guests:
       assistant.owner.kind === "household"
         ? (base?.serves_guests ?? false)
@@ -213,8 +215,15 @@ function fromRecord(
   };
 }
 
-/** The assistants on the real server, through the bridge. */
-export function createServerAssistantsApi(bridge: Bridge): AssistantsApi {
+/**
+ * The assistants on the real server, through the bridge. For a member, give
+ * `ownPerson`: the server refuses `people.list` to a member, so the people an
+ * assistant can belong to are the signed-in person alone.
+ */
+export function createServerAssistantsApi(
+  bridge: Bridge,
+  ownPerson?: string,
+): AssistantsApi {
   // The last record seen for each assistant, for what the page does not edit.
   const lastSeen = new Map<string, AssistantRecord>();
 
@@ -242,6 +251,10 @@ export function createServerAssistantsApi(bridge: Bridge): AssistantsApi {
       return (await moduleNames()).map(moduleOf);
     },
     async people() {
+      if (ownPerson !== undefined) {
+        const own = await getOwnPerson(bridge, ownPerson);
+        return [{ personId: own.person, email: own.email }];
+      }
       const answer = await ask(bridge, "people.list", {}, "people.listed");
       return answer.people.map((one) => ({
         personId: one.person,

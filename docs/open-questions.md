@@ -129,11 +129,6 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
-12. Reading: an admin's own assistant is a personal assistant like any
-    other. It answers only the admin unless they share it with the
-    household, and it is never a guest assistant. Only a household
-    assistant can be a guest assistant. [assistants]
-
 13. Reading: "I want to support resizing in the future" means that the
     person can resize the desktop's set-up and chat window later. It is
     not built or tested in S4. [desktop]
@@ -224,35 +219,19 @@ the owner.
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
-Admin pages: a member's own things (suggested answers):
-
-27. Household devices in a member's Devices list (needs preview): a)
-    hidden, only own personal devices, or b) shown read-only, in their own
-    group?
-    Suggested answer: a). The decided example says "only their own
-    devices".
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-28. Guest setting on a member's own assistant (needs preview): a) left
-    out, since an own assistant is never a guest (reading 12), or b)
-    shown?
-    Suggested answer: a), once reading 12 is confirmed.
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-29. May a member remove a picture they added themselves to a wallpaper
-    gallery (decision on a member's wallpaper galleries)? a) Yes, only
-    their own pictures. b) No, a member only adds; removing is for an
-    admin.
-    Suggested answer: a). It matches "a member may delete their own
-    things"; others' pictures and the galleries stay the admin's.
-    (from 2. Next, Admin pages: a member's own things) [admin panel],
-    [identity]
+Admin pages: a member's own things (readings):
 
 30. Reading: a feature page in the admin panel is mainly for
     configuration and for admin tasks, such as creating and managing
     wallpaper galleries. Content that belongs to people is not managed
     there; that happens through the clients. A feature page may show such
     content read-only, so an admin can see what people are doing.
+    Feedback (owner, 2026-12-12): "I think a feature page is not needed
+    to be read by the end user. By a normal member."
+    Reading: feature pages are for admins only. A normal member does not
+    need to read them, so a member sees no feature pages (decision 1539).
+    Whether an admin's feature page shows people's content read-only is
+    still to confirm.
     [admin panel]
 
 Admin pages: people and devices (suggested answers and readings):
