@@ -98,7 +98,8 @@ const CS = "Control+Shift+Space";
 
 /**
  * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown`.
- * `set` is unsaved: two keys and always listening on, as a draft.
+ * `set`, as on the design page: Ctrl Shift Space is saved, and F9 and always
+ * listening on are an unsaved draft.
  */
 export function previewFromUrl(search: string): {
   status: ListeningStatus;
@@ -109,7 +110,7 @@ export function previewFromUrl(search: string): {
   switch (which) {
     case "set":
       return {
-        status: base,
+        status: { ...base, pushToTalkKeys: [CS] },
         draft: { alwaysListeningOn: true, pushToTalkKeys: [CS, "F9"] },
       };
     case "wayland":
@@ -173,13 +174,21 @@ export function heldKeys(event: KeyEventLike): {
   };
 }
 
+/** F1 to F24: the only keys that may be used alone (decision 1533). */
+export function isFunctionKey(code: string): boolean {
+  const match = /^F(\d{1,2})$/.exec(code);
+  return match !== null && Number(match[1]) >= 1 && Number(match[1]) <= 24;
+}
+
 /**
- * The Tauri key text of a key event, such as `Control+Shift+Space`. Null when
- * the chord has no modifier or no other key: it is ignored.
+ * The Tauri key text of a key event, such as `Control+Shift+Space` or `F9`.
+ * Null when there is no other key, or no modifier with a key that is not F1
+ * to F24: it is ignored.
  */
 export function keyTextOf(event: KeyEventLike): string | null {
   const { modifiers, key } = heldKeys(event);
-  if (modifiers.length === 0 || !key) return null;
+  if (!key) return null;
+  if (modifiers.length === 0 && !isFunctionKey(key)) return null;
   return [...modifiers, key].join("+");
 }
 

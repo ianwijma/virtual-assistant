@@ -28,7 +28,10 @@ test("a key event becomes Tauri key text, and none without a modifier", () => {
     "Control+Alt+KeyH",
   );
   expect(keyTextOf(press("F5", { metaKey: true }))).toBe("Super+F5");
-  expect(keyTextOf(press("F9"))).toBeNull();
+  expect(keyTextOf(press("F9"))).toBe("F9");
+  expect(keyTextOf(press("F24"))).toBe("F24");
+  expect(keyTextOf(press("F25"))).toBeNull();
+  expect(keyTextOf(press("KeyH"))).toBeNull();
   expect(keyTextOf(press("ControlLeft", { ctrlKey: true }))).toBeNull();
 });
 

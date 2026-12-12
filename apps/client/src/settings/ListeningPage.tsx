@@ -17,8 +17,8 @@ export type ListeningState = ReturnType<typeof useListening>;
 
 /**
  * The field that waits for keys: it shows the keys held, and when all are
- * released a chord with a modifier and one other key is handed on. A chord
- * without a modifier is ignored and the field keeps waiting.
+ * released a chord with a modifier and one other key, or F1 to F24 alone, is
+ * handed on. Any other chord is ignored and the field keeps waiting.
  */
 function KeyCapture({
   onChosen,
