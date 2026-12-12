@@ -334,6 +334,8 @@ pub fn protocol_ts() -> String {
     o.message::<timers::HouseholdTimers>();
     o.message::<admin::SignInLink>();
     // Device copy.
+    o.message::<device_copy::DeviceIdentityRead>();
+    o.message::<device_copy::DeviceIdentity>();
     o.plain::<device_copy::DeviceSettingValue>();
     o.message::<device_copy::DeviceSettingsRead>();
     o.message::<device_copy::DeviceSettings>();

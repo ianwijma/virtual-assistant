@@ -2418,6 +2418,22 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type DeviceIdentityRead = Record<string, never>;
+
+export type DeviceIdentity = { 
+/**
+ * The device.
+ */
+device_id?: DeviceId, 
+/**
+ * The person the device is signed in as.
+ */
+person_id?: PersonId, 
+/**
+ * The assistant assigned to the device.
+ */
+assistant_id?: AssistantId, };
+
 export type DeviceSettingValue = { 
 /**
  * Whose setting it is.
@@ -3053,6 +3069,8 @@ export type Messages = {
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
+  "device_copy.identity_read": DeviceIdentityRead,
+  "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,
   "device_copy.settings": DeviceSettings,
   "device_copy.settings_save": DeviceSettingsSave,

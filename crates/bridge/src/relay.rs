@@ -47,6 +47,34 @@ impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> Credentia
 pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
 
+/// What the host answers to a `device_copy.*` message of the UI.
+pub struct DeviceCopyReply {
+    /// The type of the answer, such as `device_copy.settings`.
+    pub kind: String,
+    /// The fields of the answer.
+    pub body: serde_json::Value,
+}
+
+impl DeviceCopyReply {
+    /// An answer made of this message.
+    pub fn of<M: Message>(message: &M) -> Option<Self> {
+        Some(Self {
+            kind: M::TYPE.to_owned(),
+            body: serde_json::to_value(message).ok()?,
+        })
+    }
+}
+
+/// The host's part of the `device_copy.*` messages: it answers them from the
+/// copy of the household's data the device keeps. They never go to the server,
+/// and they are answered while offline.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
+    /// Answer one `device_copy.*` message. None: nothing to answer.
+    async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply>;
+}
+
 #[derive(Default)]
 struct SyncRun {
     /// Sync has started on this connection (it is signed in).
@@ -179,6 +207,8 @@ pub struct RelayCore {
     last_page_store: Option<Arc<dyn LastPageStore>>,
     /// The device's side of sync, when the host gives one.
     sync: Option<Arc<SyncClient>>,
+    /// Answers the UI's `device_copy.*` messages, when the host gives one.
+    device_copy: Option<Arc<dyn DeviceCopyHost>>,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
     /// Told every binary frame from the server, such as speech audio.
@@ -342,6 +372,7 @@ impl RelayCore {
             sign_in_store: None,
             last_page_store: None,
             sync: None,
+            device_copy: None,
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
@@ -375,6 +406,22 @@ impl RelayCore {
     pub fn with_sync(mut self, sync: SyncClient) -> Self {
         self.sync = Some(Arc::new(sync));
         self
+    }
+
+    /// Let `host` answer the UI's `device_copy.*` messages. Without a host the
+    /// relay drops them; with or without, they never go to the server.
+    pub fn with_device_copy(mut self, host: Arc<dyn DeviceCopyHost>) -> Self {
+        self.device_copy = Some(host);
+        self
+    }
+
+    /// Send the UI a message of the host's own (a notice such as
+    /// `device_copy.timers_changed`), with a new wire id.
+    pub fn tell_ui<M: Message>(&self, ui: &Ui, message: &M) {
+        let id = lock(&self.state).wire_ids.next();
+        if let Ok(envelope) = Envelope::new(id, message) {
+            let _ = ui.forward(&envelope);
+        }
     }
 
     /// Call `observer` with the text of every message from the server, before
@@ -1118,6 +1165,21 @@ impl Core for RelayCore {
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
             if let Some(store) = &self.last_page_store {
                 let _ = store.keep(page.location).await;
+            }
+            return;
+        }
+        // `device_copy.*` is answered by the host from the device's own copy.
+        if envelope.kind.starts_with("device_copy.") {
+            if let Some(host) = &self.device_copy
+                && let Some(reply) = host.answer(&envelope).await
+            {
+                let id = lock(&self.state).wire_ids.next();
+                let _ = ui.forward(&Envelope {
+                    kind: reply.kind,
+                    id,
+                    re: Some(envelope.id),
+                    body: reply.body,
+                });
             }
             return;
         }
@@ -2588,6 +2650,54 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert_eq!(got[0].kind, ForgetSignIn::TYPE);
             assert_eq!(got[0].re, Some(MessageId(2)));
+        });
+    }
+
+    /// A host that answers every `device_copy.*` message with an empty settings list.
+    struct EmptyCopy(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl DeviceCopyHost for EmptyCopy {
+        async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
+            self.0.lock().unwrap().push(message.kind.clone());
+            DeviceCopyReply::of(&heem_protocol::device_copy::DeviceSettings {
+                settings: vec![],
+                waiting_changes: vec![],
+            })
+        }
+    }
+
+    #[test]
+    fn a_device_copy_message_goes_to_the_host_and_not_to_the_server() {
+        let network = Arc::new(FakeNetwork::new());
+        let host = Arc::new(EmptyCopy(Mutex::new(Vec::new())));
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_device_copy(host.clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge
+                .send(r#"{"type":"device_copy.settings_read","id":4,"body":{}}"#)
+                .await
+                .unwrap();
+            assert_eq!(*host.0.lock().unwrap(), ["device_copy.settings_read"]);
+            // Not queued for the server, though a connection is under way.
+            assert!(lock(&relay.state).waiting.is_empty());
+            {
+                let got = got.lock().unwrap();
+                assert_eq!(got.len(), 1);
+                assert_eq!(got[0].kind, "device_copy.settings");
+                assert_eq!(got[0].re, Some(MessageId(4)));
+            }
+            // A notice of the host reaches the UI with a new id.
+            relay.tell_ui(
+                &bridge.ui(),
+                &heem_protocol::device_copy::DeviceTimersChanged {},
+            );
+            assert_eq!(got.lock().unwrap()[1].kind, "device_copy.timers_changed");
         });
     }
 }
