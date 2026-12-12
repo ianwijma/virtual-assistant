@@ -97,6 +97,13 @@ impl DriveHandle {
         self.driver.set_tag_sample_rate(sample_rate);
     }
 
+    /// How many characters of the reply text the page has shown. The tags at a text offset
+    /// fire when it reaches their offset.
+    #[wasm_bindgen(js_name = setShownTextChars)]
+    pub fn set_shown_text_chars(&mut self, shown_chars: u32) {
+        self.driver.set_shown_text_chars(shown_chars);
+    }
+
     /// The device cut its playback of the reply short: the tags not yet played are dropped.
     #[wasm_bindgen(js_name = speechPlaybackStopped)]
     pub fn speech_playback_stopped(&mut self) {

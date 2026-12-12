@@ -37,21 +37,66 @@ struct Tagging {
     offer: TagOffer,
     stripper: TagStripper,
     /// The good tags, held until the answer is complete.
-    kept: Vec<ReplyTag>,
+    kept: Vec<KeptTag>,
+    /// The reply text so far, tags removed: where a tag stood is counted in it.
+    text: String,
     /// A good `[[end]]` was in the reply.
     ended: bool,
 }
 
+/// A good tag, and where it stood in the tag-stripped reply text.
+struct KeptTag {
+    tag: ReplyTag,
+    /// `[[listen]]` and `[[end]]` take effect after the answer, wherever they stood.
+    after_answer: bool,
+    /// Byte offset in the stripped text.
+    offset: usize,
+    /// Already sent in its place, while the words streamed.
+    sent: bool,
+}
+
+impl KeptTag {
+    /// An in-text tag not sent yet.
+    fn waits(&self) -> bool {
+        !self.after_answer && !self.sent
+    }
+}
+
 impl Tagging {
+    /// Whether an in-text tag still waits for words after it.
+    fn has_waiting(&self) -> bool {
+        self.kept.iter().any(KeptTag::waits)
+    }
+
+    /// When the tag fires: at its place in the text, or after the answer.
+    fn moment_of(&self, kept: &KeptTag) -> TagMoment {
+        if kept.after_answer || kept.offset >= self.text.trim_end().len() {
+            return TagMoment::AfterAnswer;
+        }
+        let chars = self.text[..kept.offset].chars().count();
+        TagMoment::AtTextOffset {
+            text_offset_chars: u32::try_from(chars).unwrap_or(u32::MAX),
+        }
+    }
+
     /// Check the tags of a step and keep the good ones. Gives the text to show.
     fn take(&mut self, step: StrippedPiece) -> String {
+        self.text.push_str(&step.text);
         for placed in step.tags {
             match self.offer.check(&placed.tag) {
                 Ok(offered) => {
                     if offered == OfferedTag::System(SystemTag::End) {
                         self.ended = true;
                     }
-                    self.kept.push(placed.tag);
+                    self.kept.push(KeptTag {
+                        after_answer: matches!(
+                            offered,
+                            OfferedTag::System(SystemTag::Listen | SystemTag::End)
+                        ),
+                        offset: placed.offset,
+                        sent: false,
+                        tag: placed.tag,
+                    });
                 }
                 Err(refusal) => tracing::warn!(
                     tag = %placed.tag.name,
@@ -88,6 +133,7 @@ impl Output {
             offer,
             stripper: TagStripper::new(),
             kept: Vec::new(),
+            text: String::new(),
             ended: false,
         });
     }
@@ -174,8 +220,47 @@ impl Output {
         }
         self.said.push_str(&piece);
         self.step_said.push_str(&piece);
-        if let Some(before) = self.held.replace(piece) {
-            self.assistant_text(before, false);
+        let waiting = self.tagging.as_ref().is_some_and(Tagging::has_waiting);
+        if !waiting {
+            if let Some(before) = self.held.replace(piece) {
+                self.assistant_text(before, false);
+            }
+            return;
+        }
+        // A tag is waiting for words after it. The text from the held piece on
+        // is not sent yet, so a tag that stood in it can be sent in its place.
+        let mut unsent = self.held.take().unwrap_or_default();
+        unsent.push_str(&piece);
+        let sent_len = self.said.len() - unsent.len();
+        let mut at = 0;
+        if let Some(tagging) = &mut self.tagging {
+            let mut fired = Vec::new();
+            for kept in tagging.kept.iter_mut().filter(|kept| kept.waits()) {
+                let cut = kept.offset.saturating_sub(sent_len).min(unsent.len());
+                if unsent[cut..].trim().is_empty() {
+                    break;
+                }
+                kept.sent = true;
+                let chars = tagging.text[..kept.offset].chars().count();
+                fired.push((cut, kept.tag.clone(), chars));
+            }
+            for (cut, tag, chars) in fired {
+                let cut = cut.max(at);
+                if cut > at {
+                    self.assistant_text(unsent[at..cut].to_string(), false);
+                    at = cut;
+                }
+                self.send(&TagEvent {
+                    tag: tag.name,
+                    value: tag.value,
+                    moment: TagMoment::AtTextOffset {
+                        text_offset_chars: u32::try_from(chars).unwrap_or(u32::MAX),
+                    },
+                });
+            }
+        }
+        if at < unsent.len() {
+            self.held = Some(unsent.split_off(at));
         }
     }
 
@@ -189,17 +274,22 @@ impl Output {
                 self.plain_piece(rest);
             }
             if let Some(tagging) = &mut self.tagging {
-                tags = std::mem::take(&mut tagging.kept);
+                let kept = std::mem::take(&mut tagging.kept);
+                tags = kept
+                    .into_iter()
+                    .filter(|kept| !kept.sent)
+                    .map(|kept| (tagging.moment_of(&kept), kept.tag))
+                    .collect();
             }
         }
         if let Some(last) = self.held.take() {
             self.assistant_text(last, true);
         }
-        for tag in tags {
+        for (moment, tag) in tags {
             self.send(&TagEvent {
                 tag: tag.name,
                 value: tag.value,
-                moment: TagMoment::AfterAnswer,
+                moment,
             });
         }
     }

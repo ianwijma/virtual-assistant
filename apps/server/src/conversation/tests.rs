@@ -1288,6 +1288,78 @@ fn a_reply_of_only_an_end_tag_is_an_answer() {
 }
 
 #[test]
+fn a_typed_tag_fires_at_its_place_in_the_text() {
+    use heem_core::character::{TagOffer, figure_tags_from_manifest};
+    use heem_protocol::character::{TagEvent, TagMoment};
+    let bee = include_str!("../../../../figures/bee/figure.toml");
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(
+        false,
+        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
+    ));
+    out.piece("Héllo [[smile]]there. Bye[[wink]][[end]]".to_string());
+    out.finish();
+    let envelopes = sink.0.lock().unwrap();
+    let moments: Vec<(String, TagMoment)> = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<TagEvent>()?.ok())
+        .map(|event| (event.tag, event.moment))
+        .collect();
+    assert_eq!(
+        moments,
+        [
+            (
+                "smile".to_owned(),
+                TagMoment::AtTextOffset {
+                    text_offset_chars: 6
+                }
+            ),
+            ("wink".to_owned(), TagMoment::AfterAnswer),
+            ("end".to_owned(), TagMoment::AfterAnswer),
+        ]
+    );
+}
+
+#[test]
+fn a_typed_tag_is_sent_as_the_stream_reaches_it() {
+    use heem_core::character::{TagOffer, figure_tags_from_manifest};
+    use heem_protocol::character::TagEvent;
+    let bee = include_str!("../../../../figures/bee/figure.toml");
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(
+        false,
+        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
+    ));
+    out.piece("Hi [[smile]]".to_string());
+    out.piece("there and ".to_string());
+    // Before the rest of the reply streams in, the tag has gone out.
+    let order = |sink: &Collect| -> Vec<String> {
+        sink.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|envelope| {
+                if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
+                    Some(format!("text:{}", text.append))
+                } else {
+                    let event = envelope.decode::<TagEvent>()?.ok()?;
+                    Some(format!("tag:{}", event.tag))
+                }
+            })
+            .collect()
+    };
+    assert_eq!(order(&sink), ["text:Hi ", "tag:smile"]);
+    out.piece("more.".to_string());
+    out.finish();
+    assert_eq!(
+        order(&sink),
+        ["text:Hi ", "tag:smile", "text:there and ", "text:more."]
+    );
+}
+
+#[test]
 fn a_failure_sentence_is_not_swallowed_by_an_open_tag() {
     use heem_core::character::TagOffer;
     let sink = Arc::new(Collect::default());

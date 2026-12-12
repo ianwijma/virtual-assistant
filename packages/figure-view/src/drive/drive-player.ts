@@ -22,6 +22,11 @@ export interface DrivePlayer {
   setVoiceState(voiceState: VoiceState): void;
   addTagEvent(tagEvent: TagEvent): void;
   /**
+   * How many characters of the reply text the page has shown. The tags at a
+   * text offset fire when the count reaches their offset.
+   */
+  setShownTextChars(shownChars: number): void;
+  /**
    * Play a sound the mouth follows. Resolves when playback has started.
    * `streamSampleRate` is the rate of the stream, which tag moments count
    * in; the browser may decode the sound at another rate.
@@ -137,6 +142,9 @@ export async function createDrivePlayer(
     },
     addTagEvent: (tagEvent) => {
       if (!disposed) handle.addTagEvent(JSON.stringify(tagEvent));
+    },
+    setShownTextChars: (shownChars) => {
+      if (!disposed) handle.setShownTextChars(shownChars);
     },
     status: () => JSON.parse(handle.status()) as DriveStatus,
     async speak(url, streamSampleRate) {

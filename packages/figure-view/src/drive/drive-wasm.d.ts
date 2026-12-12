@@ -32,6 +32,11 @@ declare module "#heem-figure-wasm" {
      * after `setSpeech` when the samples were resampled.
      */
     setTagSampleRate(sampleRate: number): void;
+    /**
+     * How many characters of the reply text the page has shown; the tags at
+     * a text offset fire when it reaches their offset.
+     */
+    setShownTextChars(shownChars: number): void;
     /** The device cut its playback short: tags not yet played are dropped. */
     speechPlaybackStopped(): void;
     clearSpeech(): void;
