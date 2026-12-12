@@ -86,6 +86,10 @@ approvals and questions from an assistant. How it looks is in
   device, which then wins on that device. See [settings](settings.md).
 - **Each person sets their own morning time,** 08:00 by default. It is
   the time "tomorrow morning" means for a snooze.
+- **A notification that needs no reply has Acknowledge as the first entry
+  of its row menu,** with the Eye icon. It marks the notification seen
+  (`notifications.acted`, acknowledge). See
+  [components](../../visual/components.md).
 - **A notification is answered in Notifications, not on its card on the
   desktop.** The card does not take input.
 - **A reminder is an item that arrives at its time,** see

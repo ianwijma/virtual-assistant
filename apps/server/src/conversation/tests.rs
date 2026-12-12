@@ -1197,3 +1197,181 @@ async fn a_spoken_reminder_comes_once_after_the_answer_as_its_own_sentence() {
     // then the reminder once.
     assert_eq!(texts, ["", "I have asked. An approval waits."]);
 }
+
+#[tokio::test]
+async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Home",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("Hello [[pau".to_string()),
+        AiEvent::Text("se:300]] there.[[en".to_string()),
+        AiEvent::Text("d]]".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    let providers = AiProviders::new(vault);
+    providers.insert("scripted", ai);
+    let conversations =
+        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let origin = TurnOrigin {
+        actor: Actor {
+            device: DeviceId("device-1".to_string()),
+            person: None,
+            role: None,
+        },
+        capabilities: Capabilities::default(),
+    };
+    let sink = Arc::new(Collect::default());
+    let before = conversations
+        .store
+        .continue_or_start(&assistant.id, None, Duration::from_secs(300))
+        .unwrap();
+    conversations
+        .typed(
+            origin,
+            Typed {
+                assistant: assistant.id,
+                text: "Hi".to_string(),
+            },
+            sink.clone(),
+        )
+        .await;
+    // `[[end]]` ends the conversation.
+    assert!(conversations.has_stopped(&before).unwrap());
+    let envelopes = sink.0.lock().unwrap();
+    let shown: String = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<VoiceText>()?.ok())
+        .filter(|text| text.from == Speaker::Assistant)
+        .map(|text| text.append)
+        .collect();
+    assert_eq!(shown, "Hello there.");
+    let tags: Vec<_> = envelopes
+        .iter()
+        .filter_map(|envelope| {
+            envelope
+                .decode::<heem_protocol::character::TagEvent>()?
+                .ok()
+        })
+        .collect();
+    // No speaker: the pause is not on offer and is removed.
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].tag, "end");
+    // The device is told, so its next line starts a new conversation.
+    let closed = envelopes
+        .iter()
+        .filter(|envelope| envelope.decode::<heem_protocol::voice::Closed>().is_some())
+        .count();
+    assert_eq!(closed, 1);
+}
+
+#[test]
+fn a_reply_of_only_an_end_tag_is_an_answer() {
+    use heem_core::character::TagOffer;
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink);
+    out.with_tags(TagOffer::new(false, None));
+    out.piece("[[end]]".to_string());
+    assert!(out.has_answered());
+}
+
+#[test]
+fn a_typed_tag_fires_at_its_place_in_the_text() {
+    use heem_core::character::{TagOffer, figure_tags_from_manifest};
+    use heem_protocol::character::{TagEvent, TagMoment};
+    let bee = include_str!("../../../../figures/bee/figure.toml");
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(
+        false,
+        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
+    ));
+    out.piece("Héllo [[smile]]there. Bye[[wink]][[end]]".to_string());
+    out.finish();
+    let envelopes = sink.0.lock().unwrap();
+    let moments: Vec<(String, TagMoment)> = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<TagEvent>()?.ok())
+        .map(|event| (event.tag, event.moment))
+        .collect();
+    assert_eq!(
+        moments,
+        [
+            (
+                "smile".to_owned(),
+                TagMoment::AtTextOffset {
+                    text_offset_chars: 6
+                }
+            ),
+            ("wink".to_owned(), TagMoment::AfterAnswer),
+            ("end".to_owned(), TagMoment::AfterAnswer),
+        ]
+    );
+}
+
+#[test]
+fn a_typed_tag_is_sent_as_the_stream_reaches_it() {
+    use heem_core::character::{TagOffer, figure_tags_from_manifest};
+    use heem_protocol::character::TagEvent;
+    let bee = include_str!("../../../../figures/bee/figure.toml");
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(
+        false,
+        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
+    ));
+    out.piece("Hi [[smile]]".to_string());
+    out.piece("there and ".to_string());
+    // Before the rest of the reply streams in, the tag has gone out.
+    let order = |sink: &Collect| -> Vec<String> {
+        sink.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|envelope| {
+                if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
+                    Some(format!("text:{}", text.append))
+                } else {
+                    let event = envelope.decode::<TagEvent>()?.ok()?;
+                    Some(format!("tag:{}", event.tag))
+                }
+            })
+            .collect()
+    };
+    assert_eq!(order(&sink), ["text:Hi ", "tag:smile"]);
+    out.piece("more.".to_string());
+    out.finish();
+    assert_eq!(
+        order(&sink),
+        ["text:Hi ", "tag:smile", "text:there and ", "text:more."]
+    );
+}
+
+#[test]
+fn a_failure_sentence_is_not_swallowed_by_an_open_tag() {
+    use heem_core::character::TagOffer;
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(false, None));
+    out.piece("Here is [[smi".to_string());
+    out.fail("Sorry.");
+    let envelopes = sink.0.lock().unwrap();
+    let shown: String = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<VoiceText>()?.ok())
+        .map(|text| text.append)
+        .collect();
+    assert!(shown.ends_with("Sorry."), "{shown}");
+}

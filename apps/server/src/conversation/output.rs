@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
+use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
+use heem_protocol::character::{TagEvent, TagMoment};
+use heem_protocol::voice::{Closed, DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
@@ -26,6 +28,85 @@ pub(super) struct Output {
     pub(super) skip_final_answer: bool,
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
+    /// Cuts the reply tags out of the words, for a typed turn.
+    tagging: Option<Tagging>,
+}
+
+/// The reply tags of a typed turn: cut out of the text, sent when the message is complete.
+struct Tagging {
+    offer: TagOffer,
+    stripper: TagStripper,
+    /// The good tags, held until the answer is complete.
+    kept: Vec<KeptTag>,
+    /// The reply text so far, tags removed: where a tag stood is counted in it.
+    text: String,
+    /// A good `[[end]]` was in the reply.
+    ended: bool,
+}
+
+/// A good tag, and where it stood in the tag-stripped reply text.
+struct KeptTag {
+    tag: ReplyTag,
+    /// `[[listen]]` and `[[end]]` take effect after the answer, wherever they stood.
+    after_answer: bool,
+    /// Byte offset in the stripped text.
+    offset: usize,
+    /// Already sent in its place, while the words streamed.
+    sent: bool,
+}
+
+impl KeptTag {
+    /// An in-text tag not sent yet.
+    fn waits(&self) -> bool {
+        !self.after_answer && !self.sent
+    }
+}
+
+impl Tagging {
+    /// Whether an in-text tag still waits for words after it.
+    fn has_waiting(&self) -> bool {
+        self.kept.iter().any(KeptTag::waits)
+    }
+
+    /// When the tag fires: at its place in the text, or after the answer.
+    fn moment_of(&self, kept: &KeptTag) -> TagMoment {
+        if kept.after_answer || kept.offset >= self.text.trim_end().len() {
+            return TagMoment::AfterAnswer;
+        }
+        let chars = self.text[..kept.offset].chars().count();
+        TagMoment::AtTextOffset {
+            text_offset_chars: u32::try_from(chars).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// Check the tags of a step and keep the good ones. Gives the text to show.
+    fn take(&mut self, step: StrippedPiece) -> String {
+        self.text.push_str(&step.text);
+        for placed in step.tags {
+            match self.offer.check(&placed.tag) {
+                Ok(offered) => {
+                    if offered == OfferedTag::System(SystemTag::End) {
+                        self.ended = true;
+                    }
+                    self.kept.push(KeptTag {
+                        after_answer: matches!(
+                            offered,
+                            OfferedTag::System(SystemTag::Listen | SystemTag::End)
+                        ),
+                        offset: placed.offset,
+                        sent: false,
+                        tag: placed.tag,
+                    });
+                }
+                Err(refusal) => tracing::warn!(
+                    tag = %placed.tag.name,
+                    reason = ?refusal,
+                    "a tag in the reply was removed"
+                ),
+            }
+        }
+        step.text
+    }
 }
 
 impl Output {
@@ -41,7 +122,25 @@ impl Output {
             asked_approval: false,
             skip_final_answer: false,
             saved_with_calls: String::new(),
+            tagging: None,
         }
+    }
+
+    /// Cut the reply tags out of the words and send them as `character.tag` when the
+    /// answer is complete.
+    pub(super) fn with_tags(&mut self, offer: TagOffer) {
+        self.tagging = Some(Tagging {
+            offer,
+            stripper: TagStripper::new(),
+            kept: Vec::new(),
+            text: String::new(),
+            ended: false,
+        });
+    }
+
+    /// The reply ended the conversation with `[[end]]`.
+    pub(super) fn conversation_ended(&self) -> bool {
+        self.tagging.as_ref().is_some_and(|tagging| tagging.ended)
     }
 
     fn send<M: Message>(&self, message: &M) {
@@ -101,21 +200,97 @@ impl Output {
 
     /// A piece of the assistant's answer. The first one starts the speaking state.
     pub(super) fn piece(&mut self, piece: String) {
+        let piece = match &mut self.tagging {
+            Some(tagging) => {
+                let step = tagging.stripper.push(&piece);
+                tagging.take(step)
+            }
+            None => piece,
+        };
+        if piece.is_empty() {
+            return;
+        }
+        self.plain_piece(piece);
+    }
+
+    fn plain_piece(&mut self, piece: String) {
         if !self.speaking {
             self.speaking = true;
             self.state(DeviceState::Speaking);
         }
         self.said.push_str(&piece);
         self.step_said.push_str(&piece);
-        if let Some(before) = self.held.replace(piece) {
-            self.assistant_text(before, false);
+        let waiting = self.tagging.as_ref().is_some_and(Tagging::has_waiting);
+        if !waiting {
+            if let Some(before) = self.held.replace(piece) {
+                self.assistant_text(before, false);
+            }
+            return;
+        }
+        // A tag is waiting for words after it. The text from the held piece on
+        // is not sent yet, so a tag that stood in it can be sent in its place.
+        let mut unsent = self.held.take().unwrap_or_default();
+        unsent.push_str(&piece);
+        let sent_len = self.said.len() - unsent.len();
+        let mut at = 0;
+        if let Some(tagging) = &mut self.tagging {
+            let mut fired = Vec::new();
+            for kept in tagging.kept.iter_mut().filter(|kept| kept.waits()) {
+                let cut = kept.offset.saturating_sub(sent_len).min(unsent.len());
+                if unsent[cut..].trim().is_empty() {
+                    break;
+                }
+                kept.sent = true;
+                let chars = tagging.text[..kept.offset].chars().count();
+                fired.push((cut, kept.tag.clone(), chars));
+            }
+            for (cut, tag, chars) in fired {
+                let cut = cut.max(at);
+                if cut > at {
+                    self.assistant_text(unsent[at..cut].to_string(), false);
+                    at = cut;
+                }
+                self.send(&TagEvent {
+                    tag: tag.name,
+                    value: tag.value,
+                    moment: TagMoment::AtTextOffset {
+                        text_offset_chars: u32::try_from(chars).unwrap_or(u32::MAX),
+                    },
+                });
+            }
+        }
+        if at < unsent.len() {
+            self.held = Some(unsent.split_off(at));
         }
     }
 
     /// The answer is complete: send the held piece as the last one.
     pub(super) fn finish(&mut self) {
+        let mut tags = Vec::new();
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+            if let Some(tagging) = &mut self.tagging {
+                let kept = std::mem::take(&mut tagging.kept);
+                tags = kept
+                    .into_iter()
+                    .filter(|kept| !kept.sent)
+                    .map(|kept| (tagging.moment_of(&kept), kept.tag))
+                    .collect();
+            }
+        }
         if let Some(last) = self.held.take() {
             self.assistant_text(last, true);
+        }
+        for (moment, tag) in tags {
+            self.send(&TagEvent {
+                tag: tag.name,
+                value: tag.value,
+                moment,
+            });
         }
     }
 
@@ -129,11 +304,37 @@ impl Output {
         !self.said.is_empty()
     }
 
+    /// Whether the reply is a complete answer: it has words, or it is a checked `[[end]]`.
+    pub(super) fn has_answered(&mut self) -> bool {
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+        }
+        self.has_said() || self.conversation_ended()
+    }
+
+    /// Tell the device the conversation has closed, so its next line starts a new one.
+    pub(super) fn closed(&self) {
+        self.send(&Closed {});
+    }
+
     /// Something went wrong. When words were already shown, the sentence is added
     /// to the end of that line; otherwise it is the assistant's line. Returns what
     /// the device was shown in the current step, to be saved: the words of earlier
     /// steps are saved with their tool calls already.
     pub(super) fn fail(&mut self, sentence: &str) -> String {
+        // Text the tag parser still holds, such as an unclosed `[[smi`, is settled
+        // first, so the sentence is not swallowed by it.
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+        }
         let shown = if !self.step_said.is_empty() {
             format!("{} {sentence}", self.step_said)
         } else {
@@ -144,7 +345,7 @@ impl Output {
         } else {
             sentence.to_string()
         };
-        self.piece(piece);
+        self.plain_piece(piece);
         self.finish();
         shown
     }
