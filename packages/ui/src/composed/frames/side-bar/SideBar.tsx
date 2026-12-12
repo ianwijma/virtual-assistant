@@ -77,6 +77,8 @@ export type SideBarPerson = {
   name: string;
   /** The letter in the avatar. */
   initial: string;
+  /** The person's photo, shown in place of the letter. */
+  photo?: string;
   /** The line under the name. Only the admin panel shows it. */
   role?: string;
   accent: SideBarAccent;
@@ -262,7 +264,11 @@ function SideBarPersonButton({
   onPerson?: () => void;
 }) {
   const avatar = (
-    <Avatar size={32} className={accentClasses[person.accent]}>
+    <Avatar
+      size={32}
+      photo={person.photo}
+      className={accentClasses[person.accent]}
+    >
       {person.initial}
     </Avatar>
   );

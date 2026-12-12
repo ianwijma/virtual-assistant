@@ -120,7 +120,9 @@ describe("createBridge", () => {
       },
       post: (text) => {
         const { id } = JSON.parse(text) as { id: number };
-        receive(JSON.stringify({ type: "health.pong", id: 50, re: id, body: {} }));
+        receive(
+          JSON.stringify({ type: "health.pong", id: 50, re: id, body: {} }),
+        );
       },
       close: () => {},
     });
