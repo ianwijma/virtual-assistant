@@ -9,8 +9,45 @@ use ts_rs::TS;
 
 use crate::admin::SettingOwner;
 use crate::envelope::Message;
-use crate::ids::{AssistantId, PersonId, Version};
+use crate::ids::{AssistantId, DeviceId, PersonId, Version};
 use crate::timers::HouseholdTimer;
+
+// ---------------------------------------------------------------------------
+// Identity.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the identity the device kept from its last sign-in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceIdentityRead {}
+
+impl Message for DeviceIdentityRead {
+    const TYPE: &'static str = "device_copy.identity_read";
+}
+
+/// Core to page: the identity the device kept from its last sign-in or session:
+/// the device, the person and the assistant assigned to it. It is answered
+/// offline. Each field is absent when the device is not signed in or has none.
+/// Answers `device_copy.identity_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceIdentity {
+    /// The device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device_id: Option<DeviceId>,
+    /// The person the device is signed in as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person_id: Option<PersonId>,
+    /// The assistant assigned to the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub assistant_id: Option<AssistantId>,
+}
+
+impl Message for DeviceIdentity {
+    const TYPE: &'static str = "device_copy.identity";
+}
 
 // ---------------------------------------------------------------------------
 // Settings.
@@ -310,7 +347,7 @@ mod tests {
     use super::*;
     use crate::MessageIds;
     use crate::envelope::Envelope;
-    use crate::ids::{DeviceId, TimerId, Timestamp};
+    use crate::ids::{TimerId, Timestamp};
     use crate::timers::{TimerKind, TimerSet, TimerState, Weekday};
 
     fn round_trip<M>(message: M)
@@ -455,6 +492,19 @@ mod tests {
         let none: DevicePersonPhoto =
             serde_json::from_str(r#"{"person_id":"p1","extra":1}"#).unwrap();
         assert_eq!(none.photo_base64, None);
+    }
+
+    #[test]
+    fn identity_messages_round_trip() {
+        round_trip(DeviceIdentityRead {});
+        round_trip(DeviceIdentity {
+            device_id: Some(DeviceId("d1".into())),
+            person_id: Some(PersonId("p1".into())),
+            assistant_id: Some(AssistantId("a1".into())),
+        });
+        let none: DeviceIdentity = serde_json::from_str(r#"{"extra":1}"#).unwrap();
+        assert_eq!(none.device_id, None);
+        assert_eq!(none.assistant_id, None);
     }
 
     #[test]

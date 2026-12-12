@@ -6,22 +6,31 @@
 //!   a record is the value, and its `seq` is the record's version. A save is a
 //!   batch of `setting.changed` changes in the outbox, each with its own change
 //!   id. A change stays in the outbox until the server settles it. The save
-//!   waits up to 15 s for the server's push results (seen through the server
-//!   message observer); a change not settled by then is `Waiting`, and when a
-//!   later push result settles it the page gets `device_copy.settings_changed`.
-//!   The settings read also returns the changes still in the outbox.
+//!   waits up to 15 s for the server's push results, which the relay hands over
+//!   once its sync has settled the outbox (`sync_handled`); a change not
+//!   settled by then is `Waiting`, and when a later push result settles it the
+//!   page gets `device_copy.settings_changed`, also for a refused change of an
+//!   earlier run (its owner and key come from the refused pair of the relay).
+//!   Saved events that touch settings give the page a notice too, once they are
+//!   readable. The settings read also returns the changes still in the outbox.
 //! - Timers are read from the device's timer tables. A read the store cannot
 //!   answer gets `device_copy.read_failed`.
 //! - People: on every sign-in, and on every read while connected, the core asks
 //!   the server for the household's people (`people.household_read`) and keeps
-//!   the answer in memory. Until then the list is the device's own person alone.
-//! - A photo is fetched from the server for each request when connected, and
-//!   kept in `person_photos`; a 404 removes the kept one. Offline, or when the
-//!   fetch fails, the kept photo is answered.
+//!   the answer in memory; only the answer to the read that waits wakes it.
+//!   Until then the list is the device's own person alone. Forgetting the
+//!   sign-in drops the list.
+//! - A photo is kept in `person_photos` (the image is a private file in the
+//!   data folder). Offline it is answered from there at once. Connected, it is
+//!   fetched from the server; a kept photo waits for that only a short while,
+//!   and a 404 removes the kept one. A fetch of a sign-in that ended meanwhile
+//!   is dropped. A store error is `device_copy.read_failed`.
+//! - Identity: the device, the person and the assistant it kept from its last
+//!   sign-in, answered offline.
 //! - Notices to the page (timers, settings, a stored figure package) are set
 //!   late by the host, once the page's way in exists.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -40,18 +49,19 @@ use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
-    DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DevicePeople,
-    DevicePeopleRead, DevicePerson, DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingChange,
-    DeviceSettingResult, DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings,
-    DeviceSettingsRead, DeviceSettingsSave, DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
+    DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
+    DeviceIdentityRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
+    DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
+    DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
+    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
 };
 use heem_protocol::ids::{AssistantId, ChangeId, LogId, PersonId, Seq, Version};
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use heem_protocol::sync::{Change, LogEvent, PushResult};
+use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
-use heem_protocol::{Envelope, Message};
+use heem_protocol::{Envelope, Message, MessageId};
 
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
@@ -62,6 +72,21 @@ const SAVE_WAIT: Duration = Duration::from_secs(15);
 
 /// How long a read of the people waits for the server's answer.
 const PEOPLE_WAIT: Duration = Duration::from_secs(3);
+
+/// How long a read of a photo that is kept waits for the server's fresh one.
+const PHOTO_REFRESH_WAIT: Duration = Duration::from_secs(3);
+
+/// How many answers about the people are remembered, so an answer that came
+/// before its read began to wait still wakes it.
+const PEOPLE_REPLIES_KEPT: usize = 16;
+
+/// The reads of the people that wait for their answer, and the answers that
+/// came, each by the id of the request it answers.
+#[derive(Default)]
+struct PeopleWaiting {
+    waiters: Vec<(MessageId, oneshot::Sender<()>)>,
+    replied: VecDeque<MessageId>,
+}
 
 /// What a change id of a setting starts with.
 const SETTING_CHANGE_PREFIX: &str = "setting-";
@@ -140,7 +165,7 @@ pub struct DeviceCopy {
     /// The people of the household, once the server has told them.
     household: Mutex<Option<Vec<HouseholdMember>>>,
     /// Page reads that wait for the household's answer.
-    people_waiters: Mutex<Vec<oneshot::Sender<()>>>,
+    people_waiting: Mutex<PeopleWaiting>,
     /// The ready connection, to ask the server for the people on.
     session: Mutex<Option<SessionSender>>,
     changes_made: AtomicU64,
@@ -160,7 +185,7 @@ impl DeviceCopy {
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
             household: Mutex::new(None),
-            people_waiters: Mutex::new(Vec::new()),
+            people_waiting: Mutex::new(PeopleWaiting::default()),
             session: Mutex::new(None),
             changes_made: AtomicU64::new(0),
             save_wait: SAVE_WAIT,
@@ -194,11 +219,11 @@ impl DeviceCopy {
         }
     }
 
-    /// Look at a message from the server: a push result settles setting
-    /// changes, a sign-in sets the own person, and the household's people are
-    /// kept.
+    /// Look at a message from the server: a sign-in sets the own person, and
+    /// the household's people are kept. (Push results and saved events come
+    /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
     pub fn on_server_text(&self, text: &str) {
-        let wanted = ["session.welcome", "signin.granted", "sync.push_result"]
+        let wanted = ["session.welcome", "signin.granted"]
             .iter()
             .chain(&[HouseholdPeople::TYPE])
             .any(|kind| text.contains(kind));
@@ -209,9 +234,23 @@ impl DeviceCopy {
             return;
         };
         if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
+            // An answer after the sign-in was forgotten is not kept.
+            if !self.is_signed_in() {
+                return;
+            }
             *lock(&self.household) = Some(people.people);
-            for waiter in lock(&self.people_waiters).drain(..) {
-                let _ = waiter.send(());
+            self.keep_person();
+            if let Some(re) = envelope.re {
+                let mut waiting = lock(&self.people_waiting);
+                if waiting.replied.len() == PEOPLE_REPLIES_KEPT {
+                    waiting.replied.pop_front();
+                }
+                waiting.replied.push_back(re);
+                // Only the read this answers is woken.
+                if let Some(at) = waiting.waiters.iter().position(|(id, _)| *id == re) {
+                    let (_, waiter) = waiting.waiters.remove(at);
+                    let _ = waiter.send(());
+                }
             }
             return;
         }
@@ -226,11 +265,27 @@ impl DeviceCopy {
         if let Some(person) = signed_in {
             *lock(&self.own_person) = person;
             *lock(&self.household) = None;
+            self.keep_person();
             self.ask_for_people();
+        }
+    }
+
+    /// Whether the device holds a sign-in.
+    fn is_signed_in(&self) -> bool {
+        self.store.kept_now().ok().flatten().is_some()
+    }
+
+    /// Keep the own person in the store, so it is known offline after a
+    /// restart. Only while a sign-in is kept: the store empties the person with
+    /// the sign-in, so one written before the first sign-in is kept would be
+    /// lost, and the household's answer writes it again.
+    fn keep_person(&self) {
+        if !self.is_signed_in() {
             return;
         }
-        if let Some(Ok(result)) = envelope.decode::<PushResult>() {
-            self.settle(result);
+        let person = lock(&self.own_person).clone();
+        if let Err(error) = self.store.keep_signed_in_person(person.as_ref()) {
+            eprintln!("heem: could not keep the person: {error}");
         }
     }
 
@@ -244,9 +299,11 @@ impl DeviceCopy {
         });
     }
 
-    /// A push result: tell the saves that wait, and the page about changes
-    /// that were waiting after their save stopped.
-    fn settle(&self, result: PushResult) {
+    /// A push result, after the outbox is settled: tell the saves that wait,
+    /// and the page about changes that were waiting after their save stopped.
+    /// `refused` holds the refused changes as they were in the outbox, so a
+    /// change of an earlier run still has its owner and key.
+    fn settle(&self, result: PushResult, refused: &[(Change, RefusedChange)]) {
         let mut late = Vec::new();
         let mut unknown_setting = false;
         {
@@ -255,31 +312,25 @@ impl DeviceCopy {
                 let outcome = DeviceSettingSaveOutcome::Applied {
                     version: Version(accepted.seq.0),
                 };
-                (&accepted.change, outcome)
+                (&accepted.change, outcome, None)
             });
-            let refused = result.refused.iter().map(|refused| {
-                let outcome = match refused.reason.as_deref() {
-                    Some(NOT_ALLOWED) => DeviceSettingSaveOutcome::Denied {
-                        reason: NOT_ALLOWED.to_owned(),
-                    },
-                    Some(reason) => DeviceSettingSaveOutcome::Invalid {
-                        reason: reason.to_owned(),
-                    },
-                    // The server's current event: its data holds the value.
-                    None => DeviceSettingSaveOutcome::Stale {
-                        current_value: refused
-                            .current
-                            .get("value")
-                            .cloned()
-                            .unwrap_or(serde_json::Value::Null),
-                        current_version: refused.version,
-                    },
-                };
-                (&refused.change, outcome)
+            let refused = result.refused.iter().map(|refusal| {
+                let earlier = refused
+                    .iter()
+                    .find(|(change, _)| change.change == refusal.change)
+                    .and_then(|(change, _)| setting_of(change));
+                (&refusal.change, refusal_outcome(refusal), earlier)
             });
-            for (change, outcome) in accepted.chain(refused) {
+            for (change, outcome, earlier) in accepted.chain(refused) {
                 let Some(entry) = waiting.remove(change) else {
-                    unknown_setting |= change.0.starts_with(SETTING_CHANGE_PREFIX);
+                    match earlier {
+                        Some((owner, setting_key)) => late.push(DeviceSettingResult {
+                            owner,
+                            setting_key,
+                            outcome,
+                        }),
+                        None => unknown_setting |= change.0.starts_with(SETTING_CHANGE_PREFIX),
+                    }
                     continue;
                 };
                 match entry.answer {
@@ -495,11 +546,22 @@ impl DeviceCopy {
     /// sign-in shows; when no answer comes, the cached one is used.
     async fn people(&self) -> DevicePeople {
         let sender = lock(&self.session).clone();
-        if let Some(sender) = sender {
+        if let Some(sender) = sender
+            && let Some(request) = sender.send_message_with_id(&HouseholdPeopleRead {}).await
+        {
             let (told, answered) = oneshot::channel();
-            lock(&self.people_waiters).push(told);
-            sender.send_message(&HouseholdPeopleRead {}).await;
+            {
+                let mut waiting = lock(&self.people_waiting);
+                // The answer may have come before the wait began.
+                if !waiting.replied.contains(&request) {
+                    waiting.waiters.push((request, told));
+                }
+            }
             let _ = select(answered, Delay::new(PEOPLE_WAIT)).await;
+            // Timed out (or answered): this read no longer waits.
+            lock(&self.people_waiting)
+                .waiters
+                .retain(|(id, _)| *id != request);
         }
         self.people_now().await
     }
@@ -533,7 +595,7 @@ impl DeviceCopy {
                     && matches!(&setting.owner, SettingOwner::Person { person } if *person == person_id)
             })
             .map(|(_, setting)| setting.value);
-        let has_photo = self.store.kept_person_photo(&person_id.0).is_some();
+        let has_photo = self.store.has_kept_person_photo(&person_id.0);
         DevicePeople {
             people: vec![DevicePerson {
                 person_id,
@@ -544,24 +606,46 @@ impl DeviceCopy {
         }
     }
 
-    async fn photo(&self, person_id: heem_protocol::ids::PersonId) -> DevicePersonPhoto {
-        let none = DevicePersonPhoto {
-            person_id: person_id.clone(),
-            content_type: None,
-            photo_base64: None,
+    /// The photo of a person. Not connected: the kept one at once. Connected:
+    /// the server's, which a kept photo waits for only [`PHOTO_REFRESH_WAIT`].
+    /// An error when the store cannot be read, or when the sign-in ended while
+    /// the photo was fetched (it is then not kept, nor answered).
+    async fn photo(&self, person_id: PersonId) -> Result<DevicePersonPhoto, PortError> {
+        let kept = self.store.kept_person_photo(&person_id.0)?;
+        let target = if lock(&self.session).is_some() {
+            (self.connection)()
+        } else {
+            None
         };
-        let fetched = match (self.connection)() {
-            Some(connection) => match SnapshotFetcher::new(&connection) {
-                Ok(fetcher) => fetcher.person_photo(&person_id.0).await.ok(),
-                Err(_) => None,
-            },
-            None => None,
+        let Some(target) = target else {
+            return Ok(photo_answer(person_id, kept));
         };
+        let fetch = async {
+            let fetcher = SnapshotFetcher::new(&target).ok()?;
+            fetcher.person_photo(&person_id.0).await.ok()
+        };
+        // None: the fetch failed, or the kept photo did not wait for it.
+        let fetched = if kept.is_some() {
+            match select(Box::pin(fetch), Delay::new(PHOTO_REFRESH_WAIT)).await {
+                Either::Left((fetched, _)) => fetched,
+                Either::Right(_) => None,
+            }
+        } else {
+            fetch.await
+        };
+        let same_sign_in = (self.connection)().is_some_and(|now| now.identity == target.identity);
+        if !same_sign_in {
+            return Err(PortError::other("the sign-in changed"));
+        }
         let kept = match fetched {
             // Fetched: keep it.
             Some(Some((content_type, bytes))) => {
-                self.store
-                    .keep_person_photo(&person_id.0, &content_type, &bytes);
+                if let Err(error) =
+                    self.store
+                        .keep_person_photo(&person_id.0, &content_type, &bytes)
+                {
+                    eprintln!("heem: person photo {}: {error}", person_id.0);
+                }
                 Some((content_type, bytes))
             }
             // The server has none: forget the kept one.
@@ -569,17 +653,55 @@ impl DeviceCopy {
                 self.store.remove_person_photo(&person_id.0);
                 None
             }
-            // Offline or the fetch failed: the kept one.
-            None => self.store.kept_person_photo(&person_id.0),
+            // The fetch failed or was cut short: the kept one.
+            None => kept,
         };
-        match kept {
-            Some((content_type, bytes)) => DevicePersonPhoto {
-                person_id,
-                content_type: Some(content_type),
-                photo_base64: Some(STANDARD.encode(bytes)),
-            },
-            None => none,
+        Ok(photo_answer(person_id, kept))
+    }
+
+    /// The identity the device kept from its last sign-in: the device, the
+    /// person and the assistant of the kept assignments. Each is absent when not
+    /// kept, so a device that is not signed in answers none.
+    fn identity(&self) -> Result<DeviceIdentity, PortError> {
+        if self.store.kept_now()?.is_none() {
+            // Not signed in: nothing of an earlier sign-in is told.
+            return Ok(DeviceIdentity {
+                device_id: None,
+                person_id: None,
+                assistant_id: None,
+            });
         }
+        let device_id = self.store.signed_in_generation()?.map(|kept| kept.device);
+        let person_id = match lock(&self.own_person).clone() {
+            Some(person) => Some(person),
+            None => self.store.signed_in_person()?,
+        };
+        let assistant_id = self
+            .store
+            .assistant_figures()
+            .into_iter()
+            .next()
+            .map(|figure| figure.assistant_id);
+        Ok(DeviceIdentity {
+            device_id,
+            person_id,
+            assistant_id,
+        })
+    }
+}
+
+fn photo_answer(person_id: PersonId, kept: Option<(String, Vec<u8>)>) -> DevicePersonPhoto {
+    match kept {
+        Some((content_type, bytes)) => DevicePersonPhoto {
+            person_id,
+            content_type: Some(content_type),
+            photo_base64: Some(STANDARD.encode(bytes)),
+        },
+        None => DevicePersonPhoto {
+            person_id,
+            content_type: None,
+            photo_base64: None,
+        },
     }
 }
 
@@ -605,12 +727,40 @@ impl DeviceCopyHost for DeviceCopy {
             return DeviceCopyReply::of(&self.people().await);
         }
         if let Some(Ok(read)) = message.decode::<DevicePersonPhotoRead>() {
-            return DeviceCopyReply::of(&self.photo(read.person_id).await);
+            return match self.photo(read.person_id).await {
+                Ok(photo) => DeviceCopyReply::of(&photo),
+                Err(error) => read_failed(&error),
+            };
         }
         if let Some(Ok(read)) = message.decode::<DeviceFigurePackageRead>() {
             return DeviceCopyReply::of(&self.figure_package(read.assistant_id));
         }
+        if message.is::<DeviceIdentityRead>() {
+            return match self.identity() {
+                Ok(identity) => DeviceCopyReply::of(&identity),
+                Err(error) => read_failed(&error),
+            };
+        }
         None
+    }
+
+    async fn sign_in_forgotten(&self) {
+        *lock(&self.own_person) = None;
+        *lock(&self.household) = None;
+    }
+
+    async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
+        if let Some(Ok(result)) = message.decode::<PushResult>() {
+            self.settle(result, refused);
+        } else if let Some(Ok(saved)) = message.decode::<Events>()
+            && saved
+                .events
+                .iter()
+                .any(|event| event.kind == SETTING_CHANGED)
+        {
+            // Saved events touch settings, and are readable now.
+            self.settings_notice.fire(Vec::new());
+        }
     }
 }
 
@@ -646,6 +796,36 @@ fn read_failed(error: &PortError) -> Option<DeviceCopyReply> {
     DeviceCopyReply::of(&DeviceCopyReadFailed {
         reason: error.to_string(),
     })
+}
+
+/// How the server refused a setting change.
+fn refusal_outcome(refused: &RefusedChange) -> DeviceSettingSaveOutcome {
+    match refused.reason.as_deref() {
+        Some(NOT_ALLOWED) => DeviceSettingSaveOutcome::Denied {
+            reason: NOT_ALLOWED.to_owned(),
+        },
+        Some(reason) => DeviceSettingSaveOutcome::Invalid {
+            reason: reason.to_owned(),
+        },
+        // The server's current event: its data holds the value.
+        None => DeviceSettingSaveOutcome::Stale {
+            current_value: refused
+                .current
+                .get("value")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+            current_version: refused.version,
+        },
+    }
+}
+
+/// Whose setting a change of the outbox is, and its key.
+fn setting_of(change: &Change) -> Option<(SettingOwner, String)> {
+    if change.kind != SETTING_CHANGED {
+        return None;
+    }
+    let changed = serde_json::from_value::<SettingChanged>(change.data.clone()).ok()?;
+    Some((owner_for_page(&changed.owner), changed.setting_key))
 }
 
 fn owner_for_page(owner: &settings::SettingOwner) -> SettingOwner {
@@ -818,9 +998,24 @@ mod tests {
         }
     }
 
+    /// The device keeps a sign-in.
+    fn sign_in(store: &DeviceStore, credential: &str) {
+        use heem_core::ports::storage::{KeptSignIn, SignInStore};
+        futures::executor::block_on(SignInStore::keep(
+            store,
+            KeptSignIn {
+                address: "wss://home.local:8443/connection".into(),
+                server_key_fingerprint: Some("ab12".into()),
+                credential: heem_protocol::ids::Credential(credential.into()),
+            },
+        ))
+        .unwrap();
+    }
+
     fn offline_copy() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        sign_in(&store, "credential");
         let mut copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
         copy.save_wait = Duration::from_secs(60);
         (Arc::new(copy), store, dir)
@@ -868,13 +1063,18 @@ mod tests {
             .remove(0)
             .change;
 
-        copy.on_server_text(&text_of(&PushResult {
+        let result = PushResult {
             accepted: vec![Accepted {
                 change,
                 seq: Seq(4),
             }],
             refused: vec![],
-        }));
+        };
+        copy.sync_handled(
+            &Envelope::new(heem_protocol::MessageId(2), &result).unwrap(),
+            &[],
+        )
+        .await;
         let told = told.lock().unwrap();
         assert_eq!(told.len(), 1);
         assert_eq!(told[0][0].setting_key, "interface_language");
@@ -926,11 +1126,220 @@ mod tests {
     #[tokio::test]
     async fn a_kept_photo_is_answered_without_a_connection() {
         let (copy, store, _dir) = offline_copy();
-        store.keep_person_photo("p1", "image/png", &[0, 1, 2]);
-        let photo = copy.photo(PersonId("p1".into())).await;
+        store
+            .keep_person_photo("p1", "image/png", &[0, 1, 2])
+            .unwrap();
+        let photo = copy.photo(PersonId("p1".into())).await.unwrap();
         assert_eq!(photo.content_type.as_deref(), Some("image/png"));
         assert_eq!(photo.photo_base64.as_deref(), Some("AAEC"));
-        assert_eq!(copy.photo(PersonId("p2".into())).await.photo_base64, None);
+        let none = copy.photo(PersonId("p2".into())).await.unwrap();
+        assert_eq!(none.photo_base64, None);
+    }
+
+    #[test]
+    fn a_photo_is_a_private_file_and_a_forgotten_sign_in_removes_it() {
+        use heem_core::ports::storage::SignInStore;
+
+        let (_copy, store, dir) = offline_copy();
+        store
+            .keep_person_photo("p1", "image/png", &[0, 1, 2])
+            .unwrap();
+        let file = dir.path().join("person_photos").join("p1.photo");
+        assert_eq!(std::fs::read(&file).unwrap(), [0, 1, 2]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        assert!(store.has_kept_person_photo("p1"));
+
+        futures::executor::block_on(SignInStore::forget(&*store)).unwrap();
+        assert!(!store.has_kept_person_photo("p1"));
+        assert_eq!(store.kept_person_photo("p1").unwrap(), None);
+        assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn a_forgotten_sign_in_drops_the_household_and_a_late_answer_is_not_kept() {
+        let (copy, store, _dir) = offline_copy();
+        let answer = text_of(&HouseholdPeople {
+            people: vec![HouseholdMember {
+                person: PersonId("p2".into()),
+                name: Some("Sam".into()),
+                accent: None,
+                has_photo: false,
+            }],
+        });
+        copy.on_server_text(&answer);
+        assert_eq!(copy.people().await.people.len(), 1);
+
+        futures::executor::block_on(heem_core::ports::storage::SignInStore::forget(&*store))
+            .unwrap();
+        copy.sign_in_forgotten().await;
+        assert!(copy.people().await.people.is_empty());
+        // An answer that was on its way is not kept without a sign-in.
+        copy.on_server_text(&answer);
+        assert!(copy.people().await.people.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_photo_the_store_cannot_read_is_a_failed_read_not_an_absent_photo() {
+        let (copy, store, dir) = offline_copy();
+        store
+            .keep_person_photo("p1", "image/png", &[0, 1, 2])
+            .unwrap();
+        // The file is gone and something that cannot be read stands in its place.
+        let file = dir.path().join("person_photos").join("p1.photo");
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        let read = DevicePersonPhotoRead {
+            person_id: PersonId("p1".into()),
+        };
+        let reply = copy
+            .answer(&Envelope::new(heem_protocol::MessageId(1), &read).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(reply.kind, "device_copy.read_failed");
+    }
+
+    #[tokio::test]
+    async fn only_the_answer_to_a_read_wakes_that_read() {
+        let (copy, _store, _dir) = offline_copy();
+        let (older, mut older_woken) = oneshot::channel();
+        let (newer, mut newer_woken) = oneshot::channel();
+        {
+            let mut waiting = lock(&copy.people_waiting);
+            waiting.waiters.push((MessageId(4), older));
+            waiting.waiters.push((MessageId(5), newer));
+        }
+        let answer = |re: u32| {
+            let mut envelope =
+                Envelope::new(MessageId(90 + re), &HouseholdPeople { people: vec![] }).unwrap();
+            envelope.re = Some(MessageId(re));
+            envelope.to_json().unwrap()
+        };
+        copy.on_server_text(&answer(4));
+        assert!(older_woken.try_recv().unwrap().is_some());
+        assert!(newer_woken.try_recv().unwrap().is_none());
+        copy.on_server_text(&answer(5));
+        assert!(newer_woken.try_recv().unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_refused_change_of_an_earlier_run_is_told_with_its_owner_and_key() {
+        use heem_protocol::sync::RefusedChange;
+
+        let (copy, _store, _dir) = offline_copy();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        copy.settings_notice().set({
+            let told = told.clone();
+            move |results| told.lock().unwrap().push(results)
+        });
+        // Nothing waits in memory: the app was closed and reopened.
+        let change = Change {
+            change: ChangeId("setting-1-0".into()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: SETTING_CHANGED.to_owned(),
+            data: serde_json::to_value(SettingChanged {
+                owner: settings::SettingOwner::Household,
+                setting_key: "interface_language".into(),
+                value: json!("nl"),
+            })
+            .unwrap(),
+        };
+        let refusal = RefusedChange {
+            change: change.change.clone(),
+            current: json!({ "value": "en" }),
+            version: Version(7),
+            reason: None,
+        };
+        let result = PushResult {
+            accepted: vec![],
+            refused: vec![refusal.clone()],
+        };
+        copy.sync_handled(
+            &Envelope::new(MessageId(2), &result).unwrap(),
+            &[(change, refusal)],
+        )
+        .await;
+        let told = told.lock().unwrap();
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0][0].owner, SettingOwner::Household);
+        assert_eq!(told[0][0].setting_key, "interface_language");
+        assert_eq!(
+            told[0][0].outcome,
+            DeviceSettingSaveOutcome::Stale {
+                current_value: json!("en"),
+                current_version: Version(7)
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn saved_events_that_touch_settings_tell_the_page_to_read_again() {
+        let (copy, _store, _dir) = offline_copy();
+        let told = Arc::new(Mutex::new(0));
+        copy.settings_notice().set({
+            let told = told.clone();
+            move |_| *told.lock().unwrap() += 1
+        });
+        let events = |kind: &str| {
+            let events = Events {
+                log: LogId::Household,
+                events: vec![LogEvent {
+                    seq: Seq(1),
+                    kind: kind.to_owned(),
+                    record_key: None,
+                    by: None,
+                    at: heem_protocol::ids::Timestamp(0),
+                    data: json!({}),
+                }],
+            };
+            Envelope::new(MessageId(3), &events).unwrap()
+        };
+        copy.sync_handled(&events("timer.set"), &[]).await;
+        assert_eq!(*told.lock().unwrap(), 0);
+        copy.sync_handled(&events(SETTING_CHANGED), &[]).await;
+        assert_eq!(*told.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_identity_is_answered_from_the_store_and_empty_after_forgetting() {
+        use heem_core::figures::port::AssistantFigureStore;
+        use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
+        use heem_protocol::ids::DeviceId;
+
+        let (copy, store, _dir) = offline_copy();
+        assert_eq!(copy.identity().unwrap().device_id, None);
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 1)
+            .unwrap();
+        store
+            .keep_signed_in_person(Some(&PersonId("p1".into())))
+            .unwrap();
+        store.replace_assistant_figures(&[AssistantFigure {
+            assistant_id: AssistantId("a1".into()),
+            figure: Some(FigurePackageRef {
+                figure_id: "axolotl".into(),
+                figure_version: "1".into(),
+                package_hash: "ab12".into(),
+                choices: Default::default(),
+            }),
+        }]);
+        let identity = copy.identity().unwrap();
+        assert_eq!(identity.device_id, Some(DeviceId("d1".into())));
+        assert_eq!(identity.person_id, Some(PersonId("p1".into())));
+        assert_eq!(identity.assistant_id, Some(AssistantId("a1".into())));
+
+        futures::executor::block_on(heem_core::ports::storage::SignInStore::forget(&*store))
+            .unwrap();
+        copy.sign_in_forgotten().await;
+        let identity = copy.identity().unwrap();
+        assert_eq!(identity.device_id, None);
+        assert_eq!(identity.person_id, None);
     }
 
     /// Ask until the answer holds what is looked for (sync is not instant).
