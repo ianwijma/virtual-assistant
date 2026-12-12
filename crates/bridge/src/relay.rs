@@ -219,6 +219,9 @@ pub struct RelayCore {
     sync: Option<Arc<SyncClient>>,
     /// Answers the UI's `device_copy.*` messages, when the host gives one.
     device_copy: Option<Arc<dyn DeviceCopyHost>>,
+    /// Taken around saving synced events and around a forget, so a late
+    /// batch cannot be saved after the stores were wiped.
+    sync_writes: futures::lock::Mutex<()>,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
     /// Told every binary frame from the server, such as speech audio.
@@ -387,6 +390,7 @@ impl RelayCore {
             last_page_store: None,
             sync: None,
             device_copy: None,
+            sync_writes: futures::lock::Mutex::new(()),
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
@@ -1029,7 +1033,17 @@ impl RelayCore {
         } else if !run.started {
             // Not signed in: nothing of sync is sent or handled.
         } else if let Some(Ok(events)) = envelope.decode::<Events>() {
-            match sync.on_events(events).await {
+            // The check and the write are one step against a forget: the
+            // forget takes the same gate before it bumps the generation.
+            let saved = {
+                let _gate = self.sync_writes.lock().await;
+                if lock(&self.state).sign_in_generation != run.generation {
+                    run.stopped = true;
+                    return;
+                }
+                sync.on_events(events).await
+            };
+            match saved {
                 Ok(Some(read_to)) => {
                     self.send_new(connection, &read_to).await;
                     self.tell_sync_handled(envelope, &[]).await;
@@ -1210,6 +1224,8 @@ impl Core for RelayCore {
             return;
         }
         if envelope.is::<ForgetSignIn>() {
+            // Held until the stores are wiped: no sync write lands between.
+            let _gate = self.sync_writes.lock().await;
             {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
