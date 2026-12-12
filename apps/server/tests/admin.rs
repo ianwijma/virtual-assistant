@@ -20,15 +20,16 @@ use heem_protocol::admin::{
     ListSecretNames, ModuleChoice, ModulesListed, PersonChanged, PersonFound, PreviewReport,
     ProviderState, ProviderTested, ProvidersListed, ReadSettings, RemoveAssistant, RemovePerson,
     RemoveSecret, RenameDevice, ReportPreviewed, ReportsListed, RestorePerson, SecretNames,
-    SecretRemoved, SecretSaved, SetDeviceRoom, SetSecret, SettingOwner, SettingValue,
-    SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink, TestProvider,
-    TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase, WriteSettings,
+    SecretRemoved, SecretSaved, SetDeviceRoom, SetPersonName, SetSecret, SettingOwner,
+    SettingValue, SettingsValues, SettingsWritten, SetupSpeech, SignInCodeIssued, SignInLink,
+    TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
+    WriteSettings,
 };
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
-use heem_protocol::people::Role;
+use heem_protocol::people::{HouseholdPeople, HouseholdPeopleRead, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::{ListRooms, RoomsListed};
 use heem_protocol::session::Capabilities;
@@ -588,6 +589,59 @@ fn register() -> Register {
         capabilities: Capabilities::default(),
         waiting_token: None,
     }
+}
+
+#[tokio::test]
+async fn a_signed_in_member_device_reads_every_household_member() {
+    let mut w = world().await;
+    let admin_person = w.admin_granted.person.clone().unwrap();
+    let _: PersonChanged = w
+        .admin
+        .ask(&SetPersonName {
+            person: w.member_id.clone(),
+            name: "Bo".to_string(),
+        })
+        .await;
+    let written: SettingsWritten = w
+        .admin
+        .ask(&WriteSettings {
+            owner: SettingOwner::Person {
+                person: w.member_id.clone(),
+            },
+            values: vec![SettingValue {
+                setting_key: "accent".to_string(),
+                value: json!({ "accent_name": "tide" }),
+            }],
+        })
+        .await;
+    assert!(written.denied.is_empty());
+    let ca = w.server.ca_certificate_pem.clone();
+    let bearer = format!("Bearer {}", w.member_granted.credential.0);
+    let put = https_request(
+        &w.server,
+        &ca,
+        "PUT",
+        &format!("/people/{}/photo", w.member_id.0),
+        &[("Authorization", &bearer), ("Content-Type", "image/png")],
+        PHOTO,
+    )
+    .await;
+    assert_eq!(put.status, 204);
+
+    let read: HouseholdPeople = w.member.ask(&HouseholdPeopleRead {}).await;
+    assert_eq!(read.people.len(), 2);
+    assert_eq!(read.people[0].person, admin_person);
+    assert_eq!(read.people[0].name, None);
+    assert_eq!(read.people[0].accent, None);
+    assert!(!read.people[0].has_photo);
+    assert_eq!(read.people[1].person, w.member_id);
+    assert_eq!(read.people[1].name.as_deref(), Some("Bo"));
+    assert_eq!(
+        read.people[1].accent,
+        Some(json!({ "accent_name": "tide" }))
+    );
+    assert!(read.people[1].has_photo);
+    w.server.shutdown().await;
 }
 
 #[tokio::test]

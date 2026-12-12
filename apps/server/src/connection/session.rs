@@ -27,7 +27,8 @@ use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationOwner, Section,
 };
 use heem_protocol::people::{
-    InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
+    HouseholdPeople, HouseholdPeopleRead, InvitePerson, ListPeople, ListedPerson, PeopleListed,
+    PersonInvited, Role as WireRole,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::ListRooms;
@@ -569,6 +570,7 @@ impl Session {
                 }
             }
             ListPeople::TYPE => self.on_list_people(re).await?,
+            HouseholdPeopleRead::TYPE => self.on_household_people(re)?,
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
@@ -1737,6 +1739,20 @@ impl Session {
             })
             .collect();
         self.reply(re, &PeopleListed { people });
+        Ok(())
+    }
+
+    /// Every member of the household, for any signed-in device.
+    fn on_household_people(&mut self, re: MessageId) -> Result<(), PortError> {
+        if self.principal.is_none() {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        }
+        let people = self
+            .state
+            .identity
+            .household_members(self.state.settings.values())?;
+        self.reply(re, &HouseholdPeople { people });
         Ok(())
     }
 
