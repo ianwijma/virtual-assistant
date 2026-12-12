@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, character, devices, enrolment, favourites, figure,
+    admin, admin_logs, assistants, audio, call, character, devices, enrolment, favourites, figure,
     figure_files, health, ids, layouts, lists, notifications, people, permission, reference, rooms,
     session, setup, signin, sync, timers, voice,
 };
@@ -145,6 +145,10 @@ pub fn protocol_ts() -> String {
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();
     o.message::<voice::Closed>();
+    // Call.
+    o.message::<call::StartCall>();
+    o.message::<call::MuteCall>();
+    o.message::<call::EndCall>();
 
     // Enrolment.
     o.plain::<enrolment::RecordingKind>();
