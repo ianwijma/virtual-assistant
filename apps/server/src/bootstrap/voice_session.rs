@@ -31,9 +31,7 @@ use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::connection::ConnectionId;
 use crate::conversation::{Conversations, SpokenEnding, TurnOrigin};
 use crate::db::Database;
-use crate::enrolment::speaker::{
-    TurnSpeaker, TurnSpeakers, WAKE_WORD_SNIPPET_FRAMES, speaker_message,
-};
+use crate::enrolment::speaker::{TurnSpeaker, TurnSpeakers, speaker_message};
 use crate::enrolment::{DEFAULT_STRICTNESS, DatabaseVoiceStore, Enrolment};
 use crate::settings::SqliteSettingStore;
 use crate::summoning::{GuestPolicy, Speaker, Summoner, SummoningState};
@@ -1119,11 +1117,7 @@ impl SummonerCheck {
             TurnSpeaker {
                 assistant: assistant.unwrap_or_else(|| self.assistant.clone()),
                 person: person.clone(),
-                wake_word_snippet: utterance
-                    .iter()
-                    .take(WAKE_WORD_SNIPPET_FRAMES)
-                    .cloned()
-                    .collect(),
+                wake_word_snippet: utterance.to_vec(),
             },
         );
         match person {

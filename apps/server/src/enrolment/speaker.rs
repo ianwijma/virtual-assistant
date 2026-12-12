@@ -11,11 +11,8 @@ use heem_protocol::speaker::SpeakerRecognised;
 
 use super::{ReportedBy, WrongMatchReport, WrongMatchReporter};
 use crate::db::Database;
+use crate::identity::person_name_in;
 use crate::settings::SqliteSettingStore;
-
-/// The wake word snippet kept with a report: the start of the utterance, as long as a
-/// wake phrase. The speech to text gives no word times.
-pub const WAKE_WORD_SNIPPET_FRAMES: usize = 100;
 
 /// The setting that says whether the snippets of reports are kept.
 const KEEP_SNIPPETS_SETTING: &str = "keep_wrong_match_snippets";
@@ -30,7 +27,7 @@ pub struct TurnSpeaker {
     pub assistant: AssistantId,
     /// The person who was recognised. `None` when the voice carries on as a guest.
     pub person: Option<PersonId>,
-    /// The start of the utterance, kept with a report.
+    /// The whole utterance that was matched, wake word and request. Kept with a report.
     pub wake_word_snippet: Vec<AudioFrame>,
 }
 
@@ -100,6 +97,10 @@ pub fn speaker_message(
             tracing::warn!(%error, "cannot read whether the person has a photo");
             false
         });
+    let name = person_name_in(database, person).unwrap_or_else(|error| {
+        tracing::warn!(%error, "cannot read the name of the person");
+        None
+    });
     let accent = settings
         .value(&SettingOwner::Person(person.clone()), ACCENT_SETTING)
         .unwrap_or_else(|error| {
@@ -108,7 +109,7 @@ pub fn speaker_message(
         });
     SpeakerRecognised {
         person: person.clone(),
-        name: None,
+        name,
         has_photo,
         accent,
     }

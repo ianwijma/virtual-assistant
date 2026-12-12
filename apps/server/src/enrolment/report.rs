@@ -11,7 +11,7 @@ use rusqlite::{Connection, params};
 use super::store::{decode_frames, encode_frames};
 use crate::db::Database;
 
-/// How long a kept wake word snippet stays, in milliseconds (30 days).
+/// How long a kept snippet of the matched utterance stays, in milliseconds (30 days).
 pub const SNIPPET_KEEP_MILLISECONDS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 /// How the wrong match was reported.
@@ -36,7 +36,7 @@ pub struct WrongMatchReport {
     pub matched_person: PersonId,
     /// How it was reported.
     pub report_method: ReportedBy,
-    /// The wake word audio, when there is some.
+    /// The whole utterance that was matched, wake word and request, when there is some.
     pub wake_word_snippet: Option<Vec<AudioFrame>>,
 }
 
