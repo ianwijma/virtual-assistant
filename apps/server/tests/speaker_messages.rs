@@ -4,7 +4,6 @@
 
 mod common;
 
-use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,7 +20,7 @@ use heem_protocol::admin::{PersonChanged, SetPersonName};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
-use heem_protocol::ids::PersonId;
+use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerGuest, SpeakerRecognised};
@@ -43,6 +42,13 @@ const UNKNOWN_VOICE: i16 = 3000;
 
 /// A tiny photo.
 const PHOTO: &[u8] = &[0x89, b'P', b'N', b'G', 1, 2, 3, 4];
+
+/// The voice of the enrolled person saying the wake phrase alone.
+const LONE_WAKE_VOICE: i16 = 5002;
+
+/// The voice of an unknown level that says the request after a lone wake phrase. Only
+/// the wake phrase before it is of the enrolled person.
+const REQUEST_AFTER_WAKE_VOICE: i16 = 3001;
 
 /// Recognises the enrolled voice by its sample value, and nothing else.
 struct LoudnessMatcher;
@@ -66,9 +72,12 @@ impl SpeakerMatcher for LoudnessMatcher {
         enrolled: &[Voiceprint],
         _strictness: f32,
     ) -> Result<SpeakerMatch, PortError> {
-        let enrolled_voice = utterance
-            .iter()
-            .any(|frame| frame.samples.first() == Some(&ENROLLED_VOICE));
+        let enrolled_voice = utterance.iter().any(|frame| {
+            matches!(
+                frame.samples.first(),
+                Some(&ENROLLED_VOICE) | Some(&LONE_WAKE_VOICE)
+            )
+        });
         Ok(match (enrolled_voice, enrolled.first()) {
             (true, Some(voiceprint)) => SpeakerMatch::Person(voiceprint.person.clone()),
             _ => SpeakerMatch::Unrecognised,
@@ -76,32 +85,44 @@ impl SpeakerMatcher for LoudnessMatcher {
     }
 }
 
-/// A recogniser that hears the same text for every turn it is opened for.
-struct FixedStt {
-    text: &'static str,
+/// What a voice says: the text follows from the level of the first frame it hears.
+fn text_for(level: i16) -> &'static str {
+    match level {
+        LONE_WAKE_VOICE => "hey jeff",
+        REQUEST_AFTER_WAKE_VOICE => "what time is it",
+        _ => "hey jeff what time is it",
+    }
 }
 
+/// A recogniser that says speech started at the first frame and the turn ended after
+/// `FRAMES_PER_TURN` frames, with the text of the voice it heard.
+struct ScriptedStt;
+
 #[async_trait::async_trait]
-impl SpeechToText for FixedStt {
+impl SpeechToText for ScriptedStt {
     async fn transcribe(
         &self,
         _settings: SttSettings,
         audio: Stream<'static, AudioFrame>,
     ) -> Result<Stream<'static, SttEvent>, PortError> {
-        let text = self.text.to_string();
-        let waiting: VecDeque<SttEvent> =
-            VecDeque::from([SttEvent::SpeechStarted, SttEvent::EndOfTurn { text }]);
         Ok(boxed(futures::stream::unfold(
-            (audio, 0usize, waiting),
-            |(mut audio, mut seen, mut waiting)| async move {
+            (audio, 0usize, "", 0u8),
+            |(mut audio, mut seen, mut text, mut stage)| async move {
                 loop {
-                    if seen >= FRAMES_PER_TURN
-                        && let Some(event) = waiting.pop_front()
-                    {
-                        return Some((event, (audio, seen, waiting)));
+                    if stage == 1 && seen >= FRAMES_PER_TURN {
+                        stage = 2;
+                        let event = SttEvent::EndOfTurn {
+                            text: text.to_string(),
+                        };
+                        return Some((event, (audio, seen, text, stage)));
                     }
-                    audio.next().await?;
+                    let frame = audio.next().await?;
                     seen += 1;
+                    if stage == 0 {
+                        text = text_for(frame.samples[0]);
+                        stage = 1;
+                        return Some((SttEvent::SpeechStarted, (audio, seen, text, stage)));
+                    }
                 }
             },
         )))
@@ -150,12 +171,13 @@ async fn wait_for<M: Message>(
     }
 }
 
-/// A household device the admin approved, connected with its credential.
+/// A household device the admin approved, connected with its credential. Gives what it
+/// was granted too.
 async fn household_device(
     server: &heem_server::RunningServer,
     admin: &mut TestClient,
     name: &str,
-) -> TestClient {
+) -> (TestClient, Granted) {
     let mut device = TestClient::connect(server).await;
     device.hello(None).await;
     let _: WaitingForApproval = device
@@ -178,7 +200,54 @@ async fn household_device(
     drop(device);
     let mut device = TestClient::connect(server).await;
     device.hello(Some(&granted.credential)).await;
-    device
+    (device, granted)
+}
+
+/// The kept snippet of each report of a device, oldest first, once there are `count`.
+async fn snippets_of_device(
+    server: &heem_server::RunningServer,
+    device: &DeviceId,
+    count: usize,
+) -> Vec<Vec<u8>> {
+    let mut snippets = Vec::new();
+    for _ in 0..50 {
+        snippets = server
+            .state
+            .database
+            .with(|connection| {
+                let mut statement = connection.prepare(
+                    "SELECT snippets.snippet_frames
+                     FROM wrong_match_reports AS reports
+                     JOIN wrong_match_snippets AS snippets
+                       ON snippets.report_id = reports.report_id
+                     WHERE reports.device_id = ?1
+                     ORDER BY reports.report_id",
+                )?;
+                statement
+                    .query_map([&device.0], |row| row.get::<_, Vec<u8>>(0))?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap();
+        if snippets.len() >= count {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    snippets
+}
+
+/// The frames of speech as the server stores them: each is its length and its samples.
+fn stored_frames(levels: &[(i16, usize)]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for (level, frames) in levels {
+        for _ in 0..*frames {
+            bytes.extend_from_slice(&(FRAME_SAMPLES as u32).to_le_bytes());
+            for _ in 0..FRAME_SAMPLES {
+                bytes.extend_from_slice(&level.to_le_bytes());
+            }
+        }
+    }
+    bytes
 }
 
 #[tokio::test]
@@ -212,12 +281,10 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
     };
     server.state.conversations.providers().insert(
         "scripted",
-        Arc::new(ScriptedAiProvider::new(vec![answer(), answer()])),
+        Arc::new(ScriptedAiProvider::new(vec![answer(), answer(), answer()])),
     );
     server.state.voice.set_engines(VoiceEngines {
-        speech_to_text: Arc::new(FixedStt {
-            text: "hey jeff what time is it",
-        }),
+        speech_to_text: Arc::new(ScriptedStt),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
         speaker_matcher: Arc::new(LoudnessMatcher),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
@@ -261,7 +328,8 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
         })
         .await;
 
-    let mut kitchen = household_device(&server, &mut admin, "Kitchen tablet").await;
+    let (mut kitchen, kitchen_granted) =
+        household_device(&server, &mut admin, "Kitchen tablet").await;
 
     // 1. The enrolled voice says the wake word and a request: the device is told who.
     say(&mut kitchen, ENROLLED_VOICE, FRAMES_PER_TURN, 4).await;
@@ -273,44 +341,72 @@ async fn a_household_device_is_told_who_spoke_and_a_touch_files_a_report() {
     assert_eq!(recognised.person, person);
     assert_eq!(recognised.name.as_deref(), Some("Ada"));
     assert!(recognised.has_photo);
+    // The household device downloads the photo with its own credential.
+    let device_bearer = format!("Bearer {}", kitchen_granted.credential.0);
+    let photo = https_request(
+        &server,
+        &server.ca_certificate_pem,
+        "GET",
+        &format!("/people/{}/photo", person.0),
+        &[("Authorization", &device_bearer)],
+        &[],
+    )
+    .await;
+    assert_eq!(photo.status, 200);
+    assert_eq!(photo.body_bytes, PHOTO);
 
-    // 2. A touch on the chip files a report with the wake word snippet.
+    // 2. A touch on the chip files a report whose snippet is the whole utterance said.
     kitchen.send(&ReportWrongMatch {}).await;
-    let mut reports = 0;
-    let mut snippet_bytes = 0;
-    for _ in 0..50 {
-        (reports, snippet_bytes) = server
-            .state
-            .database
-            .with(|connection| {
-                connection.query_row(
-                    "SELECT (SELECT COUNT(*) FROM wrong_match_reports WHERE matched_person_id = ?1),
-                            (SELECT COALESCE(SUM(LENGTH(snippet_frames)), 0) FROM wrong_match_snippets)",
-                    [&person.0],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
-                )
-            })
-            .unwrap();
-        if reports > 0 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert_eq!(reports, 1, "one report is filed");
-    // Each stored frame is its length (4 bytes) and its samples (2 bytes each).
-    let stored_frame_bytes = (4 + FRAME_SAMPLES * 2) as i64;
+    let snippets = snippets_of_device(&server, &kitchen_granted.device, 1).await;
+    assert_eq!(snippets.len(), 1, "one report is filed with its snippet");
     assert_eq!(
-        snippet_bytes,
-        FRAMES_PER_TURN as i64 * stored_frame_bytes,
-        "its snippet is the whole utterance said"
+        snippets[0],
+        stored_frames(&[(ENROLLED_VOICE, FRAMES_PER_TURN)])
     );
+    let reported_person: String = server
+        .state
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT matched_person_id FROM wrong_match_reports WHERE device_id = ?1",
+                [&kitchen_granted.device.0],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(reported_person, person.0);
 
     // 3. An unknown voice on another device: the Guest chip. (The speaker of an open
     // conversation stays, so this is a device of its own.)
-    let mut hall = household_device(&server, &mut admin, "Hall tablet").await;
+    let (mut hall, _) = household_device(&server, &mut admin, "Hall tablet").await;
     say(&mut hall, UNKNOWN_VOICE, FRAMES_PER_TURN, 4).await;
     let mut states = Vec::new();
     let guest = wait_for::<SpeakerGuest>(&mut hall, Duration::from_secs(5), &mut states).await;
     assert!(guest.is_some(), "speaker.guest arrives: {states:?}");
+
+    // 4. The wake phrase alone, then the request: the voice is matched on both, and the
+    // report keeps both utterances.
+    let (mut porch, porch_granted) = household_device(&server, &mut admin, "Porch tablet").await;
+    say(&mut porch, LONE_WAKE_VOICE, FRAMES_PER_TURN, 0).await;
+    let mut states = Vec::new();
+    let _: Option<VoiceState> =
+        wait_for::<VoiceState>(&mut porch, Duration::from_secs(5), &mut states).await;
+    // The fresh recogniser opens after the wake.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    say(&mut porch, REQUEST_AFTER_WAKE_VOICE, FRAMES_PER_TURN, 4).await;
+    let recognised = wait_for::<SpeakerRecognised>(&mut porch, Duration::from_secs(5), &mut states)
+        .await
+        .expect("speaker.recognised arrives after the wake phrase alone");
+    assert_eq!(recognised.person, person);
+    porch.send(&ReportWrongMatch {}).await;
+    let snippets = snippets_of_device(&server, &porch_granted.device, 1).await;
+    assert_eq!(snippets.len(), 1);
+    assert_eq!(
+        snippets[0],
+        stored_frames(&[
+            (LONE_WAKE_VOICE, FRAMES_PER_TURN),
+            (REQUEST_AFTER_WAKE_VOICE, FRAMES_PER_TURN),
+        ])
+    );
     server.shutdown().await;
 }
