@@ -366,6 +366,10 @@ struct Listening {
     /// Whether a connection to the server is ready, whether or not the
     /// voice is attached.
     connected: bool,
+    /// What the listener was last told, `None` for a new listener.
+    told: Option<bool>,
+    /// A thread is telling the listener; it also tells later changes.
+    telling: bool,
 }
 
 #[derive(Default)]
@@ -395,12 +399,13 @@ impl Hub {
     /// Register the listener and give it the notifications held so far. The
     /// listener is called with no lock held.
     fn listen(&self, listener: Arc<dyn VoiceListener>) {
-        let (held, connected) = {
+        let held = {
             let mut listening = lock(&self.listening);
             listening.listener = Some(listener.clone());
-            (std::mem::take(&mut listening.held), listening.connected)
+            listening.told = None;
+            std::mem::take(&mut listening.held)
         };
-        listener.connection_changed(connected);
+        self.tell_connection();
         for (id, title, body, arrival) in held {
             listener.show_notification(id, title, body, arrival);
         }
@@ -457,15 +462,44 @@ impl Hub {
     /// Remember whether a connection is ready, and tell the listener (no
     /// lock held) when that changed.
     fn set_connected(&self, connected: bool) {
-        let listener = {
+        {
             let mut listening = lock(&self.listening);
             if listening.connected == connected {
                 return;
             }
             listening.connected = connected;
-            listening.listener.clone()
-        };
-        if let Some(listener) = listener {
+        }
+        self.tell_connection();
+    }
+
+    /// Tell the listener the current connection state, in order, with no
+    /// lock held. Only one thread tells at a time and it repeats until the
+    /// listener knows the latest state, so the listener never gets an older
+    /// state after a newer one. A call from inside the listener returns at
+    /// once: the thread already telling picks the change up.
+    fn tell_connection(&self) {
+        {
+            let mut listening = lock(&self.listening);
+            if listening.telling {
+                return;
+            }
+            listening.telling = true;
+        }
+        loop {
+            let (listener, connected) = {
+                let mut listening = lock(&self.listening);
+                let listener = listening.listener.clone();
+                match listener {
+                    Some(listener) if listening.told != Some(listening.connected) => {
+                        listening.told = Some(listening.connected);
+                        (listener, listening.connected)
+                    }
+                    _ => {
+                        listening.telling = false;
+                        return;
+                    }
+                }
+            };
             listener.connection_changed(connected);
         }
     }
