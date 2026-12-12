@@ -494,7 +494,7 @@ const FIGURE_MANIFESTS: [(&str, &str); 3] = [
 /// The tags an assistant may write: the system tags, and the tags of its stored figure.
 /// An assistant with no figure, or a figure whose manifest is not known, gets the system
 /// tags only.
-fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
+pub(crate) fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
     let tags = figure
         .and_then(|figure| {
             FIGURE_MANIFESTS

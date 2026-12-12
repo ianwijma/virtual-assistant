@@ -1197,3 +1197,69 @@ async fn a_spoken_reminder_comes_once_after_the_answer_as_its_own_sentence() {
     // then the reminder once.
     assert_eq!(texts, ["", "I have asked. An approval waits."]);
 }
+
+#[tokio::test]
+async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Home",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("Hello [[pau".to_string()),
+        AiEvent::Text("se:300]] there.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    let providers = AiProviders::new(vault);
+    providers.insert("scripted", ai);
+    let conversations =
+        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let origin = TurnOrigin {
+        actor: Actor {
+            device: DeviceId("device-1".to_string()),
+            person: None,
+            role: None,
+        },
+        capabilities: Capabilities::default(),
+    };
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(
+            origin,
+            Typed {
+                assistant: assistant.id,
+                text: "Hi".to_string(),
+            },
+            sink.clone(),
+        )
+        .await;
+    let envelopes = sink.0.lock().unwrap();
+    let shown: String = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<VoiceText>()?.ok())
+        .filter(|text| text.from == Speaker::Assistant)
+        .map(|text| text.append)
+        .collect();
+    assert_eq!(shown, "Hello there.");
+    let tags: Vec<_> = envelopes
+        .iter()
+        .filter_map(|envelope| {
+            envelope
+                .decode::<heem_protocol::character::TagEvent>()?
+                .ok()
+        })
+        .collect();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].tag, "pause");
+    assert_eq!(tags[0].value.as_deref(), Some("300"));
+}

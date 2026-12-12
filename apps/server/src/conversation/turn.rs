@@ -82,12 +82,21 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let mut out = Output::new(sink);
+        // The assistant's figure decides the tags on offer. The tags are cut out of
+        // the text and sent as `character.tag` when the message is complete.
+        let mut tag_section = String::new();
+        if let Ok(Some(assistant)) = self.assistants.get(&typed.assistant) {
+            let offer = crate::bootstrap::voice_session::tag_offer_for(assistant.figure.as_ref());
+            tag_section = offer.prompt_section();
+            out.with_tags(offer);
+        }
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
         // A panic must not leave the device thinking or speaking: it ends in idle.
-        let outcome = AssertUnwindSafe(self.converse(from, typed, "", &mut out, &mut conversation))
-            .catch_unwind()
-            .await;
+        let outcome =
+            AssertUnwindSafe(self.converse(from, typed, &tag_section, &mut out, &mut conversation))
+                .catch_unwind()
+                .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
     }
 
