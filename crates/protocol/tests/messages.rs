@@ -1,5 +1,6 @@
 //! A few checks on the wire shape of the messages.
 
+use heem_protocol::admin::SetPersonName;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
@@ -7,6 +8,7 @@ use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
 use heem_protocol::setup::{
     MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
 };
+use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId, SpeakerGuest, SpeakerRecognised};
 use heem_protocol::timers::{TimerChanged, TimerPaused, TimerRingPlace, TimerState, Weekday};
 use heem_protocol::{Envelope, Message, MessageIds};
 
@@ -136,6 +138,52 @@ fn call_messages_round_trip() {
     assert_eq!(serde_json::to_string(&EndCall {}).unwrap(), "{}");
     assert_eq!(serde_json::from_str::<EndCall>("{}").unwrap(), EndCall {});
     assert_eq!(EndCall::TYPE, "call.end");
+}
+
+#[test]
+fn speaker_messages_round_trip() {
+    let recognised = SpeakerRecognised {
+        chip: SpeakerChipId(7),
+        person: PersonId("p".into()),
+        name: None,
+        has_photo: true,
+        accent: Some(serde_json::json!("teal")),
+    };
+    let json = serde_json::to_string(&recognised).unwrap();
+    assert_eq!(
+        json,
+        r#"{"chip":7,"person":"p","has_photo":true,"accent":"teal"}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<SpeakerRecognised>(&json).unwrap(),
+        recognised
+    );
+    assert_eq!(SpeakerRecognised::TYPE, "speaker.recognised");
+
+    assert_eq!(serde_json::to_string(&SpeakerGuest {}).unwrap(), "{}");
+    assert_eq!(SpeakerGuest::TYPE, "speaker.guest");
+    let report = ReportWrongMatch {
+        chip: SpeakerChipId(7),
+    };
+    let json = serde_json::to_string(&report).unwrap();
+    assert_eq!(json, r#"{"chip":7}"#);
+    assert_eq!(
+        serde_json::from_str::<ReportWrongMatch>(&json).unwrap(),
+        report
+    );
+    assert_eq!(ReportWrongMatch::TYPE, "speaker.wrong_match");
+}
+
+#[test]
+fn set_person_name_round_trips() {
+    let set = SetPersonName {
+        person: PersonId("p".into()),
+        name: "Ada".into(),
+    };
+    let json = serde_json::to_string(&set).unwrap();
+    assert_eq!(json, r#"{"person":"p","name":"Ada"}"#);
+    assert_eq!(serde_json::from_str::<SetPersonName>(&json).unwrap(), set);
+    assert_eq!(SetPersonName::TYPE, "people.set_name");
 }
 
 #[test]
