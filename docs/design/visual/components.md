@@ -1096,6 +1096,12 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
+- Should a notification's row menu offer Acknowledge (mark it seen) for a
+  notification that needs no reply? The row menu lists only Snooze, Mark
+  as settled and Move to; a notification sent with the Notifications tool
+  can be snoozed or settled but stays unseen.
+  Suggested answer: add Acknowledge to the row menu for notifications
+  that need no reply.
 - Which component is the assistant's card on top of the Overview? The
   phone design and this page show it, but no component is named for it.
   The screens package draws it with a notification row for now.

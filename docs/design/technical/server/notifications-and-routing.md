@@ -284,6 +284,12 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
+- Should a notification's row menu offer Acknowledge (mark it seen) for a
+  notification that needs no reply? The row menu lists only Snooze, Mark
+  as settled and Move to; a notification sent with the Notifications tool
+  can be snoozed or settled but stays unseen.
+  Suggested answer: add Acknowledge to the row menu for notifications
+  that need no reply.
 - Does an admin change another person's notification routing, or only
   view it? The work package "Admin pages: features" says view and change,
   and the Routing page is built that way. The owner later said that
