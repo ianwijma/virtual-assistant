@@ -689,6 +689,10 @@ async fn an_admin_reads_every_list() {
 #[tokio::test]
 async fn a_member_does_not_get_their_removed_devices() {
     let mut w = world().await;
+    // A member's own assistant copies the household's, which must exist first.
+    let mut household = draft("Household", AssistantOwner::Household);
+    household.devices = DeviceChoice::Chosen { devices: vec![] };
+    let _: AssistantCreated = w.admin.ask(&CreateAssistant { draft: household }).await;
     let mut old_phone = TestClient::connect(&w.server).await;
     old_phone.hello(None).await;
     let removed = old_phone
