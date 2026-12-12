@@ -60,7 +60,7 @@ RESULTS=()
 port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 say() { printf '\n== %s\n' "$*"; }
 db() { sqlite3 "$DB" "$@"; }
-# The proof's own notification (its title) is snoozed, or settled by an answer.
+# The proof's own notification (its title) is acknowledged (so settled), snoozed, or settled by an answer.
 notification_acted() {
   [ "$(db "select count(*) from notifications n where n.title='Heem desktop proof' and (n.section='settled' or exists (select 1 from notification_snoozes s where s.notification_id=n.notification_id) or exists (select 1 from notification_answers a where a.notification_id=n.notification_id))")" -ge 1 ]
 }
@@ -252,7 +252,7 @@ manual "open the folded chat (or Assistant) and type: send me a notification. Th
 wait_for 60 "the notification row" "[ \"\$(db \"select count(*) from notifications\")\" -ge 1 ]" || true
 shot 03-overview-notification
 db -header -column "select * from notifications" | tee "$EVIDENCE/db-notifications.txt"
-manual "in the row menu of the notification pick Snooze (or Settle)"
+manual "in the row menu of the notification pick Acknowledge (or Snooze, or Settle)"
 sleep 3
 shot 04-notification-acted
 {

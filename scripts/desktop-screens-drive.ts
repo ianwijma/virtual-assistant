@@ -441,9 +441,9 @@ async function main() {
       await dispatchContextMenu(row);
       await sleep(400);
       await screenshot("04a-row-menu");
-      await click("Snooze until later");
+      await click("Acknowledge");
       await sleep(1500);
-      return "Snooze until later";
+      return "Acknowledge";
     },
   );
 
