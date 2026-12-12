@@ -480,7 +480,7 @@ impl Admin {
             return Ok(());
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
-        let Some(mut new) = self.checked(actor, re, draft)? else {
+        let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
         let shown = self.shown_devices(actor)?;
