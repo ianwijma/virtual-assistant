@@ -20,6 +20,15 @@ function useFigurePackageUrl(
   assistantId: string,
 ): string | null {
   const [url, setUrl] = useState<string | null>(null);
+  // Bumped when the core stores a package for this assistant: read it again.
+  const [storedCount, setStoredCount] = useState(0);
+  useEffect(() => {
+    if (assistantId === "") return;
+    return bridge.on("device_copy.figure_package_changed", (body) => {
+      if (body.assistant_id === assistantId)
+        setStoredCount((count) => count + 1);
+    });
+  }, [bridge, assistantId]);
   useEffect(() => {
     setUrl(null);
     if (assistantId === "") return;
@@ -43,7 +52,7 @@ function useFigurePackageUrl(
       stopped = true;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [bridge, assistantId]);
+  }, [bridge, assistantId, storedCount]);
   return url;
 }
 

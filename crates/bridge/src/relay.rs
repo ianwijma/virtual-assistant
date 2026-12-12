@@ -2660,7 +2660,10 @@ mod tests {
     impl DeviceCopyHost for EmptyCopy {
         async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
             self.0.lock().unwrap().push(message.kind.clone());
-            DeviceCopyReply::of(&heem_protocol::device_copy::DeviceSettings { settings: vec![] })
+            DeviceCopyReply::of(&heem_protocol::device_copy::DeviceSettings {
+                settings: vec![],
+                waiting_changes: vec![],
+            })
         }
     }
 

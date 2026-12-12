@@ -171,6 +171,26 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         let (core, ui) = (core.clone(), ui.clone());
         move || core.tell_ui(&ui, &heem_protocol::device_copy::DeviceTimersChanged {})
     });
+    // After a waiting setting change was settled, the page reads the settings
+    // again; after a figure package was stored, it reads that package again.
+    copy.settings_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |results| {
+            core.tell_ui(
+                &ui,
+                &heem_protocol::device_copy::DeviceSettingsChanged { results },
+            );
+        }
+    });
+    copy.figure_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |assistant_id| {
+            core.tell_ui(
+                &ui,
+                &heem_protocol::device_copy::DeviceFigurePackageChanged { assistant_id },
+            );
+        }
+    });
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
 }
@@ -339,7 +359,9 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         store.clone(),
         connection.clone(),
     ));
-    let figure_queue = figures::start(figures::FigureService::new(connection, &store));
+    let figure_queue = figures::start(
+        figures::FigureService::new(connection, &store).with_stored_notice(copy.figure_notice()),
+    );
     let voice_text = voice.text;
     let copy_text = copy.clone();
     let mut core = core.with_device_copy(copy.clone());
@@ -353,9 +375,16 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     if let Some(binary) = voice.binary {
         core = core.with_binary_observer(binary);
     }
-    if let Some(session) = voice.session {
-        core = core.with_session_observer(session);
-    }
+    // The device's copy keeps the connection it asks the server for the people
+    // on; the voice hears the same events.
+    let copy_session = copy.clone();
+    let voice_session = voice.session;
+    core = core.with_session_observer(move |event| {
+        copy_session.on_session_event(&event);
+        if let Some(voice_session) = &voice_session {
+            voice_session(event);
+        }
+    });
     if let Some(capabilities) = voice.capabilities {
         core = core.with_capabilities(capabilities);
     }

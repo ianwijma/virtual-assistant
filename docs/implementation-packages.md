@@ -1341,15 +1341,16 @@ A building thread.
     and the sign-in grant), 256 (a member gets no removed devices), 281
     (the member pages) and 280 (the wiring), and one more pull request
     with the end-to-end check below.
-  - Part 2: the member's own devices, own profile and own assistants,
-    and the features page only as far as a member sees it. What a
+  - Part 2: the member's own devices, own profile and own assistants.
+    A member sees no feature pages for now (decision 1539). What a
     member sees is decided in decisions 1367 to 1373 (own profile as
     the landing page, a "Profile" entry, and the People, AI providers,
     Speech, AI command-line tool, Feedback, log and household assistant
     pages hidden; galleries read-only with pictures added). The role
-    field on the own profile page is read-only. Three questions on a
-    member's own pages are still open (household devices, guest
-    setting, removing an own picture). It waits for "Admin pages:
+    field on the own profile page is read-only. A member's Devices
+    list hides household devices, the guest setting is left out on an own
+    assistant, and a member removes only pictures they added themselves.
+    It waits for "Admin pages:
     people and devices" and "Admin pages: assistants, AI and speech" to
     be merged.
 - An end-to-end job in CI checks that a member signs in on a real
@@ -1721,6 +1722,7 @@ A building thread.
 
 - Galleries, upload and scaled copies.
 - Assigning a wallpaper to a device or person.
+- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1524).
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
