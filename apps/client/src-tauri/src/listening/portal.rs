@@ -375,10 +375,23 @@ async fn open_session(
         let path = session_path(&session)?;
         let signals = portal_signals(&connection).await?;
         let owner_lost = owner_loss_items(&connection).await?;
-        Ok::<_, String>((path, signals, owner_lost))
+        // The bus cannot match a well-known sender on our side, so only
+        // signals sent by the portal's own unique name count.
+        let portal_owner = zbus::fdo::DBusProxy::new(&connection)
+            .await
+            .map_err(|error| error.to_string())?
+            .get_name_owner(
+                PORTAL_BUS_NAME
+                    .try_into()
+                    .map_err(|error| format!("{error}"))?,
+            )
+            .await
+            .map_err(|error| error.to_string())?
+            .to_string();
+        Ok::<_, String>((path, signals, owner_lost, portal_owner))
     }
     .await;
-    let (path, signals, owner_lost) = match watches {
+    let (path, signals, owner_lost, portal_owner) = match watches {
         Ok(watches) => watches,
         Err(error) => {
             let _ = session.close().await;
@@ -437,6 +450,12 @@ async fn open_session(
         let session_items = signals
             .filter_map(move |message| {
                 std::future::ready(match message {
+                    Ok(message)
+                        if message.header().sender().map(|sender| sender.as_str())
+                            != Some(portal_owner.as_str()) =>
+                    {
+                        None
+                    }
                     Ok(message) => session_item(&message, &session_path),
                     Err(_) => Some(SessionItem::Failed),
                 })
