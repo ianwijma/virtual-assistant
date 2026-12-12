@@ -580,19 +580,25 @@ impl ConversationVoiceAssistant {
 }
 
 /// How the summoner learns that an answer ended, and how the device is told.
+/// `refusal_answer` says the answer that ended is the fixed refusal itself: only its own
+/// cut ends a refusal, not the late end of an earlier answer.
 fn end_turn_in_summoner(
     summoner: &Mutex<Summoner>,
     device: &DeviceId,
     outcome: &AnswerOutcome,
     keep_listening: bool,
+    refusal_answer: bool,
 ) {
     let mut summoner = summoner.lock().unwrap();
     let state = summoner.state(device);
     match outcome {
-        AnswerOutcome::Completed { .. } | AnswerOutcome::Interrupted { .. }
-            if state == SummoningState::Refusing =>
-        {
+        AnswerOutcome::Completed { .. } if state == SummoningState::Refusing => {
             summoner.on_refusal_spoken(device);
+        }
+        AnswerOutcome::Interrupted { .. } if state == SummoningState::Refusing => {
+            if refusal_answer {
+                summoner.on_refusal_spoken(device);
+            }
         }
         AnswerOutcome::Completed { .. } => summoner.on_speaking_done(device, keep_listening),
         // Cut before it was spoken: nothing was heard, the turn is over.
@@ -653,11 +659,8 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         };
         // A refused voice never reaches the model: the fixed refusal is the answer, and
         // the answer side of the loop speaks it. No conversation turn is stored.
-        let refusing = {
-            let summoner = self.summoner.lock().unwrap();
-            summoner.state(device) == SummoningState::Refusing
-        };
-        if refusing {
+        let state = self.summoner.lock().unwrap().state(device);
+        if state == SummoningState::Refusing {
             self.state_sink.begin_refusal_answer();
             return Ok(AnswerStart {
                 pieces: boxed(futures::stream::iter([GUESTS_REFUSED_SENTENCE.to_string()])),
@@ -666,6 +669,11 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             });
         }
         self.state_sink.end_refusal_answer();
+        // Only a request the summoner is thinking about reaches the model: a refusal that
+        // ended early, or any other state, answers nothing.
+        if state != SummoningState::Thinking {
+            return Err(PortError::unavailable("the request is not being answered"));
+        }
         // The guest switches of this answer, read now, before the summoner is locked.
         let policy = current_guest_policy(
             &self.settings,
@@ -734,8 +742,8 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let device = &self.origin.actor.device;
         // The tags send `listen` before the loop calls `finish`.
         let keep_listening = self.state_sink.take_listen_heard();
-        // The answer is finished: a refusal answer is no longer waiting for its end.
-        self.state_sink.end_refusal_answer();
+        // Whether the answer that ends is the refusal itself. It no longer waits for its end.
+        let refusal_answer = self.state_sink.take_refusal_answer();
         let interrupted = matches!(outcome, AnswerOutcome::Interrupted { .. });
         let thinking = self.summoner.lock().unwrap().state(device) == SummoningState::Thinking;
         if self.link.is_closed_locked() {
@@ -756,7 +764,13 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             if self.link.take_stopped_while_thinking() && interrupted {
                 self.summoner.lock().unwrap().on_stop_word(device);
             }
-            end_turn_in_summoner(&self.summoner, device, &outcome, keep_listening);
+            end_turn_in_summoner(
+                &self.summoner,
+                device,
+                &outcome,
+                keep_listening,
+                refusal_answer,
+            );
             if interrupted {
                 if self.summoner.lock().unwrap().state(device) == SummoningState::Listening {
                     // Nothing may follow the talk-over: the time to listen is limited.
@@ -1471,6 +1485,11 @@ impl DeviceStateSink {
     fn end_refusal_answer(&self) {
         self.refusal_answering.store(false, Ordering::SeqCst);
     }
+
+    /// Whether the loop's answer is the refusal. Forgets it.
+    fn take_refusal_answer(&self) -> bool {
+        self.refusal_answering.swap(false, Ordering::SeqCst)
+    }
     /// The sink that sends through this one, used to say where the device is now.
     fn set_upper(&self, upper: Arc<dyn VoiceSink>) {
         let _ = self.upper.set(upper);
@@ -1832,7 +1851,7 @@ mod tests {
     }
 
     fn end_turn(summoner: &Mutex<Summoner>, outcome: AnswerOutcome, keep_listening: bool) {
-        end_turn_in_summoner(summoner, &kitchen(), &outcome, keep_listening);
+        end_turn_in_summoner(summoner, &kitchen(), &outcome, keep_listening, false);
     }
 
     fn completed() -> AnswerOutcome {
@@ -2291,6 +2310,34 @@ mod tests {
         assert_eq!(state_of(&summoner), SummoningState::Refusing);
         end_turn(&summoner, completed(), false);
         assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(ai.requests().is_empty());
+
+        // The late end of an earlier, cut answer does not end a newer refusal, and a
+        // request that is not being thought about never reaches the model.
+        assert_eq!(
+            check.check("Hey Jeff one last time", &[]).await,
+            for_assistant("one last time")
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+        voice_assistant
+            .finish(AnswerOutcome::Interrupted {
+                heard_text: String::new(),
+            })
+            .await;
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+        let start = voice_assistant
+            .answer("one last time".into())
+            .await
+            .unwrap();
+        let pieces: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        assert_eq!(pieces, vec![GUESTS_REFUSED_SENTENCE.to_string()]);
+        voice_assistant
+            .finish(AnswerOutcome::Completed {
+                answer_text: GUESTS_REFUSED_SENTENCE.to_string(),
+            })
+            .await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(voice_assistant.answer("late".into()).await.is_err());
         assert!(ai.requests().is_empty());
     }
 
