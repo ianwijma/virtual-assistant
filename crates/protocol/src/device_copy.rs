@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 use crate::admin::SettingOwner;
 use crate::envelope::Message;
-use crate::ids::{PersonId, Version};
+use crate::ids::{AssistantId, PersonId, Version};
 use crate::timers::HouseholdTimer;
 
 // ---------------------------------------------------------------------------
@@ -218,6 +218,37 @@ impl Message for DevicePersonPhoto {
     const TYPE: &'static str = "device_copy.person_photo";
 }
 
+/// Page to core: read the figure package the device keeps for one assistant.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceFigurePackageRead {
+    /// The assistant.
+    pub assistant_id: AssistantId,
+}
+
+impl Message for DeviceFigurePackageRead {
+    const TYPE: &'static str = "device_copy.figure_package_read";
+}
+
+/// Core to page: the kept figure package of one assistant. Answers
+/// `device_copy.figure_package_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceFigurePackage {
+    /// The assistant.
+    pub assistant_id: AssistantId,
+    /// The hash of the package. Absent when no package is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub package_hash: Option<String>,
+    /// The bytes of the package (a zip), in base64. Absent when no package is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub package_base64: Option<String>,
+}
+
+impl Message for DeviceFigurePackage {
+    const TYPE: &'static str = "device_copy.figure_package";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,5 +369,21 @@ mod tests {
         let none: DevicePersonPhoto =
             serde_json::from_str(r#"{"person_id":"p1","extra":1}"#).unwrap();
         assert_eq!(none.photo_base64, None);
+    }
+
+    #[test]
+    fn figure_package_messages_round_trip() {
+        round_trip(DeviceFigurePackageRead {
+            assistant_id: AssistantId("a1".into()),
+        });
+        round_trip(DeviceFigurePackage {
+            assistant_id: AssistantId("a1".into()),
+            package_hash: Some("abc".into()),
+            package_base64: Some("AAEC".into()),
+        });
+        let none: DeviceFigurePackage =
+            serde_json::from_str(r#"{"assistant_id":"a1","extra":1}"#).unwrap();
+        assert_eq!(none.package_hash, None);
+        assert_eq!(none.package_base64, None);
     }
 }

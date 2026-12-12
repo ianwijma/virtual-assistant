@@ -342,6 +342,8 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DevicePeople>();
     o.message::<device_copy::DevicePersonPhotoRead>();
     o.message::<device_copy::DevicePersonPhoto>();
+    o.message::<device_copy::DeviceFigurePackageRead>();
+    o.message::<device_copy::DeviceFigurePackage>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();
