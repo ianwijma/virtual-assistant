@@ -529,6 +529,12 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   Content that belongs to people is not managed there; that happens
   through the clients. A feature page may show such content read-only, so
   an admin can see what people are doing.
+  Feedback (owner, 2026-12-12): "I think a feature page is not needed to
+  be read by the end user. By a normal member."
+  Reading: feature pages are for admins only. A normal member does not
+  need to read them, so a member sees no feature pages (decision 1539).
+  Whether an admin's feature page shows people's content read-only is
+  still to confirm.
 - What does the read-only view of people's content on a feature page
   leave out? The owner's example: a birthday gift list that the admin
   should not see. It belongs to the design of the timers, lists, email
