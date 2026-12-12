@@ -15,7 +15,9 @@
 //! - People: on every sign-in the core asks the server for the household's
 //!   people (`people.household_read`) and keeps the answer in memory. Until
 //!   then the list is the device's own person alone.
-//! - A photo is fetched from the server as bytes for each request, not kept.
+//! - A photo is fetched from the server for each request when connected, and
+//!   kept in `person_photos`; a 404 removes the kept one. Offline, or when the
+//!   fetch fails, the kept photo is answered.
 //! - Notices to the page (timers, settings, a stored figure package) are set
 //!   late by the host, once the page's way in exists.
 
@@ -532,12 +534,13 @@ impl DeviceCopy {
                     && matches!(&setting.owner, SettingOwner::Person { person } if *person == person_id)
             })
             .map(|(_, setting)| setting.value);
+        let has_photo = self.store.kept_person_photo(&person_id.0).is_some();
         DevicePeople {
             people: vec![DevicePerson {
                 person_id,
                 name: None,
                 accent,
-                has_photo: false,
+                has_photo,
             }],
         }
     }
@@ -548,19 +551,35 @@ impl DeviceCopy {
             content_type: None,
             photo_base64: None,
         };
-        let Some(connection) = (self.connection)() else {
-            return none;
+        let fetched = match (self.connection)() {
+            Some(connection) => match SnapshotFetcher::new(&connection) {
+                Ok(fetcher) => fetcher.person_photo(&person_id.0).await.ok(),
+                Err(_) => None,
+            },
+            None => None,
         };
-        let Ok(fetcher) = SnapshotFetcher::new(&connection) else {
-            return none;
+        let kept = match fetched {
+            // Fetched: keep it.
+            Some(Some((content_type, bytes))) => {
+                self.store
+                    .keep_person_photo(&person_id.0, &content_type, &bytes);
+                Some((content_type, bytes))
+            }
+            // The server has none: forget the kept one.
+            Some(None) => {
+                self.store.remove_person_photo(&person_id.0);
+                None
+            }
+            // Offline or the fetch failed: the kept one.
+            None => self.store.kept_person_photo(&person_id.0),
         };
-        match fetcher.person_photo(&person_id.0).await {
-            Ok(Some((content_type, bytes))) => DevicePersonPhoto {
+        match kept {
+            Some((content_type, bytes)) => DevicePersonPhoto {
                 person_id,
                 content_type: Some(content_type),
                 photo_base64: Some(STANDARD.encode(bytes)),
             },
-            _ => none,
+            None => none,
         }
     }
 }
@@ -903,6 +922,16 @@ mod tests {
         // A sign-in without a person clears the person and the cached household.
         copy.on_server_text(&text_of(&welcome(None)));
         assert!(copy.people().await.people.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_kept_photo_is_answered_without_a_connection() {
+        let (copy, store, _dir) = offline_copy();
+        store.keep_person_photo("p1", "image/png", &[0, 1, 2]);
+        let photo = copy.photo(PersonId("p1".into())).await;
+        assert_eq!(photo.content_type.as_deref(), Some("image/png"));
+        assert_eq!(photo.photo_base64.as_deref(), Some("AAEC"));
+        assert_eq!(copy.photo(PersonId("p2".into())).await.photo_base64, None);
     }
 
     /// Ask until the answer holds what is looked for (sync is not instant).
