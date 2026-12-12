@@ -22,6 +22,11 @@ export interface DrivePlayer {
   setVoiceState(voiceState: VoiceState): void;
   addTagEvent(tagEvent: TagEvent): void;
   /**
+   * How many characters of the reply text the page has shown. The tags at a
+   * text offset fire when the count reaches their offset.
+   */
+  setShownTextChars(shownChars: number): void;
+  /**
    * Play a sound the mouth follows. Resolves when playback has started.
    * `streamSampleRate` is the rate of the stream, which tag moments count
    * in; the browser may decode the sound at another rate.
@@ -56,7 +61,7 @@ function mixToMono(buffer: AudioBuffer): Float32Array<ArrayBuffer> {
 export async function createDrivePlayer(
   canvas: HTMLCanvasElement,
   packageUrl: string,
-  figure: FigureReference,
+  figure: FigureReference | null,
   options?: FigureViewOptions,
 ): Promise<DrivePlayer> {
   await init();
@@ -65,11 +70,12 @@ export async function createDrivePlayer(
     throw new Error(`figure package ${packageUrl}: HTTP ${response.status}`);
   }
   const packageBytes = new Uint8Array(await response.arrayBuffer());
-  const handle = DriveHandle.forCharacter(
-    packageBytes,
-    JSON.stringify(figure),
-    Math.floor(Math.random() * 2 ** 32),
-  );
+  const seed = Math.floor(Math.random() * 2 ** 32);
+  // Without a character record (the device holds only the package), the first
+  // choice of every option shows.
+  const handle = figure
+    ? DriveHandle.forCharacter(packageBytes, JSON.stringify(figure), seed)
+    : new DriveHandle(packageBytes, seed);
   const view = new FigureView(canvas, options);
   await view.load(handle.modelBytes());
   view.hideParts(handle.hiddenParts());
@@ -137,6 +143,9 @@ export async function createDrivePlayer(
     },
     addTagEvent: (tagEvent) => {
       if (!disposed) handle.addTagEvent(JSON.stringify(tagEvent));
+    },
+    setShownTextChars: (shownChars) => {
+      if (!disposed) handle.setShownTextChars(shownChars);
     },
     status: () => JSON.parse(handle.status()) as DriveStatus,
     async speak(url, streamSampleRate) {

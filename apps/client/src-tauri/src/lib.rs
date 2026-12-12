@@ -420,6 +420,122 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     Ok((core, store, copy))
 }
 
+/// The relay core, its device store and the device's copy the page reads.
+#[cfg(test)]
+type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
+
+/// Like [`relay_core_with`], and the device's copy the page reads
+/// (`device_copy.*`), which the relay answers from. The app's own start-up
+/// wires the copy in a pull request of its own; tests use it from here.
+#[cfg(test)]
+fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, Box<dyn Error>> {
+    let file = stored_server::path(data_dir);
+    let (store, sync) = device_sync(data_dir)?;
+    let stored = stored_server::read(&file);
+
+    let pinned = Arc::new(PinnedNetwork::new(
+        stored.as_ref().and_then(|server| server.pin.clone()),
+    ));
+    // The server the page chose last, and the last one written to disk. The
+    // stored one stays until another server has actually connected, so a failed
+    // connect to another address does not lose it.
+    let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    let saved = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    // The first successful connection has shown the server's key: keep the
+    // address and the pin.
+    let network = Arc::new(KeepingNetwork {
+        inner: pinned.clone(),
+        on_connected: {
+            let pinned = pinned.clone();
+            let kept = kept.clone();
+            let saved = saved.clone();
+            let file = file.clone();
+            Box::new(move || {
+                let mut server = lock(&kept);
+                let mut saved = lock(&saved);
+                server.pin = pinned.pinned();
+                match stored_server::write(&file, &server) {
+                    Ok(()) => *saved = server.clone(),
+                    Err(error) => eprintln!("heem: could not keep server.json: {error}"),
+                }
+            })
+        },
+    });
+    let core = match &stored {
+        Some(server) => RelayCore::new(network.clone(), connection_url(&server.address)),
+        None => RelayCore::waiting(network.clone()),
+    };
+    // The relay keeps the sign-in and the last page in the device store, and
+    // runs the device's side of sync over the same store.
+    let core = core
+        .with_stores(store.clone(), store.clone())
+        .with_sync(sync);
+    // The figure files service acts on the figures the server tells, one
+    // message at a time in the order they came. It knows the server the app is
+    // connected to, and only with a pinned key.
+    let connection = figures::connection_source(kept.clone(), store.clone());
+    // The page's reads of the device's copy: answered from the store, and told
+    // about the server's push results.
+    let copy = Arc::new(device_copy::DeviceCopy::new(
+        store.clone(),
+        connection.clone(),
+    ));
+    let figure_queue = figures::start(
+        figures::FigureService::new(connection, &store).with_stored_notice(copy.figure_notice()),
+    );
+    let voice_text = voice.text;
+    let copy_text = copy.clone();
+    let mut core = core.with_device_copy(copy.clone());
+    core = core.with_server_message_observer(move |text| {
+        figure_queue.push(text);
+        copy_text.on_server_text(text);
+        if let Some(voice_text) = &voice_text {
+            voice_text(text);
+        }
+    });
+    if let Some(binary) = voice.binary {
+        core = core.with_binary_observer(binary);
+    }
+    // The device's copy keeps the connection it asks the server for the people
+    // on; the voice hears the same events.
+    let copy_session = copy.clone();
+    let voice_session = voice.session;
+    core = core.with_session_observer(move |event| {
+        copy_session.on_session_event(&event);
+        if let Some(voice_session) = &voice_session {
+            voice_session(event);
+        }
+    });
+    if let Some(capabilities) = voice.capabilities {
+        core = core.with_capabilities(capabilities);
+    }
+    // A credential goes only with the key it was granted under.
+    let core = core.with_connection_key({
+        let pinned = pinned.clone();
+        move || pinned.pinned()
+    });
+
+    // The page chose a server: pin its key (none: trust the first connection).
+    core.on_connect({
+        let pinned = pinned.clone();
+        let kept = kept.clone();
+        let saved = saved.clone();
+        move |connect| {
+            let mut server = lock(&kept);
+            let pin = chosen_pin(
+                &lock(&saved),
+                &connect.address,
+                connect.server_key_fingerprint.clone(),
+            );
+            pinned.set_pinned(pin.clone());
+            server.address = connect.address.clone();
+            server.pin = pin;
+        }
+    });
+
+    Ok((core, store, copy))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let page = page();
