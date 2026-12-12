@@ -285,7 +285,10 @@ screen that holds the pointer. On Wayland each is different:
 - **Several push-to-talk keys may be set,** each a row of its own. On
   Wayland each key is a shortcut of its own in the portal; the keys are
   taken in the app and passed to the portal as the suggested keys, and
-  the system's own dialog confirms or changes them.
+  the system's own dialog confirms or changes them. When the system
+  changes a key, the page shows the key the system reports; the stored
+  row keeps the suggested key as its identity and stores the system's
+  key beside it (`push_to_talk_shortcuts.system_key_description`).
 - **The app writes its own desktop file.** The GlobalShortcuts portal on
   GNOME only accepts an app that it finds by its desktop file. Until
   packaging installs it, the app writes
@@ -491,12 +494,6 @@ are not gates.
   `heem-client --toggle-microphone` with a Copy button and the line "Add
   this command as a shortcut in your desktop's keyboard settings. Each
   press turns the microphone on or off."
-- On Wayland the system's dialog may change the suggested key, for
-  example F9 to F10. The page and the stored setting then still show F9,
-  while F10 opens the microphone. What does the page show?
-  Suggested answer: the page shows the key the system reports for that
-  shortcut; the stored row keeps the suggested key as its identity and
-  stores the system's key beside it.
 - Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
