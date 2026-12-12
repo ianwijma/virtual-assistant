@@ -65,8 +65,14 @@ notification_acted() {
   [ "$(db "select count(*) from notifications n where n.title='Heem desktop proof' and (n.section='settled' or exists (select 1 from notification_snoozes s where s.notification_id=n.notification_id) or exists (select 1 from notification_answers a where a.notification_id=n.notification_id))")" -ge 1 ]
 }
 shot() { ffmpeg -loglevel error -y -f x11grab -i "${DISPLAY:?no display}" -frames:v 1 "$EVIDENCE/$1.png"; }
-# Note a clause: ok or failed. A failed clause does not stop the proof.
-clause() { RESULTS+=("$1: $2"); echo "[clause] $1: $2"; }
+# Note a clause: ok or failed. A failed clause does not stop the proof. In a
+# DRIVE=1 run every clause is checked, so any result but ok fails the run.
+PROOF_FAILED=0
+clause() {
+  RESULTS+=("$1: $2")
+  echo "[clause] $1: $2"
+  if [ -n "${DRIVE:-}" ] && [ "$2" != ok ]; then PROOF_FAILED=1; fi
+}
 # Wait for the person to do a step in the app (skipped when NONINTERACTIVE).
 manual() {
   echo
@@ -183,10 +189,12 @@ if [ -n "${DRIVE:-}" ]; then
   DESKTOP_ID="$(db "select device_id from devices where device_name='$DEVICE_NAME'")"
   clause "the target notification is snoozed or settled, in the database" "$(notification_acted && echo ok || echo failed)"
   db -header -column "select person_id, media_type, byte_size from person_photos" | tee -a "$EVIDENCE/photo-upload.txt"
+  clause "the server holds the person's photo" "$([ "$(db "select count(*) from person_photos where person_id='$ADMIN_PERSON'")" -ge 1 ] && echo ok || echo failed)"
   # The server's summoner notes the call in its decision log (a table).
   db -header -column "select decision_id, decided_at, from_state, to_state, reason_code from summoning_decisions where device_id='$DESKTOP_ID' order by decision_id" | tee "$EVIDENCE/server-call-decisions.txt"
-  # The server logs no mute; the drive checks Muted / Mute in the stage. The
-  # server's side of the call is its two states, in order.
+  # The server logs no mute: the drive checks the server's ordered voice.state
+  # mute updates as the page received them. The server's side of the call is
+  # its two states, in order.
   CALL_ORDER="$(db "select group_concat(reason_code, ',') from (select reason_code from summoning_decisions where device_id='$DESKTOP_ID' and reason_code in ('call_started','call_ended') order by decision_id)")"
   clause "the server saw the call start and then end, in order (summoning decisions)" "$([ "$CALL_ORDER" = "call_started,call_ended" ] && echo ok || echo "got: $CALL_ORDER")"
   clause "Density changed for the desktop on the second device" "$(grep 'setting.changed {' "$EVIDENCE/second-device-setting.txt" 2>/dev/null | grep '"density"' | grep -q "$DESKTOP_ID" && echo ok || echo failed)"
@@ -194,7 +202,11 @@ if [ -n "${DRIVE:-}" ]; then
   say "summary"
   { cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null; printf '%s\n' "${RESULTS[@]}"; } | tee "$EVIDENCE/summary.txt"
   echo "evidence: $EVIDENCE"
-  exit "$drive_status"
+  if [ "$drive_status" -ne 0 ] || [ "$PROOF_FAILED" -ne 0 ]; then
+    echo "the proof FAILED: the drive exited $drive_status, server checks failed: $PROOF_FAILED" >&2
+    exit 1
+  fi
+  exit 0
 fi
 
 say "starting the desktop app (debug build, real core, microphone off)"

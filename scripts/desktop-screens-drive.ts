@@ -202,6 +202,8 @@ async function screenshot(name: string) {
 // ---- Clauses
 
 const clauses: string[] = [];
+// A failed step does not stop the run, but the run then exits non-zero.
+let failedClauses = 0;
 let stepNo = 0;
 async function clause(
   name: string,
@@ -216,6 +218,7 @@ async function clause(
     const note = await body();
     line = `${name}: ok${note ? ` (${note})` : ""}`;
   } catch (error) {
+    failedClauses += 1;
     line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 300)})`;
   }
   try {
@@ -284,6 +287,27 @@ async function dispatchContextMenu(handle: Handle) {
   );
 }
 
+/**
+ * Records what the core hands the page (the bridge's events) in
+ * window.__bridgeSeen, so a step can check what the server sent: the voice
+ * state with its muted flag, and the figure's tags.
+ */
+async function recordBridgeMessages() {
+  await run(
+    `window.__bridgeSeen = [];
+     const I = window.__TAURI_INTERNALS__;
+     const handler = I.transformCallback((event) => {
+       try { window.__bridgeSeen.push(JSON.parse(String(event.payload))); } catch {}
+     });
+     I.invoke("plugin:event|listen", { event: "heem-bridge:message", target: { kind: "Any" }, handler });`,
+  );
+}
+
+const bridgeSeen = () =>
+  run<Array<{ type?: string; body?: Record<string, unknown> }>>(
+    "return window.__bridgeSeen || []",
+  );
+
 // ---- The walk
 
 async function main() {
@@ -341,6 +365,8 @@ async function main() {
     await waitText(`Talk to ${ASSISTANT}`, 60);
     return `code ${code}`;
   });
+
+  await recordBridgeMessages();
 
   // A notification reaches a person's phone only, unless a rule names another
   // device: route everything of this person to the desktop. The server reads
@@ -523,11 +549,29 @@ async function main() {
     },
   );
   await clause("call: mute and unmute", "call-muted", async () => {
+    const mutedBefore = (await bridgeSeen()).filter(
+      (message) => message.type === "voice.state",
+    ).length;
     await click("Mute");
     await waitFor("Muted", () => first(clickableXpath("Muted")));
     await screenshot("07a-muted");
     await click("Muted");
     await waitFor("Mute again", () => first(clickableXpath("Mute")));
+    // The server answers each mute with a voice.state carrying the flag: the
+    // buttons alone would pass with both messages dropped.
+    const flags = await waitFor(
+      "the server's voice.state muted true, then false",
+      async () => {
+        const seen = (await bridgeSeen())
+          .filter((message) => message.type === "voice.state")
+          .slice(mutedBefore)
+          .map((message) => message.body?.muted);
+        const on = seen.indexOf(true);
+        return on >= 0 && seen.slice(on + 1).includes(false) ? seen : null;
+      },
+      20,
+    );
+    return `voice.state muted: ${flags.join(",")}`;
   });
   await clause(
     "call: text in the folded chat, the figure moves",
@@ -597,6 +641,9 @@ async function main() {
       const idleA = await frame();
       await sleep(1000);
       const idleB = await frame();
+      const tagsBefore = (await bridgeSeen()).filter(
+        (message) => message.type === "character.tag",
+      ).length;
       await typeInto(`Message ${ASSISTANT}`, "hello", true);
       const sentAt = Date.now() - startedAt;
       // 10 s of frames, as fast as the webview gives them.
@@ -654,8 +701,14 @@ async function main() {
         `1 s and 2 s into the reply: ${reply.join(" ")} (${differ ? "differ" : "same"}); ${every.size} different crops in the film`;
       await waitText("Glad to help", 60);
       writeFileSync(join(EVIDENCE, "figure-compare.txt"), `${note}\n`);
-      if (!differ && every.size < 2) throw new Error(note);
-      return note;
+      // Idle motion alone makes frames differ: the reply drives the figure when
+      // the page received the reply's character.tag events.
+      const tagsAfter = (await bridgeSeen()).filter(
+        (message) => message.type === "character.tag",
+      ).length;
+      if (tagsAfter <= tagsBefore)
+        throw new Error(`no character.tag reached the page; ${note}`);
+      return `${tagsAfter - tagsBefore} character.tag events reached the page; ${note}`;
     },
   );
   await clause("call: end", "call-ended", async () => {
@@ -669,9 +722,9 @@ async function main() {
   if (filmDone) {
     const code = await filmDone;
     rmSync(join(EVIDENCE, "frames"), { recursive: true, force: true });
-    clauses.push(
-      `figure film: ${existsSync(join(EVIDENCE, "call-figure.mp4")) && code === 0 ? "ok" : "failed"} (call-figure.mp4)`,
-    );
+    const filmOk = existsSync(join(EVIDENCE, "call-figure.mp4")) && code === 0;
+    if (!filmOk) failedClauses += 1;
+    clauses.push(`figure film: ${filmOk ? "ok" : "failed"} (call-figure.mp4)`);
   }
 
   await clause(
@@ -760,6 +813,10 @@ async function main() {
   );
 
   writeFileSync(join(EVIDENCE, "drive-clauses.txt"), `${clauses.join("\n")}\n`);
+  if (failedClauses > 0) {
+    console.error(`[drive] ${failedClauses} clause(s) failed`);
+    process.exitCode = 1;
+  }
 }
 
 try {
