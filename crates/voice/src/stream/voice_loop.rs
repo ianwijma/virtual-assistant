@@ -197,10 +197,10 @@ struct Runner {
     buffer: Vec<AudioFrame>,
     stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
     stt_events: Option<Stream<'static, SttEvent>>,
-    /// The frames of the utterance being heard, for the summon check: cut to a
-    /// short run-up when speech starts, cleared when a fresh recogniser opens,
-    /// after the check, on an end of turn without words and when STT closes.
-    utterance: Vec<AudioFrame>,
+    /// The frames of the utterance being heard, for the summon check. Bounded
+    /// while idle and while speaking; cleared wherever the recogniser is
+    /// dropped or replaced and on every end of turn.
+    utterance: UtteranceCapture,
     /// The stop listener: a second recogniser that hears every microphone
     /// frame while the device speaks, and only ever acts on the whole
     /// utterance "stop". Open while speaking and not paused.
@@ -229,6 +229,52 @@ struct Runner {
 
 /// Frames kept from before the recogniser reports speech: 200 ms at 20 ms a frame.
 const PRE_ROLL_FRAMES: usize = 10;
+
+/// The longest utterance kept for the summon check: 30 s at 20 ms a frame.
+const MAX_UTTERANCE_FRAMES: usize = 1500;
+
+/// The frames of one utterance, kept for the summon check.
+#[derive(Default)]
+struct UtteranceCapture {
+    /// The frames kept so far.
+    frames: Vec<AudioFrame>,
+    /// The recogniser has reported speech.
+    speech_started: bool,
+}
+
+impl UtteranceCapture {
+    /// Keep a frame. Before speech only a short run-up is kept. After it the
+    /// start is kept, as it holds the wake phrase, up to the longest utterance.
+    fn push(&mut self, frame: AudioFrame) {
+        if self.speech_started {
+            if self.frames.len() < MAX_UTTERANCE_FRAMES {
+                self.frames.push(frame);
+            }
+            return;
+        }
+        if self.frames.len() >= PRE_ROLL_FRAMES {
+            self.frames.remove(0);
+        }
+        self.frames.push(frame);
+    }
+
+    /// Speech began: the run-up is already bounded.
+    fn speech_started(&mut self) {
+        self.speech_started = true;
+    }
+
+    /// Hand over the frames and start again.
+    fn take(&mut self) -> Vec<AudioFrame> {
+        self.speech_started = false;
+        std::mem::take(&mut self.frames)
+    }
+
+    /// Drop the frames and start again.
+    fn clear(&mut self) {
+        self.frames.clear();
+        self.speech_started = false;
+    }
+}
 
 /// The whole utterance is the stop word.
 fn is_stop_word(text: &str) -> bool {
@@ -270,7 +316,7 @@ impl Runner {
             buffer: Vec::new(),
             stt_audio: None,
             stt_events: None,
-            utterance: Vec::new(),
+            utterance: UtteranceCapture::default(),
             stop_audio: None,
             stop_events: None,
             pieces: None,
@@ -442,6 +488,7 @@ impl Runner {
     async fn open_stt(&mut self) {
         let (audio_tx, audio_rx) = mpsc::unbounded();
         let settings = self.config.stt_settings.clone();
+        self.utterance.clear();
         self.stt_events = self
             .config
             .stt
@@ -449,15 +496,15 @@ impl Runner {
             .await
             .ok();
         self.stt_audio = Some(audio_tx);
-        self.utterance.clear();
     }
 
     fn send_to_stt(&mut self, frame: AudioFrame) {
+        let (Some(audio), Some(_)) = (&self.stt_audio, &self.stt_events) else {
+            return;
+        };
         self.utterance.push(frame.clone());
-        if let Some(audio) = &self.stt_audio {
-            // A closed recogniser has nothing more to hear.
-            let _ = audio.unbounded_send(frame);
-        }
+        // A closed recogniser has nothing more to hear.
+        let _ = audio.unbounded_send(frame);
     }
 
     async fn on_microphone(&mut self, frame: AudioFrame) -> Flow {
@@ -578,6 +625,7 @@ impl Runner {
     async fn resume(&mut self) -> Flow {
         self.stt_audio = None;
         self.stt_events = None;
+        self.utterance.clear();
         self.paused_speech_started_ms = None;
         self.mark(TimelineStep::Resumed);
         if self.stop_report_owed {
@@ -639,20 +687,20 @@ impl Runner {
             SttEvent::SpeechStarted if self.tracker.is_paused() => {
                 let now = self.config.clock.monotonic_ms();
                 self.paused_speech_started_ms.get_or_insert(now);
+                self.utterance.speech_started();
             }
             SttEvent::SpeechStarted => {
-                if self.phase == LoopState::Listening {
-                    // Only this utterance is kept, with a short run-up.
-                    let extra = self.utterance.len().saturating_sub(PRE_ROLL_FRAMES);
-                    self.utterance.drain(..extra);
-                }
+                self.utterance.speech_started();
                 self.mark_once(TimelineStep::SpeechStarted);
             }
             SttEvent::EndOfTurn { .. } if self.phase == LoopState::Listening && !words => {
                 self.utterance.clear();
             }
+            SttEvent::EndOfTurn { .. } if self.phase != LoopState::Listening => {
+                self.utterance.clear();
+            }
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
-                let utterance = std::mem::take(&mut self.utterance);
+                let utterance = self.utterance.take();
                 match self
                     .config
                     .summon_check
@@ -738,6 +786,7 @@ impl Runner {
         self.set_phase(LoopState::Thinking).await?;
         self.stt_audio = None;
         self.stt_events = None;
+        self.utterance.clear();
         // A cut answer is finished first: the next answer waits for it.
         if self.cut_pending.is_some() {
             self.held_request = Some(request_text);
@@ -904,5 +953,30 @@ impl Runner {
             self.finish_cut(answer).await;
         }
         self.end_request(false).await
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[test]
+    fn utterance_capture_is_bounded_and_take_resets() {
+        let mut capture = UtteranceCapture::default();
+        for _ in 0..(PRE_ROLL_FRAMES * 3) {
+            capture.push(AudioFrame::silence());
+        }
+        assert_eq!(capture.frames.len(), PRE_ROLL_FRAMES);
+
+        capture.speech_started();
+        for _ in 0..(MAX_UTTERANCE_FRAMES + 50) {
+            capture.push(AudioFrame::silence());
+        }
+        assert_eq!(capture.frames.len(), MAX_UTTERANCE_FRAMES);
+
+        let taken = capture.take();
+        assert_eq!(taken.len(), MAX_UTTERANCE_FRAMES);
+        assert!(capture.frames.is_empty());
+        assert!(!capture.speech_started);
     }
 }
