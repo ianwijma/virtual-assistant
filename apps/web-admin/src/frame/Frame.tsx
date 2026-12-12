@@ -60,7 +60,12 @@ import {
   LogsPage,
   type LogsView,
 } from "../pages/logs";
-import { destinationsFor, landingFor } from "../pages/member/destinations";
+import {
+  destinationsFor,
+  landingFor,
+  OWN_SETTINGS,
+  PROFILE,
+} from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
 import {
   createPeopleApi,
@@ -144,14 +149,25 @@ function useMedia(queryText: string) {
 }
 
 /** The assistants of the list column and which one the page shows. */
-function useAssistants(shown: boolean, bridge: Bridge, onServer: boolean) {
+function useAssistants(
+  shown: boolean,
+  bridge: Bridge,
+  onServer: boolean,
+  member: boolean,
+) {
   // The built panel talks to the real server; the dev mock keeps the fakes.
+  // A member's page asks neither AI providers nor speech (the server refuses
+  // them) and hides those fields, so the fakes only fill the props.
   const [apis] = useState(() =>
     onServer
       ? {
           assistantsApi: createServerAssistantsApi(bridge),
-          aiProvidersApi: createServerAiProvidersApi(bridge),
-          speechApi: createServerSpeechApi(bridge),
+          aiProvidersApi: member
+            ? createFakeAiProvidersApi()
+            : createServerAiProvidersApi(bridge),
+          speechApi: member
+            ? createFakeSpeechApi()
+            : createServerSpeechApi(bridge),
         }
       : {
           assistantsApi: createFakeAssistantsApi(),
@@ -167,11 +183,11 @@ function useAssistants(shown: boolean, bridge: Bridge, onServer: boolean) {
   const reload = useCallback(async () => {
     const [listed, listedProviders] = await Promise.all([
       apis.assistantsApi.list(),
-      apis.aiProvidersApi.list(),
+      member ? Promise.resolve([]) : apis.aiProvidersApi.list(),
     ]);
     setAssistants(listed);
     setProviders(listedProviders);
-  }, [apis]);
+  }, [apis, member]);
 
   // Listed on each visit, so a changed AI provider shows.
   useEffect(() => {
@@ -218,8 +234,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
-  // A member gets only their own destinations, with no list column; the
-  // server still judges every request.
+  // A member gets only their own destinations; the server still judges every
+  // request and leaves out what is not theirs. Profile and Settings have no
+  // list column.
+  const memberPage = (name: string) =>
+    member && (name === PROFILE || name === OWN_SETTINGS);
   const destinations = destinationsFor(
     member ? "member" : "admin",
     DESTINATIONS,
@@ -233,11 +252,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             ?.title) ?? landingFor(member ? "member" : "admin"),
   );
   // While the Devices destination is open, the waiting list is read again
-  // every few seconds.
+  // every few seconds. A member reads only the devices list.
   const devicesState = useDevices(
     devicesApi,
-    onServer && !member,
+    onServer && (!member || destination === "Devices"),
     destination === "Devices",
+    member,
   );
   // The first admin is chosen on arrival (the mock's people, by email).
   const [mockChosen, setMockChosen] = useState<string | undefined>(
@@ -248,7 +268,6 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
     opened.personId === undefined && !member ? "list" : "page",
   );
-  const listLevel = member ? "page" : "list";
   const mockPerson = mockPeople.find((one) => one.email === mockChosen);
   const { people, removed, chosen, setChosen } = peopleState;
   const person = [...people, ...removed].find((one) => one.id === chosen);
@@ -319,6 +338,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     destination === "Assistants",
     bridge,
     onServer,
+    member,
   );
   // Whether the assistant page shows unsaved changes (decision 296).
   const [pageChanged, setPageChanged] = useState(false);
@@ -355,9 +375,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     [bridge, onServer],
   );
   // A features page brings its own list: the frame shows it in one wide column.
-  const featurePage = member
-    ? undefined
-    : SHOWN_PAGES.find((page) => page.title === destination);
+  const featurePage = SHOWN_PAGES.find((page) => page.title === destination);
   // A device may have asked to join since the list was read: read it again
   // each time the Devices destination opens.
   const { reload: reloadDevices } = devicesState;
@@ -375,10 +393,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     setDeep(false);
   };
   const logsView = LOGS_VIEWS[destination];
-  // A member, a destination without a list of items, a log and a features
-  // page (it brings its own list) have two columns.
+  // A member's own page, a destination without a list of items, a log and a
+  // features page (it brings its own list) have two columns.
   const noList =
-    member ||
+    memberPage(destination) ||
     destination === "AI providers" ||
     destination === "Speech" ||
     destination === "Vault" ||
@@ -449,7 +467,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 onClick={() =>
                   leave(() => {
                     setDestination(one.name);
-                    setLevel(listLevel);
+                    setLevel(memberPage(one.name) ? "page" : "list");
                     setDeep(false);
                   })
                 }
@@ -552,6 +570,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               <Banner kind="error">{devicesState.problem}</Banner>
             ) : null}
             <DevicesList
+              member={member}
               devices={devicesState.devices}
               waiting={devicesState.waiting}
               invites={devicesState.invites}
@@ -585,7 +604,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             Back
           </BackLink>
         ) : null}
-        {member ? (
+        {memberPage(destination) ? (
           opened.person ? (
             <MemberPage
               bridge={bridge}
@@ -614,6 +633,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         ) : destination === "Assistants" && assistantOpen ? (
           <AssistantPage
             {...assistants.apis}
+            member={member}
             assistant={assistants.adding ? null : (assistants.chosen ?? null)}
             onChangedChange={setPageChanged}
             saveRequest={saveRequest}
@@ -672,6 +692,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             key={devicesState.chosen}
             api={devicesApi}
             device={devicesState.chosen}
+            member={member}
             connected={
               devicesState.devices.find(
                 (one) => one.device === devicesState.chosen,

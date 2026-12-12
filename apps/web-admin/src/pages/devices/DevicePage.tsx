@@ -77,8 +77,14 @@ export function DevicePage(props: {
   onRemoved: () => void;
   /** Whether the refreshed devices list says the device is online; the loaded record's value is used until it is known. */
   connected?: boolean;
+  /**
+   * A member's own device: name, room and Remove only. The settings, the
+   * household's values and the owner's email are left out; the server
+   * refuses them to a member.
+   */
+  member?: boolean;
 }) {
-  const { api, device, onChanged, onRemoved, connected } = props;
+  const { api, device, onChanged, onRemoved, connected, member } = props;
   const [loaded, setLoaded] = useState<Loaded>();
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
@@ -101,22 +107,24 @@ export function DevicePage(props: {
     setProblem("");
     (async () => {
       const record = await api.getDevice(device);
-      const groups = groupsOf(record.device.kind);
+      const groups = member ? [] : groupsOf(record.device.kind);
       const followingKeys = groups
         .flatMap((group) => group.lines)
         .filter((line) => line.followsHousehold)
         .map((line) => line.key);
       const [rooms, values, householdValues, signedInAs] = await Promise.all([
-        api.listRooms(),
-        api.readSettings(device, keysOf(groups)),
+        member ? api.listRooms().catch(() => []) : api.listRooms(),
+        member ? Promise.resolve([]) : api.readSettings(device, keysOf(groups)),
         followingKeys.length > 0
           ? api.readHouseholdSettings(followingKeys)
           : Promise.resolve([]),
-        record.device.person
-          ? api
-              .personEmail(record.device.person)
-              .catch(() => record.device.person as string)
-          : Promise.resolve("Household"),
+        member
+          ? Promise.resolve("You")
+          : record.device.person
+            ? api
+                .personEmail(record.device.person)
+                .catch(() => record.device.person as string)
+            : Promise.resolve("Household"),
       ]);
       const shown = stateWithHousehold(groups, values, householdValues);
       const saved: Draft = {
@@ -143,14 +151,14 @@ export function DevicePage(props: {
     return () => {
       current = false;
     };
-  }, [api, device]);
+  }, [api, device, member]);
 
   if (!loaded || !draft) {
     return problem ? <Banner kind="error">{problem}</Banner> : null;
   }
   const { record, saved, household: householdValues } = loaded;
   const kind = record.device.kind;
-  const groups = groupsOf(kind);
+  const groups = member ? [] : groupsOf(kind);
   const settingChanges = changedWithFollowing(saved, draft);
   const nameChanged = draft.name.trim() !== saved.name;
   const roomChanged = draft.roomName.trim() !== saved.roomName;
@@ -387,7 +395,9 @@ export function DevicePage(props: {
             onValueChange={(roomName) => setDraft({ ...draft, roomName })}
           />
           <Field label="Kind" readOnly value={kindLabel(kind)} />
-          <Field label="Signed in as" readOnly value={loaded.signedInAs} />
+          {member ? null : (
+            <Field label="Signed in as" readOnly value={loaded.signedInAs} />
+          )}
         </SettingsGrid>
         <datalist id={ROOM_LIST_ID}>
           {loaded.roomNames.map((roomName) => (

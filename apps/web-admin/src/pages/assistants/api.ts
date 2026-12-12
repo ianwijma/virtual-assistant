@@ -152,7 +152,8 @@ function toDraft(
   return {
     name: assistant.assistantName,
     language: assistant.language,
-    // Only a household assistant can be a guest assistant.
+    // Open question (Q29): may a member's own assistant serve guests? For now
+    // only a household assistant can be a guest assistant: this is the one switch.
     serves_guests:
       assistant.owner.kind === "household"
         ? (base?.serves_guests ?? false)

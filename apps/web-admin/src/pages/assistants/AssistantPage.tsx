@@ -68,6 +68,12 @@ export type AssistantPageProps = {
   onChangedChange?: (changed: boolean) => void;
   /** Raise this number to ask the page to save, as if Save was pressed. */
   saveRequest?: number;
+  /**
+   * A member's own assistant: it belongs to the member, and the AI provider,
+   * model and voice are left out (the server refuses those lists to a member
+   * and fills the provider and model itself).
+   */
+  member?: boolean;
 };
 
 // The "Belongs to" select needs a value for the household.
@@ -87,6 +93,7 @@ export function AssistantPage({
   onDiscarded,
   onChangedChange,
   saveRequest = 0,
+  member = false,
 }: AssistantPageProps) {
   const [providers, setProviders] = useState<AiProvider[]>([]);
   const [modules, setModules] = useState<AssistantModule[]>([]);
@@ -101,6 +108,7 @@ export function AssistantPage({
   const [voicesAttempt, setVoicesAttempt] = useState(0);
 
   useEffect(() => {
+    if (member) return;
     let current = true;
     setVoicesProblem("");
     speechApi
@@ -117,14 +125,14 @@ export function AssistantPage({
     return () => {
       current = false;
     };
-  }, [speechApi, voicesAttempt]);
+  }, [speechApi, voicesAttempt, member]);
 
   useEffect(() => {
     let current = true;
     setLoadProblem("");
     // The voice list is not here: a failed one only touches the voice selector.
     Promise.all([
-      aiProvidersApi.list(),
+      member ? Promise.resolve([]) : aiProvidersApi.list(),
       assistantsApi.modules(),
       assistantsApi.people(),
       assistantsApi.devices(),
@@ -146,7 +154,7 @@ export function AssistantPage({
     return () => {
       current = false;
     };
-  }, [aiProvidersApi, assistantsApi, attempt]);
+  }, [aiProvidersApi, assistantsApi, attempt, member]);
 
   if (loadProblem)
     return (
@@ -178,6 +186,7 @@ export function AssistantPage({
       onDiscarded={onDiscarded}
       onChangedChange={onChangedChange}
       saveRequest={saveRequest}
+      member={member}
     />
   );
 }
@@ -199,6 +208,7 @@ function AssistantForm(props: {
   onDiscarded?: () => void;
   onChangedChange?: (changed: boolean) => void;
   saveRequest: number;
+  member: boolean;
 }) {
   const {
     assistantsApi,
@@ -210,10 +220,17 @@ function AssistantForm(props: {
     people,
     devices,
     voices,
+    member,
   } = props;
-  const [saved, setSaved] = useState<NewAssistant>(
-    () => assistant ?? newAssistantDraft(providers),
-  );
+  const [saved, setSaved] = useState<NewAssistant>(() => {
+    if (assistant) return assistant;
+    const blank = newAssistantDraft(providers);
+    // A member's new assistant is their own: the list holds only the member.
+    const self = people[0];
+    return member && self
+      ? { ...blank, owner: { kind: "person", personId: self.personId } }
+      : blank;
+  });
   const [draft, setDraft] = useState<NewAssistant>(saved);
   const [phrase, setPhrase] = useState("");
   const [saving, setSaving] = useState(false);
@@ -241,7 +258,7 @@ function AssistantForm(props: {
     });
   }
   const ownerOptions = [
-    { value: HOUSEHOLD_OWNER, label: "Household" },
+    ...(member ? [] : [{ value: HOUSEHOLD_OWNER, label: "Household" }]),
     ...people.map((one) => ({ value: one.personId, label: one.email })),
   ];
   // A stored owner who is no longer listed stays visible, as it is.
@@ -279,7 +296,8 @@ function AssistantForm(props: {
   };
 
   const save = async () => {
-    const stopped = draftProblem(draft, saved);
+    // A member picks no provider or model: the server fills them.
+    const stopped = draftProblem(draft, member ? undefined : saved);
     if (stopped) {
       setProblem(stopped);
       return;
@@ -384,33 +402,35 @@ function AssistantForm(props: {
                 </div>
               </SettingsField>
             </SettingsLine>
-            <SettingsLine>
-              <VoiceSelector
-                speechApi={speechApi}
-                voices={voices}
-                listProblem={props.voicesProblem}
-                onRetryList={props.onRetryVoices}
-                voiceId={draft.voice}
-                language={draft.language}
-                favourites={favourites}
-                onFavouriteChange={setFavourite}
-                onChoose={(voice) => change({ voice: voice.voiceId })}
-              />
-              {/* The selector has no place for "no voice of its own", so this stands beside it. */}
-              {draft.voice === null ? (
-                <span className="type-caption text-text-3">
-                  Using the household voice.
-                </span>
-              ) : (
-                <Button
-                  size="small"
-                  className="self-start"
-                  onClick={() => change({ voice: null })}
-                >
-                  Use the household voice
-                </Button>
-              )}
-            </SettingsLine>
+            {member ? null : (
+              <SettingsLine>
+                <VoiceSelector
+                  speechApi={speechApi}
+                  voices={voices}
+                  listProblem={props.voicesProblem}
+                  onRetryList={props.onRetryVoices}
+                  voiceId={draft.voice}
+                  language={draft.language}
+                  favourites={favourites}
+                  onFavouriteChange={setFavourite}
+                  onChoose={(voice) => change({ voice: voice.voiceId })}
+                />
+                {/* The selector has no place for "no voice of its own", so this stands beside it. */}
+                {draft.voice === null ? (
+                  <span className="type-caption text-text-3">
+                    Using the household voice.
+                  </span>
+                ) : (
+                  <Button
+                    size="small"
+                    className="self-start"
+                    onClick={() => change({ voice: null })}
+                  >
+                    Use the household voice
+                  </Button>
+                )}
+              </SettingsLine>
+            )}
             <SettingsLine>
               <Select
                 label="Language"
@@ -432,48 +452,50 @@ function AssistantForm(props: {
             </SettingsLine>
           </SettingsGroup>
 
-          <SettingsGroup heading="Brain">
-            {usable.length === 0 ? (
+          {member ? null : (
+            <SettingsGroup heading="Brain">
+              {usable.length === 0 ? (
+                <SettingsLine>
+                  <Banner kind="warning">
+                    No AI provider is set up. Set one up on AI providers first.
+                  </Banner>
+                </SettingsLine>
+              ) : (
+                <SettingsLine>
+                  <Select
+                    label="Provider"
+                    options={providerOptions}
+                    value={draft.providerName ?? undefined}
+                    changed={draft.providerName !== saved.providerName}
+                    onValueChange={(value) => {
+                      const provider = providers.find(
+                        (one) => one.providerName === value,
+                      );
+                      // A model belongs to its provider: a new provider starts with none chosen.
+                      if (provider)
+                        change({
+                          providerName: provider.providerName,
+                          modelName: "",
+                        });
+                    }}
+                  />
+                </SettingsLine>
+              )}
               <SettingsLine>
-                <Banner kind="warning">
-                  No AI provider is set up. Set one up on AI providers first.
-                </Banner>
-              </SettingsLine>
-            ) : (
-              <SettingsLine>
-                <Select
-                  label="Provider"
-                  options={providerOptions}
-                  value={draft.providerName ?? undefined}
-                  changed={draft.providerName !== saved.providerName}
-                  onValueChange={(value) => {
-                    const provider = providers.find(
-                      (one) => one.providerName === value,
-                    );
-                    // A model belongs to its provider: a new provider starts with none chosen.
-                    if (provider)
-                      change({
-                        providerName: provider.providerName,
-                        modelName: "",
-                      });
-                  }}
+                <ModelSelector
+                  key={draft.providerName ?? ""}
+                  aiProvidersApi={aiProvidersApi}
+                  provider={providers.find(
+                    (one) => one.providerName === draft.providerName,
+                  )}
+                  modelName={draft.modelName}
+                  favourites={favourites}
+                  onFavouriteChange={setFavourite}
+                  onChoose={(modelName) => change({ modelName })}
                 />
               </SettingsLine>
-            )}
-            <SettingsLine>
-              <ModelSelector
-                key={draft.providerName ?? ""}
-                aiProvidersApi={aiProvidersApi}
-                provider={providers.find(
-                  (one) => one.providerName === draft.providerName,
-                )}
-                modelName={draft.modelName}
-                favourites={favourites}
-                onFavouriteChange={setFavourite}
-                onChoose={(modelName) => change({ modelName })}
-              />
-            </SettingsLine>
-          </SettingsGroup>
+            </SettingsGroup>
+          )}
 
           <SettingsGroup
             heading="Abilities"
