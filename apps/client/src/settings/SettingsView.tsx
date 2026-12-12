@@ -240,6 +240,19 @@ export function SettingsView({
         {settings.saveError ? (
           <Banner kind="error">Your changes were not saved. Try again.</Banner>
         ) : null}
+        {settings.waiting.length > 0 ? (
+          <Banner kind="warning">
+            Waiting to send:{" "}
+            {settings.waiting
+              .map(
+                (key) =>
+                  settingDefinitions.find((d) => d.setting_key === key)
+                    ?.label ?? key,
+              )
+              .join(", ")}
+            . Sent when the server can be reached.
+          </Banner>
+        ) : null}
         {settings.notSaved.map((entry) => {
           const settingKey = entry.change.setting_key;
           const definition = settingDefinitions.find(

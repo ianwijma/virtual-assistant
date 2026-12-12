@@ -62,9 +62,60 @@ it("reads only the settings of this device", async () => {
     ],
   }));
 
-  expect(await bridgeSettingsStore(bridge, thisDevice).load()).toEqual([
-    { setting_key: "density", value: "roomy", version: 2 },
+  const loaded = await bridgeSettingsStore(bridge, thisDevice).load();
+  // Written values keep their version; the rest show their default, no version.
+  expect(loaded.find((s) => s.setting_key === "density")).toEqual({
+    setting_key: "density",
+    value: "roomy",
+    version: 2,
+  });
+  expect(loaded.find((s) => s.setting_key === "other_sounds")).toEqual({
+    setting_key: "other_sounds",
+    value: true,
+  });
+  expect(loaded.find((s) => s.setting_key === "glass_level")?.value).toBe(
+    "clear",
+  );
+});
+
+it("waits for the device before it saves", async () => {
+  const sent: unknown[] = [];
+  const bridge = {
+    async request(_type: string, body: { changes: { owner: unknown }[] }) {
+      sent.push(body.changes[0].owner);
+      return {
+        type: "reply",
+        id: 1,
+        re: 1,
+        body: {
+          results: [
+            {
+              owner: thisDevice,
+              setting_key: "density",
+              outcome: { type: "waiting" },
+            },
+          ],
+        },
+      };
+    },
+  } as unknown as Bridge;
+  let known!: (owner: typeof thisDevice) => void;
+  const store = bridgeSettingsStore(
+    bridge,
+    new Promise<typeof thisDevice>((resolve) => {
+      known = resolve;
+    }),
+  );
+
+  const saving = store.save([
+    { change: "c1", setting_key: "density", value: "roomy" },
   ]);
+  await Promise.resolve();
+  expect(sent).toEqual([]);
+  known(thisDevice);
+  const outcome = await saving;
+  expect(sent).toEqual([thisDevice]);
+  expect(outcome.waiting).toEqual(["density"]);
 });
 
 it("sends one batch and maps each result", async () => {
