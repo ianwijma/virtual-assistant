@@ -6,11 +6,17 @@ use ts_rs::TS;
 use crate::envelope::Message;
 use crate::ids::PersonId;
 
+/// The id of one speaker chip the server sent a device. A report names the chip it is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+pub struct SpeakerChipId(#[ts(type = "number")] pub u64);
+
 /// Server to device: for the current turn, the voice was recognised as this person.
 /// The device shows the person's chip and takes their accent for as long as the
 /// conversation lasts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SpeakerRecognised {
+    /// The id of this chip. A touch on it reports this id.
+    pub chip: SpeakerChipId,
     /// The person who was recognised.
     pub person: PersonId,
     /// The person's name. Absent when nobody has set one.
@@ -43,8 +49,10 @@ impl Message for SpeakerGuest {
 /// Device to server: a touch on the chip says the voice was taken for the wrong
 /// person. It does not say who it was.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct ReportWrongMatch {}
+pub struct ReportWrongMatch {
+    /// The chip that was touched.
+    pub chip: SpeakerChipId,
+}
 
 impl Message for ReportWrongMatch {
     const TYPE: &'static str = "speaker.wrong_match";

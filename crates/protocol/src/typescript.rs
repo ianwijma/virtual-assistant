@@ -150,6 +150,7 @@ pub fn protocol_ts() -> String {
     o.message::<call::MuteCall>();
     o.message::<call::EndCall>();
     // Speaker.
+    o.plain::<speaker::SpeakerChipId>();
     o.message::<speaker::SpeakerRecognised>();
     o.message::<speaker::SpeakerGuest>();
     o.message::<speaker::ReportWrongMatch>();

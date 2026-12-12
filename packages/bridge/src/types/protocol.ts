@@ -728,7 +728,13 @@ muted: boolean, };
 
 export type EndCall = Record<string, never>;
 
+export type SpeakerChipId = number;
+
 export type SpeakerRecognised = { 
+/**
+ * The id of this chip. A touch on it reports this id.
+ */
+chip: SpeakerChipId, 
 /**
  * The person who was recognised.
  */
@@ -749,7 +755,11 @@ accent?: unknown, };
 
 export type SpeakerGuest = Record<string, never>;
 
-export type ReportWrongMatch = Record<string, never>;
+export type ReportWrongMatch = { 
+/**
+ * The chip that was touched.
+ */
+chip: SpeakerChipId, };
 
 export type RecordingKind = { "kind": "wake_word", 
 /**
