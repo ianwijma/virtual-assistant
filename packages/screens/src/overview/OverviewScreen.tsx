@@ -91,7 +91,10 @@ export function OverviewScreen({
         onClick={() => {}}
         section={sectionNames[notification.section]}
         onAcknowledge={
-          onAcknowledge && !notification.needs_answer
+          onAcknowledge &&
+          !notification.needs_answer &&
+          (notification.owner.type === "household" ||
+            notification.owner.person === personId)
             ? () => onAcknowledge(notification.notification_id)
             : undefined
         }
