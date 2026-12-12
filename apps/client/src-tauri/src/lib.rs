@@ -13,6 +13,8 @@ mod figures;
 mod storage;
 mod stored_server;
 // Only a desktop starts the timers runner.
+#[cfg(desktop)]
+mod listening;
 #[cfg_attr(not(desktop), allow(dead_code))]
 mod timers;
 #[cfg(desktop)]
