@@ -275,14 +275,21 @@ Admin pages: a member's own things (suggested answers):
 Admin pages: people and devices (suggested answers and readings):
 
 89. Reading: the admin panel has no screen for a code from a signed-in
-    device; the client apps show it, and only while it can still be
-    claimed. The people and devices package proves
+    device; the owner describes only codes an admin generates. Whether a
+    client app shows a code from a signed-in device is a question for the
+    client packages. The people and devices package proves
     `signin.code_for_device` in its end-to-end test only.
     Feedback (owner, 2026-12-12): "A code is single use only. So once
     signed in, it's not needed anymore. So we don't need to show it
     anywhere"
     Feedback (owner, 2026-12-12): "We only show the code to ones still
     active to be claimed, so we don't show it after it's claimed"
+    Feedback (owner, 2026-12-12): "in the admin panel, you are able to
+    generate a device code, right? Then it's visible on the generator
+    because I don't know how else you hand it out, right? Then you give
+    it to a device or to a person for their device. They register their
+    device, the code is used, and then it's never shown again because it
+    is used."
     (from 2. Next) [web admin], [pairing]
 
 ## 1. Now

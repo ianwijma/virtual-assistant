@@ -108,7 +108,12 @@ export function PersonPage(props: PersonPageProps) {
         setAccent(found);
         setAccentRead(true);
       },
-      () => mounted.current && setAccentFailed(true),
+      () => {
+        if (!mounted.current) return;
+        setAccentFailed(true);
+        // A click on Accent before the read settled leaves the editor, not a blank page.
+        setEditingAccent(false);
+      },
     );
     api.listOwnedAssistants(person).then(
       (names) => mounted.current && setAssistants(names),

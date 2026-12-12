@@ -119,6 +119,9 @@ Status: agreed.
 - **A sign-in code or invite code is shown only while it can still be
   claimed.** Once it is claimed, or has run out, it is shown nowhere: not
   in the sheet and not in the "Invites" group.
+- **The admin panel shows a code where the admin generates it,** so the
+  admin can hand it to a person or type it on a device. Once the code is
+  used it is never shown again (decision 1516).
 - **The pictures of a gallery change every 5 minutes at first,** set per
   gallery from one minute to a day. Photos in the common formats can be
   added; they are scaled down and cropped to fill the screen, with the

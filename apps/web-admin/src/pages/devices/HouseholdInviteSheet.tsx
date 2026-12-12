@@ -1,8 +1,9 @@
 import { Banner, Button, Code, Field, Sheet } from "@heem/ui";
-import type { ListedInvite } from "@heem/bridge";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { DevicesApi } from "./api";
 import { problemLine, SheetOverlay } from "./SheetOverlay";
+
+const CHECK_MILLISECONDS = 3000;
 
 /** The server counts devices in an unsigned 32-bit number. */
 const MOST_DEVICES = 4294967295;
@@ -17,29 +18,41 @@ export function HouseholdInviteSheet(props: {
   onClose: () => void;
   /** An invite was made: the caller reloads its list. */
   onMade: () => void;
-  /**
-   * The open invites, as the list holds them. The server leaves out an invite
-   * that is used up, withdrawn or run out, so once the code has been in this
-   * list and is gone, the sheet closes: a code is shown only while it can
-   * still be claimed (decision 1515).
-   */
-  invites?: ListedInvite[];
 }) {
-  const { api, onClose, onMade, invites } = props;
+  const { api, onClose, onMade } = props;
   const [typedCount, setTypedCount] = useState("1");
   const [code, setCode] = useState<string>();
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
 
-  // The list may not hold the new code yet; only a code that was there and is gone has been claimed.
-  const seenInList = useRef(false);
-  const inList =
-    code !== undefined && invites?.some((one) => one.code === code);
+  // A code is shown only while it can still be claimed (decision 1515). The
+  // server leaves out an invite that is used up, withdrawn or run out, so the
+  // sheet asks the list itself, every few seconds, and closes on the first
+  // answer that no longer holds the code. A failed answer changes nothing.
   useEffect(() => {
-    if (invites === undefined || code === undefined) return;
-    if (inList) seenInList.current = true;
-    else if (seenInList.current) onClose();
-  }, [invites, code, inList, onClose]);
+    if (code === undefined) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      timer = setTimeout(() => {
+        api.listInvites().then(
+          (listed) => {
+            if (stopped) return;
+            if (listed.some((one) => one.code === code)) check();
+            else onClose();
+          },
+          () => {
+            if (!stopped) check();
+          },
+        );
+      }, CHECK_MILLISECONDS);
+    };
+    check();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [api, code, onClose]);
 
   const count = Number(typedCount);
   const valid = Number.isInteger(count) && count >= 1 && count <= MOST_DEVICES;
