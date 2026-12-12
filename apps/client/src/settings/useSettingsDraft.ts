@@ -66,13 +66,20 @@ export function useSettingsDraft(
     setSaving(true);
     setSaveError(false);
     try {
-      const sent = buildChanges(saved, draft);
-      const outcome = await store.save(sent);
+      const all = buildChanges(saved, draft);
+      const outcome = await store.save(all);
+      // Changes the store did not get through stay in the draft, to retry.
+      const unsent = new Set(outcome.unsent);
+      const sent = all.filter((change) => !unsent.has(change.change));
       const next = applyOutcome(saved, sent, outcome);
       setSaved(next.saved);
       // A change made while the save was in flight stays in the draft.
       setDraft((latest) => draftAfterSave(sent, latest));
       setNotSaved((before) => mergeNotSaved(before, next.notSaved));
+      if (unsent.size > 0) {
+        setSaveError(true);
+        return false;
+      }
       return true;
     } catch {
       // The draft stays as it was.

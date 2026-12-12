@@ -133,6 +133,7 @@ export function SettingsView({
     if (settingKey in settings.draft) return settings.draft[settingKey];
     return (
       settings.saved.find((saved) => saved.setting_key === settingKey)?.value ??
+      settingDefinitions.find((d) => d.setting_key === settingKey)?.starts_as ??
       false
     );
   };

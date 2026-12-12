@@ -51,6 +51,8 @@ export type SaveOutcome = {
   refused: RefusedSetting[];
   /** The ids of the changes the person may not make. */
   denied: string[];
+  /** The ids of the changes not sent, or not answered: they stay in the draft. */
+  unsent?: string[];
 };
 
 export interface SettingsStore {
@@ -86,11 +88,11 @@ export const settingDefinitions: SettingDefinition[] = [
     description: "Follow the device, or always light or dark.",
     group_id: "look",
     choices: [
-      { value: "device", label: "Follow device" },
+      { value: "follow_device", label: "Follow device" },
       { value: "light", label: "Light" },
       { value: "dark", label: "Dark" },
     ],
-    starts_as: "device",
+    starts_as: "follow_device",
   },
   {
     setting_key: "density",
