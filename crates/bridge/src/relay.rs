@@ -744,10 +744,13 @@ impl RelayCore {
         let mut incoming = connection.incoming();
         let key = self.verified_key();
 
+        let mut hello_generation = 0;
         let hello = {
             let mut state = lock(&self.state);
             if state.attempt == attempt {
                 let id = state.wire_ids.next();
+                // The generation of the credential the hello carries.
+                hello_generation = state.sign_in_generation;
                 Some(Envelope::new(
                     id,
                     &Hello {
@@ -832,7 +835,7 @@ impl RelayCore {
             self.session_started(&connection, session_id);
         }
         let mut sync_run = SyncRun {
-            generation: lock(&self.state).sign_in_generation,
+            generation: hello_generation,
             ..SyncRun::default()
         };
         let mut outbox_check = Delay::new(self.outbox_interval);
