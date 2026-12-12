@@ -728,6 +728,39 @@ muted: boolean, };
 
 export type EndCall = Record<string, never>;
 
+export type SpeakerChipId = number;
+
+export type SpeakerRecognised = { 
+/**
+ * The id of this chip. A touch on it reports this id.
+ */
+chip: SpeakerChipId, 
+/**
+ * The person who was recognised.
+ */
+person: PersonId, 
+/**
+ * The person's name. Absent when nobody has set one.
+ */
+name?: string, 
+/**
+ * The person has a photo. The device fetches it with `GET /people/{person_id}/photo`.
+ */
+has_photo: boolean, 
+/**
+ * The person's `accent` setting, as the settings carry it. Absent when the person
+ * has set none: the device keeps its own.
+ */
+accent?: unknown, };
+
+export type SpeakerGuest = Record<string, never>;
+
+export type ReportWrongMatch = { 
+/**
+ * The chip that was touched.
+ */
+chip: SpeakerChipId, };
+
 export type RecordingKind = { "kind": "wake_word", 
 /**
  * The phrase that was said.
@@ -1327,6 +1360,10 @@ person: PersonId,
  */
 email: string, 
 /**
+ * The person's name, when one is set.
+ */
+name?: string, 
+/**
  * What the person may do.
  */
 role: Role, 
@@ -1898,6 +1935,16 @@ person: PersonId,
  * The new role.
  */
 role: Role, };
+
+export type SetPersonName = { 
+/**
+ * The person.
+ */
+person: PersonId, 
+/**
+ * The name. Blank clears it.
+ */
+name: string, };
 
 export type RemovePerson = { 
 /**
@@ -2711,6 +2758,9 @@ export type Messages = {
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
+  "speaker.recognised": SpeakerRecognised,
+  "speaker.guest": SpeakerGuest,
+  "speaker.wrong_match": ReportWrongMatch,
   "enrolment.submit": Submit,
   "enrolment.done": Done,
   "enrolment.refused": EnrolmentRefused,
@@ -2786,6 +2836,7 @@ export type Messages = {
   "people.list_removed": ListRemovedPeople,
   "people.removed_list": RemovedPeopleListed,
   "people.set_role": SetPersonRole,
+  "people.set_name": SetPersonName,
   "people.remove": RemovePerson,
   "people.restore": RestorePerson,
   "people.changed": PersonChanged,

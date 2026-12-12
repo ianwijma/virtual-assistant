@@ -191,7 +191,7 @@ impl Identity {
 
     /// Apply a change to a person in one transaction. `takes_admin_away` says the
     /// change would leave the person without admin rights.
-    fn change_person(
+    pub(super) fn change_person(
         &self,
         id: &PersonId,
         takes_admin_away: bool,

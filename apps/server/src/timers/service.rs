@@ -30,9 +30,11 @@ use serde::Serialize;
 
 use super::copies::RingSettler;
 use super::edits::Edit;
+use super::running_items::RunningTimerItems;
 use super::store::SqliteTimerStore;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
+use crate::notifications::RingSiblings;
 
 /// How long after a start the server holds back the occurrences that fell due
 /// while it was down, in milliseconds.
@@ -89,8 +91,17 @@ pub struct TimerService {
     notifications: Arc<dyn NotificationSender>,
     copies: Arc<dyn TimerCopyHolders>,
     settler: Option<Arc<dyn RingSettler>>,
+    /// Posts the "being worked on" item of a running timer, when set.
+    running_items: Option<Arc<dyn RunningTimerItems>>,
+    /// The item of each running timer that has one.
+    posted_items: Mutex<HashMap<TimerId, NotificationId>>,
+    /// Occurrences whose every send failed: how often, and the earliest next try.
+    send_failures: Mutex<HashMap<Occurrence, (u32, Timestamp)>>,
     started_at: Timestamp,
     ticking: AtomicBool,
+    /// Whether the first tick has put the notifications in step with the
+    /// book, after a stop that may have ended halfway.
+    caught_up: AtomicBool,
 }
 
 /// A `timer.*` event of the server's own, on the timer's record.
@@ -141,6 +152,7 @@ impl TimerService {
     ) -> Result<Self, PortError> {
         let store = SqliteTimerStore::new(db, clock.clone());
         let records = store.load()?;
+        let posted_items = store.load_running_items()?.into_iter().collect();
         Ok(Self {
             book: Mutex::new(TimerBook::restore(Box::new(new_id), records)),
             in_flight: Mutex::new(HashMap::new()),
@@ -153,8 +165,18 @@ impl TimerService {
             notifications,
             copies: Arc::new(NoOwnCopies),
             settler: None,
+            running_items: None,
+            posted_items: Mutex::new(posted_items),
+            send_failures: Mutex::new(HashMap::new()),
             ticking: AtomicBool::new(false),
+            caught_up: AtomicBool::new(false),
         })
+    }
+
+    /// Say how to show a running timer as a "being worked on" item.
+    pub fn with_running_items(mut self, running_items: Arc<dyn RunningTimerItems>) -> Self {
+        self.running_items = Some(running_items);
+        self
     }
 
     /// Say which devices hold their own copy: no ring is queued for them.
@@ -221,12 +243,12 @@ impl TimerService {
     /// (`hub_accepted`). Never consumes the message. True when a stop was
     /// stored, so the caller wakes the followers.
     pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) -> bool {
-        if !hub_accepted {
-            return false;
-        }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
             return false;
         };
+        if !hub_accepted {
+            return false;
+        }
         if !matches!(acted.action, NotificationAction::Acknowledge) {
             return false;
         }
@@ -243,12 +265,19 @@ impl TimerService {
         }
         let mut book = live.clone();
         let mut events = Events::new();
-        if !acknowledge_in(&mut book, &acted.notification_id, now, &mut events) {
+        let Some(others) = acknowledge_in(&mut book, &acted.notification_id, now, &mut events)
+        else {
             return false;
-        }
+        };
         // A failure is logged by `commit`, and the book stays as it was.
-        self.commit(&mut live, book, &events)
-            .is_ok_and(|appended| any_stored(&appended))
+        let appended = self.commit(&mut live, book, &events);
+        drop(live);
+        // The other rings of the occurrence are settled in the hub, with the
+        // book unlocked.
+        if appended.is_ok() {
+            self.settle(&others);
+        }
+        appended.is_ok_and(|appended| any_stored(&appended))
     }
 
     /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,
@@ -676,6 +705,9 @@ impl TimerService {
         }
         let mut stored_events = false;
         let _guard = TickGuard(&self.ticking);
+        if !self.caught_up.swap(true, Ordering::AcqRel) {
+            self.catch_up();
+        }
         let now = self.clock.now();
         self.early_acks
             .lock()
@@ -684,6 +716,11 @@ impl TimerService {
         let waiting = now.0 < self.started_at.0.saturating_add(RESTART_WAIT_MS);
         let plans: Vec<(Timer, RingPlan)> = {
             let book = self.book.lock().unwrap();
+            // A back-off ends with its occurrence: the timer is gone or moved on.
+            self.send_failures
+                .lock()
+                .unwrap()
+                .retain(|(id, due), _| book.get(id).is_some_and(|t| t.next_due_at == Some(*due)));
             book.due(now)
                 .into_iter()
                 .filter(|timer| {
@@ -713,6 +750,16 @@ impl TimerService {
                 continue;
             }
             let occurrence = (timer.id.clone(), due_at);
+            // Every send failed before: wait until the next try.
+            if self
+                .send_failures
+                .lock()
+                .unwrap()
+                .get(&occurrence)
+                .is_some_and(|(_, next_try)| now.0 < next_try.0)
+            {
+                continue;
+            }
             let claimed = {
                 let book = self.book.lock().unwrap();
                 let current = book
@@ -756,6 +803,7 @@ impl TimerService {
                 RingPlan::Person(person) => vec![(SendTarget::Person(person.0), None)],
             };
             let mut rings = Vec::new();
+            let mut send_failed = false;
             for (target, device) in targets {
                 // A report, a stop or a cancel accepted during an earlier send
                 // ends the occurrence: no further target is sent it. What was
@@ -786,14 +834,138 @@ impl TimerService {
                         rang_at: now,
                         settled_at: None,
                     }),
-                    Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
+                    // Logged on the first failure and at each retry, not every second.
+                    Err(error) => {
+                        send_failed = true;
+                        tracing::error!("cannot ring timer {}: {error}", timer.id.0);
+                    }
                 }
             }
+            self.note_send_result(&occurrence, rings.is_empty() && send_failed, now);
+            let sent: Vec<NotificationId> = rings
+                .iter()
+                .map(|ring| ring.notification_id.clone())
+                .collect();
             let (to_settle, stored) = self.record_rings(&timer, occurrence, rings, now);
             stored_events |= stored;
             self.settle(&to_settle);
+            // A ring snoozed before the others were recorded is passed on now.
+            if let Some(settler) = &self.settler
+                && let Some(snoozed) = sent.iter().find(|n| settler.snoozed_until(n).is_some())
+            {
+                settler.snooze_siblings(snoozed);
+            }
         }
+        self.reconcile_running_items();
         stored_events
+    }
+
+    /// Once after a start: settle in the hub the rings the book holds as
+    /// settled (a stop may have ended before the other rings were settled),
+    /// and remove running-timer items the book does not know (one may have
+    /// been posted before its row was saved).
+    fn catch_up(&self) {
+        if let Some(settler) = &self.settler {
+            let rings = self.book.lock().unwrap().export().rings;
+            let mut settled: Vec<NotificationId> = rings
+                .iter()
+                .filter(|ring| ring.settled_at.is_some())
+                .map(|ring| ring.notification_id.clone())
+                .filter(|notification| settler.is_open(notification))
+                .collect();
+            // An open ring the book does not know: its timer was cancelled or
+            // its ring never recorded before the server stopped.
+            settled.extend(settler.open_rings().into_iter().filter(|notification| {
+                !rings
+                    .iter()
+                    .any(|ring| &ring.notification_id == notification)
+            }));
+            self.settle(&settled);
+        }
+        if let Some(items) = &self.running_items {
+            let orphans: Vec<NotificationId> = {
+                let posted = self.posted_items.lock().unwrap();
+                items
+                    .posted()
+                    .into_iter()
+                    .filter(|notification| !posted.values().any(|known| known == notification))
+                    .collect()
+            };
+            for orphan in orphans {
+                items.remove(&orphan);
+            }
+        }
+    }
+
+    /// Remember that every send of an occurrence failed, with a doubling wait
+    /// (1 s, capped at 60 s) before the next try; or forget the failures when
+    /// it did not fail.
+    fn note_send_result(&self, occurrence: &Occurrence, all_failed: bool, now: Timestamp) {
+        let mut failures = self.send_failures.lock().unwrap();
+        if !all_failed {
+            failures.remove(occurrence);
+            return;
+        }
+        let count = failures.get(occurrence).map_or(0, |(count, _)| *count) + 1;
+        let wait_ms = 1_000_i64
+            .saturating_mul(1_i64 << (count - 1).min(6))
+            .min(60_000);
+        failures.insert(
+            occurrence.clone(),
+            (count, Timestamp(now.0.saturating_add(wait_ms))),
+        );
+    }
+
+    /// Make the "being worked on" items match the running timers: post one for
+    /// each timer or paused timer without one, remove the item of each timer
+    /// that is no longer running. Never called with the book locked.
+    fn reconcile_running_items(&self) {
+        let Some(items) = &self.running_items else {
+            return;
+        };
+        let wanted: Vec<Timer> = self
+            .book
+            .lock()
+            .unwrap()
+            .export()
+            .timers
+            .into_iter()
+            .filter(|timer| {
+                timer.kind == TimerKind::Timer
+                    && matches!(timer.state, TimerState::Running | TimerState::Paused)
+            })
+            .collect();
+        let gone: Vec<(TimerId, NotificationId)> = {
+            let posted = self.posted_items.lock().unwrap();
+            posted
+                .iter()
+                .filter(|(id, _)| !wanted.iter().any(|timer| &timer.id == *id))
+                .map(|(id, notification)| (id.clone(), notification.clone()))
+                .collect()
+        };
+        for (id, notification) in gone {
+            items.remove(&notification);
+            if let Err(error) = self.store.delete_running_item(&id) {
+                tracing::error!("cannot forget the running item of timer {}: {error}", id.0);
+            }
+            self.posted_items.lock().unwrap().remove(&id);
+        }
+        for timer in wanted {
+            if self.posted_items.lock().unwrap().contains_key(&timer.id) {
+                continue;
+            }
+            let notification = items.post(&timer);
+            if let Err(error) = self.store.insert_running_item(&timer.id, &notification) {
+                tracing::error!(
+                    "cannot save the running item of timer {}: {error}",
+                    timer.id.0
+                );
+            }
+            self.posted_items
+                .lock()
+                .unwrap()
+                .insert(timer.id.clone(), notification);
+        }
     }
 
     /// Record the rings a tick sent for a claimed occurrence, and release the
@@ -870,29 +1042,42 @@ impl TimerService {
             Events::new()
         };
         // An acknowledgment that came before its record is applied now.
+        let mut others = Vec::new();
         for notification in &early {
-            acknowledge_in(&mut book, notification, now, &mut events);
+            others.extend(
+                acknowledge_in(&mut book, notification, now, &mut events).unwrap_or_default(),
+            );
         }
         // A failure is logged by `commit`, and the book stays as it was.
-        let stored_events = self
-            .commit(&mut live, book, &events)
-            .is_ok_and(|appended| any_stored(&appended));
-        (Vec::new(), stored_events)
+        let committed = self.commit(&mut live, book, &events);
+        let stored_events = committed
+            .as_ref()
+            .is_ok_and(|appended| any_stored(appended));
+        // The other rings of an acknowledged occurrence are settled in the hub.
+        (
+            if committed.is_ok() {
+                others
+            } else {
+                Vec::new()
+            },
+            stored_events,
+        )
     }
 }
 
 /// Apply an acknowledged ring notification to a staged book, and add the
-/// `timer.stopped` it calls for to `events`. False when the notification is
-/// not an open ring of the book.
+/// `timer.stopped` it calls for to `events`. The other open rings of the same
+/// occurrence are settled with it. Returns their notifications, for the
+/// notification service to settle; None when the notification is not an open
+/// ring of the book.
 fn acknowledge_in(
     book: &mut TimerBook,
     notification: &NotificationId,
     now: Timestamp,
     events: &mut Events,
-) -> bool {
-    let Some(acknowledged) = book.acknowledged(notification, now) else {
-        return false;
-    };
+) -> Option<Vec<NotificationId>> {
+    let acknowledged = book.acknowledged(notification, now)?;
+    let others = book.settle_occurrence(&acknowledged.timer_id, acknowledged.due_at, now);
     if let (true, Some(timer)) = (acknowledged.stops, book.get(&acknowledged.timer_id)) {
         let stopped = TimerStopped {
             timer_id: wire_id(&acknowledged.timer_id),
@@ -904,7 +1089,7 @@ fn acknowledge_in(
             event(TIMER_STOPPED, &acknowledged.timer_id, None, &stopped),
         ));
     }
-    true
+    Some(others)
 }
 
 /// Clears the ticking flag when a tick ends, however it ends.
@@ -959,6 +1144,13 @@ fn port_error(error: TimerError) -> PortError {
     match error {
         TimerError::NotFound => PortError::not_found(error.to_string()),
         TimerError::Invalid(_) => PortError::refused(error.to_string()),
+    }
+}
+
+/// The notifications call this with their hub locked; it takes only the book.
+impl RingSiblings for TimerService {
+    fn open_siblings(&self, ring: &NotificationId) -> Vec<NotificationId> {
+        self.book.lock().unwrap().open_sibling_rings(ring)
     }
 }
 

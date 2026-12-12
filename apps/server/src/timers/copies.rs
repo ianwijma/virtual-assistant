@@ -1,10 +1,12 @@
 //! Which devices keep their own copy of the timers, and how the server settles a ring.
 
+use heem_core::notifications::hub::is_timer_ring;
 use heem_core::ports::permission::Actor;
 use heem_core::timers::TimerCopyHolders;
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::notifications::{
-    NotificationActed, NotificationAction, NotificationId, NotificationOwner,
+    NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
+    Section,
 };
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::OptionalExtension;
@@ -56,31 +58,69 @@ impl TimerCopyHolders for TableCopyHolders {
 pub trait RingSettler: Send + Sync {
     /// Acknowledge the notification, as its owner would.
     fn acknowledge(&self, notification: &NotificationId);
+    /// When the notification is snoozed until, if it is snoozed.
+    fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp>;
+    /// Pass the snooze of a ring on to the other open rings of its occurrence.
+    fn snooze_siblings(&self, ring: &NotificationId);
+    /// Whether the notification exists and is not settled.
+    fn is_open(&self, notification: &NotificationId) -> bool;
+    /// Every ring notification of a timer, alarm or reminder that is not settled.
+    fn open_rings(&self) -> Vec<NotificationId>;
 }
 
 impl RingSettler for NotificationService {
     fn acknowledge(&self, notification: &NotificationId) {
-        let Some(item) = self.notification(notification) else {
-            return;
-        };
-        let person = match item.owner {
-            NotificationOwner::Person { person } => Some(person),
-            NotificationOwner::Household => None,
-        };
-        let actor = Actor {
-            device: DeviceId(String::new()),
-            person,
-            role: None,
-        };
-        let acted = NotificationActed {
-            notification_id: notification.clone(),
-            action: NotificationAction::Acknowledge,
-        };
-        match Envelope::new(MessageId(0), &acted) {
-            Ok(envelope) => {
-                self.handle(&actor, &envelope);
-            }
-            Err(error) => tracing::error!("cannot settle a ring: {error}"),
+        act_as_owner(self, notification, NotificationAction::Acknowledge);
+    }
+
+    fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp> {
+        self.notification(notification)?.snoozed_until
+    }
+
+    fn snooze_siblings(&self, ring: &NotificationId) {
+        self.snooze_siblings_of(ring);
+    }
+
+    fn is_open(&self, notification: &NotificationId) -> bool {
+        self.notification(notification)
+            .is_some_and(|item| item.section != Section::Settled)
+    }
+
+    fn open_rings(&self) -> Vec<NotificationId> {
+        self.ids_where(|n| {
+            n.section != Section::Settled
+                && (is_timer_ring(n)
+                    || (n.kind == NotificationKind::Reminder && n.forwarded_from.is_none()))
+        })
+    }
+}
+
+/// Act on a notification as its owner would.
+pub(super) fn act_as_owner(
+    service: &NotificationService,
+    notification: &NotificationId,
+    action: NotificationAction,
+) {
+    let Some(item) = service.notification(notification) else {
+        return;
+    };
+    let person = match item.owner {
+        NotificationOwner::Person { person } => Some(person),
+        NotificationOwner::Household => None,
+    };
+    let actor = Actor {
+        device: DeviceId(String::new()),
+        person,
+        role: None,
+    };
+    let acted = NotificationActed {
+        notification_id: notification.clone(),
+        action,
+    };
+    match Envelope::new(MessageId(0), &acted) {
+        Ok(envelope) => {
+            service.handle(&actor, &envelope);
         }
+        Err(error) => tracing::error!("cannot act on a ring: {error}"),
     }
 }

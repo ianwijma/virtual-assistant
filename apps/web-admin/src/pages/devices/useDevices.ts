@@ -27,6 +27,8 @@ export function useDevices(
   enabled = true,
   /** True while the Devices destination is open: the lists reload every 5 seconds. */
   watching = false,
+  /** A member: only the devices list is read (the waiting list and invites are admin-only). */
+  member = false,
 ): DevicesState {
   const [devices, setDevices] = useState<ListedDevice[]>([]);
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
@@ -42,8 +44,8 @@ export function useDevices(
     const mine = loadId.current;
     return Promise.all([
       api.listDevices(),
-      api.listWaiting(),
-      api.listInvites(),
+      member ? Promise.resolve([]) : api.listWaiting(),
+      member ? Promise.resolve([]) : api.listInvites(),
     ]).then(
       ([listed, waitingListed, invitesListed]) => {
         if (mine !== loadId.current) return;
@@ -57,7 +59,7 @@ export function useDevices(
         setProblem(problemLine(error));
       },
     );
-  }, [api]);
+  }, [api, member]);
   const reload = useCallback(() => {
     void load();
   }, [load]);

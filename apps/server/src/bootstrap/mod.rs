@@ -279,6 +279,8 @@ fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
             if state.timers.tick().await {
                 state.connections.wake_all();
             }
+            // A snooze returns at the time the person chose, within a second.
+            state.notifications.return_due_snoozes();
         }
     })
 }

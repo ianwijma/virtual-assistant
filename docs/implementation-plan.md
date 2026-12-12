@@ -254,9 +254,10 @@ no shipped program constructs a fake, against
   to the two open questions on the catalogue and on entered input.
 - **Admin panel:** the features pages whose backend is built in this
   stage: wallpapers, backups, email and clipboard.
-- **Media:** a research thread on music from self-hosted media servers,
-  then a backend thread that builds the chosen integrations for the
-  cards' media player.
+- **Media:** the research is done (12 December 2026; see
+  [media sources](design/technical/media-sources.md)). The backend thread
+  "Media sources" builds OpenSubsonic, Jellyfin and YouTube search (video
+  only) for the cards' media player.
 - **Providers:** Claude Code and Codex, the cloud speech services.
 - **Running it:** Tailscale, updates and backups.
 - **Models and notices:** the local speech model and voice, downloaded
@@ -405,9 +406,10 @@ Each is also in [the open questions list](open-questions.md).
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
-- Reading: platforms other than the self-hosted servers, YouTube and
-  Spotify come to the media player after the first release (decisions
-  1207 and 1208 settle the rest). Also in [a2ui](design/technical/a2ui.md).
+- Reading: platforms other than the self-hosted servers, YouTube, Plex
+  and Spotify come to the media player after the first release, not in
+  it (decisions 1207, 1208 and 1522 to 1526 settle the rest). Also in
+  [a2ui](design/technical/a2ui.md).
 - Reading: a device that is not yet registered reads the rooms list
   only once its code or invite is accepted. Also in
   [pairing](design/technical/server/pairing.md).

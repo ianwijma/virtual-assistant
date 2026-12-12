@@ -9,5 +9,5 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use service::{DeviceSender, NotificationService};
+pub use service::{DeviceSender, NotificationService, RingSiblings};
 pub use store::SqliteNotificationStore;

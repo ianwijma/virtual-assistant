@@ -24,6 +24,7 @@ pub mod rooms;
 pub mod session;
 pub mod setup;
 pub mod signin;
+pub mod speaker;
 pub mod sync;
 pub mod timers;
 pub mod typescript;
