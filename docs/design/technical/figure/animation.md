@@ -328,7 +328,6 @@ Eight clips a figure. How the states use them:
 | Refusing | Stand, with a computed shake of the head | Sad |
 | Ringing | Stand, pointing at the timer's card, as in the rules above | Eyes between the card and the person |
 | Asleep | Asleep | Eyes closed |
-| Winding down | Wind down, then idle | Sleepy |
 
 The common tags take nothing extra: smile, sad, surprised and wink are
 expressions; laugh, nod, shake and eye-roll are computed; think reuses

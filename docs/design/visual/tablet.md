@@ -31,9 +31,11 @@ Status: agreed.
 - **The figure lives on the idle screen.** There is no written hint of
   how to call it, since a tablet can have several assistants, each with
   its own wake word.
-- **The conversation closes after 20 to 30 seconds without speech,** and
-  the idle screen returns. The time is set for the whole server, and
-  may also be set per device.
+- **The conversation closes** on End, a spoken end, or, for a wake-word
+  or typed conversation, a long silence or an answer with no keep-listening
+  tag, and the idle screen returns. The silence is set per household and
+  may be set per device. See
+  [summoning](../technical/voice/summoning.md#how-a-conversation-closes).
 - **When an assistant is active it stands on a stage.** See
   [assistant visuals](assistant-visuals.md).
 - **In the dark the tablet follows the light in the room, on one
@@ -88,9 +90,9 @@ Status: agreed.
   hours that can be set.
 - **For the dark, a tablet's settings hold which of the two screens is
   used and the hours.**
-- **The time before a conversation closes is 30 seconds at first.**
-- **The character shows that the conversation is about to close,** by
-  winding down.
+- **There is no winding down.** The character does not count down to a
+  close. See
+  [summoning](../technical/voice/summoning.md#how-a-conversation-closes).
 - **The shelf holds up to three glance bars, the most pressing ones:**
   alarms first, then urgent items such as approvals and notifications
   that need attention, then one or two household lists chosen for this
@@ -107,8 +109,9 @@ Status: agreed.
   on the chip with the name, or saying so, reports the match as wrong. It
   does not offer other people to choose from. See
   [speaker identification](../technical/voice/speaker-identification.md).
-- **No countdown is shown before a conversation closes.** The character
-  winding down is the sign.
+- **No countdown is shown.** Whether the character winds down is an
+  open question in
+  [summoning](../technical/voice/summoning.md#open-questions).
 - **A question to approve that is not answered** when the conversation
   stops counts silently as No if it is personal. Any other approval stays
   in Notifications, under what needs attention, until it is answered.

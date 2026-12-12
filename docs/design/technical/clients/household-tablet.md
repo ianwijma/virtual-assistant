@@ -110,19 +110,22 @@ and a column beside it for what was said and any card. The controls are
 Mute, Chat, End and the field to type. See
 [the clients](README.md).
 
-- **The conversation closes** after 30 seconds without speech, and the
-  idle screen returns. The time is set for the whole server, and may also
-  be set per device.
-- **No countdown is shown.** The character winds down before it closes.
+- **The conversation closes** when the person ends it with End, by a
+  spoken end, or, for a wake-word or typed conversation, by a long
+  silence or after an answer with no `[[listen]]` in "the assistant
+  decides" mode. The idle screen then returns. A call started with a
+  button closes only with End. See
+  [summoning](../voice/summoning.md#how-a-conversation-closes).
+- **No countdown is shown,** and the character does not wind down.
 - **The column is empty until something is said,** with one quiet line.
 - **A question to approve that is not answered** stays in Notifications,
   under what needs attention, when its sheet closes with the conversation.
   A personal approval asked in the conversation counts silently as No
   once the conversation stops. An admin approval is never asked on a
   household device. See [approvals](../server/approvals.md).
-- **Closing does not end the memory.** The assistant remembers the
-  conversation for the person who started it, for two minutes by default.
-  Guests share one memory. See [assistants](../voice/assistants.md).
+- **Closing ends the memory.** There is no two-minute memory after a
+  close. Guests share one memory while a conversation is open. See
+  [assistants](../voice/assistants.md).
 - **A recognised person** is named in a chip beside the assistant's name,
   and the accent changes to the person's own until the conversation ends.
   See [speaker identification](../voice/speaker-identification.md).

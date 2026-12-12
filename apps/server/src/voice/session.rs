@@ -1,5 +1,6 @@
 //! The voice loop of one device connection.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
@@ -57,6 +58,9 @@ pub struct VoiceSession {
     inputs: Mutex<mpsc::Sender<LoopInput>>,
     /// The device's reports: sound cannot crowd them out.
     reports: mpsc::UnboundedSender<LoopInput>,
+    /// The conversation is muted: the microphone's frames are dropped, so they
+    /// reach no turn.
+    muted: Arc<AtomicBool>,
 }
 
 impl VoiceSession {
@@ -94,12 +98,23 @@ impl VoiceSession {
         Self {
             inputs: Mutex::new(input_tx),
             reports: report_tx,
+            muted: Arc::new(AtomicBool::new(false)),
         }
     }
 
+    /// Share the flag that says the conversation is muted, which the server sets.
+    pub fn with_muted(mut self, muted: Arc<AtomicBool>) -> Self {
+        self.muted = muted;
+        self
+    }
+
     /// A binary message came from the device: a frame of microphone sound.
-    /// One that is not a frame, or does not fit in the queue, is dropped.
+    /// One that is not a frame, does not fit in the queue, or comes while the
+    /// conversation is muted, is dropped.
     pub fn on_binary(&self, bytes: &[u8]) {
+        if self.muted.load(Ordering::SeqCst) {
+            return;
+        }
         if let Ok(frame) = decode_microphone(bytes) {
             let _ = self
                 .inputs

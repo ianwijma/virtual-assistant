@@ -3,6 +3,7 @@
 //! and the timeout is only a guard against a hang.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -391,6 +392,29 @@ async fn a_spoken_request_is_answered_in_text_and_sound() {
 
     // The timeline is handed out once the request is finished.
     device.wait_for_timelines(1).await;
+}
+
+#[tokio::test]
+async fn sound_while_muted_reaches_no_turn_and_sound_after_unmuting_does() {
+    let muted = Arc::new(AtomicBool::new(true));
+    let mut device = device();
+    device.session = device.session.with_muted(muted.clone());
+    device.say(5);
+    // The loop's own first state may arrive; no text and no sound may.
+    while let Ok(Some(next)) =
+        tokio::time::timeout(Duration::from_millis(200), device.sent.recv()).await
+    {
+        device.seen.push(next);
+    }
+    assert!(
+        device.texts().is_empty() && binaries(&device.seen) == 0,
+        "a muted device's sound reached a turn"
+    );
+
+    muted.store(false, Ordering::SeqCst);
+    device.say(5);
+    device.wait_until(|seen| binaries(seen) == 4).await;
+    assert_eq!(device.texts()[0].append, "hello");
 }
 
 #[tokio::test]

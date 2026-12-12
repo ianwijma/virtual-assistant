@@ -165,8 +165,12 @@ with four fields:
 - A streamed reply is one line that grows piece by piece. The typed line
   comes back the same way, so that every device shows it.
 - `voice.state` carries the state of the device with the flags muted,
-  winding down and a notification arrived.
+  and a notification arrived.
 - `voice.closed` says the conversation has closed.
+- **A call has three messages from the device:** `call.start`, which names
+  the assistant, `call.mute`, with `muted` true or false, and `call.end`.
+  The server answers with `voice.state`, `voice.text` and `voice.closed`.
+  `call.end` sends `voice.closed`.
 - A conversation has no id of its own: a device is in one conversation at
   a time.
 - A device is not told that a tool is called: it sees the reply, and the
@@ -262,9 +266,9 @@ own.
   [speaker identification](../voice/speaker-identification.md).
 - **The state of the assistant,** such as listening, thinking or
   speaking, so that a device can show its character, and when a
-  conversation is about to close and has closed. The server decides
-  when a conversation closes, after a time without speech, 30 seconds at
-  first. The device shows no countdown. See
+  conversation has closed. A call started with a button closes only when
+  the person ends it; a wake-word or typed conversation also closes by a
+  long silence or a spoken end. See
   [character](../voice/character.md).
 - **Mute.** The person mutes the microphone on the device, and the
   character looks muted. The device tells the server, which holds mute

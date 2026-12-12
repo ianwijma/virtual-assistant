@@ -79,9 +79,8 @@ on the device. These are its inputs.
 
 | Input | Comes from |
 |---|---|
-| The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state", with a few flags: muted, winding down and a notification arrived |
+| The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state", with a few flags: muted and a notification arrived |
 | Muted | The person, with the Mute button. The character looks muted: it goes darker, as if the lights went off, and stands still. It does not change colour otherwise. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
-| Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
 | An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent as a tag event with the clause it stands in and its time within that clause. The device fires it by its own clock as the clause plays. The speech is never cut for a tag; the time comes from the voice's own timings, or from an estimate of the tag's place in the text when the voice gives none or the timings fail |
 | The recognised person | The server. See [speaker identification](speaker-identification.md) |
 | The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |

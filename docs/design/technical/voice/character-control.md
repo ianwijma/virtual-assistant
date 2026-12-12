@@ -406,8 +406,7 @@ This is answered in
 The character starts from the state of the device, which the server
 already sends, as in [character](character.md): idle, listening,
 thinking, speaking, follow-up, refusing and ringing, with the flags
-muted, winding down before a conversation closes, and a notification
-arrived. To these the device adds what it knows itself: asleep in the
+muted and a notification arrived. To these the device adds what it knows itself: asleep in the
 dark, and home not reachable. Waiting and not recognised, from
 [assistant visuals](../../visual/assistant-visuals.md) and
 [the tablet](../../visual/tablet.md), follow from the conversation and

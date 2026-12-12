@@ -102,9 +102,9 @@ Status: draft.
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or
   admin approval, and a personal approval from background work, stays.
-- **A conversation counts as stopped when the assistant's memory of it
-  runs out.** That is two minutes after its last entry by default (the
-  setting "How long a conversation is remembered"). From then on the
+- **A conversation counts as stopped two minutes after its last
+  entry.** The two minutes are fixed, not a setting, and no longer tied
+  to how long the assistant remembers a conversation. From then on the
   next request starts a new conversation. This is the moment an ignored
   personal approval counts as No and the reminders stop.
 - **A tool that needs an approval is not run until the approval is

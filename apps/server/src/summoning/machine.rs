@@ -72,6 +72,12 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
+    /// The device's sound is not taken. It belongs to the conversation, and the
+    /// silence of a muted conversation does not close it.
+    muted: bool,
+    /// The conversation is a call: it never closes for silence, only when the
+    /// person ends it. Memory only.
+    call: bool,
     /// The wake that started the turn and when it was heard. It marks that a
     /// wake was detected, so a wake with nothing said is logged as a false
     /// wake. Cleared once something is said after it.
@@ -96,6 +102,8 @@ impl DeviceSlot {
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
+            muted: false,
+            call: false,
             wake: None,
         }
     }
@@ -308,6 +316,8 @@ impl Summoner {
             .iter()
             .filter(|(_, slot)| {
                 slot.conversation_open
+                    && !slot.call
+                    && !slot.muted
                     && matches!(slot.state, SummoningState::Idle | SummoningState::FollowUp)
             })
             .map(|(device, _)| device.clone())
@@ -366,8 +376,9 @@ impl Summoner {
                 let slot = self.slot(device);
                 slot.answer_waiting = false;
                 // A refused request does not leave its conversation open.
-                if slot.conversation_opened_by_turn {
+                if slot.conversation_opened_by_turn && !slot.call {
                     slot.conversation_open = false;
+                    slot.call = false;
                     slot.winding_down = false;
                     slot.last_speech_ms = 0;
                 }
@@ -417,14 +428,14 @@ impl Summoner {
             } else {
                 SummoningReason::FollowUpTimedOut
             };
-            self.change(device, SummoningState::Idle, reason);
+            self.end_turn(device, reason);
         }
     }
 
     /// The refusal was spoken.
     pub fn on_refusal_spoken(&mut self, device: &DeviceId) {
         if self.state(device) == SummoningState::Refusing {
-            self.change(device, SummoningState::Idle, SummoningReason::RefusalSpoken);
+            self.end_turn(device, SummoningReason::RefusalSpoken);
         } else {
             self.ignore(
                 device,
@@ -449,6 +460,38 @@ impl Summoner {
         slot.speaker = Some(speaker);
         self.open_conversation(device);
         self.change(device, SummoningState::Thinking, SummoningReason::Typed);
+    }
+
+    /// A call was started from the device. As with a shortcut, the device listens
+    /// at once and the next speech is the request, with no wake word. The speaker
+    /// is the device's person, when it has one; otherwise the voice is identified
+    /// as after a wake word. The call never closes for silence.
+    pub fn on_call_started(
+        &mut self,
+        device: &DeviceId,
+        assistant: AssistantId,
+        speaker: Option<Speaker>,
+    ) -> bool {
+        if !matches!(
+            self.state(device),
+            SummoningState::Idle | SummoningState::FollowUp
+        ) {
+            self.ignore(device, SummoningReason::CallStartIgnoredBusy);
+            return false;
+        }
+        let slot = self.slot(device);
+        slot.assistant = Some(assistant);
+        // A preset person is the speaker of the whole call: a later match keeps it.
+        slot.keep_speaker = speaker.is_some();
+        slot.speaker = speaker;
+        slot.call = true;
+        self.open_conversation(device);
+        self.change(
+            device,
+            SummoningState::Listening,
+            SummoningReason::CallStarted,
+        );
+        true
     }
 
     /// The answer is ready. Without a speaker yet it waits for one. The policy
@@ -482,7 +525,7 @@ impl Summoner {
     /// The answer failed.
     pub fn on_answer_failed(&mut self, device: &DeviceId) {
         if self.state(device) == SummoningState::Thinking {
-            self.change(device, SummoningState::Idle, SummoningReason::AnswerFailed);
+            self.end_turn(device, SummoningReason::AnswerFailed);
         } else {
             self.ignore(
                 device,
@@ -505,10 +548,11 @@ impl Summoner {
             return;
         }
         self.refresh_conversation(device);
-        if keep_listening {
+        // A call listens again whatever the tags said: it has no follow-up window.
+        if keep_listening && !self.slot(device).call {
             self.open_follow_up(device, FollowUpReason::KeepListening);
         } else {
-            self.change(device, SummoningState::Idle, SummoningReason::SpeakingDone);
+            self.end_turn(device, SummoningReason::SpeakingDone);
         }
     }
 
@@ -560,7 +604,7 @@ impl Summoner {
             self.state(device),
             SummoningState::Speaking | SummoningState::Ringing
         ) {
-            self.change(device, SummoningState::Idle, SummoningReason::StopWord);
+            self.end_turn(device, SummoningReason::StopWord);
         } else {
             self.ignore(device, SummoningReason::WordIgnored);
         }
@@ -593,6 +637,17 @@ impl Summoner {
     /// listening end with the state. Nothing changes, and nothing is logged,
     /// when the device is already Idle.
     pub fn on_connection_closed(&mut self, device: &DeviceId) {
+        // Mute and the call are memory only: a closed connection drops them.
+        if let Some(slot) = self.slots.get_mut(device) {
+            slot.muted = false;
+            // A call's conversation closes with its connection, at once.
+            if slot.call {
+                slot.conversation_open = false;
+                slot.winding_down = false;
+                slot.last_speech_ms = 0;
+            }
+            slot.call = false;
+        }
         if self.state(device) == SummoningState::Idle {
             return;
         }
@@ -607,6 +662,37 @@ impl Summoner {
             SummoningState::Idle,
             SummoningReason::ConnectionClosed,
         );
+    }
+
+    /// Whether the device's conversation is muted.
+    pub fn muted(&self, device: &DeviceId) -> bool {
+        self.slots.get(device).is_some_and(|slot| slot.muted)
+    }
+
+    /// Mute or unmute the device's conversation. A turn in progress is not changed.
+    pub fn set_muted(&mut self, device: &DeviceId, muted: bool) {
+        self.slot(device).muted = muted;
+    }
+
+    /// The call was ended: the device goes Idle, the conversation closes and
+    /// mute is cleared. Nothing is logged when the device was already Idle.
+    pub fn on_call_ended(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        slot.muted = false;
+        slot.call = false;
+        slot.conversation_open = false;
+        slot.winding_down = false;
+        slot.last_speech_ms = 0;
+        if self.state(device) == SummoningState::Idle {
+            return;
+        }
+        for round in self.rounds.values_mut() {
+            round
+                .candidates
+                .retain(|candidate| &candidate.device != device);
+        }
+        self.rounds.retain(|_, round| !round.candidates.is_empty());
+        self.change(device, SummoningState::Idle, SummoningReason::CallEnded);
     }
 
     /// A timer or an alarm started to ring.
@@ -667,6 +753,33 @@ impl Summoner {
             SummoningState::FollowUp,
             SummoningReason::FollowUpOpened(reason),
         );
+    }
+
+    /// A turn is over. The device goes Idle, and needs the wake word again. A call
+    /// listens again instead, with no wake word, until the call ends. The reason is
+    /// the one the Idle entry would have had.
+    fn end_turn(&mut self, device: &DeviceId, idle_reason: SummoningReason) {
+        let slot = self.slot(device);
+        if !slot.call {
+            self.change(device, SummoningState::Idle, idle_reason);
+            return;
+        }
+        // The next request is identified afresh, unless the speaker is kept.
+        if !slot.keep_speaker {
+            slot.speaker = None;
+        }
+        slot.answer_waiting = false;
+        slot.wake = None;
+        self.change(
+            device,
+            SummoningState::Listening,
+            SummoningReason::CallListensAgain,
+        );
+    }
+
+    /// Whether the device is in a call.
+    pub fn in_call(&self, device: &DeviceId) -> bool {
+        self.slots.get(device).is_some_and(|slot| slot.call)
     }
 
     /// Log an event that changed nothing.

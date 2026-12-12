@@ -7,16 +7,16 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
 use heem_core::character::{TagOffer, figure_tags_from_manifest};
-use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
+use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner};
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
-use heem_protocol::voice::{DeviceState, VoiceState};
+use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
     AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict,
@@ -31,7 +31,7 @@ use crate::conversation::{Conversations, SpokenEnding, TurnOrigin};
 use crate::db::Database;
 use crate::enrolment::{DatabaseVoiceStore, Enrolment};
 use crate::settings::SqliteSettingStore;
-use crate::summoning::{GuestPolicy, Summoner, SummoningState};
+use crate::summoning::{GuestPolicy, Speaker, Summoner, SummoningState};
 use crate::tags::{TagLogContext, attach};
 use crate::voice::{VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
 
@@ -186,6 +186,7 @@ impl VoiceWiring {
             state_sink.clone(),
         );
         let link = summon_check.link();
+        let muted = link.muted_flag();
         // A session that is still registered belongs to an older connection of the device.
         let earlier = self
             .sessions
@@ -237,7 +238,65 @@ impl VoiceWiring {
         // turns the loop's `Listening` into the summoner's state.
         let (parts, tagged_sink) = attach(parts, state_sink.clone(), offer, context);
         state_sink.set_upper(tagged_sink.clone());
-        Some(VoiceSession::start(parts, tagged_sink))
+        let session = VoiceSession::start(parts, tagged_sink);
+        Some(session.with_muted(muted))
+    }
+
+    /// Start a call on the device: it listens at once and the next speech is the request,
+    /// with no wake word, and the device is told. `person` is the person of a personal
+    /// device, who then speaks the whole call; a household device identifies the voice as
+    /// after a wake word. `false` when the device has no voice session.
+    pub fn start_call(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        assistant: AssistantId,
+        person: Option<PersonId>,
+    ) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
+            return false;
+        };
+        link.start_call(assistant, person);
+        true
+    }
+
+    /// Mute or unmute the device's conversation, and tell the device. `false` when the
+    /// connection has no voice session.
+    pub fn set_muted(&self, device: &DeviceId, connection: ConnectionId, muted: bool) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
+            return false;
+        };
+        link.set_muted(muted);
+        true
+    }
+
+    /// End the device's call: the conversation closes, mute is cleared, speech stops and
+    /// the device is sent `voice.closed`. `false` when the connection has no voice
+    /// session, so nothing could be sent.
+    pub fn end_call(&self, device: &DeviceId, connection: ConnectionId) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
+            return false;
+        };
+        link.end_call();
+        // The closed link is no longer the device's session: further call controls find
+        // none. A newer session's entry stays.
+        let mut sessions = self.sessions.lock().unwrap();
+        if matches!(sessions.get(device), Some((owner, current))
+            if *owner == connection && Arc::ptr_eq(current, &link))
+        {
+            sessions.remove(device);
+        }
+        true
+    }
+
+    /// The session of the device, when `connection` is the one that owns it: a late
+    /// control from an older connection never touches a newer one's call.
+    fn link_of(&self, device: &DeviceId, connection: ConnectionId) -> Option<Arc<SessionLink>> {
+        let sessions = self.sessions.lock().unwrap();
+        match sessions.get(device) {
+            Some((owner, link)) if *owner == connection => Some(link.clone()),
+            _ => None,
+        }
     }
 
     /// Guests are allowed for this owner (the household or a device), unless its
@@ -458,6 +517,10 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         // A `listen` tag left from an earlier answer does not count for this one.
         self.state_sink.take_listen_heard();
         self.link.take_stopped_while_thinking();
+        if self.link.is_closed() {
+            // The call ended: its late request is not answered.
+            return Err(PortError::unavailable("the voice session is closed"));
+        }
         let device = &self.origin.actor.device;
         // The assistant whose wake phrase was heard answers; the session's own is the fallback.
         let assistant = self
@@ -497,33 +560,42 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             Ok(turn) => turn,
             Err(error) => {
                 // A closed session no longer owns the device: the summoner is not touched.
-                if !self.link.is_closed() {
-                    self.summoner.lock().unwrap().on_answer_failed(device);
-                    self.state_sink.refresh();
+                {
+                    let mut summoner = self.summoner.lock().unwrap();
+                    if self.link.is_closed() {
+                        return Err(error);
+                    }
+                    summoner.on_answer_failed(device);
                 }
+                self.state_sink.refresh();
                 return Err(error);
             }
         };
-        if self.link.is_closed() {
-            // The reply came after a reconnect: it must not move the new connection's turn.
+        // Read under the summoner lock, where the end of the call sets it: a reply that
+        // comes after the end or a reconnect must not move a later call's turn.
+        let still_thinking = {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.link.is_closed() {
+                None
+            } else {
+                summoner.on_answer_ready(device, &self.policy);
+                Some(summoner.state(device) == SummoningState::Thinking)
+            }
+        };
+        let Some(still_thinking) = still_thinking else {
             turn.ending
                 .finish(AnswerOutcome::Interrupted {
                     heard_text: String::new(),
                 })
                 .await;
             return Err(PortError::unavailable("the voice session is closed"));
-        }
-        *self.pending.lock().unwrap() = Some(turn.ending);
-        let still_thinking = {
-            let mut summoner = self.summoner.lock().unwrap();
-            summoner.on_answer_ready(device, &self.policy);
-            summoner.state(device) == SummoningState::Thinking
         };
+        *self.pending.lock().unwrap() = Some(turn.ending);
         if still_thinking {
             self.tick_while_thinking();
         }
         Ok(AnswerStart {
-            pieces: turn.pieces,
+            pieces: boxed(turn.pieces),
             voice,
             tag_offer: Some(offer),
         })
@@ -535,8 +607,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let keep_listening = self.state_sink.take_listen_heard();
         let interrupted = matches!(outcome, AnswerOutcome::Interrupted { .. });
         let thinking = self.summoner.lock().unwrap().state(device) == SummoningState::Thinking;
-        if self.link.is_closed() {
-            // The connection closed: the summoner has the device Idle, and it stays so.
+        if self.link.is_closed_locked() {
+            // The call or the connection ended: the summoner is Idle or belongs to a later
+            // session, and this one leaves it.
         } else if interrupted && self.link.take_talked_over_early() {
             // The check already took the talk-over; the stop report only came now.
             self.state_sink.refresh();
@@ -598,6 +671,9 @@ pub struct SessionLink {
     /// A stop word came while the summoner was still Thinking (waiting for the speaker
     /// match): the summoner ignored it, so the answer's end must end Idle, not Listening.
     stopped_while_thinking: AtomicBool,
+    /// The conversation is muted. The voice session reads it to drop the device's sound;
+    /// the summoner holds the state itself.
+    muted: Arc<AtomicBool>,
 }
 
 impl SessionLink {
@@ -618,13 +694,63 @@ impl SessionLink {
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
             stopped_while_thinking: AtomicBool::new(false),
+            muted: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Start a call: the summoner listens at once, so the next speech goes to
+    /// `take_request`, the way it does after a wake phrase alone. No listen timer runs: a
+    /// call never ends for silence.
+    fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) {
+        // A busy summoner ignores the start: its own listen timer must keep running.
+        let started = self.summoner.lock().unwrap().on_call_started(
+            &self.device,
+            assistant,
+            person.map(Speaker::Person),
+        );
+        if started {
+            self.cancel_listen_timer();
+        }
+        self.state_sink.refresh();
+    }
+
+    /// Mute or unmute the conversation and tell the device. A turn in progress keeps the
+    /// state the device was told: only the mute changes.
+    fn set_muted(&self, muted: bool) {
+        self.summoner.lock().unwrap().set_muted(&self.device, muted);
+        self.muted.store(muted, Ordering::SeqCst);
+        self.state_sink.refresh_muted();
+    }
+
+    /// End the call: the summoner closes the conversation and clears mute. Going Idle is
+    /// what stops speech on the device; the close follows it, and nothing of this session
+    /// is sent after it. The session is closed: the caller starts a fresh one.
+    fn end_call(&self) {
+        self.cancel_listen_timer();
+        {
+            let mut summoner = self.summoner.lock().unwrap();
+            summoner.on_call_ended(&self.device);
+            // Set under the lock the checks read it under.
+            self.closed.store(true, Ordering::SeqCst);
+        }
+        self.muted.store(false, Ordering::SeqCst);
+        self.state_sink.refresh();
+        self.state_sink.send_closed();
+        self.close();
+    }
+
+    /// The flag that tells the voice session to drop the device's sound.
+    fn muted_flag(&self) -> Arc<AtomicBool> {
+        self.muted.clone()
     }
 
     /// The person said a stop word. While the summoner is Thinking it cannot take it, so
     /// the link remembers it for the end of the answer.
     fn stop_word(&self) {
         let mut summoner = self.summoner.lock().unwrap();
+        if self.is_closed() {
+            return;
+        }
         if summoner.state(&self.device) == SummoningState::Thinking {
             self.stopped_while_thinking.store(true, Ordering::SeqCst);
         } else {
@@ -639,12 +765,23 @@ impl SessionLink {
 
     /// The session ends: no timer and no late answer end may move the device on.
     pub fn close(&self) {
-        self.closed.store(true, Ordering::SeqCst);
+        {
+            // Set under the summoner lock, where the checks read it.
+            let _summoner = self.summoner.lock().unwrap();
+            self.closed.store(true, Ordering::SeqCst);
+        }
         self.cancel_listen_timer();
     }
 
     fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
+    }
+
+    /// Whether the session is closed, read under the summoner lock where `close` sets it.
+    /// Not for a caller that holds the lock.
+    fn is_closed_locked(&self) -> bool {
+        let _summoner = self.summoner.lock().unwrap();
+        self.is_closed()
     }
 
     fn mark_talked_over_early(&self) {
@@ -664,6 +801,10 @@ impl SessionLink {
     /// The device listens and nothing is said yet: when the time is up and it still listens
     /// from this same start, nothing was said. The wake is false and the device goes Idle.
     fn start_listen_timer(self: &Arc<Self>) {
+        // A call listens until it ends: no time is set.
+        if self.summoner.lock().unwrap().in_call(&self.device) {
+            return;
+        }
         let start = self.listen_count.fetch_add(1, Ordering::SeqCst) + 1;
         // The assistant that was woken sets the time, read now so a change by the admin counts.
         let woken = self
@@ -682,6 +823,9 @@ impl SessionLink {
             }
             {
                 let mut summoner = link.summoner.lock().unwrap();
+                if link.is_closed() {
+                    return;
+                }
                 summoner.tick();
                 if summoner.state(&link.device) != SummoningState::Listening {
                     return;
@@ -709,6 +853,9 @@ impl SessionLink {
         let stopped = self.take_stopped_while_thinking();
         let listening = {
             let mut summoner = self.summoner.lock().unwrap();
+            if self.is_closed() {
+                return;
+            }
             match summoner.state(&self.device) {
                 // A stop word came while the summoner still thought: the device ends Idle.
                 SummoningState::Speaking if stopped => {
@@ -818,6 +965,10 @@ impl SummonerCheck {
         // A request ends the wait of a lone wake word or of a talk-over.
         self.link.cancel_listen_timer();
         let mut summoner = self.summoner.lock().unwrap();
+        // The call ended while this request waited: it moves nothing of a later call.
+        if self.link.is_closed() {
+            return SummonVerdict::NotForAssistant;
+        }
         // A household device has no match yet: the summoner's time-out decides.
         if let Some(owner) = &self.speaker.owner {
             summoner.on_speaker(
@@ -848,16 +999,27 @@ impl SummonerCheck {
             return SummonVerdict::NotForAssistant;
         };
         let request_text = strip_wake_phrase(heard_text, &found.spelling);
-        self.summoner.lock().unwrap().on_wake(
-            &self.device,
-            WakeDetection {
-                assistant: found.assistant,
-                phrase: found.spelling,
-                score: found.score,
-                at_sample: 0,
-            },
-        );
-        if self.wait_for_choice().await != SummoningState::Listening {
+        {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.link.is_closed() {
+                return SummonVerdict::NotForAssistant;
+            }
+            summoner.on_wake(
+                &self.device,
+                WakeDetection {
+                    assistant: found.assistant,
+                    phrase: found.spelling,
+                    score: found.score,
+                    at_sample: 0,
+                },
+            );
+        }
+        let state = self.wait_for_choice().await;
+        if self.link.is_closed() {
+            // The call ended during the round: the device belongs to a later session.
+            return SummonVerdict::NotForAssistant;
+        }
+        if state != SummoningState::Listening {
             // Another device answers.
             return SummonVerdict::NotForAssistant;
         }
@@ -914,7 +1076,7 @@ impl SummonCheck for SummonerCheck {
 
     async fn check(&self, heard_text: &str) -> SummonVerdict {
         // An old session after a reconnect: its late words must not wake or move the device.
-        if self.link.is_closed() {
+        if self.link.is_closed_locked() {
             return SummonVerdict::NotForAssistant;
         }
         if is_stop_word(heard_text) {
@@ -973,9 +1135,12 @@ pub struct DeviceStateSink {
     inner: Arc<dyn VoiceSink>,
     summoner: Arc<Mutex<Summoner>>,
     /// What the device was last told: the state and whether it winds down.
-    last_sent: Mutex<(DeviceState, bool)>,
+    last_sent: Mutex<(DeviceState, bool, bool)>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
+    /// The call ended and `voice.closed` went out: nothing is sent after it. It is never
+    /// cleared, and it is held while a message is sent, so nothing passes after the close.
+    closed: Mutex<bool>,
     /// The sink the session sends through, set once the tags are attached.
     upper: OnceLock<Arc<dyn VoiceSink>>,
 }
@@ -991,8 +1156,9 @@ impl DeviceStateSink {
             device,
             inner,
             summoner,
-            last_sent: Mutex::new((DeviceState::Idle, false)),
+            last_sent: Mutex::new((DeviceState::Idle, false, false)),
             listen_heard: AtomicBool::new(false),
+            closed: Mutex::new(false),
             upper: OnceLock::new(),
         }
     }
@@ -1014,7 +1180,7 @@ impl DeviceStateSink {
         };
         let message = VoiceState {
             state: DeviceState::Listening,
-            muted: false,
+            muted: false, // the real flag is set in `send`
             winding_down: false,
             notification_arrived: false,
         };
@@ -1022,6 +1188,36 @@ impl DeviceStateSink {
         if let Ok(envelope) = Envelope::new(MessageId(0), &message) {
             upper.send(envelope);
         }
+    }
+
+    /// Tell the device the mute, with the state and wind-down it was last told.
+    fn refresh_muted(&self) {
+        let Some(upper) = self.upper.get() else {
+            return;
+        };
+        let (state, winding_down, _) = *self.last_sent.lock().unwrap();
+        let message = VoiceState {
+            state,
+            muted: false, // the real flag is set in `send`
+            winding_down,
+            notification_arrived: false,
+        };
+        if let Ok(envelope) = Envelope::new(MessageId(0), &message) {
+            upper.send(envelope);
+        }
+    }
+
+    /// Tell the device the conversation has closed. Nothing is sent after it, by this
+    /// session's loop or by anything else.
+    fn send_closed(&self) {
+        let mut closed = self.closed.lock().unwrap();
+        if *closed {
+            return;
+        }
+        if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
+            self.inner.send(envelope);
+        }
+        *closed = true;
     }
 
     /// The state the device shows for the summoner's state.
@@ -1043,10 +1239,18 @@ impl DeviceStateSink {
 
 impl VoiceSink for DeviceStateSink {
     fn send_binary(&self, bytes: Vec<u8>) {
-        self.inner.send_binary(bytes);
+        let closed = self.closed.lock().unwrap();
+        if !*closed {
+            self.inner.send_binary(bytes);
+        }
     }
 
     fn send(&self, mut envelope: Envelope) {
+        // Held to the end, so a send in progress is finished before the close goes out.
+        let closed = self.closed.lock().unwrap();
+        if *closed {
+            return;
+        }
         if envelope.kind == TagEvent::TYPE {
             if let Some(Ok(event)) = envelope.decode::<TagEvent>()
                 && event.tag == "listen"
@@ -1069,8 +1273,9 @@ impl VoiceSink for DeviceStateSink {
                 };
                 message.winding_down = winding_down;
             }
+            message.muted = self.summoner.lock().unwrap().muted(&self.device);
             let mut last_sent = self.last_sent.lock().unwrap();
-            let now = (message.state, message.winding_down);
+            let now = (message.state, message.winding_down, message.muted);
             if *last_sent == now {
                 return;
             }
@@ -1642,5 +1847,61 @@ mod tests {
             listen_after_wake_of(&database, &made.id),
             Duration::from_millis(300)
         );
+    }
+
+    #[test]
+    fn muting_tells_the_device_and_ending_the_call_sends_closed() {
+        let (check, summoner, _, sent) = rig();
+        let link = check.link();
+        link.set_muted(true);
+        assert!(summoner.lock().unwrap().muted(&kitchen()));
+        assert!(link.muted_flag().load(Ordering::SeqCst));
+        let muted_sent = |sent: &Sent| {
+            sent.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|envelope| envelope.decode::<VoiceState>())
+                .map(|message| message.unwrap().muted)
+                .collect::<Vec<bool>>()
+        };
+        assert_eq!(muted_sent(&sent), vec![true]);
+
+        link.end_call();
+        assert!(!summoner.lock().unwrap().muted(&kitchen()));
+        assert!(!link.muted_flag().load(Ordering::SeqCst));
+        assert_eq!(muted_sent(&sent), vec![true, false]);
+        let last = sent.0.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(last.kind, Closed::TYPE);
+    }
+
+    #[tokio::test]
+    async fn nothing_of_an_ended_session_passes_or_moves_a_later_call() {
+        let (check, summoner, sink, sent) = rig();
+        let link = check.link();
+        link.end_call();
+        // Nothing follows voice.closed.
+        let count = sent.0.lock().unwrap().len();
+        sink.send_binary(vec![1, 2, 3]);
+        sink.send(state_message(DeviceState::Speaking));
+        sink.refresh();
+        assert_eq!(sent.0.lock().unwrap().len(), count);
+        // A later call starts on the same summoner (the new session).
+        summoner.lock().unwrap().on_call_started(
+            &kitchen(),
+            check.assistant.clone(),
+            Some(Speaker::Person(PersonId("ian".into()))),
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        // A request of the ended session is not taken and moves nothing.
+        assert_eq!(
+            check.check("what time is it").await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(
+            check.check("hey jeff").await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
     }
 }
