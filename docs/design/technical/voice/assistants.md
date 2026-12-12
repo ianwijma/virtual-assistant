@@ -230,6 +230,15 @@ is used.
 
 ## Open questions
 
+- A member's own assistant when the household has no assistant: there is
+  no provider and model to copy (decision 1530). Options: a) the server
+  refuses the member's create with "Ask an admin to set up the
+  household's assistant first", and the panel shows it; b) the assistant
+  is created without a provider and does not answer until an admin sets
+  one; c) it takes the household's default provider from the AI providers
+  page, if one exists.
+  Suggested answer: a).
+
 - What are the key and the admin page of the setting for the long silence
   that ends a conversation? See
   [summoning](summoning.md#open-questions).

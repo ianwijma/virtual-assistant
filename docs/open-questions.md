@@ -262,6 +262,21 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
+Admin pages: a member's own things (suggested answers):
+
+92. A member's own assistant when the household has no assistant: a
+    member's new own assistant copies the household's AI provider and
+    model (decision 1530), but with no household assistant there is
+    nothing to copy, and the server stores an empty provider and model.
+    Options: a) the server refuses the member's create with a clear
+    message, "Ask an admin to set up the household's assistant first",
+    and the panel shows it; b) the assistant is created without a
+    provider and does not answer until an admin sets one; c) it takes the
+    household's default provider from the AI providers page, if one
+    exists.
+    Suggested answer: a).
+    (from 2. Next) [admin panel], [assistants]
+
 ## 1. Now
 
 ## 2. Next
