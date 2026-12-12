@@ -28,7 +28,7 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -42,6 +42,14 @@ import {
   createServerAssistantsApi,
 } from "../pages/assistants/api";
 import {
+  createDevicesApi,
+  DevicePage,
+  DevicesList,
+  HouseholdInviteSheet,
+  useDevices,
+  WaitingDevicePage,
+} from "../pages/devices";
+import {
   createFakeFeaturesInterface,
   createServerFeaturesInterface,
   SHOWN_PAGES,
@@ -54,6 +62,14 @@ import {
 } from "../pages/logs";
 import { destinationsFor, landingFor } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
+import {
+  createPeopleApi,
+  InviteSheet,
+  keptCredential,
+  PeopleList,
+  PersonPage,
+  usePeople,
+} from "../pages/people";
 import { SpeechPage } from "../pages/speech";
 import {
   createFakeSpeechApi,
@@ -66,7 +82,6 @@ import {
 } from "../pages/vault";
 import {
   keepPageLocation,
-  listPeopleOnServer,
   type Opened,
   type Person,
   peopleOf,
@@ -176,13 +191,13 @@ function useAssistants(shown: boolean, bridge: Bridge, onServer: boolean) {
   };
 }
 
-/** The admin panel: three columns, "Three columns, calmer". */
+/** The admin panel: three columns, "Three columns, calmer". People, Devices and the Vault have content. */
 export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const { bridge, opened } = props;
   const onServer = !import.meta.env.DEV;
-  const [people, setPeople] = useState<Person[]>(() =>
-    import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [],
-  );
+  // The dev mock keeps what the set-up learned; the real server is asked.
+  const mockPeople: Person[] =
+    import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [];
   const [vaultApi] = useState(() =>
     onServer
       ? createServerVaultApi(bridge)
@@ -191,14 +206,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [logsApi] = useState(() =>
     onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),
   );
+  const [peopleApi] = useState(() =>
+    createPeopleApi(bridge, { credential: keptCredential }),
+  );
+  const [devicesApi] = useState(() => createDevicesApi(bridge));
+  const member = opened.role === "member";
+  // Only an admin on the real server asks for the people and devices.
+  const peopleState = usePeople(peopleApi, onServer && !member);
+  const [sheet, setSheet] = useState<"person" | "device">();
   const [signingOut, setSigningOut] = useState(false);
-  const [peopleProblem, setPeopleProblem] = useState("");
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
   // A member gets only their own destinations, with no list column; the
   // server still judges every request.
-  const member = opened.role === "member";
   const destinations = destinationsFor(
     member ? "member" : "admin",
     DESTINATIONS,
@@ -211,22 +232,34 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         : SHOWN_PAGES.find((page) => page.name === opened.featureName)
             ?.title) ?? landingFor(member ? "member" : "admin"),
   );
-  // The first admin is chosen on arrival.
-  const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
+  // While the Devices destination is open, the waiting list is read again
+  // every few seconds.
+  const devicesState = useDevices(
+    devicesApi,
+    onServer && !member,
+    destination === "Devices",
+  );
+  // The first admin is chosen on arrival (the mock's people, by email).
+  const [mockChosen, setMockChosen] = useState<string | undefined>(
+    mockPeople[0]?.email,
+  );
   // On a phone one level shows at a time. Arrival shows the People list, or
   // the person page that was open before a reload.
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
     opened.personId === undefined && !member ? "list" : "page",
   );
   const listLevel = member ? "page" : "list";
-  const person = people.find((one) => one.email === chosen);
+  const mockPerson = mockPeople.find((one) => one.email === mockChosen);
+  const { people, removed, chosen, setChosen } = peopleState;
+  const person = [...people, ...removed].find((one) => one.id === chosen);
 
   // Kept for a reload, once the people are known: "people/<person id>" while
   // the person's page is visible and the server gave ids, else "people". On a
   // phone the page is visible only at the page level. Before the people are
   // known the stored place is not overwritten.
-  const personId = person?.id;
-  const known = people.length > 0;
+  const personId = onServer ? person?.id : mockPerson?.id;
+  const hasPerson = onServer ? person !== undefined : mockPerson !== undefined;
+  const known = onServer ? people.length > 0 : mockPeople.length > 0;
   const detailVisible = !phone || level === "page";
   useEffect(() => {
     if (destination !== "People" || !known) return;
@@ -252,28 +285,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     );
   }, [bridge, destination, keptFeature, member]);
 
-  // The built panel asks the real server for the people; the dev mock keeps
-  // what the set-up learned.
-  // A person of the stored page that is gone falls back to the first one.
+  // After a reload the person of the stored page is chosen, once the people
+  // are known; one that is gone leaves the first person chosen.
+  const restored = useRef(false);
   useEffect(() => {
-    if (!onServer || member) return;
-    let current = true;
-    listPeopleOnServer(bridge)
-      .then((listed) => {
-        if (!current) return;
-        setPeople(listed);
-        setChosen(
-          (now) =>
-            now ??
-            listed.find((one) => one.id === opened.personId)?.email ??
-            listed[0]?.email,
-        );
-      })
-      .catch((error: Error) => current && setPeopleProblem(error.message));
-    return () => {
-      current = false;
-    };
-  }, [bridge, onServer, member, opened.personId]);
+    if (restored.current || people.length === 0) return;
+    restored.current = true;
+    if (people.some((one) => one.id === opened.personId)) {
+      setChosen(opened.personId);
+    }
+  }, [people, opened.personId, setChosen]);
 
   // Only a signed-in browser of the real server has a device to remove.
   const signOutControl =
@@ -337,6 +358,22 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const featurePage = member
     ? undefined
     : SHOWN_PAGES.find((page) => page.title === destination);
+  // A device may have asked to join since the list was read: read it again
+  // each time the Devices destination opens.
+  const { reload: reloadDevices } = devicesState;
+  useEffect(() => {
+    if (destination === "Devices") reloadDevices();
+  }, [destination, reloadDevices]);
+  const waitingChosen = devicesState.waiting.find(
+    (one) => one.device === devicesState.chosen,
+  );
+  // A device that was approved, rejected or removed leaves its page.
+  const leaveDevice = () => {
+    devicesState.setChosen(undefined);
+    devicesState.reload();
+    setLevel("list");
+    setDeep(false);
+  };
   const logsView = LOGS_VIEWS[destination];
   // A member, a destination without a list of items, a log and a features
   // page (it brings its own list) have two columns.
@@ -352,7 +389,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const rail =
     narrow &&
     deep &&
-    ((destination === "People" && person !== undefined) ||
+    ((destination === "People" && hasPerson) ||
+      (destination === "Devices" && devicesState.chosen !== undefined) ||
       (destination === "Assistants" && assistantOpen));
   // With no list column, the page takes the place of the list.
   const shownLevel = noList && level === "list" ? "page" : level;
@@ -445,21 +483,36 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         ) : null}
         {rail ? signOutBanner : null}
         <h2 className="type-heading px-3">{destination}</h2>
-        {destination === "People" ? (
+        {destination === "People" && onServer ? (
           <>
-            {peopleProblem ? (
-              <Banner kind="error">{peopleProblem}</Banner>
+            {peopleState.problem ? (
+              <Banner kind="error">{peopleState.problem}</Banner>
             ) : null}
+            <PeopleList
+              people={people}
+              removed={removed}
+              photos={peopleState.photos}
+              chosen={chosen}
+              onChoose={(id) => {
+                setChosen(id);
+                setLevel("page");
+                setDeep(true);
+              }}
+              onInvite={() => setSheet("person")}
+            />
+          </>
+        ) : destination === "People" ? (
+          <>
             <List className="flex-1">
-              {people.map((one) => (
+              {mockPeople.map((one) => (
                 <Row
                   key={one.email}
                   leading={<Avatar name={one.name} />}
                   title={one.name}
                   description={one.email}
-                  selected={one.email === chosen}
+                  selected={one.email === mockChosen}
                   onClick={() => {
-                    setChosen(one.email);
+                    setMockChosen(one.email);
                     setLevel("page");
                     setDeep(true);
                   }}
@@ -493,6 +546,25 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               })
             }
           />
+        ) : destination === "Devices" ? (
+          <>
+            {devicesState.problem ? (
+              <Banner kind="error">{devicesState.problem}</Banner>
+            ) : null}
+            <DevicesList
+              devices={devicesState.devices}
+              waiting={devicesState.waiting}
+              invites={devicesState.invites}
+              chosenId={devicesState.chosen}
+              onChoose={(id) => {
+                devicesState.setChosen(id);
+                setLevel("page");
+                setDeep(true);
+              }}
+              onInvite={() => setSheet("device")}
+              onWithdraw={devicesState.withdraw}
+            />
+          </>
         ) : (
           <p className="type-body px-3 text-text-2">{shown?.summary}</p>
         )}
@@ -564,26 +636,57 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               assistants.reload().catch(() => {});
             }}
           />
-        ) : destination === "People" && person ? (
+        ) : destination === "People" && onServer && person ? (
+          <PersonPage
+            key={person.id}
+            api={peopleApi}
+            person={person.id}
+            photo={peopleState.photos[person.id]}
+            onChanged={peopleState.reload}
+            onPhotoUploaded={peopleState.refreshPhoto}
+          />
+        ) : destination === "People" && mockPerson ? (
           <>
-            <Path parts={["People", person.name]} />
-            <h1 className="type-title">{person.name}</h1>
+            <Path parts={["People", mockPerson.name]} />
+            <h1 className="type-title">{mockPerson.name}</h1>
             <List kind="inset">
-              <Row title="Email" description={person.email} />
-              <Row title="Role" description={person.role} />
-              {person.assistantName ? (
+              <Row title="Email" description={mockPerson.email} />
+              <Row title="Role" description={mockPerson.role} />
+              {mockPerson.assistantName ? (
                 <Row
                   title="Default assistant"
-                  description={person.assistantName}
+                  description={mockPerson.assistantName}
                 />
               ) : null}
             </List>
           </>
+        ) : destination === "Devices" && waitingChosen ? (
+          <WaitingDevicePage
+            key={waitingChosen.device}
+            api={devicesApi}
+            waiting={waitingChosen}
+            onDecided={leaveDevice}
+          />
+        ) : destination === "Devices" && devicesState.chosen ? (
+          <DevicePage
+            key={devicesState.chosen}
+            api={devicesApi}
+            device={devicesState.chosen}
+            connected={
+              devicesState.devices.find(
+                (one) => one.device === devicesState.chosen,
+              )?.connected
+            }
+            onChanged={devicesState.reload}
+            onRemoved={leaveDevice}
+          />
         ) : (
           <p className="type-body text-text-2">
             {destination === "People"
               ? "Choose a person to see their page."
-              : (shown?.summary ?? "")}
+              : destination === "Devices"
+                ? "Choose a device to see its page."
+                : (shown?.summary ?? "")}
           </p>
         )}
         {asking ? (
@@ -609,6 +712,20 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           />
         ) : null}
       </main>
+      {sheet === "person" ? (
+        <InviteSheet
+          api={peopleApi}
+          onClose={() => setSheet(undefined)}
+          onInvited={peopleState.reload}
+        />
+      ) : null}
+      {sheet === "device" ? (
+        <HouseholdInviteSheet
+          api={devicesApi}
+          onClose={() => setSheet(undefined)}
+          onMade={devicesState.reload}
+        />
+      ) : null}
     </Backdrop>
   );
 }
