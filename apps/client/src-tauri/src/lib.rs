@@ -10,6 +10,8 @@
 mod discovery;
 mod fake_core;
 mod figures;
+#[cfg(desktop)]
+mod listening;
 mod storage;
 mod stored_server;
 // Only a desktop starts the timers runner.

@@ -195,6 +195,11 @@ A shortcut also mutes the microphone for the assistant.
 - **Push-to-talk with the global shortcut is the default way to start on
   a desktop.** No keys are set for it at first; a person chooses them in
   the settings of the desktop client. Always listening is switched on by the person.
+- **Push-to-talk for now only opens the microphone while the key is
+  held.** The wake word is still needed, and the microphone closes at
+  release. A later package adds a "push-to-talk pressed / released" voice
+  message, so the server listens without the wake word and ends the
+  request at release.
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).
@@ -213,7 +218,8 @@ A shortcut also mutes the microphone for the assistant.
 ## Open questions
 
 - Reading: a desktop that always listens does so only while the computer
-  is unlocked. Where a computer holds several accounts, the passcode is
+  is unlocked (decided, decisions 1469 and 1544). Where a computer holds
+  several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - What are the key and the admin page of the setting for the long silence

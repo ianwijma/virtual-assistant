@@ -81,7 +81,8 @@ the owner.
    data in the browser. [a2ui]
 
 2. Reading: a desktop that always listens does so only while the
-   computer is unlocked. Where a computer holds several accounts, the
+   computer is unlocked (decided, decisions 1469 and 1544). Where a
+   computer holds several accounts, the
    passcode is asked at each unlock, unless a person chooses to keep
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]
@@ -603,11 +604,7 @@ detail.
 85. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
-86. Which screen holds the desktop's listening switch and push-to-talk
-   key? The package "Desktop listening setting" builds the setting
-   (decision 1470), but no document describes a screen for it. [desktop]
-   [visual desktop]
-87. What does a household tablet show when a recognised person's chip
+86. What does a household tablet show when a recognised person's chip
    is up and a later voice in the same conversation is refused? The
    server forgets the chip, but no message tells the tablet, so the chip
    stays and a touch on it does nothing. [speaker identification]

@@ -33,7 +33,7 @@ mod far_end;
 mod outbox;
 mod playback;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use far_end::FarEnd;
 use outbox::{SharedOutbox, send_outgoing};

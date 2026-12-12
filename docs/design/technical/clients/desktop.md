@@ -150,7 +150,19 @@ item. A new feature adds commands, and they can be bound at once.
   turns it on, only while the computer is unlocked. The desktop settings
   work builds the stored listening setting, the push-to-talk key and the
   lock check; until then the microphone stays off in the app (decision
-  1469).
+  1469). The setting is per device, one row per desktop, not per
+  account, as shortcuts are. On Linux the lock check reads the logind
+  session property `LockedHint`, polled every 500 ms; when it cannot be
+  read, the computer counts as locked.
+  Push-to-talk for now only opens the microphone while the key is held:
+  the wake word is still needed, and the microphone closes at release. A
+  later package adds a "push-to-talk pressed / released" voice message,
+  so the server listens without the wake word and ends the request at
+  release.
+  The listening switch and the push-to-talk keys sit on a page in the
+  Voice group of the settings below. The three commands of the setting
+  are called by that screen, and there is no other way to switch
+  listening on.
   Each person chooses. See [voice](../voice/README.md). While a person
   talks, the launcher widens: the character stands on the left at about a
   third of the width, and the conversation and the field to type are on
@@ -254,6 +266,21 @@ screen that holds the pointer. On Wayland each is different:
   The extension and the app talk over D-Bus.
 - **Until the extension is there,** GNOME shows the system's own
   notifications.
+- **The push-to-talk key is registered through the GlobalShortcuts
+  portal on Wayland, and through the Tauri global-shortcut plugin on
+  X11.** Where the portal is missing, the registration fails and is
+  logged, and the person binds the command above in the desktop's own
+  settings.
+- **The bound command toggles the microphone.** A bound command runs
+  once on press and cannot tell press from release, so it cannot hold the
+  microphone open. The first run opens the microphone and the next closes
+  it. The command starts the app again, and the new start reaches the
+  running app through the Tauri single-instance plugin and quits.
+- **The app writes its own desktop file.** The GlobalShortcuts portal on
+  GNOME only accepts an app that it finds by its desktop file. Until
+  packaging installs it, the app writes
+  `~/.local/share/applications/app.heem.client.desktop` at start-up when
+  it is missing.
 
 ## Requirements
 
@@ -446,11 +473,7 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
-- Which screen holds the desktop's listening switch and push-to-talk
-  key? The package "Desktop listening setting" builds the setting
-  (decision 1470), but no document describes a screen for it.
-- Reading: a desktop that always listens does so only while the computer
-  is unlocked. Where a computer holds several accounts, the passcode is
+- Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - Reading: "the canvas effect looks way better on our own elements"
