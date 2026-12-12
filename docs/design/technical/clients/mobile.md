@@ -110,7 +110,7 @@ from the screens that Tauri draws. It covers:
   already be running for this, since Android does not let an app start one
   from the background. Its ongoing foreground notification reads
   "Listening". While the phone has had no connection to the server for
-  30 seconds and is trying again, it reads "No connection to the server.
+  10 seconds and is trying again, it reads "No connection to the server.
   Trying again…", and when a connection is ready it reads "Listening"
   again. There is no second notification and no sound. Start-up before
   the first connection counts as no connection;
