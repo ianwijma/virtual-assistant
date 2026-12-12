@@ -95,6 +95,8 @@ export function DesktopScreens({
           resetCall();
       }),
       bridge.on("voice.closed", () => resetCall()),
+      // The connection dropped: the call is lost with it.
+      bridge.on("session.connect_failed", () => resetCall()),
       // A new session (after a lost connection) starts with no call.
       bridge.on("session.welcome", () => resetCall()),
     ];
@@ -147,7 +149,7 @@ export function DesktopScreens({
         : "listening";
   const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
   const startCall = () => {
-    if (assistantId === "") return;
+    if (assistantId === "" || !session.signedIn) return;
     call.startCall();
     setOpenKey("assistant");
   };
@@ -234,6 +236,7 @@ export function DesktopScreens({
             figure={figure}
             widthClass={widthClass}
             onStartCall={startCall}
+            unreachable={!session.signedIn}
             chatShown={assistantChat}
             onToggleChat={() => setAssistantChat((shown) => !shown)}
             entries={conversation.entries}
@@ -248,7 +251,7 @@ export function DesktopScreens({
           widthClass={widthClass}
           conversations={[]}
           onSend={conversation.sendTyped}
-          onCall={startCall}
+          onCall={session.signedIn ? startCall : undefined}
           foldedCall={foldedCall}
         />
       ) : (
