@@ -170,3 +170,34 @@ fn a_write_that_requires_an_owner_is_refused_inside_the_transaction() {
         Guarded::Done(())
     );
 }
+
+#[test]
+fn a_merging_update_computes_from_the_row_read_in_the_transaction() {
+    let store = store();
+    let made = store
+        .create(NewAssistant::default_household("A", "openrouter", "m"))
+        .unwrap();
+    // The stored provider changes after the caller's snapshot was read.
+    let mut moved = NewAssistant::from(made.clone());
+    moved.provider_name = "ollama".into();
+    store.update(&made.id, moved).unwrap().unwrap();
+    // The merge keeps the provider of the row it is given, not the snapshot's.
+    let stale = NewAssistant::from(made.clone());
+    let done = store
+        .update_merging(
+            &made.id,
+            None,
+            |current| {
+                let mut new = stale;
+                new.provider_name = current.provider_name.clone();
+                new
+            },
+            |_, _| Ok(()),
+        )
+        .unwrap();
+    assert!(matches!(done, Guarded::Done(ref a) if a.provider_name == "ollama"));
+    assert_eq!(
+        store.get(&made.id).unwrap().unwrap().provider_name,
+        "ollama"
+    );
+}

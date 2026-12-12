@@ -430,6 +430,19 @@ impl AssistantStore {
         required_owner: Option<&PersonId>,
         also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
     ) -> Result<Guarded<Assistant>, PortError> {
+        self.update_merging(id, required_owner, |_| new, also)
+    }
+
+    /// Like `update_with`, but the assistant to store is computed by `merge`
+    /// from the row read inside the same transaction, so what the caller keeps
+    /// from the stored row is never older than the write.
+    pub fn update_merging(
+        &self,
+        id: &AssistantId,
+        required_owner: Option<&PersonId>,
+        merge: impl FnOnce(&Assistant) -> NewAssistant,
+        also: impl FnOnce(&rusqlite::Transaction<'_>, &AssistantId) -> rusqlite::Result<()>,
+    ) -> Result<Guarded<Assistant>, PortError> {
         let found = self.db.with(|connection| {
             let transaction = connection.transaction()?;
             match owner_check(&transaction, id, required_owner)? {
@@ -437,6 +450,20 @@ impl AssistantStore {
                 Guarded::NotFound => return Ok(Guarded::NotFound),
                 Guarded::NotOwned => return Ok(Guarded::NotOwned),
             }
+            let row = transaction
+                .query_row(
+                    &format!("SELECT {ASSISTANT_COLUMNS} FROM assistants WHERE assistant_id = ?1"),
+                    [&id.0],
+                    read_assistant,
+                )
+                .optional()?;
+            let Some(current) = complete(&transaction, row.into_iter().collect())?
+                .into_iter()
+                .next()
+            else {
+                return Ok(Guarded::NotFound);
+            };
+            let new = merge(&current);
             let changed = transaction.execute(
                 "UPDATE assistants SET name = ?2, language = ?3, serves_guests = ?4,
                     owner_person_id = ?5, provider_name = ?6, model_name = ?7,
@@ -477,13 +504,9 @@ impl AssistantStore {
             insert_parts(&transaction, id, &new)?;
             also(&transaction, id)?;
             transaction.commit()?;
-            Ok(Guarded::Done(()))
+            Ok(Guarded::Done(Assistant::from_new(id.clone(), new)))
         })?;
-        Ok(match found {
-            Guarded::Done(()) => Guarded::Done(Assistant::from_new(id.clone(), new)),
-            Guarded::NotFound => Guarded::NotFound,
-            Guarded::NotOwned => Guarded::NotOwned,
-        })
+        Ok(found)
     }
 
     /// What a device is told about its assistants: the ones assigned to it and

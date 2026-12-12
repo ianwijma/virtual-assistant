@@ -175,6 +175,44 @@ fn member_provider_of(existing: Option<&Assistant>, all: &[Assistant]) -> (Strin
         .unwrap_or_default()
 }
 
+/// The devices to store for a member's write: the stored assignment when it is
+/// on every device (a member cannot narrow it), otherwise the chosen devices
+/// and the stored ones the member does not see. `shown` is `None` for an admin,
+/// whose choice is stored as it is.
+fn merged_devices(
+    stored: &AssistantDevices,
+    chosen: AssistantDevices,
+    shown: &Option<BTreeSet<DeviceId>>,
+) -> AssistantDevices {
+    match (stored, chosen, shown) {
+        (AssistantDevices::Every, _, Some(_)) => AssistantDevices::Every,
+        (AssistantDevices::Named(stored), AssistantDevices::Named(mut chosen), Some(shown)) => {
+            chosen.extend(stored.difference(shown).cloned());
+            AssistantDevices::Named(chosen)
+        }
+        (_, chosen, _) => chosen,
+    }
+}
+
+/// What a member's write stores, computed from the row read inside the write
+/// transaction: the protected fields (provider, model, owner, guest service)
+/// and the hidden device assignments come from that row. `shown` is `None` for
+/// an admin, whose draft is stored as it is.
+fn merged_for_actor(
+    current: &Assistant,
+    mut new: NewAssistant,
+    shown: &Option<BTreeSet<DeviceId>>,
+) -> NewAssistant {
+    if shown.is_some() {
+        new.provider_name = current.provider_name.clone();
+        new.model_name = current.model_name.clone();
+        new.owner = current.owner.clone();
+        new.serves_guests = current.serves_guests;
+    }
+    new.devices = merged_devices(&current.devices, new.devices, shown);
+    new
+}
+
 /// The owner a member may give an assistant: themselves.
 fn is_self(actor: &Actor, owner: &Option<PersonId>) -> bool {
     owner.is_some() && *owner == actor.person
@@ -294,27 +332,6 @@ impl Admin {
             }
             (devices, _) => devices.clone(),
         })
-    }
-
-    /// The devices to store: the chosen ones, and the devices the assistant
-    /// already had and a member does not see, so a member's save keeps them.
-    fn with_hidden(
-        &self,
-        actor: &Actor,
-        existing: &AssistantDevices,
-        chosen: AssistantDevices,
-    ) -> Result<AssistantDevices, PortError> {
-        match (existing, chosen, self.shown_devices(actor)?) {
-            (
-                AssistantDevices::Named(existing),
-                AssistantDevices::Named(mut chosen),
-                Some(shown),
-            ) => {
-                chosen.extend(existing.difference(&shown).cloned());
-                Ok(AssistantDevices::Named(chosen))
-            }
-            (_, chosen, _) => Ok(chosen),
-        }
     }
 
     fn list_assistants(&self, actor: &Actor, re: MessageId) -> Result<(), PortError> {
@@ -466,13 +483,14 @@ impl Admin {
         let Some(mut new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
-        new.devices = self.with_hidden(actor, &existing.devices, new.devices)?;
-        // A member's ownership is read again inside the write transaction.
+        let shown = self.shown_devices(actor)?;
+        // A member's ownership is read again inside the write transaction,
+        // and what a member may not change is taken from that row.
         let required_owner = (!admin_only(actor)).then(|| actor.person.clone()).flatten();
-        let changed = match self.assistants.update_with(
+        let changed = match self.assistants.update_merging(
             id,
-            new,
             required_owner.as_ref(),
+            |current| merged_for_actor(current, new, &shown),
             |transaction, id| store_listening_window(transaction, id, listen_after_wake_ms),
         )? {
             Guarded::Done(changed) => changed,
@@ -613,17 +631,21 @@ impl Admin {
             self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
             return Ok(());
         }
-        let mut new = NewAssistant::from(existing.clone());
-        // An assistant with a person owner is never a guest assistant (decision 1523).
-        new.serves_guests = new.serves_guests && owner.is_none();
-        new.owner = owner;
-        new.devices = self.with_hidden(actor, &existing.devices, devices)?;
-        // A member's ownership is read again inside the write transaction.
+        let shown = self.shown_devices(actor)?;
+        // A member's ownership is read again inside the write transaction,
+        // and the assistant is built from that row.
         let required_owner = (!admin_only(actor)).then(|| actor.person.clone()).flatten();
-        let changed = match self.assistants.update_with(
+        let changed = match self.assistants.update_merging(
             &message.assistant,
-            new,
             required_owner.as_ref(),
+            |current| {
+                let mut new = NewAssistant::from(current.clone());
+                // An assistant with a person owner is never a guest assistant (decision 1523).
+                new.serves_guests = new.serves_guests && owner.is_none();
+                new.owner = owner;
+                new.devices = merged_devices(&current.devices, devices, &shown);
+                new
+            },
             |_, _| Ok(()),
         )? {
             Guarded::Done(changed) => changed,
