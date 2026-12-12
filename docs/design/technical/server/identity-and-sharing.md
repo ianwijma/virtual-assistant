@@ -54,8 +54,8 @@ devices and assistants.
   `person_photos`. The person's record says whether a photo exists, so
   that a client knows to fetch it.
 - **The name** is set on the person's page, with `people.set_name`; a
-  blank name clears it. It is kept in the table `person_names`, and the
-  person's record carries it. It is the name in the chip of a
+  blank name clears it. It is kept with the person, in the `people` table,
+  and the person's record carries it. It is the name in the chip of a
   household device. See
   [speaker identification](../voice/speaker-identification.md).
 - **The accent** is one of the built-in ones or the person's own, a pair
