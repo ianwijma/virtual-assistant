@@ -8,7 +8,13 @@ import {
   useNotificationCards,
 } from "./notifications";
 import { DesktopScreens } from "./screens";
-import { bridgeSettingsStore, SettingsView } from "./settings";
+import {
+  bridgeSettingsStore,
+  fakeListeningApi,
+  previewFromUrl,
+  SettingsView,
+  tauriListeningApi,
+} from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
 type Screen = "setup" | "main" | "settings";
@@ -19,12 +25,24 @@ const bridge = openBridge();
 // screens exist, so listen from the start.
 watchAssignedAssistant(bridge);
 
+// No Tauri around: a browser with the mock.
+const inMock = !("__TAURI_INTERNALS__" in window);
 // The fake feed is for a development build in a browser; the app and a
 // release build read the bridge.
 const feed =
-  import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)
+  import.meta.env.DEV && inMock
     ? devNotificationFeed()
     : bridgeNotificationFeed(bridge);
+// The listening setting: the desktop's commands, or a fake in a browser. In a
+// browser `?listening=set` and the like start in a state of the design.
+const listeningPreview = previewFromUrl(location.search);
+const listeningApi = inMock
+  ? fakeListeningApi(listeningPreview.status)
+  : tauriListeningApi();
+// `?settings=voice/listening` opens the Voice group.
+const settingsGroupAtStart = new URLSearchParams(location.search)
+  .get("settings")
+  ?.split("/")[0];
 
 // This device's id, from the server's welcome, or from the grant that registers
 // it: the welcome before sign-in has none, and the grant is the one message
@@ -140,6 +158,9 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={settingsStore}
+            listeningApi={listeningApi}
+            initialListeningDraft={inMock ? listeningPreview.draft : undefined}
+            initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
           />

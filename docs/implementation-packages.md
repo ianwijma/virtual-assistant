@@ -1577,17 +1577,18 @@ Design: [desktop](design/technical/clients/desktop.md), [voice](design/technical
 A building thread. A device package: the desktop app has no stored listening setting, no push-to-talk key and no lock check, so the microphone of "Desktop voice" stays off in the app (decision 1469).
 
 - The stored listening setting, in tables of the package's own with its own migration folder; the thread chooses the table names.
-- Push-to-talk with a global shortcut as the default way to start talking. No keys are set for it at first.
-- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check. The lock rule is still a "Reading" to confirm in the desktop design.
+- Push-to-talk with a global shortcut as the default way to start talking. No keys are set for it at first. The shortcut is registered through the GlobalShortcuts portal on Wayland and through the Tauri global-shortcut plugin on X11. For now it only opens the microphone while the key is held; the wake word is still needed.
+- The setting is stored per device, not per account.
+- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check (decision 1544: logind `LockedHint`, polled every 500 ms; a lock state that cannot be read counts as locked). Only the passcode rule for computers with several accounts is still a "Reading" to confirm.
 - Switching the microphone of "Desktop voice" on and off through the listening switch and push-to-talk.
 - A small wiring pull request to S4's `src-tauri` for the app's start-up.
-- A screen for the setting is out of scope: no document describes one (open question on the screen of the listening setting).
+- The screen for the setting is designed and built by this package, as a further pull request. It is a page in the Voice group of the desktop settings. The three app commands of the setting are called by that screen, and there is no interim way to switch listening on.
 
 Owns: `apps/client/src-tauri/src/listening`.
 
 Needs: S4 Desktop shell, Desktop voice.
 
-Done when: On the desktop app with a test server, with push-to-talk held or always listening switched on, recorded speech with the wake word gets the assistant's reply on the speaker; with both off, or the computer locked, no audio leaves the device; and the setting survives a restart.
+Done when: On the desktop app with a test server, with push-to-talk held or always listening switched on, recorded speech with the wake word gets the assistant's reply on the speaker; with both off, or the computer locked, no audio leaves the device; and the setting survives a restart. In the running app, the setting can be switched on and the key chosen on that screen.
 
 Design: [desktop](design/technical/clients/desktop.md), [voice](design/technical/voice/README.md).
 
@@ -1990,6 +1991,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
+| No "push-to-talk pressed / released" voice message: the desktop only opens the microphone while the key is held and the wake word is still needed | `apps/client/src-tauri/src/listening`, `crates/protocol` | No package named yet |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Notifications wired in the server |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |

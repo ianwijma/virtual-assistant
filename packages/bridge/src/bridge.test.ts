@@ -112,6 +112,26 @@ describe("createBridge", () => {
     expect(got.map((e) => e.id)).toEqual([1]);
   });
 
+  it("does not keep a reply that answered a request", async () => {
+    let receive: (text: string) => void = () => {};
+    const bridge = createBridge({
+      start: (r) => {
+        receive = r;
+      },
+      post: (text) => {
+        const { id } = JSON.parse(text) as { id: number };
+        receive(
+          JSON.stringify({ type: "health.pong", id: 50, re: id, body: {} }),
+        );
+      },
+      close: () => {},
+    });
+    await bridge.request("health.ping", {});
+    const got: Envelope[] = [];
+    bridge.subscribe((e) => got.push(e));
+    expect(got).toEqual([]);
+  });
+
   it("keeps early messages of other types for a later `on`", () => {
     const bridge = createBridge({
       start: (receive) => {

@@ -10,6 +10,10 @@ function FigureFallback() {
   return <div className="rounded-full bg-accent-soft" style={figureSize} />;
 }
 
+/** The package loaded last, kept across mounts, keyed by assistant and hash. */
+let loaded: { assistantId: string; packageHash?: string; url: string } | null =
+  null;
+
 /**
  * The address of the assistant's figure package, an object URL read from the
  * device store (`device_copy.figure_package_read`). `null` while it loads and
@@ -19,7 +23,9 @@ function useFigurePackageUrl(
   bridge: Bridge,
   assistantId: string,
 ): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(
+    loaded?.assistantId === assistantId ? loaded.url : null,
+  );
   // Bumped when the core stores a package for this assistant: read it again.
   const [storedCount, setStoredCount] = useState(0);
   useEffect(() => {
@@ -30,27 +36,36 @@ function useFigurePackageUrl(
     });
   }, [bridge, assistantId]);
   useEffect(() => {
-    setUrl(null);
+    setUrl(loaded?.assistantId === assistantId ? loaded.url : null);
     if (assistantId === "") return;
     let stopped = false;
-    let made: string | null = null;
     bridge
       .request("device_copy.figure_package_read", { assistant_id: assistantId })
       .then((answer) => {
         const body = answer.body as DeviceFigurePackage;
         if (stopped || body.package_base64 === undefined) return;
+        // The same package as the one already loaded: keep its address.
+        if (
+          loaded?.assistantId === assistantId &&
+          loaded.packageHash === body.package_hash
+        ) {
+          setUrl(loaded.url);
+          return;
+        }
         const text = atob(body.package_base64);
         const bytes = new Uint8Array(text.length);
         for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-        made = URL.createObjectURL(
+        const made = URL.createObjectURL(
           new Blob([bytes], { type: "application/zip" }),
         );
+        // A player reads its package when it starts, so the old address may go.
+        if (loaded) URL.revokeObjectURL(loaded.url);
+        loaded = { assistantId, packageHash: body.package_hash, url: made };
         setUrl(made);
       })
       .catch(() => {});
     return () => {
       stopped = true;
-      if (made) URL.revokeObjectURL(made);
     };
   }, [bridge, assistantId, storedCount]);
   return url;

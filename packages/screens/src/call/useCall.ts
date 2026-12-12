@@ -13,6 +13,8 @@ export type UseCall = CallStatus & {
   startCall: () => void;
   endCall: () => void;
   toggleMute: () => void;
+  /** Drop the call without telling the host: the other side already ended it. */
+  reset: () => void;
   toggleChat: () => void;
   setChatShown: (shown: boolean) => void;
 };
@@ -52,6 +54,10 @@ export function useCall(sends: CallSends = {}): UseCall {
     setStatus(idle);
     sendsRef.current.onEnd?.();
   }, []);
+  const reset = useCallback(() => {
+    latest.current = idle;
+    setStatus(idle);
+  }, []);
   const toggleMute = useCallback(() => {
     const next = { ...latest.current, muted: !latest.current.muted };
     latest.current = next;
@@ -74,6 +80,7 @@ export function useCall(sends: CallSends = {}): UseCall {
     startCall,
     endCall,
     toggleMute,
+    reset,
     toggleChat,
     setChatShown,
   };

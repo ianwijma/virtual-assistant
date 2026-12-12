@@ -19,7 +19,7 @@ import {
   useWidthClass,
 } from "@heem/screens";
 import { Avatar, type SideBarPerson } from "@heem/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AssistantFigure } from "./AssistantFigure";
 import {
   moveAction,
@@ -76,11 +76,32 @@ export function DesktopScreens({
   const notifications = useNotifications(bridge);
   const conversation = useConversation(bridge, assistantId);
   const timerEntries = useTimerEntries(bridge);
+  // The id of the `call.start` the server has not yet accepted or refused.
+  const startId = useRef<number | undefined>(undefined);
   const call = useCall({
-    onStart: () => bridge.send("call.start", { assistant: assistantId }),
+    onStart: () => {
+      startId.current = bridge.send("call.start", { assistant: assistantId });
+    },
     onMute: (muted) => bridge.send("call.mute", { muted }),
     onEnd: () => bridge.send("call.end", {}),
   });
+  const resetCall = call.reset;
+  // The server refused the start, or the call is gone with the session: drop
+  // the local call too.
+  useEffect(() => {
+    const stops = [
+      bridge.on("permission.denied", (_, envelope) => {
+        if (envelope.re !== undefined && envelope.re === startId.current)
+          resetCall();
+      }),
+      bridge.on("voice.closed", () => resetCall()),
+      // A new session (after a lost connection) starts with no call.
+      bridge.on("session.welcome", () => resetCall()),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [bridge, resetCall]);
   // Read again once the person is known, and when a screen or a call opens:
   // a photo uploaded since the last read shows then.
   const people = usePeople(
@@ -103,7 +124,12 @@ export function DesktopScreens({
   const name = me?.name ?? "";
   const initial = name.trim().slice(0, 1).toUpperCase();
   const accent = accentOf(me?.accent);
-  const sidePerson: SideBarPerson = { name, initial, accent };
+  const sidePerson: SideBarPerson = {
+    name,
+    initial,
+    accent,
+    photo: me?.photoUrl,
+  };
   const callPerson = { name, initial, photo: me?.photoUrl };
   const avatar = (
     <Avatar size={32} photo={me?.photoUrl} name={name}>
@@ -121,6 +147,7 @@ export function DesktopScreens({
         : "listening";
   const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
   const startCall = () => {
+    if (assistantId === "") return;
     call.startCall();
     setOpenKey("assistant");
   };

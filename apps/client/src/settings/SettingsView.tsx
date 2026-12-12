@@ -7,6 +7,8 @@ import {
   List,
   PageHead,
   RefusedChange,
+  Row,
+  RowValue,
   SaveBar,
   SaveDock,
   Search,
@@ -19,6 +21,9 @@ import {
 } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import type { SettingsDraft } from "./draft";
+import { ListeningPage } from "./ListeningPage";
+import { fakeListeningApi, type ListeningApi } from "./listening";
+import type { ListeningDraft } from "./listeningDraft";
 import {
   type SettingDefinition,
   type SettingsStore,
@@ -26,6 +31,7 @@ import {
   settingDefinitions,
   settingsGroups,
 } from "./store";
+import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
 
 export type SettingsViewProps = {
@@ -41,7 +47,15 @@ export type SettingsViewProps = {
   active?: boolean;
   /** Called when the person leaves Settings. */
   onLeave?: () => void;
+  /** The listening setting of this desktop. */
+  listeningApi?: ListeningApi;
+  /** A listening draft to start with, for a preview. */
+  initialListeningDraft?: ListeningDraft;
+  /** The group to open at start, for a preview. */
+  initialGroupId?: string;
 };
+
+const fallbackListeningApi = fakeListeningApi();
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -64,21 +78,27 @@ export function SettingsView({
   initialDraft,
   active = true,
   onLeave,
+  listeningApi = fallbackListeningApi,
+  initialListeningDraft,
+  initialGroupId,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft);
+  const listening = useListening(listeningApi, initialListeningDraft);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
   const [chosenGroupId, setChosenGroupId] = useState(
-    settingsGroups[0].group_id,
+    initialGroupId ?? settingsGroups[0].group_id,
   );
 
+  const hasUnsavedChanges =
+    settings.hasUnsavedChanges || listening.changeCount > 0;
+  const saving = settings.saving || listening.saving;
   useEffect(
-    () => onUnsavedChanges?.(settings.hasUnsavedChanges),
-    [settings.hasUnsavedChanges, onUnsavedChanges],
+    () => onUnsavedChanges?.(hasUnsavedChanges),
+    [hasUnsavedChanges, onUnsavedChanges],
   );
 
-  const { hasUnsavedChanges, saving } = settings;
   // Esc clears a search first, then leaves; unsaved changes ask first.
   useEffect(() => {
     if (!active || asking) return;
@@ -95,20 +115,28 @@ export function SettingsView({
 
   // After a Save from the leave sheet: leave only when nothing was refused or kept back.
   useEffect(() => {
-    if (!leaveAfterSave || settings.saving) return;
+    if (!leaveAfterSave || saving) return;
     setLeaveAfterSave(false);
     if (settings.notSaved.length === 0 && !hasUnsavedChanges) onLeave?.();
-  }, [
-    leaveAfterSave,
-    settings.saving,
-    settings.notSaved,
-    hasUnsavedChanges,
-    onLeave,
-  ]);
+  }, [leaveAfterSave, saving, settings.notSaved, hasUnsavedChanges, onLeave]);
 
   const changedLabels = settingDefinitions
     .filter((definition) => definition.setting_key in settings.draft)
     .map((definition) => definition.label);
+  if (listening.changeCount > 0) changedLabels.push("Listening");
+
+  const saveAll = async () => {
+    const [settingsOk, listeningOk] = await Promise.all([
+      settings.changeCount > 0 ? settings.save() : true,
+      listening.changeCount > 0 ? listening.save() : true,
+    ]);
+    return settingsOk && listeningOk;
+  };
+  const discardAll = () => {
+    settings.discard();
+    listening.discard();
+  };
+  const voiceShown = !search.trim() && chosenGroupId === "voice";
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
@@ -121,8 +149,11 @@ export function SettingsView({
       ),
     [search],
   );
+  // Voice holds the listening page, which a search does not look through.
   const visibleGroups = settingsGroups.filter((group) =>
-    found.some((definition) => definition.group_id === group.group_id),
+    group.group_id === "voice"
+      ? !search.trim()
+      : found.some((definition) => definition.group_id === group.group_id),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -230,9 +261,40 @@ export function SettingsView({
           </p>
         ) : null}
       </nav>
+      {voiceShown ? (
+        <>
+          {/* Second column: the Voice group's one setting, chosen. */}
+          <div className="flex w-[270px] flex-none flex-col gap-3 border-line border-r border-solid p-4">
+            <span className="type-heading text-text">Voice</span>
+            <List kind="inset">
+              <Row
+                title="Listening"
+                selected
+                end={
+                  <RowValue>
+                    {listening.shown?.alwaysListeningOn ? "On" : "Off"}
+                  </RowValue>
+                }
+              />
+            </List>
+          </div>
+          {/* Third column: the page. */}
+          <div className="relative flex min-w-[0] flex-1 flex-col">
+            <ListeningPage listening={listening} />
+            <SaveDock>
+              <SaveBar
+                changeCount={listening.changeCount}
+                saving={listening.saving}
+                onSave={() => void listening.save()}
+                onDiscard={listening.discard}
+              />
+            </SaveDock>
+          </div>
+        </>
+      ) : null}
       {/* Second column: the group's settings. */}
       <div
-        className={`flex min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+        className={`${voiceShown ? "hidden" : "flex"} min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
           settings.changeCount > 0 ? saveRoom : ""
         }`}
       >
@@ -309,25 +371,27 @@ export function SettingsView({
           </SettingsGroup>
         ))}
       </div>
-      <SaveDock>
-        <SaveBar
-          changeCount={settings.changeCount}
-          saving={settings.saving}
-          onSave={settings.save}
-          onDiscard={settings.discard}
-        />
-      </SaveDock>
+      {voiceShown ? null : (
+        <SaveDock>
+          <SaveBar
+            changeCount={settings.changeCount}
+            saving={settings.saving}
+            onSave={settings.save}
+            onDiscard={settings.discard}
+          />
+        </SaveDock>
+      )}
       <LeaveSheetLayer
         open={asking}
         changes={changedLabels}
         onSave={async () => {
           setAsking(false);
           // After a failed save, stay in Settings.
-          if (await settings.save()) setLeaveAfterSave(true);
+          if (await saveAll()) setLeaveAfterSave(true);
         }}
         onDiscard={() => {
           setAsking(false);
-          settings.discard();
+          discardAll();
           onLeave?.();
         }}
         onStay={() => setAsking(false)}

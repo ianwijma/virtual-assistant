@@ -12,6 +12,8 @@ mod discovery;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
+#[cfg(desktop)]
+mod listening;
 mod storage;
 mod stored_server;
 // Only a desktop starts the timers runner.
@@ -145,16 +147,16 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not: the server rings its timers.
     #[cfg(desktop)]
-    timers::start(app.handle(), store, timers_notice.clone())?;
+    timers::start(app.handle(), store.clone(), timers_notice.clone())?;
     #[cfg(not(desktop))]
     drop(store);
     let core = Arc::new(core);
     #[cfg(desktop)]
     if let Some((voice, listening)) = voice {
-        // Listening starts off, and nothing switches it on yet: it waits for
-        // the settings (open question). The switch is kept in the app's state
-        // so it stays alive.
-        app.manage(listening);
+        // The microphone starts closed. The listening setting opens it while
+        // the computer is unlocked, and the control that holds the switch is
+        // kept in the app's state.
+        listening::start_in_app(app.handle(), store.clone(), listening)?;
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued
@@ -420,7 +422,25 @@ pub fn run() {
     let page = page();
     let fake = use_fake_core();
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Toggles that come before the controller exists are counted here.
+    #[cfg(desktop)]
+    let builder = builder.manage(listening::MicrophoneToggles::new(
+        std::env::args().any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG),
+    ));
+    // First of the plugins: a second start hands its command line to this
+    // process and quits. `--toggle-microphone` opens or closes the microphone.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        if argv
+            .iter()
+            .any(|arg| arg == listening::TOGGLE_MICROPHONE_FLAG)
+            && let Some(toggles) = app.try_state::<listening::MicrophoneToggles>()
+        {
+            toggles.toggle();
+        }
+    }));
+    let builder = builder
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
             #[cfg(debug_assertions)]
@@ -435,6 +455,13 @@ pub fn run() {
                 let _ = fake;
                 relay_bridge(app)?
             };
+            // Hand the toggles counted so far (the first start's own flag too)
+            // to the controller. With no controller they stay counted.
+            #[cfg(desktop)]
+            if let Some(control) = app.try_state::<listening::ListeningControl>() {
+                app.state::<listening::MicrophoneToggles>()
+                    .attach(control.inner().clone());
+            }
             heem_bridge::tauri::attach(app.handle(), bridge);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()));
             #[cfg(desktop)]
@@ -447,14 +474,19 @@ pub fn run() {
         });
     // Finding servers is the desktop's own; Android uses the system's API.
     #[cfg(desktop)]
-    let builder = builder.manage(discovery::Searching::default());
+    let builder = builder
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(discovery::Searching::default());
     #[cfg(desktop)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
         discovery::discovery_start,
-        discovery::discovery_stop
+        discovery::discovery_stop,
+        listening::commands::listening_setting,
+        listening::commands::listening_set_always,
+        listening::commands::listening_set_push_to_talk_keys
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![

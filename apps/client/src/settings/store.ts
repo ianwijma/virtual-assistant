@@ -81,6 +81,8 @@ export type SettingsGroupDefinition = { group_id: string; label: string };
 // hotkey, microphone, ...), so only the two groups of these settings are here.
 export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "look", label: "Look" },
+  // The Voice group has a page of its own (ListeningPage), no definitions.
+  { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
 ];
 

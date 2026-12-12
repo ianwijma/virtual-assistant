@@ -5,8 +5,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "wasm": "bun run --filter @heem/figure-view wasm:build",
+    "dev": "bun run wasm && vite",
+    "build": "bun run wasm && vite build",
     "tauri": "tauri",
     "typecheck": "tsc -p .",
     "test": "vitest run"
