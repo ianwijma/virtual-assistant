@@ -358,6 +358,11 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   confirms it, the mark and the count go away and nothing is said. A save
   in the admin panel needs the server's acknowledgement: nothing unsent is
   kept there, and it says that the server cannot be reached.
+- **The shared page in the desktop app reads and saves settings through
+  messages between the page and the core,** answered from the device
+  store, not through the server. The core keeps the change and sends it
+  through sync. See
+  [the desktop's shared screens](../clients/desktop.md#the-shared-screens).
 - **A dangerous action is not part of a batch.** It asks, and then acts
   at once. Resetting an app or a device, removing a device and signing
   out are of this kind. They live in a section of their own at the end
@@ -414,18 +419,3 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-- How does the shared page in the desktop app read the data the device
-  holds: settings, timers and reminders, people and photos? a) New
-  messages between the page and the core, in a protocol file of their
-  own, answered by the core from the device store; a small contract pull
-  request first. It works offline and on the phone too. b) Tauri
-  commands in the app's own Rust code that read the device store
-  directly. No protocol, desktop only. c) The page asks the server,
-  online only (`settings.read` and `settings.write`,
-  `timers.household_read`, `people.list`).
-  Suggested answer: a). The device works from a saved copy of its
-  settings and keeps offline edits, and the log carries the changes; the
-  phone builds its Timeline itself; the package says the changes are
-  "saved through sync". a) adds only messages between the page and the
-  core, not a message to the server. (from the package "Shared screens in
-  the desktop app")
