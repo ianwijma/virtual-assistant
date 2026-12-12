@@ -278,3 +278,7 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- What does a household tablet show when a recognised person's chip is
+  up and a later voice in the same conversation is refused? The server
+  forgets the chip, but no message tells the tablet, so the chip stays
+  and a touch on it does nothing.
