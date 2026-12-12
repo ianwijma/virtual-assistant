@@ -228,6 +228,10 @@ pub struct PersonRecord {
     pub person: PersonId,
     /// The email address of the person.
     pub email: String,
+    /// The person's name, when one is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
     /// What the person may do.
     pub role: Role,
     /// The person is removed.
@@ -1091,6 +1095,19 @@ impl Message for SetPersonRole {
     const TYPE: &'static str = "people.set_role";
 }
 
+/// Device to server: set the name of a person. A blank name clears it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetPersonName {
+    /// The person.
+    pub person: PersonId,
+    /// The name. Blank clears it.
+    pub name: String,
+}
+
+impl Message for SetPersonName {
+    const TYPE: &'static str = "people.set_name";
+}
+
 /// Device to server: remove a person and close their connections. Not
 /// yourself, not the last admin.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -1115,7 +1132,7 @@ impl Message for RestorePerson {
 }
 
 /// Server to device: the person was changed. Answers `people.set_role`,
-/// `people.remove` and `people.restore`.
+/// `people.set_name`, `people.remove` and `people.restore`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct PersonChanged {
     /// The person as they are now.

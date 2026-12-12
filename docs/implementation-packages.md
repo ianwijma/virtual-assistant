@@ -1385,7 +1385,7 @@ Design: [web-admin](design/technical/clients/web-admin.md), [vault](design/techn
 A building thread. Follow-up to Speaker match: its enrolment stores are in memory and lose everything on a restart.
 
 - The enrolment recordings, the voiceprints and the enrolment attempts stored in database tables, as blobs, in place of the memory store.
-- The wrong-match reports with their wake word snippet, in a table; a snippet is removed with its notice, or after 30 days at the latest.
+- The wrong-match reports with their snippet, the whole utterance that was matched (wake word and request, decision 1532), in a table; a snippet is removed with its notice, or after 30 days at the latest.
 - A person deletes their own recordings and voiceprint in one transaction.
 - A migration folder of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
 
@@ -1611,7 +1611,7 @@ Design: [harness core](design/technical/harness/core.md), [assistants](design/te
 A building thread. A backend package: Speaker match is server-side only, and no message tells a household device who was recognised or carries a wrong-match report back (`crates/protocol/src/voice.rs` has none; `VoiceMatchReport` is only a notification kind).
 
 - The message that tells a household device, for the current turn, the recognised person's name, photo and accent, or that the speaker is a guest, for the chip and the Guest chip of the tablet design.
-- The wrong-match report a person sends with a touch on the chip, stored with its wake word snippet by Voices kept.
+- The wrong-match report a person sends with a touch on the chip, stored by Voices kept with its snippet: the whole utterance that was matched (decision 1532).
 - In a file of its own (`crates/protocol/src/speaker.rs`); the handling in the enrolment module, through a small pull request there, since Speaker match and Voices kept own it.
 
 - The wrong-match report reaches the server through the connection's dispatch, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
@@ -1620,7 +1620,7 @@ Owns: `crates/protocol/src/speaker.rs`, `apps/server/src/enrolment` (the speaker
 
 Needs: Speaker match, Voices kept, Voice parts wired with their stores, Voice wired in the server, Admin backend.
 
-Done when: In a test against the real server, a recorded voice of an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet.
+Done when: In a test against the real server, a stand-in voice matched to an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet. The voice is stand-in sound frames with a matcher written in the test; real recorded speech is tested in M2 The joined voice path.
 
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [household-tablet](design/technical/clients/household-tablet.md), [tablet](design/visual/tablet.md).
 

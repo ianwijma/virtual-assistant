@@ -9,7 +9,7 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, device_copy, devices, enrolment,
     favourites, figure, figure_files, health, ids, layouts, lists, notifications, people,
-    permission, reference, rooms, session, setup, signin, sync, timers, voice,
+    permission, reference, rooms, session, setup, signin, speaker, sync, timers, voice,
 };
 
 const HEADER: &str = "\
@@ -149,6 +149,11 @@ pub fn protocol_ts() -> String {
     o.message::<call::StartCall>();
     o.message::<call::MuteCall>();
     o.message::<call::EndCall>();
+    // Speaker.
+    o.plain::<speaker::SpeakerChipId>();
+    o.message::<speaker::SpeakerRecognised>();
+    o.message::<speaker::SpeakerGuest>();
+    o.message::<speaker::ReportWrongMatch>();
 
     // Enrolment.
     o.plain::<enrolment::RecordingKind>();
@@ -279,6 +284,7 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ListRemovedPeople>();
     o.message::<admin::RemovedPeopleListed>();
     o.message::<admin::SetPersonRole>();
+    o.message::<admin::SetPersonName>();
     o.message::<admin::RemovePerson>();
     o.message::<admin::RestorePerson>();
     o.message::<admin::PersonChanged>();
@@ -342,6 +348,8 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DevicePeople>();
     o.message::<device_copy::DevicePersonPhotoRead>();
     o.message::<device_copy::DevicePersonPhoto>();
+    o.message::<device_copy::DeviceFigurePackageRead>();
+    o.message::<device_copy::DeviceFigurePackage>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();
