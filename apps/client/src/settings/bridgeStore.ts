@@ -21,23 +21,22 @@ function isSettingValue(value: unknown): value is SettingValue {
 }
 
 /**
- * The settings of the bridge's device. `owner` is whose settings are saved
- * when a key was not read first; a key that was read is saved with the owner
- * it came with.
+ * The settings of one device. `owner` is that device: only its settings are
+ * read, and every save is made for it.
  */
 export function bridgeSettingsStore(
   bridge: Bridge,
-  owner: SettingOwner = { type: "household" },
+  owner: Extract<SettingOwner, { type: "device" }>,
 ): SettingsStore {
-  const owners = new Map<string, SettingOwner>();
   return {
     async load() {
       const reply = await bridge.request("device_copy.settings_read", {});
       const { settings } = reply.body as DeviceSettings;
       const saved: SavedSetting[] = [];
       for (const setting of settings) {
+        if (setting.owner.type !== "device") continue;
+        if (setting.owner.device !== owner.device) continue;
         if (!isSettingValue(setting.value)) continue;
-        owners.set(setting.setting_key, setting.owner);
         saved.push({
           setting_key: setting.setting_key,
           value: setting.value,
@@ -49,14 +48,21 @@ export function bridgeSettingsStore(
     async save(changes: SettingChange[]) {
       const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
       // One at a time, so a later change of a setting sees the earlier one.
-      for (const change of changes) {
-        const reply = await bridge.request("device_copy.setting_save", {
-          owner: owners.get(change.setting_key) ?? owner,
-          setting_key: change.setting_key,
-          value: change.value,
-          based_on_version: change.based_on,
-        });
-        const result = (reply.body as DeviceSettingSaved).outcome;
+      for (const [index, change] of changes.entries()) {
+        let result: DeviceSettingSaved["outcome"];
+        try {
+          const reply = await bridge.request("device_copy.setting_save", {
+            owner,
+            setting_key: change.setting_key,
+            value: change.value,
+            based_on_version: change.based_on,
+          });
+          result = (reply.body as DeviceSettingSaved).outcome;
+        } catch {
+          // Keep what was answered; this change and the rest are retried.
+          outcome.unsent = changes.slice(index).map((c) => c.change);
+          break;
+        }
         if (result.type === "applied") {
           outcome.applied.push({
             change: change.change,
