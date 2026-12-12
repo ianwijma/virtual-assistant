@@ -20,6 +20,7 @@ import {
 } from "@heem/screens";
 import { Avatar, type SideBarPerson } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
+import { AssistantFigure } from "./AssistantFigure";
 import {
   moveAction,
   sendActed,
@@ -51,14 +52,6 @@ const accents = [
 function accentOf(value: unknown): SideBarPerson["accent"] {
   return accents.find((accent) => accent === value) ?? "tide";
 }
-
-// The figure package does not reach the page yet: a soft shape stands in.
-const placeholderFigure = (
-  <div
-    className="rounded-full bg-accent-soft"
-    style={{ height: "min(40dvh, 320px)", aspectRatio: "1" }}
-  />
-);
 
 /**
  * The shared screens on the desktop's real bridge: the bar of the four default
@@ -114,6 +107,7 @@ export function DesktopScreens({
     </Avatar>
   );
 
+  const figure = <AssistantFigure bridge={bridge} assistantId={assistantId} />;
   const callState: "listening" | "speaking" | "thinking" | "muted" = call.muted
     ? "muted"
     : conversation.deviceState === "speaking"
@@ -128,7 +122,7 @@ export function DesktopScreens({
   };
   const callProps = {
     assistantName,
-    figure: placeholderFigure,
+    figure,
     state: callState,
     time,
     person: callPerson,
@@ -206,7 +200,7 @@ export function DesktopScreens({
             assistantName={assistantName}
             assistantId={assistantId}
             avatar={avatar}
-            figure={placeholderFigure}
+            figure={figure}
             widthClass={widthClass}
             onStartCall={startCall}
             chatShown={assistantChat}

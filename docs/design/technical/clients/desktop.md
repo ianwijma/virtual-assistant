@@ -343,6 +343,15 @@ core.
 - **The bar shows the four default areas (Overview, the assistant,
   Timeline and Chat) and All,** taken from `defaultBarKeys`. The pinned
   areas setting is read later.
+- **The page gets the assistant's figure package from the core.** It
+  asks with `device_copy.figure_package_read { assistant_id }`, answered
+  with `device_copy.figure_package { assistant_id, package_hash?,
+  package_base64? }` (none when no package is kept), so it works offline
+  and the same on the phone.
+- Reading: the device takes a person's name and accent from the
+  person's account, as the server holds it, and not from a new
+  household-log event. Until the server gives the name, the people read
+  knows only the device's own person.
 - **The package is proven by a scripted proof run,**
   `scripts/desktop-screens-proof.sh`, with the evidence in the pull
   request. CI keeps only the release-fakes check and the unit tests.
@@ -483,3 +492,12 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- Where does the device get a person's name and accent? Decision 519 keeps
+  a person's name, photo and accent in the household log, but the server
+  writes no such event yet, so the desktop's people read only knows its own
+  person (no name; photo checked by fetching it).
+  Reading: the device takes a person's name and accent from the person's
+  account, as the server holds it, and not from a new household-log event.
+  The server's account (`people` table) holds only an email, role and
+  dates, no name; the accent is a person setting. Building the name needs
+  a server change; that choice is put to the owner. [identity]

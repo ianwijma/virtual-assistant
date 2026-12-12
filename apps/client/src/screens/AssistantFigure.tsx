@@ -1,0 +1,95 @@
+import type { Bridge, DeviceFigurePackage } from "@heem/bridge";
+import { createDrivePlayer, type DrivePlayer } from "@heem/figure-view";
+import { useEffect, useRef, useState } from "react";
+
+/** The size the figure and its stand-in are drawn at. */
+const figureSize = { height: "min(40dvh, 320px)", aspectRatio: "1" };
+
+/** A soft shape for an assistant without a figure, or while it loads. */
+function FigureFallback() {
+  return <div className="rounded-full bg-accent-soft" style={figureSize} />;
+}
+
+/**
+ * The address of the assistant's figure package, an object URL read from the
+ * device store (`device_copy.figure_package_read`). `null` while it loads and
+ * when the assistant keeps no package.
+ */
+function useFigurePackageUrl(
+  bridge: Bridge,
+  assistantId: string,
+): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    setUrl(null);
+    if (assistantId === "") return;
+    let stopped = false;
+    let made: string | null = null;
+    bridge
+      .request("device_copy.figure_package_read", { assistant_id: assistantId })
+      .then((answer) => {
+        const body = answer.body as DeviceFigurePackage;
+        if (stopped || body.package_base64 === undefined) return;
+        const text = atob(body.package_base64);
+        const bytes = new Uint8Array(text.length);
+        for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+        made = URL.createObjectURL(
+          new Blob([bytes], { type: "application/zip" }),
+        );
+        setUrl(made);
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [bridge, assistantId]);
+  return url;
+}
+
+/**
+ * The assistant's figure, driven by the server: `voice.state` sets what it
+ * is doing and `character.tag` plays the tags of the reply. Without a package,
+ * or when it cannot be drawn, a soft shape stands in.
+ */
+export function AssistantFigure({
+  bridge,
+  assistantId,
+}: {
+  bridge: Bridge;
+  assistantId: string;
+}) {
+  const packageUrl = useFigurePackageUrl(bridge, assistantId);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!packageUrl || !canvas) return;
+    setFailed(false);
+    let stopped = false;
+    let player: DrivePlayer | null = null;
+    const stops: (() => void)[] = [];
+    createDrivePlayer(canvas, packageUrl, null)
+      .then((made) => {
+        if (stopped) {
+          made.dispose();
+          return;
+        }
+        player = made;
+        stops.push(
+          bridge.on("voice.state", (body) => made.setVoiceState(body)),
+          bridge.on("character.tag", (body) => made.addTagEvent(body)),
+        );
+      })
+      .catch(() => setFailed(true));
+    return () => {
+      stopped = true;
+      for (const stop of stops) stop();
+      player?.dispose();
+    };
+  }, [bridge, packageUrl]);
+
+  if (!packageUrl || failed) return <FigureFallback />;
+  return <canvas ref={canvasRef} style={figureSize} />;
+}

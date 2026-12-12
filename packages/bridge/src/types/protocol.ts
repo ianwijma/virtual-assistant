@@ -2508,6 +2508,26 @@ content_type?: string,
  */
 photo_base64?: string, };
 
+export type DeviceFigurePackageRead = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, };
+
+export type DeviceFigurePackage = { 
+/**
+ * The assistant.
+ */
+assistant_id: AssistantId, 
+/**
+ * The hash of the package. Absent when no package is kept.
+ */
+package_hash?: string, 
+/**
+ * The bytes of the package (a zip), in base64. Absent when no package is kept.
+ */
+package_base64?: string, };
+
 export type LogFilter = { 
 /**
  * Only entries at or after this time.
@@ -2959,6 +2979,8 @@ export type Messages = {
   "device_copy.people": DevicePeople,
   "device_copy.person_photo_read": DevicePersonPhotoRead,
   "device_copy.person_photo": DevicePersonPhoto,
+  "device_copy.figure_package_read": DeviceFigurePackageRead,
+  "device_copy.figure_package": DeviceFigurePackage,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,
   "logs.list_summoning": ListSummoningDecisions,

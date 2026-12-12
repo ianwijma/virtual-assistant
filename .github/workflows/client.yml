@@ -91,6 +91,17 @@ jobs:
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile
 
+      # The figure view imports the browser build of heem-figure. The
+      # wasm-bindgen version mirrors the pin in Cargo.toml and ci.yml.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+
+      - name: Build the figure core for the browser
+        run: |
+          rustup target add wasm32-unknown-unknown
+          bun run --filter @heem/figure-view wasm:build
+
       # The Tauri build reads the built frontend (frontendDist: ../dist).
       - name: Build the frontend
         working-directory: apps/client

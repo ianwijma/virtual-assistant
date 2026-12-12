@@ -56,7 +56,7 @@ function mixToMono(buffer: AudioBuffer): Float32Array<ArrayBuffer> {
 export async function createDrivePlayer(
   canvas: HTMLCanvasElement,
   packageUrl: string,
-  figure: FigureReference,
+  figure: FigureReference | null,
   options?: FigureViewOptions,
 ): Promise<DrivePlayer> {
   await init();
@@ -65,11 +65,12 @@ export async function createDrivePlayer(
     throw new Error(`figure package ${packageUrl}: HTTP ${response.status}`);
   }
   const packageBytes = new Uint8Array(await response.arrayBuffer());
-  const handle = DriveHandle.forCharacter(
-    packageBytes,
-    JSON.stringify(figure),
-    Math.floor(Math.random() * 2 ** 32),
-  );
+  const seed = Math.floor(Math.random() * 2 ** 32);
+  // Without a character record (the device holds only the package), the first
+  // choice of every option shows.
+  const handle = figure
+    ? DriveHandle.forCharacter(packageBytes, JSON.stringify(figure), seed)
+    : new DriveHandle(packageBytes, seed);
   const view = new FigureView(canvas, options);
   await view.load(handle.modelBytes());
   view.hideParts(handle.hiddenParts());
