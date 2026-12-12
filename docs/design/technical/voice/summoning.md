@@ -218,7 +218,8 @@ A shortcut also mutes the microphone for the assistant.
 ## Open questions
 
 - Reading: a desktop that always listens does so only while the computer
-  is unlocked. Where a computer holds several accounts, the passcode is
+  is unlocked (decided, decisions 1469 and 1523). Where a computer holds
+  several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - What are the key and the admin page of the setting for the long silence

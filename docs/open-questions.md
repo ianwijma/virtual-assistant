@@ -81,7 +81,8 @@ the owner.
    data in the browser. [a2ui]
 
 2. Reading: a desktop that always listens does so only while the
-   computer is unlocked. Where a computer holds several accounts, the
+   computer is unlocked (decided, decisions 1469 and 1523). Where a
+   computer holds several accounts, the
    passcode is asked at each unlock, unless a person chooses to keep
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]

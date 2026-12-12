@@ -473,8 +473,7 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
-- Reading: a desktop that always listens does so only while the computer
-  is unlocked. Where a computer holds several accounts, the passcode is
+- Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - Reading: "the canvas effect looks way better on our own elements"

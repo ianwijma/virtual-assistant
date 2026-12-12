@@ -1578,7 +1578,7 @@ A building thread. A device package: the desktop app has no stored listening set
 - The stored listening setting, in tables of the package's own with its own migration folder; the thread chooses the table names.
 - Push-to-talk with a global shortcut as the default way to start talking. No keys are set for it at first. The shortcut is registered through the GlobalShortcuts portal on Wayland and through the Tauri global-shortcut plugin on X11. For now it only opens the microphone while the key is held; the wake word is still needed.
 - The setting is stored per device, not per account.
-- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check. The lock rule is still a "Reading" to confirm in the desktop design.
+- Always listening as a switch that is off until a person turns it on, and on only while the computer is unlocked, with the lock check (decision 1523: logind `LockedHint`, polled every 500 ms; a lock state that cannot be read counts as locked). Only the passcode rule for computers with several accounts is still a "Reading" to confirm.
 - Switching the microphone of "Desktop voice" on and off through the listening switch and push-to-talk.
 - A small wiring pull request to S4's `src-tauri` for the app's start-up.
 - The screen for the setting is designed and built by this package, as a further pull request. It is a page in the Voice group of the desktop settings. The three app commands of the setting are called by that screen, and there is no interim way to switch listening on.
