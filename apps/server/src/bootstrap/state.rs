@@ -285,6 +285,7 @@ impl AppState {
         let turn_speakers = Arc::new(TurnSpeakers::new());
         let speaker_reports = Arc::new(SpeakerReports::new(
             turn_speakers.clone(),
+            summoner.clone(),
             WrongMatchReporter::new(
                 wrong_match_log.clone(),
                 Arc::new(NoAdminNotices),
