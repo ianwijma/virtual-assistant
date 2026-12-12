@@ -10,9 +10,6 @@
 //! [`ListeningSwitch`]. The settings screen will reach it through
 //! [`commands`].
 
-// Nothing in the app starts listening control yet (the wiring comes next).
-#![allow(dead_code)]
-
 pub mod commands;
 mod lock_check;
 #[cfg(target_os = "linux")]
