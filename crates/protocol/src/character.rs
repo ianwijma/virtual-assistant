@@ -37,6 +37,11 @@ pub enum TagMoment {
         /// Time from the clause's start, in milliseconds.
         at_ms: u32,
     },
+    /// When the page has shown this many characters of the reply text, for a typed reply.
+    AtTextOffset {
+        /// Characters of the reply text as sent, counted in Unicode scalar values, with the tags removed.
+        text_offset_chars: u32,
+    },
     /// When the whole answer has finished playing, or, for a typed reply, when the message is complete.
     AfterAnswer,
 }

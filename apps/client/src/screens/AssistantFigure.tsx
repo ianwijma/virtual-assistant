@@ -110,7 +110,22 @@ export function AssistantFigure({
           return;
         }
         player = made;
+        // How many characters of the current assistant line the page shows
+        // (the chat's text, tags removed): the tags at a text offset fire
+        // when the count reaches them. A new line starts again from zero.
+        let shownLine = -1;
+        let shownChars = 0;
         stops.push(
+          bridge.on("voice.text", (body) => {
+            if (body.from !== "assistant") return;
+            if (body.line !== shownLine) {
+              shownLine = body.line;
+              shownChars = 0;
+            }
+            // Count characters as code points, as the server does.
+            shownChars += [...body.append].length;
+            made.setShownTextChars(shownChars);
+          }),
           bridge.on("voice.state", (body) => made.setVoiceState(body)),
           bridge.on("character.tag", (body) => made.addTagEvent(body)),
         );

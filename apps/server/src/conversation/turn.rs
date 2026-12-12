@@ -82,12 +82,24 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let mut out = Output::new(sink);
+        // The assistant's figure decides the tags on offer. The tags are cut out of
+        // the text and sent as `character.tag` when the message is complete.
+        let mut tag_section = String::new();
+        if let Ok(Some(assistant)) = self.assistants.get(&typed.assistant) {
+            let offer = crate::bootstrap::voice_session::tag_offer_for_device(
+                assistant.figure.as_ref(),
+                &from.capabilities,
+            );
+            tag_section = offer.prompt_section();
+            out.with_tags(offer);
+        }
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
         // A panic must not leave the device thinking or speaking: it ends in idle.
-        let outcome = AssertUnwindSafe(self.converse(from, typed, "", &mut out, &mut conversation))
-            .catch_unwind()
-            .await;
+        let outcome =
+            AssertUnwindSafe(self.converse(from, typed, &tag_section, &mut out, &mut conversation))
+                .catch_unwind()
+                .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
     }
 
@@ -139,13 +151,13 @@ impl Conversations {
         };
         if failed {
             let shown = out.fail(FAILED_SENTENCE);
-            if let Some(conversation) = conversation {
-                self.save_said(from, &conversation, &shown);
+            if let Some(conversation) = &conversation {
+                self.save_said(from, conversation, &shown);
                 // An approval stored before the failure still waits: count from here.
                 if out.asked_approval
                     && let Some(hook) = self.reminder_hook.get()
                 {
-                    let _ = hook.turn_ended(&conversation, from.actor.person.as_ref(), true);
+                    let _ = hook.turn_ended(conversation, from.actor.person.as_ref(), true);
                 }
             }
         } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
@@ -159,6 +171,17 @@ impl Conversations {
             {
                 // Its own new line, right after the answer.
                 out.reminder_text(line, sentence);
+            }
+        }
+        // A spoken `[[end]]` ends the conversation: the next request starts a new one.
+        if !failed
+            && out.conversation_ended()
+            && let Some(conversation) = &conversation
+        {
+            match self.store.end(conversation) {
+                // The next line is numbered from 1 again: the device is told.
+                Ok(_) => out.closed(),
+                Err(error) => tracing::warn!("the conversation was not ended: {error}"),
             }
         }
         out.state(DeviceState::Idle);
@@ -398,7 +421,7 @@ impl Conversations {
 
             if running.is_empty() {
                 // A turn that ends without any words has failed.
-                if !out.has_said() {
+                if !out.has_answered() {
                     return Err(PortError::other("the model ended without any words"));
                 }
                 if !reply.is_empty() && !out.skip_final_answer {
