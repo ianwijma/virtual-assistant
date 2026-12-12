@@ -64,16 +64,16 @@ export function useCall(sends: CallSends = {}): UseCall {
     setStatus(next);
     sendsRef.current.onMute?.(next.muted);
   }, []);
-  const toggleChat = useCallback(
-    () =>
-      setStatus((current) => ({ ...current, chatShown: !current.chatShown })),
-    [],
-  );
-  const setChatShown = useCallback(
-    (shown: boolean) =>
-      setStatus((current) => ({ ...current, chatShown: shown })),
-    [],
-  );
+  const toggleChat = useCallback(() => {
+    const next = { ...latest.current, chatShown: !latest.current.chatShown };
+    latest.current = next;
+    setStatus(next);
+  }, []);
+  const setChatShown = useCallback((shown: boolean) => {
+    const next = { ...latest.current, chatShown: shown };
+    latest.current = next;
+    setStatus(next);
+  }, []);
 
   return {
     ...status,

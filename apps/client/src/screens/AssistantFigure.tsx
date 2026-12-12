@@ -43,7 +43,16 @@ function useFigurePackageUrl(
       .request("device_copy.figure_package_read", { assistant_id: assistantId })
       .then((answer) => {
         const body = answer.body as DeviceFigurePackage;
-        if (stopped || body.package_base64 === undefined) return;
+        if (stopped) return;
+        // The assistant keeps no package now: drop the one shown before.
+        if (body.package_base64 === undefined) {
+          if (loaded?.assistantId === assistantId) {
+            URL.revokeObjectURL(loaded.url);
+            loaded = null;
+          }
+          setUrl(null);
+          return;
+        }
         // The same package as the one already loaded: keep its address.
         if (
           loaded?.assistantId === assistantId &&
