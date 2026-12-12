@@ -30,7 +30,7 @@ use heem_protocol::session::{
     Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
-use heem_protocol::sync::{Events, Push, PushResult};
+use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
@@ -46,6 +46,44 @@ impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> Credentia
 /// Gives the verified key fingerprint of the connection the network made last.
 pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
+
+/// What the host answers to a `device_copy.*` message of the UI.
+pub struct DeviceCopyReply {
+    /// The type of the answer, such as `device_copy.settings`.
+    pub kind: String,
+    /// The fields of the answer.
+    pub body: serde_json::Value,
+}
+
+impl DeviceCopyReply {
+    /// An answer made of this message.
+    pub fn of<M: Message>(message: &M) -> Option<Self> {
+        Some(Self {
+            kind: M::TYPE.to_owned(),
+            body: serde_json::to_value(message).ok()?,
+        })
+    }
+}
+
+/// The host's part of the `device_copy.*` messages: it answers them from the
+/// copy of the household's data the device keeps. They never go to the server,
+/// and they are answered while offline.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
+    /// Answer one `device_copy.*` message. None: nothing to answer.
+    async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply>;
+
+    /// The sign-in was forgotten and the stores are emptied: drop what the host
+    /// keeps in memory for it.
+    async fn sign_in_forgotten(&self) {}
+
+    /// The device's sync has handled one message of the server (`sync.events`
+    /// or `sync.push_result`): its events are saved and its outbox is settled.
+    /// `refused` holds the changes a push result refused, as they were in the
+    /// outbox before it removed them.
+    async fn sync_handled(&self, _message: &Envelope, _refused: &[(Change, RefusedChange)]) {}
+}
 
 #[derive(Default)]
 struct SyncRun {
@@ -179,6 +217,8 @@ pub struct RelayCore {
     last_page_store: Option<Arc<dyn LastPageStore>>,
     /// The device's side of sync, when the host gives one.
     sync: Option<Arc<SyncClient>>,
+    /// Answers the UI's `device_copy.*` messages, when the host gives one.
+    device_copy: Option<Arc<dyn DeviceCopyHost>>,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
     /// Told every binary frame from the server, such as speech audio.
@@ -294,20 +334,24 @@ impl SessionSender {
     /// Send a message with a new wire id. False when the connection is no
     /// longer the ready one, or the send failed.
     pub async fn send_message<M: Message>(&self, message: &M) -> bool {
+        self.send_message_with_id(message).await.is_some()
+    }
+
+    /// Like [`Self::send_message`], and the wire id the message went out with,
+    /// so the answer (its `re`) can be matched to it. None when it was not sent.
+    pub async fn send_message_with_id<M: Message>(&self, message: &M) -> Option<MessageId> {
         let id = {
             let mut state = lock(&self.state);
             if !self.is_ready(&state) {
-                return false;
+                return None;
             }
             state.wire_ids.next()
         };
-        let Some(text) = Envelope::new(id, message)
+        let text = Envelope::new(id, message)
             .ok()
-            .and_then(|e| e.to_json().ok())
-        else {
-            return false;
-        };
-        self.connection.send(Frame::Text(text)).await.is_ok()
+            .and_then(|e| e.to_json().ok())?;
+        self.connection.send(Frame::Text(text)).await.ok()?;
+        Some(id)
     }
 }
 
@@ -342,6 +386,7 @@ impl RelayCore {
             sign_in_store: None,
             last_page_store: None,
             sync: None,
+            device_copy: None,
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
@@ -375,6 +420,22 @@ impl RelayCore {
     pub fn with_sync(mut self, sync: SyncClient) -> Self {
         self.sync = Some(Arc::new(sync));
         self
+    }
+
+    /// Let `host` answer the UI's `device_copy.*` messages. Without a host the
+    /// relay drops them; with or without, they never go to the server.
+    pub fn with_device_copy(mut self, host: Arc<dyn DeviceCopyHost>) -> Self {
+        self.device_copy = Some(host);
+        self
+    }
+
+    /// Send the UI a message of the host's own (a notice such as
+    /// `device_copy.timers_changed`), with a new wire id.
+    pub fn tell_ui<M: Message>(&self, ui: &Ui, message: &M) {
+        let id = lock(&self.state).wire_ids.next();
+        if let Ok(envelope) = Envelope::new(id, message) {
+            let _ = ui.forward(&envelope);
+        }
     }
 
     /// Call `observer` with the text of every message from the server, before
@@ -930,6 +991,13 @@ impl RelayCore {
         None
     }
 
+    /// Tell the device copy that sync handled `message`.
+    async fn tell_sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
+        if let Some(host) = &self.device_copy {
+            host.sync_handled(message, refused).await;
+        }
+    }
+
     /// The device's side of sync, for one envelope from the server. It starts
     /// once the connection is signed in: on a welcome that names the device,
     /// or on the sign-in grant. Then it sends the follow and the push, saves
@@ -964,8 +1032,9 @@ impl RelayCore {
             match sync.on_events(events).await {
                 Ok(Some(read_to)) => {
                     self.send_new(connection, &read_to).await;
+                    self.tell_sync_handled(envelope, &[]).await;
                 }
-                Ok(None) => {}
+                Ok(None) => self.tell_sync_handled(envelope, &[]).await,
                 Err(_) => run.stopped = true,
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
@@ -983,7 +1052,11 @@ impl RelayCore {
                 }
             }
             run.pushes.retain(|_, push| !push.change_ids.is_empty());
-            let _ = sync.on_push_result(result).await;
+            // The host hears of it only when the outbox settled: after a
+            // failed removal the change is still queued.
+            if let Ok(refused) = sync.on_push_result(result).await {
+                self.tell_sync_handled(envelope, &refused).await;
+            }
         } else if envelope.is::<PermissionDenied>()
             && let Some(re) = envelope.re
             && run.pushes.remove(&re).is_some()
@@ -1121,6 +1194,21 @@ impl Core for RelayCore {
             }
             return;
         }
+        // `device_copy.*` is answered by the host from the device's own copy.
+        if envelope.kind.starts_with("device_copy.") {
+            if let Some(host) = &self.device_copy
+                && let Some(reply) = host.answer(&envelope).await
+            {
+                let id = lock(&self.state).wire_ids.next();
+                let _ = ui.forward(&Envelope {
+                    kind: reply.kind,
+                    id,
+                    re: Some(envelope.id),
+                    body: reply.body,
+                });
+            }
+            return;
+        }
         if envelope.is::<ForgetSignIn>() {
             {
                 let mut state = lock(&self.state);
@@ -1133,6 +1221,9 @@ impl Core for RelayCore {
             }
             if let Some(store) = &self.last_page_store {
                 let _ = store.forget().await;
+            }
+            if let Some(host) = &self.device_copy {
+                host.sign_in_forgotten().await;
             }
             // The UI waits for this answer: the storage is cleared by now.
             let id = lock(&self.state).wire_ids.next();
@@ -2588,6 +2679,54 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert_eq!(got[0].kind, ForgetSignIn::TYPE);
             assert_eq!(got[0].re, Some(MessageId(2)));
+        });
+    }
+
+    /// A host that answers every `device_copy.*` message with an empty settings list.
+    struct EmptyCopy(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl DeviceCopyHost for EmptyCopy {
+        async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
+            self.0.lock().unwrap().push(message.kind.clone());
+            DeviceCopyReply::of(&heem_protocol::device_copy::DeviceSettings {
+                settings: vec![],
+                waiting_changes: vec![],
+            })
+        }
+    }
+
+    #[test]
+    fn a_device_copy_message_goes_to_the_host_and_not_to_the_server() {
+        let network = Arc::new(FakeNetwork::new());
+        let host = Arc::new(EmptyCopy(Mutex::new(Vec::new())));
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_device_copy(host.clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge
+                .send(r#"{"type":"device_copy.settings_read","id":4,"body":{}}"#)
+                .await
+                .unwrap();
+            assert_eq!(*host.0.lock().unwrap(), ["device_copy.settings_read"]);
+            // Not queued for the server, though a connection is under way.
+            assert!(lock(&relay.state).waiting.is_empty());
+            {
+                let got = got.lock().unwrap();
+                assert_eq!(got.len(), 1);
+                assert_eq!(got[0].kind, "device_copy.settings");
+                assert_eq!(got[0].re, Some(MessageId(4)));
+            }
+            // A notice of the host reaches the UI with a new id.
+            relay.tell_ui(
+                &bridge.ui(),
+                &heem_protocol::device_copy::DeviceTimersChanged {},
+            );
+            assert_eq!(got.lock().unwrap()[1].kind, "device_copy.timers_changed");
         });
     }
 }
