@@ -78,9 +78,9 @@ export function DevicePage(props: {
   /** Whether the refreshed devices list says the device is online; the loaded record's value is used until it is known. */
   connected?: boolean;
   /**
-   * A member's own device: name, room and Remove only. The settings, the
-   * household's values and the owner's email are left out; the server
-   * refuses them to a member.
+   * A member's own device: its settings are read and saved as for an admin,
+   * but the household's values and the owner's email are left out; the
+   * server refuses them to a member.
    */
   member?: boolean;
 }) {
@@ -107,15 +107,15 @@ export function DevicePage(props: {
     setProblem("");
     (async () => {
       const record = await api.getDevice(device);
-      const groups = member ? [] : groupsOf(record.device.kind);
+      const groups = groupsOf(record.device.kind);
       const followingKeys = groups
         .flatMap((group) => group.lines)
         .filter((line) => line.followsHousehold)
         .map((line) => line.key);
       const [rooms, values, householdValues, signedInAs] = await Promise.all([
         member ? api.listRooms().catch(() => []) : api.listRooms(),
-        member ? Promise.resolve([]) : api.readSettings(device, keysOf(groups)),
-        followingKeys.length > 0
+        api.readSettings(device, keysOf(groups)),
+        followingKeys.length > 0 && !member
           ? api.readHouseholdSettings(followingKeys)
           : Promise.resolve([]),
         member
@@ -158,7 +158,7 @@ export function DevicePage(props: {
   }
   const { record, saved, household: householdValues } = loaded;
   const kind = record.device.kind;
-  const groups = member ? [] : groupsOf(kind);
+  const groups = groupsOf(kind);
   const settingChanges = changedWithFollowing(saved, draft);
   const nameChanged = draft.name.trim() !== saved.name;
   const roomChanged = draft.roomName.trim() !== saved.roomName;
