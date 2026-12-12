@@ -1,6 +1,6 @@
 // The settings of this device, and the store they are saved in.
-// There is no settings message in the bridge yet: the view is built against
-// this store and the fake below. The shapes of a change, a refusal and an
+// The real store is bridgeSettingsStore (bridgeStore.ts); the fake below is
+// for tests and development. The shapes of a change, a refusal and an
 // outcome follow SettingWrite, RefusedSetting and SaveOutcome in
 // apps/server/src/settings/service.rs.
 
