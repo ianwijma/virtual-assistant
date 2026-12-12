@@ -1269,6 +1269,22 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
     // No speaker: the pause is not on offer and is removed.
     assert_eq!(tags.len(), 1);
     assert_eq!(tags[0].tag, "end");
+    // The device is told, so its next line starts a new conversation.
+    let closed = envelopes
+        .iter()
+        .filter(|envelope| envelope.decode::<heem_protocol::voice::Closed>().is_some())
+        .count();
+    assert_eq!(closed, 1);
+}
+
+#[test]
+fn a_reply_of_only_an_end_tag_is_an_answer() {
+    use heem_core::character::TagOffer;
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink);
+    out.with_tags(TagOffer::new(false, None));
+    out.piece("[[end]]".to_string());
+    assert!(out.has_answered());
 }
 
 #[test]

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
 use heem_protocol::character::{TagEvent, TagMoment};
-use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
+use heem_protocol::voice::{Closed, DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
@@ -212,6 +212,23 @@ impl Output {
     /// Whether the assistant has said any words this turn.
     pub(super) fn has_said(&self) -> bool {
         !self.said.is_empty()
+    }
+
+    /// Whether the reply is a complete answer: it has words, or it is a checked `[[end]]`.
+    pub(super) fn has_answered(&mut self) -> bool {
+        if let Some(tagging) = &mut self.tagging {
+            let rest = tagging.stripper.finish();
+            let rest = tagging.take(rest);
+            if !rest.is_empty() {
+                self.plain_piece(rest);
+            }
+        }
+        self.has_said() || self.conversation_ended()
+    }
+
+    /// Tell the device the conversation has closed, so its next line starts a new one.
+    pub(super) fn closed(&self) {
+        self.send(&Closed {});
     }
 
     /// Something went wrong. When words were already shown, the sentence is added

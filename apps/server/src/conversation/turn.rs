@@ -177,9 +177,12 @@ impl Conversations {
         if !failed
             && out.conversation_ended()
             && let Some(conversation) = &conversation
-            && let Err(error) = self.store.end(conversation)
         {
-            tracing::warn!("the conversation was not ended: {error}");
+            match self.store.end(conversation) {
+                // The next line is numbered from 1 again: the device is told.
+                Ok(_) => out.closed(),
+                Err(error) => tracing::warn!("the conversation was not ended: {error}"),
+            }
         }
         out.state(DeviceState::Idle);
         spoken_reminder
@@ -418,7 +421,7 @@ impl Conversations {
 
             if running.is_empty() {
                 // A turn that ends without any words has failed.
-                if !out.has_said() {
+                if !out.has_answered() {
                     return Err(PortError::other("the model ended without any words"));
                 }
                 if !reply.is_empty() && !out.skip_final_answer {
