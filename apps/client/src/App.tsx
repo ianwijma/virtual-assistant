@@ -40,10 +40,10 @@ bridge.on("session.welcome", (body) => {
 function deviceSettingsStore(): SettingsStore {
   let store: SettingsStore | undefined;
   const real = () => {
-    store ??= bridgeSettingsStore(
-      bridge,
-      deviceId ? { type: "device", device: deviceId } : { type: "household" },
-    );
+    store ??= bridgeSettingsStore(bridge, {
+      type: "device",
+      device: deviceId ?? "",
+    });
     return store;
   };
   return {
