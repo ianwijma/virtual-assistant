@@ -140,7 +140,19 @@ export function DesktopScreens({
     </Avatar>
   );
 
-  const figure = <AssistantFigure bridge={bridge} assistantId={assistantId} />;
+  // Whether the chat's text of the reply is on the page, to time its tags by.
+  // The narrow call screen only has captions, and the narrow assistant none.
+  const replyTextShown =
+    call.callOn && openKey === "assistant" && widthClass !== "narrow"
+      ? call.chatShown
+      : widthClass !== "narrow" && assistantChat;
+  const figure = (
+    <AssistantFigure
+      bridge={bridge}
+      assistantId={assistantId}
+      textShown={replyTextShown}
+    />
+  );
   const callState: "listening" | "speaking" | "thinking" | "muted" = call.muted
     ? "muted"
     : conversation.deviceState === "speaking"
