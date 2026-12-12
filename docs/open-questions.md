@@ -255,6 +255,18 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
+Desktop listening setting (suggested answers):
+
+90. What does the listening page show on a desktop without the
+    GlobalShortcuts portal (COSMIC, Sway, older GNOME), where the person
+    binds a command in the desktop's own settings? It is not drawn. For
+    now the page shows the "could not be registered" banner.
+    Suggested answer: the Push-to-talk group shows the command
+    `heem-client --toggle-microphone` with a Copy button and the line
+    "Add this command as a shortcut in your desktop's keyboard settings.
+    Each press turns the microphone on or off."
+    (from 6. Visual design, The clients) [visual desktop], [desktop]
+
 ## 1. Now
 
 ## 2. Next

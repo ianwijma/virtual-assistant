@@ -275,7 +275,20 @@ screen that holds the pointer. On Wayland each is different:
   once on press and cannot tell press from release, so it cannot hold the
   microphone open. The first run opens the microphone and the next closes
   it. The command starts the app again, and the new start reaches the
-  running app through the Tauri single-instance plugin and quits.
+  running app through the Tauri single-instance plugin and quits. The
+  command is `heem-client --toggle-microphone`. It latches the microphone
+  open like a held push-to-talk key: always listening is not affected,
+  and locking the computer closes it again, so it does not reopen at
+  unlock.
+- **A push-to-talk key needs a modifier** (Control, Alt, Shift or Super),
+  so typing cannot open the microphone. Only F1 to F24 may be used alone.
+- **Several push-to-talk keys may be set,** each a row of its own. On
+  Wayland each key is a shortcut of its own in the portal; the keys are
+  taken in the app and passed to the portal as the suggested keys, and
+  the system's own dialog confirms or changes them. When the system
+  changes a key, the page shows the key the system reports; the stored
+  row keeps the suggested key as its identity and stores the system's
+  key beside it (`push_to_talk_shortcuts.system_key_description`).
 - **The app writes its own desktop file.** The GlobalShortcuts portal on
   GNOME only accepts an app that it finds by its desktop file. Until
   packaging installs it, the app writes
@@ -473,6 +486,14 @@ are not gates.
   notification with the alarm sound; (c) both. For the lists and timers
   screens thread; the pull requests of "Timer and list messages" do not
   wait for it. See [timers](../server/timers.md).
+- What does the listening page show on a desktop without the
+  GlobalShortcuts portal, where the person binds a command in the
+  desktop's own settings? It is not drawn. For now the page shows the
+  "could not be registered" banner.
+  Suggested answer: the Push-to-talk group shows the command
+  `heem-client --toggle-microphone` with a Copy button and the line "Add
+  this command as a shortcut in your desktop's keyboard settings. Each
+  press turns the microphone on or off."
 - Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
