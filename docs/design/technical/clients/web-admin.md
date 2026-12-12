@@ -523,6 +523,17 @@ Admin pages: a member's own things.
   hidden for a member for now. b) Let a member read and change only the
   rules they own (a rule has an `owner`): the server filters the rules by
   owner for a member.
+- AI provider and model of a member's own assistant: a member may not
+  list the AI providers (decision 1369), so the panel leaves the provider
+  and model fields out for a member. Which provider and model does a
+  member's assistant get? a) The server copies them from the household's
+  assistant when the member creates it, and keeps them when the member
+  changes it; only an admin changes them. b) The server lets a member
+  read the provider names and models (no keys), and the member chooses.
+  c) A household setting "provider and model for members' assistants"
+  that an admin sets.
+  Suggested answer: a). It is what is built now, and it keeps the AI
+  providers page and its data the admin's.
 
 - Reading: a feature page in the admin panel is mainly for configuration
   and for admin tasks, such as creating and managing wallpaper galleries.
