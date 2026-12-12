@@ -1052,8 +1052,11 @@ impl RelayCore {
                 }
             }
             run.pushes.retain(|_, push| !push.change_ids.is_empty());
-            let refused = sync.on_push_result(result).await.unwrap_or_default();
-            self.tell_sync_handled(envelope, &refused).await;
+            // The host hears of it only when the outbox settled: after a
+            // failed removal the change is still queued.
+            if let Ok(refused) = sync.on_push_result(result).await {
+                self.tell_sync_handled(envelope, &refused).await;
+            }
         } else if envelope.is::<PermissionDenied>()
             && let Some(re) = envelope.re
             && run.pushes.remove(&re).is_some()
