@@ -89,7 +89,11 @@ Status: agreed.
   view, with the same controls and Save bar as the others. It is drawn
   in [the listening page](components/screens/listening.html), approved as
   drawn (design A). When the lock state cannot be read, the switch keeps
-  the person's choice and the banner says it is not listening.
+  the person's choice and the banner says it is not listening. On
+  Wayland, "Choose in system dialog" first takes the keys in the app, as
+  on X11, and passes them to the GlobalShortcuts portal as the suggested
+  keys; the system's own dialog then confirms or changes them. A key
+  needs a modifier; only F1 to F24 may be used alone.
 - **A change the server denies leaves the unsaved changes.** The person
   may not change that setting, such as a setting of the household for
   someone who is not an admin. Its control goes back to the value before,
@@ -222,16 +226,6 @@ clipboard item are decided as drawn. They are written out in
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
-- Reading: on Wayland, "Choose in system dialog" on
-  [the listening page](components/screens/listening.html) first takes
-  the keys in the app, as on X11, and passes them to the GlobalShortcuts
-  portal as the suggested keys; the system's own dialog then confirms or
-  changes them.
-- The approved listening page shows F9 alone as a push-to-talk key, but
-  the app only accepts keys with a modifier (Control, Alt, Shift or
-  Super). May a function key be used alone?
-  Suggested answer: yes, F1 to F24 may be used alone; every other key
-  needs a modifier.
 - What does the listening page show on a desktop without the
   GlobalShortcuts portal, where the person binds a command in the
   desktop's own settings? It is not drawn. For now the page shows the

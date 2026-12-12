@@ -289,29 +289,9 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
-Desktop listening setting (suggested answers and readings):
+Desktop listening setting (suggested answers):
 
-90. Reading: the command bound in the desktop's own settings is
-    `heem-client --toggle-microphone`. It latches the microphone open
-    like a held push-to-talk key: always listening is not affected, and
-    locking the computer closes it again, so it does not reopen at
-    unlock. [desktop]
-
-91. Reading: on Wayland, "Choose in system dialog" first takes the keys
-    in the app, as on X11, and passes them to the GlobalShortcuts portal
-    as the suggested keys; the system's own dialog then confirms or
-    changes them. Each key is a shortcut of its own in the portal.
-    [desktop], [visual desktop]
-
-92. The approved listening page shows F9 alone as a push-to-talk key, but
-    the app only accepts keys with a modifier (Control, Alt, Shift or
-    Super), so typing cannot open the microphone. May a function key be
-    used alone?
-    Suggested answer: yes, F1 to F24 may be used alone; every other key
-    needs a modifier.
-    (from 2. Next, Desktop listening setting) [desktop], [visual desktop]
-
-93. What does the listening page show on a desktop without the
+90. What does the listening page show on a desktop without the
     GlobalShortcuts portal (COSMIC, Sway, older GNOME), where the person
     binds a command in the desktop's own settings? It is not drawn. For
     now the page shows the "could not be registered" banner.
