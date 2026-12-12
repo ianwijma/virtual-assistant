@@ -12,18 +12,49 @@
 use std::str::FromStr;
 
 use tauri::AppHandle;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use super::{KeyChoice, ListeningControl};
 
-/// The shortcut a text names. Two or more keys together are needed, never a
-/// single letter, so typing cannot open the microphone.
+/// The shortcut a text names. A key needs a modifier, so typing cannot open
+/// the microphone; only F1 to F24 may be used alone (decision 1533).
 fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
     let shortcut = Shortcut::from_str(text).map_err(|error| error.to_string())?;
-    if shortcut.mods == Modifiers::empty() {
+    if shortcut.mods == Modifiers::empty() && !is_function_key(shortcut.key) {
         return Err("a push-to-talk key needs a modifier, such as Control or Shift".to_owned());
     }
     Ok(shortcut)
+}
+
+/// F1 to F24.
+fn is_function_key(key: Code) -> bool {
+    matches!(
+        key,
+        Code::F1
+            | Code::F2
+            | Code::F3
+            | Code::F4
+            | Code::F5
+            | Code::F6
+            | Code::F7
+            | Code::F8
+            | Code::F9
+            | Code::F10
+            | Code::F11
+            | Code::F12
+            | Code::F13
+            | Code::F14
+            | Code::F15
+            | Code::F16
+            | Code::F17
+            | Code::F18
+            | Code::F19
+            | Code::F20
+            | Code::F21
+            | Code::F22
+            | Code::F23
+            | Code::F24
+    )
 }
 
 /// How the push-to-talk keys are taken on this desktop.
@@ -173,6 +204,14 @@ mod tests {
     fn a_single_key_is_refused() {
         assert!(checked_key_combination("A").is_err());
         assert!(checked_key_combination("Space").is_err());
+    }
+
+    #[test]
+    fn a_function_key_alone_is_accepted() {
+        assert!(checked_key_combination("F9").is_ok());
+        assert!(checked_key_combination("F24").is_ok());
+        #[cfg(target_os = "linux")]
+        assert_eq!(super::super::portal::xdg_trigger("F9").unwrap(), "F9");
     }
 
     #[test]
