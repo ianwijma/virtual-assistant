@@ -88,13 +88,30 @@ function useFigurePackageUrl(
 export function AssistantFigure({
   bridge,
   assistantId,
+  shownReply,
 }: {
   bridge: Bridge;
   assistantId: string;
+  /**
+   * The newest assistant line of the transcript on the page, as committed:
+   * its id and its length in characters (code points, as the server counts).
+   * Missing while no transcript is shown.
+   */
+  shownReply?: { id: string; chars: number };
 }) {
   const packageUrl = useFigurePackageUrl(bridge, assistantId);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
+  const shownRef = useRef(shownReply);
+  const reportRef = useRef<(() => void) | null>(null);
+  const shownId = shownReply?.id;
+  const shownChars = shownReply?.chars;
+  // Runs after the transcript is committed, so the count never runs ahead of
+  // the text on the page.
+  useEffect(() => {
+    shownRef.current = shownReply;
+    reportRef.current?.();
+  }, [shownId, shownChars]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -110,6 +127,15 @@ export function AssistantFigure({
           return;
         }
         player = made;
+        // How many characters of the reply the page shows (the committed
+        // chat text, tags removed): the tags at a text offset fire when the
+        // count reaches them. Nothing is reported while no transcript is
+        // shown: the driver then fires the tags when the reply ends.
+        reportRef.current = () => {
+          const shown = shownRef.current;
+          if (shown) made.setShownTextChars(shown.chars);
+        };
+        reportRef.current();
         stops.push(
           bridge.on("voice.state", (body) => made.setVoiceState(body)),
           bridge.on("character.tag", (body) => made.addTagEvent(body)),
@@ -119,6 +145,7 @@ export function AssistantFigure({
     return () => {
       stopped = true;
       for (const stop of stops) stop();
+      reportRef.current = null;
       player?.dispose();
     };
   }, [bridge, packageUrl]);

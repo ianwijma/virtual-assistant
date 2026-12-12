@@ -74,6 +74,10 @@ pub struct FigureDriver {
     /// The device cut its playback of this reply short: its tags are dropped.
     playback_stopped: bool,
     speech_rate: Option<f32>,
+    /// How many characters of the reply text the page has shown, for a typed reply.
+    /// None until the page reports a count: no transcript is shown, and the tags at a text
+    /// offset wait for the end of the reply.
+    shown_text_chars: Option<u32>,
     dropped_tags: Vec<String>,
 }
 
@@ -155,6 +159,7 @@ impl FigureDriver {
             queue: Vec::new(),
             playback_stopped: false,
             speech_rate: None,
+            shown_text_chars: None,
             dropped_tags: Vec::new(),
         })
     }
@@ -239,13 +244,17 @@ impl FigureDriver {
     /// the actions go quickly; any other end fires the tags for after the answer.
     fn reply_ended(&mut self, next: DeviceState) {
         let queued = std::mem::take(&mut self.queue);
+        self.shown_text_chars = None;
         if next == DeviceState::Listening {
             self.actions.release_all(INTERRUPT_SECONDS);
             return;
         }
         self.actions.end_scope(Scope::Reply, EXPRESSION_OUT_SECONDS);
         for queued_tag in queued {
-            if queued_tag.moment == TagMoment::AfterAnswer {
+            if matches!(
+                queued_tag.moment,
+                TagMoment::AfterAnswer | TagMoment::AtTextOffset { .. }
+            ) {
                 self.fire(&queued_tag.tag, Scope::Free, 0.0);
             }
         }
@@ -322,10 +331,38 @@ impl FigureDriver {
                     true
                 }
             }
-            TagMoment::AfterAnswer => true,
+            TagMoment::AfterAnswer | TagMoment::AtTextOffset { .. } => true,
         });
         for (tag, lateness) in due {
             self.fire(&tag, Scope::Reply, lateness);
+        }
+    }
+
+    /// Tells the driver how many characters of the reply text the page has shown. The tags
+    /// at a text offset fire once the count reaches their offset.
+    pub fn set_shown_text_chars(&mut self, shown_chars: u32) {
+        self.shown_text_chars = Some(shown_chars);
+        self.fire_text_tags();
+    }
+
+    /// Fires the queued tags whose text offset the page has shown.
+    fn fire_text_tags(&mut self) {
+        let Some(shown) = self.shown_text_chars else {
+            return;
+        };
+        if self.device_state != DeviceState::Speaking {
+            return;
+        }
+        let mut due = Vec::new();
+        self.queue.retain(|queued| match queued.moment {
+            TagMoment::AtTextOffset { text_offset_chars } if text_offset_chars <= shown => {
+                due.push(queued.tag.clone());
+                false
+            }
+            _ => true,
+        });
+        for tag in due {
+            self.fire(&tag, Scope::Reply, 0.0);
         }
     }
 
@@ -351,6 +388,7 @@ impl FigureDriver {
     pub fn step(&mut self, dt: f32, audio_position: Option<f64>) -> Pose {
         let seconds = f64::from(dt).max(0.0);
         self.fire_due_tags(audio_position);
+        self.fire_text_tags();
         self.actions.advance(seconds);
         let mut pose = self.runtime.step(dt, audio_position);
         self.actions.overlay(&mut pose, &self.gestures);
