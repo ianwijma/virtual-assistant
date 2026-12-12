@@ -86,7 +86,8 @@ Status: agreed.
   board.
 - **The listening switch and the push-to-talk keys sit on a page in the
   Voice group.** It is one of the pages of the three-column settings
-  view, with the same controls and Save bar as the others.
+  view, with the same controls and Save bar as the others. It is drawn
+  in [the listening page](components/screens/listening.html).
 - **A change the server denies leaves the unsaved changes.** The person
   may not change that setting, such as a setting of the household for
   someone who is not an admin. Its control goes back to the value before,
