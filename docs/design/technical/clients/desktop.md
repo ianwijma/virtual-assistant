@@ -483,3 +483,18 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- How does the desktop page get the assistant's figure package that the
+  core keeps? The core fetches and keeps it (`figures.rs`), but no message
+  gives it to the page, so the shared screens draw a placeholder. Options:
+  (a) new page-to-core messages `device_copy.figure_package_read` and
+  `device_copy.figure_package` that return the zip, like the photo read;
+  (b) a Tauri custom-protocol URL served from the figure store, desktop
+  only; (c) keep the placeholder until a figure thread decides.
+  Suggested answer: (a), it works the same on the phone. [figure]
+- Where does the device get a person's name and accent? Decision 519 keeps
+  a person's name, photo and accent in the household log, but the server
+  writes no such event yet, so the desktop's people read only knows its own
+  person (no name; photo checked by fetching it). Options: (a) the server
+  writes a `person.changed` event (name, accent, has_photo) into the
+  household log, built by the identity and people area; (b) the device asks
+  the server's people list online. Suggested answer: (a). [identity]
