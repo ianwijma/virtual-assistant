@@ -334,20 +334,24 @@ impl SessionSender {
     /// Send a message with a new wire id. False when the connection is no
     /// longer the ready one, or the send failed.
     pub async fn send_message<M: Message>(&self, message: &M) -> bool {
+        self.send_message_with_id(message).await.is_some()
+    }
+
+    /// Like [`Self::send_message`], and the wire id the message went out with,
+    /// so the answer (its `re`) can be matched to it. None when it was not sent.
+    pub async fn send_message_with_id<M: Message>(&self, message: &M) -> Option<MessageId> {
         let id = {
             let mut state = lock(&self.state);
             if !self.is_ready(&state) {
-                return false;
+                return None;
             }
             state.wire_ids.next()
         };
-        let Some(text) = Envelope::new(id, message)
+        let text = Envelope::new(id, message)
             .ok()
-            .and_then(|e| e.to_json().ok())
-        else {
-            return false;
-        };
-        self.connection.send(Frame::Text(text)).await.is_ok()
+            .and_then(|e| e.to_json().ok())?;
+        self.connection.send(Frame::Text(text)).await.ok()?;
+        Some(id)
     }
 }
 
