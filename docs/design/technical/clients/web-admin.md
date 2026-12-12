@@ -556,3 +556,16 @@ Admin pages: people and devices.
   to a device or to a person for their device. They register their
   device, the code is used, and then it's never shown again because it
   is used."
+
+Admin pages: a member's own things.
+
+- Voice assignment snapshot for an admin-panel session (question 91): at
+  sign-in a member's panel session (a browser) receives the household
+  assistant's id, name and wake phrases when it is assigned to all
+  devices, although the panel hides household assistants from a member
+  (decision 1370). Phones and other voice devices need it to talk to the
+  assistant. Options: a) the server leaves the voice assignment snapshot
+  out for admin-panel sessions, and voice devices keep it; b) keep as is.
+  Found in review of pull request 378; the behaviour is already on
+  develop.
+  Suggested answer: a).

@@ -270,3 +270,13 @@ own. See [timers](timers.md).
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
+- Notification routing rules in the household sync (question 90): today
+  every personal device of a member receives the routing-rule events from
+  the household event log, including rules that target other people or
+  devices. Options: a) the server sends routing-rule events only to
+  admins' sessions, and a member's devices get none (the server does the
+  routing); b) a member's devices get only the rules they own; c) keep as
+  is. Found in review of pull request 378; the behaviour is already on
+  develop.
+  Suggested answer: a). It matches "the server sends a member only what
+  they may see" (decision 1355) and decision 1526.
