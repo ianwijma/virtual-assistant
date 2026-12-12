@@ -225,10 +225,6 @@ is used.
 
 ## Open questions
 
-- Reading: an admin's own assistant is a personal assistant like any other.
-  It answers only the admin unless they share it with the household, and
-  it is never a guest assistant. Only a household assistant can be a guest
-  assistant.
 - What are the key and the admin page of the setting for the long silence
   that ends a conversation? See
   [summoning](summoning.md#open-questions).

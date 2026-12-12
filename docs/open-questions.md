@@ -129,11 +129,6 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
-12. Reading: an admin's own assistant is a personal assistant like any
-    other. It answers only the admin unless they share it with the
-    household, and it is never a guest assistant. Only a household
-    assistant can be a guest assistant. [assistants]
-
 13. Reading: "I want to support resizing in the future" means that the
     person can resize the desktop's set-up and chat window later. It is
     not built or tested in S4. [desktop]
@@ -237,29 +232,7 @@ the owner.
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
-Admin pages: a member's own things (suggested answers):
-
-28. Household devices in a member's Devices list (needs preview): a)
-    hidden, only own personal devices, or b) shown read-only, in their own
-    group?
-    Suggested answer: a). The decided example says "only their own
-    devices".
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-29. Guest setting on a member's own assistant (needs preview): a) left
-    out, since an own assistant is never a guest (reading 12), or b)
-    shown?
-    Suggested answer: a), once reading 12 is confirmed.
-    (from 2. Next, Admin pages: a member's own things) [admin panel]
-
-30. May a member remove a picture they added themselves to a wallpaper
-    gallery (decision on a member's wallpaper galleries)? a) Yes, only
-    their own pictures. b) No, a member only adds; removing is for an
-    admin.
-    Suggested answer: a). It matches "a member may delete their own
-    things"; others' pictures and the galleries stay the admin's.
-    (from 2. Next, Admin pages: a member's own things) [admin panel],
-    [identity]
+Admin pages: a member's own things (readings):
 
 31. Reading: a feature page in the admin panel is mainly for
     configuration and for admin tasks, such as creating and managing
@@ -291,6 +264,17 @@ Admin pages: people and devices (suggested answers and readings):
 ## 1. Now
 
 ## 2. Next
+
+### Admin pages: a member's own things
+
+90. Notifications page for a member: the notification routing rules are
+    stored at household scope ([settings](design/technical/server/settings.md):
+    owner Household, `notification_routing_rules`), so the server refuses
+    them to a member and the member's panel leaves Notifications out. a)
+    Keep it hidden for a member for now. b) Let a member read and change
+    only the rules they own (a rule has an `owner`): the server filters
+    the rules by owner for a member.
+    [admin panel], [notifications]
 
 ### Summoning
 

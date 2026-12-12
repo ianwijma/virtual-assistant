@@ -84,18 +84,18 @@ state of the screen, and every visit loads from the server.
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel
-  and manages their own settings and their own things there. The pages
-  for a member's own things are not built yet, so until they are, the
-  panel tells a person who is not an admin "Only an admin can sign in to
-  the admin panel." and removes the browser's device again. This is a
-  stand-in that goes before the first release (decisions 1090 and 1091).
-  The package "Admin pages: a member's own things" (Stage 4) builds the
-  member's pages and removes the stand-in (decision 1092). A member who
+  and manages their own settings and their own things there. The
+  package "Admin pages: a member's own things" (Stage 4) builds the
+  member's pages; the panel no longer refuses a person who is not an
+  admin (decisions 1091 and 1092). A member who
   is not an admin uses the same admin pages. What they have no access to
   is left out: pages, list entries, fields and actions. There is no
   separate design for a member's pages (decision 1093). The pages are
   filtered to the member's own things: the devices list, for example,
-  shows only their own devices. The leaving-out is done by the server
+  shows only their own personal devices, and the household's devices
+  are hidden from a member. The guest setting is left out on a member's
+  own assistant, since an own assistant is never a guest assistant. The
+  leaving-out is done by the server
   only: it sends a member only what they may see, and the panel holds no
   access table of its own. The panel hides only the actions that the
   server would refuse. A member creates only their own assistants and
@@ -116,8 +116,11 @@ state of the screen, and every visit loads from the server.
   them. A member sees only their own assistants: the household's
   assistants are hidden from a member, and the server refuses a member's
   request for them. A member sees the wallpaper galleries read-only and
-  may add pictures; the server refuses a member's change or removal of a
-  gallery or of another person's picture. The settings search finds only the settings that the member
+  may add pictures and remove a picture they added themselves, only
+  their own. The server checks in the handler who added the picture and
+  refuses a member's change or removal of a gallery or of another
+  person's picture; the page shows the remove action only on a member's
+  own pictures. The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
@@ -513,19 +516,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- Household devices in a member's Devices list (needs preview): a)
-  hidden, or b) shown read-only, in their own group?
-  Suggested answer: a). The decided example says "only their own
-  devices".
-- Guest setting on a member's own assistant (needs preview): a) left out,
-  since an own assistant is never a guest, or b) shown?
-  Suggested answer: a), once the reading that an own assistant is never a
-  guest is confirmed.
-- May a member remove a picture they added themselves to a wallpaper
-  gallery? a) Yes, only their own pictures. b) No, a member only adds;
-  removing is for an admin.
-  Suggested answer: a). It matches "a member may delete their own
-  things"; others' pictures and the galleries stay the admin's.
+- Notifications page for a member: the notification routing rules are
+  stored at household scope ([settings](../server/settings.md): owner
+  Household, `notification_routing_rules`), so the server refuses them to
+  a member and the member's panel leaves Notifications out. a) Keep it
+  hidden for a member for now. b) Let a member read and change only the
+  rules they own (a rule has an `owner`): the server filters the rules by
+  owner for a member.
 
 - Reading: a feature page in the admin panel is mainly for configuration
   and for admin tasks, such as creating and managing wallpaper galleries.
