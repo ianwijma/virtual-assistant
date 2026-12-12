@@ -61,6 +61,47 @@ impl SqliteTimerStore {
         })
     }
 
+    /// The "being worked on" notification of each running timer that has one.
+    pub fn load_running_items(&self) -> Result<Vec<(TimerId, NotificationId)>, PortError> {
+        self.db.with(|connection| {
+            let mut statement =
+                connection.prepare("SELECT timer_id, notification_id FROM timer_running_items")?;
+            statement
+                .query_map([], |row| {
+                    Ok((TimerId(row.get(0)?), NotificationId(row.get(1)?)))
+                })?
+                .collect()
+        })
+    }
+
+    /// Remember the notification that shows a running timer.
+    pub fn insert_running_item(
+        &self,
+        timer: &TimerId,
+        notification: &NotificationId,
+    ) -> Result<(), PortError> {
+        let posted_at = self.clock.now().0;
+        self.db.with(|connection| {
+            connection.execute(
+                "INSERT OR REPLACE INTO timer_running_items (timer_id, notification_id, posted_at) \
+                 VALUES (?1, ?2, ?3)",
+                params![timer.0, notification.0, posted_at],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Forget the notification of a timer that is no longer running.
+    pub fn delete_running_item(&self, timer: &TimerId) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM timer_running_items WHERE timer_id = ?1",
+                [&timer.0],
+            )?;
+            Ok(())
+        })
+    }
+
     /// What `log` says about a record and a change.
     pub fn record_state(
         &self,
