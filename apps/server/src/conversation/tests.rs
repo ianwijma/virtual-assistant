@@ -1288,6 +1288,40 @@ fn a_reply_of_only_an_end_tag_is_an_answer() {
 }
 
 #[test]
+fn a_typed_tag_fires_at_its_place_in_the_text() {
+    use heem_core::character::{TagOffer, figure_tags_from_manifest};
+    use heem_protocol::character::{TagEvent, TagMoment};
+    let bee = include_str!("../../../../figures/bee/figure.toml");
+    let sink = Arc::new(Collect::default());
+    let mut out = output::Output::new(sink.clone());
+    out.with_tags(TagOffer::new(
+        false,
+        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
+    ));
+    out.piece("Héllo [[smile]]there. Bye[[wink]][[end]]".to_string());
+    out.finish();
+    let envelopes = sink.0.lock().unwrap();
+    let moments: Vec<(String, TagMoment)> = envelopes
+        .iter()
+        .filter_map(|envelope| envelope.decode::<TagEvent>()?.ok())
+        .map(|event| (event.tag, event.moment))
+        .collect();
+    assert_eq!(
+        moments,
+        [
+            (
+                "smile".to_owned(),
+                TagMoment::AtTextOffset {
+                    text_offset_chars: 6
+                }
+            ),
+            ("wink".to_owned(), TagMoment::AfterAnswer),
+            ("end".to_owned(), TagMoment::AfterAnswer),
+        ]
+    );
+}
+
+#[test]
 fn a_failure_sentence_is_not_swallowed_by_an_open_tag() {
     use heem_core::character::TagOffer;
     let sink = Arc::new(Collect::default());

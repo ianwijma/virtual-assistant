@@ -345,6 +345,25 @@ fn stopped_playback_drops_the_tags_after_the_answer() {
 }
 
 #[test]
+fn a_tag_at_a_text_offset_fires_when_the_page_has_shown_that_much() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::AtTextOffset {
+            text_offset_chars: 10,
+        },
+    });
+    figure.set_shown_text_chars(9);
+    assert_eq!(figure.status().expression, None);
+    assert_eq!(figure.status().queued_tags, 1);
+    figure.set_shown_text_chars(10);
+    assert_eq!(figure.status().expression.as_deref(), Some("smile"));
+    assert_eq!(figure.status().queued_tags, 0);
+}
+
+#[test]
 fn stop_wins_when_the_server_goes_idle_first() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));
