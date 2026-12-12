@@ -2,6 +2,7 @@
 
 use heem_protocol::admin::SetPersonName;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
+use heem_protocol::character::TagMoment;
 use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, TimerId};
 use heem_protocol::notifications::NotificationAction;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
@@ -184,6 +185,16 @@ fn set_person_name_round_trips() {
     assert_eq!(json, r#"{"person":"p","name":"Ada"}"#);
     assert_eq!(serde_json::from_str::<SetPersonName>(&json).unwrap(), set);
     assert_eq!(SetPersonName::TYPE, "people.set_name");
+}
+
+#[test]
+fn a_tag_at_a_text_offset_round_trips() {
+    let moment = TagMoment::AtTextOffset {
+        text_offset_chars: 7,
+    };
+    let json = serde_json::to_string(&moment).unwrap();
+    assert_eq!(json, r#"{"kind":"at_text_offset","text_offset_chars":7}"#);
+    assert_eq!(serde_json::from_str::<TagMoment>(&json).unwrap(), moment);
 }
 
 #[test]
