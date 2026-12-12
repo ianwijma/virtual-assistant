@@ -32,7 +32,7 @@ Status: agreed.
   one wide list.
 - **A destination without a list of items has two columns.** For
   Speech or Feedback, the second column is left out and the page takes
-  the room.
+  the room. The AI providers page is one of them.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in.
 - **The audit log offers Undo for every change that can be undone,** also
@@ -101,7 +101,39 @@ Status: agreed.
   centre kept.
 - **The Speech page holds** provider, language and voice, the sensitivity
   of the wake word, and a button to test each. Small changes may follow
-  from the earlier voice assistant.
+  from the earlier voice assistant. The voice is chosen with the voice
+  and model selector below.
+- **The voice and the model of an assistant are chosen with one
+  selector,** a core component of the
+  catalog: a compact button that shows the provider and the chosen name,
+  and a popup (a sheet on a phone) with the providers, a search box and a
+  list whose rows are chosen with a click; a voice can be played as a
+  preview without choosing it. It replaces the Voice select and the Model
+  text field on the assistant's page and the voice select on the Speech
+  page. It is designed and approved by the owner before it is built. The
+  earlier assistant is a reference only; its code is not ported.
+- **The selector is a drill-in.** The popup first shows the providers,
+  with Favourites on top and a search box that searches all of them.
+  Choosing a provider shows that provider's voices or models in a second
+  panel, with a way back. It is the same on a desktop and on a phone,
+  where the popup is a sheet. The first version holds favourites, the
+  download of a local voice with progress, an editable preview sentence
+  and "Use a model by name".
+- **The second panel of the selector keeps fixed columns.** Every row has
+  the same slots in the same order: download or state, play, favourite
+  star, chosen mark. A slot that is not used stays empty, so the controls
+  line up in every row and with the first panel. The header reads
+  "‹ <provider>", with the close button where the first panel has it. The
+  preview sentence sits at the foot of the panel. While a voice downloads,
+  its play slot holds the cancel button.
+- **Favourites are each person's own.** An admin's stars show only for
+  that admin.
+- **The model list shows every model the provider reports,** and "Use a
+  model by name" takes any model. See
+  [AI providers](../technical/server/ai-providers.md).
+- **The voice catalogue starts with the Piper voice ljspeech and the
+  Kokoro voices.** See
+  [text to speech](../technical/voice/text-to-speech.md).
 - **The Vault is a side-bar destination after Speech, with a key icon,
   and has two columns, with no list column.** Its page lists the names of
   the stored secrets in one inset list, each with "Replace" and "Remove",
@@ -124,11 +156,37 @@ Status: agreed.
   who and when, and Undo at its end or the reason where it cannot be
   undone. Filter chips above are for the person, the kind of thing and
   the time, and a label marks each day.
+- **The Summoning log and the Admin access log use the same page as the
+  audit log:** the filter chips, day labels and inset list rows. A
+  summoning row shows the reason, then time · device · state change ·
+  person. An access row shows who read whose things, then time and device.
+- **The time filter of the logs offers** Any time, Today, Last 7 days,
+  Last 30 days, and a custom range with a start and an end date.
+- **Older entries of a log load by themselves on scroll.** When the admin
+  reaches the end of the list and older entries exist, the next 200 are
+  loaded and added below, and a small line "Loading older entries…" shows
+  at the end while they load. This holds for all four logs.
+- **The Audit log has no "Kind of thing" filter chip** until the backend
+  can filter by kind. All four logs filter by person, device and time.
+- **The four logs sit flat in the side bar after Vault** for now. The
+  "Logs" group heading comes with the frame's own work.
 - **The gallery of pictures is a grid with an add tile at its end;** the
   devices that use it show as chips, and removing a gallery is among the
-  dangerous actions at the end of its page.
+  dangerous actions at the end of its page and acts at once. Removing one
+  picture is a change saved with the save bar. The interval at which the
+  pictures change has the steps 1, 5 (the default), 15 and 30 minutes,
+  1, 6 and 12 hours, and 1 day.
+- **Leaving a page with unsaved changes asks first.** A page tells the
+  frame of its unsaved changes through its `onUnsavedChanges` prop. The
+  frame (S6 Admin panel) shows the leave sheet before it switches to
+  another destination in the side bar.
 - **The page of an assistant has the character card beside its
   settings,** which stays in view while they scroll.
+- **The page of an assistant has a group "Assigned to"** in place of a
+  "Scope" group. It holds a "Belongs to" select (Household, or one
+  person, shown by email address) and a "Devices" choice with the
+  labels "All" and "Chosen", with a toggle for each device when Chosen is
+  picked. It is saved with the Save bar, like the other fields.
 - **The list of assistants may show a still picture of each figure.**
   The rule of one character on a screen is about live characters.
 - **At the width of a phone the destinations are a plain list under the
@@ -153,8 +211,13 @@ Status: agreed.
 - **A backup overview lists the database copies made before updates:**
   when each was made, for which version, and its size. An admin removes
   a copy there. A copy is removed by itself after 90 days; an admin can
-  set another period, or switch the removal off. See
+  set another period (30, 90, 180 or 365 days), or switch the removal
+  off. Removing one copy by hand is a dangerous action: it acts at once,
+  after the word is typed, and never goes through the save bar. See
   [the server](../technical/server/README.md#installing-and-updating).
+- **A features page hides the frame's middle list column and uses one
+  wide column,** because it brings its own inner list. Feedback moves
+  from the frame's fixed list into the features entry.
 - **Signing in to a vendor's subscription, Claude or Codex, warns** that
   shared household use can lead to the vendor closing the account.
 - **The Claude sign-in also states Anthropic's own rule:** its terms do

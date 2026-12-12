@@ -1,9 +1,9 @@
 /** A filter chip: set when it holds a value. */
 export type FilterState = { name: string; value?: string };
 
-/** An entry that records an undo never has an Undo button of its own. */
+/** An undo has an Undo button of its own; only an undone entry has none. */
 export function canUndo(kind: "change" | "undo" | "undone"): boolean {
-  return kind === "change";
+  return kind !== "undone";
 }
 
 /** True while at least one filter is set, which is when Clear shows. */

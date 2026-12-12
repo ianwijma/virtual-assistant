@@ -18,7 +18,7 @@ Providers supported from day one:
 | Claude Code subscription | Uses a subscription instead of paying per request |
 | Codex subscription | Uses a subscription instead of paying per request |
 | OpenRouter | Any model, paid per request |
-| Ollama | Local and private; on the server or elsewhere on the home network |
+| Ollama | Local and private; on the server or elsewhere on the home network. On the AI providers page its row has one "Address" field, with http://localhost:11434 filled in, saved with the Save bar; the row then shows "Set up" |
 
 ### The first working path
 
@@ -107,6 +107,14 @@ vault), `ready` (a key is stored, or none is needed) or `failing` (the
 last test failed, kept in memory). A test is a one-token chat call to the
 chosen model.
 
+The server sets Ollama up when it starts, with its default address
+http://localhost:11434, so that a second provider is set up beside
+OpenRouter and an admin can change an assistant's provider on the real
+server. The admin can change the address on the AI providers page, as
+described above. The thread that builds the admin pages for assistants,
+AI and speech makes this change in a small server pull request of its
+own, and meets its "Done when" clause with it.
+
 ## Confirmation
 
 An assistant does not ask for confirmation before it acts, for now, with
@@ -132,6 +140,20 @@ The model writes a screen in A2UI's compact text format, "Express". The
 server compiles it into A2UI JSON, checks it against our catalog, and
 sends it back to the model to fix when it is wrong. This is one path for
 every provider, command-line tools included. See [A2UI](../a2ui.md).
+
+The messages that list the models of an AI provider (and the voices) are
+added by the thread of the admin pages for assistants, AI and speech, in
+a small protocol and server pull request of its own, merged before the
+selector is used in the pages. See
+[the admin panel](../clients/web-admin.md).
+
+The model list of the selector shows every model the provider reports,
+whether or not it can call tools. "Use a model by name" takes any model.
+
+After an admin changes an assistant's provider, the selector shows
+nothing chosen for the model ("Choose a model"), and Save waits until the
+admin picks one of the new provider's models. The old provider's model is
+never kept for the new provider.
 
 ## Open questions
 

@@ -1004,6 +1004,7 @@ mod tests {
         // The connected device d1 hears of the rename.
         let mut renamed = draft(&setup.admin, DeviceChoice::All);
         renamed.name = "Renamed".into();
+        renamed.provider_name = "ollama".into();
         setup
             .harness
             .send(
@@ -1015,6 +1016,8 @@ mod tests {
             )
             .await;
         assert_eq!(setup.harness.next().kind, "assistants.changed");
+        let stored = setup.harness.admin.assistants.get(&id).unwrap().unwrap();
+        assert_eq!(stored.provider_name, "ollama");
         let assigned = setup.harness.next();
         assert_eq!(assigned.kind, "assistants.assigned");
         assert_eq!(assigned.body["assistants"][0]["name"], "Renamed");

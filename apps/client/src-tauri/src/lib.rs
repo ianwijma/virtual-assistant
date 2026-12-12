@@ -15,6 +15,8 @@ mod stored_server;
 // Only a desktop starts the timers runner.
 #[cfg_attr(not(desktop), allow(dead_code))]
 mod timers;
+#[cfg(desktop)]
+mod voice;
 
 use std::error::Error;
 use std::path::Path;
@@ -23,11 +25,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use fake_core::FakeCore;
 use heem_bridge::Bridge;
 use heem_bridge::native_network::PinnedNetwork;
-use heem_bridge::relay::{RelayCore, connection_url};
+use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
 use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
+#[cfg(desktop)]
+use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::sync::SyncClient;
+use heem_protocol::session::Capabilities;
+#[cfg(desktop)]
+use heem_voice::audio::device::{DeviceSoundIn, DeviceSoundOut};
 use storage::DeviceStore;
 use stored_server::StoredServer;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -112,7 +119,13 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// `session.connect`. It keeps the address and pin in `server.json` after
 /// the first successful connection.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    let (core, store) = relay_core(&app.path().app_data_dir()?)?;
+    // A desktop has a microphone and a speaker, and streams its voice. With
+    // no speaker it runs without voice.
+    #[cfg(desktop)]
+    let (taps, voice) = desktop_voice_taps();
+    #[cfg(not(desktop))]
+    let taps = VoiceTaps::default();
+    let (core, store) = relay_core_with(&app.path().app_data_dir()?, taps)?;
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not: the server rings its timers.
     #[cfg(desktop)]
@@ -120,15 +133,96 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(not(desktop))]
     drop(store);
     let core = Arc::new(core);
+    #[cfg(desktop)]
+    if let Some((voice, listening)) = voice {
+        // Listening starts off, and nothing switches it on yet: it waits for
+        // the settings (open question). The switch is kept in the app's state
+        // so it stays alive.
+        app.manage(listening);
+        tauri::async_runtime::spawn(voice.run(core.clone()));
+    }
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
 }
 
+/// What the relay hands to the voice: the text and binary messages of the
+/// server, and the capabilities of a device that has a microphone and a speaker.
+#[derive(Default)]
+struct VoiceTaps {
+    text: Option<TextTap>,
+    binary: Option<BinaryTap>,
+    /// Told when a connection is signed in or ends, so audio goes out only
+    /// after sign-in and the speech stops with the connection.
+    session: Option<SessionTap>,
+    capabilities: Option<Capabilities>,
+}
+
+type TextTap = Box<dyn Fn(&str) + Send + Sync>;
+type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
+type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// The desktop's voice and what the relay hands to it. None when the speaker
+/// cannot be opened: the app then runs without voice.
+#[cfg(desktop)]
+fn desktop_voice_taps() -> (
+    VoiceTaps,
+    Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
+) {
+    let speaker = match DeviceSoundOut::new() {
+        Ok(speaker) => Arc::new(speaker),
+        Err(error) => {
+            eprintln!("heem: running without voice: {error}");
+            return (VoiceTaps::default(), None);
+        }
+    };
+    let (taps, voice, listening) = voice_taps(
+        Arc::new(DeviceSoundIn::new()),
+        speaker,
+        voice::EchoCancelling::On,
+    );
+    (taps, Some((voice, listening)))
+}
+
+/// The voice on this microphone and speaker, with the taps that feed it from
+/// the relay. Free of devices, so a test starts the desktop through it too.
+#[cfg(desktop)]
+fn voice_taps(
+    sound_in: Arc<dyn SoundIn>,
+    sound_out: Arc<dyn SoundOut>,
+    echo: voice::EchoCancelling,
+) -> (VoiceTaps, voice::DesktopVoice, voice::ListeningSwitch) {
+    let (inbox, listening, voice) = voice::desktop_voice(sound_in, sound_out, echo);
+    let text_inbox = inbox.clone();
+    let session_inbox = inbox.clone();
+    let taps = VoiceTaps {
+        text: Some(Box::new(move |text| text_inbox.on_server_text(text))),
+        binary: Some(Box::new(move |bytes| inbox.on_server_binary(bytes))),
+        session: Some(Box::new(move |event| session_inbox.on_session_event(event))),
+        capabilities: Some(Capabilities {
+            screen: true,
+            text_input: true,
+            microphone: true,
+            speaker: true,
+            ..Capabilities::default()
+        }),
+    };
+    (taps, voice, listening)
+}
+
 /// The relay core as the app sets it up from its data folder, with the device
 /// store it keeps its sign-in, last page and sync state in.
+#[cfg(test)]
 fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn Error>> {
+    relay_core_with(data_dir, VoiceTaps::default())
+}
+
+/// Like [`relay_core`], with the voice's taps on the relay.
+fn relay_core_with(
+    data_dir: &Path,
+    voice: VoiceTaps,
+) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn Error>> {
     let file = stored_server::path(data_dir);
     let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);
@@ -175,7 +269,22 @@ fn relay_core(data_dir: &Path) -> Result<(RelayCore, Arc<DeviceStore>), Box<dyn 
     // connected to, and only with a pinned key.
     let connection = figures::connection_source(kept.clone(), store.clone());
     let figure_queue = figures::start(figures::FigureService::new(connection, &store));
-    let core = core.with_server_message_observer(move |text| figure_queue.push(text));
+    let voice_text = voice.text;
+    let mut core = core.with_server_message_observer(move |text| {
+        figure_queue.push(text);
+        if let Some(voice_text) = &voice_text {
+            voice_text(text);
+        }
+    });
+    if let Some(binary) = voice.binary {
+        core = core.with_binary_observer(binary);
+    }
+    if let Some(session) = voice.session {
+        core = core.with_session_observer(session);
+    }
+    if let Some(capabilities) = voice.capabilities {
+        core = core.with_capabilities(capabilities);
+    }
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
         let pinned = pinned.clone();

@@ -30,6 +30,7 @@ import {
   saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
+  saveSpeech,
 } from "./firstRun";
 import { SetupPane } from "./Pane";
 
@@ -202,6 +203,8 @@ export function SetupScreen(props: {
   }
   return (
     <SpeechPane
+      bridge={bridge}
+      language={language}
       onBack={back}
       onContinue={() => {
         // After a reload the learned values are gone: the server has them.
@@ -508,7 +511,18 @@ function ProviderPane(props: {
   );
 }
 
-function SpeechPane(props: { onBack?: () => void; onContinue: () => void }) {
+function SpeechPane(props: {
+  bridge: Bridge;
+  language: string;
+  onBack?: () => void;
+  onContinue: () => void;
+}) {
+  const action = useAction();
+  const submit = () =>
+    action.run(async () => {
+      await saveSpeech(props.bridge, props.language);
+      props.onContinue();
+    });
   return (
     <SetupPane
       step={5}
@@ -517,9 +531,10 @@ function SpeechPane(props: { onBack?: () => void; onContinue: () => void }) {
       title="Speech"
       lead="The assistant starts with Moonshine for speech to text and the Piper voice ljspeech, small and local."
       onBack={props.onBack}
-      onContinue={props.onContinue}
+      waiting={action.busy}
+      onContinue={submit}
     >
-      {null}
+      {action.problem ? <Banner kind="error">{action.problem}</Banner> : null}
     </SetupPane>
   );
 }

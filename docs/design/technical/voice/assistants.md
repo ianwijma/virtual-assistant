@@ -14,7 +14,7 @@ device. A household can have several, each a distinct character.
 | Identity | Name, wake words, voice, [character](character.md) and personality |
 | Brain | The [AI provider](../server/ai-providers.md) that answers |
 | Abilities | The [modules](../modules/README.md) it has. A module is a set of tools, and the same module can be given to several assistants |
-| Scope | The whole household, or one person |
+| Scope | The whole household, or one person. The admin panel shows it as "Belongs to" in the group "Assigned to" |
 
 - **There is a default household assistant.** First-run setup creates
   it, with the butterfly as its figure and the name "Heem", which an admin
@@ -35,6 +35,10 @@ device. A household can have several, each a distinct character.
   through the home.
 - **People can create their own assistants,** and configure them as they
   like.
+- **A new assistant added by an admin on the admin panel** opens as a
+  draft that is stored only when saved with the Save bar. It starts with
+  a blank name, no modules, the household voice, English, the butterfly
+  figure, the first AI provider that is set up, and household scope.
 - **A person's own assistant answers only that person,** unless they
   share it with the whole household. Then everyone in the household may
   talk to it, each with their own permissions. Someone else who types to
@@ -223,3 +227,7 @@ is used.
   screens](../../visual/talking-screens.md).
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
+- Where do the interruption numbers that
+  [settings](../server/settings.md) says only an admin changes go later,
+  and how do they relate to the silence timings per assistant in the
+  table above? See [the admin panel](../clients/web-admin.md#open-questions).

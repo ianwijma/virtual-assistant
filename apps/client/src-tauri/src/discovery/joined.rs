@@ -27,7 +27,7 @@ const WAIT: Duration = Duration::from_secs(10);
 const EMAIL: &str = "admin@example.org";
 
 /// A page: JSON text through a `Bridge` over the app's real relay core.
-struct Ui {
+pub(crate) struct Ui {
     bridge: Bridge,
     received: mpsc::UnboundedReceiver<Envelope>,
     next_id: u32,
@@ -37,7 +37,11 @@ impl Ui {
     /// A page over the app's own core, with a data folder of its own.
     fn start(data_dir: &std::path::Path) -> Self {
         let (relay, _store) = crate::relay_core(data_dir).expect("the app's core starts");
-        let relay = Arc::new(relay);
+        Self::over(Arc::new(relay))
+    }
+
+    /// A page over this relay core, which it starts.
+    pub(crate) fn over(relay: Arc<heem_bridge::relay::RelayCore>) -> Self {
         let bridge = Bridge::new(relay.clone());
         let (sender, received) = mpsc::unbounded_channel();
         bridge.subscribe(move |text| {
@@ -60,7 +64,7 @@ impl Ui {
         id
     }
 
-    async fn expect<M: Message>(&mut self) -> (M, Envelope) {
+    pub(crate) async fn expect<M: Message>(&mut self) -> (M, Envelope) {
         loop {
             let envelope = tokio::time::timeout(WAIT, self.received.recv())
                 .await
@@ -72,7 +76,7 @@ impl Ui {
         }
     }
 
-    async fn ask<M: Message>(&mut self, kind: &str, body: Value) -> M {
+    pub(crate) async fn ask<M: Message>(&mut self, kind: &str, body: Value) -> M {
         let id = self.send(kind, body).await;
         let (answer, envelope) = self.expect::<M>().await;
         assert_eq!(envelope.re.map(|re| re.0), Some(id), "{} answers", M::TYPE);
@@ -80,7 +84,7 @@ impl Ui {
     }
 
     /// Connect like the set-up page does, and wait for the server's welcome.
-    async fn connect(&mut self, address: &str, fingerprint: Option<&str>) {
+    pub(crate) async fn connect(&mut self, address: &str, fingerprint: Option<&str>) {
         self.send(
             "session.connect",
             json!({ "address": address, "server_key_fingerprint": fingerprint }),
@@ -90,7 +94,7 @@ impl Ui {
     }
 
     /// Ask for a sign-in code and confirm it with the mail that arrives.
-    async fn sign_in(&mut self, sink: &SmtpSink) {
+    pub(crate) async fn sign_in(&mut self, sink: &SmtpSink) {
         let before = sink.mails();
         let _: CodeSent = self.ask("signin.email", json!({ "email": EMAIL })).await;
         let code = sink.code_after(before).await;
@@ -101,13 +105,13 @@ impl Ui {
 }
 
 /// A mail server that accepts every mail and keeps what it received.
-struct SmtpSink {
-    port: u16,
+pub(crate) struct SmtpSink {
+    pub(crate) port: u16,
     received: Arc<Mutex<Vec<String>>>,
 }
 
 impl SmtpSink {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let received = Arc::new(Mutex::new(Vec::new()));

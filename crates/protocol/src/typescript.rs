@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, devices, enrolment, figure,
+    admin, admin_logs, assistants, audio, call, character, devices, enrolment, favourites, figure,
     figure_files, health, ids, layouts, lists, notifications, people, permission, reference, rooms,
     session, setup, signin, sync, timers, voice,
 };
@@ -233,6 +233,17 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ProvidersListed>();
     o.message::<admin::TestProvider>();
     o.message::<admin::ProviderTested>();
+    o.message::<admin::ListModels>();
+    o.plain::<admin::ListedModel>();
+    o.message::<admin::ModelsListed>();
+    o.message::<admin::ListVoices>();
+    o.plain::<admin::ListedVoice>();
+    o.message::<admin::VoicesListed>();
+    o.plain::<favourites::Favourite>();
+    o.message::<favourites::ListFavourites>();
+    o.message::<favourites::AddFavourite>();
+    o.message::<favourites::RemoveFavourite>();
+    o.message::<favourites::FavouritesListed>();
     o.message::<admin::TestVoice>();
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();

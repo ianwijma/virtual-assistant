@@ -1,0 +1,387 @@
+// The speech interface of the page. `createServerSpeechApi` speaks to the real
+// server through Settings and the speech tests; the fake serves previews and tests.
+
+import type {
+  AudioFrame,
+  Bridge,
+  Favourite,
+  ListedVoice,
+  SettingValue,
+} from "@heem/bridge";
+import { ask } from "../assistants/ask";
+import { sameFavourite } from "./favourites";
+
+/** A choice in a list: what is stored, and what the admin reads. */
+export type SpeechChoice = { value: string; title: string };
+
+/** The household's speech settings. An assistant's own language and voice win. */
+export type SpeechSettings = {
+  speechToText: string;
+  textToSpeech: string;
+  language: string;
+  voice: string;
+  /**
+   * The household default, 0 to 1: the lowest match score that wakes the
+   * assistant (decision 1279). Higher wakes less easily. Default 0.8.
+   */
+  wakeSensitivity: number;
+};
+
+/** A device's own threshold (same meaning); `null` follows the household default. */
+export type DeviceSensitivity = {
+  deviceId: string;
+  deviceName: string;
+  wakeSensitivity: number | null;
+};
+
+export const SPEECH_TO_TEXT: readonly SpeechChoice[] = [
+  // The server takes `local` only until a cloud engine exists (crates/core/src/settings/catalogue.rs).
+  { value: "local", title: "Moonshine, on this server" },
+];
+
+export const TEXT_TO_SPEECH: readonly SpeechChoice[] = [
+  { value: "piper", title: "Piper" },
+  { value: "kokoro", title: "Kokoro" },
+  { value: "elevenlabs", title: "ElevenLabs" },
+  { value: "cartesia", title: "Cartesia" },
+];
+
+/** Only English exists in the first release. */
+export const LANGUAGES: readonly SpeechChoice[] = [
+  { value: "en", title: "English" },
+];
+
+/** One voice the server offers, as `speech.list_voices` reports it. */
+export type SpeechVoice = {
+  voiceId: string;
+  name: string;
+  /** The text-to-speech provider the voice belongs to. */
+  providerName: string;
+  /** The language it speaks, for example `en`. */
+  language: string;
+  installed: boolean;
+  downloadBytes?: number;
+};
+
+export interface SpeechApi {
+  /** The voices an admin can choose, from every text-to-speech provider. */
+  voices(): Promise<SpeechVoice[]>;
+  /** The voices and models the person who asks has starred. */
+  favourites(): Promise<Favourite[]>;
+  /** Stars a voice or a model; resolves with every favourite. */
+  addFavourite(favourite: Favourite): Promise<Favourite[]>;
+  /** Takes the star off; resolves with every favourite. */
+  removeFavourite(favourite: Favourite): Promise<Favourite[]>;
+  settings(): Promise<SpeechSettings>;
+  saveSettings(settings: SpeechSettings): Promise<SpeechSettings>;
+  devices(): Promise<DeviceSensitivity[]>;
+  saveDevice(device: DeviceSensitivity): Promise<DeviceSensitivity>;
+  /** Listens once with the chosen provider (saved or not) and returns what was heard. */
+  testSpeechToText(speechToText: string): Promise<string>;
+  /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. Aborting the signal stops the sound, or keeps it from starting. */
+  testVoice(
+    voice: { textToSpeech: string; voice: string; language: string },
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
+  /** Waits for the wake word once; true when it woke. */
+  testWakeWord(wakeSensitivity: number): Promise<boolean>;
+}
+
+/** The one provider value the server accepts for each side. */
+const LOCAL_PROVIDER = "local";
+
+const DEFAULT_SETTINGS: SpeechSettings = {
+  speechToText: LOCAL_PROVIDER,
+  textToSpeech: "piper",
+  language: "en",
+  voice: "en_US-ljspeech-medium",
+  wakeSensitivity: 0.8,
+};
+
+/** Shows the default for a provider or voice the server does not hold yet, so Save stores it. */
+export function withSpeechDefaults(settings: SpeechSettings): SpeechSettings {
+  return {
+    ...settings,
+    speechToText: settings.speechToText || DEFAULT_SETTINGS.speechToText,
+    textToSpeech: settings.textToSpeech || DEFAULT_SETTINGS.textToSpeech,
+    voice: settings.voice || DEFAULT_SETTINGS.voice,
+  };
+}
+
+const NOT_ON_THE_SERVER = "Not on the server yet.";
+// Sound from the server: mono 16-bit at 16 kHz (crates/protocol/src/audio.rs).
+const SAMPLE_RATE = 16_000;
+
+const SETTING_KEYS = {
+  speechToText: "speech_to_text_provider",
+  textToSpeech: "text_to_speech_provider",
+  language: "speech_language",
+  voice: "speech_voice",
+  wakeSensitivity: "wake_word_threshold",
+} as const;
+
+const textOf = (values: SettingValue[], key: string) => {
+  const value = values.find((one) => one.setting_key === key)?.value;
+  return typeof value === "string" && value !== "" ? value : undefined;
+};
+const numberOf = (values: SettingValue[], key: string) => {
+  const value = values.find((one) => one.setting_key === key)?.value;
+  return typeof value === "number" ? value : undefined;
+};
+
+const toVoice = (one: ListedVoice): SpeechVoice => ({
+  voiceId: one.voice_id,
+  name: one.name,
+  providerName: one.provider_name,
+  language: one.language,
+  installed: one.installed,
+  downloadBytes: one.download_bytes,
+});
+
+/** The text-to-speech provider that owns the voice; the default one when no listed voice is it. */
+export function providerOfVoice(
+  voices: readonly SpeechVoice[],
+  voiceId: string,
+): string {
+  return (
+    voices.find((one) => one.voiceId === voiceId)?.providerName ??
+    DEFAULT_SETTINGS.textToSpeech
+  );
+}
+
+/** Plays the frames and resolves when the sound has ended. Resolves at once without Web Audio. */
+async function playFrames(
+  frames: AudioFrame[],
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) return;
+  const total = frames.reduce((sum, frame) => sum + frame.samples.length, 0);
+  const Context =
+    typeof window === "undefined" ? undefined : window.AudioContext;
+  if (!Context || total === 0) return;
+  const context = new Context();
+  const buffer = context.createBuffer(1, total, SAMPLE_RATE);
+  const channel = buffer.getChannelData(0);
+  let at = 0;
+  for (const frame of frames) {
+    for (const sample of frame.samples) {
+      channel[at] = sample / 32768;
+      at += 1;
+    }
+  }
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(context.destination);
+  await new Promise<void>((resolve) => {
+    source.onended = () => resolve();
+    signal?.addEventListener("abort", () => source.stop(), { once: true });
+    source.start();
+  });
+  await context.close();
+}
+
+/** The speech settings on the real server, through the bridge. */
+export function createServerSpeechApi(bridge: Bridge): SpeechApi {
+  const listVoices = async () =>
+    (
+      await ask(bridge, "speech.list_voices", {}, "speech.voices_listed")
+    ).voices.map(toVoice);
+  const readHousehold = async (): Promise<SpeechSettings> => {
+    const [answer, voices] = await Promise.all([
+      ask(
+        bridge,
+        "settings.read",
+        {
+          owner: { type: "household" },
+          setting_keys: Object.values(SETTING_KEYS),
+        },
+        "settings.values",
+      ),
+      listVoices(),
+    ]);
+    const voice = textOf(answer.values, SETTING_KEYS.voice);
+    // What the server holds: a provider or voice that is not set stays "".
+    return {
+      speechToText: textOf(answer.values, SETTING_KEYS.speechToText) ?? "",
+      textToSpeech: voice ? providerOfVoice(voices, voice) : "",
+      language:
+        textOf(answer.values, SETTING_KEYS.language) ??
+        DEFAULT_SETTINGS.language,
+      voice: voice ?? "",
+      wakeSensitivity:
+        numberOf(answer.values, SETTING_KEYS.wakeSensitivity) ??
+        DEFAULT_SETTINGS.wakeSensitivity,
+    };
+  };
+  const write = async (
+    owner: { type: "household" } | { type: "device"; device: string },
+    values: SettingValue[],
+  ) => {
+    const answer = await ask(
+      bridge,
+      "settings.write",
+      { owner, values },
+      "settings.written",
+    );
+    if (answer.denied.length > 0) {
+      throw new Error(`You may not change: ${answer.denied.join(", ")}.`);
+    }
+  };
+  return {
+    voices: listVoices,
+    favourites: async () =>
+      (await ask(bridge, "favourites.list", {}, "favourites.listed"))
+        .favourites,
+    addFavourite: async (favourite) =>
+      (await ask(bridge, "favourites.add", { favourite }, "favourites.listed"))
+        .favourites,
+    removeFavourite: async (favourite) =>
+      (
+        await ask(
+          bridge,
+          "favourites.remove",
+          { favourite },
+          "favourites.listed",
+        )
+      ).favourites,
+    settings: readHousehold,
+    // Every listed voice runs on this server, so its provider is saved as `local`.
+    async saveSettings(settings) {
+      await write({ type: "household" }, [
+        {
+          setting_key: SETTING_KEYS.speechToText,
+          value: settings.speechToText,
+        },
+        { setting_key: SETTING_KEYS.textToSpeech, value: LOCAL_PROVIDER },
+        { setting_key: SETTING_KEYS.language, value: settings.language },
+        { setting_key: SETTING_KEYS.voice, value: settings.voice },
+        {
+          setting_key: SETTING_KEYS.wakeSensitivity,
+          value: settings.wakeSensitivity,
+        },
+      ]);
+      return { ...settings };
+    },
+    async devices() {
+      const listed = await ask(bridge, "devices.list", {}, "devices.listed");
+      return Promise.all(
+        listed.devices
+          .filter((one) => !one.revoked)
+          .map(async (one) => {
+            const answer = await ask(
+              bridge,
+              "settings.read",
+              {
+                owner: { type: "device", device: one.device },
+                setting_keys: [SETTING_KEYS.wakeSensitivity],
+              },
+              "settings.values",
+            );
+            return {
+              deviceId: one.device,
+              deviceName: one.name,
+              wakeSensitivity:
+                numberOf(answer.values, SETTING_KEYS.wakeSensitivity) ?? null,
+            };
+          }),
+      );
+    },
+    // A null value clears the device's own row (crates/core/src/settings/catalogue.rs).
+    async saveDevice(device) {
+      await write({ type: "device", device: device.deviceId }, [
+        {
+          setting_key: SETTING_KEYS.wakeSensitivity,
+          value: device.wakeSensitivity,
+        },
+      ]);
+      return { ...device };
+    },
+    async testSpeechToText(speechToText) {
+      const answer = await ask(
+        bridge,
+        "speech.test_transcription",
+        { provider_name: speechToText, language: "en" },
+        "speech.transcription_tested",
+      );
+      if (!answer.works) throw new Error("The provider could not transcribe.");
+      return answer.transcript;
+    },
+    async testVoice(voice, text, signal) {
+      const answer = await ask(
+        bridge,
+        "speech.test_voice",
+        { voice_id: voice.voice, language: voice.language, sentence: text },
+        "speech.voice_tested",
+      );
+      // Audio of an older request that arrives after a newer one began is dropped.
+      await playFrames(answer.frames, signal);
+    },
+    // Gap: no message tests the wake word yet.
+    testWakeWord: async () => {
+      throw new Error(NOT_ON_THE_SERVER);
+    },
+  };
+}
+
+/** The voices of the fake: a few of each provider, all installed. */
+const FAKE_VOICES: readonly SpeechVoice[] = [
+  {
+    voiceId: "en_US-ljspeech-medium",
+    name: "LJ Speech",
+    providerName: "piper",
+  },
+  { voiceId: "amy", name: "Amy", providerName: "piper" },
+  { voiceId: "heart", name: "Heart", providerName: "kokoro" },
+  { voiceId: "michael", name: "Michael", providerName: "kokoro" },
+  { voiceId: "rachel", name: "Rachel", providerName: "elevenlabs" },
+  { voiceId: "sonic", name: "Sonic", providerName: "cartesia" },
+].map((voice) => ({ ...voice, language: "en", installed: true }));
+
+/** A fake that keeps the settings and favourites in memory. Defaults: `local` speech to text, Piper "en_US-ljspeech-medium", threshold 0.8. */
+export function createFakeSpeechApi(): SpeechApi {
+  let saved: SpeechSettings = { ...DEFAULT_SETTINGS };
+  let favourites: Favourite[] = [{ type: "voice", voice_id: "heart" }];
+  const devices: DeviceSensitivity[] = [
+    {
+      deviceId: "device-1",
+      deviceName: "Kitchen tablet",
+      wakeSensitivity: null,
+    },
+    {
+      deviceId: "device-2",
+      deviceName: "Living room speaker",
+      wakeSensitivity: 0.7,
+    },
+  ];
+  return {
+    voices: async () => FAKE_VOICES.map((voice) => ({ ...voice })),
+    favourites: async () => [...favourites],
+    async addFavourite(favourite) {
+      if (!favourites.some((one) => sameFavourite(one, favourite))) {
+        favourites = [...favourites, favourite];
+      }
+      return [...favourites];
+    },
+    async removeFavourite(favourite) {
+      favourites = favourites.filter((one) => !sameFavourite(one, favourite));
+      return [...favourites];
+    },
+    settings: async () => ({ ...saved }),
+    async saveSettings(settings) {
+      saved = { ...settings };
+      return { ...saved };
+    },
+    devices: async () => devices.map((device) => ({ ...device })),
+    async saveDevice(device) {
+      const existing = devices.find((one) => one.deviceId === device.deviceId);
+      if (!existing) throw new Error(`No device ${device.deviceId}`);
+      existing.wakeSensitivity = device.wakeSensitivity;
+      return { ...existing };
+    },
+    testSpeechToText: async () => "What is the weather today?",
+    testVoice: async () => {},
+    // A high threshold wakes less easily: a test word scoring 0.7 wakes up to 0.7.
+    testWakeWord: async (wakeSensitivity) => wakeSensitivity <= 0.7,
+  };
+}

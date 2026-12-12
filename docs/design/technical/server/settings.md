@@ -147,7 +147,7 @@ stored, at which scope and what it starts as.
 | Quiet hours | Person, device | None | Saved as `quiet_hours`, a weekly schedule, and stored in the tables `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | 0.8, interim | Stored as `wake_word_threshold`, a number from 0 to 1: the lowest match score that wakes. Kept for the household and per device. On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
-| Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | On the Speech page of the admin panel, changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
+| Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | Not on the Speech page for now; they keep their defaults. Changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
@@ -162,6 +162,11 @@ and `speech_voice` (household; text columns of `household_settings`); `wake_word
 device; a number from 0 to 1); and `interruption_numbers` (household;
 `{interruption_pause_after_ms, interruption_silence_reset_ms,
 interruption_resume_after_ms}`).
+
+The speech provider is the text-to-speech provider
+(`text_to_speech_provider`), and `speech_voice` is that provider's voice.
+Speech to text has a provider of its own (`speech_to_text_provider`). The
+voice no longer implies the provider.
 
 The running server builds its speech engines from these settings, local
 engines only for now:

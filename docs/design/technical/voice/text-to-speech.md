@@ -147,6 +147,18 @@ sherpa-onnx. See [Local voices](#local-voices).
 
 **Sharing.** Assistants with the same voice share one voice engine.
 
+**The voice catalogue and the download.** The catalogue starts with the
+Piper voice ljspeech and the Kokoro voices. The catalogue and the download
+of a voice, with progress, are built by the package "Speech engines in the
+server". The voice and model selector of the admin panel shows what the
+server reports. Until that package is merged, the server's list message
+`speech.list_voices` answers with an empty list, a preview is refused
+because no speech engine is loaded, and the selector's download control
+stays hidden. Nothing is added to the server's voice list in the
+meantime: on a real server the selector shows no voices, and an
+assistant's voice cannot be changed there until that package is merged. See
+[the admin panel](../clients/web-admin.md).
+
 ## Verified and assumed
 
 Verified in the earlier project's code:
@@ -212,7 +224,3 @@ Assumed, needing a build to confirm:
   checked. See [Local voices](#local-voices).
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
-
-## Open questions
-
-None at the moment.

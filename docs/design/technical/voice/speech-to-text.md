@@ -118,7 +118,3 @@ Assumed, needing a build to confirm:
 
 The timings and thresholds of this part are settings of an assistant,
 with defaults. See [assistants](assistants.md).
-
-## Open questions
-
-None at the moment.

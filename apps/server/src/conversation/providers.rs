@@ -20,7 +20,8 @@ pub const OLLAMA: &str = "ollama";
 pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, false)];
 
 /// The AI providers, by the name an assistant's record gives. A provider that was
-/// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault.
+/// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault,
+/// and Ollama from its default address on this machine.
 /// A clone shares the inserted providers with the original.
 #[derive(Clone)]
 pub struct AiProviders {
@@ -48,10 +49,10 @@ impl AiProviders {
         name != OPENROUTER || self.vault.get(OPENROUTER_VAULT_SECRET_NAME).is_some()
     }
 
-    /// Whether a name is a provider this server can serve: OpenRouter, or one
-    /// put in with [`AiProviders::insert`].
+    /// Whether a name is a provider this server can serve: OpenRouter, Ollama,
+    /// or one put in with [`AiProviders::insert`].
     pub fn is_supported(&self, name: &str) -> bool {
-        name == OPENROUTER || self.inserted.lock().unwrap().contains_key(name)
+        name == OPENROUTER || name == OLLAMA || self.inserted.lock().unwrap().contains_key(name)
     }
 
     /// The provider for a name. `None` when there is none, or when OpenRouter has
@@ -63,6 +64,12 @@ impl AiProviders {
         if name == OPENROUTER {
             let key = self.vault.get(OPENROUTER_VAULT_SECRET_NAME)?;
             return Some(Arc::new(heem_ai::openrouter::OpenRouterProvider::new(key)));
+        }
+        if name == OLLAMA {
+            // No message stores another address yet.
+            return Some(Arc::new(heem_ai::ollama::OllamaProvider::new(
+                heem_ai::ollama::DEFAULT_BASE_URL.to_string(),
+            )));
         }
         None
     }
