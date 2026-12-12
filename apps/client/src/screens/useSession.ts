@@ -28,8 +28,10 @@ export function useSession(bridge: Bridge): SessionFacts {
       bridge.on("session.welcome", (body) =>
         setFacts((current) => ({
           ...current,
-          personId: body.person ?? current.personId,
-          signedIn: body.person !== undefined || current.personId !== undefined,
+          // A household device has no person: the live welcome replaces any
+          // kept person, and a device ID is what marks the session signed in.
+          personId: body.person,
+          signedIn: body.device !== undefined,
         })),
       ),
       // The connection dropped or could not open: no call can start or go on.
@@ -41,7 +43,7 @@ export function useSession(bridge: Bridge): SessionFacts {
       bridge.on("signin.granted", (body) =>
         setFacts((current) => ({
           ...current,
-          personId: body.person ?? current.personId,
+          personId: body.person,
           signedIn: true,
         })),
       ),
