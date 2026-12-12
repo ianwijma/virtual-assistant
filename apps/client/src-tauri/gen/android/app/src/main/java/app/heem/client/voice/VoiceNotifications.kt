@@ -64,6 +64,10 @@ object VoiceNotifications {
       VoiceService.active?.sessionEnded()
     }
 
+    override fun connectionChanged(connected: Boolean) {
+      VoiceService.connectionChanged(connected)
+    }
+
     override fun showNotification(
       notificationId: String,
       title: String,

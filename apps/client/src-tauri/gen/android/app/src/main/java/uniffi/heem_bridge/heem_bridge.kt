@@ -718,16 +718,20 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod2 : com.sun.jna.Cal
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod3 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`connected`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceVoiceListenerMethod4 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "showNotification")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification")
 internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `playSpeechFrame`: UniffiCallbackInterfaceVoiceListenerMethod0? = null,
     @JvmField internal var `speechStateChanged`: UniffiCallbackInterfaceVoiceListenerMethod1? = null,
     @JvmField internal var `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
-    @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
+    @JvmField internal var `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
+    @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -735,8 +739,9 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `playSpeechFrame`: UniffiCallbackInterfaceVoiceListenerMethod0? = null,
         `speechStateChanged`: UniffiCallbackInterfaceVoiceListenerMethod1? = null,
         `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
-        `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
-    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`showNotification`,), Structure.ByValue
+        `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
+        `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
+    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`showNotification`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceVoiceListener) {
         `uniffiFree` = other.`uniffiFree`
@@ -744,6 +749,7 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `playSpeechFrame` = other.`playSpeechFrame`
         `speechStateChanged` = other.`speechStateChanged`
         `voiceSessionEnded` = other.`voiceSessionEnded`
+        `connectionChanged` = other.`connectionChanged`
         `showNotification` = other.`showNotification`
     }
 
@@ -791,6 +797,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_voice_session_ended(
     ): Int
+    external fun uniffi_heem_bridge_checksum_method_voicelistener_connection_changed(
+    ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_show_notification(
     ): Int
     external fun ffi_heem_bridge_uniffi_contract_version(
@@ -826,6 +834,8 @@ internal object UniffiLib {
     external fun uniffi_heem_bridge_fn_method_voicelistener_speech_state_changed(`ptr`: Long,`state`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_voice_session_ended(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_bridge_fn_method_voicelistener_connection_changed(`ptr`: Long,`connected`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_show_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -987,7 +997,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_voice_session_ended() and 0xFFFF) != 24360) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 27888) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_connection_changed() and 0xFFFF) != 52305) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 36485) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1454,6 +1467,13 @@ public interface VoiceListener {
     fun `voiceSessionEnded`()
     
     /**
+     * A connection to the server became ready (`true`) or ended (`false`).
+     * Also told once, with the current state, when the listener is
+     * registered. Must return quickly.
+     */
+    fun `connectionChanged`(`connected`: kotlin.Boolean)
+    
+    /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
      */
     fun `showNotification`(`notificationId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
@@ -1633,6 +1653,24 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
 
     
     /**
+     * A connection to the server became ready (`true`) or ended (`false`).
+     * Also told once, with the current state, when the listener is
+     * registered. Must return quickly.
+     */override fun `connectionChanged`(`connected`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_method_voicelistener_connection_changed(
+        it,
+        
+        FfiConverterBoolean.lower(`connected`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
      */override fun `showNotification`(`notificationId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
         = 
@@ -1703,7 +1741,19 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod3 {
+    internal object `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3 {
+        override fun callback(`uniffiHandle`: Long,`connected`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`connectionChanged`(
+                    FfiConverterBoolean.lift(`connected`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4 {
         override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1737,6 +1787,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
         `playSpeechFrame`,
         `speechStateChanged`,
         `voiceSessionEnded`,
+        `connectionChanged`,
         `showNotification`,
     )
 
