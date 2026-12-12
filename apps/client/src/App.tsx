@@ -3,10 +3,7 @@ import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
 import { createNotificationHub } from "./notificationHub";
-import {
-  NotificationCards,
-  useNotificationCards,
-} from "./notifications";
+import { NotificationCards, useNotificationCards } from "./notifications";
 import { DesktopScreens } from "./screens";
 import {
   bridgeSettingsStore,
