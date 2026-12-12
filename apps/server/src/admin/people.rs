@@ -26,7 +26,6 @@ impl Admin {
             name: self.identity.person_name(&person.id)?,
             person: person.id,
             email: person.email,
-            name: None,
             role: person.role,
             removed: person.removed,
         })
