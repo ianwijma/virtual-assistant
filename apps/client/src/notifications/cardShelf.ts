@@ -11,7 +11,7 @@ export function needsAnswer(notification: Notification): boolean {
 export type CardShelf = {
   /** Shows a card on top. A card with the same id is replaced. */
   add(notification: Notification): void;
-  /** Replaces a card still shown, where it is. No card is added. */
+  /** Replaces a card still shown, where it is. No card is added. A settled one is dismissed. */
   update(notification: Notification): void;
   /** Removes a card now. */
   dismiss(id: NotificationId): void;
@@ -71,6 +71,11 @@ export function createCardShelf(): CardShelf {
     update(notification) {
       const id = notification.notification_id;
       if (!shown.some((card) => card.notification_id === id)) return;
+      // A settled notification is answered or done: its card goes.
+      if (notification.section === "settled") {
+        remove(id);
+        return;
+      }
       shown = shown.map((card) =>
         card.notification_id === id ? notification : card,
       );
