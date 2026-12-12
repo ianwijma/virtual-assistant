@@ -158,10 +158,14 @@ pub(super) fn may_see(actor: &Actor, assistant: &Assistant) -> bool {
     admin_only(actor) || is_own(actor, assistant)
 }
 
+/// What the panel shows a member whose create is refused for lack of a
+/// household assistant.
+const NO_HOUSEHOLD_ASSISTANT: &str = "Ask an admin to set up the household's assistant first";
+
 /// The provider and model a member's assistant gets: a member may not list the
 /// AI providers, so the draft's choice is ignored. A new assistant takes those
-/// of the household's first assistant (empty when there is none), a changed
-/// one keeps its own.
+/// of the household's first assistant (the create is refused when there is
+/// none), a changed one keeps its own.
 // QUESTION (lead): a member's assistant uses the household default provider and model.
 fn member_provider_of(existing: Option<&Assistant>, all: &[Assistant]) -> (String, String) {
     let source = existing.or_else(|| all.iter().find(|assistant| assistant.owner.is_none()));
@@ -411,8 +415,13 @@ impl Admin {
             return Ok(());
         }
         if !admin_only(actor) {
-            (draft.provider_name, draft.model_name) =
-                member_provider_of(None, &self.assistants.list()?);
+            let all = self.assistants.list()?;
+            if !all.iter().any(|assistant| assistant.owner.is_none()) {
+                // Nothing to copy the provider and model from (decision 1534).
+                self.deny(actor, re, NO_HOUSEHOLD_ASSISTANT);
+                return Ok(());
+            }
+            (draft.provider_name, draft.model_name) = member_provider_of(None, &all);
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
         let Some(new) = self.checked(actor, re, draft)? else {
@@ -928,6 +937,13 @@ mod tests {
         )
     }
 
+    /// The household's assistant, which a member's own assistant copies from.
+    async fn seed_household_assistant(setup: &Setup) {
+        let mut household = draft(&setup.admin, DeviceChoice::Chosen { devices: vec![] });
+        household.owner = AssistantOwner::Household;
+        create(setup, &setup.admin, household).await;
+    }
+
     #[tokio::test]
     async fn a_listening_time_is_stored_returned_read_by_the_voice_start_and_removed() {
         use crate::bootstrap::voice_session::listen_after_wake_of;
@@ -1094,8 +1110,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_member_cannot_create_an_assistant_while_the_household_has_none() {
+        let setup = setup();
+        let none = DeviceChoice::Chosen { devices: vec![] };
+        let own = draft(&setup.member, none);
+        setup
+            .harness
+            .send(&setup.member, CreateAssistant { draft: own })
+            .await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "permission.denied");
+        assert_eq!(reply.body["reason"], super::NO_HOUSEHOLD_ASSISTANT);
+        assert!(setup.harness.admin.assistants.list().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn a_member_cannot_assign_to_a_household_device_or_make_a_household_assistant() {
         let setup = setup();
+        seed_household_assistant(&setup).await;
         let own_device = register(&setup, "own", DeviceKind::Personal, Some(&setup.member));
         let kitchen = register(&setup, "kitchen", DeviceKind::Household, None);
         let id = create(
@@ -1312,6 +1344,7 @@ mod tests {
     #[tokio::test]
     async fn a_person_owned_assistant_is_never_a_guest_assistant() {
         let setup = setup();
+        seed_household_assistant(&setup).await;
         let none = || DeviceChoice::Chosen { devices: vec![] };
         let mut own = draft(&setup.member, none());
         own.serves_guests = true;
@@ -1361,6 +1394,7 @@ mod tests {
     #[tokio::test]
     async fn a_member_loses_the_right_when_the_assistant_is_transferred() {
         let setup = setup();
+        seed_household_assistant(&setup).await;
         let none = || DeviceChoice::Chosen { devices: vec![] };
         let id = create(&setup, &setup.member, draft(&setup.member, none())).await;
         setup

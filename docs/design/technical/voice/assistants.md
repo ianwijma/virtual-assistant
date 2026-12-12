@@ -131,6 +131,9 @@ device. A household can have several, each a distinct character.
 - **A member's own assistant gets its AI provider and model from the
   household's assistant.** The server copies them when the assistant is
   created and keeps them when it is changed. Only an admin changes them.
+  When the household has no assistant, there is nothing to copy: the
+  server refuses a member's create of an own assistant, and the panel
+  shows "Ask an admin to set up the household's assistant first".
 - **The server stores `serves_guests` as false for an assistant with a
   person owner,** on create, change and transfer, whoever sends it.
 - An assistant acting for a person can read what others have shared with
@@ -229,15 +232,6 @@ is used.
   seconds; the admin handler refuses a value outside that range.
 
 ## Open questions
-
-- A member's own assistant when the household has no assistant: there is
-  no provider and model to copy (decision 1530). Options: a) the server
-  refuses the member's create with "Ask an admin to set up the
-  household's assistant first", and the panel shows it; b) the assistant
-  is created without a provider and does not answer until an admin sets
-  one; c) it takes the household's default provider from the AI providers
-  page, if one exists.
-  Suggested answer: a).
 
 - What are the key and the admin page of the setting for the long silence
   that ends a conversation? See
