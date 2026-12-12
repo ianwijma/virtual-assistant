@@ -2,6 +2,7 @@ package app.heem.client.voice
 
 import android.Manifest
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -62,6 +63,7 @@ class VoiceService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var microphoneThread: Thread? = null
   private var playbackThread: Thread? = null
+  private var showingNoConnection = false
 
   // The three below are called on the relay's read task: only queue, never block.
   fun speechFrame(pcm: ByteArray) {
@@ -118,6 +120,8 @@ class VoiceService : Service() {
       return START_NOT_STICKY
     }
     running = true
+    // Start-up counts as no connection: the clock starts now.
+    applyConnection()
     try {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:voice")
@@ -171,10 +175,42 @@ class VoiceService : Service() {
     }
   }
 
+  // Called on the relay's read task: only hand over to the main thread.
+  fun connectionChanged() {
+    if (destroyed || !running) return
+    mainHandler.post { applyConnection() }
+  }
+
+  // Main thread only. With no connection for NO_CONNECTION_MILLIS the ongoing
+  // notification says so; a ready connection puts `Listening` back. The same
+  // notification id is posted again, silently.
+  private fun applyConnection() {
+    if (destroyed || !running) return
+    mainHandler.removeCallbacks(noConnectionCheck)
+    if (connected) {
+      if (showingNoConnection) showOngoing(false)
+    } else if (!showingNoConnection) {
+      mainHandler.postDelayed(noConnectionCheck, NO_CONNECTION_MILLIS)
+    }
+  }
+
+  private val noConnectionCheck = Runnable {
+    if (!destroyed && running && !connected && !showingNoConnection) showOngoing(true)
+  }
+
+  private fun showOngoing(noConnection: Boolean) {
+    showingNoConnection = noConnection
+    Log.i(TAG, "ongoing notification: ${if (noConnection) "no connection" else "listening"}")
+    getSystemService(NotificationManager::class.java)
+      .notify(ONGOING_ID, ongoingNotification())
+  }
+
   private fun ongoingNotification(): Notification =
     NotificationCompat.Builder(this, VoiceNotifications.CHANNEL_VOICE)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-      .setContentTitle("Listening")
+      .setContentTitle(if (showingNoConnection) TITLE_NO_CONNECTION else TITLE_LISTENING)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
       .setOngoing(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .build()
@@ -574,9 +610,22 @@ class VoiceService : Service() {
     private const val RECREATE_TRIES = 2
     private const val MAX_RECOVERIES = 3
 
+    private const val NO_CONNECTION_MILLIS = 30_000L
+    private const val TITLE_LISTENING = "Listening"
+    private const val TITLE_NO_CONNECTION = "No connection to the server. Trying again…"
+
     // The running service, for the application's relay listener.
     @Volatile var active: VoiceService? = null
       private set
+
+    // Whether a connection to the server is ready. Kept here because the
+    // listener is told once when it is registered, before the service runs.
+    @Volatile private var connected = false
+
+    fun connectionChanged(connected: Boolean) {
+      this.connected = connected
+      active?.connectionChanged()
+    }
 
     fun start(context: Context) {
       context.startForegroundService(Intent(context, VoiceService::class.java))

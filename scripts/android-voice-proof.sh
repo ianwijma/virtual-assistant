@@ -313,6 +313,27 @@ echo "main: ok"
 established_connections() {
   ss -Htn state established "( sport = :$HTTPS_PORT )" | wc -l
 }
+# The voice service's ongoing notification must carry <title> (the notification
+# is dumped to $EVIDENCE/notification-<name>.txt) and the opened shade is
+# photographed to $EVIDENCE/<name>.png. The screen is woken for the photo and
+# put to sleep again, as the stage needs it off.
+# check_ongoing_title <name> <title>
+check_ongoing_title() {
+  local name="$1" title="$2"
+  app_notifications >"$EVIDENCE/notification-$name.txt"
+  if ! grep 'android.title=' "$EVIDENCE/notification-$name.txt" | grep -qF "$title"; then
+    echo "the ongoing notification of the voice service does not read '$title' (see $EVIDENCE/notification-$name.txt)" >&2
+    return 1
+  fi
+  adb shell input keyevent KEYCODE_WAKEUP
+  sleep 2
+  adb shell cmd statusbar expand-notifications
+  sleep 3
+  adb exec-out screencap -p >"$EVIDENCE/$name.png"
+  adb shell cmd statusbar collapse
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 3
+}
 recovery_stage() {
   command -v ss >/dev/null || { echo "ss is missing: cannot see the device connect again" >&2; return 1; }
   adb shell input keyevent KEYCODE_SLEEP
@@ -320,6 +341,11 @@ recovery_stage() {
   say "recovery: restarting the server"
   kill -TERM "$SERVER_PID" 2>/dev/null || true
   wait_for 30 "the server to stop" '! kill -0 "$SERVER_PID"' || kill -9 "$SERVER_PID" 2>/dev/null || true
+  # The server stays down until the phone has had no connection for 35 s: the
+  # ongoing notification must then say it is trying again.
+  local stopped_at=$SECONDS
+  sleep $((35 - (SECONDS - stopped_at)))
+  check_ongoing_title reconnecting "No connection to the server. Trying again…" || return 1
   # The server log has no line for a device that connects: its connection on the
   # server's own port is what shows the device is back.
   start_server
@@ -327,6 +353,7 @@ recovery_stage() {
   wait_for 120 "the device to connect to the restarted server" '[ "$(established_connections)" -ge 1 ]' || return 1
   sleep 5 # the voice session starts on the new connection
   echo "the device is back: $(established_connections) connection(s)" | tee "$EVIDENCE/recovery-connected.txt"
+  check_ongoing_title listening "Listening" || return 1
   play_clip_until_heard recovery no || {
     echo "no fresh wake_word_heard -> request_heard after the server restart" >&2
     return 1
