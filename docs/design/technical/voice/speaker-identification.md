@@ -171,7 +171,9 @@ Members missed in noise:
 
 - **A recognised person is named in a chip** beside the assistant's name,
   for as long as the conversation lasts. The server sends the device the
-  person's name, photo and accent. An unrecognised voice that carries on
+  person's name, photo and accent, in `speaker.recognised`; the name is
+  the one set on the person's page (see
+  [identity and sharing](../server/identity-and-sharing.md#a-persons-profile)). An unrecognised voice that carries on
   as a guest gets a Guest chip. See [colour](../../visual/colour.md).
 - **The device takes the person's accent** while the conversation lasts,
   and returns to its own or the household's when it ends. An unrecognised
@@ -187,9 +189,10 @@ Members missed in noise:
 - **A report starts a separate flow.** Every report sends a notice to
   the admins only, as an item in
   [Notifications](../server/notifications-and-routing.md). The person the
-  voice was matched to is not told. A short voice snippet of the wake
-  word, from the utterance that was wrongly matched, is stored with the
-  report, so that an admin can listen and tell who it was. The notice
+  voice was matched to is not told. The snippet is the whole utterance
+  that was wrongly matched, the wake word and the request, and is
+  stored with the report, so that an admin can listen and tell who it
+  was. The notice
   holds only the key of the report. The snippet is read from the stored
   report when an admin listens.
 - **An admin can forward the notice to a person** as a request to train
@@ -268,12 +271,3 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- Where does the chip's name come from? The server stores no person's
-  name, so `speaker.recognised` leaves it out for now.
-  Suggested answer: the people module stores a person's name, set on
-  their page (decision 519), in a package of its own. Until then the
-  chip shows the photo alone.
-- Which part of the utterance is the wake word snippet? The speech to
-  text gives no word times.
-  Suggested answer: the first two seconds of the utterance that was
-  matched.

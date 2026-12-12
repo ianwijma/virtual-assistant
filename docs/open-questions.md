@@ -275,21 +275,6 @@ Admin pages: people and devices (suggested answers and readings):
     is used."
     (from 2. Next) [web admin], [pairing]
 
-Speaker messages (suggested answers):
-
-90. The server stores no person's name, so `speaker.recognised` cannot
-    carry the name the chip shows. Suggested answer: the people module
-    stores a person's name, set on their page (decision 519), in a
-    package of its own. Until then the message leaves the name out and
-    the chip shows the photo alone.
-    (from 2. Next) [speaker identification], [identity]
-
-91. The speech to text gives no word times, so the server cannot cut
-    the wake word out of the utterance. Suggested answer: the wake word
-    snippet kept with a wrong-match report is the first two seconds of
-    the utterance that was matched.
-    (from 2. Next) [speaker identification]
-
 ## 1. Now
 
 ## 2. Next
