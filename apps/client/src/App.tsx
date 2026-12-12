@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
+import { createNotificationHub } from "./notificationHub";
 import {
-  bridgeNotificationFeed,
-  fakeNotificationFeed,
   NotificationCards,
   useNotificationCards,
 } from "./notifications";
@@ -28,12 +27,13 @@ watchAssignedAssistant(bridge);
 
 // No Tauri around: a browser with the mock.
 const inMock = !("__TAURI_INTERNALS__" in window);
+// One subscription to the notification messages feeds the card shelf and the
+// Overview list, so a notification sent before the screens mount reaches both.
+const notificationHub = createNotificationHub(bridge);
 // The fake feed is for a development build in a browser; the app and a
 // release build read the bridge.
 const feed =
-  import.meta.env.DEV && inMock
-    ? devNotificationFeed()
-    : bridgeNotificationFeed(bridge);
+  import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview = previewFromUrl(location.search);
@@ -164,7 +164,10 @@ export function App(props: { walk?: boolean }) {
       )}
       {reached.has("main") && (
         <div className={slot("main")}>
-          <DesktopScreens bridge={bridge} onOpenSettings={openSettings} />
+          <DesktopScreens
+            bridge={notificationHub.bridge}
+            onOpenSettings={openSettings}
+          />
         </div>
       )}
       {reached.has("settings") && (

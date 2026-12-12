@@ -641,9 +641,12 @@ async function main() {
       const idleA = await frame();
       await sleep(1000);
       const idleB = await frame();
-      const tagsBefore = (await bridgeSeen()).filter(
-        (message) => message.type === "character.tag",
-      ).length;
+      // A figure tag, such as the stub reply's `smile`: a system tag such as
+      // `pause` does not move the figure.
+      const isFigureTag = (message: { type?: string; body?: unknown }) =>
+        message.type === "character.tag" &&
+        (message.body as { tag?: string } | undefined)?.tag === "smile";
+      const tagsBefore = (await bridgeSeen()).filter(isFigureTag).length;
       await typeInto(`Message ${ASSISTANT}`, "hello", true);
       const sentAt = Date.now() - startedAt;
       // 10 s of frames, as fast as the webview gives them.
@@ -702,13 +705,11 @@ async function main() {
       await waitText("Glad to help", 60);
       writeFileSync(join(EVIDENCE, "figure-compare.txt"), `${note}\n`);
       // Idle motion alone makes frames differ: the reply drives the figure when
-      // the page received the reply's character.tag events.
-      const tagsAfter = (await bridgeSeen()).filter(
-        (message) => message.type === "character.tag",
-      ).length;
+      // the page received a figure tag (smile) of the reply.
+      const tagsAfter = (await bridgeSeen()).filter(isFigureTag).length;
       if (tagsAfter <= tagsBefore)
-        throw new Error(`no character.tag reached the page; ${note}`);
-      return `${tagsAfter - tagsBefore} character.tag events reached the page; ${note}`;
+        throw new Error(`no smile character.tag reached the page; ${note}`);
+      return `${tagsAfter - tagsBefore} smile character.tag events reached the page; ${note}`;
     },
   );
   await clause("call: end", "call-ended", async () => {
