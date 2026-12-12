@@ -50,6 +50,8 @@ first-run setup of the server does, in the density of that device. See
 
 - **A pairing code is six digits,** lasts 10 minutes, and five wrong
   tries cancel it. An invite code uses the same six boxes.
+- **A code is shown only while it can still be claimed.** A sign-in code
+  or invite code that is claimed, or has run out, is shown nowhere.
 - **A household device waits for approval after the last pane,** so that
   the admin sees its name and its room when they approve.
 - **A code that is refused or has run out** shakes and says why in one
@@ -147,6 +149,8 @@ Waiting lasts until an admin decides:
   announces itself again.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
+- **"Reject" on a waiting device in the admin panel sends
+  `devices.revoke`.**
 - **A device that an admin does not approve** is told with
   `signin.refused` and the reason `not_approved`, and its connection is
   closed.
@@ -279,3 +283,19 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
+- Reading: the admin panel has no screen for a code from a signed-in
+  device; the owner describes only codes an admin generates. Whether a
+  client app shows a code from a signed-in device is a question for the
+  client packages. The people and devices package proves
+  `signin.code_for_device` in its end-to-end test only.
+  Feedback (owner, 2026-12-12): "A code is single use only. So once
+  signed in, it's not needed anymore. So we don't need to show it
+  anywhere"
+  Feedback (owner, 2026-12-12): "We only show the code to ones still
+  active to be claimed, so we don't show it after it's claimed"
+  Feedback (owner, 2026-12-12): "in the admin panel, you are able to
+  generate a device code, right? Then it's visible on the generator
+  because I don't know how else you hand it out, right? Then you give it
+  to a device or to a person for their device. They register their
+  device, the code is used, and then it's never shown again because it
+  is used."

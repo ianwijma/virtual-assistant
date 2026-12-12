@@ -644,6 +644,10 @@ rules above hold for all of them. Each is drawn on its page in
   shown under it with their names and no colour codes, and there is a
   switch "One colour only". A character has no colours to set: the
   wheel sets accents, and the switch stays, for the person's accent.
+- **An accent made on the wheel is stored as a colour pair, a light and
+  a dark colour,** as the wheel makes them. The server change comes
+  first, in a package of its own (issue #364). Until then the admin
+  panel's "Make your own" stays as built and the server refuses it.
 - **The ring is 176 across (136 compact),** on every screen.
 - **The arrow keys move a handle 5 degrees,** or 20 with Shift.
 

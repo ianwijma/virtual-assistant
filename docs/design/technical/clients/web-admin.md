@@ -471,13 +471,20 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   `failing` (the last test failed, kept in memory). A test is a
   one-token chat call to the chosen model.
 - **An admin sets a device's name and room, not its kind.** The kind
-  stays fixed, and the device page only shows it.
+  stays fixed, and the device page only shows it, read-only.
 - **An assistant's page assigns it in a group "Assigned to",** in place of
   a "Scope" group. A "Belongs to" select holds Household or one person,
   shown by email address, and a "Devices" choice has the labels "All" and
   "Chosen", with a toggle for each device when Chosen is picked. It is
   saved with the Save bar, like the other fields. See
   [the visual design](../../visual/admin-panel.md).
+- **The admin panel shows a code where the admin generates it,** so the
+  admin can hand it to a person or type it on a device. Once the code is
+  used it is never shown again (decision 1516). The people and devices
+  package proves `signin.code_for_device` in its end-to-end test only, and
+  builds no screen for it. Whether a client app shows a code from a
+  signed-in device is left to the client packages (reading, see the open
+  questions).
 
 - **The admin's read of timers and lists** uses messages in the protocol
   files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
@@ -537,3 +544,22 @@ Admin pages: a member's own things.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+
+Admin pages: people and devices.
+
+- Reading: the admin panel has no screen for a code from a signed-in
+  device; the owner describes only codes an admin generates. Whether a
+  client app shows a code from a signed-in device is a question for the
+  client packages. The people and devices package proves
+  `signin.code_for_device` in its end-to-end test only.
+  Feedback (owner, 2026-12-12): "A code is single use only. So once
+  signed in, it's not needed anymore. So we don't need to show it
+  anywhere"
+  Feedback (owner, 2026-12-12): "We only show the code to ones still
+  active to be claimed, so we don't show it after it's claimed"
+  Feedback (owner, 2026-12-12): "in the admin panel, you are able to
+  generate a device code, right? Then it's visible on the generator
+  because I don't know how else you hand it out, right? Then you give it
+  to a device or to a person for their device. They register their
+  device, the code is used, and then it's never shown again because it
+  is used."

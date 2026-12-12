@@ -1,0 +1,152 @@
+import { Desktop, DeviceTablet, Plus } from "@heem/assets/icons";
+import type { DeviceKind, ListedDevice, ListedInvite } from "@heem/bridge";
+import {
+  Button,
+  Dot,
+  EmptyLine,
+  Icon,
+  IconBox,
+  Label,
+  List,
+  Row,
+} from "@heem/ui";
+
+/** The words for a kind. The list does not say if it is a phone, a tablet or a desktop. */
+export function kindLabel(kind: DeviceKind): string {
+  return kind === "household" ? "Household device" : "Personal device";
+}
+
+/**
+ * The icon of a kind of device. Provisional: the server does not send the
+ * form (phone, tablet, desktop), so a personal device gets the desktop icon.
+ */
+export function kindIcon(kind: DeviceKind) {
+  return kind === "household" ? DeviceTablet : Desktop;
+}
+
+/** A date and time of a milliseconds-since-epoch stamp, in the reader's language. */
+export function whenWords(stamp: number): string {
+  return new Date(stamp).toLocaleString([], {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
+function inviteLine(invite: ListedInvite): string {
+  const added =
+    invite.max_devices === undefined
+      ? `${invite.devices_added} added`
+      : `${invite.devices_added} of ${invite.max_devices} added`;
+  return invite.valid_until === undefined
+    ? added
+    : `${added} · until ${whenWords(invite.valid_until)}`;
+}
+
+export type DevicesListProps = {
+  /** Every device the server lists; a revoked one is left out here. */
+  devices: ListedDevice[];
+  /** Devices that asked to join, by id, name and kind. */
+  waiting: { device: string; name: string }[];
+  invites: ListedInvite[];
+  chosenId?: string;
+  onChoose: (device: string) => void;
+  onInvite: () => void;
+  onWithdraw: (code: string) => void;
+};
+
+/**
+ * The devices, for the Frame's list column (the Frame draws the heading):
+ * waiting devices, all devices and the open invites, as plain lists.
+ */
+export function DevicesList(props: DevicesListProps) {
+  const { devices, waiting, invites, chosenId, onChoose, onInvite } = props;
+  const signedIn = devices.filter((one) => !one.revoked);
+  return (
+    <>
+      <div className="flex min-h-[0] flex-1 flex-col gap-2 overflow-auto">
+        {waiting.length > 0 ? (
+          <div className="flex flex-col">
+            <Label>Waiting for approval</Label>
+            <List>
+              {waiting.map((one) => (
+                <Row
+                  key={one.device}
+                  leading={
+                    <IconBox>
+                      <Icon icon={DeviceTablet} small />
+                    </IconBox>
+                  }
+                  title={one.name}
+                  description={`Waiting · ${kindLabel("household")}`}
+                  end={<Dot kind="warning" label="Waiting" />}
+                  selected={one.device === chosenId}
+                  onClick={() => onChoose(one.device)}
+                />
+              ))}
+            </List>
+          </div>
+        ) : null}
+        {signedIn.length === 0 ? (
+          <EmptyLine>No devices yet.</EmptyLine>
+        ) : (
+          <div className="flex flex-col">
+            <Label>All devices</Label>
+            <List>
+              {signedIn.map((one) => (
+                <Row
+                  key={one.device}
+                  leading={
+                    <IconBox>
+                      <Icon icon={kindIcon(one.kind)} small />
+                    </IconBox>
+                  }
+                  title={one.name}
+                  description={`${one.connected ? "Online" : "Offline"} · ${kindLabel(one.kind)}`}
+                  end={
+                    <Dot
+                      kind={one.connected ? "success" : "neutral"}
+                      label={one.connected ? "Online" : "Offline"}
+                    />
+                  }
+                  selected={one.device === chosenId}
+                  onClick={() => onChoose(one.device)}
+                />
+              ))}
+            </List>
+          </div>
+        )}
+        {/* Provisional: open invites sit in the list as a group, each with Withdraw (Q4). */}
+        {invites.length > 0 ? (
+          <div className="flex flex-col">
+            <Label>Invites</Label>
+            <List>
+              {invites.map((invite) => (
+                <Row
+                  key={invite.code}
+                  title={invite.code}
+                  description={inviteLine(invite)}
+                  end={
+                    <Button
+                      kind="quiet"
+                      onClick={() => props.onWithdraw(invite.code)}
+                    >
+                      Withdraw
+                    </Button>
+                  }
+                />
+              ))}
+            </List>
+          </div>
+        ) : null}
+      </div>
+      <Button
+        kind="quiet"
+        icon={<Plus />}
+        className="self-start"
+        onClick={onInvite}
+      >
+        Invite a household device
+      </Button>
+    </>
+  );
+}
