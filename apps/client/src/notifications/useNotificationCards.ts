@@ -23,12 +23,22 @@ export function useNotificationCards(
   const [history] = useState(createNotificationHistory);
 
   useEffect(() => {
-    const stop = feed.onDelivered(({ notification }) => {
-      history.add(notification);
-      shelf.add(notification);
-    });
+    const stops = [
+      feed.onDelivered(({ notification }) => {
+        history.add(notification);
+        shelf.add(notification);
+      }),
+      feed.onChanged(({ notification }) => {
+        history.update(notification);
+        shelf.update(notification);
+      }),
+      feed.onRemoved(({ notification_id }) => {
+        history.remove(notification_id);
+        shelf.dismiss(notification_id);
+      }),
+    ];
     return () => {
-      stop();
+      for (const stop of stops) stop();
       shelf.dispose();
     };
   }, [feed, shelf, history]);
