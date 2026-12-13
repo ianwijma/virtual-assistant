@@ -1,7 +1,17 @@
-import type { Bridge, DeviceLayout, DeviceTimers } from "@heem/bridge";
+import type {
+  Bridge,
+  DeviceLayout,
+  DeviceLists,
+  DeviceTimers,
+  HouseholdList,
+  Notification,
+} from "@heem/bridge";
 import { A2uiScreen } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
+import { isSnoozed } from "../src/overview/sections";
+import { useNotifications } from "../src/overview/useNotifications";
 import { bundledLayouts } from "./bundled";
+import { listsDataModel } from "./listsData";
 import { timersDataModel } from "./timersData";
 
 export type TimerAction = "stop" | "snooze";
@@ -10,16 +20,43 @@ export type BundledLayoutScreenProps = {
   /** Our screen's name: `timers` or `lists`. */
   screen: "timers" | "lists";
   bridge: Bridge;
-  /**
-   * The person touched Stop or Snooze on a ringing card. Stop is an
-   * acknowledge and Snooze a snooze of the ring's notification, sent with
-   * `notifications.acted`. The timers the core holds do not name that
-   * notification, so the caller says how to find it.
-   */
-  onTimerAction?: (action: TimerAction, timerId: string) => void;
-  /** Data for the lists layout, until the core holds the lists. */
-  listsData?: Record<string, unknown>;
 };
+
+/** The lists the core's copy holds; read again when they change. */
+function useLists(bridge: Bridge, enabled: boolean) {
+  const [lists, setLists] = useState<HouseholdList[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const read = () => {
+      bridge
+        .request("device_copy.lists_read", {})
+        .then((envelope) => {
+          if (live && envelope.type === "device_copy.lists") {
+            setLists(bodyOf<DeviceLists>(envelope).lists);
+          }
+        })
+        .catch(() => {});
+    };
+    read();
+    const stop = bridge.on("device_copy.lists_changed", read);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [bridge, enabled]);
+  return lists;
+}
+
+/** Ring notifications that still wait: not settled and not snoozed. */
+function waitingRings(notifications: readonly Notification[], now: number) {
+  return notifications.filter(
+    (entry) =>
+      entry.timer_ring !== undefined &&
+      entry.section !== "settled" &&
+      !isSnoozed(entry, now),
+  );
+}
 
 function bodyOf<T>(envelope: { body: unknown }): T {
   return envelope.body as T;
@@ -92,16 +129,23 @@ function useTimers(bridge: Bridge, enabled: boolean) {
 export function BundledLayoutScreen({
   screen,
   bridge,
-  onTimerAction,
-  listsData,
 }: BundledLayoutScreenProps) {
   const layout = useLayout(screen, bridge);
   const { timers, now } = useTimers(bridge, screen === "timers");
-  const dataModel = useMemo(
-    () =>
-      screen === "timers" ? timersDataModel(timers, now) : (listsData ?? {}),
-    [screen, timers, now, listsData],
+  const lists = useLists(bridge, screen === "lists");
+  const notifications = useNotifications(bridge);
+  const rings = useMemo(
+    () => waitingRings(notifications, now),
+    [notifications, now],
   );
+  const dataModel = useMemo(() => {
+    if (screen === "lists") return listsDataModel(lists);
+    const ringing = new Set<string>();
+    for (const entry of rings) {
+      if (entry.timer_ring) ringing.add(entry.timer_ring.timer_id);
+    }
+    return timersDataModel(timers, now, ringing);
+  }, [screen, timers, now, lists, rings]);
   return (
     <A2uiScreen
       layout={layout}
@@ -109,8 +153,16 @@ export function BundledLayoutScreen({
       onAction={(name, context) => {
         const timerId = context.timer_id;
         if (typeof timerId !== "string") return;
-        if (name === "timer.stop") onTimerAction?.("stop", timerId);
-        if (name === "timer.snooze") onTimerAction?.("snooze", timerId);
+        if (name !== "timer.stop" && name !== "timer.snooze") return;
+        const ring = rings.find(
+          (entry) => entry.timer_ring?.timer_id === timerId,
+        );
+        if (!ring) return;
+        // Snooze names no time: the server snoozes until tomorrow morning.
+        bridge.send("notifications.acted", {
+          notification_id: ring.notification_id,
+          action: { type: name === "timer.stop" ? "acknowledge" : "snooze" },
+        });
       }}
     />
   );

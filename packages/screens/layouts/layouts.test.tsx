@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
+import type { Bridge, Envelope } from "@heem/bridge";
 import { A2uiScreen, ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { BundledLayoutScreen } from "./BundledLayoutScreen";
 import { bundledLayouts } from "./bundled";
 
 afterEach(cleanup);
@@ -78,4 +80,120 @@ test("the timers layout shows a timer, and a replacement layout changes the scre
   );
   await waitFor(() => expect(screen.getByText("A new layout")).toBeTruthy());
   expect(screen.queryByText("Stop")).toBeNull();
+});
+
+/** A bridge that answers reads, records sends and lets a test emit events. */
+function fakeBridge(answers: Record<string, unknown>) {
+  const sent: [string, unknown][] = [];
+  const listeners = new Map<string, ((body: unknown) => void)[]>();
+  const bridge = {
+    send: (type: string, body: unknown) => {
+      sent.push([type, body]);
+      return 0;
+    },
+    request: async (type: string, body: unknown) => {
+      if (type === "device_copy.layout_read") {
+        const name = (body as { screen: string }).screen;
+        return {
+          type: "device_copy.layout",
+          id: 1,
+          body: bundledLayouts[name],
+        };
+      }
+      const replyType = type.replace("_read", "");
+      return { type: replyType, id: 1, body: answers[type] } as Envelope;
+    },
+    on: (type: string, listener: (body: unknown) => void) => {
+      listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      return () => {};
+    },
+    subscribe: () => () => {},
+    close: () => {},
+  } as unknown as Bridge;
+  const emit = (type: string, body: unknown) => {
+    for (const listener of listeners.get(type) ?? []) listener(body);
+  };
+  return { bridge, sent, emit };
+}
+
+test("the lists screen draws from the lists of the device copy", async () => {
+  const { bridge } = fakeBridge({
+    "device_copy.lists_read": {
+      lists: [
+        {
+          list_id: "g",
+          list_name: "Groceries",
+          list_kind: "checklist",
+          lines: [
+            { item_id: "1", item_text: "Milk", ticked: false, added_at: 0 },
+          ],
+        },
+        {
+          list_id: "w",
+          list_name: "Wi-Fi password",
+          list_kind: "note",
+          lines: [
+            {
+              item_id: "2",
+              item_text: "On the fridge",
+              ticked: false,
+              added_at: 0,
+            },
+          ],
+        },
+      ],
+    },
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="lists" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Groceries")).toBeTruthy());
+  expect(screen.getByText("1 left of 1")).toBeTruthy();
+  // The note's own row, and the long list's line that names it.
+  expect(screen.getAllByText("Wi-Fi password").length).toBeGreaterThan(0);
+});
+
+test("Stop on a ringing timer acknowledges the ring notification", async () => {
+  const { bridge, sent, emit } = fakeBridge({
+    "device_copy.timers_read": {
+      timers: [
+        {
+          timer: {
+            timer_id: "t1",
+            kind: "timer",
+            label: "Pasta",
+            set_on: "d1",
+            repeat_days: [],
+          },
+          state: "running",
+        },
+      ],
+    },
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+  emit("notifications.delivered", {
+    notification: {
+      notification_id: "n9",
+      section: "needs_attention",
+      seen_by: [],
+      timer_ring: { timer_id: "t1", due_at: 1 },
+    },
+  });
+  await waitFor(() => expect(screen.getByText("Stop")).toBeTruthy());
+  screen.getByText("Stop").click();
+  await waitFor(() =>
+    expect(sent).toEqual([
+      [
+        "notifications.acted",
+        { notification_id: "n9", action: { type: "acknowledge" } },
+      ],
+    ]),
+  );
 });

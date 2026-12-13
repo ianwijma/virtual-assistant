@@ -7,4 +7,5 @@ export {
   type TimerAction,
 } from "./BundledLayoutScreen";
 export { type BundledLayout, bundledLayouts } from "./bundled";
+export { type ListsData, listsDataModel } from "./listsData";
 export { type TimerRowData, timersDataModel } from "./timersData";

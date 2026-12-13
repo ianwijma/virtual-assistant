@@ -60,12 +60,19 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
 export function timersDataModel(
   timers: readonly HouseholdTimer[],
   now: number,
+  /** The timers that have a ring notification waiting: they show as ringing. */
+  ringing: ReadonlySet<string> = new Set(),
 ): { timers: TimerRowData[]; alarms: TimerRowData[] } {
   const rows = (kind: string) =>
     timers
       // A ringing one is first.
       .filter((entry) => entry.timer.kind === kind)
-      .map((entry) => rowOf(entry, now))
+      .map((entry) => {
+        const row = rowOf(entry, now);
+        return ringing.has(entry.timer.timer_id)
+          ? { ...row, state: "ringing", enabled: true }
+          : row;
+      })
       .sort(
         (left, right) =>
           Number(right.state === "ringing") - Number(left.state === "ringing"),

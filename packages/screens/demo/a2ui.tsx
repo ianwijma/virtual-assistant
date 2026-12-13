@@ -31,39 +31,47 @@ const snooze = {
   event: { name: "timer.snooze", context: { timer_id: "t1" } },
 };
 
-const longRows = Array.from({ length: 5000 }, (_, index) => ({
-  title: `Item ${index + 1}`,
-  description: index % 3 === 0 ? "Added by Sam" : undefined,
-}));
+const line = (index: number, text: string, ticked = false) => ({
+  item_id: `l${index}`,
+  item_text: text,
+  ticked,
+  added_at: 0,
+});
 
-const listsData = {
-  lists: {
-    checklists: [
-      {
-        title: "Groceries",
-        summary: "3 left of 8",
-        is_private: false,
-        open: false,
-        items: [],
-      },
-      {
-        title: "Packing for the trip",
-        summary: "2 left of 4",
-        is_private: true,
-        open: false,
-        items: [],
-      },
+const sampleLists = [
+  {
+    list_id: "g",
+    list_name: "Groceries",
+    list_kind: "checklist",
+    lines: [
+      line(1, "Milk"),
+      line(2, "Bread", true),
+      line(3, "Eggs"),
+      line(4, "Coffee", true),
     ],
-    notes: [
-      {
-        title: "Wi-Fi password",
-        text: "On the fridge",
-        changed: "Sam, 2 h ago",
-      },
-    ],
-    long_rows: longRows,
   },
-};
+  {
+    list_id: "p",
+    list_name: "Packing for the trip",
+    list_kind: "checklist",
+    owner: "sam",
+    lines: [line(5, "Passport"), line(6, "Charger", true)],
+  },
+  {
+    list_id: "w",
+    list_name: "Wi-Fi password",
+    list_kind: "note",
+    lines: [line(7, "On the fridge")],
+  },
+  {
+    list_id: "x",
+    list_name: "Everything",
+    list_kind: "note",
+    lines: Array.from({ length: 5000 }, (_, index) =>
+      line(100 + index, `Item ${index + 1}`),
+    ),
+  },
+];
 
 const checklistOpen = {
   lists: {
@@ -148,6 +156,9 @@ function fakeBridge(): Bridge {
     request: async (type: keyof Messages, body: unknown) => {
       if (type === "device_copy.timers_read") {
         return reply("device_copy.timers", { timers: sampleTimers });
+      }
+      if (type === "device_copy.lists_read") {
+        return reply("device_copy.lists", { lists: sampleLists });
       }
       const screen = (body as { screen: string }).screen;
       const layout = bundledLayouts[screen];
@@ -235,11 +246,7 @@ function Demo() {
             <BundledLayoutScreen screen="timers" bridge={bridge} />
           </Frame>
           <Frame id="lists-screen">
-            <BundledLayoutScreen
-              screen="lists"
-              bridge={bridge}
-              listsData={listsData}
-            />
+            <BundledLayoutScreen screen="lists" bridge={bridge} />
           </Frame>
         </ReducedMotionProvider>
       </HeemIconProvider>

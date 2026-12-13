@@ -43,7 +43,11 @@ export function VeryLongListView({
         className="absolute inset-x-0"
         style={{ top: index * rowHeight, height: rowHeight }}
       >
-        <Row title={row.title} description={row.description} />
+        <Row
+          title={row.title}
+          description={row.description}
+          className="h-full"
+        />
       </div>,
     );
   }
