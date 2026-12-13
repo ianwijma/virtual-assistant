@@ -321,7 +321,7 @@ export function LauncherView({
           setPanelOpen(false);
         },
       },
-      unavailable("pause", "Pause", "Ctrl Space"),
+      unavailable("pause", "Pause", "Ctrl P"),
       unavailable("add-minute", "+1 minute", "Ctrl +"),
       unavailable("cancel", "Cancel", "Ctrl Backspace"),
     ];
