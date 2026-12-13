@@ -6,6 +6,7 @@ import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
 import { DesktopScreens } from "./screens";
+import { watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   fakeListeningApi,
@@ -22,6 +23,9 @@ const bridge = openBridge();
 // The server names the assistants right after the grant, before the main
 // screens exist, so listen from the start.
 watchAssignedAssistant(bridge);
+// A main window made again gets the latest session state at once, before the
+// screens mount: the session facts listen from the start too.
+watchSession(bridge);
 
 // No Tauri around: a browser with the mock.
 const inMock = !("__TAURI_INTERNALS__" in window);

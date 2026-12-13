@@ -1,5 +1,5 @@
 import type { Bridge } from "@heem/bridge";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export type SessionFacts = {
   /** The signed-in person, from `session.welcome`. */
@@ -11,56 +11,84 @@ export type SessionFacts = {
   signedIn: boolean;
 };
 
+type SessionStore = {
+  facts: SessionFacts;
+  listeners: Set<() => void>;
+};
+
+const stores = new WeakMap<Bridge, SessionStore>();
+
+/**
+ * Listen to the session's messages for the whole run of the page. Call it where
+ * the bridge is opened: the desktop hands a page that comes late the latest
+ * session state as soon as the page is ready, before any screen has mounted.
+ */
+export function watchSession(bridge: Bridge): SessionStore {
+  const known = stores.get(bridge);
+  if (known) return known;
+  const store: SessionStore = {
+    facts: { signedIn: false },
+    listeners: new Set(),
+  };
+  stores.set(bridge, store);
+  const update = (change: (current: SessionFacts) => SessionFacts) => {
+    store.facts = change(store.facts);
+    for (const listener of store.listeners) listener();
+  };
+  // The identity the device kept from its last sign-in answers offline: it
+  // stands in until a live welcome, grant or assignment names it.
+  bridge.on("device_copy.identity", (body) =>
+    update((current) => ({
+      ...current,
+      personId: current.personId ?? body.person_id,
+      assistantId: current.assistantId ?? body.assistant_id,
+    })),
+  );
+  bridge.on("session.welcome", (body) =>
+    update((current) => ({
+      ...current,
+      // A household device has no person: the live welcome replaces any
+      // kept person, and a device ID is what marks the session signed in.
+      personId: body.person,
+      signedIn: body.device !== undefined,
+    })),
+  );
+  // The connection dropped or could not open: no call can start or go on.
+  bridge.on("session.connect_failed", () =>
+    update((current) => ({ ...current, signedIn: false })),
+  );
+  // The welcome before sign-in names no person, and the grant that ends
+  // the set-up is the message that carries the person of this device.
+  bridge.on("signin.granted", (body) =>
+    update((current) => ({
+      ...current,
+      personId: body.person,
+      signedIn: true,
+    })),
+  );
+  bridge.on("assistants.assigned", (body) => {
+    const first = body.assistants[0];
+    if (first === undefined) return;
+    update((current) => ({
+      ...current,
+      assistantId: first.assistant,
+      assistantName: first.name,
+    }));
+  });
+  bridge.send("device_copy.identity_read", {});
+  return store;
+}
+
 /** What the server said about who is signed in and which assistant answers. */
 export function useSession(bridge: Bridge): SessionFacts {
-  const [facts, setFacts] = useState<SessionFacts>({ signedIn: false });
-  useEffect(() => {
-    const stops = [
-      // The identity the device kept from its last sign-in answers offline:
-      // it stands in until a live welcome, grant or assignment names it.
-      bridge.on("device_copy.identity", (body) =>
-        setFacts((current) => ({
-          ...current,
-          personId: current.personId ?? body.person_id,
-          assistantId: current.assistantId ?? body.assistant_id,
-        })),
-      ),
-      bridge.on("session.welcome", (body) =>
-        setFacts((current) => ({
-          ...current,
-          // A household device has no person: the live welcome replaces any
-          // kept person, and a device ID is what marks the session signed in.
-          personId: body.person,
-          signedIn: body.device !== undefined,
-        })),
-      ),
-      // The connection dropped or could not open: no call can start or go on.
-      bridge.on("session.connect_failed", () =>
-        setFacts((current) => ({ ...current, signedIn: false })),
-      ),
-      // The welcome before sign-in names no person, and the grant that ends
-      // the set-up is the message that carries the person of this device.
-      bridge.on("signin.granted", (body) =>
-        setFacts((current) => ({
-          ...current,
-          personId: body.person,
-          signedIn: true,
-        })),
-      ),
-      bridge.on("assistants.assigned", (body) => {
-        const first = body.assistants[0];
-        if (first === undefined) return;
-        setFacts((current) => ({
-          ...current,
-          assistantId: first.assistant,
-          assistantName: first.name,
-        }));
-      }),
-    ];
-    bridge.send("device_copy.identity_read", {});
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [bridge]);
-  return facts;
+  const store = watchSession(bridge);
+  return useSyncExternalStore(
+    (listener) => {
+      store.listeners.add(listener);
+      return () => {
+        store.listeners.delete(listener);
+      };
+    },
+    () => store.facts,
+  );
 }
