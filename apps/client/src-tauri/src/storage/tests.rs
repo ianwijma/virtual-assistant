@@ -261,7 +261,10 @@ fn launcher_scores_weigh_recent_uses_and_prune_old_ones() {
     record_launcher_action_use(&connection, "talk_to_assistant", "2026-03-31").unwrap();
     assert_eq!(
         launcher_action_scores(&connection, today).unwrap(),
-        vec![("open_settings".to_string(), 9), ("open_timers".to_string(), 2)]
+        vec![
+            ("open_settings".to_string(), 9),
+            ("open_timers".to_string(), 2)
+        ]
     );
     let rows: i64 = connection
         .query_row("SELECT COUNT(*) FROM launcher_action_use_days", [], |row| {

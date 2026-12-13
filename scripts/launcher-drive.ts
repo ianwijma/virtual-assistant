@@ -202,12 +202,15 @@ async function shot(name: string) {
   writeFileSync(join(EVIDENCE, `${name}.png`), Buffer.from(png, "base64"));
 }
 
-
 // ---- Steps
 
 const lines: string[] = [];
 let failed = 0;
-async function step(name: string, file: string, body: () => Promise<string | void>) {
+async function step(
+  name: string,
+  file: string,
+  body: () => Promise<string | undefined>,
+) {
   let line: string;
   try {
     const note = await body();
@@ -355,34 +358,54 @@ async function main() {
   const routeStart = Date.now();
   const deviceId = spawnSync(
     "sqlite3",
-    [env("DB"), `select device_id from devices where device_name='${DEVICE_NAME}'`],
+    [
+      env("DB"),
+      `select device_id from devices where device_name='${DEVICE_NAME}'`,
+    ],
     { encoding: "utf8" },
   ).stdout.trim();
   await runBun(
-    ["scripts/proof-second-device.ts", HTTPS_PORT, ADMIN_FILE, "route", deviceId],
+    [
+      "scripts/proof-second-device.ts",
+      HTTPS_PORT,
+      ADMIN_FILE,
+      "route",
+      deviceId,
+    ],
     join(EVIDENCE, "second-device-route.txt"),
   );
 
-  await step("1 the global key opens the launcher", "launcher-open", async () => {
-    await openLauncher();
-    const text = await launcherText();
-    if (!text.includes("Settings"))
-      throw new Error(`the home list has no Settings row: ${text.slice(0, 200)}`);
-    return "search line focused";
-  });
+  await step(
+    "1 the global key opens the launcher",
+    "launcher-open",
+    async () => {
+      await openLauncher();
+      const text = await launcherText();
+      if (!text.includes("Settings"))
+        throw new Error(
+          `the home list has no Settings row: ${text.slice(0, 200)}`,
+        );
+      return "search line focused";
+    },
+  );
 
-  await step("2 typing sett highlights Settings", "launcher-search", async () => {
-    await press(["s", "e", "t", "t"]);
-    await waitFor(
-      "the highlighted row to be Settings",
-      async () => /Settings/.test((await highlightedRow()) ?? ""),
-      10,
-    );
-    const value = await run<string>(
-      `return document.querySelector("[data-launcher-head] input").value;`,
-    );
-    if (value !== "sett") throw new Error(`the search line holds "${value}"`);
-  });
+  await step(
+    "2 typing sett highlights Settings",
+    "launcher-search",
+    async () => {
+      await press(["s", "e", "t", "t"]);
+      await waitFor(
+        "the highlighted row to be Settings",
+        async () => /Settings/.test((await highlightedRow()) ?? ""),
+        10,
+      );
+      const value = await run<string>(
+        `return document.querySelector("[data-launcher-head] input").value;`,
+      );
+      if (value !== "sett") throw new Error(`the search line holds "${value}"`);
+      return undefined;
+    },
+  );
 
   await step("3 Enter opens the settings view", "launcher-ran", async () => {
     await press([ENTER]);
@@ -397,6 +420,7 @@ async function main() {
       15,
     );
     await sleep(500);
+    return undefined;
   });
   // Escape back out of the settings (it leaves to the screen before).
   await press([ESCAPE]);
@@ -406,51 +430,67 @@ async function main() {
     10,
   ).catch(() => undefined);
 
-  await step("4 a server timer shows under Running now", "launcher-timer", async () => {
-    const code = await runBun(
-      ["scripts/proof-second-device.ts", HTTPS_PORT, ADMIN_FILE, "timer", "Proof timer"],
-      join(EVIDENCE, "second-device-timer.txt"),
-    );
-    if (code !== 0) throw new Error(`second device exited ${code}`);
-    await openLauncher();
-    await clearWords();
-    await waitFor(
-      "Running now with Proof timer in the home list",
-      async () => {
-        // The group titles are drawn in capitals (innerText follows the CSS).
-        const text = (await launcherText()).toLowerCase();
-        const now = text.indexOf("running now");
-        const timer = text.indexOf("proof timer");
-        const all = text.indexOf("all actions");
-        return now >= 0 && timer > now && all > timer;
-      },
-      30,
-    );
-  });
+  await step(
+    "4 a server timer shows under Running now",
+    "launcher-timer",
+    async () => {
+      const code = await runBun(
+        [
+          "scripts/proof-second-device.ts",
+          HTTPS_PORT,
+          ADMIN_FILE,
+          "timer",
+          "Proof timer",
+        ],
+        join(EVIDENCE, "second-device-timer.txt"),
+      );
+      if (code !== 0) throw new Error(`second device exited ${code}`);
+      await openLauncher();
+      await clearWords();
+      await waitFor(
+        "Running now with Proof timer in the home list",
+        async () => {
+          // The group titles are drawn in capitals (innerText follows the CSS).
+          const text = (await launcherText()).toLowerCase();
+          const now = text.indexOf("running now");
+          const timer = text.indexOf("proof timer");
+          const all = text.indexOf("all actions");
+          return now >= 0 && timer > now && all > timer;
+        },
+        30,
+      );
+      return undefined;
+    },
+  );
   await press([ESCAPE]);
   await waitFor("the launcher to close", async () => !(await searchLine()), 10);
 
-  await step("5 a notification shows in the notification centre", "launcher-notification", async () => {
-    // Wait until the server has read the routing rule (once a minute).
-    await sleep(Math.max(0, routeStart + 65_000 - Date.now()));
-    await click("Chat");
-    await typeInto(`Message ${ASSISTANT}`, "send me a notification");
-    await waitText(NOTIFICATION_TITLE, 60);
-    await openLauncher();
-    await clearWords();
-    await press(["n", "o", "t", "i", "f"]);
-    await waitFor(
-      "the highlighted row to be Notifications",
-      async () => /Notifications/.test((await highlightedRow()) ?? ""),
-      10,
-    );
-    await press([ENTER]);
-    await waitFor(
-      "the notification in the centre",
-      async () => (await launcherText()).includes(NOTIFICATION_TITLE),
-      30,
-    );
-  });
+  await step(
+    "5 a notification shows in the notification centre",
+    "launcher-notification",
+    async () => {
+      // Wait until the server has read the routing rule (once a minute).
+      await sleep(Math.max(0, routeStart + 65_000 - Date.now()));
+      await click("Chat");
+      await typeInto(`Message ${ASSISTANT}`, "send me a notification");
+      await waitText(NOTIFICATION_TITLE, 60);
+      await openLauncher();
+      await clearWords();
+      await press(["n", "o", "t", "i", "f"]);
+      await waitFor(
+        "the highlighted row to be Notifications",
+        async () => /Notifications/.test((await highlightedRow()) ?? ""),
+        10,
+      );
+      await press([ENTER]);
+      await waitFor(
+        "the notification in the centre",
+        async () => (await launcherText()).includes(NOTIFICATION_TITLE),
+        30,
+      );
+      return undefined;
+    },
+  );
 
   writeFileSync(join(EVIDENCE, "drive-steps.txt"), `${lines.join("\n")}\n`);
 }
