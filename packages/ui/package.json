@@ -14,10 +14,13 @@
     "build-storybook": "storybook build -o storybook-static"
   },
   "dependencies": {
+    "@a2ui/react": "catalog:",
+    "@a2ui/web_core": "catalog:",
     "@heem/assets": "workspace:*",
     "@heem/tokens": "workspace:*",
     "motion": "catalog:",
-    "tailwindcss": "catalog:"
+    "tailwindcss": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@storybook/react-vite": "catalog:",
