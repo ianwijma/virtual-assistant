@@ -58,35 +58,86 @@ function surfaceIdOf(layout: readonly A2uiMessage[]): string | undefined {
   return undefined;
 }
 
+/** The definitions of one surface: its catalog and its components by id. */
+type SurfaceDefinitions = {
+  catalogId: string | undefined;
+  components: Map<string, Record<string, unknown>>;
+};
+
 /**
- * Throws when a component is unknown to the catalogs the renderer has: the
- * renderer draws such a component as nothing, without an error.
+ * The one table every static check reads: per surface, the components of its
+ * createSurface and of every updateComponents, across all messages. A later
+ * definition replaces an earlier one with the same id. Throws when an update
+ * has no component list or names a surface that was never created.
  */
-function checkComponentsKnown(
+function buildSurfaceTable(
   layout: readonly A2uiMessage[],
-  catalogs: readonly { id: string; components: ReadonlyMap<string, unknown> }[],
-) {
-  // Each surface resolves its components with its own catalog.
-  const catalogIds = new Map<string, string | undefined>();
+): Map<string, SurfaceDefinitions> {
+  const table = new Map<string, SurfaceDefinitions>();
   for (const message of layout) {
     const created = message.createSurface as
       | { surfaceId?: string; catalogId?: string }
       | undefined;
-    if (created?.surfaceId && !catalogIds.has(created.surfaceId)) {
-      catalogIds.set(created.surfaceId, created.catalogId);
+    if (created?.surfaceId && !table.has(created.surfaceId)) {
+      table.set(created.surfaceId, {
+        catalogId: created.catalogId,
+        components: new Map(),
+      });
     }
   }
-  const checkList = (
-    surfaceId: string,
-    components: unknown,
-    allowMissing: boolean,
-  ) => {
-    if (components === undefined && allowMissing) return;
+  const define = (surface: SurfaceDefinitions, components: unknown) => {
     if (!Array.isArray(components)) {
       throw new Error("the layout has no list of components");
     }
     for (const component of components as Record<string, unknown>[]) {
-      const named = component["@catalogId"] ?? catalogIds.get(surfaceId);
+      if (typeof component.id === "string") {
+        surface.components.set(component.id, component);
+      }
+    }
+  };
+  for (const message of layout) {
+    const created = message.createSurface as
+      | { surfaceId?: string; components?: unknown }
+      | undefined;
+    if (created?.surfaceId && created.components !== undefined) {
+      define(
+        table.get(created.surfaceId) as SurfaceDefinitions,
+        created.components,
+      );
+    }
+    const update = message.updateComponents as
+      | { surfaceId?: string; components?: unknown }
+      | undefined;
+    if (!update) continue;
+    const surface = update.surfaceId ? table.get(update.surfaceId) : undefined;
+    if (!surface) throw new Error("update for a surface never created");
+    define(surface, update.components);
+  }
+  return table;
+}
+
+/** Throws when the surface that is drawn has no component with the id root. */
+function checkRootDefined(
+  table: ReadonlyMap<string, SurfaceDefinitions>,
+  surfaceId: string,
+) {
+  if (!table.get(surfaceId)?.components.has("root")) {
+    throw new Error("the layout has no root component");
+  }
+}
+
+/**
+ * Throws when a component is unknown to the catalogs the renderer has: the
+ * renderer draws such a component as nothing, without an error. A component
+ * names its own catalog with @catalogId, else its surface's catalog is used.
+ */
+function checkComponentsKnown(
+  table: ReadonlyMap<string, SurfaceDefinitions>,
+  catalogs: readonly { id: string; components: ReadonlyMap<string, unknown> }[],
+) {
+  for (const surface of table.values()) {
+    for (const component of surface.components.values()) {
+      const named = component["@catalogId"] ?? surface.catalogId;
       const catalog = catalogs.find((entry) => entry.id === named);
       if (!catalog) throw new Error(`unknown catalog ${String(named)}`);
       if (
@@ -96,22 +147,6 @@ function checkComponentsKnown(
         throw new Error(`unknown component ${String(component.component)}`);
       }
     }
-  };
-  for (const message of layout) {
-    const created = message.createSurface as
-      | { surfaceId?: string; components?: unknown }
-      | undefined;
-    if (created?.surfaceId) {
-      checkList(created.surfaceId, created.components, true);
-    }
-    const update = message.updateComponents as
-      | { surfaceId?: string; components?: unknown }
-      | undefined;
-    if (!update) continue;
-    if (!update.surfaceId || !catalogIds.has(update.surfaceId)) {
-      throw new Error(`update for a surface never created`);
-    }
-    checkList(update.surfaceId, update.components, false);
   }
 }
 
@@ -142,27 +177,12 @@ function childIdsOf(component: Record<string, unknown>): string[] {
 }
 
 /** Throws when a component names a child that the same surface does not define. */
-function checkChildrenDefined(layout: readonly A2uiMessage[]) {
-  const defined = new Map<string, Record<string, unknown>[]>();
-  for (const message of layout) {
-    for (const body of [message.createSurface, message.updateComponents] as (
-      | { surfaceId?: string; components?: unknown }
-      | undefined
-    )[]) {
-      if (!body?.surfaceId || !Array.isArray(body.components)) continue;
-      const list = defined.get(body.surfaceId) ?? [];
-      list.push(...(body.components as Record<string, unknown>[]));
-      defined.set(body.surfaceId, list);
-    }
-  }
-  for (const components of defined.values()) {
-    const ids = new Set(components.map((component) => component.id));
-    for (const component of components) {
+function checkChildrenDefined(table: ReadonlyMap<string, SurfaceDefinitions>) {
+  for (const { components } of table.values()) {
+    for (const [id, component] of components) {
       for (const child of childIdsOf(component)) {
-        if (!ids.has(child)) {
-          throw new Error(
-            `component ${String(component.id)} has an undefined child ${child}`,
-          );
+        if (!components.has(child)) {
+          throw new Error(`component ${id} has an undefined child ${child}`);
         }
       }
     }
@@ -244,8 +264,10 @@ export function A2uiScreen({
       const surfaceId = surfaceIdOf(layout);
       if (!surfaceId) throw new Error("the layout creates no surface");
       if (!skipStaticCheck) {
-        checkComponentsKnown(layout, [basicCatalog, heemCatalog]);
-        checkChildrenDefined(layout);
+        const table = buildSurfaceTable(layout);
+        checkRootDefined(table, surfaceId);
+        checkComponentsKnown(table, [basicCatalog, heemCatalog]);
+        checkChildrenDefined(table);
       }
       // The basic catalog is made of web components, which the React renderer also draws.
       const processor = new MessageProcessor<ReactCatalogComponent>(

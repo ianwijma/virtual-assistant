@@ -170,66 +170,88 @@ fn has_layout_shape(layout: &serde_json::Value) -> bool {
                     == 1
         })
     });
-    let surface_of = |message: &serde_json::Value, kind: &str| {
-        message
-            .get(kind)
-            .and_then(|body| body.get("surfaceId"))
-            .and_then(|id| id.as_str())
-            .map(str::to_owned)
+    if !every_message_fits {
+        return false;
+    }
+    let Some(table) = SurfaceTable::build(messages) else {
+        return false;
     };
-    // Some created surface has a component with the id "root".
-    let has_root = messages.iter().any(|message| {
-        let Some(surface) = surface_of(message, "createSurface") else {
-            return false;
-        };
-        messages.iter().any(|other| {
-            surface_of(other, "updateComponents").as_deref() == Some(surface.as_str())
-                && other["updateComponents"]["components"]
-                    .as_array()
-                    .is_some_and(|components| {
-                        components
-                            .iter()
-                            .any(|component| component["id"].as_str() == Some("root"))
-                    })
-        })
-    });
-    every_message_fits && has_root && every_child_is_defined(messages)
+    table.has_created_surface_with_root() && table.every_child_is_defined()
 }
 
-/// Whether every component id that a component refers to as a child is
-/// defined among the components of the same surface. The references of the
-/// basic catalog are `children` (an array of ids, or a template with a
-/// `componentId`), `child` (Card, Button), `trigger` and `content` (Modal) and
-/// `tabs[].child` (Tabs).
-fn every_child_is_defined(messages: &[serde_json::Value]) -> bool {
-    let mut surfaces: std::collections::HashMap<&str, Vec<&serde_json::Value>> =
-        std::collections::HashMap::new();
-    for message in messages {
-        if let Some(created) = message.get("createSurface")
-            && let (Some(surface), Some(components)) = (
-                created.get("surfaceId").and_then(|id| id.as_str()),
-                created.get("components").and_then(|list| list.as_array()),
-            )
-        {
-            surfaces.entry(surface).or_default().extend(components);
+/// The component definitions of each surface: the components of its
+/// `createSurface` and of every `updateComponents`, across all messages. A
+/// later definition replaces an earlier one with the same id. Every check of
+/// the layout reads only this table.
+struct SurfaceTable<'a> {
+    created: std::collections::HashSet<&'a str>,
+    definitions: HashMap<&'a str, HashMap<&'a str, &'a serde_json::Value>>,
+}
+
+impl<'a> SurfaceTable<'a> {
+    /// None when an `updateComponents` has no surface id or no component list.
+    fn build(messages: &'a [serde_json::Value]) -> Option<Self> {
+        let mut table = Self {
+            created: Default::default(),
+            definitions: HashMap::new(),
+        };
+        for message in messages {
+            if let Some(created) = message.get("createSurface")
+                && let Some(surface) = created.get("surfaceId").and_then(|id| id.as_str())
+            {
+                table.created.insert(surface);
+                let definitions = table.definitions.entry(surface).or_default();
+                let components = created.get("components").and_then(|list| list.as_array());
+                Self::define(definitions, components.map(Vec::as_slice).unwrap_or(&[]));
+            }
+            let Some(update) = message.get("updateComponents") else {
+                continue;
+            };
+            let surface = update.get("surfaceId").and_then(|id| id.as_str())?;
+            let components = update.get("components").and_then(|list| list.as_array())?;
+            Self::define(table.definitions.entry(surface).or_default(), components);
         }
-        let Some(update) = message.get("updateComponents") else {
-            continue;
-        };
-        let Some(surface) = update.get("surfaceId").and_then(|id| id.as_str()) else {
-            return false;
-        };
-        let Some(components) = update.get("components").and_then(|list| list.as_array()) else {
-            return false;
-        };
-        surfaces.entry(surface).or_default().extend(components);
+        Some(table)
     }
-    surfaces.values().all(|components| {
-        let defined: std::collections::HashSet<&str> = components
-            .iter()
-            .filter_map(|component| component.get("id").and_then(|id| id.as_str()))
-            .collect();
-        components.iter().all(|component| {
+
+    fn define(
+        definitions: &mut HashMap<&'a str, &'a serde_json::Value>,
+        components: &'a [serde_json::Value],
+    ) {
+        for component in components {
+            if let Some(id) = component.get("id").and_then(|id| id.as_str()) {
+                definitions.insert(id, component);
+            }
+        }
+    }
+
+    /// Some created surface has a component with the id "root".
+    fn has_created_surface_with_root(&self) -> bool {
+        self.created.iter().any(|surface| {
+            self.definitions
+                .get(surface)
+                .is_some_and(|definitions| definitions.contains_key("root"))
+        })
+    }
+
+    /// Whether every component id that a component refers to as a child is
+    /// defined in the same surface. The references of the basic catalog are
+    /// `children` (an array of ids, or a template with a `componentId`),
+    /// `child` (Card, Button), `trigger` and `content` (Modal) and
+    /// `tabs[].child` (Tabs).
+    fn every_child_is_defined(&self) -> bool {
+        self.definitions.values().all(|definitions| {
+            definitions
+                .values()
+                .all(|component| Self::children_are_defined(definitions, component))
+        })
+    }
+
+    fn children_are_defined(
+        defined: &HashMap<&str, &serde_json::Value>,
+        component: &serde_json::Value,
+    ) -> bool {
+        {
             let mut referred: Vec<&serde_json::Value> = Vec::new();
             match component.get("children") {
                 Some(serde_json::Value::Array(ids)) => referred.extend(ids),
@@ -244,9 +266,9 @@ fn every_child_is_defined(messages: &[serde_json::Value]) -> bool {
             }
             referred
                 .iter()
-                .all(|id| id.as_str().is_some_and(|id| defined.contains(id)))
-        })
-    })
+                .all(|id| id.as_str().is_some_and(|id| defined.contains_key(id)))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -330,6 +352,30 @@ mod tests {
             }}
         ]);
         assert!(layouts.on_update(kept));
+    }
+
+    #[test]
+    fn layout_whole_inline_in_create_surface_is_kept() {
+        let layouts = Layouts::in_memory();
+        for (version, components) in [
+            (
+                2,
+                serde_json::json!([
+                    {"id": "root", "component": "Column", "children": ["title"]},
+                    {"id": "title", "component": "Text", "text": "Hi"}
+                ]),
+            ),
+            (
+                3,
+                serde_json::json!([{"id": "root", "component": "Text", "text": "Hi"}]),
+            ),
+        ] {
+            let mut inline = update("timers", version, 1);
+            inline.a2ui_layout = serde_json::json!([
+                {"version": "1.0", "createSurface": {"surfaceId": "s", "components": components}}
+            ]);
+            assert!(layouts.on_update(inline));
+        }
     }
 
     #[test]

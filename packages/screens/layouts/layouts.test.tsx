@@ -351,6 +351,33 @@ test("a child defined inline in createSurface counts for a later updateComponent
   expect(onLayoutError).not.toHaveBeenCalled();
 });
 
+test("a layout whole inline in createSurface, with no updateComponents, is drawn", async () => {
+  const onLayoutError = vi.fn();
+  render(
+    <ReducedMotionProvider reduced>
+      <A2uiScreen
+        onLayoutError={onLayoutError}
+        dataModel={{}}
+        layout={[
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "inline",
+              catalogId: basicCatalogId,
+              components: [
+                { id: "root", component: "Column", children: ["words"] },
+                { id: "words", component: "Text", text: "Only inline" },
+              ],
+            },
+          },
+        ]}
+      />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Only inline")).toBeTruthy());
+  expect(onLayoutError).not.toHaveBeenCalled();
+});
+
 test("a createSurface with an inline unknown root draws the bundled one", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const { bridge } = fakeBridge({
