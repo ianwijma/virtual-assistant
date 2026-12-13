@@ -322,6 +322,62 @@ test("Stop on a ringing timer acknowledges the ring notification", async () => {
   );
 });
 
+test("a ring delivered before the screen opened is replayed and can be stopped", async () => {
+  const { bridge, sent } = fakeBridge({
+    "device_copy.timers_read": {
+      timers: [
+        {
+          timer: {
+            timer_id: "t1",
+            kind: "timer",
+            label: "Pasta",
+            set_on: "d1",
+            repeat_days: [],
+          },
+          state: "running",
+        },
+      ],
+    },
+  });
+  // Like the notification hub: hold the message, replay it to a later reader.
+  const earlier = {
+    notification: {
+      notification_id: "n-early",
+      section: "needs_attention",
+      seen_by: [],
+      timer_ring: { timer_id: "t1", due_at: 1 },
+    },
+  };
+  const plainOn = bridge.on.bind(bridge);
+  const replaying = {
+    ...bridge,
+    send: bridge.send.bind(bridge),
+    request: bridge.request.bind(bridge),
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "notifications.delivered") listener(earlier);
+      return (plainOn as (t: string, l: (b: unknown) => void) => () => void)(
+        type,
+        listener,
+      );
+    },
+  } as unknown as Bridge;
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={replaying} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Stop")).toBeTruthy());
+  screen.getByText("Stop").click();
+  await waitFor(() =>
+    expect(sent).toEqual([
+      [
+        "notifications.acted",
+        { notification_id: "n-early", action: { type: "acknowledge" } },
+      ],
+    ]),
+  );
+});
+
 test("Stop acts on the latest open ring of the timer", async () => {
   const { bridge, sent, emit } = fakeBridge({
     "device_copy.timers_read": {

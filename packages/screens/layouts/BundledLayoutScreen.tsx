@@ -25,6 +25,10 @@ const ALARM_SNOOZE_MS = 10 * 60 * 1000;
 export type BundledLayoutScreenProps = {
   /** Our screen's name: `timers` or `lists`. */
   screen: "timers" | "lists";
+  /**
+   * Pass the notification hub's bridge (apps/client notificationHub) so rings
+   * that arrived before the screen opened are replayed.
+   */
   bridge: Bridge;
 };
 
