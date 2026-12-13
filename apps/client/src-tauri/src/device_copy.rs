@@ -1894,23 +1894,21 @@ mod tests {
         config.http_port = http_port;
         config.announce_on_mdns = false;
         let server = start(config).await.expect("the server starts again");
-        let layout_two = json!([
-            { "version": "1.0", "createSurface": { "surfaceId": "timers" } },
-            { "version": "1.0", "updateComponents": {
-                "surfaceId": "timers",
-                "components": [{ "id": "root", "component": "Column", "marker": "layout two" }]
-            } }
-        ]);
-        let published = server
-            .state
-            .layouts
-            .publish(ScreenLayout {
-                screen: "timers".into(),
-                layout_version: 2,
-                min_a2ui_catalog: 1,
-                a2ui_layout: layout_two.clone(),
-            })
-            .unwrap();
+        // The shared fixture, in the bundled file format: the screens tests
+        // draw the same file.
+        let file: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/screens/layouts/fixtures/timers-v2.json"
+        ))
+        .expect("the fixture is JSON");
+        let fixture = ScreenLayout {
+            screen: file["screen"].as_str().unwrap().to_owned(),
+            layout_version: file["layout_version"].as_u64().unwrap() as u32,
+            min_a2ui_catalog: file["min_a2ui_catalog"].as_u64().unwrap() as u32,
+            a2ui_layout: file["a2ui_layout"].clone(),
+        };
+        assert_eq!(fixture.layout_version, 2);
+        let layout_two = fixture.a2ui_layout.clone();
+        let published = server.state.layouts.publish(fixture).unwrap();
         assert!(published);
         // The old server's open socket is not closed by its shutdown, so the
         // page connects again, as the app does at its start.

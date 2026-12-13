@@ -6,6 +6,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { BundledLayoutScreen } from "./BundledLayoutScreen";
 import { bundledLayouts } from "./bundled";
+import timersV2 from "./fixtures/timers-v2.json";
 
 afterEach(cleanup);
 
@@ -186,6 +187,59 @@ test("a kept layout with no root draws the bundled one", async () => {
     </ReducedMotionProvider>,
   );
   await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
+test("a kept layout with an unknown root component draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "timers",
+            catalogId: "heem.local:catalog/1",
+          },
+        },
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "timers",
+            components: [{ id: "root", component: "NoSuchThing" }],
+          },
+        },
+      ],
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
+test("a valid layout from the server draws, with no fall-back", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": timersV2,
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() =>
+    expect(screen.getByText("Timers from the server")).toBeTruthy(),
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+  expect(
+    warn.mock.calls.filter((call) => String(call[0]).startsWith("A2UI layout")),
+  ).toEqual([]);
 });
 
 test("a kept layout that throws while drawing draws the bundled one", async () => {
