@@ -50,6 +50,41 @@ Status: draft.
 - **Only devices with an idle screen get them,** see
   [protocol](protocol.md).
 
+## How the server picks them
+
+These are readings, listed under "To confirm" in
+[the open questions](../../../open-questions.md).
+
+- **The server sends the bars to every connected household device that
+  announces an idle screen,** whenever the bars change. It does not
+  know when nobody uses the tablet; the tablet shows them while idle.
+  The bars last sent to each device are kept in memory, forgotten on
+  restart, so a device that connects gets them at once.
+- **Each kind gives one bar per fact:** one per alarm or running timer,
+  one per urgent item, one per chosen list. The bars fill in the order
+  of the device's kinds until there are three. Within the alarms, a
+  ringing timer comes first, then the rest by the time they are due.
+  Urgent items go newest first. A person's reminder is never a bar.
+- **The pinned bar is placed first.** A pinned kind shows its most
+  pressing bar; a pinned list shows that list.
+- **The urgent items are the household notifications that need
+  attention.** An approval that anyone in the household may answer
+  reaches the bars as such a notification.
+- **The message** is `glance.bars`, in `crates/protocol/src/glance.rs`.
+  Each bar carries its kind, its fact and the time it applies to.
+
 ## Open questions
 
-None at the moment.
+- What fills the last place of the shelf is open in
+  [the tablet's look](../../visual/tablet.md). Until it is answered, the
+  server fills no place with anything other than the kinds above.
+
+To confirm:
+
+- Reading: "an idle tablet" is a connected household device that
+  announces an idle screen.
+- Reading: each kind gives one bar per fact, filled in the device's
+  order until three.
+- Reading: the pinned bar is placed first.
+- Reading: the urgent items are the household notifications that need
+  attention.
