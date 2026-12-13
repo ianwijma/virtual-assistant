@@ -22,7 +22,9 @@ an approved screen counts as approved with it.
   its end are the people it is shared with, or a lock on a private one.
   This is "A. Rows" on
   [the lists area board](examples/lists-area-board.html).
-- **The entries are in two sections, "Household" and "Private".**
+- **The entries are in two sections, "Household" and "Private".** A
+  Household row shows every household person as avatars at its end, as a
+  household list belongs to everyone in the household.
 - **"New list" is a quiet full-width row at the foot of the entries.**
 - **A touch on a row opens the entry as a screen of its own.** The top
   bar has the back link "Lists", the title, and a menu button with

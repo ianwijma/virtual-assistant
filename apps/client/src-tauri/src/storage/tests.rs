@@ -92,6 +92,39 @@ fn forgetting_the_sign_in_removes_saved_timers() {
 }
 
 #[test]
+fn forgetting_the_sign_in_removes_saved_lists() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let list = ListId("list-private".to_string());
+    store
+        .upsert_list(&StoredList {
+            list_id: list.clone(),
+            owner_person_id: Some(person()),
+            list_name: "Private".to_string(),
+            list_kind: "checklist".to_string(),
+            list_version: Version(1),
+        })
+        .unwrap();
+    store
+        .upsert_list_item(
+            &list,
+            &StoredListItem {
+                item_id: "i1".to_string(),
+                item_text: "gift".to_string(),
+                ticked: false,
+                position: 1,
+                added_by_person_id: Some(person()),
+                added_at: Timestamp(5),
+                item_version: Version(1),
+            },
+        )
+        .unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(store.stored_list_items(&list).unwrap().is_empty());
+}
+
+#[test]
 fn the_device_id_survives_a_restart_and_forget_clears_it() {
     let (_dir, path) = store_file();
     let store = open(&path);
@@ -295,6 +328,31 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
             line("i1", "oat milk", true, 1),
             line("i2", "bread", false, 2)
         ]
+    );
+}
+
+#[test]
+fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let rows = vec![(
+        StoredList {
+            list_id: ListId("private".to_string()),
+            owner_person_id: Some(person()),
+            list_name: "Secret".to_string(),
+            list_kind: "note".to_string(),
+            list_version: Version(1),
+        },
+        Vec::new(),
+    )];
+    let generation = store.reset_generation();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(!store.write_lists_if_current(generation, &rows).unwrap());
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(
+        store
+            .write_lists_if_current(store.reset_generation(), &rows)
+            .unwrap()
     );
 }
 

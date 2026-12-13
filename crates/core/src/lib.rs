@@ -7,6 +7,7 @@ pub mod approvals;
 pub mod character;
 pub mod fakes;
 pub mod figures;
+pub mod layouts;
 pub mod lists;
 pub mod notifications;
 pub mod ports;

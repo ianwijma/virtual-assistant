@@ -2,6 +2,7 @@
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
 mod figure_packages;
+mod held_screen_layouts;
 pub mod lists;
 mod person_photos;
 pub mod setting_values;
@@ -12,6 +13,7 @@ pub mod timers;
 mod tests;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -103,6 +105,9 @@ pub struct DeviceStore {
     figures_folder: PathBuf,
     /// Where the photos of people are kept: `person_photos`, next to the file.
     person_photos_folder: PathBuf,
+    /// Counts the resets of the sync state, so a fold that read events before
+    /// a reset writes nothing after it.
+    reset_generation: Arc<AtomicU64>,
 }
 
 impl DeviceStore {
@@ -150,6 +155,7 @@ impl DeviceStore {
             connection: Arc::new(Mutex::new(connection)),
             figures_folder: path.with_file_name("figures"),
             person_photos_folder: path.with_file_name("person_photos"),
+            reset_generation: Arc::new(AtomicU64::new(0)),
         })
     }
 
@@ -429,6 +435,7 @@ impl SignInStore for DeviceStore {
         });
         if switched {
             empty_sync_state(&transaction)?;
+            self.reset_generation.fetch_add(1, Ordering::SeqCst);
         }
         transaction
             .execute(
@@ -457,6 +464,7 @@ impl SignInStore for DeviceStore {
                 .execute("DELETE FROM kept_sign_in", [])
                 .map_err(port_error)?;
             empty_sync_state(&transaction)?;
+            self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
         }
         self.remove_person_photo_files();
@@ -484,6 +492,9 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         // sign-in; the packages (by hash) may stay.
         "assistant_figure_choices",
         "assistant_figures",
+        // Private lists belong to the person who signed in.
+        "list_items",
+        "lists",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])

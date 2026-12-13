@@ -275,6 +275,13 @@ Typed turns and reply tags (reading):
     listen, and is otherwise not offered.
     (from GitHub issue 418, point 2) [reply tags]
 
+A layout that cannot be drawn (reading):
+
+29a. Reading: a device does not keep or announce a server-sent layout
+    whose shape is not valid A2UI, and when a kept layout fails to draw,
+    the screen falls back to the bundled layout.
+    (from A2UI renderer and bundled layouts, review round 1) [a2ui]
+
 ## 1. Now
 
 ## 2. Next
