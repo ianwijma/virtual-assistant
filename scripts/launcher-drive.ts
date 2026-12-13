@@ -913,6 +913,43 @@ async function main() {
     },
   );
 
+  await step(
+    "7 the notification delivered before a restart is still listed",
+    "launcher-notification-after-restart",
+    async () => {
+      // Stop the app (the session end closes it), then start it again on the
+      // same data folder: still paired, the same server running.
+      await wd("DELETE", session(""));
+      sessionId = "";
+      handles.main = undefined;
+      handles.launcher = undefined;
+      await waitFor(
+        "the launcher window to be gone",
+        async () => !launcherMapped(),
+        15,
+      );
+      await sleep(2000);
+      await startSession();
+      await switchTo("main");
+      await waitText(`Talk to ${ASSISTANT}`, 60);
+      await openLauncher();
+      await clearWords();
+      await press(["n", "o", "t", "i", "f"]);
+      await waitFor(
+        "the highlighted row to be Notifications",
+        async () => /Notifications/.test((await highlightedRow()) ?? ""),
+        10,
+      );
+      await press([ENTER]);
+      await waitFor(
+        "the notification in the centre after the restart",
+        async () => (await launcherText()).includes(NOTIFICATION_TITLE),
+        30,
+      );
+      return undefined;
+    },
+  );
+
   writeFileSync(join(EVIDENCE, "drive-steps.txt"), `${lines.join("\n")}\n`);
 }
 
