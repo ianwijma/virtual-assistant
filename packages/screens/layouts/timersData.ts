@@ -6,6 +6,10 @@ export type TimerRowData = {
   label: string;
   /** The time left of a timer, or the time an alarm rings, such as "04:32". */
   time_text: string;
+  /** When a running timer rings, such as "18:40". Empty when it does not run. */
+  ends_at_text: string;
+  /** The days an alarm repeats on, such as "Every weekday". */
+  repeat_text: string;
   /** Where it rings. Left empty until the device names are known. */
   place: string;
   state: string;
@@ -31,9 +35,40 @@ function minuteOfDayText(minuteOfDay: number): string {
   return `${twoDigits(Math.floor(minuteOfDay / 60))}:${twoDigits(minuteOfDay % 60)}`;
 }
 
+const weekdays = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
+
+/** "Every day", "Every weekday", or the days by name. Empty when it does not repeat. */
+export function repeatText(days: readonly string[]): string {
+  const set = new Set(days);
+  if (set.size === 0) return "";
+  if (set.size === 7) return "Every day";
+  if (set.size === 5 && weekdays.slice(0, 5).every((day) => set.has(day))) {
+    return "Every weekday";
+  }
+  const names = weekdays
+    .filter((day) => set.has(day))
+    .map((day) => `${day.charAt(0).toUpperCase()}${day.slice(1, 3)}`);
+  return names.join(", ");
+}
+
+/** The clock time of a moment, such as "18:40". */
+function clockText(moment: number): string {
+  const date = new Date(moment);
+  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+}
+
 function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
   const { timer } = entry;
   let timeText = "";
+  let endsAtText = "";
   if (timer.kind === "timer") {
     if (entry.state === "paused") {
       timeText = remainingText(entry.remaining_ms ?? timer.duration_ms ?? 0);
@@ -41,6 +76,7 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
       timeText = "00:00";
     } else if (timer.next_due_at !== undefined) {
       timeText = remainingText(timer.next_due_at - now);
+      endsAtText = clockText(timer.next_due_at);
     }
   } else if (timer.minute_of_day !== undefined) {
     timeText = minuteOfDayText(timer.minute_of_day);
@@ -49,6 +85,8 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
     timer_id: timer.timer_id,
     label: timer.label,
     time_text: timeText,
+    ends_at_text: endsAtText,
+    repeat_text: repeatText(timer.repeat_days),
     place: "",
     state: entry.state,
     // An alarm with no next ring is off.

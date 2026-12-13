@@ -44,6 +44,7 @@
             "component": "TimerCard",
             "label": { "@path": "label" },
             "timeText": { "@path": "time_text" },
+            "endsAtText": { "@path": "ends_at_text" },
             "place": { "@path": "place" },
             "state": { "@path": "state" },
             "onStop": {
@@ -77,6 +78,7 @@
             "component": "AlarmCard",
             "label": { "@path": "label" },
             "timeText": { "@path": "time_text" },
+            "repeatText": { "@path": "repeat_text" },
             "place": { "@path": "place" },
             "enabled": { "@path": "enabled" },
             "state": { "@path": "state" },

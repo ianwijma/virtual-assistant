@@ -2,6 +2,9 @@ import type {
   Bridge,
   DeviceLayout,
   DeviceLists,
+  DevicePeople,
+  DevicePerson,
+  DevicePersonPhoto,
   DeviceTimers,
   HouseholdList,
   Notification,
@@ -11,7 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { isSnoozed } from "../src/overview/sections";
 import { useNotifications } from "../src/overview/useNotifications";
 import { bundledLayouts } from "./bundled";
-import { listsDataModel } from "./listsData";
+import { listsDataModel, peopleData } from "./listsData";
 import { timersDataModel } from "./timersData";
 
 export type TimerAction = "stop" | "snooze";
@@ -46,6 +49,42 @@ function useLists(bridge: Bridge, enabled: boolean) {
     };
   }, [bridge, enabled]);
   return lists;
+}
+
+/** The people of the household and their photos, from the core's copy. */
+function usePeople(bridge: Bridge, enabled: boolean) {
+  const [people, setPeople] = useState<DevicePerson[]>([]);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    bridge
+      .request("device_copy.people_read", {})
+      .then((envelope) => {
+        if (!live || envelope.type !== "device_copy.people") return;
+        const read = bodyOf<DevicePeople>(envelope).people;
+        setPeople(read);
+        for (const person of read.filter((entry) => entry.has_photo)) {
+          bridge
+            .request("device_copy.person_photo_read", {
+              person_id: person.person_id,
+            })
+            .then((reply) => {
+              if (!live || reply.type !== "device_copy.person_photo") return;
+              const photo = bodyOf<DevicePersonPhoto>(reply);
+              if (!photo.photo_base64) return;
+              const address = `data:${photo.content_type ?? "image/jpeg"};base64,${photo.photo_base64}`;
+              setPhotos((held) => ({ ...held, [person.person_id]: address }));
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [bridge, enabled]);
+  return useMemo(() => peopleData(people, photos), [people, photos]);
 }
 
 /** Ring notifications that still wait: not settled and not snoozed. */
@@ -133,19 +172,20 @@ export function BundledLayoutScreen({
   const layout = useLayout(screen, bridge);
   const { timers, now } = useTimers(bridge, screen === "timers");
   const lists = useLists(bridge, screen === "lists");
+  const people = usePeople(bridge, screen === "lists");
   const notifications = useNotifications(bridge);
   const rings = useMemo(
     () => waitingRings(notifications, now),
     [notifications, now],
   );
   const dataModel = useMemo(() => {
-    if (screen === "lists") return listsDataModel(lists);
+    if (screen === "lists") return listsDataModel(lists, people);
     const ringing = new Set<string>();
     for (const entry of rings) {
       if (entry.timer_ring) ringing.add(entry.timer_ring.timer_id);
     }
     return timersDataModel(timers, now, ringing);
-  }, [screen, timers, now, lists, rings]);
+  }, [screen, timers, now, lists, people, rings]);
   return (
     <A2uiScreen
       layout={layout}

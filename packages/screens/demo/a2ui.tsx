@@ -79,6 +79,7 @@ const checklistOpen = {
       {
         title: "Groceries",
         summary: "2 left of 4",
+        changed: "now",
         is_private: false,
         open: true,
         items: [
@@ -125,7 +126,7 @@ const sampleTimers = [
       kind: "alarm",
       label: "Wake up",
       set_on: "d1",
-      repeat_days: [],
+      repeat_days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
       minute_of_day: 450,
       next_due_at: now + 3600000,
     },
@@ -137,7 +138,7 @@ const sampleTimers = [
       kind: "alarm",
       label: "Weekend",
       set_on: "d1",
-      repeat_days: [],
+      repeat_days: ["saturday"],
       minute_of_day: 540,
     },
     state: "done",
@@ -156,6 +157,25 @@ function fakeBridge(): Bridge {
     request: async (type: keyof Messages, body: unknown) => {
       if (type === "device_copy.timers_read") {
         return reply("device_copy.timers", { timers: sampleTimers });
+      }
+      if (type === "device_copy.people_read") {
+        return reply("device_copy.people", {
+          people: [
+            {
+              person_id: "alex",
+              name: "Alex",
+              accent: "tide",
+              has_photo: false,
+            },
+            {
+              person_id: "sam",
+              name: "Sam",
+              accent: "ember",
+              has_photo: false,
+            },
+            { person_id: "jo", name: "Jo", accent: "moss", has_photo: false },
+          ],
+        });
       }
       if (type === "device_copy.lists_read") {
         return reply("device_copy.lists", { lists: sampleLists });
@@ -193,16 +213,29 @@ function Demo() {
       <HeemIconProvider small>
         <ReducedMotionProvider reduced>
           <Frame id="timer-card">
-            <A2uiScreen
-              dataModel={{}}
-              layout={single({
-                component: "TimerCard",
-                label: "Pasta",
-                timeText: "04:32",
-                place: "Kitchen tablet",
-                state: "running",
-              })}
-            />
+            <div className="flex flex-col gap-3">
+              <A2uiScreen
+                dataModel={{}}
+                layout={single({
+                  component: "TimerCard",
+                  label: "Pasta",
+                  timeText: "04:32",
+                  endsAtText: "18:40",
+                  place: "Kitchen tablet",
+                  state: "running",
+                })}
+              />
+              <A2uiScreen
+                dataModel={{}}
+                layout={single({
+                  component: "TimerCard",
+                  label: "Pasta",
+                  timeText: "04:32",
+                  state: "running",
+                  open: true,
+                })}
+              />
+            </div>
           </Frame>
           <Frame id="alarm-card">
             <A2uiScreen
@@ -225,7 +258,7 @@ function Demo() {
               layout={single({
                 component: "Checklist",
                 title: { "@path": "/lists/checklists/0/title" },
-                summary: { "@path": "/lists/checklists/0/summary" },
+                changed: { "@path": "/lists/checklists/0/changed" },
                 open: true,
                 items: { "@path": "/lists/checklists/0/items" },
               })}

@@ -10,6 +10,11 @@ import {
   TimerCardView,
   type TimerStateWord,
 } from "./cards";
+import {
+  type ListGroupPerson,
+  type ListGroupRow,
+  ListGroupView,
+} from "./ListGroup";
 import { VeryLongListView } from "./VeryLongList";
 
 /** The id of our catalog, and its version. A layout names the version it needs. */
@@ -32,15 +37,24 @@ function asArray<T>(value: unknown): T[] {
 
 // The ringing buttons fire `timer.stop` and `timer.snooze`. The layout puts the
 // timer id in the action's context.
+// Pause, resume, +1 minute, cancel and restart have no message in the protocol
+// yet: a layout may bind them, and a button without its action is drawn off.
 const TimerCardApi = {
   name: "TimerCard",
   schema: z.object({
     label: DynamicString.optional(),
     timeText: DynamicString.optional(),
+    endsAtText: DynamicString.optional(),
     place: DynamicString.optional(),
     state: DynamicString.optional(),
+    open: DynamicBoolean.optional(),
     onStop: Action.optional(),
     onSnooze: Action.optional(),
+    onPause: Action.optional(),
+    onResume: Action.optional(),
+    onAddTime: Action.optional(),
+    onCancel: Action.optional(),
+    onRestart: Action.optional(),
   }),
 };
 
@@ -49,6 +63,7 @@ const AlarmCardApi = {
   schema: z.object({
     label: DynamicString.optional(),
     timeText: DynamicString.optional(),
+    repeatText: DynamicString.optional(),
     place: DynamicString.optional(),
     enabled: DynamicBoolean.optional(),
     state: DynamicString.optional(),
@@ -62,9 +77,20 @@ const ChecklistApi = {
   schema: z.object({
     title: DynamicString,
     summary: DynamicString.optional(),
+    changed: DynamicString.optional(),
     isPrivate: DynamicBoolean.optional(),
     open: DynamicBoolean.optional(),
     items: DynamicValue.optional(),
+  }),
+};
+
+const ListGroupApi = {
+  name: "ListGroup",
+  schema: z.object({
+    heading: DynamicString,
+    // The rows and the people live in the data model.
+    rows: DynamicValue,
+    people: DynamicValue.optional(),
   }),
 };
 
@@ -90,10 +116,17 @@ const TimerCard = createComponentImplementation(TimerCardApi, ({ props }) => (
   <TimerCardView
     label={props.label ?? ""}
     timeText={props.timeText ?? ""}
+    endsAtText={props.endsAtText || undefined}
     place={props.place}
     state={timerState(props.state)}
+    open={props.open}
     onStop={props.onStop}
     onSnooze={props.onSnooze}
+    onPause={props.onPause}
+    onResume={props.onResume}
+    onAddTime={props.onAddTime}
+    onCancel={props.onCancel}
+    onRestart={props.onRestart}
   />
 ));
 
@@ -101,6 +134,7 @@ const AlarmCard = createComponentImplementation(AlarmCardApi, ({ props }) => (
   <AlarmCardView
     label={props.label ?? ""}
     timeText={props.timeText ?? ""}
+    repeatText={props.repeatText || undefined}
     place={props.place}
     enabled={props.enabled ?? true}
     ringing={props.state === "ringing"}
@@ -113,6 +147,7 @@ const Checklist = createComponentImplementation(ChecklistApi, ({ props }) => (
   <ChecklistView
     title={props.title}
     summary={props.summary}
+    changed={props.changed}
     isPrivate={props.isPrivate}
     open={props.open}
     items={asArray<ChecklistItem>(props.items)}
@@ -121,6 +156,14 @@ const Checklist = createComponentImplementation(ChecklistApi, ({ props }) => (
 
 const Note = createComponentImplementation(NoteApi, ({ props }) => (
   <NoteView title={props.title} text={props.text} changed={props.changed} />
+));
+
+const ListGroup = createComponentImplementation(ListGroupApi, ({ props }) => (
+  <ListGroupView
+    heading={props.heading}
+    rows={asArray<ListGroupRow>(props.rows)}
+    people={asArray<ListGroupPerson>(props.people)}
+  />
 ));
 
 const VeryLongList = createComponentImplementation(
@@ -137,6 +180,6 @@ const VeryLongList = createComponentImplementation(
 export const heemCatalog = new Catalog(
   heemCatalogId,
   "1.0", // The A2UI protocol version it targets.
-  [TimerCard, AlarmCard, Checklist, Note, VeryLongList],
+  [TimerCard, AlarmCard, Checklist, Note, ListGroup, VeryLongList],
   [],
 );

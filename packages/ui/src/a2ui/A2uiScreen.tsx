@@ -78,5 +78,11 @@ export function A2uiScreen({ layout, dataModel, onAction }: A2uiScreenProps) {
   }, [built, dataModel, layout]);
 
   if (!built?.surface) return null;
-  return <A2uiSurface surface={built.surface} />;
+  // The basic catalog draws a caption in italics. Ours is a small label in
+  // capitals, as the design's section labels are.
+  return (
+    <div className="contents [&_.a2ui-text-caption]:type-caption [&_.a2ui-text-caption]:tracking-[.04em] [&_.a2ui-text-caption]:text-text-2 [&_.a2ui-text-caption]:uppercase [&_.a2ui-text-caption_em]:not-italic">
+      <A2uiSurface surface={built.surface} />
+    </div>
+  );
 }

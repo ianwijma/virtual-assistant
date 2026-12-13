@@ -19,59 +19,20 @@
             "id": "root",
             "component": "Column",
             "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "children": [
-              "checklistsTitle",
-              "checklists",
-              "notesTitle",
-              "notes",
-              "longTitle",
-              "longList"
-            ]
+            "children": ["household", "private", "longTitle", "longList"]
           },
           {
-            "id": "checklistsTitle",
-            "component": "Text",
-            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "variant": "caption",
-            "text": "Checklists"
+            "id": "household",
+            "component": "ListGroup",
+            "heading": "Household",
+            "rows": { "@path": "/lists/household" },
+            "people": { "@path": "/people" }
           },
           {
-            "id": "checklists",
-            "component": "Column",
-            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "children": {
-              "componentId": "checklist",
-              "path": "/lists/checklists"
-            }
-          },
-          {
-            "id": "checklist",
-            "component": "Checklist",
-            "title": { "@path": "title" },
-            "summary": { "@path": "summary" },
-            "isPrivate": { "@path": "is_private" },
-            "open": { "@path": "open" },
-            "items": { "@path": "items" }
-          },
-          {
-            "id": "notesTitle",
-            "component": "Text",
-            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "variant": "caption",
-            "text": "Notes"
-          },
-          {
-            "id": "notes",
-            "component": "Column",
-            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "children": { "componentId": "note", "path": "/lists/notes" }
-          },
-          {
-            "id": "note",
-            "component": "Note",
-            "title": { "@path": "title" },
-            "text": { "@path": "text" },
-            "changed": { "@path": "changed" }
+            "id": "private",
+            "component": "ListGroup",
+            "heading": "Private",
+            "rows": { "@path": "/lists/private" }
           },
           {
             "id": "longTitle",

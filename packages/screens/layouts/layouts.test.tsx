@@ -149,8 +149,12 @@ test("the lists screen draws from the lists of the device copy", async () => {
       <BundledLayoutScreen screen="lists" bridge={bridge} />
     </ReducedMotionProvider>,
   );
-  await waitFor(() => expect(screen.getByText("Groceries")).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getAllByText("Groceries").length).toBeGreaterThan(0),
+  );
   expect(screen.getByText("1 left of 1")).toBeTruthy();
+  // Household lists are grouped under their label.
+  expect(screen.getByText("Household")).toBeTruthy();
   // The note's own row, and the long list's line that names it.
   expect(screen.getAllByText("Wi-Fi password").length).toBeGreaterThan(0);
 });
