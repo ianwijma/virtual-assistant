@@ -787,6 +787,7 @@ impl NotificationHub {
             notification.body.clear();
             notification.answer_text = None;
             notification.forwarded_from = None;
+            notification.timer_ring = None;
             notification.seen_by.clear();
         }
         Some((notification, owner_only))
@@ -1397,6 +1398,10 @@ mod tests {
             application: "chat".to_owned(),
             source_key: "k".to_owned(),
         });
+        forwarded.timer_ring = Some(TimerRingRef {
+            timer_id: heem_protocol::ids::TimerId("t1".to_owned()),
+            due_at: Timestamp(5),
+        });
         let (id, out) = hub.post_to_device(
             forwarded,
             device("tablet"),
@@ -1412,6 +1417,7 @@ mod tests {
         assert!(delivered.notification.body.is_empty());
         assert!(delivered.notification.forwarded_from.is_none());
         assert!(delivered.notification.source_name.is_empty());
+        assert!(delivered.notification.timer_ring.is_none());
         assert_eq!(delivered.notification.owner, ian());
         // The stored notification keeps its text.
         assert_eq!(hub.notification(&id).unwrap().title, "Title");
