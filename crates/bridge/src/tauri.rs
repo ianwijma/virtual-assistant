@@ -41,8 +41,9 @@ const MAIN_WINDOW: &str = "main";
 /// The messages that tell the state of the session. Every page gets them, also
 /// when one answers a page's message, and the latest of each is handed to a page
 /// that becomes ready later.
-const SESSION_STATE_TYPES: [&str; 4] = [
+const SESSION_STATE_TYPES: [&str; 5] = [
     "session.welcome",
+    "session.connect_failed",
     "signin.granted",
     "assistants.assigned",
     "session.page_location",
@@ -243,12 +244,30 @@ mod tests {
         pages.receivers(other);
         pages.receivers(second);
         pages.receivers(r#"{"type":"voice.state","id":4,"body":{}}"#);
+        let failed = r#"{"type":"session.connect_failed","id":5,"body":{}}"#;
+        pages.receivers(failed);
         let kept: Vec<String> = pages
             .served()
             .latest_state
             .iter()
             .map(|(_, text)| text.clone())
             .collect();
-        assert_eq!(kept, vec![other.to_owned(), second.to_owned()]);
+        assert_eq!(
+            kept,
+            vec![other.to_owned(), second.to_owned(), failed.to_owned()]
+        );
+        // A welcome after the failure comes last in the replay, so it wins.
+        let again = r#"{"type":"session.welcome","id":6,"body":{}}"#;
+        pages.receivers(again);
+        let kept: Vec<String> = pages
+            .served()
+            .latest_state
+            .iter()
+            .map(|(_, text)| text.clone())
+            .collect();
+        assert_eq!(
+            kept,
+            vec![second.to_owned(), failed.to_owned(), again.to_owned()]
+        );
     }
 }
