@@ -22,6 +22,7 @@ const DRIVER_URL = env("DRIVER_URL", "http://127.0.0.1:4444");
 const APP_BINARY = env("APP_BINARY");
 const EVIDENCE = env("EVIDENCE");
 const XDOTOOL = env("XDOTOOL");
+const WMCTRL = env("WMCTRL");
 const MAIL_DIR = env("MAIL_DIR");
 const EMAIL = env("EMAIL");
 const DEVICE_NAME = env("DEVICE_NAME");
@@ -800,6 +801,76 @@ async function main() {
       );
       await sleep(500);
       return "launcher hidden, Timeline open in main";
+    },
+    "main",
+  );
+
+  await step(
+    "7b a closed main window comes back from the launcher, signed in",
+    "",
+    async () => {
+      // Closed like the X button: the window system asks the window to close
+      // (a WebDriver "close window" leaves the native window behind).
+      const closed = spawnSync(WMCTRL, ["-F", "-c", "Heem"], {
+        env: { ...process.env, DISPLAY },
+        encoding: "utf8",
+      });
+      if (closed.status !== 0)
+        throw new Error(`wmctrl -c failed: ${closed.stderr}`);
+      delete handles.main;
+      await waitFor(
+        "the main window to be gone",
+        async () =>
+          (await wd<Handle[]>("GET", session("/window/handles"))).length === 1,
+        10,
+      );
+      await openLauncher();
+      await clearWords();
+      await press(["t", "i", "m", "e", "l", "i", "n", "e"]);
+      await waitFor(
+        "the highlighted row to be Timeline",
+        async () => /Timeline/.test((await highlightedRow()) ?? ""),
+        10,
+      );
+      await press([ENTER]);
+      await waitFor("the launcher window to hide", launcherIsHidden, 10);
+      try {
+        await waitFor(
+          "a main window again",
+          async () =>
+            (await wd<Handle[]>("GET", session("/window/handles"))).length ===
+            2,
+          20,
+        );
+      } catch (error) {
+        throw new Error(`${error} display: ${displayWindows()}`);
+      }
+      await switchTo("main");
+      await waitFor(
+        "the Timeline area in the rebuilt main window",
+        () =>
+          run<boolean>(
+            `return [...document.querySelectorAll("[aria-current]")].some((el) => /timeline/i.test(el.textContent ?? "") || /timeline/i.test(el.getAttribute("aria-label") ?? ""));`,
+          ),
+        15,
+      );
+      await sleep(1500);
+      const text = await bodyText();
+      if (/cannot reach home|home cannot be reached/i.test(text))
+        throw new Error("the rebuilt main window says home cannot be reached");
+      await shot("launcher-main-rebuilt", "main");
+      // The session is live: Chat takes a message (its field is off while
+      // home cannot be reached).
+      await click("Chat");
+      try {
+        await field(`Message ${ASSISTANT}`, 15);
+      } catch (error) {
+        const labels = await run<string[]>(
+          `return [...document.querySelectorAll("input,textarea")].map((el) => el.getAttribute("aria-label") + "|" + el.placeholder + "|" + el.disabled);`,
+        );
+        throw new Error(`${error} inputs: ${JSON.stringify(labels)}`);
+      }
+      return "main rebuilt on Timeline, signed in (Chat field live)";
     },
     "main",
   );

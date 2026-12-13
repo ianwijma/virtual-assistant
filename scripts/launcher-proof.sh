@@ -10,6 +10,7 @@
 # overrides its path), and four tools whose paths come from the environment:
 #   TAURI_DRIVER, WEBKIT_WEBDRIVER (see scripts/desktop-screens-proof.sh),
 #   XDOTOOL          the xdotool binary (apt-get download xdotool; dpkg -x)
+#   WMCTRL           the wmctrl binary (closes the main window like its X button)
 # Run in a network namespace of its own (the stub takes Ollama's port):
 #   unshare -rn bash -c 'ip link set lo up; DRIVE=1 ... bash scripts/launcher-proof.sh'
 set -euo pipefail
@@ -64,7 +65,7 @@ trap cleanup EXIT
 for port in "$STUB_PORT" "$HTTPS_PORT" "$MAIL_PORT" "$DRIVER_PORT"; do
   port_free "$port" || { echo "127.0.0.1:$port is taken (try unshare -rn)" >&2; exit 1; }
 done
-for tool in TAURI_DRIVER WEBKIT_WEBDRIVER XDOTOOL; do
+for tool in TAURI_DRIVER WEBKIT_WEBDRIVER XDOTOOL WMCTRL; do
   [ -x "${!tool:-}" ] || { echo "set $tool to the binary" >&2; exit 1; }
 done
 APP_BINARY="${APP_BINARY:-$REPO/apps/client/src-tauri/target/debug/heem-client}"
@@ -118,7 +119,7 @@ XDG_DATA_HOME="$APP_HOME" \
 wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
 
 drive_status=0
-DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" XDOTOOL="$XDOTOOL" \
+DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" XDOTOOL="$XDOTOOL" WMCTRL="$WMCTRL" \
   MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
   ADMIN_FILE="$ADMIN_FILE" ADMIN_PERSON="$ADMIN_PERSON" ADMIN_CREDENTIAL="$ADMIN_CREDENTIAL" REPO="$REPO" DB="$DB" \
   bun scripts/launcher-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
