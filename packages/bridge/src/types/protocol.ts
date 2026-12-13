@@ -2588,6 +2588,32 @@ timers: Array<HouseholdTimer>, };
 
 export type DeviceTimersChanged = Record<string, never>;
 
+export type DeviceLayoutRead = { 
+/**
+ * Our screen's name, for example `timers` or `lists`.
+ */
+screen: string, };
+
+export type DeviceLayout = { 
+/**
+ * Our screen's name.
+ */
+screen: string, 
+/**
+ * The version of the layout.
+ */
+layout_version: number, 
+/**
+ * The layout, as A2UI 1.0 messages.
+ */
+a2ui_layout: unknown, };
+
+export type DeviceLayoutsChanged = { 
+/**
+ * Our screen's name.
+ */
+screen: string, };
+
 export type DevicePerson = { 
 /**
  * The id of the person.
@@ -3113,6 +3139,9 @@ export type Messages = {
   "device_copy.timers_read": DeviceTimersRead,
   "device_copy.timers": DeviceTimers,
   "device_copy.timers_changed": DeviceTimersChanged,
+  "device_copy.layout_read": DeviceLayoutRead,
+  "device_copy.layout": DeviceLayout,
+  "device_copy.layouts_changed": DeviceLayoutsChanged,
   "device_copy.people_read": DevicePeopleRead,
   "device_copy.people": DevicePeople,
   "device_copy.person_photo_read": DevicePersonPhotoRead,

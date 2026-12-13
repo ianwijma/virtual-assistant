@@ -240,6 +240,49 @@ impl Message for DeviceTimersChanged {
 }
 
 // ---------------------------------------------------------------------------
+// Screen layouts.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the layout the device holds of one of our screens.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLayoutRead {
+    /// Our screen's name, for example `timers` or `lists`.
+    pub screen: String,
+}
+
+impl Message for DeviceLayoutRead {
+    const TYPE: &'static str = "device_copy.layout_read";
+}
+
+/// Core to page: the layout the device holds of one screen: the newer of the
+/// bundled one and the one the server sent. Answers `device_copy.layout_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLayout {
+    /// Our screen's name.
+    pub screen: String,
+    /// The version of the layout.
+    pub layout_version: u32,
+    /// The layout, as A2UI 1.0 messages.
+    #[ts(type = "unknown")]
+    pub a2ui_layout: serde_json::Value,
+}
+
+impl Message for DeviceLayout {
+    const TYPE: &'static str = "device_copy.layout";
+}
+
+/// Core to page: a newer layout of one screen was kept. Read it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLayoutsChanged {
+    /// Our screen's name.
+    pub screen: String,
+}
+
+impl Message for DeviceLayoutsChanged {
+    const TYPE: &'static str = "device_copy.layouts_changed";
+}
+
+// ---------------------------------------------------------------------------
 // People and their photos.
 // ---------------------------------------------------------------------------
 
@@ -439,6 +482,21 @@ mod tests {
         })
         .unwrap();
         assert_eq!(json, r#"{"type":"applied","version":5}"#);
+    }
+
+    #[test]
+    fn layout_messages_round_trip() {
+        round_trip(DeviceLayoutRead {
+            screen: "timers".into(),
+        });
+        round_trip(DeviceLayoutsChanged {
+            screen: "timers".into(),
+        });
+        round_trip(DeviceLayout {
+            screen: "timers".into(),
+            layout_version: 1,
+            a2ui_layout: serde_json::json!([]),
+        });
     }
 
     #[test]

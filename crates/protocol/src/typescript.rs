@@ -353,6 +353,9 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceTimersRead>();
     o.message::<device_copy::DeviceTimers>();
     o.message::<device_copy::DeviceTimersChanged>();
+    o.message::<device_copy::DeviceLayoutRead>();
+    o.message::<device_copy::DeviceLayout>();
+    o.message::<device_copy::DeviceLayoutsChanged>();
     o.plain::<device_copy::DevicePerson>();
     o.message::<device_copy::DevicePeopleRead>();
     o.message::<device_copy::DevicePeople>();
