@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices,
+    admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices, email,
     enrolment, favourites, figure, figure_files, glance, health, ids, layouts, lists,
     notifications, people, permission, reference, rooms, session, setup, signin, speaker, sync,
     timer_commands, timers, voice, wallpapers,
@@ -382,6 +382,17 @@ pub fn protocol_ts() -> String {
     o.message::<timer_commands::TimerCancel>();
     o.message::<timer_commands::TimerRestart>();
     o.message::<admin::SignInLink>();
+    // Email.
+    o.plain::<email::EmailNotificationLevel>();
+    o.plain::<email::ImapSecurity>();
+    o.plain::<email::SmtpSecurity>();
+    o.plain::<email::MailboxSettings>();
+    o.message::<email::EmailMailboxesList>();
+    o.message::<email::EmailMailboxes>();
+    o.message::<email::EmailMailboxSet>();
+    o.message::<email::EmailMailboxRemove>();
+    o.message::<email::EmailLoginCodeGet>();
+    o.message::<email::EmailLoginCode>();
     // Device copy.
     o.message::<device_copy::DeviceIdentityRead>();
     o.message::<device_copy::DeviceIdentity>();

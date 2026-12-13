@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+async-imap = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 axum-server = { workspace = true }
@@ -23,6 +24,7 @@ if-addrs = { workspace = true }
 include_dir = { workspace = true }
 jiff = { workspace = true }
 lettre = { workspace = true }
+mail-parser = { workspace = true }
 mdns-sd = { workspace = true }
 rcgen = { workspace = true }
 reqwest = { workspace = true }

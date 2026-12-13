@@ -1,0 +1,168 @@
+//! Email: the mailboxes the server watches, and the login code of a new email.
+//!
+//! The admin sets up a mailbox for a person. The app password is only ever sent
+//! to the server: no reply carries it.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::PersonId;
+use crate::notifications::NotificationId;
+
+/// How much of a new email its notification shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailNotificationLevel {
+    /// "<Name>, you have a new email".
+    Least,
+    /// Who it is from and the subject.
+    Title,
+    /// A summary of the text, made by the AI.
+    Summary,
+}
+
+/// How the server connects to the mailbox to read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ImapSecurity {
+    /// Encrypted from the start.
+    Tls,
+    /// Not encrypted.
+    None,
+}
+
+/// How the server connects to send a reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SmtpSecurity {
+    /// Encrypted from the start.
+    Tls,
+    /// Starts plain, then switches to encrypted.
+    Starttls,
+    /// Not encrypted.
+    None,
+}
+
+/// A watched mailbox as the admin panel shows it. It has no password.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MailboxSettings {
+    /// The mailbox's opaque id, made by the server.
+    pub mailbox_id: String,
+    /// The person the mailbox belongs to.
+    pub owner_person_id: PersonId,
+    /// The mailbox's email address.
+    pub email_address: String,
+    /// The server that is read.
+    pub imap_host: String,
+    /// The port of the server that is read.
+    pub imap_port: u16,
+    /// How the server that is read is reached.
+    pub imap_security: ImapSecurity,
+    /// The server that sends replies.
+    pub smtp_host: String,
+    /// The port of the server that sends replies.
+    pub smtp_port: u16,
+    /// How the server that sends replies is reached.
+    pub smtp_security: SmtpSecurity,
+    /// The name to sign in with.
+    pub login_name: String,
+    /// How much of a new email its notification shows.
+    pub notification_level: EmailNotificationLevel,
+    /// How many days an email is kept.
+    pub kept_for_days: u32,
+    /// Whether an app password is stored for the mailbox.
+    pub has_app_password: bool,
+}
+
+/// Admin to server: list the watched mailboxes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct EmailMailboxesList {}
+
+impl Message for EmailMailboxesList {
+    const TYPE: &'static str = "email.mailboxes.list";
+}
+
+/// Server to admin: the watched mailboxes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailMailboxes {
+    /// The mailboxes.
+    pub mailboxes: Vec<MailboxSettings>,
+}
+
+impl Message for EmailMailboxes {
+    const TYPE: &'static str = "email.mailboxes";
+}
+
+/// Admin to server: add a mailbox or change one. The reply is the full list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailMailboxSet {
+    /// The mailbox to change. None: a new mailbox.
+    pub mailbox_id: Option<String>,
+    /// The person the mailbox belongs to.
+    pub owner_person_id: PersonId,
+    /// The mailbox's email address.
+    pub email_address: String,
+    /// The server that is read.
+    pub imap_host: String,
+    /// The port of the server that is read.
+    pub imap_port: u16,
+    /// How the server that is read is reached.
+    pub imap_security: ImapSecurity,
+    /// The server that sends replies.
+    pub smtp_host: String,
+    /// The port of the server that sends replies.
+    pub smtp_port: u16,
+    /// How the server that sends replies is reached.
+    pub smtp_security: SmtpSecurity,
+    /// The name to sign in with.
+    pub login_name: String,
+    /// How much of a new email its notification shows.
+    pub notification_level: EmailNotificationLevel,
+    /// How many days an email is kept.
+    pub kept_for_days: u32,
+    /// The app password. None: keep the stored one. Needed for a new mailbox.
+    pub app_password: Option<String>,
+}
+
+impl Message for EmailMailboxSet {
+    const TYPE: &'static str = "email.mailbox.set";
+}
+
+/// Admin to server: stop watching a mailbox and forget its password and emails.
+/// The reply is the full list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailMailboxRemove {
+    /// The mailbox to remove.
+    pub mailbox_id: String,
+}
+
+impl Message for EmailMailboxRemove {
+    const TYPE: &'static str = "email.mailbox.remove";
+}
+
+/// Device to server: the login code of the email a notification is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailLoginCodeGet {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+}
+
+impl Message for EmailLoginCodeGet {
+    const TYPE: &'static str = "email.login_code.get";
+}
+
+/// Server to device: the login code, or none when the email has none or is not
+/// the person's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailLoginCode {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+    /// The login code in the email.
+    pub login_code: Option<String>,
+}
+
+impl Message for EmailLoginCode {
+    const TYPE: &'static str = "email.login_code";
+}

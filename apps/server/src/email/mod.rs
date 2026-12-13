@@ -1,0 +1,144 @@
+//! Email: the mailboxes the server watches for new emails.
+//!
+//! The app password of a mailbox is only in the vault. The admin sets mailboxes
+//! up; watching, notifying, login codes and replies are added in files of their
+//! own.
+
+mod admin;
+mod store;
+#[cfg(test)]
+mod tests;
+
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_core::ports::permission::Actor;
+use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
+use heem_protocol::permission::PermissionDenied;
+use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+
+use crate::connection::Registry;
+use crate::db::Database;
+use crate::notifications::NotificationService;
+use crate::vault::Vault;
+pub use store::EmailStore;
+
+/// What the email service asks of the AI. Both answers are best effort: `None`
+/// when the AI cannot answer.
+#[async_trait]
+pub trait EmailAi: Send + Sync {
+    /// A short summary of an email's text.
+    async fn summarise(&self, email_text: &str) -> Option<String>;
+    /// The login code in an email's text, when there is one.
+    async fn find_login_code(&self, email_text: &str) -> Option<String>;
+}
+
+/// An AI that never answers. For a server with no provider to ask.
+pub struct NoEmailAi;
+
+#[async_trait]
+impl EmailAi for NoEmailAi {
+    async fn summarise(&self, _email_text: &str) -> Option<String> {
+        None
+    }
+
+    async fn find_login_code(&self, _email_text: &str) -> Option<String> {
+        None
+    }
+}
+
+/// The vault name of a mailbox's app password.
+pub fn app_password_name(mailbox_id: &str) -> String {
+    format!("email.mailbox.{mailbox_id}.app_password")
+}
+
+/// The mailboxes, and what is done with the emails that come to them.
+pub struct EmailService {
+    store: EmailStore,
+    clock: Arc<dyn Clock>,
+    vault: Vault,
+    registry: Arc<Registry>,
+    /// Where the notification of a new email is posted.
+    #[allow(dead_code)]
+    notifications: Arc<NotificationService>,
+    /// Summaries and login codes.
+    #[allow(dead_code)]
+    ai: Arc<dyn EmailAi>,
+    ids: Mutex<MessageIds>,
+}
+
+impl EmailService {
+    /// A service over the database. `registry` is where replies to devices go.
+    pub fn new(
+        database: Database,
+        clock: Arc<dyn Clock>,
+        vault: Vault,
+        registry: Arc<Registry>,
+        notifications: Arc<NotificationService>,
+        ai: Arc<dyn EmailAi>,
+    ) -> Self {
+        Self {
+            store: EmailStore::new(database),
+            clock,
+            vault,
+            registry,
+            notifications,
+            ai,
+            ids: Mutex::new(MessageIds::new()),
+        }
+    }
+
+    /// Handle an email message of a device. `false` means it is not one.
+    pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> Result<bool, PortError> {
+        match envelope.kind.as_str() {
+            "email.mailboxes.list" | "email.mailbox.set" | "email.mailbox.remove" => {
+                self.handle_mailboxes(actor, envelope)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// Send a reply to the device that asked.
+    fn reply<M: Message>(&self, actor: &Actor, re: MessageId, message: &M) {
+        let id = self.ids.lock().unwrap().next();
+        if let Ok(envelope) = Envelope::reply(id, re, message) {
+            self.registry.send_to_device(&actor.device, envelope);
+        }
+    }
+
+    /// Read the body of a message. A body that does not fit is logged and the
+    /// message is dropped: `None`.
+    fn decode<M: Message>(&self, envelope: &Envelope) -> Option<M> {
+        match envelope.decode::<M>()? {
+            Ok(message) => Some(message),
+            Err(error) => {
+                tracing::warn!("bad {}: {error}", envelope.kind);
+                None
+            }
+        }
+    }
+
+    /// Refuse a message for a reason other than rights.
+    fn refuse(
+        &self,
+        actor: &Actor,
+        re: MessageId,
+        reason: AdminRefusedReason,
+        detail: Option<String>,
+    ) {
+        self.reply(actor, re, &AdminRefused { reason, detail });
+    }
+
+    /// Refuse a message for lack of rights.
+    fn deny(&self, actor: &Actor, re: MessageId, reason: &str) {
+        self.reply(
+            actor,
+            re,
+            &PermissionDenied {
+                reason: reason.to_string(),
+            },
+        );
+    }
+}

@@ -1,0 +1,166 @@
+//! The admin's messages about mailboxes. Admins only. No reply carries a password.
+
+use heem_core::ports::PortError;
+use heem_core::ports::permission::Actor;
+use heem_protocol::Envelope;
+use heem_protocol::admin::AdminRefusedReason;
+use heem_protocol::email::{
+    EmailMailboxRemove, EmailMailboxSet, EmailMailboxes, EmailMailboxesList, MailboxSettings,
+};
+
+use super::{EmailService, app_password_name};
+use crate::admin::permit::admin_only;
+use crate::identity::secrets::new_id;
+
+impl EmailService {
+    pub(super) fn handle_mailboxes(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        if !admin_only(actor) {
+            self.deny(actor, envelope.id, "only an admin may set up a mailbox");
+            return Ok(true);
+        }
+        let re = envelope.id;
+        let result = match envelope.kind.as_str() {
+            "email.mailboxes.list" => {
+                if self.decode::<EmailMailboxesList>(envelope).is_none() {
+                    return Ok(true);
+                }
+                Ok(())
+            }
+            "email.mailbox.set" => match self.decode::<EmailMailboxSet>(envelope) {
+                Some(message) => self.set_mailbox(message),
+                None => return Ok(true),
+            },
+            "email.mailbox.remove" => match self.decode::<EmailMailboxRemove>(envelope) {
+                Some(message) => self.remove_mailbox(&message.mailbox_id),
+                None => return Ok(true),
+            },
+            _ => return Ok(false),
+        };
+        match result.and_then(|()| self.mailboxes()) {
+            Ok(mailboxes) => self.reply(actor, re, &EmailMailboxes { mailboxes }),
+            Err(Refusal { reason, detail }) => self.refuse(actor, re, reason, detail),
+        }
+        Ok(true)
+    }
+
+    /// Every mailbox, with whether its password is stored.
+    fn mailboxes(&self) -> Result<Vec<MailboxSettings>, Refusal> {
+        let mut mailboxes = self.store.mailboxes().map_err(Refusal::failed)?;
+        for mailbox in &mut mailboxes {
+            mailbox.has_app_password = self
+                .vault
+                .get(&app_password_name(&mailbox.mailbox_id))
+                .is_some();
+        }
+        Ok(mailboxes)
+    }
+
+    fn set_mailbox(&self, message: EmailMailboxSet) -> Result<(), Refusal> {
+        let blank = |text: &str| text.trim().is_empty();
+        if blank(&message.email_address)
+            || blank(&message.imap_host)
+            || blank(&message.smtp_host)
+            || blank(&message.login_name)
+            || message.imap_port == 0
+            || message.smtp_port == 0
+            || message.kept_for_days == 0
+            || message.app_password.as_deref().is_some_and(blank)
+        {
+            return Err(Refusal::reason(AdminRefusedReason::InvalidValue));
+        }
+        if !self
+            .store
+            .person_exists(&message.owner_person_id)
+            .map_err(Refusal::failed)?
+        {
+            return Err(Refusal::reason(AdminRefusedReason::NotFound));
+        }
+        let is_new = message.mailbox_id.is_none();
+        let mailbox_id = match &message.mailbox_id {
+            Some(mailbox_id) => {
+                if self
+                    .store
+                    .mailbox(mailbox_id)
+                    .map_err(Refusal::failed)?
+                    .is_none()
+                {
+                    return Err(Refusal::reason(AdminRefusedReason::NotFound));
+                }
+                mailbox_id.clone()
+            }
+            None => new_id(),
+        };
+        let password_name = app_password_name(&mailbox_id);
+        if is_new && message.app_password.is_none() {
+            return Err(Refusal::reason(AdminRefusedReason::InvalidValue));
+        }
+        if let Some(app_password) = &message.app_password {
+            self.vault
+                .set(&password_name, app_password)
+                .map_err(Refusal::failed)?;
+        }
+        let mailbox = MailboxSettings {
+            mailbox_id,
+            owner_person_id: message.owner_person_id,
+            email_address: message.email_address,
+            imap_host: message.imap_host,
+            imap_port: message.imap_port,
+            imap_security: message.imap_security,
+            smtp_host: message.smtp_host,
+            smtp_port: message.smtp_port,
+            smtp_security: message.smtp_security,
+            login_name: message.login_name,
+            notification_level: message.notification_level,
+            kept_for_days: message.kept_for_days,
+            has_app_password: true,
+        };
+        if let Err(error) = self.store.save_mailbox(&mailbox, self.clock.now()) {
+            if is_new {
+                // Nothing keeps the password of a mailbox that was not saved.
+                let _ = self.vault.remove(&password_name);
+            }
+            return Err(Refusal::failed(error));
+        }
+        Ok(())
+    }
+
+    fn remove_mailbox(&self, mailbox_id: &str) -> Result<(), Refusal> {
+        if !self
+            .store
+            .remove_mailbox(mailbox_id)
+            .map_err(Refusal::failed)?
+        {
+            return Err(Refusal::reason(AdminRefusedReason::NotFound));
+        }
+        self.vault
+            .remove(&app_password_name(mailbox_id))
+            .map_err(Refusal::failed)?;
+        Ok(())
+    }
+}
+
+/// Why an admin message was refused.
+struct Refusal {
+    reason: AdminRefusedReason,
+    detail: Option<String>,
+}
+
+impl Refusal {
+    fn reason(reason: AdminRefusedReason) -> Self {
+        Self {
+            reason,
+            detail: None,
+        }
+    }
+
+    fn failed(error: impl std::fmt::Display) -> Self {
+        Self {
+            reason: AdminRefusedReason::ServiceFailed,
+            detail: Some(error.to_string()),
+        }
+    }
+}

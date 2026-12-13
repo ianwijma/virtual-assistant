@@ -2913,6 +2913,150 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type EmailNotificationLevel = "least" | "title" | "summary";
+
+export type ImapSecurity = "tls" | "none";
+
+export type SmtpSecurity = "tls" | "starttls" | "none";
+
+export type MailboxSettings = { 
+/**
+ * The mailbox's opaque id, made by the server.
+ */
+mailbox_id: string, 
+/**
+ * The person the mailbox belongs to.
+ */
+owner_person_id: PersonId, 
+/**
+ * The mailbox's email address.
+ */
+email_address: string, 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * How much of a new email its notification shows.
+ */
+notification_level: EmailNotificationLevel, 
+/**
+ * How many days an email is kept.
+ */
+kept_for_days: number, 
+/**
+ * Whether an app password is stored for the mailbox.
+ */
+has_app_password: boolean, };
+
+export type EmailMailboxesList = Record<string, never>;
+
+export type EmailMailboxes = { 
+/**
+ * The mailboxes.
+ */
+mailboxes: Array<MailboxSettings>, };
+
+export type EmailMailboxSet = { 
+/**
+ * The mailbox to change. None: a new mailbox.
+ */
+mailbox_id: string | null, 
+/**
+ * The person the mailbox belongs to.
+ */
+owner_person_id: PersonId, 
+/**
+ * The mailbox's email address.
+ */
+email_address: string, 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * How much of a new email its notification shows.
+ */
+notification_level: EmailNotificationLevel, 
+/**
+ * How many days an email is kept.
+ */
+kept_for_days: number, 
+/**
+ * The app password. None: keep the stored one. Needed for a new mailbox.
+ */
+app_password: string | null, };
+
+export type EmailMailboxRemove = { 
+/**
+ * The mailbox to remove.
+ */
+mailbox_id: string, };
+
+export type EmailLoginCodeGet = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, };
+
+export type EmailLoginCode = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, 
+/**
+ * The login code in the email.
+ */
+login_code: string | null, };
+
 export type DeviceIdentityRead = Record<string, never>;
 
 export type DeviceIdentity = { 
@@ -3845,6 +3989,12 @@ export type Messages = {
   "timers.cancel": TimerCancel,
   "timers.restart": TimerRestart,
   "signin.link": SignInLink,
+  "email.mailboxes.list": EmailMailboxesList,
+  "email.mailboxes": EmailMailboxes,
+  "email.mailbox.set": EmailMailboxSet,
+  "email.mailbox.remove": EmailMailboxRemove,
+  "email.login_code.get": EmailLoginCodeGet,
+  "email.login_code": EmailLoginCode,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,

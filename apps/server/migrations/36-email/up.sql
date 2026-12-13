@@ -1,0 +1,61 @@
+-- Email: the mailboxes the server watches, and the new emails it noticed.
+-- The app password is not here. It is in the vault.
+
+CREATE TABLE email_mailboxes (
+    -- The mailbox's opaque id, made by the server.
+    mailbox_id TEXT PRIMARY KEY,
+    -- The person the mailbox belongs to.
+    owner_person_id TEXT NOT NULL REFERENCES people (person_id) ON DELETE CASCADE,
+    -- The mailbox's email address. Replies are sent from it.
+    email_address TEXT NOT NULL,
+    -- The server that is read.
+    imap_host TEXT NOT NULL,
+    imap_port INTEGER NOT NULL,
+    imap_security TEXT NOT NULL CHECK (imap_security IN ('tls', 'none')),
+    -- The server that sends replies.
+    smtp_host TEXT NOT NULL,
+    smtp_port INTEGER NOT NULL,
+    smtp_security TEXT NOT NULL CHECK (smtp_security IN ('tls', 'starttls', 'none')),
+    -- The name to sign in with, on both servers.
+    login_name TEXT NOT NULL,
+    -- How much of a new email its notification shows.
+    notification_level TEXT NOT NULL DEFAULT 'title'
+        CHECK (notification_level IN ('least', 'title', 'summary')),
+    -- How many days an email is kept.
+    kept_for_days INTEGER NOT NULL DEFAULT 7,
+    -- The highest email number seen in the inbox. Null before the first check.
+    last_seen_uid INTEGER,
+    -- The inbox's number series. When it changes, the numbers start again.
+    uid_validity INTEGER,
+    -- When it was added, in milliseconds since 1970.
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX email_mailboxes_owner ON email_mailboxes (owner_person_id);
+
+CREATE TABLE emails (
+    -- The email's opaque id, made by the server.
+    email_id TEXT PRIMARY KEY,
+    mailbox_id TEXT NOT NULL REFERENCES email_mailboxes (mailbox_id) ON DELETE CASCADE,
+    -- The email's number in the inbox.
+    imap_uid INTEGER NOT NULL,
+    -- The Message-ID header. Replies point to it.
+    message_id_header TEXT,
+    from_address TEXT NOT NULL,
+    -- The addresses it was sent to, joined with commas.
+    to_addresses TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    -- When it was sent, in milliseconds since 1970. Null when it has no date.
+    sent_at INTEGER,
+    -- Only the plain text is kept.
+    body_text TEXT NOT NULL,
+    attachment_count INTEGER NOT NULL,
+    -- When the server noticed it, in milliseconds since 1970.
+    received_at INTEGER NOT NULL,
+    -- The notification that was posted for it. Null when none was.
+    notification_id TEXT,
+    UNIQUE (mailbox_id, imap_uid)
+);
+
+CREATE INDEX emails_received_at ON emails (received_at);
+CREATE INDEX emails_notification ON emails (notification_id);
