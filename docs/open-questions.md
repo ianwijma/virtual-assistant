@@ -275,6 +275,33 @@ Typed turns and reply tags (reading):
     listen, and is otherwise not offered.
     (from GitHub issue 418, point 2) [reply tags]
 
+Lists and timers on the device (suggested answers):
+
+30. Which package builds the copy of synced lists on the device? "A2UI
+    renderer and bundled layouts" must draw lists synced from a test
+    server, but the step that copies synced list changes into the
+    device's list tables belongs to "Shared screens: lists and timers",
+    which needs the A2UI package. Today synced list events only sit in
+    `saved_log_events`; nothing fills the device's list tables and there
+    is no device-copy read for lists.
+    Suggested answer: "A2UI renderer and bundled layouts" builds it: the
+    fold of synced list changes into the device's list tables, and a
+    device-copy read for lists. It is a small change outside its own
+    folders. The bullet moves out of "Shared screens: lists and timers"
+    in `docs/implementation-packages.md`.
+    (from 2. Next) [a2ui]
+
+31. How does the timer card find the notification of a ring, for stop
+    and snooze? A ring reaches a device as a notification, but that
+    notification carries no link to its timer, and the timers the device
+    holds carry no notification id. So the timer and alarm cards cannot
+    tell which notification to act on (`notifications.acted`).
+    Suggested answer: the ring notification gets an optional reference
+    to its timer (`timer_id` and `due_at`), added in a small contract
+    pull request of its own. The card acts on the notification that
+    matches its timer.
+    (from 2. Next) [timers], [a2ui]
+
 ## 1. Now
 
 ## 2. Next
