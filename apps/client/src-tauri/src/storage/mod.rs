@@ -2,6 +2,7 @@
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
 mod figure_packages;
+mod held_screen_layouts;
 pub mod lists;
 mod person_photos;
 pub mod setting_values;

@@ -2,8 +2,8 @@
 //!
 //! Each screen has a layout bundled in the app. The server may send a newer
 //! one (`layouts.update`); it is kept when it is newer and the device's A2UI
-//! catalog can draw it. The kept layouts are in memory for now: they are
-//! forgotten on a restart. The table that keeps them comes later.
+//! catalog can draw it. The kept layouts live behind [`HeldLayoutStore`]: the
+//! client keeps them in its device store, tests may keep them in memory.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};

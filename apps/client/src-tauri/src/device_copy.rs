@@ -178,13 +178,14 @@ pub struct DeviceCopy {
     settings_notice: Arc<Notice<Vec<DeviceSettingResult>>>,
     figure_notice: Arc<Notice<AssistantId>>,
     /// The layouts of our screens: bundled, and newer ones from the server
-    /// (kept in memory until their table is approved).
+    /// (kept in the device store).
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
 }
 
 impl DeviceCopy {
     pub fn new(store: Arc<DeviceStore>, connection: ConnectionSource) -> Self {
+        let layouts = Layouts::new(store.clone());
         Self {
             sync: SyncClient::new(store.sync_stores()),
             store,
@@ -199,7 +200,7 @@ impl DeviceCopy {
             timers_notice: Arc::new(TimersNotice::default()),
             settings_notice: Arc::new(Notice::default()),
             figure_notice: Arc::new(Notice::default()),
-            layouts: Layouts::in_memory(),
+            layouts,
             layouts_notice: Arc::new(Notice::default()),
         }
     }
@@ -1890,6 +1891,27 @@ mod tests {
         assert_eq!(layout.layout_version, 2);
         assert_eq!(layout.a2ui_layout[0]["marker"], "layout two");
 
+        // The client restarts on the same device store file, with the server
+        // down: the kept layout is still version 2, and it is what is held.
         server.shutdown().await;
+        let Device {
+            ui,
+            store,
+            copy,
+            _dir: dir,
+            ..
+        } = one;
+        drop((ui, store, copy));
+        let (core, _store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        let layout: DeviceLayout = ui
+            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
+            .await;
+        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.a2ui_layout[0]["marker"], "layout two");
+        let held = copy.layouts.held_message();
+        let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
+        assert_eq!(timers_held.map(|held| held.layout_version), Some(2));
     }
 }
