@@ -9,7 +9,10 @@ use rusqlite::params;
 use super::{DeviceStore, json_error, port_error};
 
 impl DeviceStore {
-    /// Keep a delivered or changed notification, replacing the one held.
+    /// Keep a delivered or changed notification, replacing the one held. Only
+    /// while a sign-in is kept: the check and the write are one statement under
+    /// one lock, so a sign-out cannot fall between them. Without a sign-in
+    /// nothing is written.
     pub fn keep_delivered_notification(
         &self,
         notification: &Notification,
@@ -18,7 +21,8 @@ impl DeviceStore {
         self.lock()?
             .execute(
                 "INSERT INTO delivered_notifications \
-                 (notification_id, arrived_at_ms, notification_json) VALUES (?1, ?2, ?3) \
+                 (notification_id, arrived_at_ms, notification_json) \
+                 SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM kept_sign_in WHERE id = 1) \
                  ON CONFLICT(notification_id) DO UPDATE SET \
                  arrived_at_ms = excluded.arrived_at_ms, \
                  notification_json = excluded.notification_json",

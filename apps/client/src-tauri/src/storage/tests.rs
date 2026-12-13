@@ -178,6 +178,20 @@ fn delivered_notifications_are_kept_changed_removed_and_read_by_arrival() {
 
     let (_dir, path) = store_file();
     let store = open(&path);
+    // Without a kept sign-in nothing is written.
+    store
+        .keep_delivered_notification(&notification("n0", 5, "unsigned"))
+        .unwrap();
+    assert!(store.delivered_notifications().unwrap().is_empty());
+    futures::executor::block_on(SignInStore::keep(
+        &*store,
+        KeptSignIn {
+            address: "wss://a".into(),
+            server_key_fingerprint: None,
+            credential: heem_protocol::ids::Credential("c".into()),
+        },
+    ))
+    .unwrap();
     store
         .keep_delivered_notification(&notification("n2", 20, "second"))
         .unwrap();
