@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "jsx": "react-jsx" },
-  "include": ["src", "demo"]
+  "compilerOptions": { "jsx": "react-jsx", "resolveJsonModule": true },
+  "include": ["src", "demo", "layouts"]
 }
