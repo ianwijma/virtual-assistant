@@ -360,6 +360,8 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceLayoutRead>();
     o.message::<device_copy::DeviceLayout>();
     o.message::<device_copy::DeviceLayoutsChanged>();
+    o.message::<device_copy::DeviceNotificationsRead>();
+    o.message::<device_copy::DeviceNotifications>();
     o.plain::<device_copy::DevicePerson>();
     o.message::<device_copy::DevicePeopleRead>();
     o.message::<device_copy::DevicePeople>();

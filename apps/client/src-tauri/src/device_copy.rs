@@ -53,13 +53,17 @@ use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
-    DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DevicePeople,
-    DevicePeopleRead, DevicePerson, DevicePersonPhoto, DevicePersonPhotoRead, DeviceSettingChange,
-    DeviceSettingResult, DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings,
-    DeviceSettingsRead, DeviceSettingsSave, DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
+    DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
+    DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
+    DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
+    DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
+    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
 };
 use heem_protocol::ids::{AssistantId, ChangeId, LogId, PersonId, Seq, Version};
 use heem_protocol::layouts::LayoutUpdate;
+use heem_protocol::notifications::{
+    NotificationChanged, NotificationDelivered, NotificationRemoved,
+};
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
@@ -260,6 +264,10 @@ impl DeviceCopy {
     /// the household's people are kept. (Push results and saved events come
     /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
     pub fn on_server_text(&self, text: &str) {
+        if text.contains("notifications.") {
+            self.keep_notification(text);
+            return;
+        }
         let wanted = ["session.welcome", "signin.granted"]
             .iter()
             .chain(&[HouseholdPeople::TYPE, LayoutUpdate::TYPE])
@@ -316,6 +324,32 @@ impl DeviceCopy {
             self.keep_person();
             self.ask_for_people();
         }
+    }
+
+    /// Keep a delivered, changed or removed notification of the server in the
+    /// device store. Any other message is ignored.
+    fn keep_notification(&self, text: &str) {
+        let Ok(envelope) = Envelope::from_json(text) else {
+            return;
+        };
+        // A late message after the sign-in was forgotten is not kept.
+        if !self.is_signed_in() {
+            return;
+        }
+        // The page still gets the live message; a failed write only means the
+        // copy lacks it until the next change.
+        let _ = if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            self.store
+                .keep_delivered_notification(&delivered.notification)
+        } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
+            self.store
+                .keep_delivered_notification(&changed.notification)
+        } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
+            self.store
+                .remove_delivered_notification(&removed.notification_id)
+        } else {
+            Ok(())
+        };
     }
 
     /// Whether the device holds a sign-in.
@@ -828,6 +862,12 @@ impl DeviceCopyHost for DeviceCopy {
                 None => DeviceCopyReply::of(&DeviceCopyReadFailed {
                     reason: format!("no layout for the screen {}", read.screen),
                 }),
+            };
+        }
+        if message.is::<DeviceNotificationsRead>() {
+            return match self.store.delivered_notifications() {
+                Ok(notifications) => DeviceCopyReply::of(&DeviceNotifications { notifications }),
+                Err(error) => read_failed(&error),
             };
         }
         if message.is::<DevicePeopleRead>() {
@@ -1462,6 +1502,54 @@ mod tests {
         assert_eq!(held.len(), 1);
         assert_eq!(held[0].value, json!("nl"));
         assert_eq!(held[0].version, Version(5));
+    }
+
+    #[tokio::test]
+    async fn delivered_notifications_from_the_server_are_kept_and_answered() {
+        use heem_protocol::notifications::{
+            Arrival, Notification, NotificationId, NotificationKind, NotificationOwner, Section,
+        };
+
+        let (copy, _store, _dir) = offline_copy();
+        let notification = |id: &str, title: &str| Notification {
+            notification_id: NotificationId(id.to_owned()),
+            owner: NotificationOwner::Household,
+            kind: NotificationKind::Notification,
+            source_name: "assistant".to_owned(),
+            title: title.to_owned(),
+            body: String::new(),
+            arrived_at: heem_protocol::ids::Timestamp(7),
+            section: Section::NeedsAttention,
+            needs_answer: false,
+            seen_by: vec![],
+            snoozed_until: None,
+            answer_text: None,
+            forwarded_from: None,
+            waiting_for_source: false,
+            timer_ring: None,
+        };
+        copy.on_server_text(&text_of(&NotificationDelivered {
+            notification: notification("n1", "first"),
+            arrival: Arrival::Silent,
+            owner_only: false,
+        }));
+        copy.on_server_text(&text_of(&NotificationChanged {
+            notification: notification("n1", "changed"),
+        }));
+        copy.on_server_text(&text_of(&NotificationDelivered {
+            notification: notification("n2", "gone"),
+            arrival: Arrival::Silent,
+            owner_only: false,
+        }));
+        copy.on_server_text(&text_of(&NotificationRemoved {
+            notification_id: NotificationId("n2".to_owned()),
+        }));
+        let read = Envelope::new(MessageId(1), &DeviceNotificationsRead {}).unwrap();
+        let reply = copy.answer(&read).await.unwrap();
+        assert_eq!(reply.kind, DeviceNotifications::TYPE);
+        let answered: DeviceNotifications = serde_json::from_value(reply.body).unwrap();
+        assert_eq!(answered.notifications.len(), 1);
+        assert_eq!(answered.notifications[0].title, "changed");
     }
 
     #[tokio::test]

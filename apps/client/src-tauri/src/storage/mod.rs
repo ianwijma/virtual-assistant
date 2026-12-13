@@ -1,6 +1,7 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+mod delivered_notifications;
 mod figure_packages;
 mod held_screen_layouts;
 pub mod lists;
@@ -480,6 +481,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
     for table in [
         "saved_log_events",
         "device_setting_values",
+        "delivered_notifications",
         "log_read_positions",
         "outbox_changes",
         "timer_repeat_days",

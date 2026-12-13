@@ -145,6 +145,64 @@ fn the_device_id_survives_a_restart_and_forget_clears_it() {
     assert_eq!(store.signed_in_generation().unwrap(), None);
 }
 
+fn notification(
+    id: &str,
+    arrived_at: i64,
+    title: &str,
+) -> heem_protocol::notifications::Notification {
+    use heem_protocol::notifications::{
+        Notification, NotificationId, NotificationKind, NotificationOwner, Section,
+    };
+    Notification {
+        notification_id: NotificationId(id.to_string()),
+        owner: NotificationOwner::Household,
+        kind: NotificationKind::Notification,
+        source_name: "assistant".to_string(),
+        title: title.to_string(),
+        body: String::new(),
+        arrived_at: Timestamp(arrived_at),
+        section: Section::NeedsAttention,
+        needs_answer: false,
+        seen_by: vec![],
+        snoozed_until: None,
+        answer_text: None,
+        forwarded_from: None,
+        waiting_for_source: false,
+        timer_ring: None,
+    }
+}
+
+#[test]
+fn delivered_notifications_are_kept_changed_removed_and_read_by_arrival() {
+    use heem_protocol::notifications::NotificationId;
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    store
+        .keep_delivered_notification(&notification("n2", 20, "second"))
+        .unwrap();
+    store
+        .keep_delivered_notification(&notification("n1", 10, "first"))
+        .unwrap();
+    store
+        .keep_delivered_notification(&notification("n3", 30, "third"))
+        .unwrap();
+    store
+        .keep_delivered_notification(&notification("n2", 20, "second, changed"))
+        .unwrap();
+    store
+        .remove_delivered_notification(&NotificationId("n3".to_string()))
+        .unwrap();
+    drop(store);
+    // Kept across a restart.
+    let store = open(&path);
+    let held = store.delivered_notifications().unwrap();
+    let titles: Vec<&str> = held.iter().map(|n| n.title.as_str()).collect();
+    assert_eq!(titles, ["first", "second, changed"]);
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.delivered_notifications().unwrap().is_empty());
+}
+
 fn change(id: &str) -> Change {
     Change {
         change: ChangeId(id.to_string()),
