@@ -202,7 +202,9 @@ afterwards.
 
 Notifications is a view of the launcher, opened like any other, and its
 rows are used with the keyboard like any list. It shows the delivered
-notifications also after a restart. No message reads them from the
+notifications also after a restart. The device keeps them without an
+age limit: a notification goes when the server removes it, and all go
+when the synced state is emptied. No message reads them from the
 device's synced copy yet, so a small pull request of its own adds that
 message and is merged first. The Launcher's pull request waits for it.
 The main window's Overview is not part of this. It has three sections:
@@ -563,8 +565,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- How long does the device keep delivered notifications for the
-  launcher's notification centre? No limit is recorded, so nothing is
-  removed by age.
-  Suggested answer: No limit on the device. A row goes when the server
-  removes the notification, and all go when the synced state is emptied.

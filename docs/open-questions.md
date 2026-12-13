@@ -282,15 +282,6 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
-The launcher's notification centre (suggested answer):
-
-29b. How long does the device keep delivered notifications for the
-    launcher's notification centre? No limit is recorded, so nothing is
-    removed by age.
-    Suggested answer: No limit on the device. A row goes when the server
-    removes the notification, and all go when the synced state is emptied.
-    (from 2. Next, Clients) [desktop]
-
 ## 1. Now
 
 ## 2. Next
