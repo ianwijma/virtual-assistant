@@ -211,3 +211,13 @@ Status: draft. Only the outline is decided.
   card return sooner?
   Suggested answer: yes, a ringing alarm snoozed from the card returns
   after 10 minutes; a due reminder keeps the default.
+- Which package builds the messages a client sends for the timer card's
+  Pause, Resume, +1 minute, Cancel and Restart? The approved timer card
+  shows them. The protocol only has them as sync events (`timer.paused`,
+  `timer.extended`, `timer.cancelled`, `timer.resumed`,
+  `timer.restarted`); there is no message a client sends to ask for them.
+  The A2UI package's scope names only stop and snooze, so the card draws
+  these buttons switched off.
+  Suggested answer: a small backend package of its own in the timers
+  folders ("Timer commands from a client"), before "Shared screens: lists
+  and timers", which then switches the buttons on.

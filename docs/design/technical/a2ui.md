@@ -390,3 +390,19 @@ first release. Each has a spoken form.
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to
   the assistant?
+- Which package builds the messages a client sends for the timer card's
+  Pause, Resume, +1 minute, Cancel and Restart? The approved timer card
+  shows them. The protocol only has them as sync events (`timer.paused`,
+  `timer.extended`, `timer.cancelled`, `timer.resumed`,
+  `timer.restarted`); there is no message a client sends to ask for them.
+  The A2UI package's scope names only stop and snooze, so the card draws
+  these buttons switched off.
+  Suggested answer: a small backend package of its own in the timers
+  folders ("Timer commands from a client"), before "Shared screens: lists
+  and timers", which then switches the buttons on.
+- What should the avatars on Household rows of the lists screen show? The
+  approved design shows avatars on Household rows. The device only knows
+  each list's owner, not who shares it, so a Household row now shows
+  every household person. Is that what they should show?
+  Suggested answer: yes for now: a household list belongs to everyone in
+  the household, so it shows every household person.
