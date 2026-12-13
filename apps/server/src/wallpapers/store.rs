@@ -1,0 +1,203 @@
+//! The wallpaper tables: `wallpaper_galleries` and `wallpaper_pictures`.
+
+use heem_core::ports::PortError;
+use heem_protocol::ids::{GalleryId, PersonId, PictureId};
+use rusqlite::{OptionalExtension, Row, params};
+
+use crate::db::Database;
+
+/// One gallery row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GalleryRow {
+    pub gallery_id: GalleryId,
+    pub gallery_name: String,
+    pub change_every_minutes: u32,
+    pub members_may_add: bool,
+}
+
+/// One picture row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PictureRow {
+    pub picture_id: PictureId,
+    pub gallery_id: GalleryId,
+    /// The name of the scaled copy in the wallpapers folder.
+    pub file_name: String,
+    pub added_by: PersonId,
+}
+
+/// The wallpaper tables.
+#[derive(Clone)]
+pub struct WallpaperStore {
+    db: Database,
+}
+
+const GALLERY_COLUMNS: &str = "gallery_id, gallery_name, change_every_minutes, members_may_add";
+const PICTURE_COLUMNS: &str = "picture_id, gallery_id, file_name, added_by_person_id";
+
+fn gallery_from_row(row: &Row<'_>) -> rusqlite::Result<GalleryRow> {
+    Ok(GalleryRow {
+        gallery_id: GalleryId(row.get(0)?),
+        gallery_name: row.get(1)?,
+        change_every_minutes: row.get(2)?,
+        members_may_add: row.get(3)?,
+    })
+}
+
+fn picture_from_row(row: &Row<'_>) -> rusqlite::Result<PictureRow> {
+    Ok(PictureRow {
+        picture_id: PictureId(row.get(0)?),
+        gallery_id: GalleryId(row.get(1)?),
+        file_name: row.get(2)?,
+        added_by: PersonId(row.get(3)?),
+    })
+}
+
+impl WallpaperStore {
+    /// A store over the database.
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    /// Every gallery, oldest first.
+    pub fn galleries(&self) -> Result<Vec<GalleryRow>, PortError> {
+        self.db.with(|c| {
+            c.prepare(&format!(
+                "SELECT {GALLERY_COLUMNS} FROM wallpaper_galleries ORDER BY created_at, gallery_id"
+            ))?
+            .query_map([], gallery_from_row)?
+            .collect()
+        })
+    }
+
+    /// One gallery.
+    pub fn gallery(&self, id: &GalleryId) -> Result<Option<GalleryRow>, PortError> {
+        self.db.with(|c| {
+            c.query_row(
+                &format!("SELECT {GALLERY_COLUMNS} FROM wallpaper_galleries WHERE gallery_id = ?1"),
+                [&id.0],
+                gallery_from_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Add a gallery.
+    pub fn insert_gallery(&self, row: &GalleryRow, created_at: i64) -> Result<(), PortError> {
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO wallpaper_galleries
+                     (gallery_id, gallery_name, change_every_minutes, members_may_add, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    row.gallery_id.0,
+                    row.gallery_name,
+                    row.change_every_minutes,
+                    row.members_may_add,
+                    created_at
+                ],
+            )
+            .map(|_| ())
+        })
+    }
+
+    /// Change a gallery. `false` when there is none.
+    pub fn update_gallery(&self, row: &GalleryRow) -> Result<bool, PortError> {
+        self.db.with(|c| {
+            c.execute(
+                "UPDATE wallpaper_galleries
+                 SET gallery_name = ?2, change_every_minutes = ?3, members_may_add = ?4
+                 WHERE gallery_id = ?1",
+                params![
+                    row.gallery_id.0,
+                    row.gallery_name,
+                    row.change_every_minutes,
+                    row.members_may_add
+                ],
+            )
+            .map(|changed| changed > 0)
+        })
+    }
+
+    /// Remove a gallery with its pictures. Gives the file names of the pictures.
+    pub fn delete_gallery(&self, id: &GalleryId) -> Result<Vec<String>, PortError> {
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let files = tx
+                .prepare("SELECT file_name FROM wallpaper_pictures WHERE gallery_id = ?1")?
+                .query_map([&id.0], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            tx.execute(
+                "DELETE FROM wallpaper_pictures WHERE gallery_id = ?1",
+                [&id.0],
+            )?;
+            tx.execute(
+                "DELETE FROM wallpaper_galleries WHERE gallery_id = ?1",
+                [&id.0],
+            )?;
+            tx.commit()?;
+            Ok(files)
+        })
+    }
+
+    /// The pictures of a gallery, in the order they are shown.
+    pub fn pictures(&self, gallery: &GalleryId) -> Result<Vec<PictureRow>, PortError> {
+        self.db.with(|c| {
+            c.prepare(&format!(
+                "SELECT {PICTURE_COLUMNS} FROM wallpaper_pictures
+                 WHERE gallery_id = ?1 ORDER BY added_at, picture_id"
+            ))?
+            .query_map([&gallery.0], picture_from_row)?
+            .collect()
+        })
+    }
+
+    /// One picture.
+    pub fn picture(&self, id: &PictureId) -> Result<Option<PictureRow>, PortError> {
+        self.db.with(|c| {
+            c.query_row(
+                &format!("SELECT {PICTURE_COLUMNS} FROM wallpaper_pictures WHERE picture_id = ?1"),
+                [&id.0],
+                picture_from_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Add a picture. The size is that of the scaled copy.
+    pub fn insert_picture(
+        &self,
+        row: &PictureRow,
+        width_px: u32,
+        height_px: u32,
+        added_at: i64,
+    ) -> Result<(), PortError> {
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO wallpaper_pictures
+                     (picture_id, gallery_id, file_name, added_by_person_id, width_px, height_px, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    row.picture_id.0,
+                    row.gallery_id.0,
+                    row.file_name,
+                    row.added_by.0,
+                    width_px,
+                    height_px,
+                    added_at
+                ],
+            )
+            .map(|_| ())
+        })
+    }
+
+    /// Remove a picture.
+    pub fn delete_picture(&self, id: &PictureId) -> Result<(), PortError> {
+        self.db.with(|c| {
+            c.execute(
+                "DELETE FROM wallpaper_pictures WHERE picture_id = ?1",
+                [&id.0],
+            )
+            .map(|_| ())
+        })
+    }
+}
