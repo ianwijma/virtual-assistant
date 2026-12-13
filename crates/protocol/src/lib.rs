@@ -30,5 +30,6 @@ pub mod sync;
 pub mod timers;
 pub mod typescript;
 pub mod voice;
+pub mod wallpapers;
 
 pub use envelope::{Envelope, Message, MessageId, MessageIds};

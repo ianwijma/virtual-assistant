@@ -30,6 +30,7 @@ heem-voice = { path = "crates/voice" }
 hostname = "0.4.2"
 hound = "3.5.1"
 if-addrs = "0.15.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 include_dir = "0.7.4"
 jiff = "0.2.46"
 js-sys = "0.3.107"

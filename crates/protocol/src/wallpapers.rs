@@ -1,0 +1,256 @@
+//! Wallpapers: galleries of pictures that household devices show in turn.
+//!
+//! The admin panel reads and changes the galleries. A picture goes up over HTTP
+//! and comes down the same way. A household device is pushed the gallery it shows.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::{DeviceId, GalleryId, PersonId, PictureId};
+
+/// The largest picture file the server accepts, in bytes.
+pub const WALLPAPER_PICTURE_MAX_BYTES: usize = 20 * 1024 * 1024;
+
+/// The change intervals a gallery can have, in minutes.
+pub const WALLPAPER_CHANGE_STEPS_MINUTES: [u32; 8] = [1, 5, 15, 30, 60, 360, 720, 1440];
+
+/// The change interval of a new gallery, in minutes.
+pub const WALLPAPER_CHANGE_DEFAULT_MINUTES: u32 = 5;
+
+/// The HTTP path a picture is uploaded to (POST) for a gallery.
+pub fn wallpaper_upload_path(gallery_id: &GalleryId) -> String {
+    format!("/wallpapers/galleries/{}/pictures", gallery_id.0)
+}
+
+/// The HTTP path a picture is downloaded from (GET).
+pub fn wallpaper_picture_path(picture_id: &PictureId) -> String {
+    format!("/wallpapers/pictures/{}", picture_id.0)
+}
+
+/// One picture of a gallery.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperPicture {
+    /// The picture's id.
+    pub picture_id: PictureId,
+    /// The person who added it.
+    pub added_by: PersonId,
+    /// The HTTP path to download the scaled picture from.
+    pub picture_path: String,
+}
+
+/// One gallery, as the admin panel shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperGallery {
+    /// The gallery's id.
+    pub gallery_id: GalleryId,
+    /// Its name.
+    pub gallery_name: String,
+    /// How often the picture changes, in minutes. One of the change steps.
+    pub change_every_minutes: u32,
+    /// Members may add pictures to it. Admins always may.
+    pub members_may_add: bool,
+    /// The pictures, in the order they are shown.
+    pub pictures: Vec<WallpaperPicture>,
+    /// The devices it is assigned to by a device setting.
+    pub assigned_device_ids: Vec<DeviceId>,
+    /// It is assigned to all household devices by the household setting.
+    pub assigned_to_all_household_devices: bool,
+}
+
+/// A household device with its name, for choosing where a gallery goes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HouseholdDeviceName {
+    /// The device.
+    pub device_id: DeviceId,
+    /// Its name.
+    pub device_name: String,
+}
+
+/// Admin or member to server: read every gallery.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct WallpaperGalleriesRead {}
+
+impl Message for WallpaperGalleriesRead {
+    const TYPE: &'static str = "wallpapers.galleries_read";
+}
+
+/// Server to admin or member: every gallery. Answers `wallpapers.galleries_read`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperGalleries {
+    /// The galleries.
+    pub galleries: Vec<WallpaperGallery>,
+    /// The household devices a gallery can be assigned to.
+    pub household_devices: Vec<HouseholdDeviceName>,
+}
+
+impl Message for WallpaperGalleries {
+    const TYPE: &'static str = "wallpapers.galleries";
+}
+
+/// Admin to server: make a gallery, or change one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperGallerySave {
+    /// The gallery to change. Absent to make a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gallery_id: Option<GalleryId>,
+    /// Its name.
+    pub gallery_name: String,
+    /// How often the picture changes, in minutes. One of the change steps.
+    pub change_every_minutes: u32,
+    /// Members may add pictures to it.
+    pub members_may_add: bool,
+}
+
+impl Message for WallpaperGallerySave {
+    const TYPE: &'static str = "wallpapers.gallery_save";
+}
+
+/// Server to admin: the gallery was saved. Answers `wallpapers.gallery_save`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperGallerySaved {
+    /// The gallery that was made or changed.
+    pub gallery_id: GalleryId,
+}
+
+impl Message for WallpaperGallerySaved {
+    const TYPE: &'static str = "wallpapers.gallery_saved";
+}
+
+/// Admin to server: remove a gallery with its pictures.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperGalleryRemove {
+    /// The gallery to remove.
+    pub gallery_id: GalleryId,
+}
+
+impl Message for WallpaperGalleryRemove {
+    const TYPE: &'static str = "wallpapers.gallery_remove";
+}
+
+/// Server to admin: the gallery was removed. Answers `wallpapers.gallery_remove`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperGalleryRemoved {
+    /// The gallery that was removed.
+    pub gallery_id: GalleryId,
+}
+
+impl Message for WallpaperGalleryRemoved {
+    const TYPE: &'static str = "wallpapers.gallery_removed";
+}
+
+/// Admin, or the member who added it, to server: remove a picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperPictureRemove {
+    /// The picture to remove.
+    pub picture_id: PictureId,
+}
+
+impl Message for WallpaperPictureRemove {
+    const TYPE: &'static str = "wallpapers.picture_remove";
+}
+
+/// Server to the sender: the picture was removed. Answers `wallpapers.picture_remove`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperPictureRemoved {
+    /// The picture that was removed.
+    pub picture_id: PictureId,
+}
+
+impl Message for WallpaperPictureRemoved {
+    const TYPE: &'static str = "wallpapers.picture_removed";
+}
+
+/// Admin to server: assign a gallery to a device, or to all household devices.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperAssign {
+    /// The gallery to assign. Absent to clear the assignment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gallery_id: Option<GalleryId>,
+    /// The device to assign it to. Absent for all household devices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device_id: Option<DeviceId>,
+}
+
+impl Message for WallpaperAssign {
+    const TYPE: &'static str = "wallpapers.assign";
+}
+
+/// Server to admin: the assignment was saved. Answers `wallpapers.assign`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct WallpaperAssigned {}
+
+impl Message for WallpaperAssigned {
+    const TYPE: &'static str = "wallpapers.assigned";
+}
+
+/// The body of the reply to an upload over HTTP. Not a message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WallpaperPictureAdded {
+    /// The picture that was added.
+    pub picture: WallpaperPicture,
+}
+
+/// One picture of the gallery a device shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaperPicture {
+    /// The picture's id.
+    pub picture_id: PictureId,
+    /// The HTTP path to download the scaled picture from.
+    pub picture_path: String,
+}
+
+/// The gallery a device shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceGallery {
+    /// The gallery's id.
+    pub gallery_id: GalleryId,
+    /// How often the picture changes, in minutes.
+    pub change_every_minutes: u32,
+    /// The pictures, in the order they are shown.
+    pub pictures: Vec<DeviceWallpaperPicture>,
+}
+
+/// Server to household device: the gallery the device shows now. Sent at sign-in
+/// and whenever it changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceWallpaperGallery {
+    /// The gallery. Absent when the device shows none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gallery: Option<DeviceGallery>,
+}
+
+impl Message for DeviceWallpaperGallery {
+    const TYPE: &'static str = "wallpapers.device_gallery";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_carry_the_ids() {
+        assert_eq!(
+            wallpaper_upload_path(&GalleryId("g1".into())),
+            "/wallpapers/galleries/g1/pictures"
+        );
+        assert_eq!(
+            wallpaper_picture_path(&PictureId("p1".into())),
+            "/wallpapers/pictures/p1"
+        );
+    }
+
+    #[test]
+    fn device_gallery_round_trips_without_a_gallery() {
+        let json = serde_json::to_string(&DeviceWallpaperGallery { gallery: None }).unwrap();
+        assert_eq!(json, "{}");
+        let back: DeviceWallpaperGallery = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.gallery, None);
+    }
+}
