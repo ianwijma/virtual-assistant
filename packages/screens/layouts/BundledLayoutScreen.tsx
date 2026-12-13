@@ -19,6 +19,9 @@ import { timersDataModel } from "./timersData";
 
 export type TimerAction = "stop" | "snooze";
 
+/** How long a ringing alarm snoozed from its card stays quiet. */
+const ALARM_SNOOZE_MS = 10 * 60 * 1000;
+
 export type BundledLayoutScreenProps = {
   /** Our screen's name: `timers` or `lists`. */
   screen: "timers" | "lists";
@@ -198,10 +201,24 @@ export function BundledLayoutScreen({
           (entry) => entry.timer_ring?.timer_id === timerId,
         );
         if (!ring) return;
-        // Snooze names no time: the server snoozes until tomorrow morning.
+        if (name === "timer.stop") {
+          bridge.send("notifications.acted", {
+            notification_id: ring.notification_id,
+            action: { type: "acknowledge" },
+          });
+          return;
+        }
+        // A ringing alarm returns after 10 minutes. Any other ring names no
+        // time, and the server uses its default.
+        const isAlarm = timers.some(
+          (entry) =>
+            entry.timer.timer_id === timerId && entry.timer.kind === "alarm",
+        );
         bridge.send("notifications.acted", {
           notification_id: ring.notification_id,
-          action: { type: name === "timer.stop" ? "acknowledge" : "snooze" },
+          action: isAlarm
+            ? { type: "snooze", until: Date.now() + ALARM_SNOOZE_MS }
+            : { type: "snooze" },
         });
       }}
     />

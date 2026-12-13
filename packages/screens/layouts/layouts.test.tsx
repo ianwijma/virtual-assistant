@@ -201,3 +201,49 @@ test("Stop on a ringing timer acknowledges the ring notification", async () => {
     ]),
   );
 });
+
+test("Snooze on a ringing alarm names a time 10 minutes from now", async () => {
+  const { bridge, sent, emit } = fakeBridge({
+    "device_copy.timers_read": {
+      timers: [
+        {
+          timer: {
+            timer_id: "a1",
+            kind: "alarm",
+            label: "Wake up",
+            set_on: "d1",
+            minute_of_day: 420,
+            repeat_days: [],
+          },
+          state: "ringing",
+        },
+      ],
+    },
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Wake up")).toBeTruthy());
+  emit("notifications.delivered", {
+    notification: {
+      notification_id: "n8",
+      section: "needs_attention",
+      seen_by: [],
+      timer_ring: { timer_id: "a1", due_at: 1 },
+    },
+  });
+  await waitFor(() => expect(screen.getByText("Snooze")).toBeTruthy());
+  const before = Date.now();
+  screen.getByText("Snooze").click();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const [name, body] = sent[0] as [
+    string,
+    { action: { type: string; until: number } },
+  ];
+  expect(name).toBe("notifications.acted");
+  expect(body.action.type).toBe("snooze");
+  expect(body.action.until).toBeGreaterThanOrEqual(before + 600_000);
+  expect(body.action.until).toBeLessThan(before + 600_000 + 5_000);
+});
