@@ -62,9 +62,11 @@ export function LauncherBackdrop() {
       glassRegistry.setDrawing(false);
     };
     // The old renderer's resources died with the context: build a new one.
+    // The old one is freed without forcing a loss on the canvas that just
+    // recovered.
     const onRestored = () => {
       try {
-        gl.dispose();
+        gl.dispose(false);
       } catch (e) {
         console.warn("old glass renderer did not dispose", e);
       }

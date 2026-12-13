@@ -61,6 +61,8 @@ export type LauncherViewProps = {
   usage: LauncherUsage;
   /** The launcher is the screen on show. */
   active: boolean;
+  /** The connection to the server is open; a reply waits while it is not. */
+  signedIn?: boolean;
   assistantName: string;
   personName: string;
   personAccent?: string;
@@ -151,6 +153,7 @@ export function LauncherView({
   bridge,
   usage,
   active,
+  signedIn = true,
   assistantName,
   personName,
   personAccent,
@@ -186,7 +189,8 @@ export function LauncherView({
 
   const sendReply = (notification: Notification) => {
     const text = replyText.trim();
-    if (text === "") return;
+    // Not connected: the reply would be lost, so the draft and the read view stay.
+    if (text === "" || !signedIn) return;
     sendActed(bridge, notification.notification_id, { type: "reply", text });
     setReplyText("");
     showView("notifications");
@@ -208,7 +212,8 @@ export function LauncherView({
       return;
     }
     const away = closedAt.current;
-    if (away !== undefined && Date.now() - away > rememberMs) {
+    const forgotten = away !== undefined && Date.now() - away > rememberMs;
+    if (forgotten) {
       setView("home");
       setQuery("");
       setHighlightedId(undefined);
@@ -219,7 +224,13 @@ export function LauncherView({
       setReplyText("");
     }
     refreshScores();
-    focusLine();
+    // A timer sheet kept open from before takes the keyboard, not the line.
+    const sheet =
+      !forgotten && sheetTimerId !== undefined
+        ? root.current?.querySelector<HTMLElement>('[role="dialog"]')
+        : null;
+    if (sheet) sheet.focus();
+    else focusLine();
   }, [active]);
 
   useEffect(() => onPinnedAreasChanged(setPinnedKeys), []);
@@ -506,6 +517,13 @@ export function LauncherView({
 
   const closePanel = () => {
     setPanelOpen(false);
+    // The action just chosen (Reply) may have put the keyboard elsewhere.
+    if (
+      root.current
+        ?.querySelector("[data-reply]")
+        ?.contains(document.activeElement)
+    )
+      return;
     focusLine();
   };
 
@@ -515,7 +533,9 @@ export function LauncherView({
 
   // Esc with no words: one view back, then the launcher closes.
   const back = () => {
-    if (view === "notification") showView("notifications");
+    // A timer sheet on show closes first.
+    if (sheetTimerId !== undefined) setSheetTimerId(undefined);
+    else if (view === "notification") showView("notifications");
     else if (view !== "home") showView("home");
     else onClose();
   };

@@ -74,8 +74,12 @@ export function DesktopScreens({
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
   const [barKeys, setBarKeys] = useState(defaultBarKeys);
-  // The launcher's chips follow the four (both start from defaultBarKeys).
-  useEffect(() => announcePinnedAreas(barKeys), [barKeys]);
+  // The launcher's chips follow the four, when the person changes them (both
+  // start from defaultBarKeys; a mount does not overwrite the launcher's).
+  const changeBar = (keys: string[]) => {
+    setBarKeys(keys);
+    announcePinnedAreas(keys);
+  };
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
@@ -240,7 +244,7 @@ export function DesktopScreens({
       barKeys={barKeys}
       openKey={openKey}
       onOpen={onOpen}
-      onBarChange={setBarKeys}
+      onBarChange={changeBar}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}

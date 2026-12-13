@@ -119,10 +119,8 @@ export function LauncherRoot() {
         host.hide();
       }
     });
-    const stopOpen = host.onOpen(() => {
-      hideAfterLeave.current = false;
-      setActive(true);
-    });
+    // Opening again keeps a pending hide: Discard and Save still hide.
+    const stopOpen = host.onOpen(() => setActive(true));
     const on = () => setActive(true);
     const off = () => setActive(false);
     window.addEventListener("focus", on);
@@ -145,6 +143,7 @@ export function LauncherRoot() {
           bridge={hub.bridge}
           usage={usage}
           active={active && !settingsOpen}
+          signedIn={session.signedIn}
           assistantName={session.assistantName ?? "Assistant"}
           personName={me?.name ?? ""}
           personAccent={typeof me?.accent === "string" ? me.accent : undefined}

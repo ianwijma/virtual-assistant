@@ -365,10 +365,11 @@ export class GlassRenderer {
       t.dispose();
   }
 
-  dispose() {
+  /** Free the GPU objects. `forceLoss: false` keeps the canvas's context alive. */
+  dispose(forceLoss = true) {
     this.disposeTargets();
     this.geometry.dispose();
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    if (forceLoss) this.renderer.forceContextLoss();
   }
 }

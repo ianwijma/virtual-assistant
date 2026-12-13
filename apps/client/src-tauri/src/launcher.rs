@@ -148,8 +148,17 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
     let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
         // Closed with X: make it again. Its page is not listening yet, so the
         // command goes in its address.
-        crate::build_main_window(&app, &main_page_for(&command))
-            .map_err(|error| error.to_string())?;
+        // Before the set-up is done (no kept sign-in) it opens the plain page,
+        // so the pairing is not skipped.
+        let signed_in = app
+            .try_state::<Arc<DeviceStore>>()
+            .is_some_and(|store| store.kept_now().ok().flatten().is_some());
+        let page = if signed_in {
+            main_page_for(&command)
+        } else {
+            crate::page()
+        };
+        crate::build_main_window(&app, &page).map_err(|error| error.to_string())?;
         return Ok(());
     };
     let _ = main.unminimize();
