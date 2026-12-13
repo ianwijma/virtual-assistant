@@ -872,7 +872,7 @@ Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layou
 
 Needs: S5 Core components, C2 The bridge, Device store, Device store wired in the client, Design: the four cards, Design: lists and timers screens, Timer and list messages, Layout messages, Timers follow-up.
 
-Done when: With a test server, the bundled list and timer layouts draw the lists and timers synced from it; with the server then cut off, they still draw from local data; and a newer layout sent by the server replaces a bundled one.
+Done when: With a test server, the bundled list and timer layouts draw the lists and timers synced from it; with the server then cut off, they still draw from local data; and a newer layout sent by the server replaces a bundled one. This is checked in tests against the real server; the running desktop app is checked by Shared screens: lists and timers.
 
 Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.md), [timers](design/technical/server/timers.md).
 
@@ -1058,7 +1058,7 @@ Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 
 Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, Timer and list messages, Timers follow-up, Timer commands from a client, Shared screens in the desktop app, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store, Device store wired in the client.
 
-Done when: On the desktop app with a test server, a list and a timer made on a second device show; a ringing alarm is snoozed and rings again at its time; cut off from the server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring.
+Done when: On the desktop app with a test server, a list and a timer made on a second device show; a ringing alarm is snoozed and rings again at its time; cut off from the server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring; and a newer layout sent by the server replaces a bundled one in the app.
 
 Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.md), [timers](design/technical/server/timers.md), [phone](design/visual/phone.md).
 

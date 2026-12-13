@@ -157,6 +157,11 @@ device-copy read for lists. That code sits in the client's sync path,
 outside the package's own folders. See
 [lists](server/lists.md).
 
+The "A2UI renderer and bundled layouts" package is checked in tests
+against the real server: the device copy with a real server, and the
+layouts drawn in React. The running desktop app is checked by "Shared
+screens: lists and timers", which mounts the screens.
+
 A Household row of the lists screen shows every household person as
 avatars: a household list belongs to everyone in the household. The
 device knows only each list's owner, not who shares it.
@@ -386,15 +391,6 @@ first release. Each has a spoken form.
 - Reading: a device does not keep or announce a server-sent layout whose
   shape is not valid A2UI, and when a kept layout fails to draw, the
   screen falls back to the bundled layout.
-- How is the "Done when" of "A2UI renderer and bundled layouts" checked
-  in the running app? Decision 1254 says it is checked in the running
-  app, but the desktop app has no entry to the lists and timers screens:
-  their place is made by the later package "Shared screens: lists and
-  timers".
-  Suggested answer: through a proof-only page (`?proof=layouts`) that
-  shows the bundled layout screens, switched on by a build flag set only
-  in the proof build; a release build holds none of it. "Shared screens:
-  lists and timers" gives the screens their real place.
 - Can a model repair a screen well enough from one mistake per round,
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.
