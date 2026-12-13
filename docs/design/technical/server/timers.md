@@ -54,6 +54,12 @@ Status: draft. Only the outline is decided.
   restart a timer. It comes before "Shared screens: lists and timers",
   which switches the timer card's buttons on. The A2UI package draws them
   switched off.
+- **The timer commands are `timers.pause`, `timers.resume`,
+  `timers.extend`, `timers.cancel` and `timers.restart`,** in
+  `crates/protocol/src/timer_commands.rs`. They carry only the timer and,
+  for extend, the time added. The server works out the times with its own
+  clock and answers only through the sync, with the matching `timer.*`
+  event. A refused command writes nothing.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any
