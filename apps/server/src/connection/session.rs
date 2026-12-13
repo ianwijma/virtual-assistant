@@ -501,6 +501,9 @@ impl Session {
             if self.state.admin_logs.handle(&actor, &envelope).await? {
                 return Ok(());
             }
+            if self.state.wallpapers.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
@@ -1084,6 +1087,8 @@ impl Session {
         }
         self.state.notifications.device_connected(&device);
         self.state.timers.device_connected(&device);
+        // A household device is told the gallery it shows, also when it shows none.
+        self.state.wallpapers.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 

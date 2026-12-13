@@ -48,6 +48,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
+use crate::wallpapers::WallpaperService;
 
 /// The server's shared state. Clones share everything. Later parts add their
 /// own fields here.
@@ -110,6 +111,8 @@ pub struct AppState {
     pub access_log: AccessLog,
     /// The admin logs' messages.
     pub admin_logs: Arc<AdminLogs>,
+    /// The wallpaper galleries and the pictures.
+    pub wallpapers: Arc<WallpaperService>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -276,6 +279,15 @@ impl AppState {
             connections.clone(),
         ));
         admin.set_timers(timers.clone());
+        let wallpapers = Arc::new(WallpaperService::new(
+            database.clone(),
+            identity.clone(),
+            settings.clone(),
+            connections.clone(),
+            access_log.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+        ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
@@ -311,6 +323,7 @@ impl AppState {
             admin,
             access_log,
             admin_logs,
+            wallpapers,
             voice_store,
             wrong_match_log,
             speaker_reports,
