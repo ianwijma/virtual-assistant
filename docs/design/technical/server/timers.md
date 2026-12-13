@@ -40,6 +40,11 @@ Status: draft. Only the outline is decided.
   tool per kind, plus `list_timers` and `cancel_timer`.
 - **The first package also lets a person stop a ringing timer or alarm**
   by acknowledging its notification.
+- **The ring notification carries an optional reference to its timer**
+  (`timer_id` and `due_at`). The timer and alarm cards act
+  (`notifications.acted`, stop or snooze) on the notification that
+  matches their timer. The reference is added in a small contract pull
+  request of its own.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any
@@ -198,12 +203,3 @@ Status: draft. Only the outline is decided.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- How does the timer card find the notification of a ring, for stop and
-  snooze? A ring reaches a device as a notification, but that
-  notification carries no link to its timer, and the timers the device
-  holds carry no notification id. So the timer and alarm cards cannot
-  tell which notification to act on (`notifications.acted`).
-  Suggested answer: the ring notification gets an optional reference to
-  its timer (`timer_id` and `due_at`), added in a small contract pull
-  request of its own. The card acts on the notification that matches its
-  timer.

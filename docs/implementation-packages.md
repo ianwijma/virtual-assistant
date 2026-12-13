@@ -865,6 +865,7 @@ A building thread.
 - The catalog components lists and timers use: timer card, alarm card, checklist, note, and the very long list.
 - The layouts of the lists and timers screens, bundled in the client build, drawn from the device's own data.
 - Keeping a newer layout that the server sends (Layout messages), in the device store (Device store), so it survives a restart.
+- Copying synced list changes into the device's list tables in the device store (Device store), with a read for lists.
 - The four cards draw the lists and timers the device got through the sync of Timer and list messages, with stop and snooze on Timers follow-up's messages.
 
 Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layouts`.
@@ -1047,7 +1048,6 @@ A building thread.
 
 - The lists and timers areas, which show the bundled layouts.
 - A single list as one of the four buttons.
-- As its first step, copying synced list changes into the device's list tables in the device store (Device store).
 - Working while the server is out of reach, on the desktop client.
 - Offline edits wait in the outbox of the device store (Device store).
 - Mounted in the desktop app beside the other shared screens, in the place Shared screens in the desktop app made for them.

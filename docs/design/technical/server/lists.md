@@ -69,9 +69,10 @@ Status: draft. Only the outline is decided.
   reply holds another person's private list, the read writes one
   access-log entry for that person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
-- **The thread that builds the lists screen in the client** copies
-  synced list changes into the device's list tables, as its first step.
-  That code sits in the client's sync path, outside the lists folders.
+- **The A2UI renderer and bundled layouts package** copies synced list
+  changes into the device's list tables, and adds a device-copy read for
+  lists. That code sits in the client's sync path, outside the lists
+  folders and outside the package's own folders.
 
 ## Open questions
 

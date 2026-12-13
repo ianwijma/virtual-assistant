@@ -147,6 +147,13 @@ How the server sends a newer layout of one of our feature screens.
   report is not sent.
 - **The built-in set is empty for now.** Tests bring their own.
 
+The bundled layouts of the lists screens draw from the device's own list
+tables. The A2UI renderer and bundled layouts package fills them: it
+copies synced list changes into the device's list tables and adds a
+device-copy read for lists. That code sits in the client's sync path,
+outside the package's own folders. See
+[lists](server/lists.md).
+
 ## Requirements from the desktop brief
 
 - Screens we define ourselves must still meet the desktop's speed and
@@ -268,7 +275,7 @@ first release. Each has a spoken form.
 
 | Component | Used for |
 |---|---|
-| Timer card, alarm card | Timers and alarms, with stop and snooze |
+| Timer card, alarm card | Timers and alarms, with stop and snooze, which act on the ring notification that references the card's timer ([timers](server/timers.md)) |
 | Checklist, note | [Lists](server/lists.md) |
 | Notification card | A notification with its actions |
 | Email card | The plain text of a new email, with its actions |
@@ -383,24 +390,3 @@ first release. Each has a spoken form.
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to
   the assistant?
-- Which package builds the copy of synced lists on the device? "A2UI
-  renderer and bundled layouts" must draw lists synced from a test
-  server, but the step that copies synced list changes into the device's
-  list tables belongs to "Shared screens: lists and timers", which needs
-  the A2UI package. Today synced list events only sit in
-  `saved_log_events`; nothing fills the device's list tables and there is
-  no device-copy read for lists.
-  Suggested answer: "A2UI renderer and bundled layouts" builds it: the
-  fold of synced list changes into the device's list tables, and a
-  device-copy read for lists. It is a small change outside its own
-  folders. The bullet moves out of "Shared screens: lists and timers" in
-  `docs/implementation-packages.md`.
-- How does the timer card find the notification of a ring, for stop and
-  snooze? A ring reaches a device as a notification, but that
-  notification carries no link to its timer, and the timers the device
-  holds carry no notification id. So the timer and alarm cards cannot
-  tell which notification to act on (`notifications.acted`).
-  Suggested answer: the ring notification gets an optional reference to
-  its timer (`timer_id` and `due_at`), added in a small contract pull
-  request of its own. The card acts on the notification that matches its
-  timer.
