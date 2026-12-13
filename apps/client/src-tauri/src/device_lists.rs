@@ -19,7 +19,10 @@ use crate::storage::lists::{StoredList, StoredListItem};
 
 /// Take the saved list events into the tables. True when a row changed.
 pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, PortError> {
-    let mut changed = false;
+    // Rows are written in one transaction that checks no reset happened since
+    // here, so a sign-out between the read and the write leaves nothing behind.
+    let generation = store.reset_generation();
+    let mut to_write: Vec<(StoredList, Vec<StoredListItem>)> = Vec::new();
     for position in ReadPositionStore::all(store).await? {
         let events = sync.events(&position.log, Seq(0)).await?;
         let view = ListView::from_events(
@@ -58,19 +61,20 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
                 .stored_lists()?
                 .into_iter()
                 .find(|stored| stored.list_id == list.id);
-            if held.as_ref() != Some(&wanted) {
-                store.upsert_list(&wanted)?;
-                changed = true;
-            }
-            for item in wanted_items {
-                if !held_items.contains(&item) {
-                    store.upsert_list_item(&list.id, &item)?;
-                    changed = true;
-                }
+            let list_differs = held.as_ref() != Some(&wanted);
+            let items_to_write: Vec<StoredListItem> = wanted_items
+                .into_iter()
+                .filter(|item| !held_items.contains(item))
+                .collect();
+            if list_differs || !items_to_write.is_empty() {
+                to_write.push((wanted, items_to_write));
             }
         }
     }
-    Ok(changed)
+    if to_write.is_empty() {
+        return Ok(false);
+    }
+    store.write_lists_if_current(generation, &to_write)
 }
 
 /// The lists the device holds, with their lines.

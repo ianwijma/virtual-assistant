@@ -1894,6 +1894,13 @@ mod tests {
         config.http_port = http_port;
         config.announce_on_mdns = false;
         let server = start(config).await.expect("the server starts again");
+        let layout_two = json!([
+            { "version": "1.0", "createSurface": { "surfaceId": "timers" } },
+            { "version": "1.0", "updateComponents": {
+                "surfaceId": "timers",
+                "components": [{ "id": "root", "component": "Column", "marker": "layout two" }]
+            } }
+        ]);
         let published = server
             .state
             .layouts
@@ -1901,7 +1908,7 @@ mod tests {
                 screen: "timers".into(),
                 layout_version: 2,
                 min_a2ui_catalog: 1,
-                a2ui_layout: json!([{ "version": "v0.9", "marker": "layout two" }]),
+                a2ui_layout: layout_two.clone(),
             })
             .unwrap();
         assert!(published);
@@ -1921,7 +1928,7 @@ mod tests {
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
         assert_eq!(layout.layout_version, 2);
-        assert_eq!(layout.a2ui_layout[0]["marker"], "layout two");
+        assert_eq!(layout.a2ui_layout, layout_two);
 
         // The client restarts on the same device store file, with the server
         // down: the kept layout is still version 2, and it is what is held.
@@ -1941,7 +1948,7 @@ mod tests {
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
         assert_eq!(layout.layout_version, 2);
-        assert_eq!(layout.a2ui_layout[0]["marker"], "layout two");
+        assert_eq!(layout.a2ui_layout, layout_two);
         let held = copy.layouts.held_message();
         let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
         assert_eq!(timers_held.map(|held| held.layout_version), Some(2));

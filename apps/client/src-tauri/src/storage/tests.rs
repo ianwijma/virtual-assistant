@@ -332,6 +332,31 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
 }
 
 #[test]
+fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let rows = vec![(
+        StoredList {
+            list_id: ListId("private".to_string()),
+            owner_person_id: Some(person()),
+            list_name: "Secret".to_string(),
+            list_kind: "note".to_string(),
+            list_version: Version(1),
+        },
+        Vec::new(),
+    )];
+    let generation = store.reset_generation();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(!store.write_lists_if_current(generation, &rows).unwrap());
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(
+        store
+            .write_lists_if_current(store.reset_generation(), &rows)
+            .unwrap()
+    );
+}
+
+#[test]
 fn outbox_keeps_order_and_removes_by_id() {
     block_on(async {
         let (_dir, path) = store_file();

@@ -164,10 +164,30 @@ fn has_layout_shape(layout: &serde_json::Value) -> bool {
                     == 1
         })
     });
-    every_message_fits
-        && messages
-            .iter()
-            .any(|message| message.get("createSurface").is_some())
+    let surface_of = |message: &serde_json::Value, kind: &str| {
+        message
+            .get(kind)
+            .and_then(|body| body.get("surfaceId"))
+            .and_then(|id| id.as_str())
+            .map(str::to_owned)
+    };
+    // Some created surface has a component with the id "root".
+    let has_root = messages.iter().any(|message| {
+        let Some(surface) = surface_of(message, "createSurface") else {
+            return false;
+        };
+        messages.iter().any(|other| {
+            surface_of(other, "updateComponents").as_deref() == Some(surface.as_str())
+                && other["updateComponents"]["components"]
+                    .as_array()
+                    .is_some_and(|components| {
+                        components
+                            .iter()
+                            .any(|component| component["id"].as_str() == Some("root"))
+                    })
+        })
+    });
+    every_message_fits && has_root
 }
 
 #[cfg(test)]
@@ -184,7 +204,31 @@ mod tests {
     }
 
     fn valid_layout() -> serde_json::Value {
-        serde_json::json!([{"version": "1.0", "createSurface": {"surfaceId": "s"}}])
+        serde_json::json!([
+            {"version": "1.0", "createSurface": {"surfaceId": "s"}},
+            {"version": "1.0", "updateComponents": {
+                "surfaceId": "s",
+                "components": [{"id": "root", "component": "Column"}]
+            }}
+        ])
+    }
+
+    #[test]
+    fn layout_without_a_root_is_not_kept() {
+        let layouts = Layouts::in_memory();
+        let mut rootless = update("timers", 2, 1);
+        rootless.a2ui_layout = serde_json::json!([
+            {"version": "1.0", "createSurface": {"surfaceId": "s"}},
+            {"version": "1.0", "updateComponents": {
+                "surfaceId": "s",
+                "components": [{"id": "title", "component": "Text"}]
+            }}
+        ]);
+        assert!(!layouts.on_update(rootless));
+        let mut only_created = update("timers", 2, 1);
+        only_created.a2ui_layout =
+            serde_json::json!([{"version": "1.0", "createSurface": {"surfaceId": "s"}}]);
+        assert!(!layouts.on_update(only_created));
     }
 
     #[test]
