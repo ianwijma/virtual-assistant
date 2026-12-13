@@ -193,7 +193,52 @@ fn has_layout_shape(layout: &serde_json::Value) -> bool {
                     })
         })
     });
-    every_message_fits && has_root
+    every_message_fits && has_root && every_child_is_defined(messages)
+}
+
+/// Whether every component id that a component refers to as a child is
+/// defined among the components of the same surface. The references of the
+/// basic catalog are `children` (an array of ids, or a template with a
+/// `componentId`), `child` (Card, Button), `trigger` and `content` (Modal) and
+/// `tabs[].child` (Tabs).
+fn every_child_is_defined(messages: &[serde_json::Value]) -> bool {
+    let mut surfaces: std::collections::HashMap<&str, Vec<&serde_json::Value>> =
+        std::collections::HashMap::new();
+    for message in messages {
+        let Some(update) = message.get("updateComponents") else {
+            continue;
+        };
+        let Some(surface) = update.get("surfaceId").and_then(|id| id.as_str()) else {
+            return false;
+        };
+        let Some(components) = update.get("components").and_then(|list| list.as_array()) else {
+            return false;
+        };
+        surfaces.entry(surface).or_default().extend(components);
+    }
+    surfaces.values().all(|components| {
+        let defined: std::collections::HashSet<&str> = components
+            .iter()
+            .filter_map(|component| component.get("id").and_then(|id| id.as_str()))
+            .collect();
+        components.iter().all(|component| {
+            let mut referred: Vec<&serde_json::Value> = Vec::new();
+            match component.get("children") {
+                Some(serde_json::Value::Array(ids)) => referred.extend(ids),
+                Some(template) => referred.extend(template.get("componentId")),
+                None => {}
+            }
+            for key in ["child", "trigger", "content"] {
+                referred.extend(component.get(key));
+            }
+            if let Some(tabs) = component.get("tabs").and_then(|tabs| tabs.as_array()) {
+                referred.extend(tabs.iter().filter_map(|tab| tab.get("child")));
+            }
+            referred
+                .iter()
+                .all(|id| id.as_str().is_some_and(|id| defined.contains(id)))
+        })
+    })
 }
 
 #[cfg(test)]
@@ -235,6 +280,31 @@ mod tests {
         only_created.a2ui_layout =
             serde_json::json!([{"version": "1.0", "createSurface": {"surfaceId": "s"}}]);
         assert!(!layouts.on_update(only_created));
+    }
+
+    #[test]
+    fn layout_with_an_undefined_child_is_not_kept() {
+        let layouts = Layouts::in_memory();
+        let with = |component: serde_json::Value| {
+            let mut update = update("timers", 2, 1);
+            update.a2ui_layout = serde_json::json!([
+                {"version": "1.0", "createSurface": {"surfaceId": "s"}},
+                {"version": "1.0", "updateComponents": {
+                    "surfaceId": "s",
+                    "components": [component]
+                }}
+            ]);
+            update
+        };
+        assert!(!layouts.on_update(with(
+            serde_json::json!({"id": "root", "component": "Column", "children": ["timerCard"]})
+        )));
+        assert!(!layouts.on_update(with(
+            serde_json::json!({"id": "root", "component": "Card", "child": "timerCard"})
+        )));
+        assert!(layouts.on_update(with(
+            serde_json::json!({"id": "root", "component": "Column", "children": []})
+        )));
     }
 
     #[test]
