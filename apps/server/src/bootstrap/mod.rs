@@ -206,6 +206,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_notification_ticks(state.clone()),
         spawn_timer_ticks(state.clone()),
         crate::glance::spawn_glance_ticks(state.clone()),
+        tokio::spawn(state.email.clone().run_watch(Duration::from_secs(60))),
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),

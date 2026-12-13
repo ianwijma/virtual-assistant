@@ -34,6 +34,7 @@ use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
+use crate::email::{EmailService, NoEmailAi, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{
     DatabaseVoiceStore, DatabaseWrongMatchLog, NoAdminNotices, WrongMatchReporter,
@@ -92,6 +93,8 @@ pub struct AppState {
     pub clipboard: Arc<ClipboardService>,
     /// Timers, alarms and reminders.
     pub timers: Arc<TimerService>,
+    /// The watched mailboxes and their emails.
+    pub email: Arc<EmailService>,
     /// The lists, as the assistant's tools use them.
     pub lists: Arc<ListService>,
     /// The announcement on the home network.
@@ -222,11 +225,21 @@ impl AppState {
             vault.clone(),
             Arc::new(GitHubIssues::default()),
         ));
+        // No provider and model is chosen for the email AI yet, so it never answers.
+        let email = Arc::new(EmailService::new(
+            database.clone(),
+            clock.clone(),
+            vault.clone(),
+            connections.clone(),
+            notifications.clone(),
+            Arc::new(NoEmailAi),
+        ));
         let mut gateway = Gateway::new(permissions.clone());
         for tool in base_tools(lists.clone())
             .into_iter()
             .chain(list_tools(lists.clone()))
             .chain(timer_tools(timers.clone()))
+            .chain(email_tools(email.clone()))
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
             .chain(clipboard_tools(clipboard.clone()))
@@ -379,6 +392,7 @@ impl AppState {
             positions,
             clipboard,
             timers,
+            email,
             lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),
