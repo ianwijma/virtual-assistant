@@ -2,9 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
+import {
+  LauncherView,
+  memoryLauncherUsage,
+  tauriLauncherUsage,
+} from "./launcher";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
 import { DesktopScreens } from "./screens";
+import { usePeople } from "./screens/usePeople";
+import { useSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   fakeListeningApi,
@@ -14,7 +21,7 @@ import {
 } from "./settings";
 import { SetupScreen } from "./setup/SetupScreen";
 
-type Screen = "setup" | "main" | "settings";
+type Screen = "setup" | "main" | "settings" | "launcher";
 
 // One bridge for the whole run of the app.
 const bridge = openBridge();
@@ -31,6 +38,8 @@ const notificationHub = createNotificationHub(bridge);
 // release build read the bridge.
 const feed =
   import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
+// How often each launcher action is run: kept by the desktop, or in memory in a browser.
+const launcherUsage = inMock ? memoryLauncherUsage() : tauriLauncherUsage();
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview = previewFromUrl(location.search);
@@ -76,10 +85,10 @@ bridge.send("device_copy.identity_read", {});
 // The store of this device's settings: it reads and saves once the id is known.
 const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
 
-/** `?view=settings` opens the settings at start. */
+/** `?view=settings` or `?view=launcher` opens that screen at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
-  return view === "settings" ? view : "setup";
+  return view === "settings" || view === "launcher" ? view : "setup";
 }
 
 /** The set-up (five panes), then the shared screens. `walk` goes through the set-up by itself. */
@@ -105,6 +114,44 @@ export function App(props: { walk?: boolean }) {
     if (screen === "settings") return;
     before.current.push(screen);
     setScreen("settings");
+  };
+
+  // The launcher: a view of this window, opened by the desktop's global key
+  // (the `launcher-open` event) and, in a browser, by `?view=launcher`.
+  const screenNow = useRef(screen);
+  screenNow.current = screen;
+  const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
+  const session = useSession(notificationHub.bridge);
+  const people = usePeople(notificationHub.bridge, session.personId ?? "");
+  const me = people.find((entry) => entry.personId === session.personId);
+  useEffect(() => {
+    if (inMock) return;
+    let stopped = false;
+    let stop: (() => void) | undefined;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen("launcher-open", () => {
+          // Before the set-up ends there is no launcher.
+          const current = screenNow.current;
+          if (current === "setup" || current === "launcher") return;
+          before.current.push(current);
+          setScreen("launcher");
+        }),
+      )
+      .then((unlisten) => {
+        if (stopped) unlisten();
+        else stop = unlisten;
+      });
+    return () => {
+      stopped = true;
+      stop?.();
+    };
+  }, []);
+  const openAreaFromLauncher = (key: string) => {
+    // The launcher took the place of the screen before it: drop that step.
+    before.current.pop();
+    setAreaRequest({ key, at: Date.now() });
+    setScreen("main");
   };
 
   // A device with a kept sign-in opens the main screens: on an authenticated
@@ -164,6 +211,24 @@ export function App(props: { walk?: boolean }) {
           <DesktopScreens
             bridge={notificationHub.bridge}
             onOpenSettings={openSettings}
+            areaRequest={areaRequest}
+          />
+        </div>
+      )}
+      {reached.has("launcher") && (
+        <div className={slot("launcher")}>
+          <LauncherView
+            bridge={notificationHub.bridge}
+            usage={launcherUsage}
+            active={screen === "launcher" && !cardListOpen}
+            assistantName={session.assistantName ?? "Assistant"}
+            personName={me?.name ?? ""}
+            personAccent={
+              typeof me?.accent === "string" ? me.accent : undefined
+            }
+            onOpenArea={openAreaFromLauncher}
+            onOpenSettings={openSettings}
+            onClose={goBack}
           />
         </div>
       )}

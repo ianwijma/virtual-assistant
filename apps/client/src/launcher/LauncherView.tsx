@@ -1,0 +1,566 @@
+import { Sparkle, Timer } from "@heem/assets/icons";
+import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
+import {
+  defaultBarKeys,
+  kindIcons,
+  screenAreas,
+  sortIntoSections,
+  useNotifications,
+} from "@heem/screens";
+import {
+  ActionPanel,
+  Icon,
+  LauncherFoot,
+  type LauncherFootProps,
+  LauncherHead,
+  type LauncherResultGroup,
+  type LauncherResultRow,
+  LauncherResults,
+  type PanelAction,
+} from "@heem/ui";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  acknowledgeAction,
+  sendActed,
+  snoozeAction,
+} from "../screens/notificationActions";
+import {
+  type LauncherAction,
+  type LauncherContext,
+  type LauncherListView,
+  launcherActions,
+} from "./actions";
+import { GlassPanel, LauncherBackdrop } from "./glass";
+import { matchesCtrlHint } from "./keys";
+import { orderActions } from "./order";
+import type { LauncherUsage } from "./usage";
+import {
+  isRunningNow,
+  remainingLabel,
+  remainingMs,
+  useRunningTimers,
+} from "./useRunningTimers";
+
+// Opened again after this long, the launcher starts from its neutral state.
+const rememberMs = 60_000;
+
+type View = "home" | LauncherListView | "notification";
+
+export type LauncherViewProps = {
+  bridge: Bridge;
+  usage: LauncherUsage;
+  /** The launcher is the screen on show. */
+  active: boolean;
+  assistantName: string;
+  personName: string;
+  personAccent?: string;
+  /** A chip or an action chose an area of the shared screens. */
+  onOpenArea: (key: string) => void;
+  onOpenSettings: () => void;
+  onClose: () => void;
+};
+
+/** One thing the highlighted row can do. The first one is the main action (Enter). */
+type RowAction = {
+  id: string;
+  label: string;
+  keyHint?: string;
+  disabled?: boolean;
+  run: () => void;
+};
+
+type Entry = { row: LauncherResultRow; actions: RowAction[] };
+type EntryGroup = { label?: string; entries: Entry[] };
+
+const enterHint = "↵";
+
+const viewHints: Record<View, LauncherFootProps["hints"]> = {
+  home: [
+    { keys: enterHint, label: "Open" },
+    { keys: ["Ctrl", "K"], label: "Actions" },
+    { keys: "Esc", label: "Close" },
+  ],
+  notifications: [
+    { keys: enterHint, label: "Open" },
+    { keys: ["Ctrl", "K"], label: "Actions" },
+    { keys: "Esc", label: "Back" },
+  ],
+  timers: [{ keys: "Esc", label: "Back" }],
+  notification: [
+    { keys: ["Ctrl", "D"], label: "Done" },
+    { keys: ["Ctrl", "L"], label: "Later" },
+    { keys: "Esc", label: "Back" },
+  ],
+};
+
+const placeholders: Record<View, string> = {
+  home: "Search commands and views",
+  notifications: "Search notifications",
+  timers: "Search timers",
+  notification: "Search notifications",
+};
+
+const timerWords = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" };
+
+function timerRow(
+  item: HouseholdTimer,
+  now: number,
+  withTime: boolean,
+): LauncherResultRow {
+  const left = remainingMs(item, now);
+  return {
+    id: `timer:${item.timer.timer_id}`,
+    icon: Timer,
+    title: item.timer.label || timerWords[item.timer.kind],
+    description:
+      item.state === "paused"
+        ? "Paused"
+        : item.state === "ringing"
+          ? "Ringing"
+          : item.state === "done"
+            ? "Done"
+            : undefined,
+    time: withTime && item.state !== "done" ? remainingLabel(left) : undefined,
+  };
+}
+
+function matches(words: string, ...texts: string[]): boolean {
+  const query = words.trim().toLowerCase();
+  return (
+    query === "" || texts.some((text) => text.toLowerCase().includes(query))
+  );
+}
+
+/**
+ * The launcher: the search line with the chips, the list of what is running
+ * and of every action, the notification centre and the timers, in a clear
+ * glass window. The keyboard stays in the search line.
+ */
+export function LauncherView({
+  bridge,
+  usage,
+  active,
+  assistantName,
+  personName,
+  personAccent,
+  onOpenArea,
+  onOpenSettings,
+  onClose,
+}: LauncherViewProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const closedAt = useRef<number | undefined>(undefined);
+  const [view, setView] = useState<View>("home");
+  const [query, setQuery] = useState("");
+  const [highlightedId, setHighlightedId] = useState<string | undefined>();
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [readingId, setReadingId] = useState<string | undefined>();
+  const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
+  const notifications = useNotifications(bridge);
+  const { timers, now } = useRunningTimers(bridge, active);
+
+  const focusLine = () =>
+    root.current
+      ?.querySelector<HTMLInputElement>("[data-launcher-head] input")
+      ?.focus();
+
+  const refreshScores = () => {
+    usage
+      .scores()
+      .then(setScores)
+      .catch((error) => console.warn("launcher: could not read use", error));
+  };
+
+  // Opened: the neutral state after a minute away, the use read again and the
+  // keyboard in the search line. Closed: the time is noted.
+  useEffect(() => {
+    if (!active) {
+      closedAt.current = Date.now();
+      return;
+    }
+    const away = closedAt.current;
+    if (away !== undefined && Date.now() - away > rememberMs) {
+      setView("home");
+      setQuery("");
+      setHighlightedId(undefined);
+      setPanelOpen(false);
+      setReadingId(undefined);
+    }
+    refreshScores();
+    focusLine();
+  }, [active]);
+
+  const showView = (next: View) => {
+    setView(next);
+    setQuery("");
+    setHighlightedId(undefined);
+    setPanelOpen(false);
+  };
+
+  const context: LauncherContext = {
+    openView: showView,
+    openArea: onOpenArea,
+    openSettings: onOpenSettings,
+    assistantName,
+  };
+
+  const runAction = (action: LauncherAction) => {
+    usage
+      .used(action.name)
+      .then(refreshScores)
+      .catch((error) => console.warn("launcher: could not note use", error));
+    action.run(context);
+  };
+
+  const notificationActions = (
+    notification: Notification,
+    reading: boolean,
+  ): RowAction[] => {
+    const leave = () => {
+      if (reading) showView("notifications");
+    };
+    return [
+      ...(reading
+        ? []
+        : [
+            {
+              id: "open",
+              label: "Open",
+              keyHint: enterHint,
+              run: () => {
+                setReadingId(notification.notification_id);
+                setView("notification");
+                setQuery("");
+                setPanelOpen(false);
+              },
+            },
+          ]),
+      {
+        id: "acknowledge",
+        label: "Acknowledge",
+        keyHint: "Ctrl D",
+        // A question that needs an answer cannot be acknowledged.
+        disabled: notification.needs_answer,
+        run: () => {
+          sendActed(bridge, notification.notification_id, acknowledgeAction);
+          leave();
+        },
+      },
+      {
+        id: "snooze",
+        label: "Snooze until tomorrow morning",
+        keyHint: "Ctrl L",
+        run: () => {
+          sendActed(bridge, notification.notification_id, snoozeAction);
+          leave();
+        },
+      },
+    ];
+  };
+
+  // The rows of the open view.
+  const buildGroups = (): EntryGroup[] => {
+    if (view === "notifications") {
+      const sections = sortIntoSections(notifications, now, "");
+      const row = (notification: Notification): Entry => ({
+        row: {
+          id: notification.notification_id,
+          icon: kindIcons[notification.kind],
+          title: notification.title,
+          description: notification.source_name,
+        },
+        actions: notificationActions(notification, false),
+      });
+      const keep = (list: Notification[]) =>
+        list
+          .filter((notification) =>
+            matches(query, notification.title, notification.source_name),
+          )
+          .map(row);
+      return [
+        { label: "Needs attention", entries: keep(sections.needsAttention) },
+        { label: "Being worked on", entries: keep(sections.beingWorkedOn) },
+        {
+          label: "Settled",
+          entries: keep(sections.settled.flatMap((day) => day.notifications)),
+        },
+      ];
+    }
+    if (view === "timers") {
+      return [
+        {
+          entries: timers
+            .filter((item) =>
+              matches(query, item.timer.label, timerWords[item.timer.kind]),
+            )
+            .map((item) => ({
+              row: timerRow(item, now, true),
+              actions: [],
+            })),
+        },
+      ];
+    }
+    if (view === "notification") return [];
+    // Home.
+    const ordered = orderActions(launcherActions(assistantName), scores, query);
+    const groups: EntryGroup[] = [];
+    if (query.trim() === "") {
+      groups.push({
+        label: "Running now",
+        entries: timers.filter(isRunningNow).map((item) => ({
+          row: timerRow(item, now, true),
+          actions: [
+            {
+              id: "open",
+              label: "Show timers",
+              keyHint: enterHint,
+              run: () => showView("timers"),
+            },
+          ],
+        })),
+      });
+    }
+    if (ordered.length === 0) {
+      groups.push({
+        entries: [
+          {
+            row: { id: "ask", icon: Sparkle, title: `Ask ${assistantName}` },
+            actions: [
+              {
+                id: "open",
+                label: `Ask ${assistantName}`,
+                keyHint: enterHint,
+                run: () => onOpenArea("assistant"),
+              },
+            ],
+          },
+        ],
+      });
+    } else {
+      groups.push({
+        label: query.trim() === "" ? "All actions, most used first" : undefined,
+        entries: ordered.map((action) => ({
+          row: {
+            id: action.name,
+            icon: action.icon,
+            title: action.title,
+            keys: action.keys?.split(" "),
+          },
+          actions: [
+            {
+              id: "open",
+              label: "Run",
+              keyHint: enterHint,
+              run: () => runAction(action),
+            },
+          ],
+        })),
+      });
+    }
+    return groups;
+  };
+
+  const groups = buildGroups();
+  const flat = groups.flatMap((group) => group.entries);
+  const reading = readingId
+    ? notifications.find(
+        (notification) => notification.notification_id === readingId,
+      )
+    : undefined;
+  const currentId =
+    flat.find((entry) => entry.row.id === highlightedId)?.row.id ??
+    flat[0]?.row.id;
+  const currentEntry: { actions: RowAction[] } | undefined =
+    view === "notification"
+      ? reading
+        ? { actions: notificationActions(reading, true) }
+        : undefined
+      : flat.find((entry) => entry.row.id === currentId);
+  const panelActions: PanelAction[] = (currentEntry?.actions ?? []).map(
+    (action) => ({
+      id: action.id,
+      label: action.label,
+      keyHint: action.keyHint,
+      disabled: action.disabled,
+    }),
+  );
+
+  const resultGroups: LauncherResultGroup[] = groups.map((group) => ({
+    label: group.label,
+    rows: group.entries.map((entry) => entry.row),
+  }));
+
+  const closePanel = () => {
+    setPanelOpen(false);
+    focusLine();
+  };
+
+  const chooseFromPanel = (id: string) => {
+    currentEntry?.actions.find((action) => action.id === id)?.run();
+  };
+
+  // Esc with no words: one view back, then the launcher closes.
+  const back = () => {
+    if (view === "notification") showView("notifications");
+    else if (view !== "home") showView("home");
+    else onClose();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (panelOpen || event.defaultPrevented) return;
+    const inLine = event.target instanceof HTMLInputElement;
+    if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (panelActions.length > 0) setPanelOpen(true);
+      return;
+    }
+    if (event.ctrlKey) {
+      const action = currentEntry?.actions.find(
+        (one) =>
+          !one.disabled &&
+          one.keyHint !== undefined &&
+          matchesCtrlHint(one.keyHint, event),
+      );
+      if (action) {
+        event.preventDefault();
+        action.run();
+      }
+      return;
+    }
+    if (!inLine) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const at = flat.findIndex((entry) => entry.row.id === currentId);
+      const next = Math.min(
+        flat.length - 1,
+        Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)),
+      );
+      setHighlightedId(flat[next]?.row.id);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      currentEntry?.actions[0]?.run();
+    }
+  };
+
+  const chips = defaultBarKeys.flatMap((key) => {
+    const area = screenAreas.find((one) => one.key === key);
+    return area
+      ? [
+          {
+            id: area.key,
+            name: area.label,
+            icon: <Icon icon={area.icon} />,
+            placeholder: `Open ${area.label}`,
+          },
+        ]
+      : [];
+  });
+
+  const emptyWords =
+    view === "notifications"
+      ? "No notifications."
+      : view === "timers"
+        ? "No timers."
+        : undefined;
+  const nothingToShow = view !== "home" && flat.length === 0;
+
+  let body: ReactNode;
+  if (view === "notification") {
+    body = (
+      <div className="max-h-[360px] min-h-[0] flex-1 overflow-y-auto px-5 py-3">
+        {reading ? (
+          <>
+            <div className="type-heading text-text">{reading.title}</div>
+            <div className="type-caption mt-1 text-text-2">
+              {reading.source_name}
+            </div>
+            <p className="type-body mt-3 whitespace-pre-wrap text-text">
+              {reading.body}
+            </p>
+          </>
+        ) : (
+          <p className="type-body text-text-2">This notification is gone.</p>
+        )}
+      </div>
+    );
+  } else {
+    body = (
+      <LauncherResults
+        groups={resultGroups}
+        highlightedId={currentId}
+        query={query}
+        dense={view === "notifications"}
+        enterHint={view !== "timers"}
+        empty={
+          nothingToShow
+            ? query.trim() === ""
+              ? emptyWords
+              : `Nothing matches “${query.trim()}”.`
+            : undefined
+        }
+        onChoose={(id) => {
+          flat.find((entry) => entry.row.id === id)?.actions[0]?.run();
+          focusLine();
+        }}
+        className="max-h-[360px]"
+      />
+    );
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the search line and its list are caught where they bubble up
+    <div
+      ref={root}
+      className="compact relative flex min-h-screen justify-center px-4 pt-[12vh]"
+      onKeyDown={onKeyDown}
+    >
+      <LauncherBackdrop />
+      <div className="relative h-fit w-[440px] max-w-full">
+        <GlassPanel className="flex w-full flex-col overflow-hidden rounded-xl">
+          <LauncherHead
+            areas={chips}
+            placeholder={placeholders[view]}
+            value={query}
+            onValueChange={(words) => {
+              setQuery(words);
+              setHighlightedId(undefined);
+            }}
+            area={null}
+            onAreaChange={(id) => {
+              if (id === "settings") onOpenSettings();
+              else if (id !== null) onOpenArea(id);
+            }}
+            onAllChosen={() => {
+              // QUESTION 81: what the All chip opens is not decided.
+            }}
+            onClose={back}
+          />
+          {body}
+          <LauncherFoot
+            person={{
+              name: personName,
+              initial: personName.trim().slice(0, 1).toUpperCase(),
+              accentClass: `accent-${personAccent ?? "tide"}`,
+            }}
+            hints={viewHints[view]}
+          />
+        </GlassPanel>
+        {panelOpen && panelActions.length > 0 ? (
+          <ActionPanel
+            groups={[{ actions: panelActions }]}
+            fallback="no-blur"
+            focusOnOpen
+            onChoose={chooseFromPanel}
+            onClose={closePanel}
+            className="absolute right-2 bottom-14 z-10"
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -38,6 +38,8 @@ export type DesktopScreensProps = {
   startArea?: string;
   /** Called when the person asks for Settings from the sheet or the side bar. */
   onOpenSettings?: () => void;
+  /** Open this area now. A new `at` asks again for the same key. */
+  areaRequest?: { key: string; at: number };
 };
 
 const accents = [
@@ -63,8 +65,13 @@ export function DesktopScreens({
   bridge,
   startArea = "overview",
   onOpenSettings,
+  areaRequest,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
+  // The launcher asked for an area.
+  useEffect(() => {
+    if (areaRequest) setOpenKey(areaRequest.key);
+  }, [areaRequest]);
   const [barKeys, setBarKeys] = useState(defaultBarKeys);
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
