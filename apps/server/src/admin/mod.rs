@@ -2,6 +2,7 @@
 //! device to [`Admin::handle`]; each area adds its arm and its own file.
 
 mod assistants;
+mod clipboard;
 mod codes;
 mod devices;
 mod favourites;
@@ -36,6 +37,7 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
+use crate::clipboard::ClipboardService;
 use crate::connection::Registry;
 use crate::conversation::AiProviders;
 use crate::db::Database;
@@ -93,6 +95,8 @@ pub struct Admin {
     /// The timer service, set once it is built. Until then the timers read is
     /// refused.
     timers: OnceLock<Arc<TimerService>>,
+    /// The clipboard service, set once it is built.
+    clipboard: OnceLock<Arc<ClipboardService>>,
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
@@ -129,6 +133,7 @@ impl Admin {
             voices: Mutex::new(Vec::new()),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
+            clipboard: OnceLock::new(),
             voice_loader: Mutex::new(None),
             vault,
             feedback,
@@ -145,6 +150,11 @@ impl Admin {
     /// Give the admin the timer service. Only the first call counts.
     pub fn set_timers(&self, timers: Arc<TimerService>) {
         let _ = self.timers.set(timers);
+    }
+
+    /// Give the admin the clipboard service. Only the first call counts.
+    pub fn set_clipboard(&self, clipboard: Arc<ClipboardService>) {
+        let _ = self.clipboard.set(clipboard);
     }
 
     /// Handle an admin message. `false` means it is not one.
@@ -189,6 +199,9 @@ impl Admin {
             "admin_link.create" => self.handle_quick_link(actor, envelope),
             "timers.household_read" => self.handle_timers(actor, envelope),
             "lists.household_read" => self.handle_lists(actor, envelope),
+            "clipboard.retention_read" | "clipboard.retention_write" => {
+                self.handle_clipboard(actor, envelope)
+            }
             _ => Ok(false),
         }
     }

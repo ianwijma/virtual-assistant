@@ -12,6 +12,7 @@ use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
+use heem_protocol::clipboard::ClipboardSearch;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -558,6 +559,11 @@ impl Session {
                     self.on_sign_in_invite(re, invite)?;
                 }
             }
+            ClipboardSearch::TYPE => {
+                if let Some(Ok(search)) = envelope.decode::<ClipboardSearch>() {
+                    self.on_clipboard_search(re, search);
+                }
+            }
             ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
@@ -812,6 +818,21 @@ impl Session {
             self.state
                 .speaker_reports
                 .on_wrong_match(&principal.device, self.connection, chip);
+        }
+    }
+
+    /// Search the signed-in person's own copy history.
+    fn on_clipboard_search(&mut self, re: MessageId, search: ClipboardSearch) {
+        let Some(person) = self.principal.as_ref().and_then(|p| p.person.clone()) else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        match self.state.clipboard.search(&person, search) {
+            Ok(found) => self.reply(re, &found),
+            Err(error) => {
+                tracing::warn!("a clipboard search failed: {error}");
+                self.deny(re, "the clipboard cannot be searched");
+            }
         }
     }
 
