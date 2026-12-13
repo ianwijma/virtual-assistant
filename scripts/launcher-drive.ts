@@ -529,9 +529,22 @@ async function main() {
         throw new Error(
           `the display focus is on "${focusedWindowName()}", not the launcher`,
         );
-      captureDisplay("launcher-window");
       await switchTo("launcher");
-      return `${note}; main page focus ${main.focus}`;
+      // Centred on the 1440x900 display (the panel-less work area).
+      const rect = await wd<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      }>("GET", session("/window/rect"));
+      const wantX = (1440 - rect.width) / 2;
+      const wantY = (900 - rect.height) / 2;
+      if (Math.abs(rect.x - wantX) > 4 || Math.abs(rect.y - wantY) > 4)
+        throw new Error(
+          `the launcher is not centred: ${JSON.stringify(rect)}, wanted x ${wantX} y ${wantY}`,
+        );
+      captureDisplay("launcher-window");
+      return `${note}; main page focus ${main.focus}; centred at ${rect.x},${rect.y} ${rect.width}x${rect.height}`;
     },
   );
 

@@ -159,18 +159,23 @@ fn bring_launcher_forward(app: &AppHandle) {
         let _ = window.hide();
         return;
     }
-    // Shown first: a window manager places a window when it is mapped, and
-    // a position set while hidden is lost then.
+    // Placed before and after it is shown: a window manager may place a
+    // window itself when it is mapped, and ignore a position set while it
+    // was hidden.
+    let centre = |window: &tauri::WebviewWindow| {
+        if let Ok(pointer) = app.cursor_position()
+            && let Ok(Some(monitor)) = app.monitor_from_point(pointer.x, pointer.y)
+            && let Ok(size) = window.outer_size()
+        {
+            let area = monitor.work_area();
+            let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
+            let y = area.position.y + (area.size.height as i32 - size.height as i32) / 2;
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
+    };
+    centre(&window);
     let _ = window.show();
-    if let Ok(pointer) = app.cursor_position()
-        && let Ok(Some(monitor)) = app.monitor_from_point(pointer.x, pointer.y)
-        && let Ok(size) = window.outer_size()
-    {
-        let area = monitor.work_area();
-        let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
-        let y = area.position.y + (area.size.height as i32 - size.height as i32) / 2;
-        let _ = window.set_position(PhysicalPosition::new(x, y));
-    }
+    centre(&window);
     let _ = window.set_focus();
     if let Err(error) = app.emit_to(LAUNCHER_WINDOW, LAUNCHER_OPEN_EVENT, ()) {
         eprintln!("heem: could not tell the page to open the launcher: {error}");
