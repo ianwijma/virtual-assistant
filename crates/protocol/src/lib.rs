@@ -13,6 +13,7 @@ mod envelope;
 pub mod favourites;
 pub mod figure;
 pub mod figure_files;
+pub mod glance;
 pub mod health;
 pub mod ids;
 pub mod layouts;
