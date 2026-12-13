@@ -2639,6 +2639,14 @@ export type DeviceLayoutsChanged = {
  */
 screen: string, };
 
+export type DeviceNotificationsRead = Record<string, never>;
+
+export type DeviceNotifications = { 
+/**
+ * The notifications.
+ */
+notifications: Array<Notification>, };
+
 export type DevicePerson = { 
 /**
  * The id of the person.
@@ -3170,6 +3178,8 @@ export type Messages = {
   "device_copy.layout_read": DeviceLayoutRead,
   "device_copy.layout": DeviceLayout,
   "device_copy.layouts_changed": DeviceLayoutsChanged,
+  "device_copy.notifications_read": DeviceNotificationsRead,
+  "device_copy.notifications": DeviceNotifications,
   "device_copy.people_read": DevicePeopleRead,
   "device_copy.people": DevicePeople,
   "device_copy.person_photo_read": DevicePersonPhotoRead,

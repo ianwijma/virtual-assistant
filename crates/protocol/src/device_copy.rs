@@ -11,6 +11,7 @@ use crate::admin::SettingOwner;
 use crate::envelope::Message;
 use crate::ids::{AssistantId, DeviceId, PersonId, Version};
 use crate::lists::HouseholdList;
+use crate::notifications::Notification;
 use crate::timers::HouseholdTimer;
 
 // ---------------------------------------------------------------------------
@@ -318,6 +319,31 @@ impl Message for DeviceLayoutsChanged {
 }
 
 // ---------------------------------------------------------------------------
+// Notifications.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the notifications delivered to the device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceNotificationsRead {}
+
+impl Message for DeviceNotificationsRead {
+    const TYPE: &'static str = "device_copy.notifications_read";
+}
+
+/// Core to page: the notifications delivered to the device, the oldest arrival
+/// first, as the server last told them. Answers `device_copy.notifications_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceNotifications {
+    /// The notifications.
+    pub notifications: Vec<Notification>,
+}
+
+impl Message for DeviceNotifications {
+    const TYPE: &'static str = "device_copy.notifications";
+}
+
+// ---------------------------------------------------------------------------
 // People and their photos.
 // ---------------------------------------------------------------------------
 
@@ -581,6 +607,35 @@ mod tests {
             }],
         };
         round_trip(message);
+    }
+
+    #[test]
+    fn notifications_messages_round_trip() {
+        use crate::notifications::{NotificationId, NotificationKind, NotificationOwner, Section};
+
+        round_trip(DeviceNotificationsRead {});
+        round_trip(DeviceNotifications {
+            notifications: vec![Notification {
+                notification_id: NotificationId("n1".into()),
+                owner: NotificationOwner::Household,
+                kind: NotificationKind::Notification,
+                source_name: "assistant".into(),
+                title: "Hello".into(),
+                body: "World".into(),
+                arrived_at: Timestamp(5),
+                section: Section::NeedsAttention,
+                needs_answer: false,
+                seen_by: vec![],
+                snoozed_until: None,
+                answer_text: None,
+                forwarded_from: None,
+                waiting_for_source: false,
+                timer_ring: None,
+            }],
+        });
+        round_trip(DeviceNotifications {
+            notifications: vec![],
+        });
     }
 
     #[test]
