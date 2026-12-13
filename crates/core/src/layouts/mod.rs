@@ -147,16 +147,22 @@ impl Layouts {
 }
 
 /// Whether a layout has the shape of A2UI 1.0 messages: a non-empty array of
-/// objects, each at version "1.0" with exactly one message key, and at least
-/// one `createSurface`.
+/// objects, each with exactly the keys `version` ("1.0") and one known
+/// message kind, and at least one `createSurface`.
 fn has_layout_shape(layout: &serde_json::Value) -> bool {
-    const KINDS: [&str; 3] = ["createSurface", "updateComponents", "updateDataModel"];
+    const KINDS: [&str; 4] = [
+        "createSurface",
+        "updateComponents",
+        "updateDataModel",
+        "deleteSurface",
+    ];
     let Some(messages) = layout.as_array().filter(|messages| !messages.is_empty()) else {
         return false;
     };
     let every_message_fits = messages.iter().all(|message| {
         message.as_object().is_some_and(|object| {
-            object.get("version").and_then(|version| version.as_str()) == Some("1.0")
+            object.len() == 2
+                && object.get("version").and_then(|version| version.as_str()) == Some("1.0")
                 && KINDS
                     .iter()
                     .filter(|kind| object.contains_key(**kind))
@@ -229,6 +235,23 @@ mod tests {
         only_created.a2ui_layout =
             serde_json::json!([{"version": "1.0", "createSurface": {"surfaceId": "s"}}]);
         assert!(!layouts.on_update(only_created));
+    }
+
+    #[test]
+    fn message_with_a_sibling_key_is_not_kept() {
+        let layouts = Layouts::in_memory();
+        let mut sneaky = update("timers", 2, 1);
+        sneaky.a2ui_layout = serde_json::json!([
+            {"version": "1.0", "createSurface": {"surfaceId": "s"}},
+            {"version": "1.0", "updateComponents": {
+                "surfaceId": "s",
+                "components": [{"id": "root", "component": "Note"}]
+            }, "messages": [{"version": "1.0", "updateComponents": {
+                "surfaceId": "s",
+                "components": [{"id": "root", "component": "NoSuchThing"}]
+            }}]}
+        ]);
+        assert!(!layouts.on_update(sneaky));
     }
 
     #[test]

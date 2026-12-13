@@ -290,6 +290,112 @@ test("a createSurface with an inline unknown root draws the bundled one", async 
   await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
 });
 
+test("a message with a sibling messages array draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "timers",
+            catalogId: "heem.local:catalog/1",
+          },
+        },
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "timers",
+            components: [{ id: "root", component: "Note", text: "hi" }],
+          },
+          messages: [
+            {
+              version: "1.0",
+              updateComponents: {
+                surfaceId: "timers",
+                components: [{ id: "root", component: "NoSuchThing" }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
+test("an unknown root that reaches rendering raises a layout error", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const onLayoutError = vi.fn();
+  render(
+    <ReducedMotionProvider reduced>
+      <A2uiScreen
+        skipStaticCheck
+        onLayoutError={onLayoutError}
+        dataModel={{}}
+        layout={[
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "s",
+              catalogId: "heem.local:catalog/1",
+            },
+          },
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId: "s",
+              components: [{ id: "root", component: "NoSuchThing" }],
+            },
+          },
+        ]}
+      />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(onLayoutError).toHaveBeenCalled());
+});
+
+test("both bundled layouts with empty data draw, with no error", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const cases = [
+    { name: "timers", data: { timers: [], alarms: [] } },
+    {
+      name: "lists",
+      data: {
+        people: [],
+        lists: { household: [], private: [], long_rows: [] },
+      },
+    },
+  ];
+  for (const { name, data } of cases) {
+    const onLayoutError = vi.fn();
+    const view = render(
+      <ReducedMotionProvider reduced>
+        <A2uiScreen
+          layout={bundledLayouts[name]?.a2ui_layout ?? []}
+          dataModel={data}
+          onLayoutError={onLayoutError}
+        />
+      </ReducedMotionProvider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(view.container.firstElementChild?.firstElementChild).toBeTruthy();
+    expect(onLayoutError).not.toHaveBeenCalled();
+    view.unmount();
+  }
+  expect(
+    warn.mock.calls.filter((call) => String(call[0]).startsWith("A2UI layout")),
+  ).toEqual([]);
+});
+
 test("a valid layout from the server draws, with no fall-back", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const { bridge } = fakeBridge({

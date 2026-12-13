@@ -1,7 +1,14 @@
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
 import { type Catalog, MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
-import { Component, type ReactNode, useEffect, useMemo, useRef } from "react";
+import {
+  Component,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
+import { z } from "zod";
 import { heemCatalog } from "./catalog";
 
 /** One A2UI 1.0 message (createSurface, updateComponents, ...). */
@@ -16,7 +23,34 @@ export type A2uiScreenProps = {
   onAction?: (name: string, context: Record<string, unknown>) => void;
   /** The layout could not be processed or drawn. */
   onLayoutError?: () => void;
+  /** For tests only: skip the static check, so the outcome check is reached. */
+  skipStaticCheck?: boolean;
 };
+
+/** How long a surface may take to draw its first element before it counts as empty. */
+const SURFACE_SETTLE_MS = 100;
+
+const messageBody =z.record(z.unknown());
+/** An A2UI 1.0 message: the version and exactly one known kind, nothing else. */
+const messageSchema = z.union([
+  z.object({ version: z.literal("1.0"), createSurface: messageBody }).strict(),
+  z
+    .object({ version: z.literal("1.0"), updateComponents: messageBody })
+    .strict(),
+  z
+    .object({ version: z.literal("1.0"), updateDataModel: messageBody })
+    .strict(),
+  z.object({ version: z.literal("1.0"), deleteSurface: messageBody }).strict(),
+]);
+
+function checkShape(layout: readonly A2uiMessage[]) {
+  if (!Array.isArray(layout)) throw new Error("the layout is not a list");
+  for (const message of layout) {
+    if (!messageSchema.safeParse(message).success) {
+      throw new Error("a message of the layout has a wrong shape");
+    }
+  }
+}
 
 /** The id of the surface the layout creates. */
 function surfaceIdOf(layout: readonly A2uiMessage[]): string | undefined {
@@ -133,6 +167,7 @@ export function A2uiScreen({
   dataModel,
   onAction,
   onLayoutError,
+  skipStaticCheck,
 }: A2uiScreenProps) {
   const actionRef = useRef(onAction);
   actionRef.current = onAction;
@@ -143,9 +178,12 @@ export function A2uiScreen({
 
   const built = useMemo(() => {
     try {
+      if (!skipStaticCheck) checkShape(layout);
       const surfaceId = surfaceIdOf(layout);
       if (!surfaceId) throw new Error("the layout creates no surface");
-      checkComponentsKnown(layout, [basicCatalog, heemCatalog]);
+      if (!skipStaticCheck) {
+        checkComponentsKnown(layout, [basicCatalog, heemCatalog]);
+      }
       // The basic catalog is made of web components, which the React renderer also draws.
       const processor = new MessageProcessor<ReactCatalogComponent>(
         [
@@ -169,10 +207,24 @@ export function A2uiScreen({
       console.warn("A2UI layout was not accepted", error);
       return undefined;
     }
-  }, [layout]);
+  }, [layout, skipStaticCheck]);
 
   useEffect(() => {
     if (!built) errorRef.current?.();
+  }, [built]);
+
+  // The outcome check: a surface that drew no element at all failed.
+  const container = useRef<HTMLDivElement>(null);
+  // The surface fills in a little after it subscribes: look after that.
+  useEffect(() => {
+    if (!built) return;
+    const timer = setTimeout(() => {
+      if (container.current && !container.current.firstElementChild) {
+        console.warn("A2UI layout drew nothing");
+        errorRef.current?.();
+      }
+    }, SURFACE_SETTLE_MS);
+    return () => clearTimeout(timer);
   }, [built]);
 
   const applied = useRef(dataModel);
@@ -191,7 +243,10 @@ export function A2uiScreen({
   // The basic catalog draws a caption in italics. Ours is a small label in
   // capitals, as the design's section labels are.
   return (
-    <div className="contents [&_.a2ui-text-caption]:type-caption [&_.a2ui-text-caption]:tracking-[.04em] [&_.a2ui-text-caption]:text-text-2 [&_.a2ui-text-caption]:uppercase [&_.a2ui-text-caption_em]:not-italic">
+    <div
+      ref={container}
+      className="contents [&_.a2ui-text-caption]:type-caption [&_.a2ui-text-caption]:tracking-[.04em] [&_.a2ui-text-caption]:text-text-2 [&_.a2ui-text-caption]:uppercase [&_.a2ui-text-caption_em]:not-italic"
+    >
       <DrawGuard
         key={surfaceKeyOf(built.surface)}
         onError={() => errorRef.current?.()}
