@@ -9,7 +9,8 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, device_copy, devices, enrolment,
     favourites, figure, figure_files, health, ids, layouts, lists, notifications, people,
-    permission, reference, rooms, session, setup, signin, speaker, sync, timers, voice,
+    permission, reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers,
+    voice,
 };
 
 const HEADER: &str = "\
@@ -336,6 +337,11 @@ pub fn protocol_ts() -> String {
     o.message::<timers::HouseholdTimersRead>();
     o.plain::<timers::HouseholdTimer>();
     o.message::<timers::HouseholdTimers>();
+    o.message::<timer_commands::TimerPause>();
+    o.message::<timer_commands::TimerResume>();
+    o.message::<timer_commands::TimerExtend>();
+    o.message::<timer_commands::TimerCancel>();
+    o.message::<timer_commands::TimerRestart>();
     o.message::<admin::SignInLink>();
     // Device copy.
     o.message::<device_copy::DeviceIdentityRead>();

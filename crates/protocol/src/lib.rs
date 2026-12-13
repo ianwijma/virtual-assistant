@@ -27,6 +27,7 @@ pub mod setup;
 pub mod signin;
 pub mod speaker;
 pub mod sync;
+pub mod timer_commands;
 pub mod timers;
 pub mod typescript;
 pub mod voice;
