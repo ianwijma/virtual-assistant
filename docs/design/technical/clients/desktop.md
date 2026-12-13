@@ -52,12 +52,17 @@ other screens. It has its own sizes.
   a preview. The launcher keeps several kinds of view, so that a later
   feature can use the one that fits it.
 - **Density.** It uses the compact density.
+- **Lists** show from the device's synced copy. The message that reads
+  lists from that copy is added by the Timer and list messages thread, in
+  a small pull request of its own. Lists in the launcher follow in a pull
+  request after the Launcher's first one.
 
 ### Chips
 
 Under the search field is a row of chips: the person's four areas and
 "All". A chip opens its area. Tab moves to the next chip and Shift with
-Tab to the one before. The four areas are set on this device.
+Tab to the one before. The four areas are set on this device. "All" opens
+every area, as in the all-areas sheet, shown inside the launcher.
 
 An area can have a shortcut of its own, which opens the launcher already
 in that area.
@@ -118,6 +123,8 @@ item. A new feature adds commands, and they can be bound at once.
 
 - **A global shortcut** opens the launcher, an area, or runs a command
   from anywhere. A person can bind any command to one.
+- **Ctrl and Space open the launcher at first,** until the person changes
+  the key.
 - **A shortcut is always two or more keys together,** such as Ctrl, Shift
   and N. A single key cannot be one, since it would be typed into the
   search field.
@@ -529,20 +536,6 @@ are not gates.
   `heem-client --toggle-microphone` with a Copy button and the line "Add
   this command as a shortcut in your desktop's keyboard settings. Each
   press turns the microphone on or off."
-- Which chips does the launcher show? Decision 283 and the desktop design
-  say the person's four pinned areas and All. The newer launcher head page
-  draws Clipboard, Timers, Lists, Notifications and All. The Launcher is
-  built with the four pinned areas. Drawn on [the launcher head
-  page](../../visual/components/composed/launcher-head.html).
-- Which global key opens the launcher at first? No document sets one;
-  Alt+Space is only drawn on the listening settings page.
-  Suggested answer: Alt+Space, until the person changes it.
-- The Launcher package shows lists from the device's synced copy, but no
-  message reads lists from that copy yet. Do lists in the launcher wait
-  for that message?
-  Suggested answer: Yes. The Timer and list messages thread adds the
-  message in a small pull request of its own, and lists in the launcher
-  follow in a pull request after the Launcher's first one.
 - Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
