@@ -197,7 +197,9 @@ and [the kick-off](docs/implementation-kickoff.md) gives the rules. The
 layout is in [repository](docs/design/technical/repository.md).
 
 Every thread keeps its own part up to date on the Heem Build Plan page,
-when its pull request is ready and again when it is merged. See
+when its pull request is ready and again when it is merged. The page is
+on the owner's Personal Artifacts server, updated with the `pa` tool.
+The old claude.ai page is retired: never read or update it. See
 [the build plan page](docs/implementation-kickoff.md#the-build-plan-page).
 
 ### The checks

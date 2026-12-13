@@ -16,7 +16,7 @@ use crate::storage::DeviceStore;
 use crate::storage::launcher_action_uses as uses;
 
 /// The global key that opens the launcher.
-// Decision 1565: Ctrl+Space at first, until the person changes the key.
+// Decision 1566: Ctrl+Space at first, until the person changes the key.
 pub const LAUNCHER_OPEN_KEY: &str = "Ctrl+Space";
 
 /// The event the page hears when the launcher was asked to open.
