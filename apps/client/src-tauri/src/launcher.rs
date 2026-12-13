@@ -85,6 +85,9 @@ const LAUNCHER_PAGE: &str = "index.html?window=launcher";
 // The wide size is not drawn on any approved page yet, so it has no constant.
 pub const LAUNCHER_NARROW_SIZE: (f64, f64) = (440.0, 500.0);
 
+/// The height the launcher window is built with, shorter than any view of it.
+const LAUNCHER_BUILD_HEIGHT: f64 = 200.0;
+
 /// What the launcher asks of the main window.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -103,7 +106,7 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     let window =
         WebviewWindowBuilder::new(app, LAUNCHER_WINDOW, WebviewUrl::App(LAUNCHER_PAGE.into()))
             .title("Heem launcher")
-            .inner_size(width, height)
+            .inner_size(width, LAUNCHER_BUILD_HEIGHT)
             .visible(false)
             .decorations(false)
             .transparent(true)
@@ -111,6 +114,9 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
             .skip_taskbar(true)
             .resizable(false)
             .build()?;
+    // The page cannot get shorter than the window was built, so it is built
+    // short and grown here.
+    window.set_size(LogicalSize::new(width, height))?;
     // Losing the focus closes the launcher: the page decides (the settings with
     // unsaved changes ask first) and calls `launcher_hide`.
     let lost = window.clone();
@@ -226,8 +232,9 @@ pub fn launcher_set_size(app: AppHandle, width: f64, height: f64) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
+    let size = LogicalSize::new(width, height);
     let _ = window.set_resizable(true);
-    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_size(size);
     let _ = window.set_resizable(false);
     if let Ok(Some(monitor)) = window.current_monitor() {
         let scale = monitor.scale_factor();

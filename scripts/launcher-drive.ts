@@ -593,10 +593,24 @@ async function main() {
           narrow.width + 100,
         10,
       );
-      const wide = await wd<{ width: number; height: number }>(
-        "GET",
-        session("/window/rect"),
-      );
+      await sleep(700);
+      const wide = await wd<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      }>("GET", session("/window/rect"));
+      if (wide.width !== 930 || wide.height !== 460)
+        throw new Error(
+          `the settings window is not 930x460: ${JSON.stringify(wide)}`,
+        );
+      if (
+        Math.abs(wide.x - (1440 - 930) / 2) > 4 ||
+        Math.abs(wide.y - (900 - 460) / 2) > 4
+      )
+        throw new Error(
+          `the settings window is not centred: ${JSON.stringify(wide)}`,
+        );
       if (!launcherMapped()) throw new Error("the launcher window hid");
       const main = await pageState("main");
       if ((await bodyText()).includes("Density"))
@@ -625,8 +639,26 @@ async function main() {
         600,
       10,
     );
+    await sleep(700);
+    const back = await wd<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>("GET", session("/window/rect"));
+    if (back.width !== 440 || back.height !== 500)
+      throw new Error(
+        `the list window is not 440x500: ${JSON.stringify(back)}`,
+      );
+    if (
+      Math.abs(back.x - (1440 - 440) / 2) > 4 ||
+      Math.abs(back.y - (900 - 500) / 2) > 4
+    )
+      throw new Error(
+        `the list window is not centred: ${JSON.stringify(back)}`,
+      );
     if (!launcherMapped()) throw new Error("Esc hid the launcher window");
-    return "list shown, window narrow again";
+    return `list shown, window ${back.width}x${back.height} at ${back.x},${back.y}`;
   });
   await clearWords();
 
