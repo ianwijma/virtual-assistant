@@ -5,9 +5,13 @@
 //! own.
 
 mod admin;
+mod login_code;
 mod store;
 #[cfg(test)]
+mod testing;
+#[cfg(test)]
 mod tests;
+mod watch;
 
 use std::sync::{Arc, Mutex};
 
@@ -16,6 +20,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
+use heem_protocol::email::{EmailLoginCode, EmailLoginCodeGet};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -61,10 +66,8 @@ pub struct EmailService {
     vault: Vault,
     registry: Arc<Registry>,
     /// Where the notification of a new email is posted.
-    #[allow(dead_code)]
     notifications: Arc<NotificationService>,
     /// Summaries and login codes.
-    #[allow(dead_code)]
     ai: Arc<dyn EmailAi>,
     ids: Mutex<MessageIds>,
 }
@@ -95,6 +98,24 @@ impl EmailService {
         match envelope.kind.as_str() {
             "email.mailboxes.list" | "email.mailbox.set" | "email.mailbox.remove" => {
                 self.handle_mailboxes(actor, envelope)
+            }
+            "email.login_code.get" => {
+                let Some(message) = self.decode::<EmailLoginCodeGet>(envelope) else {
+                    return Ok(true);
+                };
+                let login_code = match &actor.person {
+                    Some(person) => self.login_code(person, &message.notification_id).await,
+                    None => None,
+                };
+                self.reply(
+                    actor,
+                    envelope.id,
+                    &EmailLoginCode {
+                        notification_id: message.notification_id,
+                        login_code,
+                    },
+                );
+                Ok(true)
             }
             _ => Ok(false),
         }

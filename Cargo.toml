@@ -48,6 +48,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = { version = "2.9.0", features = ["from-directory"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.3"

@@ -2,17 +2,21 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::email::{
-    EmailMailboxSet, EmailMailboxesList, EmailNotificationLevel, ImapSecurity, SmtpSecurity,
+    EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList, EmailNotificationLevel, ImapSecurity,
+    SmtpSecurity,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::{Notification, NotificationOwner};
 use heem_protocol::{Envelope, Message, MessageId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use super::{EmailService, NoEmailAi, app_password_name};
+use super::testing::FakeImap;
+use super::{EmailAi, EmailService, NoEmailAi, app_password_name};
 use crate::connection::{Command, Registry};
 use crate::db::Database;
 use crate::notifications::{DeviceSender, NotificationService};
@@ -26,8 +30,26 @@ impl DeviceSender for NoDevices {
     fn send(&self, _device: &DeviceId, _envelope: Envelope) {}
 }
 
+/// An AI with fixed answers.
+struct FakeAi {
+    summary: Option<String>,
+    login_code: Option<String>,
+}
+
+#[async_trait]
+impl EmailAi for FakeAi {
+    async fn summarise(&self, _email_text: &str) -> Option<String> {
+        self.summary.clone()
+    }
+
+    async fn find_login_code(&self, _email_text: &str) -> Option<String> {
+        self.login_code.clone()
+    }
+}
+
 struct World {
     service: EmailService,
+    notifications: Arc<NotificationService>,
     vault: Vault,
     replies: UnboundedReceiver<Command>,
     _dir: tempfile::TempDir,
@@ -42,6 +64,10 @@ fn actor(person: &str, role: Role) -> Actor {
 }
 
 fn world() -> World {
+    world_with(Arc::new(NoEmailAi))
+}
+
+fn world_with(ai: Arc<dyn EmailAi>) -> World {
     let dir = tempfile::tempdir().unwrap();
     let database = Database::open_in_memory().unwrap();
     database
@@ -75,11 +101,12 @@ fn world() -> World {
         clock,
         vault.clone(),
         registry,
-        notifications,
-        Arc::new(NoEmailAi),
+        notifications.clone(),
+        ai,
     );
     World {
         service,
+        notifications,
         vault,
         replies,
         _dir: dir,
@@ -143,4 +170,117 @@ async fn an_admin_sets_a_mailbox_and_its_password_never_comes_back() {
     for reply in [saved, listed] {
         assert!(!reply.to_json().unwrap().contains(APP_PASSWORD));
     }
+}
+
+impl World {
+    /// Set up Bob's mailbox on the fake server. Returns its id.
+    async fn watch(&mut self, imap: &FakeImap, level: EmailNotificationLevel) -> String {
+        let reply = self
+            .send(
+                &actor("ann", Role::Admin),
+                EmailMailboxSet {
+                    imap_host: "127.0.0.1".into(),
+                    imap_port: imap.port,
+                    imap_security: ImapSecurity::None,
+                    notification_level: level,
+                    ..new_mailbox()
+                },
+            )
+            .await;
+        reply.body["mailboxes"][0]["mailbox_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// What Bob's list holds, newest first.
+    fn bobs_notifications(&self) -> Vec<Notification> {
+        let bob = PersonId("bob".into());
+        self.notifications.list_for(
+            &NotificationOwner::Person {
+                person: bob.clone(),
+            },
+            Some(&bob),
+        )
+    }
+}
+
+/// Check the mailbox, add an email, check again: the one notification.
+async fn notification_of_new_email(
+    level: EmailNotificationLevel,
+    ai: Arc<dyn EmailAi>,
+) -> Notification {
+    let mut world = world_with(ai);
+    let imap = FakeImap::start().await;
+    imap.add(
+        "Old <old@example.com>",
+        "Already there",
+        "Before the watch.",
+    );
+    let mailbox_id = world.watch(&imap, level).await;
+
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 0);
+    assert!(world.bobs_notifications().is_empty());
+
+    imap.add(
+        "Carol <carol@example.com>",
+        "Lunch tomorrow",
+        "Shall we eat at noon?",
+    );
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 1);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 0);
+    let mut notifications = world.bobs_notifications();
+    assert_eq!(notifications.len(), 1);
+    notifications.remove(0)
+}
+
+#[tokio::test]
+async fn a_title_notification_names_the_sender_and_the_subject() {
+    let notification =
+        notification_of_new_email(EmailNotificationLevel::Title, Arc::new(NoEmailAi)).await;
+    assert!(notification.title.contains("Carol"));
+    assert!(notification.body.contains("Lunch tomorrow"));
+}
+
+#[tokio::test]
+async fn a_least_notification_only_says_there_is_a_new_email() {
+    let notification =
+        notification_of_new_email(EmailNotificationLevel::Least, Arc::new(NoEmailAi)).await;
+    let text = format!("{} {}", notification.title, notification.body);
+    assert!(text.contains("You have a new email"));
+    assert!(!text.contains("Lunch tomorrow"));
+    assert!(!text.contains("Carol"));
+}
+
+#[tokio::test]
+async fn a_summary_notification_carries_the_summary_of_the_ai() {
+    let ai = FakeAi {
+        summary: Some("Carol suggests lunch at noon.".into()),
+        login_code: None,
+    };
+    let notification =
+        notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
+    assert_eq!(notification.body, "Carol suggests lunch at noon.");
+}
+
+#[tokio::test]
+async fn only_the_owner_gets_the_login_code_of_an_email() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add(
+        "Shop <shop@example.com>",
+        "Sign in",
+        "Your verification code is 482913. It expires soon.",
+    );
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let notification_id = world.bobs_notifications()[0].notification_id.clone();
+
+    let ask = EmailLoginCodeGet { notification_id };
+    let own = world.send(&actor("bob", Role::Member), ask.clone()).await;
+    assert_eq!(own.kind, "email.login_code");
+    assert_eq!(own.body["login_code"], "482913");
+    let other = world.send(&actor("ann", Role::Admin), ask).await;
+    assert_eq!(other.body["login_code"], serde_json::Value::Null);
 }

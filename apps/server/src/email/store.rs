@@ -14,6 +14,30 @@ pub struct EmailStore {
     db: Database,
 }
 
+/// How far the watch has read a mailbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    /// The highest email number seen. None before the first check.
+    pub last_seen_uid: Option<u32>,
+    /// The inbox's number series. When it changes, the numbers start again.
+    pub uid_validity: Option<u32>,
+}
+
+/// A new email, as it is kept.
+pub struct NewEmail {
+    pub email_id: String,
+    pub mailbox_id: String,
+    pub imap_uid: u32,
+    pub message_id_header: Option<String>,
+    pub from_address: String,
+    pub to_addresses: String,
+    pub subject: String,
+    pub sent_at: Option<Timestamp>,
+    pub body_text: String,
+    pub attachment_count: u32,
+    pub received_at: Timestamp,
+}
+
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
     kept_for_days";
@@ -102,6 +126,124 @@ impl EmailStore {
                 ],
             )?;
             Ok(())
+        })
+    }
+
+    /// How far the watch has read a mailbox: the highest email number seen and
+    /// the inbox's number series. `None` when the mailbox does not exist.
+    pub fn cursor(&self, mailbox_id: &str) -> Result<Option<Cursor>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT last_seen_uid, uid_validity FROM email_mailboxes \
+                     WHERE mailbox_id = ?1",
+                    [mailbox_id],
+                    |row| {
+                        Ok(Cursor {
+                            last_seen_uid: row.get(0)?,
+                            uid_validity: row.get(1)?,
+                        })
+                    },
+                )
+                .optional()
+        })
+    }
+
+    /// Record how far the watch has read a mailbox.
+    pub fn set_cursor(&self, mailbox_id: &str, cursor: Cursor) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "UPDATE email_mailboxes SET last_seen_uid = ?1, uid_validity = ?2 \
+                 WHERE mailbox_id = ?3",
+                params![cursor.last_seen_uid, cursor.uid_validity, mailbox_id],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The name of a person, when one is set.
+    pub fn person_name(&self, person: &PersonId) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT person_name FROM people WHERE person_id = ?1",
+                    [&person.0],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map(Option::flatten)
+        })
+    }
+
+    /// Keep a new email. Returns false when its number was already kept.
+    pub fn insert_email(&self, email: &NewEmail) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let inserted = connection.execute(
+                "INSERT OR IGNORE INTO emails (email_id, mailbox_id, imap_uid, \
+                 message_id_header, from_address, to_addresses, subject, sent_at, body_text, \
+                 attachment_count, received_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    email.email_id,
+                    email.mailbox_id,
+                    email.imap_uid,
+                    email.message_id_header,
+                    email.from_address,
+                    email.to_addresses,
+                    email.subject,
+                    email.sent_at.map(|at| at.0),
+                    email.body_text,
+                    email.attachment_count,
+                    email.received_at.0,
+                ],
+            )?;
+            Ok(inserted > 0)
+        })
+    }
+
+    /// Note the notification that was posted for an email.
+    pub fn set_email_notification(
+        &self,
+        email_id: &str,
+        notification_id: &str,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "UPDATE emails SET notification_id = ?1 WHERE email_id = ?2",
+                params![notification_id, email_id],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The text of the email a notification was posted for, with the person
+    /// whose mailbox it came to.
+    pub fn email_of_notification(
+        &self,
+        notification_id: &str,
+    ) -> Result<Option<(PersonId, String)>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT m.owner_person_id, e.subject || char(10) || e.body_text \
+                     FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
+                     WHERE e.notification_id = ?1",
+                    [notification_id],
+                    |row| Ok((PersonId(row.get(0)?), row.get(1)?)),
+                )
+                .optional()
+        })
+    }
+
+    /// Delete the emails older than their mailbox keeps them. Returns how many.
+    pub fn remove_expired(&self, now: Timestamp) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM emails WHERE received_at < ?1 - 86400000 * \
+                 (SELECT kept_for_days FROM email_mailboxes \
+                  WHERE email_mailboxes.mailbox_id = emails.mailbox_id)",
+                [now.0],
+            )
         })
     }
 
