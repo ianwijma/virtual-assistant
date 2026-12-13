@@ -820,6 +820,7 @@ mod tests {
                 answer_text: None,
                 forwarded_from: None,
                 waiting_for_source: false,
+                timer_ring: None,
             },
             arrival: Arrival::Sound,
             owner_only: false,

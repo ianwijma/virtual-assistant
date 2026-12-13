@@ -13,6 +13,8 @@
 //!   earlier run (its owner and key come from the refused pair of the relay).
 //!   Saved events that touch settings give the page a notice too, once they are
 //!   readable. The settings read also returns the changes still in the outbox.
+//! - Lists are folded from the saved list events into the device's list tables
+//!   (after a sync, and before a read), and read from there.
 //! - Timers are read from the device's timer tables. A read the store cannot
 //!   answer gets `device_copy.read_failed`.
 //! - People: on every sign-in, and on every read while connected, the core asks
@@ -41,6 +43,8 @@ use futures::future::{Either, select};
 use futures_timer::Delay;
 use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionSender};
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
+use heem_core::layouts::Layouts;
+use heem_core::lists::events::LIST_EVENT_PREFIX;
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
@@ -49,12 +53,17 @@ use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::admin::SettingOwner;
 use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
-    DeviceIdentityRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
+    DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
+    DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
     DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
     DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
     DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
 };
 use heem_protocol::ids::{AssistantId, ChangeId, LogId, PersonId, Seq, Version};
+use heem_protocol::layouts::LayoutUpdate;
+use heem_protocol::notifications::{
+    NotificationChanged, NotificationDelivered, NotificationRemoved,
+};
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
@@ -62,6 +71,7 @@ use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
+use crate::device_lists;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 
@@ -175,10 +185,16 @@ pub struct DeviceCopy {
     timers_notice: Arc<TimersNotice>,
     settings_notice: Arc<Notice<Vec<DeviceSettingResult>>>,
     figure_notice: Arc<Notice<AssistantId>>,
+    /// The layouts of our screens: bundled, and newer ones from the server
+    /// (kept in the device store).
+    layouts: Layouts,
+    layouts_notice: Arc<Notice<String>>,
+    lists_notice: Arc<Notice<()>>,
 }
 
 impl DeviceCopy {
     pub fn new(store: Arc<DeviceStore>, connection: ConnectionSource) -> Self {
+        let layouts = Layouts::new(store.clone());
         Self {
             sync: SyncClient::new(store.sync_stores()),
             store,
@@ -193,7 +209,31 @@ impl DeviceCopy {
             timers_notice: Arc::new(TimersNotice::default()),
             settings_notice: Arc::new(Notice::default()),
             figure_notice: Arc::new(Notice::default()),
+            layouts,
+            layouts_notice: Arc::new(Notice::default()),
+            lists_notice: Arc::new(Notice::default()),
         }
+    }
+
+    /// The notice fired after a sync changed the lists.
+    pub fn lists_notice(&self) -> Arc<Notice<()>> {
+        self.lists_notice.clone()
+    }
+
+    /// The notice fired, with the screen, when a newer layout was kept.
+    pub fn layouts_notice(&self) -> Arc<Notice<String>> {
+        self.layouts_notice.clone()
+    }
+
+    /// Tell the server which layouts this device holds, on the ready connection.
+    fn send_layouts_held(&self) {
+        let Some(sender) = lock(&self.session).clone() else {
+            return;
+        };
+        let held = self.layouts.held_message();
+        tauri::async_runtime::spawn(async move {
+            sender.send_message(&held).await;
+        });
     }
 
     /// The notice the timers runner fires after it changed the timers.
@@ -224,9 +264,13 @@ impl DeviceCopy {
     /// the household's people are kept. (Push results and saved events come
     /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
     pub fn on_server_text(&self, text: &str) {
+        if text.contains("notifications.") {
+            self.keep_notification(text);
+            return;
+        }
         let wanted = ["session.welcome", "signin.granted"]
             .iter()
-            .chain(&[HouseholdPeople::TYPE])
+            .chain(&[HouseholdPeople::TYPE, LayoutUpdate::TYPE])
             .any(|kind| text.contains(kind));
         if !wanted {
             return;
@@ -234,6 +278,17 @@ impl DeviceCopy {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
+        if let Some(Ok(update)) = envelope.decode::<LayoutUpdate>() {
+            let screen = update.screen.clone();
+            if self.layouts.on_update(update) {
+                self.layouts_notice.fire(screen);
+            }
+            return;
+        }
+        // The layouts are told on every welcome, also before a sign-in.
+        if envelope.is::<Welcome>() {
+            self.send_layouts_held();
+        }
         if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
             // An answer after the sign-in was forgotten is not kept.
             if !self.is_signed_in() {
@@ -269,6 +324,32 @@ impl DeviceCopy {
             self.keep_person();
             self.ask_for_people();
         }
+    }
+
+    /// Keep a delivered, changed or removed notification of the server in the
+    /// device store. Any other message is ignored.
+    fn keep_notification(&self, text: &str) {
+        let Ok(envelope) = Envelope::from_json(text) else {
+            return;
+        };
+        // A late message after the sign-in was forgotten is not kept.
+        if !self.is_signed_in() {
+            return;
+        }
+        // The page still gets the live message; a failed write only means the
+        // copy lacks it until the next change.
+        let _ = if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            self.store
+                .keep_delivered_notification(&delivered.notification)
+        } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
+            self.store
+                .keep_delivered_notification(&changed.notification)
+        } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
+            self.store
+                .remove_delivered_notification(&removed.notification_id)
+        } else {
+            Ok(())
+        };
     }
 
     /// Whether the device holds a sign-in.
@@ -763,6 +844,32 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
+        if message.is::<DeviceListsRead>() {
+            // Events saved by an earlier run are folded in before the read.
+            let folded = device_lists::fold_saved(&self.store, &self.sync).await;
+            return match folded.and_then(|_| device_lists::read(&self.store)) {
+                Ok(lists) => DeviceCopyReply::of(&lists),
+                Err(error) => read_failed(&error),
+            };
+        }
+        if let Some(Ok(read)) = message.decode::<DeviceLayoutRead>() {
+            return match self.layouts.current(&read.screen) {
+                Some(layout) => DeviceCopyReply::of(&DeviceLayout {
+                    screen: layout.screen,
+                    layout_version: layout.layout_version,
+                    a2ui_layout: layout.a2ui_layout,
+                }),
+                None => DeviceCopyReply::of(&DeviceCopyReadFailed {
+                    reason: format!("no layout for the screen {}", read.screen),
+                }),
+            };
+        }
+        if message.is::<DeviceNotificationsRead>() {
+            return match self.store.delivered_notifications() {
+                Ok(notifications) => DeviceCopyReply::of(&DeviceNotifications { notifications }),
+                Err(error) => read_failed(&error),
+            };
+        }
         if message.is::<DevicePeopleRead>() {
             return DeviceCopyReply::of(&self.people().await);
         }
@@ -794,14 +901,26 @@ impl DeviceCopyHost for DeviceCopy {
         self.keep_waiting_person();
         if let Some(Ok(result)) = message.decode::<PushResult>() {
             self.settle(result, refused);
-        } else if let Some(Ok(saved)) = message.decode::<Events>()
-            && saved
+        } else if let Some(Ok(saved)) = message.decode::<Events>() {
+            if saved
                 .events
                 .iter()
                 .any(|event| event.kind == SETTING_CHANGED)
-        {
-            // Saved events touch settings, and are readable now.
-            self.settings_notice.fire(Vec::new());
+            {
+                // Saved events touch settings, and are readable now.
+                self.settings_notice.fire(Vec::new());
+            }
+            if saved
+                .events
+                .iter()
+                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX))
+            {
+                match device_lists::fold_saved(&self.store, &self.sync).await {
+                    Ok(true) => self.lists_notice.fire(()),
+                    Ok(false) => {}
+                    Err(error) => eprintln!("heem: could not fold the lists: {error}"),
+                }
+            }
         }
     }
 }
@@ -926,6 +1045,7 @@ mod tests {
 
     use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_protocol::Message;
+    use heem_protocol::device_copy::DeviceLists;
     use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
     use heem_protocol::setup::SetupSaved;
     use heem_protocol::signin::Granted;
@@ -1385,6 +1505,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn delivered_notifications_from_the_server_are_kept_and_answered() {
+        use heem_protocol::notifications::{
+            Arrival, Notification, NotificationId, NotificationKind, NotificationOwner, Section,
+        };
+
+        let (copy, _store, _dir) = offline_copy();
+        let notification = |id: &str, title: &str| Notification {
+            notification_id: NotificationId(id.to_owned()),
+            owner: NotificationOwner::Household,
+            kind: NotificationKind::Notification,
+            source_name: "assistant".to_owned(),
+            title: title.to_owned(),
+            body: String::new(),
+            arrived_at: heem_protocol::ids::Timestamp(7),
+            section: Section::NeedsAttention,
+            needs_answer: false,
+            seen_by: vec![],
+            snoozed_until: None,
+            answer_text: None,
+            forwarded_from: None,
+            waiting_for_source: false,
+            timer_ring: None,
+        };
+        copy.on_server_text(&text_of(&NotificationDelivered {
+            notification: notification("n1", "first"),
+            arrival: Arrival::Silent,
+            owner_only: false,
+        }));
+        copy.on_server_text(&text_of(&NotificationChanged {
+            notification: notification("n1", "changed"),
+        }));
+        copy.on_server_text(&text_of(&NotificationDelivered {
+            notification: notification("n2", "gone"),
+            arrival: Arrival::Silent,
+            owner_only: false,
+        }));
+        copy.on_server_text(&text_of(&NotificationRemoved {
+            notification_id: NotificationId("n2".to_owned()),
+        }));
+        let read = Envelope::new(MessageId(1), &DeviceNotificationsRead {}).unwrap();
+        let reply = copy.answer(&read).await.unwrap();
+        assert_eq!(reply.kind, DeviceNotifications::TYPE);
+        let answered: DeviceNotifications = serde_json::from_value(reply.body).unwrap();
+        assert_eq!(answered.notifications.len(), 1);
+        assert_eq!(answered.notifications[0].title, "changed");
+    }
+
+    #[tokio::test]
     async fn the_identity_is_answered_from_the_store_and_empty_after_forgetting() {
         use heem_core::figures::port::AssistantFigureStore;
         use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
@@ -1685,6 +1853,416 @@ mod tests {
         assert_eq!(people.people[0].person_id, one.person);
         assert!(!people.people[0].has_photo);
 
+        server.shutdown().await;
+    }
+
+    /// Proof: the timers and the bundled layout are answered from the device's
+    /// copy, with the server gone; a newer layout the server publishes is kept
+    /// when the device reconnects, and the page is told.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn layouts_are_answered_offline_and_a_newer_one_is_kept_on_reconnect() {
+        use heem_server::layouts::ScreenLayout;
+
+        let data = tempfile::tempdir().unwrap();
+        let mut config = ServerConfig::new(data.path());
+        config.https_port = 0;
+        config.http_port = 0;
+        config.announce_on_mdns = false;
+        let server = start(config).await.expect("the server starts");
+        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
+        let sink = SmtpSink::start().await;
+        let address = format!("127.0.0.1:{https_port}");
+        let key = server.server_key_fingerprint.clone();
+
+        // Device 1 sets the mail account up and pairs; device 2 pairs too.
+        let dir = tempfile::tempdir().unwrap();
+        let (core, store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        ui.connect(&address, Some(&key)).await;
+        let _: SetupSaved = ui
+            .ask(
+                "setup.mail_account",
+                json!({
+                    "host": "127.0.0.1", "port": sink.port, "security": "none",
+                    "username": "", "password": "", "from_address": "heem@example.org",
+                }),
+            )
+            .await;
+        ui.sign_in(&sink).await;
+        let granted: Granted = ui
+            .ask(
+                "signin.register",
+                json!({
+                    "kind": "personal", "form": "desktop", "name": "Desk",
+                    "capabilities": { "screen": true, "text_input": true },
+                }),
+            )
+            .await;
+        store
+            .keep_signed_in_device(&granted.device, now().0)
+            .unwrap();
+        let mut one = Device {
+            ui,
+            store,
+            copy,
+            id: granted.device,
+            person: granted.person.expect("a personal device has a person"),
+            _dir: dir,
+        };
+        let two = pair(&address, &key, &sink).await;
+
+        // The page of device 1 is told when a newer layout is kept.
+        let told = Arc::new(Mutex::new(Vec::new()));
+        one.copy.layouts_notice().set({
+            let told = told.clone();
+            move |screen| lock(&told).push(screen)
+        });
+
+        // Device 2 sets a timer; device 1 syncs it.
+        let timer_id = "0f5e3a52-1c7d-4a3e-9d0e-1f6a9a7b8c02";
+        let set = TimerSet {
+            timer_id: heem_protocol::ids::TimerId(timer_id.into()),
+            kind: TimerKind::Timer,
+            label: "eggs".into(),
+            set_by: Some(two.person.clone()),
+            set_on: two.id.clone(),
+            ring_on: None,
+            duration_ms: Some(3_600_000),
+            minute_of_day: None,
+            repeat_days: Vec::new(),
+            started_at: Some(now()),
+            next_due_at: None,
+        };
+        SyncClient::new(two.store.sync_stores())
+            .change(Change {
+                change: ChangeId("set-eggs-layouts".into()),
+                log: LogId::Household,
+                record_key: Some(format!("timer:{timer_id}")),
+                based_on: None,
+                kind: TIMER_SET.into(),
+                data: serde_json::to_value(&set).unwrap(),
+            })
+            .await
+            .unwrap();
+        let runner = DesktopTimers::new(one.store.clone(), Arc::new(Silent));
+        let mut timers = DeviceTimers { timers: vec![] };
+        for _ in 0..100 {
+            runner
+                .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
+                .await
+                .unwrap();
+            timers = one.ui.ask("device_copy.timers_read", json!({})).await;
+            if !timers.timers.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(timers.timers[0].timer.label, "eggs");
+        let layout: DeviceLayout = one
+            .ui
+            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
+            .await;
+        assert_eq!(layout.layout_version, 1);
+
+        // The server stops: both reads still answer from the device.
+        server.shutdown().await;
+        let timers: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(timers.timers.len(), 1);
+        let layout: DeviceLayout = one
+            .ui
+            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
+            .await;
+        assert_eq!(layout.layout_version, 1);
+
+        // The server comes back on the same data with a newer layout. The
+        // device reconnects, tells what it holds and keeps the newer one.
+        let mut config = ServerConfig::new(data.path());
+        config.https_port = https_port;
+        config.http_port = http_port;
+        config.announce_on_mdns = false;
+        let server = start(config).await.expect("the server starts again");
+        // The shared fixture, in the bundled file format: the screens tests
+        // draw the same file.
+        let file: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/screens/layouts/fixtures/timers-v2.json"
+        ))
+        .expect("the fixture is JSON");
+        let fixture = ScreenLayout {
+            screen: file["screen"].as_str().unwrap().to_owned(),
+            layout_version: file["layout_version"].as_u64().unwrap() as u32,
+            min_a2ui_catalog: file["min_a2ui_catalog"].as_u64().unwrap() as u32,
+            a2ui_layout: file["a2ui_layout"].clone(),
+        };
+        assert_eq!(fixture.layout_version, 2);
+        let layout_two = fixture.a2ui_layout.clone();
+        let published = server.state.layouts.publish(fixture).unwrap();
+        assert!(published);
+        // The old server's open socket is not closed by its shutdown, so the
+        // page connects again, as the app does at its start.
+        one.ui.connect(&address, Some(&key)).await;
+        // The notice is what the app turns into `device_copy.layouts_changed`.
+        for _ in 0..200 {
+            if !lock(&told).is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(*lock(&told), ["timers".to_owned()]);
+        let layout: DeviceLayout = one
+            .ui
+            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
+            .await;
+        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.a2ui_layout, layout_two);
+
+        // The client restarts on the same device store file, with the server
+        // down: the kept layout is still version 2, and it is what is held.
+        server.shutdown().await;
+        let Device {
+            ui,
+            store,
+            copy,
+            _dir: dir,
+            ..
+        } = one;
+        drop((ui, store, copy));
+        let (core, _store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        let layout: DeviceLayout = ui
+            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
+            .await;
+        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.a2ui_layout, layout_two);
+        let held = copy.layouts.held_message();
+        let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
+        assert_eq!(timers_held.map(|held| held.layout_version), Some(2));
+    }
+
+    /// A server with the mail account set up and one signed-in device of this form.
+    async fn one_device(
+        form: &str,
+    ) -> (
+        heem_server::RunningServer,
+        tempfile::TempDir,
+        SmtpSink,
+        Device,
+    ) {
+        let data = tempfile::tempdir().unwrap();
+        let mut config = ServerConfig::new(data.path());
+        config.https_port = 0;
+        config.http_port = 0;
+        config.announce_on_mdns = false;
+        let server = start(config).await.expect("the server starts");
+        let sink = SmtpSink::start().await;
+        let address = format!("127.0.0.1:{}", server.https_addr.port());
+        let key = server.server_key_fingerprint.clone();
+        let dir = tempfile::tempdir().unwrap();
+        let (core, store, copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        ui.connect(&address, Some(&key)).await;
+        let _: SetupSaved = ui
+            .ask(
+                "setup.mail_account",
+                json!({
+                    "host": "127.0.0.1", "port": sink.port, "security": "none",
+                    "username": "", "password": "", "from_address": "heem@example.org",
+                }),
+            )
+            .await;
+        ui.sign_in(&sink).await;
+        let granted: Granted = ui
+            .ask(
+                "signin.register",
+                json!({
+                    "kind": "personal", "form": form, "name": "Device",
+                    "capabilities": { "screen": true, "text_input": true },
+                }),
+            )
+            .await;
+        store
+            .keep_signed_in_device(&granted.device, now().0)
+            .unwrap();
+        let device = Device {
+            ui,
+            store,
+            copy,
+            id: granted.device,
+            person: granted.person.expect("a personal device has a person"),
+            _dir: dir,
+        };
+        (server, data, sink, device)
+    }
+
+    /// Proof: a list with lines that the server holds is folded into the
+    /// device's list tables, answered by `device_copy.lists_read`, and still
+    /// answered with the server gone and after a restart of the client.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn lists_are_folded_from_sync_and_answered_offline() {
+        use heem_core::ports::lists::Lists;
+        use heem_protocol::ids::ListId;
+
+        let (server, _data, _sink, mut one) = one_device("desktop").await;
+        let fired = Arc::new(AtomicUsize::new(0));
+        one.copy.lists_notice().set({
+            let fired = fired.clone();
+            move |()| {
+                fired.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let actor = server
+            .state
+            .identity
+            .actor(&one.id, Some(&one.person))
+            .unwrap();
+        let list = ListId("list-shopping".into());
+        for text in ["eggs", "milk"] {
+            server
+                .state
+                .lists
+                .add_item(&actor, &list, text)
+                .await
+                .unwrap();
+        }
+
+        let mut lists = DeviceLists { lists: vec![] };
+        for _ in 0..100 {
+            lists = one.ui.ask("device_copy.lists_read", json!({})).await;
+            if lists.lists.iter().any(|list| list.lines.len() == 2) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let texts = |lists: &DeviceLists| -> Vec<String> {
+            lists.lists[0]
+                .lines
+                .iter()
+                .map(|line| line.item_text.clone())
+                .collect()
+        };
+        assert_eq!(lists.lists.len(), 1);
+        assert_eq!(lists.lists[0].list_name, "Shopping");
+        assert_eq!(lists.lists[0].list_kind, "checklist");
+        assert_eq!(texts(&lists), ["eggs", "milk"]);
+        assert!(fired.load(Ordering::SeqCst) >= 1, "the page is told");
+
+        // The server stops: the read still answers from the device's tables.
+        server.shutdown().await;
+        let offline: DeviceLists = one.ui.ask("device_copy.lists_read", json!({})).await;
+        assert_eq!(offline, lists);
+
+        // The client restarts on the same store, server down: same answer.
+        let Device {
+            ui,
+            store,
+            copy,
+            _dir: dir,
+            ..
+        } = one;
+        drop((ui, store, copy));
+        let (core, _store, _copy) =
+            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let mut ui = Ui::over(Arc::new(core));
+        let restarted: DeviceLists = ui.ask("device_copy.lists_read", json!({})).await;
+        assert_eq!(restarted, lists);
+    }
+
+    /// Proof: the ring notification of a timer carries its timer, and
+    /// `notifications.acted` from the page stops it (acknowledge) or snoozes it
+    /// on the real server.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn stop_and_snooze_of_a_ringing_timer_reach_the_server() {
+        use heem_core::timers::{NewTimer, TimerKind as CoreKind, TimerState, Timers};
+        use heem_protocol::notifications::{
+            NotificationChanged, NotificationDelivered, NotificationId, Section,
+        };
+
+        let (server, _data, _sink, mut one) = one_device("phone").await;
+        let actor = server
+            .state
+            .identity
+            .actor(&one.id, Some(&one.person))
+            .unwrap();
+        let set = |label: &str| {
+            server.state.timers.set(
+                &actor,
+                NewTimer {
+                    kind: CoreKind::Timer,
+                    label: label.to_owned(),
+                    duration_ms: Some(1000),
+                    minute_of_day: None,
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+            )
+        };
+
+        // Waits for the ring of a timer: the notification that needs attention.
+        async fn ring_of(
+            ui: &mut Ui,
+        ) -> (NotificationId, heem_protocol::notifications::TimerRingRef) {
+            loop {
+                let (delivered, _) = ui.expect::<NotificationDelivered>().await;
+                let notification = delivered.notification;
+                if notification.section == Section::NeedsAttention
+                    && let Some(ring) = notification.timer_ring
+                {
+                    return (notification.notification_id, ring);
+                }
+            }
+        }
+
+        // Acknowledge stops the timer.
+        let first = set("tea").await.unwrap();
+        let (ring_id, ring) = ring_of(&mut one.ui).await;
+        assert_eq!(ring.timer_id.0, first.id.0);
+        one.ui
+            .send(
+                "notifications.acted",
+                json!({ "notification_id": ring_id, "action": { "type": "acknowledge" } }),
+            )
+            .await;
+        let mut state = TimerState::Ringing;
+        for _ in 0..100 {
+            state = server
+                .state
+                .timers
+                .household_timers()
+                .into_iter()
+                .find(|timer| timer.id.0 == first.id.0)
+                .map_or(TimerState::Done, |timer| timer.state);
+            if state != TimerState::Ringing {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(state, TimerState::Done);
+
+        // Snooze is recorded on the ring notification.
+        let second = set("bread").await.unwrap();
+        let (ring_id, ring) = ring_of(&mut one.ui).await;
+        assert_eq!(ring.timer_id.0, second.id.0);
+        let until = Timestamp(now().0 + 600_000);
+        one.ui
+            .send(
+                "notifications.acted",
+                json!({
+                    "notification_id": ring_id,
+                    "action": { "type": "snooze", "until": until.0 },
+                }),
+            )
+            .await;
+        loop {
+            let (changed, _) = one.ui.expect::<NotificationChanged>().await;
+            if changed.notification.notification_id == ring_id
+                && changed.notification.snoozed_until.is_some()
+            {
+                assert_eq!(changed.notification.snoozed_until, Some(until));
+                break;
+            }
+        }
         server.shutdown().await;
     }
 }

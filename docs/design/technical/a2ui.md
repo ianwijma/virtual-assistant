@@ -143,9 +143,28 @@ How the server sends a newer layout of one of our feature screens.
   (`min_a2ui_catalog`). A device whose catalog is lower does not get it
   and keeps its bundled layout.
 - **A layout is sent as A2UI 1.0 JSON**, not Express.
+- **A device does not keep or announce a layout whose shape is not valid
+  A2UI.** When a kept layout fails to draw, the screen falls back to the
+  bundled layout.
 - **Only for screens the device reported.** A screen the device does not
   report is not sent.
 - **The built-in set is empty for now.** Tests bring their own.
+
+The bundled layouts of the lists screens draw from the device's own list
+tables. The A2UI renderer and bundled layouts package fills them: it
+copies synced list changes into the device's list tables and adds a
+device-copy read for lists. That code sits in the client's sync path,
+outside the package's own folders. See
+[lists](server/lists.md).
+
+The "A2UI renderer and bundled layouts" package is checked in tests
+against the real server: the device copy with a real server, and the
+layouts drawn in React. The running desktop app is checked by "Shared
+screens: lists and timers", which mounts the screens.
+
+A Household row of the lists screen shows every household person as
+avatars: a household list belongs to everyone in the household. The
+device knows only each list's owner, not who shares it.
 
 ## Requirements from the desktop brief
 
@@ -268,7 +287,7 @@ first release. Each has a spoken form.
 
 | Component | Used for |
 |---|---|
-| Timer card, alarm card | Timers and alarms, with stop and snooze |
+| Timer card, alarm card | Timers and alarms, with stop and snooze, which act on the ring notification that references the card's timer ([timers](server/timers.md)). A ringing alarm snoozed from the card returns after 10 minutes. The card's pause, resume, +1 minute, cancel and restart buttons are drawn switched off; "Timer commands from a client" builds their messages and "Shared screens: lists and timers" switches them on |
 | Checklist, note | [Lists](server/lists.md) |
 | Notification card | A notification with its actions |
 | Email card | The plain text of a new email, with its actions |
@@ -369,6 +388,9 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
+- Reading: a device does not keep or announce a server-sent layout whose
+  shape is not valid A2UI, and when a kept layout fails to draw, the
+  screen falls back to the bundled layout.
 - Can a model repair a screen well enough from one mistake per round,
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.

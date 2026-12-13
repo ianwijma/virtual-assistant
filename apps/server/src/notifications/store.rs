@@ -4,9 +4,10 @@ use heem_core::notifications::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
 };
 use heem_core::ports::PortError;
-use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, ForwardOrigin, Notification, NotificationId, NotificationOwner, SourceActionRequested,
+    TimerRingRef,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -132,6 +133,13 @@ fn insert_notification(
             params![n.notification_id.0, until.0],
         )?;
     }
+    if let Some(ring) = &n.timer_ring {
+        transaction.execute(
+            "INSERT INTO notification_timer_rings (notification_id, timer_id, due_at) \
+             VALUES (?1, ?2, ?3)",
+            params![n.notification_id.0, ring.timer_id.0, ring.due_at.0],
+        )?;
+    }
     if let Some(origin) = origin {
         transaction.execute(
             "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
@@ -202,6 +210,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             answer_text,
             forwarded_from,
             waiting_for_source,
+            timer_ring: timer_ring_of(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -251,6 +260,22 @@ fn snoozed_until_of(connection: &Connection, id: &str) -> rusqlite::Result<Optio
         )
         .optional()?;
     Ok(until.map(Timestamp))
+}
+
+/// The timer occurrence a notification rings for, if it is a ring.
+fn timer_ring_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<TimerRingRef>> {
+    connection
+        .query_row(
+            "SELECT timer_id, due_at FROM notification_timer_rings WHERE notification_id = ?1",
+            [id],
+            |row| {
+                Ok(TimerRingRef {
+                    timer_id: TimerId(row.get(0)?),
+                    due_at: Timestamp(row.get(1)?),
+                })
+            },
+        )
+        .optional()
 }
 
 /// Where a notification was forwarded from, and whether an action for that

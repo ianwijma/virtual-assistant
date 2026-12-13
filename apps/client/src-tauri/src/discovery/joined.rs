@@ -56,7 +56,7 @@ impl Ui {
         }
     }
 
-    async fn send(&mut self, kind: &str, body: Value) -> u32 {
+    pub(crate) async fn send(&mut self, kind: &str, body: Value) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
         let text = json!({ "type": kind, "id": id, "body": body }).to_string();

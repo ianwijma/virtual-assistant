@@ -170,6 +170,7 @@ pub fn protocol_ts() -> String {
     o.plain::<notifications::NotificationOwner>();
     o.plain::<notifications::NotificationKind>();
     o.plain::<notifications::Section>();
+    o.plain::<notifications::TimerRingRef>();
     o.plain::<notifications::Arrival>();
     o.plain::<notifications::ForwardOrigin>();
     o.plain::<notifications::Notification>();
@@ -353,6 +354,14 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceTimersRead>();
     o.message::<device_copy::DeviceTimers>();
     o.message::<device_copy::DeviceTimersChanged>();
+    o.message::<device_copy::DeviceListsRead>();
+    o.message::<device_copy::DeviceLists>();
+    o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceLayoutRead>();
+    o.message::<device_copy::DeviceLayout>();
+    o.message::<device_copy::DeviceLayoutsChanged>();
+    o.message::<device_copy::DeviceNotificationsRead>();
+    o.message::<device_copy::DeviceNotifications>();
     o.plain::<device_copy::DevicePerson>();
     o.message::<device_copy::DevicePeopleRead>();
     o.message::<device_copy::DevicePeople>();

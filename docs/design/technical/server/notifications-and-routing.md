@@ -77,7 +77,7 @@ approvals and questions from an assistant. How it looks is in
 | Open | Shows the whole item to read. It marks the item seen only: an item that needs no answer is settled by acknowledging it |
 | Acknowledge | Settles an item that needs no answer |
 | Reply | Answers an item that takes a reply, such as an email or a question from an assistant |
-| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention. A snooze without a chosen time lasts until the person's morning time on the next day |
+| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention. A snooze without a chosen time lasts until the person's morning time on the next day. The exception is a ringing alarm snoozed from its card: it returns after 10 minutes (see [timers](timers.md)) |
 | Delete | Removes the item |
 
 - **A person can choose what the main action is,** opening or

@@ -92,6 +92,39 @@ fn forgetting_the_sign_in_removes_saved_timers() {
 }
 
 #[test]
+fn forgetting_the_sign_in_removes_saved_lists() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let list = ListId("list-private".to_string());
+    store
+        .upsert_list(&StoredList {
+            list_id: list.clone(),
+            owner_person_id: Some(person()),
+            list_name: "Private".to_string(),
+            list_kind: "checklist".to_string(),
+            list_version: Version(1),
+        })
+        .unwrap();
+    store
+        .upsert_list_item(
+            &list,
+            &StoredListItem {
+                item_id: "i1".to_string(),
+                item_text: "gift".to_string(),
+                ticked: false,
+                position: 1,
+                added_by_person_id: Some(person()),
+                added_at: Timestamp(5),
+                item_version: Version(1),
+            },
+        )
+        .unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(store.stored_list_items(&list).unwrap().is_empty());
+}
+
+#[test]
 fn the_device_id_survives_a_restart_and_forget_clears_it() {
     let (_dir, path) = store_file();
     let store = open(&path);
@@ -110,6 +143,64 @@ fn the_device_id_survives_a_restart_and_forget_clears_it() {
     );
     block_on(SignInStore::forget(&*store)).unwrap();
     assert_eq!(store.signed_in_generation().unwrap(), None);
+}
+
+fn notification(
+    id: &str,
+    arrived_at: i64,
+    title: &str,
+) -> heem_protocol::notifications::Notification {
+    use heem_protocol::notifications::{
+        Notification, NotificationId, NotificationKind, NotificationOwner, Section,
+    };
+    Notification {
+        notification_id: NotificationId(id.to_string()),
+        owner: NotificationOwner::Household,
+        kind: NotificationKind::Notification,
+        source_name: "assistant".to_string(),
+        title: title.to_string(),
+        body: String::new(),
+        arrived_at: Timestamp(arrived_at),
+        section: Section::NeedsAttention,
+        needs_answer: false,
+        seen_by: vec![],
+        snoozed_until: None,
+        answer_text: None,
+        forwarded_from: None,
+        waiting_for_source: false,
+        timer_ring: None,
+    }
+}
+
+#[test]
+fn delivered_notifications_are_kept_changed_removed_and_read_by_arrival() {
+    use heem_protocol::notifications::NotificationId;
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    store
+        .keep_delivered_notification(&notification("n2", 20, "second"))
+        .unwrap();
+    store
+        .keep_delivered_notification(&notification("n1", 10, "first"))
+        .unwrap();
+    store
+        .keep_delivered_notification(&notification("n3", 30, "third"))
+        .unwrap();
+    store
+        .keep_delivered_notification(&notification("n2", 20, "second, changed"))
+        .unwrap();
+    store
+        .remove_delivered_notification(&NotificationId("n3".to_string()))
+        .unwrap();
+    drop(store);
+    // Kept across a restart.
+    let store = open(&path);
+    let held = store.delivered_notifications().unwrap();
+    let titles: Vec<&str> = held.iter().map(|n| n.title.as_str()).collect();
+    assert_eq!(titles, ["first", "second, changed"]);
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.delivered_notifications().unwrap().is_empty());
 }
 
 fn change(id: &str) -> Change {
@@ -325,6 +416,31 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
             line("i1", "oat milk", true, 1),
             line("i2", "bread", false, 2)
         ]
+    );
+}
+
+#[test]
+fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let rows = vec![(
+        StoredList {
+            list_id: ListId("private".to_string()),
+            owner_person_id: Some(person()),
+            list_name: "Secret".to_string(),
+            list_kind: "note".to_string(),
+            list_version: Version(1),
+        },
+        Vec::new(),
+    )];
+    let generation = store.reset_generation();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(!store.write_lists_if_current(generation, &rows).unwrap());
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(
+        store
+            .write_lists_if_current(store.reset_generation(), &rows)
+            .unwrap()
     );
 }
 

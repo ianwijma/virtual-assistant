@@ -1,0 +1,102 @@
+import { ListChecks, Lock, PencilSimple } from "@heem/assets/icons";
+import { Avatar, AvatarStack } from "../core/avatar/Avatar";
+import { Icon } from "../core/icon/Icon";
+import { List, Row, RowEnd } from "../core/row/Row";
+import { Glass } from "../core/surface/Surface";
+
+/** A person of the household, as an avatar. */
+export type ListGroupPerson = {
+  name: string;
+  /** The class of their accent, such as `accent-tide`. */
+  accentClass?: string;
+  /** The address of their photo, when they have one. */
+  photo?: string;
+};
+
+/** One list or note in a group. */
+export type ListGroupRow = {
+  /** `checklist` or `note`. */
+  kind: string;
+  title: string;
+  /** The second line of a checklist, such as "3 left of 8". */
+  summary?: string;
+  /** The first words of a note. */
+  text?: string;
+  /** Who changed a note and when. */
+  changed?: string;
+  /** Private to one person: a lock instead of the avatars. */
+  is_private?: boolean;
+};
+
+export type ListGroupViewProps = {
+  /** The small label above the group, such as "Household". */
+  heading: string;
+  rows: readonly ListGroupRow[];
+  /** Shown at the end of a shared row. Private rows show a lock instead. */
+  people?: readonly ListGroupPerson[];
+};
+
+const shownPeople = 3;
+
+function initialOf(name: string) {
+  return name.trim().charAt(0).toUpperCase();
+}
+
+/**
+ * Lists and notes in one glass block with hairlines between them. A shared
+ * row ends with the household's avatars, a private one with a lock. An empty
+ * group draws nothing.
+ */
+export function ListGroupView({
+  heading,
+  rows,
+  people = [],
+}: ListGroupViewProps) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="type-caption m-[0] px-2 font-normal tracking-[.04em] text-text-2 uppercase">
+        {heading}
+      </h2>
+      <Glass className="overflow-hidden rounded-lg">
+        <List kind="plain">
+          {rows.map((row, index) => (
+            <Row
+              key={index}
+              leading={
+                <Icon icon={row.kind === "note" ? PencilSimple : ListChecks} />
+              }
+              title={row.title}
+              description={
+                row.kind === "note" ? row.changed || row.text : row.summary
+              }
+              end={
+                row.is_private ? (
+                  <RowEnd>
+                    <Icon icon={Lock} small label="Private" />
+                  </RowEnd>
+                ) : people.length > 0 ? (
+                  <RowEnd>
+                    <AvatarStack>
+                      {people.slice(0, shownPeople).map((person) => (
+                        <Avatar
+                          key={person.name}
+                          size={24}
+                          name={person.name}
+                          photo={person.photo}
+                          className={person.accentClass}
+                        >
+                          {initialOf(person.name)}
+                        </Avatar>
+                      ))}
+                    </AvatarStack>
+                  </RowEnd>
+                ) : undefined
+              }
+            />
+          ))}
+        </List>
+      </Glass>
+    </section>
+  );
+}

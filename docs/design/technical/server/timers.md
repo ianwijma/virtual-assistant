@@ -40,6 +40,20 @@ Status: draft. Only the outline is decided.
   tool per kind, plus `list_timers` and `cancel_timer`.
 - **The first package also lets a person stop a ringing timer or alarm**
   by acknowledging its notification.
+- **The ring notification carries an optional reference to its timer**
+  (`timer_id` and `due_at`). The timer and alarm cards act
+  (`notifications.acted`, stop or snooze) on the notification that
+  matches their timer. The reference is added in a small contract pull
+  request of its own.
+- **A ringing alarm snoozed from its card returns after 10 minutes.** The
+  card sends no time. A due reminder keeps the default, the person's
+  morning time on the next day (see
+  [notifications](notifications-and-routing.md)).
+- **A small package of its own, "Timer commands from a client",** builds
+  the messages a client sends to pause, resume, add time to, cancel and
+  restart a timer. It comes before "Shared screens: lists and timers",
+  which switches the timer card's buttons on. The A2UI package draws them
+  switched off.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any

@@ -236,6 +236,8 @@ fn a_timer_rings_on_its_device_when_it_is_due() {
     let delivered = s.inboxes.take_of::<NotificationDelivered>("kitchen");
     assert_eq!(delivered.len(), 1);
     assert_eq!(delivered[0].notification.kind, NotificationKind::Timer);
+    // A timer ring names its timer, for the Stop and Snooze of its card.
+    assert!(delivered[0].notification.timer_ring.is_some());
 }
 
 #[test]

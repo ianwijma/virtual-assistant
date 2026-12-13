@@ -73,9 +73,9 @@ key-value store is allowed only for a cache.
 there while home cannot be reached. They sit in the device store, in
 `apps/client/src-tauri/src/storage`, and are added in a small pull
 request of their own from the lists work, since the Device store package
-owns that folder. The table names are chosen in the build. The thread
-that builds the lists screen in the client copies synced list changes
-into these tables, as its first step.
+owns that folder. The table names are chosen in the build. The A2UI
+renderer and bundled layouts package copies synced list changes into
+these tables, and adds a device-copy read for lists.
 
 **Nothing that must survive a restart is kept only in memory in an
 app.** The in-memory fakes exist for tests only and are never the store

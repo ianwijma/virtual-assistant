@@ -221,7 +221,9 @@ merged.
   Device store. Device store comes before Lists, Shared screens: lists
   and timers, the A2UI renderer, Launcher and Clipboard. Device store wired in the client comes after
   Device storage ports and Device store, and before Launcher, the A2UI
-  renderer and Shared screens: lists and timers. Settings tables can come at any
+  renderer and Shared screens: lists and timers. Timer commands from a
+  client comes after Timers follow-up and before Shared screens: lists
+  and timers. Settings tables can come at any
   time: it needs only Settings and audit log. Sign-in codes kept comes before Admin pages: people and
   devices. See
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).

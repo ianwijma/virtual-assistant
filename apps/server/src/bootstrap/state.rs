@@ -160,11 +160,12 @@ impl AppState {
             clock.clone(),
         ));
         let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
-        let lists = Arc::new(ListService::new(list_store.clone()));
+        let connections = Arc::new(Registry::new());
+        let lists =
+            Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
         lists.create_household_shopping()?;
         let positions = Arc::new(ListsEventLog::new(sqlite_log, list_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
-        let connections = Arc::new(Registry::new());
         let notification_calendar = Arc::new(HouseholdCalendar::new());
         let directory = Arc::new(TableDirectory::new(database.clone()));
         let notifications = Arc::new(NotificationService::new(

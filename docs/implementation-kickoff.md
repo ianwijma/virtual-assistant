@@ -915,6 +915,15 @@ messages, Notifications wired in the server. Part of stage 4.
 Using $delegate, finish only the work package "Timers follow-up" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Timer commands from a client
+
+Start when: these are merged: Timers and reminders, Timer and list
+messages, Timers follow-up. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Timer commands from a client" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Admin backend
 
 Start when: these are merged: M1 The joined path, S2 Server, identity and
@@ -1093,7 +1102,8 @@ Using $delegate, finish only the work package "M2 The joined screens" in docs/im
 ### Shared screens: lists and timers
 
 Start when: these are merged: A2UI renderer and bundled layouts, Lists,
-Timers and reminders, Timer and list messages, Timers follow-up, Shared
+Timers and reminders, Timer and list messages, Timers follow-up, Timer
+commands from a client, Shared
 screens in the desktop app, S4 Desktop shell, Composed components: frames and settings,
 Design: lists and timers screens, Device store, Device store wired in the
 client. Part of stage 4.

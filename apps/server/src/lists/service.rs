@@ -13,18 +13,31 @@ use heem_core::ports::permission::{Actor, Owner};
 use heem_protocol::ids::{ListId, LogId};
 
 use super::store::SqliteListStore;
+use crate::connection::Registry;
 use crate::identity::secrets::new_id;
 
 /// The lists, for the assistant. Every change goes through the store, so it is in the
 /// event log for the devices and in the tables for the assistant.
 pub struct ListService {
     store: Arc<SqliteListStore>,
+    /// The live connections, woken when a change is stored so the followers
+    /// read it now.
+    connections: Option<Arc<Registry>>,
 }
 
 impl ListService {
     /// A service over the store.
     pub fn new(store: Arc<SqliteListStore>) -> Self {
-        Self { store }
+        Self {
+            store,
+            connections: None,
+        }
+    }
+
+    /// Wake these connections after every stored change.
+    pub fn with_connections(mut self, connections: Arc<Registry>) -> Self {
+        self.connections = Some(connections);
+        self
     }
 
     /// Make the household checklist `Shopping` when it is not there yet. It is a normal
@@ -88,7 +101,12 @@ impl ListService {
             data,
         };
         match self.store.record(&log, event)? {
-            Appended::Stored(_) | Appended::Duplicate(_) => Ok(()),
+            Appended::Stored(_) | Appended::Duplicate(_) => {
+                if let Some(connections) = &self.connections {
+                    connections.wake_all();
+                }
+                Ok(())
+            }
             Appended::Refused { .. } => Err(PortError::refused(
                 "someone else changed that first, or it does not fit the list",
             )),

@@ -7,6 +7,7 @@
 //! for `HEEM_CLIENT_FAKE=1`.
 
 mod device_copy;
+mod device_lists;
 #[cfg(desktop)]
 mod discovery;
 #[cfg(debug_assertions)]
@@ -202,6 +203,19 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             core.tell_ui(
                 &ui,
                 &heem_protocol::device_copy::DeviceSettingsChanged { results },
+            );
+        }
+    });
+    copy.lists_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
+    });
+    copy.layouts_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |screen| {
+            core.tell_ui(
+                &ui,
+                &heem_protocol::device_copy::DeviceLayoutsChanged { screen },
             );
         }
     });

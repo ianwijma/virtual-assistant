@@ -1,15 +1,8 @@
 //! The lists of the device store: one table for the lists and one for their lines.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "filled by the lists screen thread, which copies synced list changes into these tables"
-    )
-)]
-
 use heem_core::ports::PortError;
 use heem_protocol::ids::{ListId, PersonId, Timestamp, Version};
 use rusqlite::params;
+use std::sync::atomic::Ordering;
 
 use super::{DeviceStore, from_sql_integer, port_error, to_sql_integer};
 
@@ -47,57 +40,101 @@ pub struct StoredListItem {
     pub item_version: Version,
 }
 
+fn upsert_list_row(connection: &rusqlite::Connection, list: &StoredList) -> Result<(), PortError> {
+    let version = to_sql_integer(list.list_version.0)?;
+    connection
+        .execute(
+            "INSERT INTO lists (list_id, owner_person_id, list_name, list_kind, list_version)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (list_id) DO UPDATE SET
+                owner_person_id = excluded.owner_person_id,
+                list_name = excluded.list_name,
+                list_kind = excluded.list_kind,
+                list_version = excluded.list_version",
+            params![
+                list.list_id.0,
+                list.owner_person_id.as_ref().map(|person| &person.0),
+                list.list_name,
+                list.list_kind,
+                version
+            ],
+        )
+        .map(|_| ())
+        .map_err(port_error)
+}
+
+fn upsert_list_item_row(
+    connection: &rusqlite::Connection,
+    list: &ListId,
+    item: &StoredListItem,
+) -> Result<(), PortError> {
+    let version = to_sql_integer(item.item_version.0)?;
+    connection
+        .execute(
+            "INSERT INTO list_items (list_id, item_id, item_text, ticked, position,
+                                     added_by_person_id, added_at_ms, item_version)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT (list_id, item_id) DO UPDATE SET
+                item_text = excluded.item_text,
+                ticked = excluded.ticked,
+                position = excluded.position,
+                item_version = excluded.item_version",
+            params![
+                list.0,
+                item.item_id,
+                item.item_text,
+                item.ticked,
+                item.position,
+                item.added_by_person_id.as_ref().map(|person| &person.0),
+                item.added_at.0,
+                version
+            ],
+        )
+        .map(|_| ())
+        .map_err(port_error)
+}
+
 impl DeviceStore {
     /// Save a list, or replace the one with the same id. Its lines stay.
+    #[cfg(test)]
     pub fn upsert_list(&self, list: &StoredList) -> Result<(), PortError> {
-        let version = to_sql_integer(list.list_version.0)?;
-        self.lock()?
-            .execute(
-                "INSERT INTO lists (list_id, owner_person_id, list_name, list_kind, list_version)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (list_id) DO UPDATE SET
-                    owner_person_id = excluded.owner_person_id,
-                    list_name = excluded.list_name,
-                    list_kind = excluded.list_kind,
-                    list_version = excluded.list_version",
-                params![
-                    list.list_id.0,
-                    list.owner_person_id.as_ref().map(|person| &person.0),
-                    list.list_name,
-                    list.list_kind,
-                    version
-                ],
-            )
-            .map(|_| ())
-            .map_err(port_error)
+        upsert_list_row(&*self.lock()?, list)
     }
 
     /// Save a line of a list, or replace the one with the same id.
+    #[cfg(test)]
     pub fn upsert_list_item(&self, list: &ListId, item: &StoredListItem) -> Result<(), PortError> {
-        let version = to_sql_integer(item.item_version.0)?;
-        self.lock()?
-            .execute(
-                "INSERT INTO list_items (list_id, item_id, item_text, ticked, position,
-                                         added_by_person_id, added_at_ms, item_version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                 ON CONFLICT (list_id, item_id) DO UPDATE SET
-                    item_text = excluded.item_text,
-                    ticked = excluded.ticked,
-                    position = excluded.position,
-                    item_version = excluded.item_version",
-                params![
-                    list.0,
-                    item.item_id,
-                    item.item_text,
-                    item.ticked,
-                    item.position,
-                    item.added_by_person_id.as_ref().map(|person| &person.0),
-                    item.added_at.0,
-                    version
-                ],
-            )
-            .map(|_| ())
-            .map_err(port_error)
+        upsert_list_item_row(&*self.lock()?, list, item)
+    }
+
+    /// How many times the sign-in has been forgotten or switched. A fold reads
+    /// it before it reads events, and hands it back to `write_lists_if_current`.
+    pub fn reset_generation(&self) -> u64 {
+        self.reset_generation.load(Ordering::SeqCst)
+    }
+
+    /// Save lists and their lines in one transaction, only when no reset has
+    /// happened since `generation` was read. False when nothing was written.
+    pub fn write_lists_if_current(
+        &self,
+        generation: u64,
+        lists: &[(StoredList, Vec<StoredListItem>)],
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        // Resets bump the generation while holding this lock, so the check and
+        // the writes cannot interleave with one.
+        if self.reset_generation() != generation {
+            return Ok(false);
+        }
+        let transaction = connection.transaction().map_err(port_error)?;
+        for (list, items) in lists {
+            upsert_list_row(&transaction, list)?;
+            for item in items {
+                upsert_list_item_row(&transaction, &list.list_id, item)?;
+            }
+        }
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
     }
 
     /// Every list, in the order of their ids.
