@@ -547,3 +547,15 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- Ctrl+Space opens the launcher (decision 1565), and the design also
+  gives Ctrl+Space to Pause on a running timer in the launcher. Which of
+  the two keeps it, and what key does the other get? The Pause key is
+  recorded in [visual desktop](../../visual/desktop.md) and
+  [visual lists and timers](../../visual/lists-and-timers.md).
+- In the launcher, Pause, +1 minute and Cancel on a running timer need
+  the timer's version, which the device's synced copy does not give the
+  page. Do these keys wait for a contract change?
+  Suggested answer: Yes. A small pull request of its own adds a core
+  command that edits a timer from the device copy; the timer keys in the
+  launcher follow after the Launcher's first pull request. Until then
+  Enter opens the timer sheet and the three actions are shown dimmed.
