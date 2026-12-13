@@ -52,9 +52,6 @@ Status: draft.
 
 ## How the server picks them
 
-These are readings, listed under "To confirm" in
-[the open questions](../../../open-questions.md).
-
 - **The server sends the bars to every connected household device that
   announces an idle screen,** whenever the bars change. It does not
   know when nobody uses the tablet; the tablet shows them while idle.
@@ -79,12 +76,10 @@ These are readings, listed under "To confirm" in
   [the tablet's look](../../visual/tablet.md). Until it is answered, the
   server fills no place with anything other than the kinds above.
 
-To confirm:
-
-- Reading: "an idle tablet" is a connected household device that
-  announces an idle screen.
-- Reading: each kind gives one bar per fact, filled in the device's
-  order until three.
-- Reading: the pinned bar is placed first.
-- Reading: the urgent items are the household notifications that need
-  attention.
+- Is a notification of kind Timer left out of the urgent items? A
+  reminder already is. Suggested answer: yes. A timer reaches the bars
+  as an alarm or a running timer, so its notification would show the
+  same fact twice.
+- In what order does a ringing timer with no next due time come among
+  the alarms? Suggested answer: its creation time is used as its due
+  time, so it sorts by when it was set.

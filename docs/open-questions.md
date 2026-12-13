@@ -282,26 +282,17 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
-How the server picks the glance bars (reading):
+Glance bars (suggested answers):
 
-29b. Reading: "an idle tablet" is a connected household device that
-    announces an idle screen. The server does not know when nobody uses
-    the tablet, so it sends the bars whenever they change, and the
-    tablet shows them while it is idle.
+30. Is a notification of kind Timer left out of the urgent items? A
+    reminder already is (it is never a bar).
+    Suggested answer: yes. A timer reaches the bars as an alarm or a
+    running timer, so its notification would show the same fact twice.
     (from Glance bars) [glance bars]
-29c. Reading: each kind gives one bar per fact: one per alarm or running
-    timer, one per urgent item, one per chosen list. The bars fill in
-    the order of the device's kinds until there are three. Within the
-    alarms, a ringing timer comes first, then the rest by the time they
-    are due. Urgent items go newest first.
-    (from Glance bars) [glance bars]
-29d. Reading: the pinned bar is placed first. A pinned kind shows its
-    most pressing bar; a pinned list shows that list.
-    (from Glance bars) [glance bars]
-29e. Reading: the urgent items are the household notifications that need
-    attention. An approval that anyone in the household may answer
-    reaches the bars as such a notification, since approvals travel with
-    notifications.
+31. In what order does a ringing timer with no next due time come among
+    the alarms?
+    Suggested answer: its creation time is used as its due time, so it
+    sorts by when it was set.
     (from Glance bars) [glance bars]
 
 ## 1. Now
