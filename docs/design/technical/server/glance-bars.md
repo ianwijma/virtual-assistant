@@ -60,8 +60,11 @@ Status: draft.
 - **Each kind gives one bar per fact:** one per alarm or running timer,
   one per urgent item, one per chosen list. The bars fill in the order
   of the device's kinds until there are three. Within the alarms, a
-  ringing timer comes first, then the rest by the time they are due.
-  Urgent items go newest first. A person's reminder is never a bar.
+  ringing timer comes first, then the rest by the time they are due. A
+  ringing timer with no next due time is ordered by the time it was
+  created, oldest first. Urgent items go newest first. A person's
+  reminder is never a bar, and neither is a notification of kind Timer:
+  the timer already gives its own bar.
 - **The pinned bar is placed first.** A pinned kind shows its most
   pressing bar; a pinned list shows that list.
 - **The urgent items are the household notifications that need
@@ -75,11 +78,3 @@ Status: draft.
 - What fills the last place of the shelf is open in
   [the tablet's look](../../visual/tablet.md). Until it is answered, the
   server fills no place with anything other than the kinds above.
-
-- Is a notification of kind Timer left out of the urgent items? A
-  reminder already is. Suggested answer: yes. A timer reaches the bars
-  as an alarm or a running timer, so its notification would show the
-  same fact twice.
-- In what order does a ringing timer with no next due time come among
-  the alarms? Suggested answer: its creation time is used as its due
-  time, so it sorts by when it was set.

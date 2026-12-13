@@ -282,19 +282,6 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
-Glance bars (suggested answers):
-
-30. Is a notification of kind Timer left out of the urgent items? A
-    reminder already is (it is never a bar).
-    Suggested answer: yes. A timer reaches the bars as an alarm or a
-    running timer, so its notification would show the same fact twice.
-    (from Glance bars) [glance bars]
-31. In what order does a ringing timer with no next due time come among
-    the alarms?
-    Suggested answer: its creation time is used as its due time, so it
-    sorts by when it was set.
-    (from Glance bars) [glance bars]
-
 ## 1. Now
 
 ## 2. Next
