@@ -38,6 +38,9 @@ fn payload(kind: &str, timer: &Timer, now: Timestamp, added_ms: u64) -> Option<s
             next_due_at: after(i64::try_from(timer.remaining_ms.unwrap_or(0)).ok()?)?,
         }),
         TIMER_EXTENDED => {
+            if added_ms == 0 {
+                return None;
+            }
             let added = i64::try_from(added_ms).ok()?;
             let (next_due_at, remaining_ms) = match timer.state {
                 TimerState::Running => (

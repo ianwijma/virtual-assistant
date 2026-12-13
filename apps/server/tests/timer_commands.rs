@@ -10,6 +10,8 @@ use common::{SmtpSink, start_server};
 use heem_core::timers::sync::set_timer_change;
 use heem_protocol::ids::{ChangeId, LogId, Seq, TimerId, Timestamp};
 use heem_protocol::people::Role;
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::DeviceForm;
 use heem_protocol::sync::{Events, Follow, LogEvent, LogPosition, Push, PushResult};
 use heem_protocol::timer_commands::{
     TimerCancel, TimerExtend, TimerPause, TimerRestart, TimerResume,
@@ -104,6 +106,96 @@ async fn timer_commands_reach_a_second_client_as_timer_events() {
     event_of_kind(&mut b, "timer.restarted").await;
     a.send(&TimerCancel { timer_id }).await;
     event_of_kind(&mut b, "timer.cancelled").await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn another_person_cannot_cancel_a_private_reminder() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.set_mail_account(&sink).await;
+    b.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    b.invite_person("a@example.org", Role::Member).await;
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    let granted_a = a
+        .sign_in_personal_as(
+            &sink,
+            "a@example.org",
+            DeviceForm::Phone,
+            Capabilities::default(),
+        )
+        .await;
+
+    let log = LogId::Person(granted_a.person.clone().unwrap());
+    a.send(&Follow {
+        from: vec![LogPosition {
+            log: log.clone(),
+            after: Seq(0),
+        }],
+    })
+    .await;
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let timer_id = TimerId("5b0f0f0e-0000-4000-8000-000000000004".to_string());
+    let set = TimerSet {
+        timer_id: timer_id.clone(),
+        kind: TimerKind::Reminder,
+        label: "secret".to_string(),
+        set_by: granted_a.person.clone(),
+        set_on: granted_a.device.clone(),
+        ring_on: None,
+        duration_ms: None,
+        minute_of_day: Some(0),
+        repeat_days: Vec::new(),
+        started_at: None,
+        next_due_at: Some(Timestamp(i64::try_from(ms).unwrap() + 3_600_000)),
+    };
+    let result: PushResult = a
+        .ask(&Push {
+            changes: vec![set_timer_change(ChangeId("a-reminder".into()), log, &set)],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 1, "{result:?}");
+
+    event_of_kind(&mut a, "timer.set").await;
+    // B's cancel is refused. A second reminder of A then comes next in A's
+    // log, with no cancel before it.
+    b.send(&TimerCancel { timer_id }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let second = TimerSet {
+        timer_id: TimerId("5b0f0f0e-0000-4000-8000-000000000005".to_string()),
+        ..set
+    };
+    let result: PushResult = a
+        .ask(&Push {
+            changes: vec![set_timer_change(
+                ChangeId("a-second".into()),
+                LogId::Person(granted_a.person.clone().unwrap()),
+                &second,
+            )],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 1, "{result:?}");
+    loop {
+        let (page, _) = a.expect::<Events>().await;
+        let kinds: Vec<_> = page
+            .events
+            .iter()
+            .map(|event| event.kind.as_str())
+            .collect();
+        assert!(!kinds.contains(&"timer.cancelled"), "{kinds:?}");
+        if kinds.contains(&"timer.set") {
+            break;
+        }
+    }
 
     server.shutdown().await;
 }
