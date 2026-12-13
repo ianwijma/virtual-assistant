@@ -485,6 +485,9 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         // sign-in; the packages (by hash) may stay.
         "assistant_figure_choices",
         "assistant_figures",
+        // Private lists belong to the person who signed in.
+        "list_items",
+        "lists",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])

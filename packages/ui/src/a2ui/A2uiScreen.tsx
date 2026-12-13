@@ -1,7 +1,7 @@
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
 import { type Catalog, MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
-import { useEffect, useMemo, useRef } from "react";
+import { Component, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { heemCatalog } from "./catalog";
 
 /** One A2UI 1.0 message (createSurface, updateComponents, ...). */
@@ -14,12 +14,17 @@ export type A2uiScreenProps = {
   dataModel: Record<string, unknown>;
   /** A touch on something that has an action. */
   onAction?: (name: string, context: Record<string, unknown>) => void;
+  /** The layout could not be processed or drawn. */
+  onLayoutError?: () => void;
 };
 
 /** The id of the surface the layout creates. */
 function surfaceIdOf(layout: readonly A2uiMessage[]): string | undefined {
+  if (!Array.isArray(layout)) return undefined;
   for (const message of layout) {
-    const created = message.createSurface as { surfaceId?: string } | undefined;
+    const created = (message as A2uiMessage | null)?.createSurface as
+      | { surfaceId?: string }
+      | undefined;
     if (created?.surfaceId) return created.surfaceId;
   }
   return undefined;
@@ -32,38 +37,69 @@ function dataMessage(surfaceId: string, value: Record<string, unknown>) {
   };
 }
 
+/** Draws nothing, and says so, when the surface throws while drawing. */
+class DrawGuard extends Component<
+  { children: ReactNode; onError: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.warn("A2UI layout could not be drawn", error);
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 /**
  * Draws a layout from the server or the bundled one. A new layout makes a
  * fresh surface; new data only updates the data model.
  */
-export function A2uiScreen({ layout, dataModel, onAction }: A2uiScreenProps) {
+export function A2uiScreen({
+  layout,
+  dataModel,
+  onAction,
+  onLayoutError,
+}: A2uiScreenProps) {
   const actionRef = useRef(onAction);
   actionRef.current = onAction;
   const dataRef = useRef(dataModel);
   dataRef.current = dataModel;
+  const errorRef = useRef(onLayoutError);
+  errorRef.current = onLayoutError;
 
   const built = useMemo(() => {
-    const surfaceId = surfaceIdOf(layout);
-    if (!surfaceId) return undefined;
-    // The basic catalog is made of web components, which the React renderer also draws.
-    const processor = new MessageProcessor<ReactCatalogComponent>(
-      [
-        basicCatalog,
-        heemCatalog,
-      ] as unknown as Catalog<ReactCatalogComponent>[],
-      (action) => actionRef.current?.(action.name, action.context),
-    );
     try {
+      const surfaceId = surfaceIdOf(layout);
+      if (!surfaceId) throw new Error("the layout creates no surface");
+      // The basic catalog is made of web components, which the React renderer also draws.
+      const processor = new MessageProcessor<ReactCatalogComponent>(
+        [
+          basicCatalog,
+          heemCatalog,
+        ] as unknown as Catalog<ReactCatalogComponent>[],
+        (action) => actionRef.current?.(action.name, action.context),
+      );
       processor.processMessages([
         ...layout,
         dataMessage(surfaceId, dataRef.current),
       ] as never);
+      const surface = processor.model.getSurface(surfaceId);
+      if (!surface) throw new Error("the layout made no surface");
+      return { processor, surface };
     } catch (error) {
       console.warn("A2UI layout was not accepted", error);
       return undefined;
     }
-    return { processor, surface: processor.model.getSurface(surfaceId) };
   }, [layout]);
+
+  useEffect(() => {
+    if (!built) errorRef.current?.();
+  }, [built]);
 
   const applied = useRef(dataModel);
   useEffect(() => {
@@ -82,7 +118,9 @@ export function A2uiScreen({ layout, dataModel, onAction }: A2uiScreenProps) {
   // capitals, as the design's section labels are.
   return (
     <div className="contents [&_.a2ui-text-caption]:type-caption [&_.a2ui-text-caption]:tracking-[.04em] [&_.a2ui-text-caption]:text-text-2 [&_.a2ui-text-caption]:uppercase [&_.a2ui-text-caption_em]:not-italic">
-      <A2uiSurface surface={built.surface} />
+      <DrawGuard onError={() => errorRef.current?.()}>
+        <A2uiSurface surface={built.surface} />
+      </DrawGuard>
     </div>
   );
 }

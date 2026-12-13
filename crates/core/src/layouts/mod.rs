@@ -138,9 +138,36 @@ impl Layouts {
         {
             return false;
         }
+        if !has_layout_shape(&update.a2ui_layout) {
+            return false;
+        }
         self.store.put(update.into());
         true
     }
+}
+
+/// Whether a layout has the shape of A2UI 1.0 messages: a non-empty array of
+/// objects, each at version "1.0" with exactly one message key, and at least
+/// one `createSurface`.
+fn has_layout_shape(layout: &serde_json::Value) -> bool {
+    const KINDS: [&str; 3] = ["createSurface", "updateComponents", "updateDataModel"];
+    let Some(messages) = layout.as_array().filter(|messages| !messages.is_empty()) else {
+        return false;
+    };
+    let every_message_fits = messages.iter().all(|message| {
+        message.as_object().is_some_and(|object| {
+            object.get("version").and_then(|version| version.as_str()) == Some("1.0")
+                && KINDS
+                    .iter()
+                    .filter(|kind| object.contains_key(**kind))
+                    .count()
+                    == 1
+        })
+    });
+    every_message_fits
+        && messages
+            .iter()
+            .any(|message| message.get("createSurface").is_some())
 }
 
 #[cfg(test)]
@@ -152,8 +179,30 @@ mod tests {
             screen: screen.into(),
             layout_version,
             min_a2ui_catalog,
-            a2ui_layout: serde_json::json!([{"version": layout_version}]),
+            a2ui_layout: valid_layout(),
         }
+    }
+
+    fn valid_layout() -> serde_json::Value {
+        serde_json::json!([{"version": "1.0", "createSurface": {"surfaceId": "s"}}])
+    }
+
+    #[test]
+    fn layout_of_a_wrong_shape_is_not_kept() {
+        let layouts = Layouts::in_memory();
+        for bad in [
+            serde_json::json!([]),
+            serde_json::json!({"version": "1.0"}),
+            serde_json::json!([null]),
+            serde_json::json!([{"version": "1.0", "updateComponents": {}}]),
+            serde_json::json!([{"version": "2.0", "createSurface": {}}]),
+            serde_json::json!([{"version": "1.0", "createSurface": {}, "updateDataModel": {}}]),
+        ] {
+            let mut wrong = update("timers", 2, 1);
+            wrong.a2ui_layout = bad;
+            assert!(!layouts.on_update(wrong));
+        }
+        assert_eq!(layouts.current("timers").unwrap().layout_version, 1);
     }
 
     #[test]
@@ -169,7 +218,7 @@ mod tests {
         assert!(layouts.on_update(update("timers", 2, 1)));
         let current = layouts.current("timers").unwrap();
         assert_eq!(current.layout_version, 2);
-        assert_eq!(current.a2ui_layout, serde_json::json!([{"version": 2}]));
+        assert_eq!(current.a2ui_layout, valid_layout());
         let held = layouts.held_message();
         assert_eq!(held.a2ui_catalog, Some(1));
         let timers = held.layouts.iter().find(|l| l.screen == "timers").unwrap();

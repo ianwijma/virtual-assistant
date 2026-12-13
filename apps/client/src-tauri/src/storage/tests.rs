@@ -92,6 +92,39 @@ fn forgetting_the_sign_in_removes_saved_timers() {
 }
 
 #[test]
+fn forgetting_the_sign_in_removes_saved_lists() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let list = ListId("list-private".to_string());
+    store
+        .upsert_list(&StoredList {
+            list_id: list.clone(),
+            owner_person_id: Some(person()),
+            list_name: "Private".to_string(),
+            list_kind: "checklist".to_string(),
+            list_version: Version(1),
+        })
+        .unwrap();
+    store
+        .upsert_list_item(
+            &list,
+            &StoredListItem {
+                item_id: "i1".to_string(),
+                item_text: "gift".to_string(),
+                ticked: false,
+                position: 1,
+                added_by_person_id: Some(person()),
+                added_at: Timestamp(5),
+                item_version: Version(1),
+            },
+        )
+        .unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(store.stored_list_items(&list).unwrap().is_empty());
+}
+
+#[test]
 fn the_device_id_survives_a_restart_and_forget_clears_it() {
     let (_dir, path) = store_file();
     let store = open(&path);

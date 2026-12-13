@@ -172,7 +172,11 @@ export function BundledLayoutScreen({
   screen,
   bridge,
 }: BundledLayoutScreenProps) {
-  const layout = useLayout(screen, bridge);
+  const kept = useLayout(screen, bridge);
+  // A kept layout that fails to draw is dropped for the bundled one.
+  const [failed, setFailed] = useState<unknown>(undefined);
+  const bundled = bundledLayouts[screen]?.a2ui_layout ?? [];
+  const layout = failed === kept ? bundled : kept;
   const { timers, now } = useTimers(bridge, screen === "timers");
   const lists = useLists(bridge, screen === "lists");
   const people = usePeople(bridge, screen === "lists");
@@ -193,6 +197,9 @@ export function BundledLayoutScreen({
     <A2uiScreen
       layout={layout}
       dataModel={dataModel}
+      onLayoutError={() => {
+        if (layout !== bundled) setFailed(kept);
+      }}
       onAction={(name, context) => {
         const timerId = context.timer_id;
         if (typeof timerId !== "string") return;

@@ -97,7 +97,7 @@ function fakeBridge(answers: Record<string, unknown>) {
         return {
           type: "device_copy.layout",
           id: 1,
-          body: bundledLayouts[name],
+          body: answers["device_copy.layout_read"] ?? bundledLayouts[name],
         };
       }
       const replyType = type.replace("_read", "");
@@ -115,6 +115,37 @@ function fakeBridge(answers: Record<string, unknown>) {
   };
   return { bridge, sent, emit };
 }
+
+test("a broken kept layout draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [null],
+    },
+    "device_copy.timers_read": {
+      timers: [
+        {
+          timer: {
+            timer_id: "t1",
+            kind: "timer",
+            label: "Pasta",
+            set_on: "d1",
+            repeat_days: [],
+          },
+          state: "running",
+        },
+      ],
+    },
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
 
 test("the lists screen draws from the lists of the device copy", async () => {
   const { bridge } = fakeBridge({
