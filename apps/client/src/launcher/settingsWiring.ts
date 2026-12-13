@@ -48,6 +48,11 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
   bridge.send("device_copy.identity_read", {});
   return {
     store: bridgeSettingsStore(bridge, deviceOwner),
-    listeningApi: inTauri ? tauriListeningApi() : fakeListeningApi(),
+    // The fake is for a development build in a browser: a release build
+    // always uses the desktop's commands.
+    listeningApi:
+      inTauri || !import.meta.env.DEV
+        ? tauriListeningApi()
+        : fakeListeningApi(),
   };
 }
