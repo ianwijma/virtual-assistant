@@ -147,6 +147,95 @@ test("a broken kept layout draws the bundled one", async () => {
   await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
 });
 
+const pastaTimers = {
+  timers: [
+    {
+      timer: {
+        timer_id: "t1",
+        kind: "timer",
+        label: "Pasta",
+        set_on: "d1",
+        repeat_days: [],
+      },
+      state: "running",
+    },
+  ],
+};
+
+test("a kept layout with no root draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "timers",
+            catalogId: "heem.local:catalog/1",
+          },
+        },
+      ],
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
+test("a kept layout that throws while drawing draws the bundled one", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  // An open checklist whose items hold an empty entry throws when drawn.
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "timers",
+            catalogId: "heem.local:catalog/1",
+          },
+        },
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "timers",
+            components: [
+              {
+                id: "root",
+                component: "Checklist",
+                title: "x",
+                open: true,
+                items: [null],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+  expect(
+    warn.mock.calls.some((call) =>
+      String(call[0]).includes("could not be drawn"),
+    ),
+  ).toBe(true);
+});
+
 test("the lists screen draws from the lists of the device copy", async () => {
   const { bridge } = fakeBridge({
     "device_copy.lists_read": {

@@ -37,6 +37,18 @@ function dataMessage(surfaceId: string, value: Record<string, unknown>) {
   };
 }
 
+const surfaceKeys = new WeakMap<object, number>();
+let nextSurfaceKey = 0;
+/** A key that changes with the surface, so the guard starts fresh for a new layout. */
+function surfaceKeyOf(surface: object): number {
+  let key = surfaceKeys.get(surface);
+  if (key === undefined) {
+    key = nextSurfaceKey++;
+    surfaceKeys.set(surface, key);
+  }
+  return key;
+}
+
 /** Draws nothing, and says so, when the surface throws while drawing. */
 class DrawGuard extends Component<
   { children: ReactNode; onError: () => void },
@@ -90,6 +102,10 @@ export function A2uiScreen({
       ] as never);
       const surface = processor.model.getSurface(surfaceId);
       if (!surface) throw new Error("the layout made no surface");
+      // A layout with no root component draws nothing: that is a failure too.
+      if (!surface.componentsModel.has(surface.rootId)) {
+        throw new Error("the layout has no root component");
+      }
       return { processor, surface };
     } catch (error) {
       console.warn("A2UI layout was not accepted", error);
@@ -118,7 +134,10 @@ export function A2uiScreen({
   // capitals, as the design's section labels are.
   return (
     <div className="contents [&_.a2ui-text-caption]:type-caption [&_.a2ui-text-caption]:tracking-[.04em] [&_.a2ui-text-caption]:text-text-2 [&_.a2ui-text-caption]:uppercase [&_.a2ui-text-caption_em]:not-italic">
-      <DrawGuard onError={() => errorRef.current?.()}>
+      <DrawGuard
+        key={surfaceKeyOf(built.surface)}
+        onError={() => errorRef.current?.()}
+      >
         <A2uiSurface surface={built.surface} />
       </DrawGuard>
     </div>
