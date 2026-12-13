@@ -5,7 +5,6 @@ import {
   kindIcons,
   screenAreas,
   sortIntoSections,
-  useNotifications,
 } from "@heem/screens";
 import {
   ActionPanel,
@@ -44,6 +43,7 @@ import { onPinnedAreasChanged } from "./launcherHost";
 import { orderActions } from "./order";
 import { TimerSheet, timerSheetReason } from "./TimerSheet";
 import type { LauncherUsage } from "./usage";
+import { useDeliveredNotifications } from "./useDeliveredNotifications";
 import {
   isRunningNow,
   remainingLabel,
@@ -53,6 +53,8 @@ import {
 
 // Opened again after this long, the launcher starts from its neutral state.
 const rememberMs = 60_000;
+// A reply with no answer and no refusal after this long gives the field back.
+const replyWaitMs = 10_000;
 
 type View = "home" | LauncherListView | "notification";
 
@@ -174,7 +176,11 @@ export function LauncherView({
   // The four chips: the main window's current four, from the first event on.
   const [pinnedKeys, setPinnedKeys] = useState<string[]>(defaultBarKeys);
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
-  const notifications = useNotifications(bridge);
+  const notifications = useDeliveredNotifications(bridge);
+  // The reply sent and not yet settled: its message id, and its notification.
+  const sentReply = useRef<
+    { id: number; notificationId: string; timeout: number } | undefined
+  >(undefined);
   const { timers, now } = useRunningTimers(bridge, active);
 
   const focusLine = () =>
@@ -190,12 +196,50 @@ export function LauncherView({
   const sendReply = (notification: Notification) => {
     const text = replyText.trim();
     // Not connected: the reply would be lost, so the draft and the read view stay.
-    if (text === "" || !signedIn) return;
-    sendActed(bridge, notification.notification_id, { type: "reply", text });
+    // One reply at a time: the next waits for the answer to this one.
+    if (text === "" || !signedIn || sentReply.current) return;
+    const id = sendActed(bridge, notification.notification_id, {
+      type: "reply",
+      text,
+    });
+    // The draft and the read view stay until the server shows the answer
+    // (notifications.changed); a refusal (permission.denied) or a minute
+    // without either gives the field back with the draft.
+    sentReply.current = {
+      id,
+      notificationId: notification.notification_id,
+      timeout: window.setTimeout(() => {
+        sentReply.current = undefined;
+      }, replyWaitMs),
+    };
+  };
+
+  // The reply is settled: the answer shows on the notification.
+  useEffect(() => {
+    const sent = sentReply.current;
+    if (!sent) return;
+    const answered = notifications.find(
+      (entry) => entry.notification_id === sent.notificationId,
+    );
+    if (answered && answered.answer_text === undefined) return;
+    window.clearTimeout(sent.timeout);
+    sentReply.current = undefined;
     setReplyText("");
     showView("notifications");
     focusLine();
-  };
+  }, [notifications]);
+
+  // The server refused the reply: the draft stays, the field is given back.
+  useEffect(
+    () =>
+      bridge.on("permission.denied", (_, envelope) => {
+        const sent = sentReply.current;
+        if (!sent || envelope.re !== sent.id) return;
+        window.clearTimeout(sent.timeout);
+        sentReply.current = undefined;
+      }),
+    [bridge],
+  );
 
   const refreshScores = () => {
     usage

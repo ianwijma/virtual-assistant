@@ -16,13 +16,13 @@ export function moveAction(section: Section): NotificationAction {
   return { type: "move", section };
 }
 
-/** Tell the core what the person did to a notification. */
+/** Tell the core what the person did to a notification. Gives the message id. */
 export function sendActed(
   bridge: Bridge,
   notificationId: string,
   action: NotificationAction,
 ) {
-  bridge.send("notifications.acted", {
+  return bridge.send("notifications.acted", {
     notification_id: notificationId,
     action,
   });
