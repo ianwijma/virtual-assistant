@@ -245,6 +245,33 @@ fn the_store_file_is_private() {
 }
 
 #[test]
+fn launcher_scores_weigh_recent_uses_and_prune_old_ones() {
+    use super::launcher_action_uses::{launcher_action_scores, record_launcher_action_use};
+
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let connection = store.lock().unwrap();
+    let today = "2026-06-30";
+    // Today twice and 30 days ago (recent); 31 and 90 days ago (older); 91 days ago (pruned).
+    record_launcher_action_use(&connection, "open_settings", today).unwrap();
+    record_launcher_action_use(&connection, "open_settings", today).unwrap();
+    record_launcher_action_use(&connection, "open_settings", "2026-05-31").unwrap();
+    record_launcher_action_use(&connection, "open_timers", "2026-05-30").unwrap();
+    record_launcher_action_use(&connection, "open_timers", "2026-04-01").unwrap();
+    record_launcher_action_use(&connection, "talk_to_assistant", "2026-03-31").unwrap();
+    assert_eq!(
+        launcher_action_scores(&connection, today).unwrap(),
+        vec![("open_settings".to_string(), 9), ("open_timers".to_string(), 2)]
+    );
+    let rows: i64 = connection
+        .query_row("SELECT COUNT(*) FROM launcher_action_use_days", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(rows, 4);
+}
+
+#[test]
 fn migrations_validate() {
     MIGRATIONS.validate().unwrap();
 }
