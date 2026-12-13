@@ -30,6 +30,41 @@ function surfaceIdOf(layout: readonly A2uiMessage[]): string | undefined {
   return undefined;
 }
 
+/**
+ * Throws when a component is unknown to the catalogs the renderer has: the
+ * renderer draws such a component as nothing, without an error.
+ */
+function checkComponentsKnown(
+  layout: readonly A2uiMessage[],
+  catalogs: readonly { id: string; components: ReadonlyMap<string, unknown> }[],
+) {
+  let defaultCatalogId: string | undefined;
+  for (const message of layout) {
+    const created = message.createSurface as { catalogId?: string } | undefined;
+    if (created) defaultCatalogId = created.catalogId;
+  }
+  for (const message of layout) {
+    const update = message.updateComponents as
+      | { components?: unknown }
+      | undefined;
+    if (!update) continue;
+    if (!Array.isArray(update.components)) {
+      throw new Error("the layout has no list of components");
+    }
+    for (const component of update.components as Record<string, unknown>[]) {
+      const named = component["@catalogId"] ?? defaultCatalogId;
+      const catalog = catalogs.find((entry) => entry.id === named);
+      if (!catalog) throw new Error(`unknown catalog ${String(named)}`);
+      if (
+        typeof component.component !== "string" ||
+        !catalog.components.has(component.component)
+      ) {
+        throw new Error(`unknown component ${String(component.component)}`);
+      }
+    }
+  }
+}
+
 function dataMessage(surfaceId: string, value: Record<string, unknown>) {
   return {
     version: "1.0",
@@ -88,6 +123,7 @@ export function A2uiScreen({
     try {
       const surfaceId = surfaceIdOf(layout);
       if (!surfaceId) throw new Error("the layout creates no surface");
+      checkComponentsKnown(layout, [basicCatalog, heemCatalog]);
       // The basic catalog is made of web components, which the React renderer also draws.
       const processor = new MessageProcessor<ReactCatalogComponent>(
         [
