@@ -99,3 +99,13 @@ requires Modern Authentication (OAuth2) for IMAP.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- Is the kept period of new emails set per mailbox or once for the
+  household?
+  Suggested answer: per mailbox, 1 week by default, so a person can
+  change it for their own account; the admin page can set the same value
+  on all household mailboxes.
+- When a mailbox is first connected, are the emails already in it
+  announced?
+  Suggested answer: no. The first check only notes where the mailbox
+  stands; only emails that arrive after it are announced. (Same when the
+  server finds the mailbox's numbering has been reset, its UIDVALIDITY.)
