@@ -521,6 +521,11 @@ impl Conversations {
         let Some(person) = from.actor.person.clone() else {
             return Err("a guest cannot ask for an approval".to_string());
         };
+        let mut prompt_text = format!("{} asks to use {}", assistant.name, call.name);
+        let caller = caller_for(from, assistant);
+        if let Some(read_back) = self.gateway.approval_read_back(&caller, call) {
+            prompt_text = format!("{prompt_text}:\n{read_back}");
+        }
         let request = ApprovalRequest {
             kind,
             touches_admin_matters,
@@ -531,7 +536,7 @@ impl Conversations {
                 conversation_id: conversation.to_string(),
                 device: from.actor.device.clone(),
             },
-            prompt_text: format!("{} asks to use {}", assistant.name, call.name),
+            prompt_text,
             answer_needed_by: None,
             waiting_tool_call: Some(WaitingToolCall {
                 call_id: call.id.clone(),

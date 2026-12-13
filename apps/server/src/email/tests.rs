@@ -15,8 +15,13 @@ use heem_protocol::notifications::{Notification, NotificationOwner};
 use heem_protocol::{Envelope, Message, MessageId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use super::testing::FakeImap;
-use super::{EmailAi, EmailService, NoEmailAi, app_password_name};
+use heem_core::fakes::FakePermissionCheck;
+use heem_core::ports::ai::ToolCall;
+use heem_modules::{AssistantModules, Caller, Gateway, ToolOutcome};
+use heem_protocol::ids::AssistantId;
+
+use super::testing::{FakeImap, FakeSmtp};
+use super::{EmailAi, EmailService, NoEmailAi, app_password_name, email_tools};
 use crate::connection::{Command, Registry};
 use crate::db::Database;
 use crate::notifications::{DeviceSender, NotificationService};
@@ -48,7 +53,7 @@ impl EmailAi for FakeAi {
 }
 
 struct World {
-    service: EmailService,
+    service: Arc<EmailService>,
     notifications: Arc<NotificationService>,
     vault: Vault,
     replies: UnboundedReceiver<Command>,
@@ -96,14 +101,14 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
         )
         .unwrap(),
     );
-    let service = EmailService::new(
+    let service = Arc::new(EmailService::new(
         database,
         clock,
         vault.clone(),
         registry,
         notifications.clone(),
         ai,
-    );
+    ));
     World {
         service,
         notifications,
@@ -261,6 +266,69 @@ async fn a_summary_notification_carries_the_summary_of_the_ai() {
     let notification =
         notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
     assert_eq!(notification.body, "Carol suggests lunch at noon.");
+}
+
+#[tokio::test]
+async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let smtp = FakeSmtp::start().await;
+    let reply = world
+        .send(
+            &actor("ann", Role::Admin),
+            EmailMailboxSet {
+                imap_host: "127.0.0.1".into(),
+                imap_port: imap.port,
+                imap_security: ImapSecurity::None,
+                smtp_host: "127.0.0.1".into(),
+                smtp_port: smtp.port,
+                smtp_security: SmtpSecurity::None,
+                ..new_mailbox()
+            },
+        )
+        .await;
+    let mailbox_id = reply.body["mailboxes"][0]["mailbox_id"].as_str().unwrap();
+    world.service.check_mailbox(mailbox_id).await.unwrap();
+    imap.add("Carol <carol@example.com>", "Lunch tomorrow", "Noon?");
+    world.service.check_mailbox(mailbox_id).await.unwrap();
+
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    for tool in email_tools(world.service.clone()) {
+        gateway.register(tool);
+    }
+    let caller = Caller {
+        actor: actor("bob", Role::Member),
+        assistant: AssistantId("assistant-1".into()),
+        assistant_modules: AssistantModules::All,
+        guest_assistant: false,
+        capabilities: Default::default(),
+    };
+    let call = ToolCall {
+        id: "call-1".into(),
+        name: "email_reply".into(),
+        args: serde_json::json!({ "text": "Noon is fine." }),
+    };
+
+    let read_back = gateway.approval_read_back(&caller, &call).unwrap();
+    assert!(read_back.contains("carol@example.com"));
+    assert!(read_back.contains("Re: Lunch tomorrow"));
+    assert!(read_back.contains("Noon is fine."));
+
+    let outcome = gateway.call(&caller, &call).await;
+    assert!(
+        matches!(outcome, ToolOutcome::NeedsApproval { .. }),
+        "{outcome:?}"
+    );
+    assert!(smtp.messages().is_empty());
+
+    let outcome = gateway.call_approved(&caller, &call).await;
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    let sent = smtp.messages();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("To: <carol@example.com>"));
+    assert!(sent[0].contains("Subject: Re: Lunch tomorrow"));
+    assert!(sent[0].contains("In-Reply-To: <1@example.com>"));
+    assert!(sent[0].contains("Noon is fine."));
 }
 
 #[tokio::test]

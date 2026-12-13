@@ -38,6 +38,15 @@ pub struct NewEmail {
     pub received_at: Timestamp,
 }
 
+/// The email a reply answers, with the mailbox it came to.
+pub struct EmailToReply {
+    pub mailbox: MailboxSettings,
+    pub from_address: String,
+    pub subject: String,
+    /// Without angle brackets.
+    pub message_id_header: Option<String>,
+}
+
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
     kept_for_days";
@@ -230,6 +239,38 @@ impl EmailStore {
                      WHERE e.notification_id = ?1",
                     [notification_id],
                     |row| Ok((PersonId(row.get(0)?), row.get(1)?)),
+                )
+                .optional()
+        })
+    }
+
+    /// An email of a person's mailboxes to reply to: the one with this id, or
+    /// the newest when no id is given. `None` when there is none, or when the
+    /// email is in someone else's mailbox.
+    pub fn email_to_reply(
+        &self,
+        person: &PersonId,
+        email_id: Option<&str>,
+    ) -> Result<Option<EmailToReply>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT m.mailbox_id, m.owner_person_id, m.email_address, m.imap_host, \
+                     m.imap_port, m.imap_security, m.smtp_host, m.smtp_port, m.smtp_security, \
+                     m.login_name, m.notification_level, m.kept_for_days, \
+                     e.from_address, e.subject, e.message_id_header \
+                     FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
+                     WHERE m.owner_person_id = ?1 AND (?2 IS NULL OR e.email_id = ?2) \
+                     ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT 1",
+                    params![person.0, email_id],
+                    |row| {
+                        Ok(EmailToReply {
+                            mailbox: read_mailbox(row)?,
+                            from_address: row.get(12)?,
+                            subject: row.get(13)?,
+                            message_id_header: row.get(14)?,
+                        })
+                    },
                 )
                 .optional()
         })

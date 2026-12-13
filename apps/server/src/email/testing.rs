@@ -124,3 +124,73 @@ fn uid_fetch(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
     reply.push_str(&format!("{tag} OK done\r\n"));
     reply
 }
+
+/// A small fake SMTP server that keeps every mail it is given. It accepts any
+/// login.
+pub struct FakeSmtp {
+    /// The local port it listens on.
+    pub port: u16,
+    received: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeSmtp {
+    /// Start a server with no mail.
+    pub async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let kept = received.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(talk(stream, kept.clone()));
+            }
+        });
+        Self { port, received }
+    }
+
+    /// The text of every mail received so far, headers and body.
+    pub fn messages(&self) -> Vec<String> {
+        self.received.lock().unwrap().clone()
+    }
+}
+
+async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>) {
+    let (read, mut write) = stream.into_split();
+    let mut lines = BufReader::new(read).lines();
+    if write.write_all(b"220 fake smtp\r\n").await.is_err() {
+        return;
+    }
+    let mut mail = String::new();
+    let mut in_body = false;
+    while let Ok(Some(line)) = lines.next_line().await {
+        let answer: &[u8] = if in_body {
+            if line == "." {
+                in_body = false;
+                received.lock().unwrap().push(std::mem::take(&mut mail));
+                b"250 queued\r\n"
+            } else {
+                mail.push_str(&line);
+                mail.push_str("\r\n");
+                continue;
+            }
+        } else {
+            let command = line.to_ascii_uppercase();
+            if command.starts_with("EHLO") || command.starts_with("HELO") {
+                b"250-fake\r\n250 AUTH PLAIN LOGIN\r\n"
+            } else if command.starts_with("AUTH") {
+                b"235 welcome\r\n"
+            } else if command == "DATA" {
+                in_body = true;
+                b"354 go ahead\r\n"
+            } else if command == "QUIT" {
+                let _ = write.write_all(b"221 bye\r\n").await;
+                return;
+            } else {
+                b"250 ok\r\n"
+            }
+        };
+        if write.write_all(answer).await.is_err() {
+            return;
+        }
+    }
+}

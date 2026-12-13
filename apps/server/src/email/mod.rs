@@ -6,6 +6,7 @@
 
 mod admin;
 mod login_code;
+mod reply;
 mod store;
 #[cfg(test)]
 mod testing;
@@ -28,6 +29,7 @@ use crate::connection::Registry;
 use crate::db::Database;
 use crate::notifications::NotificationService;
 use crate::vault::Vault;
+pub use reply::email_tools;
 pub use store::EmailStore;
 
 /// What the email service asks of the AI. Both answers are best effort: `None`
