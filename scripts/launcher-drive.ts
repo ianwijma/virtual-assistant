@@ -196,10 +196,116 @@ async function press(keys: string[]) {
 const ENTER = "";
 const ESCAPE = "";
 
-/** The webview's own screenshot (as the desktop screens proof does). */
-async function shot(name: string) {
+const ARROW_DOWN = "";
+
+// ---- The two windows
+//
+// The app has two windows on one WebDriver session: "main" and "launcher"
+// (the same bundle, the launcher with ?window=launcher). Commands go to the
+// window whose handle was switched to last.
+
+type Which = "main" | "launcher";
+const handles: Partial<Record<Which, Handle>> = {};
+
+async function switchTo(which: Which) {
+  const known = handles[which];
+  if (known) {
+    await wd("POST", session("/window"), { handle: known });
+    return;
+  }
+  const all = await wd<Handle[]>("GET", session("/window/handles"));
+  for (const handle of all) {
+    await wd("POST", session("/window"), { handle });
+    const search = await run<string>("return window.location.search");
+    const found: Which = search.includes("window=launcher")
+      ? "launcher"
+      : "main";
+    handles[found] = handle;
+  }
+  const wanted = handles[which];
+  if (!wanted)
+    throw new Error(
+      `no ${which} window among ${all.length} handle(s): ${JSON.stringify(handles)}`,
+    );
+  await wd("POST", session("/window"), { handle: wanted });
+}
+
+/** Is the launcher window mapped on the display (what the window system sees)? */
+function launcherMapped(): boolean {
+  const result = spawnSync(
+    XDOTOOL,
+    ["search", "--onlyvisible", "--name", "^Heem launcher$"],
+    { env: { ...process.env, DISPLAY }, encoding: "utf8" },
+  );
+  return result.status === 0 && result.stdout.trim() !== "";
+}
+
+/** What the display holds, for a failure message. */
+function displayWindows(): string {
+  const result = spawnSync(
+    "bash",
+    [
+      "-c",
+      `for id in $("${XDOTOOL}" search --name ""); do echo "$id $("${XDOTOOL}" getwindowname $id) $("${XDOTOOL}" getwindowgeometry $id | tr '\\n' ' ')"; done`,
+    ],
+    { env: { ...process.env, DISPLAY }, encoding: "utf8" },
+  );
+  return result.stdout + result.stderr;
+}
+
+/** The name of the window that has the input focus on the display. */
+function focusedWindowName(): string {
+  const result = spawnSync(XDOTOOL, ["getwindowfocus", "getwindowname"], {
+    env: { ...process.env, DISPLAY },
+    encoding: "utf8",
+  });
+  return result.stdout.trim();
+}
+
+/** The page's own view: visible, and does it have the focus? */
+async function pageState(which: Which) {
+  await switchTo(which);
+  return run<{ visibility: string; focus: boolean }>(
+    `return { visibility: document.visibilityState, focus: document.hasFocus() };`,
+  );
+}
+
+async function launcherIsHidden() {
+  return (
+    !launcherMapped() && (await pageState("launcher")).visibility !== "visible"
+  );
+}
+
+/** The webview's own screenshot of one window (as the desktop screens proof does). */
+async function shot(name: string, which: Which = "main") {
+  await switchTo(which);
   const png = await wd<string>("GET", session("/screenshot"));
   writeFileSync(join(EVIDENCE, `${name}.png`), Buffer.from(png, "base64"));
+}
+
+/** The whole display (the launcher over the main window), with ffmpeg; best effort. */
+function captureDisplay(name: string) {
+  const result = spawnSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-loglevel",
+      "error",
+      "-f",
+      "x11grab",
+      "-draw_mouse",
+      "0",
+      "-i",
+      DISPLAY,
+      "-frames:v",
+      "1",
+      join(EVIDENCE, `${name}.png`),
+    ],
+    { encoding: "utf8" },
+  );
+  console.log(
+    `[display] ${name}: exit ${result.status} ${result.stderr.slice(0, 200)}`,
+  );
 }
 
 // ---- Steps
@@ -210,6 +316,7 @@ async function step(
   name: string,
   file: string,
   body: () => Promise<string | undefined>,
+  window: Which = "launcher",
 ) {
   let line: string;
   try {
@@ -217,10 +324,10 @@ async function step(
     line = `${name}: ok${note ? ` (${note})` : ""}`;
   } catch (error) {
     failed += 1;
-    line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 400)})`;
+    line = `${name}: failed (${String(error).replace(/\s+/g, " ").slice(0, 1500)})`;
   }
   try {
-    await shot(file);
+    if (file) await shot(file, window);
   } catch (error) {
     line += ` [no screenshot: ${String(error).slice(0, 80)}]`;
   }
@@ -286,8 +393,31 @@ async function pressGlobalKey() {
     throw new Error(`xdotool key alt+space failed: ${result.stderr}`);
 }
 
-async function openLauncher() {
-  await pressGlobalKey();
+/** Press the key; the launcher window must be on show, with the search line focused. */
+async function openLauncher(): Promise<string> {
+  // The key is pressed again when the window does not show: the window is
+  // made, and the key registered, only once the core has started.
+  let attempts = 0;
+  for (;;) {
+    attempts += 1;
+    await pressGlobalKey();
+    try {
+      await waitFor(
+        "the launcher window to be mapped",
+        async () => launcherMapped(),
+        6,
+      );
+      break;
+    } catch (error) {
+      if (attempts >= 4)
+        throw new Error(`${error} display: ${displayWindows()}`);
+      console.log(
+        `[launcher] attempt ${attempts}: not mapped; display: ${displayWindows()}`,
+      );
+    }
+  }
+  console.log(`[launcher] mapped after ${attempts} key press(es)`);
+  await switchTo("launcher");
   await waitFor("the launcher's search line", searchLine, 15);
   await waitFor(
     "the search line to have the focus",
@@ -297,6 +427,10 @@ async function openLauncher() {
       ),
     10,
   );
+  const state = await pageState("launcher");
+  if (state.visibility !== "visible")
+    throw new Error(`the launcher page is ${state.visibility}`);
+  return `mapped, visibility ${state.visibility}, page focus ${state.focus}, display focus "${focusedWindowName()}"`;
 }
 
 /** The words are kept while the launcher is closed: Esc clears them. */
@@ -317,6 +451,7 @@ async function clearWords() {
 
 async function main() {
   await startSession();
+  await switchTo("main");
   await wd("POST", session("/window/rect"), {
     x: 0,
     y: 0,
@@ -325,7 +460,7 @@ async function main() {
   });
   await sleep(2000);
 
-  await step("set-up to the main screens", "00-setup", async () => {
+  const setUp = async () => {
     await click("Get started");
     const link = await firstOf("xpath", clickableXpath("Type the address"));
     if (link) await wd("POST", session(`/element/${link}/click`), {});
@@ -350,7 +485,8 @@ async function main() {
     await click("Continue");
     await waitText(`Talk to ${ASSISTANT}`, 60);
     return `code ${code}`;
-  });
+  };
+  await step("set-up to the main screens", "00-setup", setUp, "main");
   if (failed) return;
 
   // A notification reaches a person's phone only, unless a rule names another
@@ -379,13 +515,22 @@ async function main() {
     "1 the global key opens the launcher",
     "launcher-open",
     async () => {
-      await openLauncher();
+      const note = await openLauncher();
       const text = await launcherText();
       if (!text.includes("Settings"))
         throw new Error(
           `the home list has no Settings row: ${text.slice(0, 200)}`,
         );
-      return "search line focused";
+      // The main window is not what is in front.
+      const main = await pageState("main");
+      if (main.focus) throw new Error("the main window still has the focus");
+      if (focusedWindowName() !== "Heem launcher")
+        throw new Error(
+          `the display focus is on "${focusedWindowName()}", not the launcher`,
+        );
+      captureDisplay("launcher-window");
+      await switchTo("launcher");
+      return `${note}; main page focus ${main.focus}`;
     },
   );
 
@@ -393,6 +538,7 @@ async function main() {
     "2 typing sett highlights Settings",
     "launcher-search",
     async () => {
+      await switchTo("launcher");
       await press(["s", "e", "t", "t"]);
       await waitFor(
         "the highlighted row to be Settings",
@@ -407,22 +553,26 @@ async function main() {
     },
   );
 
-  await step("3 Enter opens the settings view", "launcher-ran", async () => {
-    await press([ENTER]);
-    await waitFor(
-      "the launcher to be gone",
-      async () => !(await searchLine()),
-      10,
-    );
-    await waitFor(
-      "the settings view",
-      async () => (await bodyText()).includes("Density"),
-      15,
-    );
-    await sleep(500);
-    return undefined;
-  });
+  await step(
+    "3 Enter hides the launcher and the main window shows the settings",
+    "launcher-ran",
+    async () => {
+      await switchTo("launcher");
+      await press([ENTER]);
+      await waitFor("the launcher window to hide", launcherIsHidden, 10);
+      await switchTo("main");
+      await waitFor(
+        "the settings view in the main window",
+        async () => (await bodyText()).includes("Density"),
+        15,
+      );
+      await sleep(500);
+      return "launcher hidden, settings in main";
+    },
+    "main",
+  );
   // Escape back out of the settings (it leaves to the screen before).
+  await switchTo("main");
   await press([ESCAPE]);
   await waitFor(
     "the settings to close",
@@ -459,11 +609,44 @@ async function main() {
         },
         30,
       );
-      return undefined;
+      await shot("launcher-timer", "launcher");
+      // Enter on the timer row opens its sheet.
+      for (let i = 0; i < 12; i += 1) {
+        if (/proof timer/i.test((await highlightedRow()) ?? "")) break;
+        await press([ARROW_DOWN]);
+        await sleep(150);
+      }
+      if (!/proof timer/i.test((await highlightedRow()) ?? ""))
+        throw new Error("could not highlight the Proof timer row");
+      await press([ENTER]);
+      await waitFor(
+        "the timer sheet",
+        async () => {
+          const text = await bodyText();
+          return text.includes("+1 minute") && /proof timer/i.test(text);
+        },
+        10,
+      );
+      await sleep(500);
+      await shot("launcher-timer-sheet", "launcher");
+      // Esc closes the sheet.
+      await press([ESCAPE]);
+      await waitFor(
+        "the sheet to close",
+        async () => !(await bodyText()).includes("+1 minute"),
+        10,
+      );
+      return "row highlighted, sheet opened and closed";
     },
   );
-  await press([ESCAPE]);
-  await waitFor("the launcher to close", async () => !(await searchLine()), 10);
+
+  await step("6 Esc hides the launcher window", "", async () => {
+    await switchTo("launcher");
+    await press([ESCAPE]);
+    await waitFor("the launcher window to hide", launcherIsHidden, 10);
+    const state = await pageState("launcher");
+    return `unmapped, page visibility ${state.visibility}`;
+  });
 
   await step(
     "5 a notification shows in the notification centre",
@@ -471,6 +654,7 @@ async function main() {
     async () => {
       // Wait until the server has read the routing rule (once a minute).
       await sleep(Math.max(0, routeStart + 65_000 - Date.now()));
+      await switchTo("main");
       await click("Chat");
       await typeInto(`Message ${ASSISTANT}`, "send me a notification");
       await waitText(NOTIFICATION_TITLE, 60);

@@ -98,7 +98,20 @@ wait_for 20 "the stub" 'grep -q listening "$LOG/stub-ollama.log"'
 say "a virtual display, tauri-driver, and the drive script"
 start xvfb Xvfb "$DRIVE_DISPLAY" -screen 0 1440x900x24 -nolisten tcp
 export DISPLAY="$DRIVE_DISPLAY"
+# On a Wayland desktop the app would open its windows there, not on Xvfb.
+unset WAYLAND_DISPLAY XAUTHORITY EGL_PLATFORM
+export GDK_BACKEND=x11
 wait_for 20 "the display" "[ -e /tmp/.X11-unix/X${DRIVE_DISPLAY#:} ]"
+# The launcher hides when it loses the focus, and a display without a window
+# manager never gives it the focus: WINDOW_MANAGER (a command, for example
+# openbox with --config-file, via WINDOW_MANAGER_ARGS and WINDOW_MANAGER_LIBS
+# for its libraries) runs one on the virtual display.
+if [ -n "${WINDOW_MANAGER:-}" ]; then
+  # shellcheck disable=SC2086
+  LD_LIBRARY_PATH="${WINDOW_MANAGER_LIBS:-}" XDG_DATA_DIRS="${WINDOW_MANAGER_DATA:-/usr/share}:/usr/share" \
+    start window-manager "$WINDOW_MANAGER" ${WINDOW_MANAGER_ARGS:-}
+  sleep 2
+fi
 unset HEEM_CLIENT_FAKE HEEM_CLIENT_WALK
 XDG_DATA_HOME="$APP_HOME" \
   start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
