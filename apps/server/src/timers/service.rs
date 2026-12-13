@@ -825,7 +825,8 @@ impl TimerService {
                     body: body.clone(),
                     announcement: false,
                     kind,
-                    timer_ring: Some(TimerRingRef {
+                    // Only timers and alarms have a card to stop or snooze.
+                    timer_ring: (timer.kind != TimerKind::Reminder).then(|| TimerRingRef {
                         timer_id: wire_id(&timer.id),
                         due_at,
                     }),
