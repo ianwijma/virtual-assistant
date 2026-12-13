@@ -24,12 +24,22 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
       const stopWelcome = bridge.on("session.welcome", (body) => {
         if (!body.device) return;
         stopWelcome();
+        stopGranted();
+        stopIdentity();
+        resolve({ type: "device", device: body.device });
+      });
+      // Set-up that ends while this page is open: the grant is the one
+      // message that comes with the id (the welcome before it has none).
+      const stopGranted = bridge.on("signin.granted", (body) => {
+        stopWelcome();
+        stopGranted();
         stopIdentity();
         resolve({ type: "device", device: body.device });
       });
       const stopIdentity = bridge.on("device_copy.identity", (body) => {
         if (!body.device_id) return;
         stopWelcome();
+        stopGranted();
         stopIdentity();
         resolve({ type: "device", device: body.device_id });
       });

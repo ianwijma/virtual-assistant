@@ -568,31 +568,67 @@ async function main() {
   );
 
   await step(
-    "3 Enter hides the launcher and the main window shows the settings",
+    "3 Enter shows the settings inside the launcher window",
     "launcher-ran",
     async () => {
       await switchTo("launcher");
+      const narrow = await wd<{ width: number }>(
+        "GET",
+        session("/window/rect"),
+      );
       await press([ENTER]);
-      await waitFor("the launcher window to hide", launcherIsHidden, 10);
-      await switchTo("main");
       await waitFor(
-        "the settings view in the main window",
+        "the settings view in the launcher window",
         async () => (await bodyText()).includes("Density"),
         15,
+      ).catch(async (error) => {
+        throw new Error(
+          `${error} body: ${JSON.stringify((await bodyText()).slice(0, 300))} html: ${(await run<string>("return document.body.innerHTML")).slice(-900)}`,
+        );
+      });
+      await waitFor(
+        "the launcher window to grow",
+        async () =>
+          (await wd<{ width: number }>("GET", session("/window/rect"))).width >
+          narrow.width + 100,
+        10,
       );
+      const wide = await wd<{ width: number; height: number }>(
+        "GET",
+        session("/window/rect"),
+      );
+      if (!launcherMapped()) throw new Error("the launcher window hid");
+      const main = await pageState("main");
+      if ((await bodyText()).includes("Density"))
+        throw new Error("the main window shows the settings too");
+      await switchTo("launcher");
       await sleep(500);
-      return "launcher hidden, settings in main";
+      captureDisplay("launcher-settings");
+      return `settings in the launcher, window ${narrow.width} -> ${wide.width}x${wide.height}, main page focus ${main.focus}`;
     },
-    "main",
   );
-  // Escape back out of the settings (it leaves to the screen before).
-  await switchTo("main");
-  await press([ESCAPE]);
-  await waitFor(
-    "the settings to close",
-    async () => !(await bodyText()).includes("Density"),
-    10,
-  ).catch(() => undefined);
+  // Esc leaves the settings back to the list; the window shrinks again.
+  await step("3b Esc leaves the settings back to the list", "", async () => {
+    await switchTo("launcher");
+    await press([ESCAPE]);
+    await waitFor(
+      "the settings to close and the list to show",
+      async () =>
+        !(await bodyText()).includes("Density") &&
+        (await launcherText()).includes("Settings"),
+      10,
+    );
+    await waitFor(
+      "the launcher window to shrink",
+      async () =>
+        (await wd<{ width: number }>("GET", session("/window/rect"))).width <
+        600,
+      10,
+    );
+    if (!launcherMapped()) throw new Error("Esc hid the launcher window");
+    return "list shown, window narrow again";
+  });
+  await clearWords();
 
   await step(
     "4 a server timer shows under Running now",
@@ -707,7 +743,38 @@ async function main() {
     },
   );
 
+  await step(
+    "7 an area opened from the launcher hides it and shows in the main window",
+    "launcher-area",
+    async () => {
+      await switchTo("launcher");
+      await clearWords();
+      await press(["t", "i", "m", "e", "l", "i", "n", "e"]);
+      await waitFor(
+        "the highlighted row to be Timeline",
+        async () => /Timeline/.test((await highlightedRow()) ?? ""),
+        10,
+      );
+      await press([ENTER]);
+      await waitFor("the launcher window to hide", launcherIsHidden, 10);
+      await switchTo("main");
+      await waitFor(
+        "the Timeline area in the main window",
+        () =>
+          run<boolean>(
+            `return [...document.querySelectorAll("[aria-current]")].some((el) => /timeline/i.test(el.textContent ?? "") || /timeline/i.test(el.getAttribute("aria-label") ?? ""));`,
+          ),
+        15,
+      );
+      await sleep(500);
+      return "launcher hidden, Timeline open in main";
+    },
+    "main",
+  );
+
   await step("6 Esc hides the launcher window", "", async () => {
+    await openLauncher();
+    await clearWords();
     await switchTo("launcher");
     await press([ESCAPE]);
     await waitFor("the launcher window to hide", launcherIsHidden, 10);
