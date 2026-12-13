@@ -186,6 +186,15 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             );
         }
     });
+    copy.layouts_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |screen| {
+            core.tell_ui(
+                &ui,
+                &heem_protocol::device_copy::DeviceLayoutsChanged { screen },
+            );
+        }
+    });
     copy.figure_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
         move |assistant_id| {
