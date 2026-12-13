@@ -113,7 +113,7 @@ an approved screen counts as approved with it.
   groups Timers, Alarms and Reminders.** A running timer shows the time
   that is left and where it rings, on one line. The highlighted row shows the
   Enter key, and an alarm that is off is dimmed with "Off". The foot
-  shows Enter Open, Ctrl Space Pause and Ctrl N New; Ctrl K Actions drops
+  shows Enter Open, Ctrl P Pause and Ctrl N New; Ctrl K Actions drops
   from its end where the window is too narrow.
 - **A new timer in the launcher is the same form in place of the list,**
   with Enter Start and Esc Back in the foot.

@@ -47,6 +47,13 @@ export type SettingsViewProps = {
   active?: boolean;
   /** Called when the person leaves Settings. */
   onLeave?: () => void;
+  /**
+   * A count that goes up when something else asks to leave (a click away from
+   * the launcher): with unsaved changes the view asks Save, Discard or Stay.
+   */
+  leaveRequest?: number;
+  /** The person chose Stay on the leave sheet. */
+  onStay?: () => void;
   /** The listening setting of this desktop. */
   listeningApi: ListeningApi;
   /** A listening draft to start with, for a preview. */
@@ -76,6 +83,8 @@ export function SettingsView({
   initialDraft,
   active = true,
   onLeave,
+  leaveRequest = 0,
+  onStay,
   listeningApi,
   initialListeningDraft,
   initialGroupId,
@@ -96,6 +105,14 @@ export function SettingsView({
     () => onUnsavedChanges?.(hasUnsavedChanges),
     [hasUnsavedChanges, onUnsavedChanges],
   );
+
+  // A request to leave from outside asks the same question as Esc does.
+  const [seenLeaveRequest, setSeenLeaveRequest] = useState(leaveRequest);
+  useEffect(() => {
+    if (leaveRequest === seenLeaveRequest) return;
+    setSeenLeaveRequest(leaveRequest);
+    if (hasUnsavedChanges) setAsking(true);
+  }, [leaveRequest, seenLeaveRequest, hasUnsavedChanges]);
 
   // Esc clears a search first, then leaves; unsaved changes ask first.
   useEffect(() => {
@@ -392,7 +409,10 @@ export function SettingsView({
           discardAll();
           onLeave?.();
         }}
-        onStay={() => setAsking(false)}
+        onStay={() => {
+          setAsking(false);
+          onStay?.();
+        }}
       />
     </div>
   );

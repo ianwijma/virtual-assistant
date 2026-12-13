@@ -621,17 +621,12 @@ detail.
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-81. What does the All chip open in the launcher? The launcher head page
-   asks whether it is every area, as in the all-areas sheet. Drawn on
-   [the launcher head
-   page](design/visual/components/composed/launcher-head.html). [visual
-   desktop] [components]
-82. How does a person get from the idle screen of a household tablet to
+81. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-83. Which four areas does a household tablet have at first? The tablet
+82. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
-84. What does a household tablet show when a recognised person's chip
+83. What does a household tablet show when a recognised person's chip
    is up and a later voice in the same conversation is refused? The
    server forgets the chip, but no message tells the tablet, so the chip
    stays and a touch on it does nothing. [speaker identification]

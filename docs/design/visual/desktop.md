@@ -23,7 +23,8 @@ Status: agreed.
 - **Under the search field is a row of chips:** the person's four areas
   and "All". A chip opens its area. Tab moves to the next chip and Shift
   with Tab to the one before, and the launcher can be opened straight
-  into an area with a shortcut of that area.
+  into an area with a shortcut of that area. "All" opens every area, as in
+  the all-areas sheet, shown inside the launcher.
 - **A shortcut is always two or more keys together,** such as Ctrl,
   Shift and N. A single letter cannot be a shortcut, since it would be
   typed into the search field. See [the visual design](README.md).
@@ -33,7 +34,8 @@ Status: agreed.
   what the person is doing may come later.
 - **Talking to the assistant is an action like any other.** It is chosen
   from the list, and a person can give it a shortcut, as for any action.
-  The "Talk" row has no key of its own at first. Tab is not its key, since
+  The "Talk" row has no key of its own at first. Until the compact chat
+  bar is built, it opens the assistant area in the main window. Tab is not its key, since
   Tab moves between the chips.
 - **Push-to-talk with a global shortcut is the default way to start
   talking.** No keys are set for it at first; a person chooses them in
@@ -217,16 +219,13 @@ clipboard item are decided as drawn. They are written out in
   14:02." with Try again.**
 - **The action panel has a search line only where it holds more than eight
   actions,** and no line by touch. An action that cannot work now is dimmed
-  with its reason under its name. The timer's keys are Ctrl and Space for
+  with its reason under its name. The timer's keys are Ctrl and P for
   Pause, Ctrl and the plus sign for Add 1 minute, and Ctrl and Backspace for
   Cancel. The panel is 320 wide and the tray icon's menu 256. A long name
   wraps by touch and is cut with dots with a keyboard.
 
 ## Open questions
 
-- What does the All chip open in the launcher? The launcher head page
-  asks whether it is every area, as in the all-areas sheet. Drawn on
-  [the launcher head page](components/composed/launcher-head.html).
 - What does the listening page show on a desktop without the
   GlobalShortcuts portal, where the person binds a command in the
   desktop's own settings? It is not drawn. For now the page shows the

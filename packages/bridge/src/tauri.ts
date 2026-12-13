@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   type Bridge,
   createBridge,
@@ -17,26 +18,46 @@ export const TAURI_CLOSED_COMMAND = "bridge_closed";
 export const TAURI_MESSAGE_EVENT = "heem-bridge:message";
 
 const ID_KEY = "heem-bridge:last-id";
+/** The window the first page lives in; its ids start at 0. */
+const MAIN_WINDOW = "main";
+/**
+ * Where the ids of every other window start. Answers are sent to every page,
+ * so two windows must not give out the same ids.
+ */
+const OTHER_WINDOW_FIRST_ID = 1_000_000_000;
+
+function windowLabel(): string {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return MAIN_WINDOW;
+  }
+}
 
 // The core outlives a page reload and may still hold answers for the page
 // before it. Ids go on across the reload, so such an answer matches nothing.
-const sessionIds: IdStore = {
-  load() {
-    try {
-      const value = sessionStorage.getItem(ID_KEY);
-      return value === null ? undefined : Number(value);
-    } catch {
-      return undefined;
-    }
-  },
-  save(id) {
-    try {
-      sessionStorage.setItem(ID_KEY, String(id));
-    } catch {
-      // No storage: ids start again after a reload.
-    }
-  },
-};
+// Each window keeps its own last id and starts in its own range.
+function sessionIdsFor(label: string): IdStore {
+  const key = `${ID_KEY}:${label}`;
+  return {
+    load() {
+      try {
+        const value = sessionStorage.getItem(key);
+        if (value !== null) return Number(value);
+      } catch {
+        // No storage: ids start again after a reload.
+      }
+      return label === MAIN_WINDOW ? undefined : OTHER_WINDOW_FIRST_ID;
+    },
+    save(id) {
+      try {
+        sessionStorage.setItem(key, String(id));
+      } catch {
+        // No storage: ids start again after a reload.
+      }
+    },
+  };
+}
 
 export function createTauriBridge(): Bridge {
   let unlisten: (() => void) | undefined;
@@ -88,5 +109,5 @@ export function createTauriBridge(): Bridge {
     },
   };
 
-  return createBridge(transport, sessionIds);
+  return createBridge(transport, sessionIdsFor(windowLabel()));
 }

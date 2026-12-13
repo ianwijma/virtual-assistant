@@ -1,0 +1,80 @@
+import { Bell, GearSix, type Icon, Sparkle, Timer } from "@heem/assets/icons";
+import { screenAreas } from "@heem/screens";
+
+/** The views the launcher itself draws, besides the home list. */
+export type LauncherListView = "notifications" | "timers";
+
+/** What an action may do to the app. */
+export type LauncherContext = {
+  /** Show one of the launcher's own views in place of the home list. */
+  openView: (view: LauncherListView) => void;
+  /** Leave the launcher for an area of the shared screens. */
+  openArea: (key: string) => void;
+  openSettings: () => void;
+  assistantName: string;
+};
+
+/** One named command of the launcher. */
+export type LauncherAction = {
+  /** The stable name the usage is kept under, such as `open_settings`. */
+  name: string;
+  title: string;
+  icon: Icon;
+  /** Other words that find it. */
+  keywords: string[];
+  /** The Ctrl key in plain words, such as `Ctrl ,`. */
+  keys?: string;
+  run: (context: LauncherContext) => void;
+};
+
+// The areas that already have an action of their own, or a view of the
+// launcher: they are not listed a second time.
+const areasWithOwnAction = new Set(["assistant", "settings", "timers"]);
+
+/**
+ * The registry, in its fixed order (it breaks ties between equal use). The
+ * assistant's name is part of one title, so the list is built for a name.
+ */
+export function launcherActions(assistantName: string): LauncherAction[] {
+  const areas: LauncherAction[] = screenAreas
+    .filter((area) => !areasWithOwnAction.has(area.key))
+    .map((area) => ({
+      name: `open_area_${area.key}`,
+      title: area.label,
+      icon: area.icon,
+      keywords: ["open", "area", "go to"],
+      run: (context) => context.openArea(area.key),
+    }));
+  return [
+    {
+      name: "open_notifications",
+      title: "Notifications",
+      icon: Bell,
+      keywords: ["alerts", "messages", "inbox"],
+      run: (context) => context.openView("notifications"),
+    },
+    {
+      name: "open_timers",
+      title: "Timers",
+      icon: Timer,
+      keywords: ["alarms", "reminders", "countdown"],
+      run: (context) => context.openView("timers"),
+    },
+    {
+      name: "open_settings",
+      title: "Settings",
+      icon: GearSix,
+      keywords: ["preferences", "options", "configure"],
+      keys: "Ctrl ,",
+      run: (context) => context.openSettings(),
+    },
+    {
+      name: "talk_to_assistant",
+      title: `Talk to ${assistantName}`,
+      icon: Sparkle,
+      keywords: ["assistant", "voice", "call", "ask", assistantName],
+      run: (context) => context.openArea("assistant"),
+    },
+    ...areas,
+  ];
+}

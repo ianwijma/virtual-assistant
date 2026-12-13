@@ -52,12 +52,24 @@ other screens. It has its own sizes.
   a preview. The launcher keeps several kinds of view, so that a later
   feature can use the one that fits it.
 - **Density.** It uses the compact density.
+- **Lists** show from the device's synced copy. The message that reads
+  lists from that copy is added by the Timer and list messages thread, in
+  a small pull request of its own. Lists in the launcher follow in a pull
+  request after the Launcher's first one.
+- **Timer keys.** Pause, +1 minute and Cancel on a running timer need the
+  timer's version, which the device's synced copy does not give the page.
+  A small pull request of its own adds a core command that edits a timer
+  from the device copy. The three keys in the launcher follow after the
+  Launcher's first pull request. Until then Enter opens the timer sheet
+  and the three actions are shown dimmed. Pause is Ctrl and P, because
+  Ctrl and Space open the launcher.
 
 ### Chips
 
 Under the search field is a row of chips: the person's four areas and
 "All". A chip opens its area. Tab moves to the next chip and Shift with
-Tab to the one before. The four areas are set on this device.
+Tab to the one before. The four areas are set on this device. "All" opens
+every area, as in the all-areas sheet, shown inside the launcher.
 
 An area can have a shortcut of its own, which opens the launcher already
 in that area.
@@ -76,8 +88,9 @@ recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
 Talking to an assistant is an action like any other, chosen from the
-list. Its "Talk" row has no key of its own at first. Tab is not its key,
-since Tab moves between the chips. Apart from that row, push-to-talk with
+list. Its "Talk" row has no key of its own at first. Until the compact
+chat bar is built, Talk opens the assistant area in the main window. Tab
+is not its key, since Tab moves between the chips. Apart from that row, push-to-talk with
 a global shortcut is the default way to start talking. No keys are set
 for it at first. Where the desktop lets an application register a
 global shortcut, a person chooses them in the settings of the client. On
@@ -118,6 +131,8 @@ item. A new feature adds commands, and they can be bound at once.
 
 - **A global shortcut** opens the launcher, an area, or runs a command
   from anywhere. A person can bind any command to one.
+- **Ctrl and Space open the launcher at first,** until the person changes
+  the key.
 - **A shortcut is always two or more keys together,** such as Ctrl, Shift
   and N. A single key cannot be one, since it would be typed into the
   search field.
@@ -186,7 +201,13 @@ is typing in. Either way the notification is in Notifications
 afterwards.
 
 Notifications is a view of the launcher, opened like any other, and its
-rows are used with the keyboard like any list. It has three sections:
+rows are used with the keyboard like any list. It shows the delivered
+notifications also after a restart. The device keeps them without an
+age limit: a notification goes when the server removes it, and all go
+when the synced state is emptied. No message reads them from the
+device's synced copy yet, so a small pull request of its own adds that
+message and is merged first. The Launcher's pull request waits for it.
+The main window's Overview is not part of this. It has three sections:
 what needs attention, what is being worked on, and what is settled. The
 actions of a row are such as reply, acknowledge, delete and snooze, with
 snooze until tomorrow morning on Ctrl L and until a time to choose on
@@ -271,6 +292,10 @@ screen that holds the pointer. On Wayland each is different:
   X11.** Where the portal is missing, the registration fails and is
   logged, and the person binds the command above in the desktop's own
   settings.
+- **The launcher's open key, picked as a push-to-talk key,** is not
+  registered for push-to-talk: the launcher keeps its key. The listening
+  settings page shows the plain "not registered" status it already has,
+  with no message of its own.
 - **The bound command toggles the microphone.** A bound command runs
   once on press and cannot tell press from release, so it cannot hold the
   microphone open. The first run opens the microphone and the next closes

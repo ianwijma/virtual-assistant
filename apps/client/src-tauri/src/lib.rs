@@ -14,6 +14,8 @@ mod discovery;
 mod fake_core;
 mod figures;
 #[cfg(desktop)]
+mod launcher;
+#[cfg(desktop)]
 mod listening;
 mod storage;
 mod stored_server;
@@ -64,6 +66,19 @@ fn page() -> String {
 #[cfg(not(debug_assertions))]
 fn page() -> String {
     "index.html".to_owned()
+}
+
+/// Build the main window, loading `page`. The start-up and the launcher (when
+/// the main window was closed) both make it here.
+fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(manager, "main", WebviewUrl::App(page.into()));
+    #[cfg(desktop)]
+    let window = window
+        .title("Heem")
+        .inner_size(960.0, 640.0)
+        .decorations(true);
+    window.build()?;
+    Ok(())
 }
 
 /// Whether the fake core answers: for a walk, or when asked for. In
@@ -492,13 +507,7 @@ pub fn run() {
                     .attach(control.inner().clone());
             }
             heem_bridge::tauri::attach(app.handle(), bridge);
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()));
-            #[cfg(desktop)]
-            let window = window
-                .title("Heem")
-                .inner_size(960.0, 640.0)
-                .decorations(true);
-            window.build()?;
+            build_main_window(app, &page)?;
             Ok(())
         });
     // Finding servers is the desktop's own; Android uses the system's API.

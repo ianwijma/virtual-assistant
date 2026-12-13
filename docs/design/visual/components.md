@@ -725,7 +725,8 @@ rules above hold for all of them. Each is drawn on its page in
 ### Launcher head
 
 - **The launcher's search line has a row of chips under it,** the person's
-  four areas and All. The list shows "Running now" first, then every
+  four areas and All. All opens every area, as in the all-areas sheet,
+  shown inside the launcher. The list shows "Running now" first, then every
   action with its keys at the end, and the highlighted row shows Enter.
   The foot has the person at its left and the keys of the view at its
   right.
@@ -779,7 +780,7 @@ rules above hold for all of them. Each is drawn on its page in
 - **An action that cannot work now is dimmed,** cannot be reached with the
   arrow keys and its key does nothing. A second line under its name says
   why, with a crossed cloud: "Home cannot be reached".
-- **The timer's own actions have these keys:** Ctrl and Space for Pause,
+- **The timer's own actions have these keys:** Ctrl and P for Pause,
   which also resumes; Ctrl and the plus sign for Add 1 minute; and Cancel
   the timer takes Ctrl and Backspace, as Delete does. The wording of Cancel
   follows the timer card.
@@ -1112,9 +1113,6 @@ dark, built from [components.css](examples/components.css).
   component thread designs the card.
 - Who gives the media player its items, and does a video ever have a next
   one?
-- What does the All chip open in the launcher? The launcher head page
-  asks whether it is every area, as in the all-areas sheet. Drawn on
-  [the launcher head page](components/composed/launcher-head.html).
 - Should the tablet's welcome step have the languages and the language
   chip? The admin panel design says the language is chosen on the welcome
   step, but the tablet mockup has none. Drawn on [the set-up pane
