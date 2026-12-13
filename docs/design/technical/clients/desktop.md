@@ -563,3 +563,8 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- How long does the device keep delivered notifications for the
+  launcher's notification centre? No limit is recorded, so nothing is
+  removed by age.
+  Suggested answer: No limit on the device. A row goes when the server
+  removes the notification, and all go when the synced state is emptied.
