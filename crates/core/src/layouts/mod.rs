@@ -134,8 +134,7 @@ impl Layouts {
         let Some(current) = self.current(&update.screen) else {
             return false;
         };
-        if update.layout_version <= current.layout_version
-            || update.min_a2ui_catalog > A2UI_CATALOG
+        if update.layout_version <= current.layout_version || update.min_a2ui_catalog > A2UI_CATALOG
         {
             return false;
         }
