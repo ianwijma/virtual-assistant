@@ -10,6 +10,7 @@ use ts_rs::TS;
 use crate::admin::SettingOwner;
 use crate::envelope::Message;
 use crate::ids::{AssistantId, DeviceId, PersonId, Version};
+use crate::lists::HouseholdList;
 use crate::timers::HouseholdTimer;
 
 // ---------------------------------------------------------------------------
@@ -237,6 +238,40 @@ pub struct DeviceTimersChanged {}
 
 impl Message for DeviceTimersChanged {
     const TYPE: &'static str = "device_copy.timers_changed";
+}
+
+// ---------------------------------------------------------------------------
+// Lists.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the lists the device holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceListsRead {}
+
+impl Message for DeviceListsRead {
+    const TYPE: &'static str = "device_copy.lists_read";
+}
+
+/// Core to page: the lists the device holds, with their lines, in the order the
+/// lines are kept. Answers `device_copy.lists_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLists {
+    /// The lists, those of the household and the private ones of the people.
+    pub lists: Vec<HouseholdList>,
+}
+
+impl Message for DeviceLists {
+    const TYPE: &'static str = "device_copy.lists";
+}
+
+/// Core to page: a sync changed the lists. Read them again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceListsChanged {}
+
+impl Message for DeviceListsChanged {
+    const TYPE: &'static str = "device_copy.lists_changed";
 }
 
 // ---------------------------------------------------------------------------
@@ -496,6 +531,29 @@ mod tests {
             screen: "timers".into(),
             layout_version: 1,
             a2ui_layout: serde_json::json!([]),
+        });
+    }
+
+    #[test]
+    fn lists_messages_round_trip() {
+        use crate::ids::ListId;
+        use crate::lists::HouseholdListLine;
+        round_trip(DeviceListsRead {});
+        round_trip(DeviceListsChanged {});
+        round_trip(DeviceLists {
+            lists: vec![HouseholdList {
+                list_id: ListId("l1".into()),
+                list_name: "Shopping".into(),
+                list_kind: "checklist".into(),
+                owner: None,
+                lines: vec![HouseholdListLine {
+                    item_id: "i1".into(),
+                    item_text: "milk".into(),
+                    ticked: true,
+                    added_by: Some(PersonId("p1".into())),
+                    added_at: Timestamp(5),
+                }],
+            }],
         });
     }
 

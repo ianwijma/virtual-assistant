@@ -18,6 +18,7 @@ use heem_core::timers::{
 };
 use heem_protocol::Envelope;
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::notifications::TimerRingRef;
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind,
 };
@@ -824,6 +825,10 @@ impl TimerService {
                     body: body.clone(),
                     announcement: false,
                     kind,
+                    timer_ring: Some(TimerRingRef {
+                        timer_id: wire_id(&timer.id),
+                        due_at,
+                    }),
                 };
                 match self.notifications.send(&actor, request).await {
                     Ok(notification_id) => rings.push(RingRecord {

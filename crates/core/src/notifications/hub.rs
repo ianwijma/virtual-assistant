@@ -20,6 +20,7 @@ use heem_protocol::notifications::{
     Arrival, ForwardOrigin, Notification, NotificationAction, NotificationChanged,
     NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
     NotificationOwner, NotificationRemoved, Section, SourceActionRequested, SourceRequest,
+    TimerRingRef,
 };
 
 use super::directory::Directory;
@@ -121,6 +122,8 @@ pub struct NewNotification {
     pub forwarded_from: Option<ForwardOrigin>,
     /// Replaces the arrival the rules give. Announcements use it.
     pub arrival_override: Option<Arrival>,
+    /// The timer occurrence it rings for, when it is a ring.
+    pub timer_ring: Option<TimerRingRef>,
 }
 
 struct Stored {
@@ -442,6 +445,7 @@ impl NotificationHub {
                 source_key: message.source_key,
             }),
             arrival_override: None,
+            timer_ring: None,
         };
         self.post(new, now, at)
     }
@@ -730,6 +734,7 @@ impl NotificationHub {
             answer_text: None,
             forwarded_from: new.forwarded_from,
             waiting_for_source: false,
+            timer_ring: new.timer_ring,
         };
         self.notifications.insert(
             id.clone(),
@@ -1040,6 +1045,7 @@ mod tests {
             needs_answer: false,
             forwarded_from: None,
             arrival_override: None,
+            timer_ring: None,
         }
     }
 
