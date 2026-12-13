@@ -493,6 +493,9 @@ pub fn run() {
                 .inner_size(960.0, 640.0)
                 .decorations(true);
             window.build()?;
+            // The launcher's own window, hidden, so its page listens from the start.
+            #[cfg(desktop)]
+            launcher::create_launcher_window(app)?;
             Ok(())
         });
     // Finding servers is the desktop's own; Android uses the system's API.
@@ -511,7 +514,9 @@ pub fn run() {
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
         launcher::launcher_action_scores,
-        launcher::launcher_action_used
+        launcher::launcher_action_used,
+        launcher::launcher_hide,
+        launcher::launcher_hand_over
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![

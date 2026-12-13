@@ -1,11 +1,14 @@
 //! The launcher's Rust side: the usage of its actions (two commands on the
 //! device store) and the global key that brings the window forward.
-//! The launcher itself is a view of the main window.
+//! The launcher is a window of its own, made hidden at start; the global key
+//! shows it, and Esc or a lost focus hides it.
 
 use std::sync::Arc;
 
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
+use serde::{Deserialize, Serialize};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::storage::DeviceStore;
@@ -59,6 +62,79 @@ pub fn launcher_action_used(app: AppHandle, action_name: String) -> Result<(), S
         .map_err(|error| error.to_string())
 }
 
+/// The label of the launcher's own window.
+pub const LAUNCHER_WINDOW: &str = "launcher";
+
+/// The label of the main window.
+const MAIN_WINDOW: &str = "main";
+
+/// The page of the launcher window: the same bundle as the main window.
+const LAUNCHER_PAGE: &str = "index.html?window=launcher";
+
+/// The narrow size of the launcher window, in logical pixels: the 440 px of the
+/// approved launcher pages, and a height for the search line with its chips
+/// (about 96), the list (360, about eight rows) and the foot (about 44).
+// The wide size is not drawn on any approved page yet, so it has no constant.
+pub const LAUNCHER_NARROW_SIZE: (f64, f64) = (440.0, 500.0);
+
+/// What the launcher asks of the main window.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum LauncherCommand {
+    OpenArea { area_key: String },
+    OpenSettings,
+}
+
+/// The event the main window hears when the launcher hands it a command.
+pub const LAUNCHER_COMMAND_EVENT: &str = "launcher-command";
+
+/// Create the launcher window, hidden, so its page listens from the start and
+/// misses no notification.
+pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
+    let (width, height) = LAUNCHER_NARROW_SIZE;
+    let window =
+        WebviewWindowBuilder::new(app, LAUNCHER_WINDOW, WebviewUrl::App(LAUNCHER_PAGE.into()))
+            .title("Heem launcher")
+            .inner_size(width, height)
+            .visible(false)
+            .decorations(false)
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .build()?;
+    // Losing the focus closes the launcher.
+    let hidden = window.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            let _ = hidden.hide();
+        }
+    });
+    Ok(())
+}
+
+/// Hide the launcher: Esc at the top level of its page.
+#[tauri::command]
+pub fn launcher_hide(app: AppHandle) {
+    if let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) {
+        let _ = window.hide();
+    }
+}
+
+/// Hide the launcher, bring the main window forward and give it the command.
+#[tauri::command]
+pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<(), String> {
+    launcher_hide(app.clone());
+    let main = app
+        .get_webview_window(MAIN_WINDOW)
+        .ok_or_else(|| "the main window is gone".to_owned())?;
+    let _ = main.unminimize();
+    let _ = main.show();
+    let _ = main.set_focus();
+    app.emit_to(MAIN_WINDOW, LAUNCHER_COMMAND_EVENT, command)
+        .map_err(|error| error.to_string())
+}
+
 /// Register the global key. A failure is logged and does not stop the app.
 pub fn register_launcher_key(app: &AppHandle) {
     let result = app
@@ -73,12 +149,16 @@ pub fn register_launcher_key(app: &AppHandle) {
     }
 }
 
-/// Put the main window on the monitor that holds the pointer, show it, focus
-/// it, and tell the page to open the launcher.
+/// Show the launcher centred on the monitor that holds the pointer, focus it,
+/// and tell its page it opened. Already in front: hide it instead.
 fn bring_launcher_forward(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
+    if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
     if let Ok(pointer) = app.cursor_position()
         && let Ok(Some(monitor)) = app.monitor_from_point(pointer.x, pointer.y)
         && let Ok(size) = window.outer_size()
@@ -88,10 +168,9 @@ fn bring_launcher_forward(app: &AppHandle) {
         let y = area.position.y + (area.size.height as i32 - size.height as i32) / 2;
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }
-    let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
-    if let Err(error) = app.emit(LAUNCHER_OPEN_EVENT, ()) {
+    if let Err(error) = app.emit_to(LAUNCHER_WINDOW, LAUNCHER_OPEN_EVENT, ()) {
         eprintln!("heem: could not tell the page to open the launcher: {error}");
     }
 }

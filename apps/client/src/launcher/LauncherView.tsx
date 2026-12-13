@@ -39,6 +39,7 @@ import {
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
 import { orderActions } from "./order";
+import { TimerSheet, timerSheetReason } from "./TimerSheet";
 import type { LauncherUsage } from "./usage";
 import {
   isRunningNow,
@@ -72,6 +73,7 @@ type RowAction = {
   label: string;
   keyHint?: string;
   disabled?: boolean;
+  reason?: string;
   run: () => void;
 };
 
@@ -160,6 +162,7 @@ export function LauncherView({
   const [highlightedId, setHighlightedId] = useState<string | undefined>();
   const [panelOpen, setPanelOpen] = useState(false);
   const [readingId, setReadingId] = useState<string | undefined>();
+  const [sheetTimerId, setSheetTimerId] = useState<string | undefined>();
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
   const notifications = useNotifications(bridge);
   const { timers, now } = useRunningTimers(bridge, active);
@@ -263,6 +266,33 @@ export function LauncherView({
     ];
   };
 
+  // Enter opens the timer sheet; the changes to the timer cannot be made from
+  // the page yet (the server needs the record version only the core holds).
+  const timerActions = (item: HouseholdTimer): RowAction[] => {
+    const unavailable = (id: string, label: string, keyHint: string) => ({
+      id,
+      label,
+      keyHint,
+      disabled: true,
+      reason: timerSheetReason,
+      run: () => {},
+    });
+    return [
+      {
+        id: "open",
+        label: "Open",
+        keyHint: enterHint,
+        run: () => {
+          setSheetTimerId(item.timer.timer_id);
+          setPanelOpen(false);
+        },
+      },
+      unavailable("pause", "Pause", "Ctrl Space"),
+      unavailable("add-minute", "+1 minute", "Ctrl +"),
+      unavailable("cancel", "Cancel", "Ctrl Backspace"),
+    ];
+  };
+
   // The rows of the open view.
   const buildGroups = (): EntryGroup[] => {
     if (view === "notifications") {
@@ -300,7 +330,7 @@ export function LauncherView({
             )
             .map((item) => ({
               row: timerRow(item, now, true),
-              actions: [],
+              actions: timerActions(item),
             })),
         },
       ];
@@ -315,10 +345,10 @@ export function LauncherView({
         entries: timers.filter(isRunningNow).map((item) => ({
           row: timerRow(item, now, true),
           actions: [
+            ...timerActions(item),
             {
-              id: "open",
+              id: "show-timers",
               label: "Show timers",
-              keyHint: enterHint,
               run: () => showView("timers"),
             },
           ],
@@ -387,6 +417,7 @@ export function LauncherView({
       label: action.label,
       keyHint: action.keyHint,
       disabled: action.disabled,
+      reason: action.reason,
     }),
   );
 
@@ -472,7 +503,7 @@ export function LauncherView({
   let body: ReactNode;
   if (view === "notification") {
     body = (
-      <div className="max-h-[360px] min-h-[0] flex-1 overflow-y-auto px-5 py-3">
+      <div className="min-h-[0] flex-1 overflow-y-auto px-5 py-3">
         {reading ? (
           <>
             <div className="type-heading text-text">{reading.title}</div>
@@ -507,7 +538,7 @@ export function LauncherView({
           flat.find((entry) => entry.row.id === id)?.actions[0]?.run();
           focusLine();
         }}
-        className="max-h-[360px]"
+        className="min-h-[0] flex-1"
       />
     );
   }
@@ -516,12 +547,13 @@ export function LauncherView({
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the search line and its list are caught where they bubble up
     <div
       ref={root}
-      className="compact relative flex min-h-screen justify-center px-4 pt-[12vh]"
+      className="compact relative h-full w-full"
       onKeyDown={onKeyDown}
     >
       <LauncherBackdrop />
-      <div className="relative h-fit w-[440px] max-w-full">
-        <GlassPanel className="flex w-full flex-col overflow-hidden rounded-xl">
+      {/* The window is the panel: it fills the window (440 px wide, see LAUNCHER_NARROW_SIZE). */}
+      <div className="relative h-full w-full">
+        <GlassPanel className="flex h-full w-full flex-col overflow-hidden rounded-xl">
           <LauncherHead
             areas={chips}
             placeholder={placeholders[view]}
@@ -560,6 +592,14 @@ export function LauncherView({
             className="absolute right-2 bottom-14 z-10"
           />
         ) : null}
+        <TimerSheet
+          timer={timers.find((item) => item.timer.timer_id === sheetTimerId)}
+          now={now}
+          onClose={() => {
+            setSheetTimerId(undefined);
+            focusLine();
+          }}
+        />
       </div>
     </div>
   );
