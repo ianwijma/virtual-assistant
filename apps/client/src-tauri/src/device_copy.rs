@@ -264,7 +264,9 @@ impl DeviceCopy {
     /// the household's people are kept. (Push results and saved events come
     /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
     pub fn on_server_text(&self, text: &str) {
-        if text.contains("notifications.") {
+        if let Ok(envelope) = Envelope::from_json(text)
+            && envelope.kind.starts_with("notifications.")
+        {
             self.keep_notification(text);
             return;
         }
@@ -332,10 +334,8 @@ impl DeviceCopy {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
-        // A late message after the sign-in was forgotten is not kept.
-        if !self.is_signed_in() {
-            return;
-        }
+        // A late message after the sign-in was forgotten is not kept: the
+        // store checks the sign-in in the same statement as the write.
         // The page still gets the live message; a failed write only means the
         // copy lacks it until the next change.
         let _ = if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
@@ -1550,6 +1550,55 @@ mod tests {
         let answered: DeviceNotifications = serde_json::from_value(reply.body).unwrap();
         assert_eq!(answered.notifications.len(), 1);
         assert_eq!(answered.notifications[0].title, "changed");
+    }
+
+    #[tokio::test]
+    async fn a_notification_after_the_sign_in_was_forgotten_is_not_kept() {
+        use heem_core::ports::storage::SignInStore;
+        use heem_protocol::notifications::{
+            Arrival, Notification, NotificationId, NotificationKind, NotificationOwner, Section,
+        };
+
+        let (copy, store, _dir) = offline_copy();
+        futures::executor::block_on(SignInStore::forget(&*store)).unwrap();
+        copy.on_server_text(&text_of(&NotificationDelivered {
+            notification: Notification {
+                notification_id: NotificationId("late".to_owned()),
+                owner: NotificationOwner::Household,
+                kind: NotificationKind::Notification,
+                source_name: "assistant".to_owned(),
+                title: "late".to_owned(),
+                body: String::new(),
+                arrived_at: heem_protocol::ids::Timestamp(7),
+                section: Section::NeedsAttention,
+                needs_answer: false,
+                seen_by: vec![],
+                snoozed_until: None,
+                answer_text: None,
+                forwarded_from: None,
+                waiting_for_source: false,
+                timer_ring: None,
+            },
+            arrival: Arrival::Silent,
+            owner_only: false,
+        }));
+        assert!(store.delivered_notifications().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_message_that_only_mentions_notifications_is_handled_by_its_type() {
+        let (copy, _store, _dir) = offline_copy();
+        copy.on_server_text(&text_of(&HouseholdPeople {
+            people: vec![HouseholdMember {
+                person: PersonId("p2".into()),
+                name: Some("Manage notifications.".into()),
+                accent: None,
+                has_photo: false,
+            }],
+        }));
+        let people = copy.people().await.people;
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].name.as_deref(), Some("Manage notifications."));
     }
 
     #[tokio::test]
