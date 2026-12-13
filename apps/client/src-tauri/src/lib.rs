@@ -165,7 +165,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // A desktop rings its own timers from its copy, also without the server.
     // A phone does not: the server rings its timers.
     #[cfg(desktop)]
-    timers::start(app.handle(), store.clone(), timers_notice.clone())?;
+    {
+        timers::start(app.handle(), store.clone(), timers_notice.clone())?;
+        // The launcher commands reach the store through the app's state.
+        app.manage(store.clone());
+    }
     #[cfg(not(desktop))]
     drop(store);
     let core = Arc::new(core);
@@ -507,7 +511,12 @@ pub fn run() {
                     .attach(control.inner().clone());
             }
             heem_bridge::tauri::attach(app.handle(), bridge);
+            #[cfg(desktop)]
+            launcher::register_launcher_key(app.handle());
             build_main_window(app, &page)?;
+            // The launcher's own window, hidden, so its page listens from the start.
+            #[cfg(desktop)]
+            launcher::create_launcher_window(app)?;
             Ok(())
         });
     // Finding servers is the desktop's own; Android uses the system's API.
@@ -524,7 +533,12 @@ pub fn run() {
         discovery::discovery_stop,
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
-        listening::commands::listening_set_push_to_talk_keys
+        listening::commands::listening_set_push_to_talk_keys,
+        launcher::launcher_action_scores,
+        launcher::launcher_action_used,
+        launcher::launcher_hide,
+        launcher::launcher_hand_over,
+        launcher::launcher_set_size
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![

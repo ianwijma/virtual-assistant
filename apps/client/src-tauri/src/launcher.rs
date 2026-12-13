@@ -2,9 +2,6 @@
 //! device store) and the global key that brings the window forward.
 //! The launcher is a window of its own, made hidden at start; the global key
 //! shows it, and Esc or a lost focus hides it.
-// The entry point (`lib.rs`) calls it in the wiring pull request; until then
-// the module is built and tested but not called.
-#![allow(dead_code)]
 
 use std::sync::Arc;
 
