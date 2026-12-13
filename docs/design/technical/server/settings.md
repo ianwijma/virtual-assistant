@@ -419,3 +419,14 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
+- Which package builds resetting a device and signing out on the
+  clients, and when? This design puts them in the section for dangerous
+  actions at the end of the settings, on every client, and a reset
+  clears the device and returns it to its first-run screen. The server
+  already removes a person's own device (`devices.revoke`), but no client
+  package builds the section.
+  Suggested answer: a new package "Reset and sign out on the clients" in
+  stage 5, for the desktop app and the phone app, with the danger section
+  component and `devices.revoke`. It needs Shared screens in the desktop
+  app, Shared screens on the phone and Device store. The voice page gets
+  it with its own package.

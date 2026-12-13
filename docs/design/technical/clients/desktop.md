@@ -565,3 +565,23 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- Which package makes the launcher start applications, and when? This
+  design says the launcher starts applications and keeps their index on
+  the desktop. The Launcher package builds search, actions and timers,
+  but no index of the installed applications.
+  Suggested answer: a new package "Launcher: applications" in stage 5: an
+  index of the installed applications from their desktop entries on
+  Linux, kept in the device store, found and started from the launcher.
+  It needs Launcher and Device store.
+- Which package builds several accounts on one desktop, with the account
+  switch and the passcode, and when? The design has them (decisions 50,
+  94 and 540), and only the person picker component is built. Options:
+  (a) a new package "Desktop accounts" in stage 5, before the first
+  release; (b) after the first release, with one account per computer
+  until then.
+- Which package adds the "push-to-talk pressed / released" voice
+  message, and when? The fake inventory names no package for it.
+  Options: (a) a new package in stage 5, before the first release: the
+  message in the protocol, the server listening without the wake word
+  and ending the request at release, and the desktop sending it; (b)
+  after the first release, with the wake word still needed until then.

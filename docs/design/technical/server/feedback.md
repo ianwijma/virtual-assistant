@@ -80,4 +80,12 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- Which package builds "Report a bug" and "Suggest a feature" in the
+  apps, and when? The Feedback package leaves the app's part to each
+  client package, but no client package lists it. The protocol has no
+  message with which an app files a report, and the screen is not drawn.
+  Suggested answer: a new package "Report a bug from the apps" in stage
+  5: a device message that files a report with the app's version,
+  platform, device type and recent log lines, and the screen in the
+  settings of the desktop and phone apps, drawn first. It needs Feedback,
+  Notifications wired in the server and Shared screens on the phone.

@@ -107,3 +107,13 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- Which package builds the device side of the clipboard, and when? The
+  Clipboard package keeps the history and shows it in the launcher, but
+  no package lists watching the clipboard on X11, on Wayland through the
+  data-control protocol or on GNOME through our extension, nor the
+  Android side: sharing to Heem, the "Send clipboard" button, and writing
+  an item from another device to the phone's clipboard.
+  Suggested answer: add these as bullets to the Clipboard package in
+  stage 5. The GNOME extension's part is a small pull request in Linux
+  glue's folder. Clipboard then also needs Linux glue and Android voice
+  service.

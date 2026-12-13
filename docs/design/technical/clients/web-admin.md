@@ -567,3 +567,14 @@ Admin pages: people and devices.
   device, the code is used, and then it's never shown again because it
   is used."
 
+Accents.
+
+- Where are the household's accent and a device's accent chosen, and
+  which package builds it? Only a person's Accent page is built; the
+  settings already hold `accent_name` for the household and a device
+  (decision 1250). Options: (a) both in the admin panel, the household's
+  on a household page and a device's on the device's page, in a new
+  package "Admin pages: accents" in stage 5; (b) the household's in the
+  admin panel and a device's in that device's own settings; (c) after
+  the first release.
+

@@ -159,4 +159,9 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- Which package shows the ElevenLabs referral link, marked as a referral
+  link next to it? Cloud speech builds ElevenLabs, but no package lists
+  the link or its mark.
+  Suggested answer: add a bullet to Cloud speech: where the Speech page
+  and the set-up suggest ElevenLabs, the link is the referral link with
+  its mark, in a small pull request in the admin panel's Speech page.

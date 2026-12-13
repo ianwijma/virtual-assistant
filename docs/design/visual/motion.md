@@ -116,4 +116,12 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-None at the moment.
+- Which package plays the notification sound and the listening tone,
+  makes the phone vibrate, and builds the switches for sounds and
+  vibration on each device, and when? The three sounds are in
+  `packages/assets`, but nothing plays them. How a ringing timer reaches
+  the person is a question in
+  [desktop](../technical/clients/desktop.md#open-questions). Options:
+  (a) a new package "Sounds and vibration" in stage 5; (b) bullets in
+  Desktop voice, Android voice service and the notification packages;
+  (c) after the first release, with the screen alone until then.

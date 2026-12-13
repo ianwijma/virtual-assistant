@@ -247,3 +247,10 @@ component library are untouched.
   operating system supports blurring behind the window, we should be
   see-through; where it does not, we show our own background" is what
   the design already says, so nothing changed there.
+- Which package puts the empty, waiting and out-of-reach states into the
+  screens, and when? The Quiet states component is built and a few
+  screens use parts of it, but no package's "Done when" checks them, and
+  no app shows the "Home cannot be reached" banner. Options: (a) each
+  screen package adds them to its own "Done when" from now on, and the
+  joined packages check them; (b) a new package "Quiet states in the
+  apps" in stage 5; (c) after the first release, as hardening.

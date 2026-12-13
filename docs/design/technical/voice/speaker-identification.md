@@ -282,3 +282,11 @@ with defaults. See [assistants](assistants.md).
   up and a later voice in the same conversation is refused? The server
   forgets the chip, but no message tells the tablet, so the chip stays
   and a touch on it does nothing.
+- Which package builds the voice enrolment screens, and when? The server
+  takes `enrolment.submit` and `enrolment.delete`, but no package builds
+  the screens where a person records the wake words, reads the five
+  sentences or deletes their voice, and the screens are not drawn.
+  Suggested answer: a design package "Design: voice enrolment screens" in
+  stage 4, then a new building package "Voice enrolment screens" in
+  stage 5, for the desktop app and the phone app. It needs Voice wired in
+  the server, Desktop voice and Android voice service.

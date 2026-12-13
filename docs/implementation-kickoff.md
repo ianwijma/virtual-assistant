@@ -762,7 +762,7 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-29 threads. Some start later than this wave; their "Start when" line
+27 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Voice wired in the server
@@ -896,16 +896,6 @@ the real server. Part of stage 4.
 Using $delegate, finish only the work package "Admin pages: vault" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Shared screens on the phone
-
-Start when: these are merged: Android shell, Shared screens in the
-desktop app, Shared screens: lists and timers, Admin backend, Figure
-files to devices. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Shared screens on the phone" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Timers follow-up
 
 Start when: these are merged: Timers and reminders, Timer and list
@@ -913,15 +903,6 @@ messages, Notifications wired in the server. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Timers follow-up" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
-### Timer commands from a client
-
-Start when: these are merged: Timers and reminders, Timer and list
-messages, Timers follow-up. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Timer commands from a client" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Admin backend
@@ -1004,19 +985,6 @@ Approvals, Admin backend. Part of stage 5.
 Using $delegate, finish only the work package "New-email notifications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Household tablet
-
-Start when: these are merged: Android shell, Android voice service,
-Shared screens: overview and timeline, Shared screens: assistant, call
-and chat, Shared screens in the desktop app, S7 Figure, Figure driven by
-the server, Reply tags and character state, Figure files to devices,
-Settings and audit log, Glance bars, Wallpapers, Voice parts wired with
-their stores, Speaker messages. Part of stage 5.
-
-```text
-Using $delegate, finish only the work package "Household tablet" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Lists
 
 Start when: these are merged: S1 Storage and sync, Device store. Part of
@@ -1061,7 +1029,7 @@ Using $delegate, finish only the work package "Admin pages: logs" in docs/implem
 
 ## Wave 7
 
-8 threads. Some start later than this wave; their "Start when" line
+6 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Media sources
@@ -1082,34 +1050,13 @@ sync, S2 Server, identity and pairing. Part of stage 4.
 Using $delegate, finish only the work package "Timer and list messages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### M2 The joined screens
+### Timer commands from a client
 
-Start when: these are merged: M1 The joined path, Shared screens in the
-desktop app, Shared screens: lists and timers, A2UI renderer and bundled
-layouts, Admin panel on the real server, Admin pages: people and
-devices, Admin pages: assistants, AI and speech, Admin pages: logs,
-Admin pages: features, Admin pages: a member's own things, Admin pages:
-vault, Timer and list messages, Timers follow-up, Admin backend, Admin
-logs backend, Notifications wired in the server, Call messages, Figure
-files to devices, Layout messages, Desktop set-up on the real server,
-Shared screens on the phone, Launcher, Harness instructions, Voice wired
-in the server, Desktop voice. Part of stage 4.
+Start when: these are merged: Timers and reminders, Timer and list
+messages, Timers follow-up. Part of stage 4.
 
 ```text
-Using $delegate, finish only the work package "M2 The joined screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
-### Shared screens: lists and timers
-
-Start when: these are merged: A2UI renderer and bundled layouts, Lists,
-Timers and reminders, Timer and list messages, Timers follow-up, Timer
-commands from a client, Shared
-screens in the desktop app, S4 Desktop shell, Composed components: frames and settings,
-Design: lists and timers screens, Device store, Device store wired in the
-client. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Shared screens: lists and timers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+Using $delegate, finish only the work package "Timer commands from a client" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Clipboard
@@ -1130,20 +1077,6 @@ routing, Lists, Timer and list messages. Part of stage 5.
 Using $delegate, finish only the work package "Glance bars" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Cards an assistant composes
-
-Start when: these are merged: S3 AI and tools, A2UI renderer and bundled
-layouts, Shared screens in the desktop app, New-email notifications,
-Feedback, Approvals, Research: a2ui-express, Design: the four cards,
-Media sources; and
-the owner
-has answered the two [a2ui] questions under "Described screens" in the
-open questions list. Part of stage 5.
-
-```text
-Using $delegate, finish only the work package "Cards an assistant composes" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### M2 The joined voice path
 
 Start when: these are merged: M1 The joined path, Voice loop, Summoning,
@@ -1159,7 +1092,7 @@ Using $delegate, finish only the work package "M2 The joined voice path" in docs
 
 ## Wave 8
 
-3 threads, and a check by the owner.
+4 threads, and a check by the owner.
 
 ### Admin pages: features of milestone 3
 
@@ -1177,6 +1110,85 @@ service. Part of stage 4.
 
 No thread. The owner does this.
 
+### Shared screens: lists and timers
+
+Start when: these are merged: A2UI renderer and bundled layouts, Lists,
+Timers and reminders, Timer and list messages, Timers follow-up, Timer
+commands from a client, Shared
+screens in the desktop app, S4 Desktop shell, Composed components: frames and settings,
+Design: lists and timers screens, Device store, Device store wired in the
+client. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Shared screens: lists and timers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Household tablet
+
+Start when: these are merged: Android shell, Android voice service,
+Shared screens: overview and timeline, Shared screens: assistant, call
+and chat, Shared screens in the desktop app, S7 Figure, Figure driven by
+the server, Reply tags and character state, Figure files to devices,
+Settings and audit log, Glance bars, Wallpapers, Voice parts wired with
+their stores, Speaker messages. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Household tablet" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Cards an assistant composes
+
+Start when: these are merged: S3 AI and tools, A2UI renderer and bundled
+layouts, Shared screens in the desktop app, New-email notifications,
+Feedback, Approvals, Research: a2ui-express, Design: the four cards,
+Media sources; and
+the owner
+has answered the two [a2ui] questions under "Described screens" in the
+open questions list. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Cards an assistant composes" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+## Wave 9
+
+1 thread.
+
+### Shared screens on the phone
+
+Start when: these are merged: Android shell, Shared screens in the
+desktop app, Shared screens: lists and timers, Admin backend, Figure
+files to devices. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Shared screens on the phone" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+## Wave 10
+
+1 thread.
+
+### M2 The joined screens
+
+Start when: these are merged: M1 The joined path, Shared screens in the
+desktop app, Shared screens: lists and timers, A2UI renderer and bundled
+layouts, Admin panel on the real server, Admin pages: people and
+devices, Admin pages: assistants, AI and speech, Admin pages: logs,
+Admin pages: features, Admin pages: a member's own things, Admin pages:
+vault, Timer and list messages, Timers follow-up, Admin backend, Admin
+logs backend, Notifications wired in the server, Call messages, Figure
+files to devices, Layout messages, Desktop set-up on the real server,
+Shared screens on the phone, Launcher, Harness instructions, Voice wired
+in the server, Desktop voice. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "M2 The joined screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+## Wave 11
+
+1 thread.
+
 ### M3 The joined release path
 
 Start when: these are merged: M2 The joined voice path, M2 The joined
@@ -1190,6 +1202,10 @@ of stage 5.
 Using $delegate, finish only the work package "M3 The joined release path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+## Wave 12
+
+1 thread.
+
 ### Signed packages
 
 Start when: every building package of milestones 1 to 3 is merged. Part
@@ -1199,7 +1215,7 @@ of stage 6.
 Using $delegate, finish only the work package "Signed packages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-## Wave 9
+## Wave 13
 
 1 thread, and the owner's run.
 
@@ -1218,7 +1234,7 @@ is ready. Part of stage 6.
 
 No thread. The owner does this, without a pull request, and confirms it.
 
-## Wave 10
+## Wave 14
 
 1 thread.
 
