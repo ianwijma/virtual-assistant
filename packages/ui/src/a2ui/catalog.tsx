@@ -1,6 +1,7 @@
 import { createComponentImplementation } from "@a2ui/react";
 import { Catalog } from "@a2ui/web_core";
 import { CommonSchemas } from "@a2ui/web_core/v1_0";
+import type { ReactNode } from "react";
 import { z } from "zod";
 import {
   AlarmCardView,
@@ -112,67 +113,90 @@ const VeryLongListApi = {
   }),
 };
 
+/** Marks the root of one of our components, so the outcome check can find it. */
+export const heemContentAttribute = "data-heem-content";
+
+function Marked({ children }: { children: ReactNode }) {
+  return (
+    <div className="contents" {...{ [heemContentAttribute]: "" }}>
+      {children}
+    </div>
+  );
+}
+
 const TimerCard = createComponentImplementation(TimerCardApi, ({ props }) => (
-  <TimerCardView
-    label={props.label ?? ""}
-    timeText={props.timeText ?? ""}
-    endsAtText={props.endsAtText || undefined}
-    place={props.place}
-    state={timerState(props.state)}
-    open={props.open}
-    onStop={props.onStop}
-    onSnooze={props.onSnooze}
-    onPause={props.onPause}
-    onResume={props.onResume}
-    onAddTime={props.onAddTime}
-    onCancel={props.onCancel}
-    onRestart={props.onRestart}
-  />
+  <Marked>
+    <TimerCardView
+      label={props.label ?? ""}
+      timeText={props.timeText ?? ""}
+      endsAtText={props.endsAtText || undefined}
+      place={props.place}
+      state={timerState(props.state)}
+      open={props.open}
+      onStop={props.onStop}
+      onSnooze={props.onSnooze}
+      onPause={props.onPause}
+      onResume={props.onResume}
+      onAddTime={props.onAddTime}
+      onCancel={props.onCancel}
+      onRestart={props.onRestart}
+    />
+  </Marked>
 ));
 
 const AlarmCard = createComponentImplementation(AlarmCardApi, ({ props }) => (
-  <AlarmCardView
-    label={props.label ?? ""}
-    timeText={props.timeText ?? ""}
-    repeatText={props.repeatText || undefined}
-    place={props.place}
-    enabled={props.enabled ?? true}
-    ringing={props.state === "ringing"}
-    onStop={props.onStop}
-    onSnooze={props.onSnooze}
-  />
+  <Marked>
+    <AlarmCardView
+      label={props.label ?? ""}
+      timeText={props.timeText ?? ""}
+      repeatText={props.repeatText || undefined}
+      place={props.place}
+      enabled={props.enabled ?? true}
+      ringing={props.state === "ringing"}
+      onStop={props.onStop}
+      onSnooze={props.onSnooze}
+    />
+  </Marked>
 ));
 
 const Checklist = createComponentImplementation(ChecklistApi, ({ props }) => (
-  <ChecklistView
-    title={props.title}
-    summary={props.summary}
-    changed={props.changed}
-    isPrivate={props.isPrivate}
-    open={props.open}
-    items={asArray<ChecklistItem>(props.items)}
-  />
+  <Marked>
+    <ChecklistView
+      title={props.title}
+      summary={props.summary}
+      changed={props.changed}
+      isPrivate={props.isPrivate}
+      open={props.open}
+      items={asArray<ChecklistItem>(props.items)}
+    />
+  </Marked>
 ));
 
 const Note = createComponentImplementation(NoteApi, ({ props }) => (
-  <NoteView title={props.title} text={props.text} changed={props.changed} />
+  <Marked>
+    <NoteView title={props.title} text={props.text} changed={props.changed} />
+  </Marked>
 ));
 
 const ListGroup = createComponentImplementation(ListGroupApi, ({ props }) => (
-  <ListGroupView
-    heading={props.heading}
-    rows={asArray<ListGroupRow>(props.rows)}
-    people={asArray<ListGroupPerson>(props.people)}
-  />
+  <Marked>
+    <ListGroupView
+      heading={props.heading}
+      rows={asArray<ListGroupRow>(props.rows)}
+      people={asArray<ListGroupPerson>(props.people)}
+    />
+  </Marked>
 ));
 
 const VeryLongList = createComponentImplementation(
   VeryLongListApi,
   ({ props }) => (
-    <VeryLongListView
-      rows={asArray<{ title: string; description?: string }>(props.rows)}
-      height={props.height}
-    />
+    <Marked>
+      <VeryLongListView
+        rows={asArray<{ title: string; description?: string }>(props.rows)}
+        height={props.height}
+      />
+    </Marked>
   ),
 );
 

@@ -263,6 +263,58 @@ test("a Heem surface with an unqualified Column root, then a Basic surface, draw
   await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
 });
 
+const basicCatalogId =
+  "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+const danglingChildLayout = [
+  {
+    version: "1.0",
+    createSurface: { surfaceId: "timers", catalogId: basicCatalogId },
+  },
+  {
+    version: "1.0",
+    updateComponents: {
+      surfaceId: "timers",
+      components: [
+        { id: "root", component: "Column", children: ["timerCard"] },
+      ],
+    },
+  },
+];
+
+test("a kept layout whose child is never defined draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: danglingChildLayout,
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
+test("an empty container that passes the static check raises a layout error", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const onLayoutError = vi.fn();
+  render(
+    <ReducedMotionProvider reduced>
+      <A2uiScreen
+        skipStaticCheck
+        onLayoutError={onLayoutError}
+        dataModel={{}}
+        layout={danglingChildLayout}
+      />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(onLayoutError).toHaveBeenCalled());
+});
+
 test("a createSurface with an inline unknown root draws the bundled one", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const { bridge } = fakeBridge({

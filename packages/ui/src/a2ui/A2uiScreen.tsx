@@ -3,7 +3,7 @@ import { type Catalog, MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { Component, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { z } from "zod";
-import { heemCatalog } from "./catalog";
+import { heemCatalog, heemContentAttribute } from "./catalog";
 
 /** One A2UI 1.0 message (createSurface, updateComponents, ...). */
 export type A2uiMessage = Record<string, unknown>;
@@ -115,6 +115,74 @@ function checkComponentsKnown(
   }
 }
 
+/** The ids a component refers to as children: a list, a template, or single ids. */
+function childIdsOf(component: Record<string, unknown>): string[] {
+  const ids: string[] = [];
+  const addId = (value: unknown) => {
+    if (typeof value === "string") ids.push(value);
+  };
+  const { children } = component;
+  if (Array.isArray(children)) children.forEach(addId);
+  else if (children && typeof children === "object") {
+    addId((children as { componentId?: unknown }).componentId);
+  }
+  // The single child ids of the basic catalog: Card and Button `child`,
+  // Modal `trigger` and `content`, and Tabs `tabs[].child`.
+  addId(component.child);
+  if (component.component === "Modal") {
+    addId(component.trigger);
+    addId(component.content);
+  }
+  if (component.component === "Tabs" && Array.isArray(component.tabs)) {
+    for (const tab of component.tabs as { child?: unknown }[]) {
+      addId(tab?.child);
+    }
+  }
+  return ids;
+}
+
+/** Throws when a component names a child that the same surface does not define. */
+function checkChildrenDefined(layout: readonly A2uiMessage[]) {
+  const defined = new Map<string, Record<string, unknown>[]>();
+  for (const message of layout) {
+    for (const body of [message.createSurface, message.updateComponents] as (
+      | { surfaceId?: string; components?: unknown }
+      | undefined
+    )[]) {
+      if (!body?.surfaceId || !Array.isArray(body.components)) continue;
+      const list = defined.get(body.surfaceId) ?? [];
+      list.push(...(body.components as Record<string, unknown>[]));
+      defined.set(body.surfaceId, list);
+    }
+  }
+  for (const components of defined.values()) {
+    const ids = new Set(components.map((component) => component.id));
+    for (const component of components) {
+      for (const child of childIdsOf(component)) {
+        if (!ids.has(child)) {
+          throw new Error(
+            `component ${String(component.id)} has an undefined child ${child}`,
+          );
+        }
+      }
+    }
+  }
+}
+
+const contentSelector = `img, svg, button, input, [${heemContentAttribute}]`;
+
+/** Whether the tree, shadow roots included, holds text or a content element. */
+function hasContent(root: ParentNode): boolean {
+  if (root.querySelector(contentSelector)) return true;
+  const text = (root as Element).textContent;
+  if (text?.trim()) return true;
+  for (const element of root.querySelectorAll("*")) {
+    const shadow = element.shadowRoot;
+    if (shadow && hasContent(shadow)) return true;
+  }
+  return false;
+}
+
 function dataMessage(surfaceId: string, value: Record<string, unknown>) {
   return {
     version: "1.0",
@@ -177,6 +245,7 @@ export function A2uiScreen({
       if (!surfaceId) throw new Error("the layout creates no surface");
       if (!skipStaticCheck) {
         checkComponentsKnown(layout, [basicCatalog, heemCatalog]);
+        checkChildrenDefined(layout);
       }
       // The basic catalog is made of web components, which the React renderer also draws.
       const processor = new MessageProcessor<ReactCatalogComponent>(
@@ -207,13 +276,13 @@ export function A2uiScreen({
     if (!built) errorRef.current?.();
   }, [built]);
 
-  // The outcome check: a surface that drew no element at all failed.
+  // The outcome check: a surface that drew no text and no content element failed.
   const container = useRef<HTMLDivElement>(null);
   // The surface fills in a little after it subscribes: look after that.
   useEffect(() => {
     if (!built) return;
     const timer = setTimeout(() => {
-      if (container.current && !container.current.firstElementChild) {
+      if (container.current && !hasContent(container.current)) {
         console.warn("A2UI layout drew nothing");
         errorRef.current?.();
       }
