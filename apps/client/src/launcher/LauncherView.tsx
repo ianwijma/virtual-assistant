@@ -39,7 +39,7 @@ import {
 } from "./actions";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
-import { onPinnedAreasChanged } from "./launcherHost";
+import { onPinnedAreasChanged, onPinnedAreasRequest } from "./launcherHost";
 import { orderActions } from "./order";
 import { TimerSheet, timerSheetReason } from "./TimerSheet";
 import type { LauncherUsage } from "./usage";
@@ -224,6 +224,8 @@ export function LauncherView({
     if (answered && answered.answer_text === undefined) return;
     window.clearTimeout(sent.timeout);
     sentReply.current = undefined;
+    // Another question may be open by now: its draft and view are not touched.
+    if (readingId !== sent.notificationId) return;
     setReplyText("");
     showView("notifications");
     focusLine();
@@ -273,11 +275,25 @@ export function LauncherView({
       !forgotten && sheetTimerId !== undefined
         ? root.current?.querySelector<HTMLElement>('[role="dialog"]')
         : null;
+    // The action panel kept open from before takes the keyboard too.
+    const panelRoot =
+      !forgotten && panelOpen
+        ? root.current?.querySelector<HTMLElement>("[data-action-panel]")
+        : null;
+    const panel =
+      panelRoot?.querySelector<HTMLElement>("input") ??
+      panelRoot?.querySelector<HTMLElement>('[role="menuitem"]') ??
+      panelRoot;
     if (sheet) sheet.focus();
+    else if (panel) panel.focus();
     else focusLine();
   }, [active]);
 
   useEffect(() => onPinnedAreasChanged(setPinnedKeys), []);
+  // A main window made again asks for the four shown here.
+  const pinnedNow = useRef(pinnedKeys);
+  pinnedNow.current = pinnedKeys;
+  useEffect(() => onPinnedAreasRequest(() => pinnedNow.current), []);
 
   // The all-areas sheet opened: the keyboard goes to its first area.
   useEffect(() => {
@@ -752,6 +768,7 @@ export function LauncherView({
             groups={[{ actions: panelActions }]}
             fallback="no-blur"
             focusOnOpen
+            data-action-panel=""
             onChoose={chooseFromPanel}
             onClose={closePanel}
             className="absolute right-2 bottom-14 z-10"

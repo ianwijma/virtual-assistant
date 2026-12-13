@@ -57,6 +57,13 @@ export function useDeliveredNotifications(bridge: Bridge): Notification[] {
     read();
     const stops = [
       bridge.on("session.welcome", read),
+      // A new grant: the device's copy was emptied by a sign-out or a pairing
+      // with another server, so drop the list and read what the copy holds now.
+      bridge.on("signin.granted", () => {
+        missed = [];
+        setNotifications([]);
+        read();
+      }),
       ...liveTypes.map((type) =>
         bridge.on(type, (body) => {
           if (reading > 0) missed.push([type, body]);

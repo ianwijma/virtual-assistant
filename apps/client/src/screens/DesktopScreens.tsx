@@ -20,7 +20,10 @@ import {
 } from "@heem/screens";
 import { Avatar, type SideBarPerson } from "@heem/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { announcePinnedAreas } from "../launcher/launcherHost";
+import {
+  announcePinnedAreas,
+  requestPinnedAreas,
+} from "../launcher/launcherHost";
 import { AssistantFigure } from "./AssistantFigure";
 import {
   acknowledgeAction,
@@ -74,6 +77,8 @@ export function DesktopScreens({
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
   const [barKeys, setBarKeys] = useState(defaultBarKeys);
+  // A main window made again starts from the four the launcher shows.
+  useEffect(() => requestPinnedAreas(setBarKeys), []);
   // The launcher's chips follow the four, when the person changes them (both
   // start from defaultBarKeys; a mount does not overwrite the launcher's).
   const changeBar = (keys: string[]) => {

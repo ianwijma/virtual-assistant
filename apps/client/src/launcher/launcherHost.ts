@@ -121,6 +121,40 @@ export function announcePinnedAreas(keys: readonly string[]) {
     .catch((error) => console.warn("launcher: could not send chips", error));
 }
 
+/** The events by which a main window made again asks the launcher for the four. */
+const PINNED_AREAS_REQUEST_EVENT = "pinned-areas-request";
+const PINNED_AREAS_REPLY_EVENT = "pinned-areas-reply";
+
+/**
+ * A main window made again asks the launcher for the four it shows, so both
+ * show the same until the pinned areas setting is read. Only in the desktop
+ * app; the listener is called once if the launcher answers.
+ */
+export function requestPinnedAreas(listener: (keys: string[]) => void) {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  import("@tauri-apps/api/event")
+    .then(async ({ listen, emitTo }) => {
+      const unlisten = await listen<string[]>(PINNED_AREAS_REPLY_EVENT, (e) => {
+        unlisten();
+        listener(e.payload);
+      });
+      await emitTo("launcher", PINNED_AREAS_REQUEST_EVENT, null);
+    })
+    .catch((error) => console.warn("launcher: could not ask for chips", error));
+}
+
+/** The launcher answers a main window's ask with the four it shows. */
+export function onPinnedAreasRequest(
+  current: () => readonly string[],
+): () => void {
+  if (!("__TAURI_INTERNALS__" in window)) return () => {};
+  return listenTo<null>(PINNED_AREAS_REQUEST_EVENT, () => {
+    import("@tauri-apps/api/event")
+      .then(({ emitTo }) => emitTo("main", PINNED_AREAS_REPLY_EVENT, current()))
+      .catch((error) => console.warn("launcher: could not send chips", error));
+  });
+}
+
 /** The launcher hears the main window's four pinned areas. */
 export function onPinnedAreasChanged(
   listener: (keys: string[]) => void,

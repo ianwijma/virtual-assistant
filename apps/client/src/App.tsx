@@ -23,15 +23,16 @@ const bridge = openBridge();
 // The server names the assistants right after the grant, before the main
 // screens exist, so listen from the start.
 watchAssignedAssistant(bridge);
-// A main window made again gets the latest session state at once, before the
-// screens mount: the session facts listen from the start too.
-watchSession(bridge);
 
 // No Tauri around: a browser with the mock.
 const inMock = !("__TAURI_INTERNALS__" in window);
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
+// A main window made again gets the latest session state at once, before the
+// screens mount: the session facts listen from the start too. The screens get
+// the hub's bridge, so the store is watched on that same one.
+watchSession(notificationHub.bridge);
 // The fake feed is for a development build in a browser; the app and a
 // release build read the bridge.
 const feed =
