@@ -147,6 +147,13 @@ How the server sends a newer layout of one of our feature screens.
   report is not sent.
 - **The built-in set is empty for now.** Tests bring their own.
 
+The bundled layouts of the lists screens draw from the device's own list
+tables. The A2UI renderer and bundled layouts package fills them: it
+copies synced list changes into the device's list tables and adds a
+device-copy read for lists. That code sits in the client's sync path,
+outside the package's own folders. See
+[lists](server/lists.md).
+
 ## Requirements from the desktop brief
 
 - Screens we define ourselves must still meet the desktop's speed and
@@ -268,7 +275,7 @@ first release. Each has a spoken form.
 
 | Component | Used for |
 |---|---|
-| Timer card, alarm card | Timers and alarms, with stop and snooze |
+| Timer card, alarm card | Timers and alarms, with stop and snooze, which act on the ring notification that references the card's timer ([timers](server/timers.md)) |
 | Checklist, note | [Lists](server/lists.md) |
 | Notification card | A notification with its actions |
 | Email card | The plain text of a new email, with its actions |

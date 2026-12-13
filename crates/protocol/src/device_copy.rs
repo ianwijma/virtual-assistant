@@ -10,6 +10,7 @@ use ts_rs::TS;
 use crate::admin::SettingOwner;
 use crate::envelope::Message;
 use crate::ids::{AssistantId, DeviceId, PersonId, Version};
+use crate::lists::HouseholdList;
 use crate::timers::HouseholdTimer;
 
 // ---------------------------------------------------------------------------
@@ -240,6 +241,83 @@ impl Message for DeviceTimersChanged {
 }
 
 // ---------------------------------------------------------------------------
+// Lists.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the lists the device holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceListsRead {}
+
+impl Message for DeviceListsRead {
+    const TYPE: &'static str = "device_copy.lists_read";
+}
+
+/// Core to page: the lists the device holds, with their lines, in the order the
+/// lines are kept. Answers `device_copy.lists_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLists {
+    /// The lists, those of the household and the private ones of the people.
+    pub lists: Vec<HouseholdList>,
+}
+
+impl Message for DeviceLists {
+    const TYPE: &'static str = "device_copy.lists";
+}
+
+/// Core to page: a sync changed the lists. Read them again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceListsChanged {}
+
+impl Message for DeviceListsChanged {
+    const TYPE: &'static str = "device_copy.lists_changed";
+}
+
+// ---------------------------------------------------------------------------
+// Screen layouts.
+// ---------------------------------------------------------------------------
+
+/// Page to core: read the layout the device holds of one of our screens.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLayoutRead {
+    /// Our screen's name, for example `timers` or `lists`.
+    pub screen: String,
+}
+
+impl Message for DeviceLayoutRead {
+    const TYPE: &'static str = "device_copy.layout_read";
+}
+
+/// Core to page: the layout the device holds of one screen: the newer of the
+/// bundled one and the one the server sent. Answers `device_copy.layout_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLayout {
+    /// Our screen's name.
+    pub screen: String,
+    /// The version of the layout.
+    pub layout_version: u32,
+    /// The layout, as A2UI 1.0 messages.
+    #[ts(type = "unknown")]
+    pub a2ui_layout: serde_json::Value,
+}
+
+impl Message for DeviceLayout {
+    const TYPE: &'static str = "device_copy.layout";
+}
+
+/// Core to page: a newer layout of one screen was kept. Read it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceLayoutsChanged {
+    /// Our screen's name.
+    pub screen: String,
+}
+
+impl Message for DeviceLayoutsChanged {
+    const TYPE: &'static str = "device_copy.layouts_changed";
+}
+
+// ---------------------------------------------------------------------------
 // People and their photos.
 // ---------------------------------------------------------------------------
 
@@ -439,6 +517,44 @@ mod tests {
         })
         .unwrap();
         assert_eq!(json, r#"{"type":"applied","version":5}"#);
+    }
+
+    #[test]
+    fn layout_messages_round_trip() {
+        round_trip(DeviceLayoutRead {
+            screen: "timers".into(),
+        });
+        round_trip(DeviceLayoutsChanged {
+            screen: "timers".into(),
+        });
+        round_trip(DeviceLayout {
+            screen: "timers".into(),
+            layout_version: 1,
+            a2ui_layout: serde_json::json!([]),
+        });
+    }
+
+    #[test]
+    fn lists_messages_round_trip() {
+        use crate::ids::ListId;
+        use crate::lists::HouseholdListLine;
+        round_trip(DeviceListsRead {});
+        round_trip(DeviceListsChanged {});
+        round_trip(DeviceLists {
+            lists: vec![HouseholdList {
+                list_id: ListId("l1".into()),
+                list_name: "Shopping".into(),
+                list_kind: "checklist".into(),
+                owner: None,
+                lines: vec![HouseholdListLine {
+                    item_id: "i1".into(),
+                    item_text: "milk".into(),
+                    ticked: true,
+                    added_by: Some(PersonId("p1".into())),
+                    added_at: Timestamp(5),
+                }],
+            }],
+        });
     }
 
     #[test]

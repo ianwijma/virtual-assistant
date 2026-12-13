@@ -40,6 +40,11 @@ Status: draft. Only the outline is decided.
   tool per kind, plus `list_timers` and `cancel_timer`.
 - **The first package also lets a person stop a ringing timer or alarm**
   by acknowledging its notification.
+- **The ring notification carries an optional reference to its timer**
+  (`timer_id` and `due_at`). The timer and alarm cards act
+  (`notifications.acted`, stop or snooze) on the notification that
+  matches their timer. The reference is added in a small contract pull
+  request of its own.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any

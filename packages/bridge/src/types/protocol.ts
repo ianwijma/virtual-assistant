@@ -835,6 +835,16 @@ export type NotificationKind = "notification" | "reminder" | "approval" | "quest
 
 export type Section = "needs_attention" | "being_worked_on" | "settled";
 
+export type TimerRingRef = { 
+/**
+ * The timer that rang.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence it rang for: the time the timer was due.
+ */
+due_at: Timestamp, };
+
 export type Arrival = "silent" | "sound" | "spoken";
 
 export type ForwardOrigin = { 
@@ -907,7 +917,12 @@ forwarded_from?: ForwardOrigin,
 /**
  * Whether an action for the source device waits until that device is back.
  */
-waiting_for_source: boolean, };
+waiting_for_source: boolean, 
+/**
+ * The timer occurrence it rings for, when it is a ring. The timer card
+ * acts on the matching notification with `notifications.acted`.
+ */
+timer_ring?: TimerRingRef, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -2588,6 +2603,42 @@ timers: Array<HouseholdTimer>, };
 
 export type DeviceTimersChanged = Record<string, never>;
 
+export type DeviceListsRead = Record<string, never>;
+
+export type DeviceLists = { 
+/**
+ * The lists, those of the household and the private ones of the people.
+ */
+lists: Array<HouseholdList>, };
+
+export type DeviceListsChanged = Record<string, never>;
+
+export type DeviceLayoutRead = { 
+/**
+ * Our screen's name, for example `timers` or `lists`.
+ */
+screen: string, };
+
+export type DeviceLayout = { 
+/**
+ * Our screen's name.
+ */
+screen: string, 
+/**
+ * The version of the layout.
+ */
+layout_version: number, 
+/**
+ * The layout, as A2UI 1.0 messages.
+ */
+a2ui_layout: unknown, };
+
+export type DeviceLayoutsChanged = { 
+/**
+ * Our screen's name.
+ */
+screen: string, };
+
 export type DevicePerson = { 
 /**
  * The id of the person.
@@ -3113,6 +3164,12 @@ export type Messages = {
   "device_copy.timers_read": DeviceTimersRead,
   "device_copy.timers": DeviceTimers,
   "device_copy.timers_changed": DeviceTimersChanged,
+  "device_copy.lists_read": DeviceListsRead,
+  "device_copy.lists": DeviceLists,
+  "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.layout_read": DeviceLayoutRead,
+  "device_copy.layout": DeviceLayout,
+  "device_copy.layouts_changed": DeviceLayoutsChanged,
   "device_copy.people_read": DevicePeopleRead,
   "device_copy.people": DevicePeople,
   "device_copy.person_photo_read": DevicePersonPhotoRead,
