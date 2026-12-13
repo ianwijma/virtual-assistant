@@ -282,6 +282,23 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
+Glance bars (suggested answers):
+
+30. Is a household reminder (set when nobody was recognised) a glance
+    bar when it is due? "A person's reminder is never a bar" is decided;
+    a household reminder is not a person's.
+    Suggested answer: yes, when it is due it is an urgent item, like any
+    household notification that needs attention (decision 1585). Only a
+    person's own reminder is left out.
+    (from Glance bars) [glance bars]
+31. What time does the bar of a ringing timer carry when the timer has
+    no next due time? The message has a `due_at` the tablet counts down
+    from, and the timer record holds no time it began to ring.
+    Suggested answer: `due_at` is optional on a ringing timer's bar and
+    absent in this case; the tablet shows the timer as ringing without a
+    clock. The creation time stays the ordering key only (decision 1587).
+    (from Glance bars) [glance bars]
+
 ## 1. Now
 
 ## 2. Next

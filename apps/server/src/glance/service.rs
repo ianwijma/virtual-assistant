@@ -21,6 +21,7 @@ use super::pick::{
     pick_bars,
 };
 use crate::bootstrap::AppState;
+use crate::connection::ConnectionId;
 use crate::identity::Identity;
 use crate::lists::SqliteListStore;
 use crate::notifications::NotificationService;
@@ -38,8 +39,8 @@ pub struct GlanceService {
     lists: SqliteListStore,
     identity: Identity,
     clock: Arc<dyn Clock>,
-    /// The bars last sent to each device. In memory only.
-    last_sent: Mutex<HashMap<DeviceId, Vec<GlanceBar>>>,
+    /// The bars last sent on each connection. In memory only.
+    last_sent: Mutex<HashMap<ConnectionId, Vec<GlanceBar>>>,
     message_ids: Mutex<MessageIds>,
 }
 
@@ -75,25 +76,30 @@ impl GlanceService {
 
     /// The envelope to send to a device when its bars differ from the ones last
     /// sent to it. `None` when they are the same.
-    pub fn changed_bars(&self, device: &DeviceId) -> Result<Option<Envelope>, PortError> {
+    pub fn changed_bars(
+        &self,
+        connection: ConnectionId,
+        device: &DeviceId,
+    ) -> Result<Option<Envelope>, PortError> {
         let bars = self.bars_for(device)?;
         let mut last_sent = self.last_sent.lock().unwrap();
-        if last_sent.get(device) == Some(&bars) {
+        if last_sent.get(&connection) == Some(&bars) {
             return Ok(None);
         }
         let id = self.message_ids.lock().unwrap().next();
         let envelope = Envelope::new(id, &GlanceBarsChanged { bars: bars.clone() })
             .map_err(|error| PortError::other(error.to_string()))?;
-        last_sent.insert(device.clone(), bars);
+        last_sent.insert(connection, bars);
         Ok(Some(envelope))
     }
 
-    /// Forget the devices that are not in `connected`.
-    pub fn forget_except(&self, connected: &std::collections::BTreeSet<DeviceId>) {
+    /// Forget the connections that are not in `connected`, so a new connection
+    /// of the same device is sent its bars at once.
+    pub fn forget_except(&self, connected: &[(ConnectionId, DeviceId)]) {
         self.last_sent
             .lock()
             .unwrap()
-            .retain(|device, _| connected.contains(device));
+            .retain(|connection, _| connected.iter().any(|(live, _)| live == connection));
     }
 
     /// What a device chose: its settings, and the household's pin when it has none.
@@ -103,7 +109,13 @@ impl GlanceService {
         let kinds = values
             .value(&owner, "glance_bar_kinds")?
             .and_then(|value| serde_json::from_value::<Vec<GlanceBarKind>>(value).ok())
-            .unwrap_or_else(|| DEFAULT_KINDS.to_vec());
+            .unwrap_or_else(|| {
+                // Alarms and urgent items, and the lists chosen for the tablet
+                // ("list bars are added for each tablet").
+                let mut kinds = DEFAULT_KINDS.to_vec();
+                kinds.push(GlanceBarKind::List);
+                kinds
+            });
         let lists = values
             .value(&owner, "glance_bar_lists")?
             .and_then(|value| serde_json::from_value::<Vec<String>>(value).ok())

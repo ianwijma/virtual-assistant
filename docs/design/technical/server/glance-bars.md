@@ -78,3 +78,14 @@ Status: draft.
 - What fills the last place of the shelf is open in
   [the tablet's look](../../visual/tablet.md). Until it is answered, the
   server fills no place with anything other than the kinds above.
+- Is a household reminder (set when nobody was recognised) a glance bar
+  when it is due? A person's reminder never is. Suggested answer: yes,
+  when it is due it is an urgent item, like any household notification
+  that needs attention (decision 1585). Only a person's own reminder is
+  left out.
+- What time does the bar of a ringing timer carry when the timer has no
+  next due time? The message has a `due_at` the tablet counts down from,
+  and the timer record holds no time it began to ring. Suggested answer:
+  `due_at` is optional on a ringing timer's bar and absent in this case;
+  the tablet shows the timer as ringing without a clock. The creation
+  time stays the ordering key only.

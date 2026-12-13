@@ -144,6 +144,23 @@ impl Registry {
             .collect()
     }
 
+    /// The live connections that are a device, with that device.
+    pub fn device_connections(&self) -> Vec<(ConnectionId, DeviceId)> {
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(id, entry)| entry.device.clone().map(|device| (*id, device)))
+            .collect()
+    }
+
+    /// Send an envelope to one connection.
+    pub fn send_to_connection(&self, connection: ConnectionId, envelope: Envelope) {
+        if let Some(entry) = self.entries.lock().unwrap().get(&connection) {
+            let _ = entry.commands.send(Command::Send(envelope));
+        }
+    }
+
     /// End every live connection of a device.
     pub fn close_device(&self, device: &DeviceId) {
         for entry in self.entries.lock().unwrap().values() {

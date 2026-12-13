@@ -74,38 +74,53 @@ async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
         .identity
         .actor(&granted.device, granted.person.as_ref())
         .unwrap();
-    let alarm = server
-        .state
-        .timers
-        .set(
-            &actor,
-            NewTimer {
-                kind: CoreKind::Alarm,
-                label: "wake".to_string(),
-                duration_ms: None,
-                minute_of_day: Some(420),
-                repeat_days: Vec::new(),
-                ring_on: None,
-            },
-        )
-        .await
-        .unwrap();
+    let mut alarms = Vec::new();
+    for minute_of_day in [420, 430, 440, 450] {
+        let alarm = server
+            .state
+            .timers
+            .set(
+                &actor,
+                NewTimer {
+                    kind: CoreKind::Alarm,
+                    label: format!("wake {minute_of_day}"),
+                    duration_ms: None,
+                    minute_of_day: Some(minute_of_day),
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+            )
+            .await
+            .unwrap();
+        alarms.push(alarm);
+    }
+    // The one that rings first, whatever the time of day is now.
+    let earliest = alarms
+        .iter()
+        .min_by_key(|alarm| alarm.next_due_at)
+        .unwrap()
+        .id
+        .0
+        .clone();
 
-    // The tablet is sent bars until one holds the alarm.
+    // The tablet is sent bars until all of the three places are full.
     let found = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let (message, _) = tablet.expect::<GlanceBarsChanged>().await;
             assert!(message.bars.len() <= 3, "{message:?}");
-            if message.bars.iter().any(|bar| {
-                matches!(&bar.fact, GlanceFact::Alarm { timer_id, .. } if timer_id.0 == alarm.id.0)
-            }) {
+            if message.bars.len() == 3 {
                 return message;
             }
         }
     })
     .await
-    .expect("the tablet is sent the alarm");
-    assert_eq!(found.bars.len(), 1);
+    .expect("the tablet is sent three bars");
+    assert!(
+        found.bars.iter().any(|bar| {
+            matches!(&bar.fact, GlanceFact::Alarm { timer_id, .. } if timer_id.0 == earliest)
+        }),
+        "{found:?}"
+    );
 
     // The personal device was sent nothing.
     let _ = tokio::time::timeout(Duration::from_millis(1500), admin.next_envelope()).await;

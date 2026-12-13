@@ -23,14 +23,16 @@ pub fn spawn_glance_ticks(state: AppState) -> JoinHandle<()> {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
         loop {
             interval.tick().await;
-            let connected = state.connections.connected_devices();
+            let connected = state.connections.device_connections();
             glance.forget_except(&connected);
-            for device in &connected {
+            for (connection, device) in &connected {
                 if !glance.wants_bars(device) {
                     continue;
                 }
-                match glance.changed_bars(device) {
-                    Ok(Some(envelope)) => state.connections.send_to_device(device, envelope),
+                match glance.changed_bars(*connection, device) {
+                    Ok(Some(envelope)) => {
+                        state.connections.send_to_connection(*connection, envelope)
+                    }
                     Ok(None) => {}
                     Err(error) => tracing::error!("cannot work out the glance bars: {error}"),
                 }
