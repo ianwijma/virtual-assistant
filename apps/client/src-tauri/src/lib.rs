@@ -523,7 +523,8 @@ pub fn run() {
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,
-        launcher::launcher_hand_over
+        launcher::launcher_hand_over,
+        launcher::launcher_set_size
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![

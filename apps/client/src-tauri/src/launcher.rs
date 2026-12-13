@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -213,5 +214,26 @@ fn bring_launcher_forward(app: &AppHandle) {
     let _ = window.set_focus();
     if let Err(error) = app.emit_to(LAUNCHER_WINDOW, LAUNCHER_OPEN_EVENT, ()) {
         eprintln!("heem: could not tell the page to open the launcher: {error}");
+    }
+}
+
+/// Give the launcher window the size of its open view (logical pixels), centred
+/// on the screen it is on. The window cannot be resized by hand, so it is made
+/// resizable for the change only; the position is worked out from the new size,
+/// since the window reports its old size until the window manager has applied it.
+#[tauri::command]
+pub fn launcher_set_size(app: AppHandle, width: f64, height: f64) {
+    let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
+        return;
+    };
+    let _ = window.set_resizable(true);
+    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_resizable(false);
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
+        let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
+        let _ = window.set_position(PhysicalPosition::new(x, y));
     }
 }

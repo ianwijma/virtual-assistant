@@ -4,8 +4,6 @@
   "description": "What the Heem windows may do",
   "windows": ["main", "launcher"],
   "permissions": [
-    "core:default",
-    "core:window:allow-set-size",
-    "core:window:allow-center"
+    "core:default"
   ]
 }
