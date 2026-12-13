@@ -30,6 +30,10 @@ signed in on that computer, taken from the people of the server, and the
 passcode is kept on the computer as a hash. See
 [identity and sharing](../server/identity-and-sharing.md).
 
+**Several accounts come after the first release** (decision 1589). Until
+then a computer holds one account, and there is no account switch and
+no passcode.
+
 ## The launcher
 
 The launcher is a window of its own. It does not fold with the width like
@@ -145,7 +149,10 @@ item. A new feature adds commands, and they can be bound at once.
 
 ## Views and features
 
-- **Launcher:** start applications and reach everything else.
+- **Launcher:** start applications and reach everything else. The index
+  of the installed applications is read from their desktop entries on
+  Linux and kept in the device store; the package "Launcher:
+  applications" builds it (decision 1584).
 - **Window control:** control the windows of other applications.
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
@@ -170,10 +177,11 @@ item. A new feature adds commands, and they can be bound at once.
   session property `LockedHint`, polled every 500 ms; when it cannot be
   read, the computer counts as locked.
   Push-to-talk for now only opens the microphone while the key is held:
-  the wake word is still needed, and the microphone closes at release. A
-  later package adds a "push-to-talk pressed / released" voice message,
-  so the server listens without the wake word and ends the request at
-  release.
+  the wake word is still needed, and the microphone closes at release.
+  The package "Push-to-talk message" of stage 5, before the first
+  release, adds a "push-to-talk pressed / released" voice message, so
+  the server listens without the wake word and ends the request at
+  release (decision 1590).
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -565,23 +573,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- Which package makes the launcher start applications, and when? This
-  design says the launcher starts applications and keeps their index on
-  the desktop. The Launcher package builds search, actions and timers,
-  but no index of the installed applications.
-  Suggested answer: a new package "Launcher: applications" in stage 5: an
-  index of the installed applications from their desktop entries on
-  Linux, kept in the device store, found and started from the launcher.
-  It needs Launcher and Device store.
-- Which package builds several accounts on one desktop, with the account
-  switch and the passcode, and when? The design has them (decisions 50,
-  94 and 540), and only the person picker component is built. Options:
-  (a) a new package "Desktop accounts" in stage 5, before the first
-  release; (b) after the first release, with one account per computer
-  until then.
-- Which package adds the "push-to-talk pressed / released" voice
-  message, and when? The fake inventory names no package for it.
-  Options: (a) a new package in stage 5, before the first release: the
-  message in the protocol, the server listening without the wake word
-  and ending the request at release, and the desktop sending it; (b)
-  after the first release, with the wake word still needed until then.

@@ -215,6 +215,12 @@ are a plain list under the search field.
   The accent of one device is previewed on that device only. The panel
   draws the preview itself, and nothing is sent to the real devices. See
   [protocol](../server/protocol.md).
+- **The household's accent is chosen in the admin panel, and a device's
+  accent in that device's own settings,** in stage 5 (decision 1591).
+  Read as one package, "Accents of the household and a device", that
+  builds both: the household's Accent page in the admin panel, and an
+  Accent page in the settings of the desktop app and the phone app
+  (a reading, to confirm).
 
 ### Pages
 
@@ -569,12 +575,18 @@ Admin pages: people and devices.
 
 Accents.
 
-- Where are the household's accent and a device's accent chosen, and
-  which package builds it? Only a person's Accent page is built; the
-  settings already hold `accent_name` for the household and a device
-  (decision 1250). Options: (a) both in the admin panel, the household's
-  on a household page and a device's on the device's page, in a new
-  package "Admin pages: accents" in stage 5; (b) the household's in the
-  admin panel and a device's in that device's own settings; (c) after
-  the first release.
+- Reading: the owner's choice "Admin panel + device" (decision 1591)
+  means one new package, "Accents of the household and a device", in
+  stage 5, that builds both halves: the household's Accent page in the
+  admin panel, and an Accent page in the settings of the desktop app and
+  the phone app. Both use the accent picker and the `accent_name` the
+  server already keeps for the household and a device (decision 1250).
+- The household tablet is a household device and runs the Android build
+  of the app. Which package builds its reset, which is for an admin, and
+  the choice of its own accent? "Reset and sign out on the clients" and
+  "Accents of the household and a device" name the desktop app and the
+  phone app only. See also [settings](../server/settings.md).
+  Suggested answer: those two packages cover the household tablet too,
+  and then also need Household tablet; on the tablet both are for an
+  admin, as [settings](../server/settings.md#reset) says for a reset.
 

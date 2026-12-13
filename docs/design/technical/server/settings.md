@@ -378,6 +378,13 @@ device it is for an admin. A reset asks the server to remove the device,
 and a device that is reset is set up again as new. If home cannot be
 reached, the record stays until an admin removes it.
 
+The package "Reset and sign out on the clients" of stage 5 builds the
+dangerous section, with reset and signing out, in the settings of the
+desktop app and the phone app, with the danger section component and
+`devices.revoke` (decision 1586). The voice page gets it with its own
+package. Whether the same package covers the household tablet is an
+open question below.
+
 ## The audit log
 
 - **Every change to a setting is in the audit log,** with who made it,
@@ -419,14 +426,11 @@ hand is not worth it. See [described screens](../a2ui.md).
   the settings audit entries kept? Nothing is deleted now. See the
   summoning-log retention question in
   [summoning](../voice/summoning.md).
-- Which package builds resetting a device and signing out on the
-  clients, and when? This design puts them in the section for dangerous
-  actions at the end of the settings, on every client, and a reset
-  clears the device and returns it to its first-run screen. The server
-  already removes a person's own device (`devices.revoke`), but no client
-  package builds the section.
-  Suggested answer: a new package "Reset and sign out on the clients" in
-  stage 5, for the desktop app and the phone app, with the danger section
-  component and `devices.revoke`. It needs Shared screens in the desktop
-  app, Shared screens on the phone and Device store. The voice page gets
-  it with its own package.
+- The household tablet is a household device and runs the Android build
+  of the app. Which package builds its reset, which is for an admin, and
+  the choice of its own accent? "Reset and sign out on the clients" and
+  "Accents of the household and a device" name the desktop app and the
+  phone app only. See also [web admin](../clients/web-admin.md).
+  Suggested answer: those two packages cover the household tablet too,
+  and then also need Household tablet; on the tablet both are for an
+  admin, as this design says for a reset.

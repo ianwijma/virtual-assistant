@@ -197,9 +197,10 @@ A shortcut also mutes the microphone for the assistant.
   the settings of the desktop client. Always listening is switched on by the person.
 - **Push-to-talk for now only opens the microphone while the key is
   held.** The wake word is still needed, and the microphone closes at
-  release. A later package adds a "push-to-talk pressed / released" voice
-  message, so the server listens without the wake word and ends the
-  request at release.
+  release. The package "Push-to-talk message" of stage 5, before the
+  first release, adds a "push-to-talk pressed / released" voice message,
+  so the server listens without the wake word and ends the request at
+  release (decision 1590).
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).

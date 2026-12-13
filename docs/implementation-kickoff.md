@@ -488,7 +488,9 @@ Using $delegate, finish only the work package "Claude Code and Codex" in docs/im
 
 ### Cloud speech
 
-Start when: these are merged: S8 Speech parts. Part of stage 5.
+Start when: these are merged: S8 Speech parts. Its referral link pull
+request also waits for: Admin pages: assistants, AI and speech. Part of
+stage 5.
 
 ```text
 Using $delegate, finish only the work package "Cloud speech" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -523,7 +525,7 @@ Using $delegate, finish only the work package "Sign-in codes kept" in docs/imple
 
 ## Wave 5
 
-23 threads.
+24 threads.
 
 ### OpenRouter without genai
 
@@ -758,6 +760,14 @@ and routing, Admin backend. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Updates and backups" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Design: voice enrolment screens
+
+Start when: these are merged: Speaker match. Part of stage 4.
+
+```text
+Using $delegate, finish only "Design: voice enrolment screens" in docs/implementation-packages.md by the design rules in docs/implementation-kickoff.md, until the owner has approved every screen from a preview and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ## Wave 6
@@ -1029,7 +1039,7 @@ Using $delegate, finish only the work package "Admin pages: logs" in docs/implem
 
 ## Wave 7
 
-6 threads. Some start later than this wave; their "Start when" line
+9 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Media sources
@@ -1062,7 +1072,8 @@ Using $delegate, finish only the work package "Timer commands from a client" in 
 ### Clipboard
 
 Start when: these are merged: S1 Storage and sync, Approvals, Launcher,
-Device store, Admin backend. Part of stage 5.
+Device store, Admin backend, Linux glue, Android voice service. Part of
+stage 5.
 
 ```text
 Using $delegate, finish only the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -1088,6 +1099,33 @@ Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "M2 The joined voice path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Launcher: applications
+
+Start when: these are merged: Launcher, Device store. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Launcher: applications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Report a bug from the apps
+
+Start when: part 1: these are merged: Feedback, Notifications wired in
+the server. Part 2 also waits for: Shared screens in the desktop app,
+Shared screens on the phone. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Report a bug from the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Push-to-talk message
+
+Start when: these are merged: Summoning, Voice wired in the server,
+Desktop voice, Desktop listening setting. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Push-to-talk message" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ## Wave 8
@@ -1166,7 +1204,7 @@ Using $delegate, finish only the work package "Shared screens on the phone" in d
 
 ## Wave 10
 
-1 thread.
+6 threads.
 
 ### M2 The joined screens
 
@@ -1185,6 +1223,55 @@ in the server, Desktop voice. Part of stage 4.
 Using $delegate, finish only the work package "M2 The joined screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Voice enrolment screens
+
+Start when: these are merged: Design: voice enrolment screens, Voice
+wired in the server, Desktop voice, Android voice service, Shared
+screens in the desktop app, Shared screens on the phone. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Voice enrolment screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Reset and sign out on the clients
+
+Start when: these are merged: Shared screens in the desktop app, Shared
+screens on the phone, Device store. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Reset and sign out on the clients" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Accents of the household and a device
+
+Start when: these are merged: Admin pages: people and devices, Settings
+tables, Admin panel on the real server, Shared screens in the desktop
+app, Shared screens on the phone. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Accents of the household and a device" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Quiet states in the apps
+
+Start when: these are merged: Shared screens in the desktop app, Shared
+screens: lists and timers, Shared screens on the phone, Device store
+wired in the client, Admin panel on the real server. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Quiet states in the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Sounds and vibration
+
+Start when: these are merged: Notifications wired in the server, Desktop
+voice, Android voice service, Settings tables, Shared screens in the
+desktop app, Shared screens on the phone. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Sounds and vibration" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ## Wave 11
 
 1 thread.
@@ -1195,8 +1282,11 @@ Start when: these are merged: M2 The joined voice path, M2 The joined
 screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars,
 Device control, Household tablet, Linux glue, Cards an assistant
 composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and
-backups, Models and notices, Admin pages: features of milestone 3. Part
-of stage 5.
+backups, Models and notices, Admin pages: features of milestone 3,
+Voice enrolment screens, Launcher: applications, Report a bug from the
+apps, Reset and sign out on the clients, Push-to-talk message, Accents
+of the household and a device, Quiet states in the apps, Sounds and
+vibration. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "M3 The joined release path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

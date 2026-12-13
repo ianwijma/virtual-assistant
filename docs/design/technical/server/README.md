@@ -94,6 +94,10 @@ as a service, and the same thing as a container image.
   suggested.
 - **An admin can ignore one version.** The next release is announced
   again.
+- **The notice is a notification to every admin,** through
+  [notifications and routing](notifications-and-routing.md), with the
+  actions Accept and "Skip this version"; skipping sets the ignored
+  version. The package Updates and backups builds it (decision 1587).
 - **How the update is carried out depends on how the server runs:**
 
   | Form | How it updates |
@@ -174,9 +178,3 @@ when a service is ready (`sd_notify`).
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- Which package tells an admin that an update is ready, with Accept and
-  "Skip this version"? Updates and backups checks for a release and
-  updates once an admin accepts, but does not list the notice.
-  Suggested answer: add a bullet to Updates and backups: a notification
-  to every admin, through Notifications and routing, with the actions
-  Accept and "Skip this version"; skipping sets the ignored version.

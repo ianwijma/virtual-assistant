@@ -100,6 +100,11 @@ added to its address. The owner has approved them.
   notification. An alarm or a timer that a person set always rings.
 - **The phone can vibrate as part of the feel.** In a conversation this
   is off unless switched on.
+- **The package "Sounds and vibration" of stage 5 builds this**
+  (decision 1593): it plays the notification sound and the listening
+  tone, makes the phone vibrate, and builds the switches for sounds and
+  vibration on each device. How a ringing timer reaches the person is a
+  question in [desktop](../technical/clients/desktop.md#open-questions).
 
 ## The timings
 
@@ -116,12 +121,4 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-- Which package plays the notification sound and the listening tone,
-  makes the phone vibrate, and builds the switches for sounds and
-  vibration on each device, and when? The three sounds are in
-  `packages/assets`, but nothing plays them. How a ringing timer reaches
-  the person is a question in
-  [desktop](../technical/clients/desktop.md#open-questions). Options:
-  (a) a new package "Sounds and vibration" in stage 5; (b) bullets in
-  Desktop voice, Android voice service and the notification packages;
-  (c) after the first release, with the screen alone until then.
+None at the moment.
