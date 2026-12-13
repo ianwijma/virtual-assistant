@@ -218,3 +218,8 @@ Status: draft. Only the outline is decided.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- Reading (to confirm): the timer commands carry only the timer and, for
+  extend, the time added. The server works out the times with its own
+  clock and answers only through the sync. A refused command writes
+  nothing and gets no reply. Only the owner may change a timer in a
+  person's own log, such as a private reminder.

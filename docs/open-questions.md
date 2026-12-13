@@ -282,6 +282,17 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
+Timer commands from a client (reading):
+
+29b. Reading: the timer commands (`timers.pause`, `timers.resume`,
+    `timers.extend`, `timers.cancel`, `timers.restart`) carry only the
+    timer and, for extend, the time added. The server works out the
+    times with its own clock and answers only through the sync, with the
+    matching `timer.*` event. A refused command writes nothing and gets
+    no reply. Only the owner may change a timer in a person's own log,
+    such as a private reminder.
+    (from Timer commands from a client) [timers]
+
 ## 1. Now
 
 ## 2. Next
