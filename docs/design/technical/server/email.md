@@ -109,3 +109,11 @@ requires Modern Authentication (OAuth2) for IMAP.
   Suggested answer: no. The first check only notes where the mailbox
   stands; only emails that arrive after it are announced. (Same when the
   server finds the mailbox's numbering has been reset, its UIDVALIDITY.)
+- Which AI model writes the summary of a new email, and finds a login
+  code when the simple pattern finds none? The server watches mailboxes
+  in the background, outside any conversation, and has no default model
+  for background work. Until this is answered, the summary level shows
+  the subject instead of a summary, and only the pattern finds login
+  codes. Options: the model of the mailbox owner's own assistant; a
+  household model for background work set by the admin; a small local
+  model.
