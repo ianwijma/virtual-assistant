@@ -141,6 +141,9 @@ in one place.
 - The page is on the owner's own Personal Artifacts server, with the id
   `fo0i8qsc`. Any thread on the development machine can read and change
   it with the `pa` tool, on any provider.
+- This is the only build plan page. The old page on claude.ai is
+  retired and out of date. Do not read it, update it or copy from it,
+  also when a prompt or an older note still links to it.
 - The page has no source in the repository. The published page is the
   source: fetch it with `pa pull fo0i8qsc --out <folder> --json`, change
   the `index.html` in that folder with the file tools, and publish it
