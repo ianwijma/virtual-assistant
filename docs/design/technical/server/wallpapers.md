@@ -48,4 +48,25 @@ Status: draft. How a wallpaper looks is in
 
 ## Open questions
 
-None at the moment.
+1. How do wallpaper pictures reach the server and the devices? Built
+   for now: over HTTP, like person photos. An admin, or a member where
+   the gallery allows it, uploads a picture with a POST to
+   `/wallpapers/galleries/{gallery_id}/pictures`, and a signed-in device
+   fetches the scaled copy with a GET from
+   `/wallpapers/pictures/{picture_id}`.
+   Suggested answer: over HTTP, like person photos, as built.
+
+2. How large is the scaled copy of a wallpaper picture that the server
+   keeps? Built for now: it fits inside 2560 by 2560 pixels, a smaller
+   picture is not enlarged, and it is saved as JPEG at quality 85.
+   Suggested answer: inside 2560 pixels, as JPEG at quality 85, tuned
+   while building.
+
+3. The Wallpapers work package says a wallpaper is assigned "to a device
+   or person", while this design says a gallery is assigned to one
+   household device or to all of them. The package also cites decision
+   1524 for who may add and remove pictures, where that decision is
+   1537. Built for now: a device or all household devices, as this
+   design says.
+   Suggested answer: the design holds, and the package text is corrected
+   to "a device or all household devices" and to decision 1537.
