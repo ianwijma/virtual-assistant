@@ -282,6 +282,19 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
+Checking the bundled layouts (suggested answer):
+
+29b. How is the "Done when" of "A2UI renderer and bundled layouts"
+    checked in the running app? Decision 1254 says it is checked in the
+    running app, but the desktop app has no entry to the lists and timers
+    screens: their place is made by the later package "Shared screens:
+    lists and timers".
+    Suggested answer: through a proof-only page (`?proof=layouts`) that
+    shows the bundled layout screens, switched on by a build flag set
+    only in the proof build; a release build holds none of it. "Shared
+    screens: lists and timers" gives the screens their real place.
+    (from 2. Next) [a2ui]
+
 ## 1. Now
 
 ## 2. Next
