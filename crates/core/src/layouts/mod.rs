@@ -205,6 +205,14 @@ fn every_child_is_defined(messages: &[serde_json::Value]) -> bool {
     let mut surfaces: std::collections::HashMap<&str, Vec<&serde_json::Value>> =
         std::collections::HashMap::new();
     for message in messages {
+        if let Some(created) = message.get("createSurface")
+            && let (Some(surface), Some(components)) = (
+                created.get("surfaceId").and_then(|id| id.as_str()),
+                created.get("components").and_then(|list| list.as_array()),
+            )
+        {
+            surfaces.entry(surface).or_default().extend(components);
+        }
         let Some(update) = message.get("updateComponents") else {
             continue;
         };
@@ -305,6 +313,23 @@ mod tests {
         assert!(layouts.on_update(with(
             serde_json::json!({"id": "root", "component": "Column", "children": []})
         )));
+    }
+
+    #[test]
+    fn child_defined_in_create_surface_counts() {
+        let layouts = Layouts::in_memory();
+        let mut kept = update("timers", 2, 1);
+        kept.a2ui_layout = serde_json::json!([
+            {"version": "1.0", "createSurface": {"surfaceId": "s", "components": [
+                {"id": "root", "component": "Column", "children": ["title"]},
+                {"id": "title", "component": "Text", "text": "Hi"}
+            ]}},
+            {"version": "1.0", "updateComponents": {
+                "surfaceId": "s",
+                "components": [{"id": "root", "component": "Column", "children": ["title"]}]
+            }}
+        ]);
+        assert!(layouts.on_update(kept));
     }
 
     #[test]
