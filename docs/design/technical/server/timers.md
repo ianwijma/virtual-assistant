@@ -203,3 +203,11 @@ Status: draft. Only the outline is decided.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- Snooze from the timer and alarm cards sends no time, so the default
+  applies: a snooze without a chosen time lasts until the person's
+  morning time on the next day (see
+  [notifications](notifications-and-routing.md)). A snoozed ringing alarm
+  then returns tomorrow morning. Should a ringing alarm snoozed from the
+  card return sooner?
+  Suggested answer: yes, a ringing alarm snoozed from the card returns
+  after 10 minutes; a due reminder keeps the default.

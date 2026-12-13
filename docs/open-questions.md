@@ -275,6 +275,17 @@ Typed turns and reply tags (reading):
     listen, and is otherwise not offered.
     (from GitHub issue 418, point 2) [reply tags]
 
+Snooze from the cards (suggested answer):
+
+29a. Snooze from the timer and alarm cards sends no time, so the default
+    applies: a snooze without a chosen time lasts until the person's
+    morning time on the next day. A snoozed ringing alarm then returns
+    tomorrow morning. Should a ringing alarm snoozed from the card return
+    sooner?
+    Suggested answer: yes, a ringing alarm snoozed from the card returns
+    after 10 minutes; a due reminder keeps the default.
+    (from 3. Later) [timers]
+
 ## 1. Now
 
 ## 2. Next
