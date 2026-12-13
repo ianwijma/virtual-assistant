@@ -38,21 +38,27 @@ function checkComponentsKnown(
   layout: readonly A2uiMessage[],
   catalogs: readonly { id: string; components: ReadonlyMap<string, unknown> }[],
 ) {
-  let defaultCatalogId: string | undefined;
+  // Each surface resolves its components with its own catalog.
+  const catalogIds = new Map<string, string | undefined>();
   for (const message of layout) {
-    const created = message.createSurface as { catalogId?: string } | undefined;
-    if (created) defaultCatalogId = created.catalogId;
-  }
-  for (const message of layout) {
-    const update = message.updateComponents as
-      | { components?: unknown }
+    const created = message.createSurface as
+      | { surfaceId?: string; catalogId?: string }
       | undefined;
-    if (!update) continue;
-    if (!Array.isArray(update.components)) {
+    if (created?.surfaceId && !catalogIds.has(created.surfaceId)) {
+      catalogIds.set(created.surfaceId, created.catalogId);
+    }
+  }
+  const checkList = (
+    surfaceId: string,
+    components: unknown,
+    allowMissing: boolean,
+  ) => {
+    if (components === undefined && allowMissing) return;
+    if (!Array.isArray(components)) {
       throw new Error("the layout has no list of components");
     }
-    for (const component of update.components as Record<string, unknown>[]) {
-      const named = component["@catalogId"] ?? defaultCatalogId;
+    for (const component of components as Record<string, unknown>[]) {
+      const named = component["@catalogId"] ?? catalogIds.get(surfaceId);
       const catalog = catalogs.find((entry) => entry.id === named);
       if (!catalog) throw new Error(`unknown catalog ${String(named)}`);
       if (
@@ -62,6 +68,22 @@ function checkComponentsKnown(
         throw new Error(`unknown component ${String(component.component)}`);
       }
     }
+  };
+  for (const message of layout) {
+    const created = message.createSurface as
+      | { surfaceId?: string; components?: unknown }
+      | undefined;
+    if (created?.surfaceId) {
+      checkList(created.surfaceId, created.components, true);
+    }
+    const update = message.updateComponents as
+      | { surfaceId?: string; components?: unknown }
+      | undefined;
+    if (!update) continue;
+    if (!update.surfaceId || !catalogIds.has(update.surfaceId)) {
+      throw new Error(`update for a surface never created`);
+    }
+    checkList(update.surfaceId, update.components, false);
   }
 }
 

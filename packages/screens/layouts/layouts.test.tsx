@@ -222,6 +222,74 @@ test("a kept layout with an unknown root component draws the bundled one", async
   await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
 });
 
+test("a Heem surface with an unqualified Column root, then a Basic surface, draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "timers",
+            catalogId: "heem.local:catalog/1",
+          },
+        },
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "other",
+            catalogId:
+              "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          },
+        },
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "timers",
+            components: [{ id: "root", component: "Column", children: [] }],
+          },
+        },
+      ],
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
+test("a createSurface with an inline unknown root draws the bundled one", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { bridge } = fakeBridge({
+    "device_copy.layout_read": {
+      screen: "timers",
+      layout_version: 9,
+      a2ui_layout: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "timers",
+            catalogId: "heem.local:catalog/1",
+            components: [{ id: "root", component: "NoSuchThing" }],
+          },
+        },
+      ],
+    },
+    "device_copy.timers_read": pastaTimers,
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+});
+
 test("a valid layout from the server draws, with no fall-back", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const { bridge } = fakeBridge({
