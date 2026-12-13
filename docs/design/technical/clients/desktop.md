@@ -529,6 +529,20 @@ are not gates.
   `heem-client --toggle-microphone` with a Copy button and the line "Add
   this command as a shortcut in your desktop's keyboard settings. Each
   press turns the microphone on or off."
+- Which chips does the launcher show? Decision 283 and the desktop design
+  say the person's four pinned areas and All. The newer launcher head page
+  draws Clipboard, Timers, Lists, Notifications and All. The Launcher is
+  built with the four pinned areas. Drawn on [the launcher head
+  page](../../visual/components/composed/launcher-head.html).
+- Which global key opens the launcher at first? No document sets one;
+  Alt+Space is only drawn on the listening settings page.
+  Suggested answer: Alt+Space, until the person changes it.
+- The Launcher package shows lists from the device's synced copy, but no
+  message reads lists from that copy yet. Do lists in the launcher wait
+  for that message?
+  Suggested answer: Yes. The Timer and list messages thread adds the
+  message in a small pull request of its own, and lists in the launcher
+  follow in a pull request after the Launcher's first one.
 - Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.

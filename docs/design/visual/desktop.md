@@ -227,6 +227,11 @@ clipboard item are decided as drawn. They are written out in
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
+- Which chips does the launcher show? Decision 283 and the desktop design
+  say the person's four pinned areas and All. The newer launcher head page
+  draws Clipboard, Timers, Lists, Notifications and All. The Launcher is
+  built with the four pinned areas. Drawn on [the launcher head
+  page](components/composed/launcher-head.html).
 - What does the listening page show on a desktop without the
   GlobalShortcuts portal, where the person binds a command in the
   desktop's own settings? It is not drawn. For now the page shows the
