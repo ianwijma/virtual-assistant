@@ -55,7 +55,7 @@ export function repeatText(days: readonly string[]): string {
   }
   const names = weekdays
     .filter((day) => set.has(day))
-    .map((day) => `${day.charAt(0).toUpperCase()}${day.slice(1, 3)}`);
+    .map((day) => `${day.charAt(0).toUpperCase()}${day.slice(1)}`);
   return names.join(", ");
 }
 

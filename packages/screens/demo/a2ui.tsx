@@ -112,7 +112,7 @@ const sampleTimers = [
     timer: {
       timer_id: "t2",
       kind: "timer",
-      label: "Laundry",
+      label: "Tea",
       set_on: "d1",
       repeat_days: [],
       duration_ms: 3600000,
@@ -127,16 +127,16 @@ const sampleTimers = [
       label: "Wake up",
       set_on: "d1",
       repeat_days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
-      minute_of_day: 450,
+      minute_of_day: 420,
       next_due_at: now + 3600000,
     },
-    state: "ringing",
+    state: "running",
   },
   {
     timer: {
       timer_id: "a2",
       kind: "alarm",
-      label: "Weekend",
+      label: "Market",
       set_on: "d1",
       repeat_days: ["saturday"],
       minute_of_day: 540,
@@ -238,19 +238,43 @@ function Demo() {
             </div>
           </Frame>
           <Frame id="alarm-card">
-            <A2uiScreen
-              dataModel={{}}
-              layout={single({
-                component: "AlarmCard",
-                label: "Wake up",
-                timeText: "07:30",
-                place: "Bedroom",
-                state: "ringing",
-                enabled: true,
-                onStop: stop,
-                onSnooze: snooze,
-              })}
-            />
+            <div className="flex flex-col gap-2">
+              <A2uiScreen
+                dataModel={{}}
+                layout={single({
+                  component: "AlarmCard",
+                  label: "Wake up",
+                  timeText: "07:00",
+                  repeatText: "Every weekday",
+                  state: "running",
+                  enabled: true,
+                })}
+              />
+              <A2uiScreen
+                dataModel={{}}
+                layout={single({
+                  component: "AlarmCard",
+                  label: "Market",
+                  timeText: "09:00",
+                  repeatText: "Saturday",
+                  state: "running",
+                  enabled: false,
+                })}
+              />
+              <A2uiScreen
+                dataModel={{}}
+                layout={single({
+                  component: "AlarmCard",
+                  label: "Wake up",
+                  timeText: "07:30",
+                  place: "Bedroom",
+                  state: "ringing",
+                  enabled: true,
+                  onStop: stop,
+                  onSnooze: snooze,
+                })}
+              />
+            </div>
           </Frame>
           <Frame id="checklist">
             <A2uiScreen
