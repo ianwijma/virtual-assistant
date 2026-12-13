@@ -204,9 +204,17 @@ export function BundledLayoutScreen({
         const timerId = context.timer_id;
         if (typeof timerId !== "string") return;
         if (name !== "timer.stop" && name !== "timer.snooze") return;
-        const ring = rings.find(
-          (entry) => entry.timer_ring?.timer_id === timerId,
-        );
+        // Of the open rings for this timer, act on the latest one.
+        let ring: (typeof rings)[number] | undefined;
+        for (const entry of rings) {
+          if (entry.timer_ring?.timer_id !== timerId) continue;
+          if (
+            !ring ||
+            (entry.timer_ring.due_at ?? 0) > (ring.timer_ring?.due_at ?? 0)
+          ) {
+            ring = entry;
+          }
+        }
         if (!ring) return;
         if (name === "timer.stop") {
           bridge.send("notifications.acted", {

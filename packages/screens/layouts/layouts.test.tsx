@@ -233,6 +233,54 @@ test("Stop on a ringing timer acknowledges the ring notification", async () => {
   );
 });
 
+test("Stop acts on the latest open ring of the timer", async () => {
+  const { bridge, sent, emit } = fakeBridge({
+    "device_copy.timers_read": {
+      timers: [
+        {
+          timer: {
+            timer_id: "t1",
+            kind: "timer",
+            label: "Pasta",
+            set_on: "d1",
+            repeat_days: [],
+          },
+          state: "running",
+        },
+      ],
+    },
+  });
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen screen="timers" bridge={bridge} />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pasta")).toBeTruthy());
+  for (const [id, dueAt] of [
+    ["n-old", 1],
+    ["n-new", 2],
+  ] as const) {
+    emit("notifications.delivered", {
+      notification: {
+        notification_id: id,
+        section: "needs_attention",
+        seen_by: [],
+        timer_ring: { timer_id: "t1", due_at: dueAt },
+      },
+    });
+  }
+  await waitFor(() => expect(screen.getByText("Stop")).toBeTruthy());
+  screen.getByText("Stop").click();
+  await waitFor(() =>
+    expect(sent).toEqual([
+      [
+        "notifications.acted",
+        { notification_id: "n-new", action: { type: "acknowledge" } },
+      ],
+    ]),
+  );
+});
+
 test("Snooze on a ringing alarm names a time 10 minutes from now", async () => {
   const { bridge, sent, emit } = fakeBridge({
     "device_copy.timers_read": {
