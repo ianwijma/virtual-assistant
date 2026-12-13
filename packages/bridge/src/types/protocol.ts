@@ -2233,6 +2233,174 @@ export type HouseholdLists = {
  */
 lists: Array<HouseholdList>, };
 
+export type ClipboardItemId = string;
+
+export type ClipboardCopied = { 
+/**
+ * The new item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * `text` or `html`.
+ */
+content_kind: string, 
+/**
+ * The text. For html, the text of the page without its tags.
+ */
+plain_text: string, 
+/**
+ * The html, cleaned of scripts and remote resources. Only for `html`.
+ */
+cleaned_html?: string, 
+/**
+ * The name of the app the text was copied from, when known.
+ */
+source_app_name?: string, 
+/**
+ * The device it was copied on.
+ */
+source_device_id: DeviceId, 
+/**
+ * When it was copied.
+ */
+copied_at: Timestamp, 
+/**
+ * The text came from a password manager.
+ */
+from_password_manager: boolean, };
+
+export type ClipboardPinned = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * The item is pinned. False unpins it.
+ */
+pinned: boolean, };
+
+export type ClipboardDeleted = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardSent = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * The device it is sent to.
+ */
+to_device_id: DeviceId, 
+/**
+ * When it was sent.
+ */
+sent_at: Timestamp, };
+
+export type ClipboardItemSummary = { 
+/**
+ * The item's id.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * `text` or `html`.
+ */
+content_kind: string, 
+/**
+ * The text.
+ */
+plain_text: string, 
+/**
+ * The cleaned html. Only for `html`.
+ */
+cleaned_html?: string, 
+/**
+ * The name of the app it was copied from, when known.
+ */
+source_app_name?: string, 
+/**
+ * The device it was copied on.
+ */
+source_device_id: DeviceId, 
+/**
+ * When it was copied.
+ */
+copied_at: Timestamp, 
+/**
+ * The item is pinned.
+ */
+pinned: boolean, };
+
+export type ClipboardSearch = { 
+/**
+ * The words to find. Empty lists the newest items.
+ */
+query: string, 
+/**
+ * The most items to return.
+ */
+limit: number, };
+
+export type ClipboardSearchResult = { 
+/**
+ * The items.
+ */
+clipboard_items: Array<ClipboardItemSummary>, };
+
+export type ClipboardHistoryLimit = "forever" | "one_month" | "one_year";
+
+export type ClipboardRetentionRead = Record<string, never>;
+
+export type ClipboardRetentionWrite = { 
+/**
+ * How long history is kept.
+ */
+history_limit: ClipboardHistoryLimit, };
+
+export type ClipboardRetention = { 
+/**
+ * How long history is kept.
+ */
+history_limit: ClipboardHistoryLimit, 
+/**
+ * How many items are kept, for every person.
+ */
+kept_item_count: number, 
+/**
+ * The bytes of text kept, for every person.
+ */
+kept_text_bytes: number, };
+
+export type ClipboardDeviceHistoryRead = { 
+/**
+ * The words to find. Absent lists the newest items.
+ */
+query?: string, 
+/**
+ * The most items to return.
+ */
+limit: number, };
+
+export type ClipboardDeviceHistory = { 
+/**
+ * The items.
+ */
+clipboard_items: Array<ClipboardItemSummary>, };
+
+export type ClipboardDevicePaste = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardDevicePasted = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
 export type TimerKind = "timer" | "alarm" | "reminder";
 
 export type TimerState = "running" | "paused" | "ringing" | "done";
@@ -3157,6 +3325,15 @@ export type Messages = {
   "admin_link.created": AdminLinkCreated,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
+  "clipboard.search": ClipboardSearch,
+  "clipboard.search_result": ClipboardSearchResult,
+  "clipboard.retention_read": ClipboardRetentionRead,
+  "clipboard.retention_write": ClipboardRetentionWrite,
+  "clipboard.retention": ClipboardRetention,
+  "clipboard.device_history_read": ClipboardDeviceHistoryRead,
+  "clipboard.device_history": ClipboardDeviceHistory,
+  "clipboard.device_paste": ClipboardDevicePaste,
+  "clipboard.device_pasted": ClipboardDevicePasted,
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
   "signin.link": SignInLink,
