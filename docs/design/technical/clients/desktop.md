@@ -88,8 +88,9 @@ recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
 Talking to an assistant is an action like any other, chosen from the
-list. Its "Talk" row has no key of its own at first. Tab is not its key,
-since Tab moves between the chips. Apart from that row, push-to-talk with
+list. Its "Talk" row has no key of its own at first. Until the compact
+chat bar is built, Talk opens the assistant area in the main window. Tab
+is not its key, since Tab moves between the chips. Apart from that row, push-to-talk with
 a global shortcut is the default way to start talking. No keys are set
 for it at first. Where the desktop lets an application register a
 global shortcut, a person chooses them in the settings of the client. On
@@ -200,7 +201,11 @@ is typing in. Either way the notification is in Notifications
 afterwards.
 
 Notifications is a view of the launcher, opened like any other, and its
-rows are used with the keyboard like any list. It has three sections:
+rows are used with the keyboard like any list. It shows the delivered
+notifications also after a restart. No message reads them from the
+device's synced copy yet, so a small pull request of its own adds that
+message and is merged first. The Launcher's pull request waits for it.
+The main window's Overview is not part of this. It has three sections:
 what needs attention, what is being worked on, and what is settled. The
 actions of a row are such as reply, acknowledge, delete and snooze, with
 snooze until tomorrow morning on Ctrl L and until a time to choose on
@@ -285,6 +290,10 @@ screen that holds the pointer. On Wayland each is different:
   X11.** Where the portal is missing, the registration fails and is
   logged, and the person binds the command above in the desktop's own
   settings.
+- **The launcher's open key, picked as a push-to-talk key,** is not
+  registered for push-to-talk: the launcher keeps its key. The listening
+  settings page shows the plain "not registered" status it already has,
+  with no message of its own.
 - **The bound command toggles the microphone.** A bound command runs
   once on press and cannot tell press from release, so it cannot hold the
   microphone open. The first run opens the microphone and the next closes
@@ -554,19 +563,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- After a restart the launcher's notification centre is empty: no
-  message reads the notifications already delivered to the device's
-  synced copy. Does the centre wait for that message?
-  Suggested answer: Yes. A small pull request of its own adds a message
-  that reads delivered notifications from the device copy; the centre,
-  and the main window's Overview, use it in a pull request after the
-  Launcher's first one.
-- What does Talk do in the launcher until the compact chat bar exists?
-  The design gives Talk the compact chat bar, which another package
-  builds.
-  Suggested answer: It opens the assistant area in the main window,
-  until the compact chat bar is built.
-- When a person picks the launcher's open key as a push-to-talk key,
-  what does the listening settings page show?
-  Suggested answer: The plain "not registered" status the page already
-  has; no message of its own for now.

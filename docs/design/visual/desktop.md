@@ -34,7 +34,8 @@ Status: agreed.
   what the person is doing may come later.
 - **Talking to the assistant is an action like any other.** It is chosen
   from the list, and a person can give it a shortcut, as for any action.
-  The "Talk" row has no key of its own at first. Tab is not its key, since
+  The "Talk" row has no key of its own at first. Until the compact chat
+  bar is built, it opens the assistant area in the main window. Tab is not its key, since
   Tab moves between the chips.
 - **Push-to-talk with a global shortcut is the default way to start
   talking.** No keys are set for it at first; a person chooses them in

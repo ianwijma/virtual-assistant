@@ -275,28 +275,6 @@ Typed turns and reply tags (reading):
     listen, and is otherwise not offered.
     (from GitHub issue 418, point 2) [reply tags]
 
-Launcher (suggested answers):
-
-30. After a restart the launcher's notification centre is empty: no
-    message reads the notifications already delivered to the device's
-    synced copy. Does the centre wait for that message?
-    Suggested answer: Yes. A small pull request of its own adds a message
-    that reads delivered notifications from the device copy; the centre,
-    and the main window's Overview, use it in a pull request after the
-    Launcher's first one.
-    (from 2. Next, Clients) [desktop]
-31. What does Talk do in the launcher until the compact chat bar exists?
-    The design gives Talk the compact chat bar, which another package
-    builds.
-    Suggested answer: It opens the assistant area in the main window,
-    until the compact chat bar is built.
-    (from 2. Next, Clients) [desktop]
-32. When a person picks the launcher's open key as a push-to-talk key,
-    what does the listening settings page show?
-    Suggested answer: The plain "not registered" status the page already
-    has; no message of its own for now.
-    (from 2. Next, Clients) [desktop]
-
 ## 1. Now
 
 ## 2. Next
