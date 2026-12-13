@@ -45,6 +45,15 @@ Status: draft. Only the outline is decided.
   (`notifications.acted`, stop or snooze) on the notification that
   matches their timer. The reference is added in a small contract pull
   request of its own.
+- **A ringing alarm snoozed from its card returns after 10 minutes.** The
+  card sends no time. A due reminder keeps the default, the person's
+  morning time on the next day (see
+  [notifications](notifications-and-routing.md)).
+- **A small package of its own, "Timer commands from a client",** builds
+  the messages a client sends to pause, resume, add time to, cancel and
+  restart a timer. It comes before "Shared screens: lists and timers",
+  which switches the timer card's buttons on. The A2UI package draws them
+  switched off.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any
@@ -203,21 +212,3 @@ Status: draft. Only the outline is decided.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- Snooze from the timer and alarm cards sends no time, so the default
-  applies: a snooze without a chosen time lasts until the person's
-  morning time on the next day (see
-  [notifications](notifications-and-routing.md)). A snoozed ringing alarm
-  then returns tomorrow morning. Should a ringing alarm snoozed from the
-  card return sooner?
-  Suggested answer: yes, a ringing alarm snoozed from the card returns
-  after 10 minutes; a due reminder keeps the default.
-- Which package builds the messages a client sends for the timer card's
-  Pause, Resume, +1 minute, Cancel and Restart? The approved timer card
-  shows them. The protocol only has them as sync events (`timer.paused`,
-  `timer.extended`, `timer.cancelled`, `timer.resumed`,
-  `timer.restarted`); there is no message a client sends to ask for them.
-  The A2UI package's scope names only stop and snooze, so the card draws
-  these buttons switched off.
-  Suggested answer: a small backend package of its own in the timers
-  folders ("Timer commands from a client"), before "Shared screens: lists
-  and timers", which then switches the buttons on.

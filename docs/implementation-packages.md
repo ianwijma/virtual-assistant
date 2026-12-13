@@ -1052,10 +1052,11 @@ A building thread.
 - Offline edits wait in the outbox of the device store (Device store).
 - Mounted in the desktop app beside the other shared screens, in the place Shared screens in the desktop app made for them.
 - Snooze of a ringing alarm and of a due reminder, on the messages of Timers follow-up.
+- Switching on the timer card's pause, resume, +1 minute, cancel and restart buttons.
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 
-Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, Timer and list messages, Timers follow-up, Shared screens in the desktop app, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store, Device store wired in the client.
+Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, Timer and list messages, Timers follow-up, Timer commands from a client, Shared screens in the desktop app, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store, Device store wired in the client.
 
 Done when: On the desktop app with a test server, a list and a timer made on a second device show; a ringing alarm is snoozed and rings again at its time; cut off from the server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring.
 
@@ -1076,6 +1077,22 @@ Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/ti
 Needs: Timers and reminders, Timer and list messages, Notifications wired in the server.
 
 Done when: In a test against the real server, a test client snoozes a ringing alarm and a due reminder and each returns at the chosen time; a running timer reaches the test client as a "being worked on" item in Notifications; and acknowledging one ring settles the others.
+
+Design: [timers](design/technical/server/timers.md).
+
+### Timer commands from a client
+
+A building thread.
+
+- The messages a client sends to pause, resume, add time to, cancel and restart a timer, answered with the sync events the protocol already has (`timer.paused`, `timer.resumed`, `timer.extended`, `timer.cancelled`, `timer.restarted`).
+- The messages sit in a file of their own in the protocol crate.
+- The card's buttons are switched on by Shared screens: lists and timers; the A2UI package draws them switched off.
+
+Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/timers` (the folders of Timers and reminders), and its own file in the protocol crate.
+
+Needs: Timers and reminders, Timer and list messages, Timers follow-up.
+
+Done when: In a test against the real server, a test client pauses, resumes, extends, cancels and restarts a timer and each change reaches a second test client through the sync.
 
 Design: [timers](design/technical/server/timers.md).
 
