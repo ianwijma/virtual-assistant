@@ -143,6 +143,9 @@ How the server sends a newer layout of one of our feature screens.
   (`min_a2ui_catalog`). A device whose catalog is lower does not get it
   and keeps its bundled layout.
 - **A layout is sent as A2UI 1.0 JSON**, not Express.
+- **A device does not keep or announce a layout whose shape is not valid
+  A2UI.** When a kept layout fails to draw, the screen falls back to the
+  bundled layout.
 - **Only for screens the device reported.** A screen the device does not
   report is not sent.
 - **The built-in set is empty for now.** Tests bring their own.
@@ -380,6 +383,9 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
+- Reading: a device does not keep or announce a server-sent layout whose
+  shape is not valid A2UI, and when a kept layout fails to draw, the
+  screen falls back to the bundled layout.
 - Can a model repair a screen well enough from one mistake per round,
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.
