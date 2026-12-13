@@ -495,6 +495,12 @@ impl Session {
             if accepted {
                 return Ok(());
             }
+            if let Some(stored) = self.state.timers.command(&actor, &actor.device, &envelope) {
+                if stored {
+                    self.state.connections.wake_all();
+                }
+                return Ok(());
+            }
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());
             }

@@ -229,6 +229,21 @@ impl TimerService {
         timers
     }
 
+    /// One timer as the book holds it, whatever its state.
+    pub(super) fn book_timer(&self, id: &TimerId) -> Option<Timer> {
+        self.book.lock().unwrap().get(id).cloned()
+    }
+
+    /// The version a timer's record has in `log` now, and the server's time.
+    pub(super) fn version_and_now(
+        &self,
+        log: &LogId,
+        record_key: &str,
+    ) -> Result<(Version, Timestamp), PortError> {
+        let state = self.store.record_state(log, None, record_key)?;
+        Ok((state.version, self.clock.now()))
+    }
+
     /// A device connected.
     pub fn device_connected(&self, device: &DeviceId) {
         self.book.lock().unwrap().device_connected(device);

@@ -16,6 +16,7 @@
 //!   `with_settler(NotificationService)`;
 //! - chain the event log as `TimersEventLog(ListsEventLog(SqliteEventLog))`.
 
+mod commands;
 mod copies;
 mod edits;
 mod event_log;
