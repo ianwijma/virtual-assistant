@@ -2,7 +2,7 @@
 # The launcher proof, on a real heem-server and the real desktop app (debug
 # build, real core, no fake): Xvfb, tauri-driver and WebKitWebDriver, the
 # server with a mail sink and the stub AI, and scripts/launcher-drive.ts, which
-# pairs the app, presses the global key (xdotool key alt+space) and checks the
+# pairs the app, presses the global key (xdotool key ctrl+space) and checks the
 # launcher through the page, with a screenshot per step.
 #
 # Needs: bun, cargo, sqlite3, ffmpeg, Xvfb, a built app

@@ -15,8 +15,8 @@ use crate::storage::DeviceStore;
 use crate::storage::launcher_action_uses as uses;
 
 /// The global key that opens the launcher.
-// QUESTION: no default key is recorded in the design; this is the one place to change it.
-pub const LAUNCHER_OPEN_KEY: &str = "Alt+Space";
+// Decision 1565: Ctrl+Space at first, until the person changes the key.
+pub const LAUNCHER_OPEN_KEY: &str = "Ctrl+Space";
 
 /// The event the page hears when the launcher was asked to open.
 pub const LAUNCHER_OPEN_EVENT: &str = "launcher-open";
@@ -159,6 +159,9 @@ fn bring_launcher_forward(app: &AppHandle) {
         let _ = window.hide();
         return;
     }
+    // Shown first: a window manager places a window when it is mapped, and
+    // a position set while hidden is lost then.
+    let _ = window.show();
     if let Ok(pointer) = app.cursor_position()
         && let Ok(Some(monitor)) = app.monitor_from_point(pointer.x, pointer.y)
         && let Ok(size) = window.outer_size()
@@ -168,7 +171,6 @@ fn bring_launcher_forward(app: &AppHandle) {
         let y = area.position.y + (area.size.height as i32 - size.height as i32) / 2;
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }
-    let _ = window.show();
     let _ = window.set_focus();
     if let Err(error) = app.emit_to(LAUNCHER_WINDOW, LAUNCHER_OPEN_EVENT, ()) {
         eprintln!("heem: could not tell the page to open the launcher: {error}");

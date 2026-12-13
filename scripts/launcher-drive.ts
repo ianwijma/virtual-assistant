@@ -196,7 +196,8 @@ async function press(keys: string[]) {
 const ENTER = "";
 const ESCAPE = "";
 
-const ARROW_DOWN = "";
+const ARROW_DOWN = "";
+const TAB = "";
 
 // ---- The two windows
 //
@@ -385,12 +386,12 @@ const launcherText = () =>
 
 /** The global key, pressed on the display: the app's own shortcut grab opens the launcher. */
 async function pressGlobalKey() {
-  const result = spawnSync(XDOTOOL, ["key", "alt+space"], {
+  const result = spawnSync(XDOTOOL, ["key", "ctrl+space"], {
     env: { ...process.env, DISPLAY },
     encoding: "utf8",
   });
   if (result.status !== 0)
-    throw new Error(`xdotool key alt+space failed: ${result.stderr}`);
+    throw new Error(`xdotool key ctrl+space failed: ${result.stderr}`);
 }
 
 /** Press the key; the launcher window must be on show, with the search line focused. */
@@ -637,6 +638,59 @@ async function main() {
         10,
       );
       return "row highlighted, sheet opened and closed";
+    },
+  );
+
+  await step(
+    "4b the All chip shows every area inside the launcher",
+    "",
+    async () => {
+      await switchTo("launcher");
+      await clearWords();
+      const onAll = () =>
+        run<boolean>(
+          `return (document.activeElement?.textContent ?? "").trim() === "All";`,
+        );
+      for (let i = 0; i < 8 && !(await onAll()); i += 1) {
+        await press([TAB]);
+        await sleep(150);
+      }
+      if (!(await onAll())) throw new Error("Tab did not reach the All chip");
+      await press([ENTER]);
+      await waitFor(
+        "the all-areas sheet",
+        async () => {
+          const text = await bodyText();
+          return (
+            text.includes("All areas") &&
+            text.includes("Clipboard") &&
+            text.includes("Settings")
+          );
+        },
+        10,
+      );
+      const tile = () =>
+        run<string>(
+          `return document.activeElement?.getAttribute("data-tile") ?? "";`,
+        );
+      const first = await tile();
+      if (!first) throw new Error("no tile has the focus in the sheet");
+      await press([ARROW_DOWN]);
+      await sleep(200);
+      const second = await tile();
+      if (!second || second === first)
+        throw new Error(`the arrow did not move the focus (${first})`);
+      await sleep(500);
+      await shot("launcher-all-areas", "launcher");
+      // Esc goes back to the launcher list; the window stays.
+      await press([ESCAPE]);
+      await waitFor(
+        "the sheet to close",
+        async () => !(await bodyText()).includes("All areas"),
+        10,
+      );
+      if (!launcherMapped()) throw new Error("Esc hid the launcher window");
+      return `sheet shown, focus ${first} -> ${second}, Esc back to the list`;
     },
   );
 

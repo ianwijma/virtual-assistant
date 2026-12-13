@@ -9,6 +9,7 @@ import {
 } from "@heem/screens";
 import {
   ActionPanel,
+  AllAreasSheet,
   Icon,
   LauncherFoot,
   type LauncherFootProps,
@@ -163,6 +164,7 @@ export function LauncherView({
   const [panelOpen, setPanelOpen] = useState(false);
   const [readingId, setReadingId] = useState<string | undefined>();
   const [sheetTimerId, setSheetTimerId] = useState<string | undefined>();
+  const [allOpen, setAllOpen] = useState(false);
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
   const notifications = useNotifications(bridge);
   const { timers, now } = useRunningTimers(bridge, active);
@@ -193,10 +195,42 @@ export function LauncherView({
       setHighlightedId(undefined);
       setPanelOpen(false);
       setReadingId(undefined);
+      setAllOpen(false);
     }
     refreshScores();
     focusLine();
   }, [active]);
+
+  // The all-areas sheet opened: the keyboard goes to its first area.
+  useEffect(() => {
+    if (allOpen)
+      root.current?.querySelector<HTMLElement>("[data-tile]")?.focus();
+  }, [allOpen]);
+
+  // A chip and a tile of the sheet open an area the same way.
+  const openAreaKey = (key: string) => {
+    if (key === "settings") onOpenSettings();
+    else onOpenArea(key);
+  };
+
+  // Arrows move over the tiles (three to a row); Enter on a tile is its click.
+  const onSheetKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -3,
+      ArrowDown: 3,
+    };
+    const by = step[event.key];
+    if (by === undefined) return;
+    const tiles = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>("[data-tile]"),
+    );
+    const at = tiles.indexOf(document.activeElement as HTMLElement);
+    event.preventDefault();
+    event.stopPropagation();
+    tiles[Math.min(tiles.length - 1, Math.max(0, at + by))]?.focus();
+  };
 
   const showView = (next: View) => {
     setView(next);
@@ -564,12 +598,9 @@ export function LauncherView({
             }}
             area={null}
             onAreaChange={(id) => {
-              if (id === "settings") onOpenSettings();
-              else if (id !== null) onOpenArea(id);
+              if (id !== null) openAreaKey(id);
             }}
-            onAllChosen={() => {
-              // QUESTION 81: what the All chip opens is not decided.
-            }}
+            onAllChosen={() => setAllOpen(true)}
             onClose={back}
           />
           {body}
@@ -591,6 +622,23 @@ export function LauncherView({
             onClose={closePanel}
             className="absolute right-2 bottom-14 z-10"
           />
+        ) : null}
+        {allOpen ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the sheet's tiles are caught where they bubble up
+          <div onKeyDown={onSheetKeyDown} className="contents">
+            <AllAreasSheet
+              areas={screenAreas}
+              barKeys={defaultBarKeys}
+              onClose={() => {
+                setAllOpen(false);
+                focusLine();
+              }}
+              onChoose={(area) => {
+                setAllOpen(false);
+                openAreaKey(area.key);
+              }}
+            />
+          </div>
         ) : null}
         <TimerSheet
           timer={timers.find((item) => item.timer.timer_id === sheetTimerId)}
