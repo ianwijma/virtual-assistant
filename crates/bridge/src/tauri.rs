@@ -17,7 +17,10 @@
 //! core has one subscription, started by the main page; each message is
 //! emitted to every page that called `bridge_ready`, by its webview label,
 //! except an answer (`re`), which goes only to the page that sent the message
-//! it answers. The core is unsubscribed only when no page is left.
+//! it answers. The messages that tell the state of the session go to every
+//! page even as an answer, and the latest of each is handed to a page that
+//! becomes ready once forwarding has begun. The core is unsubscribed only when
+//! no page is left.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard};
@@ -35,6 +38,16 @@ pub const EVENT: &str = "heem-bridge:message";
 /// that it gets the messages that wait from the start.
 const MAIN_WINDOW: &str = "main";
 
+/// The messages that tell the state of the session. Every page gets them, also
+/// when one answers a page's message, and the latest of each is handed to a page
+/// that becomes ready later.
+const SESSION_STATE_TYPES: [&str; 4] = [
+    "session.welcome",
+    "signin.granted",
+    "assistants.assigned",
+    "session.page_location",
+];
+
 /// The pages being served.
 #[derive(Default)]
 struct Served {
@@ -44,6 +57,8 @@ struct Served {
     subscribed: bool,
     /// The id of each message a page sent, with the label of that page.
     asked: HashMap<u32, String>,
+    /// The latest message of each session-state type, oldest first.
+    latest_state: Vec<(String, String)>,
 }
 
 /// The pages that called `bridge_ready` and did not leave.
@@ -65,16 +80,27 @@ impl ServedPages {
     }
 
     /// The labels a message goes to: the page that asked, for an answer to a
-    /// recorded message; every page otherwise.
+    /// recorded message; every page otherwise, and always for a session-state
+    /// message, which is also kept for a page that comes later.
     fn receivers(&self, message: &str) -> Vec<String> {
         let mut served = self.served();
-        if let Some(re) = envelope_number(message, "re")
-            && let Some(label) = served.asked.remove(&re)
+        let asker = envelope_number(message, "re").and_then(|re| served.asked.remove(&re));
+        if let Some(kind) = envelope_type(message)
+            && SESSION_STATE_TYPES.contains(&kind.as_str())
         {
+            served.latest_state.retain(|(kept, _)| *kept != kind);
+            served.latest_state.push((kind, message.to_owned()));
+        } else if let Some(label) = asker {
             return vec![label];
         }
         served.labels.iter().cloned().collect()
     }
+}
+
+/// The `type` field of the envelope's JSON text.
+fn envelope_type(message: &str) -> Option<String> {
+    let envelope: serde_json::Value = serde_json::from_str(message).ok()?;
+    envelope.get("type")?.as_str().map(str::to_owned)
 }
 
 /// A number field of the envelope's JSON text, such as `id` or `re`.
@@ -143,6 +169,14 @@ pub fn bridge_ready<R: Runtime>(
     {
         let mut served = pages.served();
         served.labels.insert(webview.label().to_owned());
+        if served.subscribed {
+            // Forwarding began before this page was ready: hand it the latest
+            // session state first. The lock is held, so no newer message
+            // overtakes it.
+            for (_, text) in &served.latest_state {
+                let _ = app.emit_to(webview.label(), EVENT, text);
+            }
+        }
         if webview.label() != MAIN_WINDOW || served.subscribed {
             return;
         }
@@ -177,7 +211,10 @@ mod tests {
     #[test]
     fn an_answer_goes_only_to_the_page_that_asked() {
         let pages = ServedPages::default();
-        pages.served().labels.extend(["main".into(), "launcher".into()]);
+        pages
+            .served()
+            .labels
+            .extend(["main".into(), "launcher".into()]);
         pages.note_sender("launcher", r#"{"type":"a","id":7,"body":{}}"#);
         assert_eq!(
             pages.receivers(r#"{"type":"b","id":1,"re":7,"body":{}}"#),
@@ -189,5 +226,29 @@ mod tests {
             vec!["launcher".to_owned(), "main".to_owned()]
         );
         assert_eq!(pages.receivers(r#"{"type":"c","id":3,"body":{}}"#).len(), 2);
+    }
+
+    #[test]
+    fn session_state_goes_to_every_page_and_the_latest_is_kept() {
+        let pages = ServedPages::default();
+        pages
+            .served()
+            .labels
+            .extend(["main".into(), "launcher".into()]);
+        pages.note_sender("main", r#"{"type":"signin.request","id":7,"body":{}}"#);
+        let first = r#"{"type":"signin.granted","id":1,"re":7,"body":{"device":"a"}}"#;
+        assert_eq!(pages.receivers(first).len(), 2);
+        let other = r#"{"type":"session.welcome","id":2,"body":{}}"#;
+        let second = r#"{"type":"signin.granted","id":3,"body":{"device":"b"}}"#;
+        pages.receivers(other);
+        pages.receivers(second);
+        pages.receivers(r#"{"type":"voice.state","id":4,"body":{}}"#);
+        let kept: Vec<String> = pages
+            .served()
+            .latest_state
+            .iter()
+            .map(|(_, text)| text.clone())
+            .collect();
+        assert_eq!(kept, vec![other.to_owned(), second.to_owned()]);
     }
 }
