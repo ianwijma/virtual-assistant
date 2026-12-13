@@ -218,7 +218,7 @@ clipboard item are decided as drawn. They are written out in
   14:02." with Try again.**
 - **The action panel has a search line only where it holds more than eight
   actions,** and no line by touch. An action that cannot work now is dimmed
-  with its reason under its name. The timer's keys are Ctrl and Space for
+  with its reason under its name. The timer's keys are Ctrl and P for
   Pause, Ctrl and the plus sign for Add 1 minute, and Ctrl and Backspace for
   Cancel. The panel is 320 wide and the tray icon's menu 256. A long name
   wraps by touch and is cut with dots with a keyboard.

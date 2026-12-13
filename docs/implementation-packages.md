@@ -750,6 +750,7 @@ A building thread. The backend that the lists and timers screens and the four ca
 - Pause, resume, "+1 minute", restart and editing a timer by hand (label, where it rings, length, time and weekdays), as protocol messages, in the server, the core and the device.
 
 - A message that reads lists from the device's synced copy, for lists in the launcher (decision 1567), in a small pull request of its own.
+- A core command that edits a timer from the device's synced copy, for the timer keys in the launcher (decision 1570), in a small pull request of its own.
 
 The first merged implementation of this package stays. The extras above are added on top of it in further small pull requests.
 
@@ -815,6 +816,7 @@ A building thread.
 - How often each action is used is kept on the device, in the device store (Device store).
 - Running timers on top, the notification centre and the lists and timers, from the server through the device's synced copy (desktop design); the order of actions stays local.
 - Lists in the launcher follow in a pull request after the first one, once the lists-read message of Timer and list messages is merged (decision 1567).
+- Pause (Ctrl P), +1 minute and Cancel on a running timer in the launcher follow in a pull request after the first one, once the core command that edits a timer from the device copy is merged (decision 1570). Until then Enter opens the timer sheet and the three actions are dimmed.
 
 Owns: `apps/client/src/launcher`.
 

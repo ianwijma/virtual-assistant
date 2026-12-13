@@ -223,7 +223,7 @@
   <h2><b>10</b> Desktop launcher: the Timers area</h2>
   <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="10"></div>
   <div class="notes">
-    <div class="note"><b>Window:</b> thick glass, compact, used with the keyboard. <b>Head:</b> the search line and the area chips, Timers chosen. <b>List:</b> three small groups of compact rows. Pasta is highlighted and shows Enter at its end; the alarm that is off is dimmed and says Off. <b>Foot:</b> the person at the left, the keys of the view at the right, including the timer's own key: Ctrl Space pauses or resumes. The foot has room for three hints, so Ctrl K Actions, the least important, is dropped from its end. Other keys of a timer: Ctrl + one minute more, Ctrl Backspace cancel.</div>
+    <div class="note"><b>Window:</b> thick glass, compact, used with the keyboard. <b>Head:</b> the search line and the area chips, Timers chosen. <b>List:</b> three small groups of compact rows. Pasta is highlighted and shows Enter at its end; the alarm that is off is dimmed and says Off. <b>Foot:</b> the person at the left, the keys of the view at the right, including the timer's own key: Ctrl P pauses or resumes. The foot has room for three hints, so Ctrl K Actions, the least important, is dropped from its end. Other keys of a timer: Ctrl + one minute more, Ctrl Backspace cancel.</div>
     <div class="note"><b>A2UI:</b> the launcher window, its search line, the chips and the foot belong to the app. The grouped rows are the described screen: the timer card, alarm card and notification card of the catalog, in their compact row form.</div>
   </div>
 </figure>
@@ -347,7 +347,7 @@
       '<div class="label">Reminders</div>' +
       lrow('bell', 'Bins go out', 'Today 20:00', '') +
       lrow('bell', 'Call the dentist', 'Tomorrow 9:00', '') + '</div>';
-    return '<div class="window glass-thick">' + lhead(chips) + list + FOOT(hint(['↵'], 'Open') + hint(['Ctrl', 'Space'], 'Pause') + hint(['Ctrl', 'N'], 'New')) + '</div>';
+    return '<div class="window glass-thick">' + lhead(chips) + list + FOOT(hint(['↵'], 'Open') + hint(['Ctrl', 'P'], 'Pause') + hint(['Ctrl', 'N'], 'New')) + '</div>';
   };
   S['11'] = function () {
     var head = '<div class="lhead"><div class="search"><i data-i="timer"></i><span class="search-text"><b>New timer</b></span></div></div>';

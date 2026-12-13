@@ -780,7 +780,7 @@ rules above hold for all of them. Each is drawn on its page in
 - **An action that cannot work now is dimmed,** cannot be reached with the
   arrow keys and its key does nothing. A second line under its name says
   why, with a crossed cloud: "Home cannot be reached".
-- **The timer's own actions have these keys:** Ctrl and Space for Pause,
+- **The timer's own actions have these keys:** Ctrl and P for Pause,
   which also resumes; Ctrl and the plus sign for Add 1 minute; and Cancel
   the timer takes Ctrl and Backspace, as Delete does. The wording of Cancel
   follows the timer card.
