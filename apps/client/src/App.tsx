@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
+import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
 import { DesktopScreens } from "./screens";
+import { watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   fakeListeningApi,
@@ -27,6 +29,10 @@ const inMock = !("__TAURI_INTERNALS__" in window);
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
+// A main window made again gets the latest session state at once, before the
+// screens mount: the session facts listen from the start too. The screens get
+// the hub's bridge, so the store is watched on that same one.
+watchSession(notificationHub.bridge);
 // The fake feed is for a development build in a browser; the app and a
 // release build read the bridge.
 const feed =
@@ -76,10 +82,15 @@ bridge.send("device_copy.identity_read", {});
 // The store of this device's settings: it reads and saves once the id is known.
 const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
 
-/** `?view=settings` opens the settings at start. */
+// `?area=` opens that area of the shared screens at start (a main window the
+// launcher made again).
+const areaAtStart =
+  new URLSearchParams(location.search).get("area") ?? undefined;
+
+/** `?view=settings` or `?view=main` opens that screen at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
-  return view === "settings" ? view : "setup";
+  return view === "settings" || view === "main" ? view : "setup";
 }
 
 /** The set-up (five panes), then the shared screens. `walk` goes through the set-up by itself. */
@@ -106,6 +117,27 @@ export function App(props: { walk?: boolean }) {
     before.current.push(screen);
     setScreen("settings");
   };
+
+  // The launcher is a window of its own. What it opens here (an area, the
+  // settings) comes as a command; the desktop has brought this window forward.
+  const screenNow = useRef(screen);
+  screenNow.current = screen;
+  const openSettingsNow = useRef(openSettings);
+  openSettingsNow.current = openSettings;
+  const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
+  useEffect(() => {
+    if (inMock) return;
+    return onLauncherCommand((request) => {
+      // Before the set-up ends there is nothing to open.
+      if (screenNow.current === "setup") return;
+      if (request.command === "open_settings") {
+        openSettingsNow.current();
+        return;
+      }
+      setAreaRequest({ key: request.area_key, at: Date.now() });
+      setScreen("main");
+    });
+  }, []);
 
   // A device with a kept sign-in opens the main screens: on an authenticated
   // welcome (a kept credential resumed), and, offline, on the page location
@@ -163,7 +195,9 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("main")}>
           <DesktopScreens
             bridge={notificationHub.bridge}
+            startArea={areaAtStart}
             onOpenSettings={openSettings}
+            areaRequest={areaRequest}
           />
         </div>
       )}
