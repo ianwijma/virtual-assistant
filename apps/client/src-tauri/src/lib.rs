@@ -67,6 +67,19 @@ fn page() -> String {
     "index.html".to_owned()
 }
 
+/// Build the main window, loading `page`. The start-up and the launcher (when
+/// the main window was closed) both make it here.
+fn build_main_window(manager: &impl Manager<tauri::Wry>, page: &str) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(manager, "main", WebviewUrl::App(page.into()));
+    #[cfg(desktop)]
+    let window = window
+        .title("Heem")
+        .inner_size(960.0, 640.0)
+        .decorations(true);
+    window.build()?;
+    Ok(())
+}
+
 /// Whether the fake core answers: for a walk, or when asked for. In
 /// development builds only: a release always uses the real core.
 #[cfg(debug_assertions)]
@@ -486,13 +499,7 @@ pub fn run() {
             heem_bridge::tauri::attach(app.handle(), bridge);
             #[cfg(desktop)]
             launcher::register_launcher_key(app.handle());
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()));
-            #[cfg(desktop)]
-            let window = window
-                .title("Heem")
-                .inner_size(960.0, 640.0)
-                .decorations(true);
-            window.build()?;
+            build_main_window(app, &page)?;
             // The launcher's own window, hidden, so its page listens from the start.
             #[cfg(desktop)]
             launcher::create_launcher_window(app)?;

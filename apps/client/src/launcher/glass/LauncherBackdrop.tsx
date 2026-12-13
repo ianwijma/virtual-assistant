@@ -55,14 +55,36 @@ export function LauncherBackdrop() {
       "(prefers-reduced-transparency: reduce)",
     ].map((q) => window.matchMedia(q));
     for (const mq of queries) mq.addEventListener("change", mark);
+    let lost = false;
     const onLost = (event: Event) => {
       event.preventDefault();
+      lost = true;
       glassRegistry.setDrawing(false);
     };
+    // The old renderer's resources died with the context: build a new one.
+    const onRestored = () => {
+      try {
+        gl.dispose();
+      } catch (e) {
+        console.warn("old glass renderer did not dispose", e);
+      }
+      try {
+        gl = new GlassRenderer(canvas);
+      } catch (e) {
+        console.error("WebGL did not restart", e);
+        return;
+      }
+      size();
+      tokens = null;
+      lost = false;
+      glassRegistry.setDrawing(true);
+    };
     canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      if (lost) return;
       const still = reducedMotion();
       if (!(dirty || !still)) return;
       dirty = false;
@@ -82,6 +104,7 @@ export function LauncherBackdrop() {
       unsub();
       for (const mq of queries) mq.removeEventListener("change", mark);
       canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
       glassRegistry.setDrawing(false);
       gl.dispose();
     };

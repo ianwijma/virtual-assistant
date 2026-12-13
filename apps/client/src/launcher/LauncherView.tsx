@@ -10,6 +10,7 @@ import {
 import {
   ActionPanel,
   AllAreasSheet,
+  Field,
   Icon,
   LauncherFoot,
   type LauncherFootProps,
@@ -39,6 +40,7 @@ import {
 } from "./actions";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
+import { onPinnedAreasChanged } from "./launcherHost";
 import { orderActions } from "./order";
 import { TimerSheet, timerSheetReason } from "./TimerSheet";
 import type { LauncherUsage } from "./usage";
@@ -165,6 +167,9 @@ export function LauncherView({
   const [readingId, setReadingId] = useState<string | undefined>();
   const [sheetTimerId, setSheetTimerId] = useState<string | undefined>();
   const [allOpen, setAllOpen] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  // The four chips: the main window's current four, from the first event on.
+  const [pinnedKeys, setPinnedKeys] = useState<string[]>(defaultBarKeys);
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
   const notifications = useNotifications(bridge);
   const { timers, now } = useRunningTimers(bridge, active);
@@ -173,6 +178,20 @@ export function LauncherView({
     root.current
       ?.querySelector<HTMLInputElement>("[data-launcher-head] input")
       ?.focus();
+
+  const focusReply = () =>
+    root.current
+      ?.querySelector<HTMLTextAreaElement>("[data-reply] textarea")
+      ?.focus();
+
+  const sendReply = (notification: Notification) => {
+    const text = replyText.trim();
+    if (text === "") return;
+    sendActed(bridge, notification.notification_id, { type: "reply", text });
+    setReplyText("");
+    showView("notifications");
+    focusLine();
+  };
 
   const refreshScores = () => {
     usage
@@ -196,10 +215,14 @@ export function LauncherView({
       setPanelOpen(false);
       setReadingId(undefined);
       setAllOpen(false);
+      setSheetTimerId(undefined);
+      setReplyText("");
     }
     refreshScores();
     focusLine();
   }, [active]);
+
+  useEffect(() => onPinnedAreasChanged(setPinnedKeys), []);
 
   // The all-areas sheet opened: the keyboard goes to its first area.
   useEffect(() => {
@@ -261,22 +284,35 @@ export function LauncherView({
     const leave = () => {
       if (reading) showView("notifications");
     };
+    const open = () => {
+      setReadingId(notification.notification_id);
+      setView("notification");
+      setQuery("");
+      setPanelOpen(false);
+      setReplyText("");
+    };
+    const canReply =
+      notification.needs_answer && notification.answer_text === undefined;
     return [
       ...(reading
         ? []
-        : [
+        : [{ id: "open", label: "Open", keyHint: enterHint, run: open }]),
+      // The read view of a question puts the keyboard in its reply field.
+      ...(canReply
+        ? [
             {
-              id: "open",
-              label: "Open",
-              keyHint: enterHint,
+              id: "reply",
+              label: "Reply",
+              keyHint: "Ctrl R",
               run: () => {
-                setReadingId(notification.notification_id);
-                setView("notification");
-                setQuery("");
-                setPanelOpen(false);
+                if (reading) {
+                  setPanelOpen(false);
+                  focusReply();
+                } else open();
               },
             },
-          ]),
+          ]
+        : []),
       {
         id: "acknowledge",
         label: "Acknowledge",
@@ -436,6 +472,14 @@ export function LauncherView({
         (notification) => notification.notification_id === readingId,
       )
     : undefined;
+  const replying =
+    view === "notification" &&
+    reading?.needs_answer === true &&
+    reading.answer_text === undefined;
+  // The question opened: the keyboard goes to its reply field.
+  useEffect(() => {
+    if (replying) focusReply();
+  }, [replying, readingId]);
   const currentId =
     flat.find((entry) => entry.row.id === highlightedId)?.row.id ??
     flat[0]?.row.id;
@@ -512,7 +556,7 @@ export function LauncherView({
     }
   };
 
-  const chips = defaultBarKeys.flatMap((key) => {
+  const chips = pinnedKeys.flatMap((key) => {
     const area = screenAreas.find((one) => one.key === key);
     return area
       ? [
@@ -547,6 +591,32 @@ export function LauncherView({
             <p className="type-body mt-3 whitespace-pre-wrap text-text">
               {reading.body}
             </p>
+            {reading.answer_text !== undefined ? (
+              <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
+                Your answer: {reading.answer_text}
+              </p>
+            ) : reading.needs_answer ? (
+              <div data-reply className="mt-3">
+                <Field
+                  multiline
+                  aria-label="Your reply"
+                  placeholder="Reply, then Enter to send"
+                  value={replyText}
+                  onValueChange={setReplyText}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      showView("notifications");
+                      focusLine();
+                      return;
+                    }
+                    if (event.key !== "Enter" || event.shiftKey) return;
+                    event.preventDefault();
+                    sendReply(reading);
+                  }}
+                />
+              </div>
+            ) : null}
           </>
         ) : (
           <p className="type-body text-text-2">This notification is gone.</p>
@@ -628,7 +698,7 @@ export function LauncherView({
           <div onKeyDown={onSheetKeyDown} className="contents">
             <AllAreasSheet
               areas={screenAreas}
-              barKeys={defaultBarKeys}
+              barKeys={pinnedKeys}
               onClose={() => {
                 setAllOpen(false);
                 focusLine();

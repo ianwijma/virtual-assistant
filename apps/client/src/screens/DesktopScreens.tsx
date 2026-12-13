@@ -20,6 +20,7 @@ import {
 } from "@heem/screens";
 import { Avatar, type SideBarPerson } from "@heem/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { announcePinnedAreas } from "../launcher/launcherHost";
 import { AssistantFigure } from "./AssistantFigure";
 import {
   acknowledgeAction,
@@ -73,6 +74,8 @@ export function DesktopScreens({
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
   const [barKeys, setBarKeys] = useState(defaultBarKeys);
+  // The launcher's chips follow the four (both start from defaultBarKeys).
+  useEffect(() => announcePinnedAreas(barKeys), [barKeys]);
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);

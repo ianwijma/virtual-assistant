@@ -43,7 +43,12 @@ export function useRunningTimers(
       bridge
         .request("device_copy.timers_read", {})
         .then((answer) => {
-          if (!stopped) setTimers((answer.body as DeviceTimers).timers);
+          // A failed read (`device_copy.read_failed`) has no list: keep the last one.
+          if (answer.type !== "device_copy.timers") {
+            console.warn("launcher: could not read timers", answer.body);
+            return;
+          }
+          if (!stopped) setTimers((answer.body as DeviceTimers).timers ?? []);
         })
         .catch((error) =>
           console.warn("launcher: could not read timers", error),

@@ -1,14 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openBridge } from "../bridge";
 import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
 import { useSession } from "../screens/useSession";
+import { SettingsView } from "../settings";
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
+  launcherListSize,
+  launcherSettingsSize,
   memoryLauncherHost,
   tauriLauncherHost,
 } from "./launcherHost";
+import { type SettingsWiring, wireSettings } from "./settingsWiring";
 import {
   type LauncherUsage,
   memoryLauncherUsage,
@@ -21,15 +25,21 @@ type Wiring = {
   hub: ReturnType<typeof createNotificationHub>;
   usage: LauncherUsage;
   host: LauncherHost;
+  settings: SettingsWiring;
 };
+
+/** The settings stay open for this long after the window is hidden. */
+const rememberMs = 60_000;
 
 // The launcher page has a bridge of its own: the desktop serves every page
 // that asked, and this page's ids start in a range of their own.
 function wire(): Wiring {
+  const hub = createNotificationHub(openBridge());
   return {
-    hub: createNotificationHub(openBridge()),
+    hub,
     usage: inTauri ? tauriLauncherUsage() : memoryLauncherUsage(),
     host: inTauri ? tauriLauncherHost() : memoryLauncherHost(),
+    settings: wireSettings(hub.bridge, inTauri),
   };
 }
 
@@ -38,7 +48,7 @@ function wire(): Wiring {
  * the glass fill it, with rounded corners on a transparent window.
  */
 export function LauncherRoot() {
-  const [{ hub, usage, host }] = useState(wire);
+  const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
   const people = usePeople(hub.bridge, session.personId ?? "");
   const me = people.find((entry) => entry.personId === session.personId);
@@ -51,14 +61,74 @@ export function LauncherRoot() {
     document.body.style.background = "transparent";
   }, []);
 
+  // The settings are a view of this window: it grows while they show.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [leaveRequest, setLeaveRequest] = useState(0);
+  const settingsOpenNow = useRef(false);
+  settingsOpenNow.current = settingsOpen;
+  const unsavedNow = useRef(false);
+  // A click away asked the question: after the answer the window hides.
+  const hideAfterLeave = useRef(false);
+  const closedAt = useRef<number | undefined>(undefined);
+  const sized = useRef(false);
+
+  useEffect(() => {
+    if (sized.current || settingsOpen) {
+      host.setSize(settingsOpen ? launcherSettingsSize : launcherListSize);
+    }
+    sized.current = true;
+  }, [settingsOpen, host]);
+
+  // Away from the window for a minute: the settings are closed too.
+  useEffect(() => {
+    if (!active) {
+      closedAt.current = Date.now();
+      return;
+    }
+    const away = closedAt.current;
+    if (
+      away !== undefined &&
+      Date.now() - away > rememberMs &&
+      !unsavedNow.current
+    ) {
+      setSettingsOpen(false);
+    }
+  }, [active]);
+
+  // Ctrl , opens the settings, as the Settings row shows.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (settingsOpenNow.current) return;
+      if (event.ctrlKey && !event.altKey && event.key === ",") {
+        event.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   useEffect(() => {
     if (!inTauri) return;
-    const stopOpen = host.onOpen(() => setActive(true));
+    // A click elsewhere closes the launcher; unsaved settings ask first.
+    const stopFocusLost = host.onFocusLost(() => {
+      if (settingsOpenNow.current && unsavedNow.current) {
+        hideAfterLeave.current = true;
+        setLeaveRequest((count) => count + 1);
+      } else {
+        host.hide();
+      }
+    });
+    const stopOpen = host.onOpen(() => {
+      hideAfterLeave.current = false;
+      setActive(true);
+    });
     const on = () => setActive(true);
     const off = () => setActive(false);
     window.addEventListener("focus", on);
     window.addEventListener("blur", off);
     return () => {
+      stopFocusLost();
       stopOpen();
       window.removeEventListener("focus", on);
       window.removeEventListener("blur", off);
@@ -70,19 +140,45 @@ export function LauncherRoot() {
       className="h-screen w-screen text-text"
       style={{ clipPath: "inset(0 round var(--r-xl))" }}
     >
-      <LauncherView
-        bridge={hub.bridge}
-        usage={usage}
-        active={active}
-        assistantName={session.assistantName ?? "Assistant"}
-        personName={me?.name ?? ""}
-        personAccent={typeof me?.accent === "string" ? me.accent : undefined}
-        onOpenArea={(key) =>
-          host.handOver({ command: "open_area", area_key: key })
-        }
-        onOpenSettings={() => host.handOver({ command: "open_settings" })}
-        onClose={() => host.hide()}
-      />
+      <div className={settingsOpen ? "hidden" : "h-full w-full"}>
+        <LauncherView
+          bridge={hub.bridge}
+          usage={usage}
+          active={active && !settingsOpen}
+          assistantName={session.assistantName ?? "Assistant"}
+          personName={me?.name ?? ""}
+          personAccent={typeof me?.accent === "string" ? me.accent : undefined}
+          onOpenArea={(key) =>
+            host.handOver({ command: "open_area", area_key: key })
+          }
+          onOpenSettings={() => setSettingsOpen(true)}
+          onClose={() => host.hide()}
+        />
+      </div>
+      {settingsOpen ? (
+        <div className="h-full w-full bg-bg">
+          <SettingsView
+            store={settings.store}
+            listeningApi={settings.listeningApi}
+            active={active}
+            leaveRequest={leaveRequest}
+            onUnsavedChanges={(unsaved) => {
+              unsavedNow.current = unsaved;
+            }}
+            onStay={() => {
+              hideAfterLeave.current = false;
+            }}
+            onLeave={() => {
+              unsavedNow.current = false;
+              setSettingsOpen(false);
+              if (hideAfterLeave.current) {
+                hideAfterLeave.current = false;
+                host.hide();
+              }
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

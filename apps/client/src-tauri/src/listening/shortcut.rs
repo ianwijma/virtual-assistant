@@ -26,6 +26,11 @@ fn checked_key_combination(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
+/// Whether the shortcut is the global key that opens the launcher.
+fn is_launcher_key(shortcut: &Shortcut) -> bool {
+    Shortcut::from_str(crate::launcher::LAUNCHER_OPEN_KEY).is_ok_and(|key| key == *shortcut)
+}
+
 /// F1 to F24.
 fn is_function_key(key: Code) -> bool {
     matches!(
@@ -182,7 +187,10 @@ impl PushToTalkKeys {
         match self.way {
             Way::Plugin => {
                 for old_key in &old_keys {
-                    if let Ok(shortcut) = checked_key_combination(old_key) {
+                    // The launcher's key was never taken by push-to-talk: it stays.
+                    if let Ok(shortcut) = checked_key_combination(old_key)
+                        && !is_launcher_key(&shortcut)
+                    {
                         // An old key that is already gone is no error.
                         let _ = app.global_shortcut().unregister(shortcut);
                     }
@@ -220,6 +228,9 @@ fn register_push_to_talk(
     key: &str,
 ) -> Result<(), String> {
     let shortcut = checked_key_combination(key)?;
+    if is_launcher_key(&shortcut) {
+        return Err("this key opens the launcher".to_owned());
+    }
     let control = control.clone();
     let key = key.to_owned();
     app.global_shortcut()
@@ -250,6 +261,15 @@ mod tests {
         assert!(checked_key_combination("F24").is_ok());
         #[cfg(target_os = "linux")]
         assert_eq!(super::super::portal::xdg_trigger("F9").unwrap(), "F9");
+    }
+
+    #[test]
+    fn the_launcher_key_is_known_in_any_spelling() {
+        let shortcut = checked_key_combination("Control+Space").unwrap();
+        assert!(is_launcher_key(&shortcut));
+        assert!(!is_launcher_key(
+            &checked_key_combination("Control+Shift+Space").unwrap()
+        ));
     }
 
     #[test]

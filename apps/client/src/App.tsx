@@ -77,10 +77,15 @@ bridge.send("device_copy.identity_read", {});
 // The store of this device's settings: it reads and saves once the id is known.
 const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
 
-/** `?view=settings` opens that screen at start. */
+// `?area=` opens that area of the shared screens at start (a main window the
+// launcher made again).
+const areaAtStart =
+  new URLSearchParams(location.search).get("area") ?? undefined;
+
+/** `?view=settings` or `?view=main` opens that screen at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
-  return view === "settings" ? view : "setup";
+  return view === "settings" || view === "main" ? view : "setup";
 }
 
 /** The set-up (five panes), then the shared screens. `walk` goes through the set-up by itself. */
@@ -185,6 +190,7 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("main")}>
           <DesktopScreens
             bridge={notificationHub.bridge}
+            startArea={areaAtStart}
             onOpenSettings={openSettings}
             areaRequest={areaRequest}
           />

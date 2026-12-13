@@ -21,6 +21,9 @@ pub const LAUNCHER_OPEN_KEY: &str = "Ctrl+Space";
 /// The event the page hears when the launcher was asked to open.
 pub const LAUNCHER_OPEN_EVENT: &str = "launcher-open";
 
+/// The event the page hears when the launcher window lost the focus.
+pub const LAUNCHER_FOCUS_LOST_EVENT: &str = "launcher-focus-lost";
+
 /// How much one action has been used lately.
 #[derive(Clone, Debug, Serialize)]
 pub struct LauncherActionScore {
@@ -68,6 +71,10 @@ pub const LAUNCHER_WINDOW: &str = "launcher";
 /// The label of the main window.
 const MAIN_WINDOW: &str = "main";
 
+/// The page of a main window made again by the launcher: the shared screens,
+/// not the set-up.
+const MAIN_PAGE: &str = "index.html?view=main";
+
 /// The page of the launcher window: the same bundle as the main window.
 const LAUNCHER_PAGE: &str = "index.html?window=launcher";
 
@@ -103,11 +110,17 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
             .skip_taskbar(true)
             .resizable(false)
             .build()?;
-    // Losing the focus closes the launcher.
-    let hidden = window.clone();
+    // Losing the focus closes the launcher: the page decides (the settings with
+    // unsaved changes ask first) and calls `launcher_hide`.
+    let lost = window.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::Focused(false) = event {
-            let _ = hidden.hide();
+        if let WindowEvent::Focused(false) = event
+            && let Err(error) =
+                lost.app_handle()
+                    .emit_to(LAUNCHER_WINDOW, LAUNCHER_FOCUS_LOST_EVENT, ())
+        {
+            eprintln!("heem: could not tell the page the launcher lost the focus: {error}");
+            let _ = lost.hide();
         }
     });
     Ok(())
@@ -125,14 +138,35 @@ pub fn launcher_hide(app: AppHandle) {
 #[tauri::command]
 pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<(), String> {
     launcher_hide(app.clone());
-    let main = app
-        .get_webview_window(MAIN_WINDOW)
-        .ok_or_else(|| "the main window is gone".to_owned())?;
+    let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
+        // Closed with X: make it again. Its page is not listening yet, so the
+        // command goes in its address.
+        crate::build_main_window(&app, &main_page_for(&command))
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    };
     let _ = main.unminimize();
     let _ = main.show();
     let _ = main.set_focus();
     app.emit_to(MAIN_WINDOW, LAUNCHER_COMMAND_EVENT, command)
         .map_err(|error| error.to_string())
+}
+
+/// The page of a main window made again, opened where the command asks.
+fn main_page_for(command: &LauncherCommand) -> String {
+    match command {
+        // The settings open in the launcher's own window now.
+        LauncherCommand::OpenSettings => MAIN_PAGE.to_owned(),
+        // Area keys are plain words; anything else opens the shared screens.
+        LauncherCommand::OpenArea { area_key }
+            if area_key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') =>
+        {
+            format!("{MAIN_PAGE}&area={area_key}")
+        }
+        LauncherCommand::OpenArea { .. } => MAIN_PAGE.to_owned(),
+    }
 }
 
 /// Register the global key. A failure is logged and does not stop the app.
