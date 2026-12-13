@@ -1,13 +1,7 @@
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
 import { type Catalog, MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
-import {
-  Component,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { Component, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { z } from "zod";
 import { heemCatalog } from "./catalog";
 
@@ -30,7 +24,7 @@ export type A2uiScreenProps = {
 /** How long a surface may take to draw its first element before it counts as empty. */
 const SURFACE_SETTLE_MS = 100;
 
-const messageBody =z.record(z.unknown());
+const messageBody = z.record(z.unknown());
 /** An A2UI 1.0 message: the version and exactly one known kind, nothing else. */
 const messageSchema = z.union([
   z.object({ version: z.literal("1.0"), createSurface: messageBody }).strict(),
