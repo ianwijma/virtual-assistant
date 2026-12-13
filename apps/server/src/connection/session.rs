@@ -1087,8 +1087,6 @@ impl Session {
         }
         self.state.notifications.device_connected(&device);
         self.state.timers.device_connected(&device);
-        // A household device is told the gallery it shows, also when it shows none.
-        self.state.wallpapers.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 

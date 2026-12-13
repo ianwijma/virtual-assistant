@@ -1,10 +1,12 @@
 //! The wallpaper tables: `wallpaper_galleries` and `wallpaper_pictures`.
 
 use heem_core::ports::PortError;
-use heem_protocol::ids::{GalleryId, PersonId, PictureId};
+use heem_core::ports::event_log::NewEvent;
+use heem_protocol::ids::{GalleryId, LogId, PersonId, PictureId, Timestamp};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::db::Database;
+use crate::db::event_log::append_in;
 
 /// One gallery row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,10 +83,16 @@ impl WallpaperStore {
         })
     }
 
-    /// Add a gallery.
-    pub fn insert_gallery(&self, row: &GalleryRow, created_at: i64) -> Result<(), PortError> {
+    /// Add a gallery, and its event to the household log in the same transaction.
+    pub fn insert_gallery(
+        &self,
+        row: &GalleryRow,
+        at: Timestamp,
+        event: &NewEvent,
+    ) -> Result<(), PortError> {
         self.db.with(|c| {
-            c.execute(
+            let tx = c.transaction()?;
+            tx.execute(
                 "INSERT INTO wallpaper_galleries
                      (gallery_id, gallery_name, change_every_minutes, members_may_add, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -93,17 +101,24 @@ impl WallpaperStore {
                     row.gallery_name,
                     row.change_every_minutes,
                     row.members_may_add,
-                    created_at
+                    at.0
                 ],
-            )
-            .map(|_| ())
+            )?;
+            append_in(&tx, &LogId::Household, at, event)?;
+            tx.commit()
         })
     }
 
-    /// Change a gallery. `false` when there is none.
-    pub fn update_gallery(&self, row: &GalleryRow) -> Result<bool, PortError> {
+    /// Change a gallery, and log the event in the same transaction. `false` when there is none.
+    pub fn update_gallery(
+        &self,
+        row: &GalleryRow,
+        at: Timestamp,
+        event: &NewEvent,
+    ) -> Result<bool, PortError> {
         self.db.with(|c| {
-            c.execute(
+            let tx = c.transaction()?;
+            let changed = tx.execute(
                 "UPDATE wallpaper_galleries
                  SET gallery_name = ?2, change_every_minutes = ?3, members_may_add = ?4
                  WHERE gallery_id = ?1",
@@ -113,13 +128,24 @@ impl WallpaperStore {
                     row.change_every_minutes,
                     row.members_may_add
                 ],
-            )
-            .map(|changed| changed > 0)
+            )?;
+            if changed == 0 {
+                return Ok(false);
+            }
+            append_in(&tx, &LogId::Household, at, event)?;
+            tx.commit()?;
+            Ok(true)
         })
     }
 
-    /// Remove a gallery with its pictures. Gives the file names of the pictures.
-    pub fn delete_gallery(&self, id: &GalleryId) -> Result<Vec<String>, PortError> {
+    /// Remove a gallery with its pictures, and log the event in the same transaction.
+    /// Gives the file names of the pictures.
+    pub fn delete_gallery(
+        &self,
+        id: &GalleryId,
+        at: Timestamp,
+        event: &NewEvent,
+    ) -> Result<Vec<String>, PortError> {
         self.db.with(|c| {
             let tx = c.transaction()?;
             let files = tx
@@ -134,6 +160,7 @@ impl WallpaperStore {
                 "DELETE FROM wallpaper_galleries WHERE gallery_id = ?1",
                 [&id.0],
             )?;
+            append_in(&tx, &LogId::Household, at, event)?;
             tx.commit()?;
             Ok(files)
         })
@@ -163,16 +190,19 @@ impl WallpaperStore {
         })
     }
 
-    /// Add a picture. The size is that of the scaled copy.
+    /// Add a picture, and log the event in the same transaction. The size is that of the
+    /// scaled copy.
     pub fn insert_picture(
         &self,
         row: &PictureRow,
         width_px: u32,
         height_px: u32,
-        added_at: i64,
+        added_at: Timestamp,
+        event: &NewEvent,
     ) -> Result<(), PortError> {
         self.db.with(|c| {
-            c.execute(
+            let tx = c.transaction()?;
+            tx.execute(
                 "INSERT INTO wallpaper_pictures
                      (picture_id, gallery_id, file_name, added_by_person_id, width_px, height_px, added_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -183,21 +213,29 @@ impl WallpaperStore {
                     row.added_by.0,
                     width_px,
                     height_px,
-                    added_at
+                    added_at.0
                 ],
-            )
-            .map(|_| ())
+            )?;
+            append_in(&tx, &LogId::Household, added_at, event)?;
+            tx.commit()
         })
     }
 
-    /// Remove a picture.
-    pub fn delete_picture(&self, id: &PictureId) -> Result<(), PortError> {
+    /// Remove a picture, and log the event in the same transaction.
+    pub fn delete_picture(
+        &self,
+        id: &PictureId,
+        at: Timestamp,
+        event: &NewEvent,
+    ) -> Result<(), PortError> {
         self.db.with(|c| {
-            c.execute(
+            let tx = c.transaction()?;
+            tx.execute(
                 "DELETE FROM wallpaper_pictures WHERE picture_id = ?1",
                 [&id.0],
-            )
-            .map(|_| ())
+            )?;
+            append_in(&tx, &LogId::Household, at, event)?;
+            tx.commit()
         })
     }
 }

@@ -1,7 +1,9 @@
 //! Wallpapers: galleries of pictures that household devices show in turn.
 //!
 //! The admin panel reads and changes the galleries. A picture goes up over HTTP
-//! and comes down the same way. A household device is pushed the gallery it shows.
+//! and comes down the same way. The galleries are records of the household log
+//! (`gallery.*` events, written by the server only), so every household device can
+//! follow them.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -216,18 +218,73 @@ pub struct DeviceGallery {
     pub pictures: Vec<DeviceWallpaperPicture>,
 }
 
-/// Server to household device: the gallery the device shows now. Sent at sign-in
-/// and whenever it changes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct DeviceWallpaperGallery {
-    /// The gallery. Absent when the device shows none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub gallery: Option<DeviceGallery>,
+/// A gallery was made or changed.
+pub const GALLERY_SAVED: &str = "gallery.saved";
+/// A gallery was removed, with its pictures.
+pub const GALLERY_REMOVED: &str = "gallery.removed";
+/// A picture was added to a gallery.
+pub const GALLERY_PICTURE_ADDED: &str = "gallery.picture_added";
+/// A picture was removed from a gallery.
+pub const GALLERY_PICTURE_REMOVED: &str = "gallery.picture_removed";
+
+/// The prefix of every gallery event kind. Only the server writes these.
+pub const GALLERY_EVENT_PREFIX: &str = "gallery.";
+
+/// The record key of a gallery.
+pub fn gallery_key(gallery_id: &GalleryId) -> String {
+    format!("gallery:{}", gallery_id.0)
 }
 
-impl Message for DeviceWallpaperGallery {
-    const TYPE: &'static str = "wallpapers.device_gallery";
+/// The record key of a picture of a gallery.
+pub fn gallery_picture_key(picture_id: &PictureId) -> String {
+    format!("gallery_picture:{}", picture_id.0)
+}
+
+/// Whether a record key belongs to gallery events.
+pub fn is_gallery_key(record_key: &str) -> bool {
+    record_key.starts_with("gallery:") || record_key.starts_with("gallery_picture:")
+}
+
+/// Payload of `gallery.saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct GallerySavedEvent {
+    /// The gallery.
+    pub gallery_id: GalleryId,
+    /// Its name.
+    pub gallery_name: String,
+    /// How often the picture changes, in minutes.
+    pub change_every_minutes: u32,
+    /// Members may add pictures to it.
+    pub members_may_add: bool,
+}
+
+/// Payload of `gallery.removed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct GalleryRemovedEvent {
+    /// The gallery that was removed.
+    pub gallery_id: GalleryId,
+}
+
+/// Payload of `gallery.picture_added`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct GalleryPictureAddedEvent {
+    /// The picture.
+    pub picture_id: PictureId,
+    /// The gallery it was added to.
+    pub gallery_id: GalleryId,
+    /// The HTTP path to download the scaled picture from.
+    pub picture_path: String,
+    /// The person who added it.
+    pub added_by: PersonId,
+}
+
+/// Payload of `gallery.picture_removed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct GalleryPictureRemovedEvent {
+    /// The picture that was removed.
+    pub picture_id: PictureId,
+    /// The gallery it was in.
+    pub gallery_id: GalleryId,
 }
 
 #[cfg(test)]
@@ -247,10 +304,11 @@ mod tests {
     }
 
     #[test]
-    fn device_gallery_round_trips_without_a_gallery() {
-        let json = serde_json::to_string(&DeviceWallpaperGallery { gallery: None }).unwrap();
-        assert_eq!(json, "{}");
-        let back: DeviceWallpaperGallery = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.gallery, None);
+    fn record_keys_are_recognised() {
+        assert!(is_gallery_key(&gallery_key(&GalleryId("g1".into()))));
+        assert!(is_gallery_key(&gallery_picture_key(&PictureId(
+            "p1".into()
+        ))));
+        assert!(!is_gallery_key("list:g1"));
     }
 }

@@ -3162,11 +3162,57 @@ device_id?: DeviceId, };
 
 export type WallpaperAssigned = Record<string, never>;
 
-export type DeviceWallpaperGallery = { 
+export type GallerySavedEvent = { 
 /**
- * The gallery. Absent when the device shows none.
+ * The gallery.
  */
-gallery?: DeviceGallery, };
+gallery_id: GalleryId, 
+/**
+ * Its name.
+ */
+gallery_name: string, 
+/**
+ * How often the picture changes, in minutes.
+ */
+change_every_minutes: number, 
+/**
+ * Members may add pictures to it.
+ */
+members_may_add: boolean, };
+
+export type GalleryRemovedEvent = { 
+/**
+ * The gallery that was removed.
+ */
+gallery_id: GalleryId, };
+
+export type GalleryPictureAddedEvent = { 
+/**
+ * The picture.
+ */
+picture_id: PictureId, 
+/**
+ * The gallery it was added to.
+ */
+gallery_id: GalleryId, 
+/**
+ * The HTTP path to download the scaled picture from.
+ */
+picture_path: string, 
+/**
+ * The person who added it.
+ */
+added_by: PersonId, };
+
+export type GalleryPictureRemovedEvent = { 
+/**
+ * The picture that was removed.
+ */
+picture_id: PictureId, 
+/**
+ * The gallery it was in.
+ */
+gallery_id: GalleryId, };
 
 /** The body of every message, by its `type`. */
 export type Messages = {
@@ -3372,5 +3418,4 @@ export type Messages = {
   "wallpapers.picture_removed": WallpaperPictureRemoved,
   "wallpapers.assign": WallpaperAssign,
   "wallpapers.assigned": WallpaperAssigned,
-  "wallpapers.device_gallery": DeviceWallpaperGallery,
 };

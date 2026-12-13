@@ -1,6 +1,6 @@
 //! Wallpapers over real connections: an admin makes a gallery, uploads pictures over
-//! HTTPS, assigns the gallery to a household device, and the device is pushed it and
-//! changes picture at the gallery's interval.
+//! HTTPS, assigns the gallery to a household device, and the device follows the
+//! household log, folds the gallery and changes picture at the gallery's interval.
 
 mod common;
 
@@ -8,15 +8,16 @@ use std::io::Cursor;
 
 use common::client::TestClient;
 use common::{SmtpSink, https_request, start_server};
-use heem_core::wallpapers::WallpaperRotation;
+use heem_core::settings::{SETTING_CHANGED, SettingChanged, SettingOwner};
+use heem_core::wallpapers::{WallpaperBook, WallpaperRotation};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
-use heem_protocol::ids::Timestamp;
+use heem_protocol::ids::{GalleryId, LogId, Timestamp};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::sync::{Events, Follow, LogEvent};
 use heem_protocol::wallpapers::{
-    DeviceWallpaperGallery, WallpaperAssign, WallpaperAssigned, WallpaperGalleries,
-    WallpaperGalleriesRead, WallpaperGallerySave, WallpaperGallerySaved, WallpaperPictureAdded,
-    wallpaper_upload_path,
+    WallpaperAssign, WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead,
+    WallpaperGallerySave, WallpaperGallerySaved, WallpaperPictureAdded, wallpaper_upload_path,
 };
 use image::{ImageFormat, RgbImage};
 
@@ -39,7 +40,7 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
     admin.set_mail_account(&sink).await;
     let granted = admin.sign_in_personal(&sink, "admin@example.org").await;
 
-    // A household device, approved by the admin. It is told at once that it has no gallery.
+    // A household device, approved by the admin.
     let mut device = TestClient::connect(&server).await;
     device.hello(None).await;
     let _: WaitingForApproval = device
@@ -61,8 +62,7 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
         .await;
     let device_granted = device.expect::<Granted>().await.0;
     assert_eq!(device_granted.device, device_id);
-    let (first_push, _) = device.expect::<DeviceWallpaperGallery>().await;
-    assert_eq!(first_push.gallery, None);
+    device.send(&Follow { from: vec![] }).await;
 
     // The admin makes a gallery that changes every minute and uploads two pictures.
     let saved: WallpaperGallerySaved = admin
@@ -122,10 +122,25 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
         })
         .await;
 
-    // The device is pushed the gallery with both pictures and the interval.
+    // The device follows the household log: the gallery events and its own assignment.
+    let mut events: Vec<LogEvent> = Vec::new();
     let gallery = loop {
-        let (push, _) = device.expect::<DeviceWallpaperGallery>().await;
-        if let Some(gallery) = push.gallery
+        let (page, _) = device.expect::<Events>().await;
+        assert_eq!(page.log, LogId::Household);
+        events.extend(page.events);
+        let book = WallpaperBook::from_events(events.clone());
+        let mut device_value = None;
+        for event in events.iter().filter(|event| event.kind == SETTING_CHANGED) {
+            let Ok(change) = serde_json::from_value::<SettingChanged>(event.data.clone()) else {
+                continue;
+            };
+            if change.setting_key == "wallpaper_gallery_id"
+                && change.owner == SettingOwner::Device(device_id.clone())
+            {
+                device_value = change.value.as_str().map(|id| GalleryId(id.to_string()));
+            }
+        }
+        if let Some(gallery) = book.gallery_for(device_value.as_ref(), None)
             && gallery.pictures.len() == 2
         {
             break gallery;

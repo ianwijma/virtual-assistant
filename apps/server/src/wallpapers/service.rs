@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
+use heem_core::ports::event_log::NewEvent;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::SettingOwner;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
@@ -13,13 +14,16 @@ use heem_protocol::ids::{ChangeId, DeviceId, GalleryId, PersonId, PictureId};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::wallpapers::{
-    DeviceGallery, DeviceWallpaperGallery, DeviceWallpaperPicture, HouseholdDeviceName,
-    WALLPAPER_CHANGE_STEPS_MINUTES, WALLPAPER_PICTURE_MAX_BYTES, WallpaperAssign,
-    WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead, WallpaperGallery,
-    WallpaperGalleryRemove, WallpaperGalleryRemoved, WallpaperGallerySave, WallpaperGallerySaved,
-    WallpaperPicture, WallpaperPictureRemove, WallpaperPictureRemoved, wallpaper_picture_path,
+    GALLERY_PICTURE_ADDED, GALLERY_PICTURE_REMOVED, GALLERY_REMOVED, GALLERY_SAVED,
+    GalleryPictureAddedEvent, GalleryPictureRemovedEvent, GalleryRemovedEvent, GallerySavedEvent,
+    HouseholdDeviceName, WALLPAPER_CHANGE_STEPS_MINUTES, WALLPAPER_PICTURE_MAX_BYTES,
+    WallpaperAssign, WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead,
+    WallpaperGallery, WallpaperGalleryRemove, WallpaperGalleryRemoved, WallpaperGallerySave,
+    WallpaperGallerySaved, WallpaperPicture, WallpaperPictureRemove, WallpaperPictureRemoved,
+    gallery_key, gallery_picture_key, wallpaper_picture_path,
 };
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use serde::Serialize;
 use serde_json::Value;
 
 use super::scale::{ScaleError, scale_picture};
@@ -265,68 +269,42 @@ impl WallpaperService {
             .is_some_and(|record| record.kind == DeviceKind::Household && !record.revoked))
     }
 
-    /// The gallery a device shows: its own assignment, else the household's. `None` for
-    /// a device that shows none, and for a device that is not a household device.
-    pub fn gallery_for_device(
-        &self,
-        device: &DeviceId,
-    ) -> Result<Option<DeviceGallery>, PortError> {
-        if !self.is_household_device(device)? {
-            return Ok(None);
-        }
-        let assigned = match self.assigned(&SettingOwner::Device(device.clone()))? {
-            Some(gallery) => Some(gallery),
-            None => self.assigned(&SettingOwner::Household)?,
-        };
-        let Some(row) = assigned
-            .map(|id| self.store.gallery(&id))
-            .transpose()?
-            .flatten()
-        else {
-            return Ok(None);
-        };
-        Ok(Some(DeviceGallery {
-            change_every_minutes: row.change_every_minutes,
-            pictures: self
-                .store
-                .pictures(&row.gallery_id)?
-                .into_iter()
-                .map(|picture| DeviceWallpaperPicture {
-                    picture_path: wallpaper_picture_path(&picture.picture_id),
-                    picture_id: picture.picture_id,
-                })
-                .collect(),
-            gallery_id: row.gallery_id,
-        }))
-    }
+    // ---- The household log ------------------------------------------------------------
 
-    // ---- Pushing to devices -----------------------------------------------------------
-
-    fn push_to(&self, device: &DeviceId) -> Result<(), PortError> {
-        if !self.is_household_device(device)? {
-            return Ok(());
-        }
-        let gallery = self.gallery_for_device(device)?;
-        let id = self.ids.lock().unwrap().next();
-        if let Ok(envelope) = Envelope::new(id, &DeviceWallpaperGallery { gallery }) {
-            self.registry.send_to_device(device, envelope);
-        }
-        Ok(())
-    }
-
-    /// A device signed in or reconnected: send it the gallery it shows. Does nothing for a
-    /// device that is not a household device.
-    pub fn device_connected(&self, device: &DeviceId) {
-        if let Err(error) = self.push_to(device) {
-            tracing::warn!("cannot send the wallpaper gallery: {error}");
+    /// A gallery event for the household log.
+    fn log_event<P: Serialize>(
+        kind: &str,
+        record_key: String,
+        by: Option<PersonId>,
+        payload: &P,
+    ) -> NewEvent {
+        NewEvent {
+            change: None,
+            kind: kind.to_string(),
+            record_key: Some(record_key),
+            based_on: None,
+            by,
+            data: serde_json::to_value(payload).unwrap_or(Value::Null),
         }
     }
 
-    /// Something changed: tell every connected household device its gallery.
-    fn push_all(&self) {
-        for device in self.registry.connected_devices() {
-            self.device_connected(&device);
-        }
+    fn saved_event(actor: &Actor, row: &GalleryRow) -> NewEvent {
+        Self::log_event(
+            GALLERY_SAVED,
+            gallery_key(&row.gallery_id),
+            actor.person.clone(),
+            &GallerySavedEvent {
+                gallery_id: row.gallery_id.clone(),
+                gallery_name: row.gallery_name.clone(),
+                change_every_minutes: row.change_every_minutes,
+                members_may_add: row.members_may_add,
+            },
+        )
+    }
+
+    /// The event is in the log: wake the devices that follow it.
+    fn wake_followers(&self) {
+        self.registry.wake_all();
     }
 
     // ---- Changing ---------------------------------------------------------------------
@@ -358,15 +336,17 @@ impl WallpaperService {
             change_every_minutes: message.change_every_minutes,
             members_may_add: message.members_may_add,
         };
+        let at = self.clock.now();
+        let event = Self::saved_event(actor, &row);
         if message.gallery_id.is_some() {
-            if !self.store.update_gallery(&row)? {
+            if !self.store.update_gallery(&row, at, &event)? {
                 self.refuse(actor, re, AdminRefusedReason::NotFound, "no such gallery");
                 return Ok(());
             }
         } else {
-            self.store.insert_gallery(&row, self.clock.now().0)?;
+            self.store.insert_gallery(&row, at, &event)?;
         }
-        self.push_all();
+        self.wake_followers();
         self.reply(
             actor,
             re,
@@ -398,10 +378,21 @@ impl WallpaperService {
                 self.write_assignment(actor, owner, None).await?;
             }
         }
-        for file_name in self.store.delete_gallery(&gallery_id)? {
+        let event = Self::log_event(
+            GALLERY_REMOVED,
+            gallery_key(&gallery_id),
+            actor.person.clone(),
+            &GalleryRemovedEvent {
+                gallery_id: gallery_id.clone(),
+            },
+        );
+        for file_name in self
+            .store
+            .delete_gallery(&gallery_id, self.clock.now(), &event)?
+        {
             self.remove_file(&file_name);
         }
-        self.push_all();
+        self.wake_followers();
         self.reply(actor, re, &WallpaperGalleryRemoved { gallery_id });
         Ok(())
     }
@@ -426,7 +417,17 @@ impl WallpaperService {
             );
             return Ok(());
         }
-        self.store.delete_picture(&picture_id)?;
+        let event = Self::log_event(
+            GALLERY_PICTURE_REMOVED,
+            gallery_picture_key(&picture_id),
+            actor.person.clone(),
+            &GalleryPictureRemovedEvent {
+                picture_id: picture_id.clone(),
+                gallery_id: picture.gallery_id.clone(),
+            },
+        );
+        self.store
+            .delete_picture(&picture_id, self.clock.now(), &event)?;
         self.remove_file(&picture.file_name);
         if !own {
             self.access_log.note(
@@ -436,7 +437,7 @@ impl WallpaperService {
                 WallpaperPictureRemove::TYPE,
             );
         }
-        self.push_all();
+        self.wake_followers();
         self.reply(actor, re, &WallpaperPictureRemoved { picture_id });
         Ok(())
     }
@@ -470,7 +471,7 @@ impl WallpaperService {
         };
         self.write_assignment(actor, owner, message.gallery_id.as_ref())
             .await?;
-        self.push_all();
+        self.wake_followers();
         self.reply(actor, re, &WallpaperAssigned {});
         Ok(())
     }
@@ -556,15 +557,30 @@ impl WallpaperService {
             file_name: file_name.clone(),
             added_by: person,
         };
-        if let Err(error) =
-            self.store
-                .insert_picture(&row, scaled.width_px, scaled.height_px, self.clock.now().0)
-        {
+        let picture = Self::picture_of(&row);
+        let event = Self::log_event(
+            GALLERY_PICTURE_ADDED,
+            gallery_picture_key(&row.picture_id),
+            Some(row.added_by.clone()),
+            &GalleryPictureAddedEvent {
+                picture_id: row.picture_id.clone(),
+                gallery_id: row.gallery_id.clone(),
+                picture_path: picture.picture_path.clone(),
+                added_by: row.added_by.clone(),
+            },
+        );
+        if let Err(error) = self.store.insert_picture(
+            &row,
+            scaled.width_px,
+            scaled.height_px,
+            self.clock.now(),
+            &event,
+        ) {
             self.remove_file(&file_name);
             return Err(error.into());
         }
-        self.push_all();
-        Ok(Self::picture_of(&row))
+        self.wake_followers();
+        Ok(picture)
     }
 
     /// The scaled copy of a picture, as JPEG bytes.

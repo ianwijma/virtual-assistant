@@ -5,14 +5,18 @@ use std::sync::Arc;
 
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
+use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
 use heem_protocol::MessageId;
+use heem_protocol::ids::LogId;
 use heem_protocol::ids::{DeviceId, GalleryId, PictureId, Timestamp};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceKind;
-use heem_protocol::wallpapers::{WallpaperAssign, WallpaperGallerySave, WallpaperPictureRemove};
+use heem_protocol::wallpapers::{
+    WallpaperAssign, WallpaperGalleryRemove, WallpaperGallerySave, WallpaperPictureRemove,
+};
 use image::{ImageFormat, RgbImage};
 
 use super::service::AddError;
@@ -30,6 +34,8 @@ struct World {
     member: Actor,
     other_member: Actor,
     guest: Actor,
+    db: Database,
+    event_log: Arc<crate::db::event_log::SqliteEventLog>,
     _folder: tempfile::TempDir,
 }
 
@@ -52,11 +58,12 @@ fn world() -> World {
     ));
     let settings = Arc::new(SettingsService::new(
         db.clone(),
-        event_log,
+        event_log.clone(),
         clock.clone(),
         Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
     ));
     let folder = tempfile::tempdir().unwrap();
+    let db_handle = db.clone();
     let service = WallpaperService::new(
         db.clone(),
         identity.clone(),
@@ -92,6 +99,8 @@ fn world() -> World {
         },
         service,
         identity,
+        db: db_handle,
+        event_log,
         _folder: folder,
     }
 }
@@ -221,13 +230,12 @@ fn a_member_removes_only_their_own_picture() {
 }
 
 #[test]
-fn the_devices_own_gallery_beats_the_household_one() {
+fn assignment_is_per_device_or_for_all_household_devices_and_only_by_an_admin() {
     block_on(async {
         let w = world();
         let for_all = w.gallery("All", false).await;
         let for_kitchen = w.gallery("Kitchen", false).await;
         let kitchen = w.household_device("kitchen");
-        let hall = w.household_device("hall");
         w.send(
             &w.admin,
             &WallpaperAssign {
@@ -244,14 +252,17 @@ fn the_devices_own_gallery_beats_the_household_one() {
             },
         )
         .await;
-        let shown = |device: &DeviceId| {
+        let listed = |w: &World, id: &GalleryId| {
             w.service
-                .gallery_for_device(device)
+                .galleries()
                 .unwrap()
-                .map(|gallery| gallery.gallery_id)
+                .galleries
+                .into_iter()
+                .find(|gallery| &gallery.gallery_id == id)
+                .unwrap()
         };
-        assert_eq!(shown(&kitchen), Some(for_kitchen.clone()));
-        assert_eq!(shown(&hall), Some(for_all));
+        assert!(listed(&w, &for_all).assigned_to_all_household_devices);
+        assert_eq!(listed(&w, &for_kitchen).assigned_device_ids, vec![kitchen]);
         // A member may not assign.
         w.send(
             &w.member,
@@ -261,17 +272,78 @@ fn the_devices_own_gallery_beats_the_household_one() {
             },
         )
         .await;
-        assert!(shown(&hall).is_some());
-        // Clearing the device's own assignment returns it to the household's.
+        assert!(listed(&w, &for_all).assigned_to_all_household_devices);
+    });
+}
+
+fn household_events(w: &World) -> Vec<String> {
+    w.db.with(|c| {
+        c.prepare("SELECT kind FROM events WHERE log = 'household' ORDER BY seq")?
+            .query_map([], |row| row.get(0))?
+            .collect()
+    })
+    .unwrap()
+}
+
+#[test]
+fn every_change_is_also_an_event_in_the_household_log() {
+    block_on(async {
+        let w = world();
+        let open = w.gallery("Open", true).await;
+        let picture = w
+            .service
+            .add_picture(&w.member, &open, &png(64, 64))
+            .unwrap();
         w.send(
             &w.admin,
-            &WallpaperAssign {
-                gallery_id: None,
-                device_id: Some(kitchen.clone()),
+            &WallpaperPictureRemove {
+                picture_id: picture.picture_id,
             },
         )
         .await;
-        assert_ne!(shown(&kitchen), Some(for_kitchen));
-        assert!(shown(&kitchen).is_some());
+        w.send(&w.admin, &WallpaperGalleryRemove { gallery_id: open })
+            .await;
+        assert_eq!(
+            household_events(&w),
+            [
+                "gallery.saved",
+                "gallery.picture_added",
+                "gallery.picture_removed",
+                "gallery.removed"
+            ]
+        );
+    });
+}
+
+#[test]
+fn a_gallery_event_pushed_by_a_device_is_refused() {
+    block_on(async {
+        let w = world();
+        let log = super::WallpapersEventLog::new(w.event_log.clone());
+        let pushed = |kind: &str, key: Option<&str>| NewEvent {
+            change: None,
+            kind: kind.to_string(),
+            record_key: key.map(str::to_string),
+            based_on: None,
+            by: None,
+            data: serde_json::json!({}),
+        };
+        let device = DeviceId("admin-phone".to_string());
+        for event in [
+            pushed("gallery.saved", Some("gallery:g1")),
+            pushed("other.kind", Some("gallery_picture:p1")),
+        ] {
+            let result = log
+                .append_from(&device, &LogId::Household, event)
+                .await
+                .unwrap();
+            assert!(matches!(result, Appended::Refused { .. }));
+        }
+        let fine = log
+            .append_from(&device, &LogId::Household, pushed("other.kind", None))
+            .await
+            .unwrap();
+        assert!(matches!(fine, Appended::Stored(_)));
+        assert_eq!(household_events(&w), ["other.kind"]);
     });
 }

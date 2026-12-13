@@ -48,7 +48,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
-use crate::wallpapers::WallpaperService;
+use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
 /// own fields here.
@@ -193,7 +193,11 @@ impl AppState {
         let ring_siblings: Arc<dyn crate::notifications::RingSiblings> = timers.clone();
         notifications.set_ring_siblings(Arc::downgrade(&ring_siblings));
         // Devices push list and timer events through this log, so they reach those tables too.
-        let event_log = Arc::new(TimersEventLog::new(positions.clone(), timers.clone()));
+        // Gallery events are the server's own: a device may not push them.
+        let event_log = Arc::new(TimersEventLog::new(
+            Arc::new(WallpapersEventLog::new(positions.clone())),
+            timers.clone(),
+        ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(

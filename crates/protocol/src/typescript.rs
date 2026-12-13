@@ -407,7 +407,10 @@ pub fn protocol_ts() -> String {
     o.message::<wallpapers::WallpaperPictureRemoved>();
     o.message::<wallpapers::WallpaperAssign>();
     o.message::<wallpapers::WallpaperAssigned>();
-    o.message::<wallpapers::DeviceWallpaperGallery>();
+    o.plain::<wallpapers::GallerySavedEvent>();
+    o.plain::<wallpapers::GalleryRemovedEvent>();
+    o.plain::<wallpapers::GalleryPictureAddedEvent>();
+    o.plain::<wallpapers::GalleryPictureRemovedEvent>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
