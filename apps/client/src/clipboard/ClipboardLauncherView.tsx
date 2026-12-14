@@ -82,11 +82,13 @@ function focusLine() {
 }
 
 function rowKind(item: ClipboardItemSummary) {
+  if (item.from_password_manager) return "hidden" as const;
   if (item.content_kind === "image") return "image" as const;
   return isLink(item.plain_text) ? ("link" as const) : ("text" as const);
 }
 
 function previewLabel(item: ClipboardItemSummary): string {
+  if (item.from_password_manager) return "Hidden text";
   if (item.content_kind === "html") return "Copied HTML";
   if (item.content_kind === "image") return "Image";
   if (item.content_kind === "file") return "File";
@@ -120,6 +122,10 @@ export function ClipboardLauncherView({
     items.find((item) => item.clipboard_item_id === highlightedId) ?? items[0];
   const currentId = current?.clipboard_item_id;
   const currentIsImage = current?.content_kind === "image";
+  const currentIsHidden = current?.from_password_manager === true;
+  // Show lasts while the item is open: another item or a closed view hides it.
+  const [shown, setShown] = useState(false);
+  useEffect(() => setShown(false), [currentId, active]);
 
   const reload = () => setReloadKey((key) => key + 1);
   const fail = (words: string) => setNotice({ kind: "error", words });
@@ -402,7 +408,7 @@ export function ClipboardLauncherView({
       </div>
       {current ? (
         <div className="max-h-[45%] flex-none overflow-y-auto border-line border-t border-solid">
-          {current.cleaned_html !== undefined ? (
+          {current.cleaned_html !== undefined && !currentIsHidden ? (
             <iframe
               title="Copied HTML"
               sandbox=""
@@ -435,10 +441,14 @@ export function ClipboardLauncherView({
                   ]
                 : []),
             ]}
+            shown={shown}
+            onShownChange={setShown}
             note={
-              isLink(current.plain_text)
-                ? "Ctrl O opens it in the browser."
-                : undefined
+              currentIsHidden
+                ? "Kept on this computer only. It is not synced."
+                : isLink(current.plain_text)
+                  ? "Ctrl O opens it in the browser."
+                  : undefined
             }
           />
         </div>
