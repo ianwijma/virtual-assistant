@@ -50,6 +50,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
+use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
 /// own fields here.
@@ -114,6 +115,8 @@ pub struct AppState {
     pub access_log: AccessLog,
     /// The admin logs' messages.
     pub admin_logs: Arc<AdminLogs>,
+    /// The wallpaper galleries and the pictures.
+    pub wallpapers: Arc<WallpaperService>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -203,7 +206,11 @@ impl AppState {
         let ring_siblings: Arc<dyn crate::notifications::RingSiblings> = timers.clone();
         notifications.set_ring_siblings(Arc::downgrade(&ring_siblings));
         // Devices push list and timer events through this log, so they reach those tables too.
-        let event_log = Arc::new(TimersEventLog::new(positions.clone(), timers.clone()));
+        // Gallery events are the server's own: a device may not push them.
+        let event_log = Arc::new(TimersEventLog::new(
+            Arc::new(WallpapersEventLog::new(positions.clone())),
+            timers.clone(),
+        ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(
@@ -291,6 +298,15 @@ impl AppState {
         ));
         admin.set_timers(timers.clone());
         admin.set_clipboard(clipboard.clone());
+        let wallpapers = Arc::new(WallpaperService::new(
+            database.clone(),
+            identity.clone(),
+            settings.clone(),
+            connections.clone(),
+            access_log.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+        ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
@@ -326,6 +342,7 @@ impl AppState {
             admin,
             access_log,
             admin_logs,
+            wallpapers,
             voice_store,
             wrong_match_log,
             speaker_reports,

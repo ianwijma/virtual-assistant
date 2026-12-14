@@ -32,6 +32,10 @@ export type AssistantId = string;
 
 export type ListId = string;
 
+export type GalleryId = string;
+
+export type PictureId = string;
+
 export type TimerId = string;
 
 export type ChangeId = string;
@@ -1089,6 +1093,90 @@ at_ms: number, } | { "kind": "at_text_offset",
  * Characters of the reply text as sent, counted in Unicode scalar values, with the tags removed.
  */
 text_offset_chars: number, } | { "kind": "after_answer" };
+
+export type GlanceBarKind = "alarms" | "urgent_items" | "list";
+
+export type GlanceFact = { "fact_kind": "alarm", 
+/**
+ * The alarm.
+ */
+timer_id: TimerId, 
+/**
+ * What it is called, when it has a name.
+ */
+label?: string, 
+/**
+ * When it rings next. A repeating alarm that rings now already shows
+ * its next time.
+ */
+due_at: Timestamp, 
+/**
+ * It is ringing now.
+ */
+ringing: boolean, } | { "fact_kind": "timer", 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * What it is called, when it has a name.
+ */
+label?: string, 
+/**
+ * When it rings. Absent for a ringing timer with no next due time: the
+ * tablet shows it as ringing, without a clock time.
+ */
+due_at?: Timestamp, 
+/**
+ * It is ringing now.
+ */
+ringing: boolean, } | { "fact_kind": "notification", 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * Its text, when it has some.
+ */
+body?: string, } | { "fact_kind": "list", 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * How many entries are not ticked.
+ */
+open_entry_count: number, };
+
+export type GlanceBar = { 
+/**
+ * What kind of bar it is.
+ */
+bar_kind: GlanceBarKind, 
+/**
+ * The fact it shows.
+ */
+fact: GlanceFact, 
+/**
+ * The time the bar applies to: the due time of an alarm or timer, the time a
+ * notification arrived. Absent for a list, and for a ringing timer with no
+ * next due time.
+ */
+applies_at?: Timestamp, };
+
+export type GlanceBarsChanged = { 
+/**
+ * At most three, in the order the tablet shows them.
+ */
+bars: Array<GlanceBar>, };
 
 export type Ping = Record<string, never>;
 
@@ -2772,6 +2860,40 @@ export type HouseholdTimers = {
  */
 timers: Array<HouseholdTimer>, };
 
+export type TimerPause = { 
+/**
+ * The timer to pause.
+ */
+timer_id: TimerId, };
+
+export type TimerResume = { 
+/**
+ * The timer to resume.
+ */
+timer_id: TimerId, };
+
+export type TimerExtend = { 
+/**
+ * The timer that gets more time.
+ */
+timer_id: TimerId, 
+/**
+ * The time to add, in milliseconds.
+ */
+added_ms: number, };
+
+export type TimerCancel = { 
+/**
+ * The timer to cancel.
+ */
+timer_id: TimerId, };
+
+export type TimerRestart = { 
+/**
+ * The timer to restart.
+ */
+timer_id: TimerId, };
+
 export type SignInLink = { 
 /**
  * The token from the link.
@@ -3317,6 +3439,214 @@ entries: Array<AdminAccessEntry>,
  */
 older_entries_exist: boolean, };
 
+export type WallpaperPicture = { 
+/**
+ * The picture's id.
+ */
+picture_id: PictureId, 
+/**
+ * The person who added it.
+ */
+added_by: PersonId, 
+/**
+ * The HTTP path to download the picture from.
+ */
+picture_path: string, };
+
+export type WallpaperGallery = { 
+/**
+ * The gallery's id.
+ */
+gallery_id: GalleryId, 
+/**
+ * Its name.
+ */
+gallery_name: string, 
+/**
+ * How often the picture changes, in minutes. One of the change steps.
+ */
+change_every_minutes: number, 
+/**
+ * Members may add pictures to it. Admins always may.
+ */
+members_may_add: boolean, 
+/**
+ * The pictures, in the order they are shown.
+ */
+pictures: Array<WallpaperPicture>, 
+/**
+ * The devices it is assigned to by a device setting.
+ */
+assigned_device_ids: Array<DeviceId>, 
+/**
+ * It is assigned to all household devices by the household setting.
+ */
+assigned_to_all_household_devices: boolean, };
+
+export type HouseholdDeviceName = { 
+/**
+ * The device.
+ */
+device_id: DeviceId, 
+/**
+ * Its name.
+ */
+device_name: string, };
+
+export type WallpaperPictureAdded = { 
+/**
+ * The picture that was added.
+ */
+picture: WallpaperPicture, };
+
+export type DeviceWallpaperPicture = { 
+/**
+ * The picture's id.
+ */
+picture_id: PictureId, 
+/**
+ * The HTTP path to download the picture from.
+ */
+picture_path: string, };
+
+export type DeviceGallery = { 
+/**
+ * The gallery's id.
+ */
+gallery_id: GalleryId, 
+/**
+ * How often the picture changes, in minutes.
+ */
+change_every_minutes: number, 
+/**
+ * The pictures, in the order they are shown.
+ */
+pictures: Array<DeviceWallpaperPicture>, };
+
+export type WallpaperGalleriesRead = Record<string, never>;
+
+export type WallpaperGalleries = { 
+/**
+ * The galleries.
+ */
+galleries: Array<WallpaperGallery>, 
+/**
+ * The household devices a gallery can be assigned to.
+ */
+household_devices: Array<HouseholdDeviceName>, };
+
+export type WallpaperGallerySave = { 
+/**
+ * The gallery to change. Absent to make a new one.
+ */
+gallery_id?: GalleryId, 
+/**
+ * Its name.
+ */
+gallery_name: string, 
+/**
+ * How often the picture changes, in minutes. One of the change steps.
+ */
+change_every_minutes: number, 
+/**
+ * Members may add pictures to it.
+ */
+members_may_add: boolean, };
+
+export type WallpaperGallerySaved = { 
+/**
+ * The gallery that was made or changed.
+ */
+gallery_id: GalleryId, };
+
+export type WallpaperGalleryRemove = { 
+/**
+ * The gallery to remove.
+ */
+gallery_id: GalleryId, };
+
+export type WallpaperGalleryRemoved = { 
+/**
+ * The gallery that was removed.
+ */
+gallery_id: GalleryId, };
+
+export type WallpaperPictureRemove = { 
+/**
+ * The picture to remove.
+ */
+picture_id: PictureId, };
+
+export type WallpaperPictureRemoved = { 
+/**
+ * The picture that was removed.
+ */
+picture_id: PictureId, };
+
+export type WallpaperAssign = { 
+/**
+ * The gallery to assign. Absent to clear the assignment.
+ */
+gallery_id?: GalleryId, 
+/**
+ * The device to assign it to. Absent for all household devices.
+ */
+device_id?: DeviceId, };
+
+export type WallpaperAssigned = Record<string, never>;
+
+export type GallerySavedEvent = { 
+/**
+ * The gallery.
+ */
+gallery_id: GalleryId, 
+/**
+ * Its name.
+ */
+gallery_name: string, 
+/**
+ * How often the picture changes, in minutes.
+ */
+change_every_minutes: number, 
+/**
+ * Members may add pictures to it.
+ */
+members_may_add: boolean, };
+
+export type GalleryRemovedEvent = { 
+/**
+ * The gallery that was removed.
+ */
+gallery_id: GalleryId, };
+
+export type GalleryPictureAddedEvent = { 
+/**
+ * The picture.
+ */
+picture_id: PictureId, 
+/**
+ * The gallery it was added to.
+ */
+gallery_id: GalleryId, 
+/**
+ * The HTTP path to download the picture from.
+ */
+picture_path: string, 
+/**
+ * The person who added it.
+ */
+added_by: PersonId, };
+
+export type GalleryPictureRemovedEvent = { 
+/**
+ * The picture that was removed.
+ */
+picture_id: PictureId, 
+/**
+ * The gallery it was in.
+ */
+gallery_id: GalleryId, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -3387,6 +3717,7 @@ export type Messages = {
   "layouts.held": LayoutsHeld,
   "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
+  "glance.bars": GlanceBarsChanged,
   "health.ping": Ping,
   "health.pong": Pong,
   "figure_files.assistant_figures": AssistantFigures,
@@ -3495,6 +3826,11 @@ export type Messages = {
   "clipboard.send_targets": ClipboardSendTargets,
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
+  "timers.pause": TimerPause,
+  "timers.resume": TimerResume,
+  "timers.extend": TimerExtend,
+  "timers.cancel": TimerCancel,
+  "timers.restart": TimerRestart,
   "signin.link": SignInLink,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
@@ -3532,4 +3868,14 @@ export type Messages = {
   "logs.setting_change_undone": SettingChangeUndone,
   "logs.list_admin_access": ListAdminAccess,
   "logs.admin_access": AdminAccessListed,
+  "wallpapers.galleries_read": WallpaperGalleriesRead,
+  "wallpapers.galleries": WallpaperGalleries,
+  "wallpapers.gallery_save": WallpaperGallerySave,
+  "wallpapers.gallery_saved": WallpaperGallerySaved,
+  "wallpapers.gallery_remove": WallpaperGalleryRemove,
+  "wallpapers.gallery_removed": WallpaperGalleryRemoved,
+  "wallpapers.picture_remove": WallpaperPictureRemove,
+  "wallpapers.picture_removed": WallpaperPictureRemoved,
+  "wallpapers.assign": WallpaperAssign,
+  "wallpapers.assigned": WallpaperAssigned,
 };
