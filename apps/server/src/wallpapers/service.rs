@@ -40,6 +40,18 @@ use crate::settings::{SettingWrite, SettingsService};
 /// The setting that says which gallery a device, or the household, shows.
 const GALLERY_SETTING: &str = "wallpaper_gallery_id";
 
+/// Whether the actor may assign a gallery to this owner: only an admin, and only to the
+/// household or to a household device. The one rule for the assign message and for a
+/// setting write that arrives by sync.
+pub fn may_assign(actor: &Actor, owner: &SettingOwner, is_household_device: bool) -> bool {
+    admin_only(actor)
+        && match owner {
+            SettingOwner::Household => true,
+            SettingOwner::Device(_) => is_household_device,
+            SettingOwner::Person(_) => false,
+        }
+}
+
 /// Why a picture was not added.
 #[derive(Debug)]
 pub enum AddError {
@@ -489,7 +501,8 @@ impl WallpaperService {
         let owner = match message.device_id {
             None => SettingOwner::Household,
             Some(device) => {
-                if !self.is_household_device(&device)? {
+                let owner = SettingOwner::Device(device.clone());
+                if !may_assign(actor, &owner, self.is_household_device(&device)?) {
                     self.refuse(
                         actor,
                         re,
@@ -498,7 +511,7 @@ impl WallpaperService {
                     );
                     return Ok(());
                 }
-                SettingOwner::Device(device)
+                owner
             }
         };
         self.write_assignment(actor, owner, message.gallery_id.as_ref())

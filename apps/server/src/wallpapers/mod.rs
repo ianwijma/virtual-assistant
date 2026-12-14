@@ -14,4 +14,4 @@ mod tests;
 
 pub use event_log::WallpapersEventLog;
 pub use routes::{WALLPAPER_UPLOAD_LIMIT_BYTES, get_picture, post_picture};
-pub use service::{AddError, WallpaperService};
+pub use service::{AddError, WallpaperService, may_assign};

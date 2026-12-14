@@ -260,9 +260,20 @@ impl SqliteSettingStore {
                 }
             }
         }
+        let mut galleries: Vec<&str> = Vec::new();
+        if let SettingCells::Columns(columns) = cells {
+            for (name, cell) in columns {
+                if let ("wallpaper_gallery_id", Cell::Text(id)) = (*name, cell)
+                    && !id.is_empty()
+                {
+                    galleries.push(id);
+                }
+            }
+        }
         let checks = [
             ("person", "people", "person_id", people),
             ("device", "devices", "device_id", devices),
+            ("gallery", "wallpaper_galleries", "gallery_id", galleries),
         ];
         for (kind, table, column, ids) in checks {
             let sql = format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {column} = ?1)");

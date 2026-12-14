@@ -194,6 +194,16 @@ impl SettingsService {
         owner: &SettingOwner,
         setting_key: &str,
     ) -> Option<LogId> {
+        // A wallpaper gallery follows the wallpapers' own rule, for a sync write too.
+        if setting_key == "wallpaper_gallery_id" {
+            let log = match owner {
+                SettingOwner::Household => Some(LogId::Household),
+                SettingOwner::Device(device) => self.device_owners.log_of(device),
+                SettingOwner::Person(_) => None,
+            }?;
+            let household = log == LogId::Household;
+            return crate::wallpapers::may_assign(actor, owner, household).then_some(log);
+        }
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
             SettingOwner::Person(person) => (Self::is_admin(actor)

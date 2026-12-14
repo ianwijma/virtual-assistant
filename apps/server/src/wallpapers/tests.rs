@@ -484,6 +484,69 @@ fn assignment_is_per_device_or_for_all_household_devices_and_only_by_an_admin() 
     });
 }
 
+#[test]
+fn a_member_cannot_assign_a_gallery_to_their_own_device_through_a_setting_write() {
+    block_on(async {
+        let w = world();
+        let gallery = w.gallery("Mine", false).await;
+        let write = |gallery: &GalleryId| crate::settings::SettingWrite {
+            change: heem_protocol::ids::ChangeId("c1".to_string()),
+            owner: SettingOwner::Device(w.member.device.clone()),
+            setting_key: "wallpaper_gallery_id".to_string(),
+            value: serde_json::json!(gallery.0),
+            based_on: None,
+        };
+        let outcome = w
+            .settings
+            .save(&w.member, vec![write(&gallery)])
+            .await
+            .unwrap();
+        assert_eq!(outcome.denied.len(), 1);
+        assert!(outcome.applied.is_empty());
+        // Not even an admin, for a personal device.
+        let outcome = w
+            .settings
+            .save(&w.admin, vec![write(&gallery)])
+            .await
+            .unwrap();
+        assert_eq!(outcome.denied.len(), 1);
+    });
+}
+
+#[test]
+fn undoing_a_move_is_refused_when_the_earlier_gallery_was_removed() {
+    block_on(async {
+        let w = world();
+        let first = w.gallery("First", false).await;
+        let second = w.gallery("Second", false).await;
+        let kitchen = w.household_device("kitchen");
+        for gallery in [&first, &second] {
+            w.send(
+                &w.admin,
+                &WallpaperAssign {
+                    gallery_id: Some(gallery.clone()),
+                    device_id: Some(kitchen.clone()),
+                },
+            )
+            .await;
+        }
+        let moved = w
+            .settings
+            .audit()
+            .list(&crate::audit::AuditFilter::default())
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.old_value == Some(serde_json::json!(first.0)))
+            .unwrap();
+        w.send(&w.admin, &WallpaperGalleryRemove { gallery_id: first })
+            .await;
+        assert!(matches!(
+            w.settings.undo(&w.admin, moved.setting_change_id).await,
+            Err(crate::settings::UndoError::NotUndoable(_))
+        ));
+    });
+}
+
 fn household_events(w: &World) -> Vec<String> {
     w.db.with(|c| {
         c.prepare("SELECT kind FROM events WHERE log = 'household' ORDER BY seq")?
