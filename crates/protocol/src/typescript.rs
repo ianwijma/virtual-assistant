@@ -8,7 +8,7 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, device_copy, devices, enrolment,
-    favourites, figure, figure_files, health, ids, layouts, lists, notifications, people,
+    favourites, figure, figure_files, glance, health, ids, layouts, lists, notifications, people,
     permission, reference, rooms, session, setup, signin, speaker, sync, timers, voice, wallpapers,
 };
 
@@ -191,6 +191,11 @@ pub fn protocol_ts() -> String {
     // Character.
     o.message::<character::TagEvent>();
     o.plain::<character::TagMoment>();
+    // Glance bars.
+    o.plain::<glance::GlanceBarKind>();
+    o.plain::<glance::GlanceFact>();
+    o.plain::<glance::GlanceBar>();
+    o.message::<glance::GlanceBarsChanged>();
     // Health.
     o.message::<health::Ping>();
     o.message::<health::Pong>();

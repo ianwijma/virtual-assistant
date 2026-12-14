@@ -1094,6 +1094,90 @@ at_ms: number, } | { "kind": "at_text_offset",
  */
 text_offset_chars: number, } | { "kind": "after_answer" };
 
+export type GlanceBarKind = "alarms" | "urgent_items" | "list";
+
+export type GlanceFact = { "fact_kind": "alarm", 
+/**
+ * The alarm.
+ */
+timer_id: TimerId, 
+/**
+ * What it is called, when it has a name.
+ */
+label?: string, 
+/**
+ * When it rings next. A repeating alarm that rings now already shows
+ * its next time.
+ */
+due_at: Timestamp, 
+/**
+ * It is ringing now.
+ */
+ringing: boolean, } | { "fact_kind": "timer", 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * What it is called, when it has a name.
+ */
+label?: string, 
+/**
+ * When it rings. Absent for a ringing timer with no next due time: the
+ * tablet shows it as ringing, without a clock time.
+ */
+due_at?: Timestamp, 
+/**
+ * It is ringing now.
+ */
+ringing: boolean, } | { "fact_kind": "notification", 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * Its text, when it has some.
+ */
+body?: string, } | { "fact_kind": "list", 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * How many entries are not ticked.
+ */
+open_entry_count: number, };
+
+export type GlanceBar = { 
+/**
+ * What kind of bar it is.
+ */
+bar_kind: GlanceBarKind, 
+/**
+ * The fact it shows.
+ */
+fact: GlanceFact, 
+/**
+ * The time the bar applies to: the due time of an alarm or timer, the time a
+ * notification arrived. Absent for a list, and for a ringing timer with no
+ * next due time.
+ */
+applies_at?: Timestamp, };
+
+export type GlanceBarsChanged = { 
+/**
+ * At most three, in the order the tablet shows them.
+ */
+bars: Array<GlanceBar>, };
+
 export type Ping = Record<string, never>;
 
 export type Pong = Record<string, never>;
@@ -3284,6 +3368,7 @@ export type Messages = {
   "layouts.held": LayoutsHeld,
   "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
+  "glance.bars": GlanceBarsChanged,
   "health.ping": Ping,
   "health.pong": Pong,
   "figure_files.assistant_figures": AssistantFigures,
