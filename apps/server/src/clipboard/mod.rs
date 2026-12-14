@@ -6,6 +6,7 @@
 //! events that devices push to the store.
 
 mod event_log;
+mod route;
 mod search_port;
 mod service;
 mod store;
@@ -14,5 +15,6 @@ mod store;
 mod tests;
 
 pub use event_log::ClipboardEventLog;
+pub use route::{content_dir, get_content, put_content};
 pub use service::ClipboardService;
 pub use store::SqliteClipboardStore;
