@@ -35,8 +35,11 @@ pub enum GlanceFact {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         label: Option<String>,
-        /// When it rings.
+        /// When it rings next. A repeating alarm that rings now already shows
+        /// its next time.
         due_at: Timestamp,
+        /// It is ringing now.
+        ringing: bool,
     },
     /// A running or ringing timer. The tablet counts down from `due_at` itself.
     Timer {
@@ -117,6 +120,7 @@ mod tests {
                         timer_id: TimerId("t1".into()),
                         label: None,
                         due_at: Timestamp(9),
+                        ringing: true,
                     },
                     applies_at: Some(Timestamp(9)),
                 },

@@ -1,17 +1,17 @@
 //! The glance bars of a device: the choice from settings, the facts from the
 //! timers, notifications and lists, and the bars picked from them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::settings::SettingOwner;
-use heem_core::timers::{TimerKind, TimerState};
+use heem_core::timers::{RingRecord, TimerId, TimerKind, TimerState};
 use heem_protocol::glance::{GlanceBar, GlanceBarKind, GlanceBarsChanged};
 use heem_protocol::ids::{DeviceId, ListId, Timestamp};
-use heem_protocol::notifications::{NotificationKind, NotificationOwner, Section};
+use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner, Section};
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::{Envelope, MessageIds};
 use serde_json::Value;
@@ -59,18 +59,19 @@ impl GlanceService {
         }
     }
 
-    /// Whether a device gets glance bars: a household device with an idle screen.
+    /// Whether a device gets glance bars: a household device. The caller only
+    /// passes connections that announced an idle screen.
     pub fn wants_bars(&self, device: &DeviceId) -> bool {
         matches!(
             self.identity.device_by_id(device),
-            Ok(Some(found)) if found.kind == DeviceKind::Household && found.capabilities.idle_screen
+            Ok(Some(found)) if found.kind == DeviceKind::Household
         )
     }
 
     /// The bars a device shows now.
     pub fn bars_for(&self, device: &DeviceId) -> Result<Vec<GlanceBar>, PortError> {
         let choice = self.choice_of(device)?;
-        let facts = self.facts_for(&choice)?;
+        let facts = self.facts_for(device, &choice)?;
         Ok(pick_bars(&choice, &facts))
     }
 
@@ -132,7 +133,11 @@ impl GlanceService {
     }
 
     /// The household facts a choice needs. A person's reminders and private lists never get in.
-    fn facts_for(&self, choice: &GlanceChoice) -> Result<GlanceFacts, PortError> {
+    fn facts_for(
+        &self,
+        device: &DeviceId,
+        choice: &GlanceChoice,
+    ) -> Result<GlanceFacts, PortError> {
         let now = self.clock.now();
         let timers = self
             .timers
@@ -162,7 +167,7 @@ impl GlanceService {
                 })
             })
             .collect();
-        let notifications = self
+        let candidates: Vec<_> = self
             .notifications
             .list_for(&NotificationOwner::Household, None)
             .into_iter()
@@ -171,6 +176,17 @@ impl GlanceService {
             // reminder is an urgent item; a person's reminder is not in this list.
             .filter(|notification| is_urgent_kind(&notification.kind))
             .filter(|notification| !snoozed(notification.snoozed_until, now))
+            .collect();
+        // A due household reminder is sent once for each household device: count
+        // the copies of one occurrence once, the one sent to this tablet first.
+        let ids: Vec<NotificationId> = candidates
+            .iter()
+            .map(|notification| notification.notification_id.clone())
+            .collect();
+        let kept = one_copy_each(&ids, &self.timers.rings(), device);
+        let notifications = candidates
+            .into_iter()
+            .filter(|notification| kept.contains(&notification.notification_id))
             .map(|notification| NotificationFact {
                 notification_id: notification.notification_id,
                 title: notification.title,
@@ -214,6 +230,34 @@ impl GlanceService {
     }
 }
 
+/// The notifications to show: those that are not a ring of a timer occurrence
+/// are all kept; of the copies of one occurrence (the ring records tie them to
+/// one timer and due time) one is kept, the one sent to `device` when there is one.
+fn one_copy_each(
+    ids: &[NotificationId],
+    rings: &[RingRecord],
+    device: &DeviceId,
+) -> HashSet<NotificationId> {
+    let mut kept = HashSet::new();
+    let mut chosen: HashMap<(&TimerId, Timestamp), (&NotificationId, bool)> = HashMap::new();
+    for id in ids {
+        let Some(ring) = rings.iter().find(|ring| &ring.notification_id == id) else {
+            kept.insert(id.clone());
+            continue;
+        };
+        let mine = ring.device.as_ref() == Some(device);
+        match chosen.get(&(&ring.timer_id, ring.due_at)) {
+            Some((_, true)) => {}
+            Some((_, false)) if !mine => {}
+            _ => {
+                chosen.insert((&ring.timer_id, ring.due_at), (id, mine));
+            }
+        }
+    }
+    kept.extend(chosen.into_values().map(|(id, _)| id.clone()));
+    kept
+}
+
 /// Whether a household notification of this kind can be an urgent item.
 fn is_urgent_kind(kind: &NotificationKind) -> bool {
     !matches!(kind, NotificationKind::Timer)
@@ -239,6 +283,42 @@ fn pinned_bar(value: &Value) -> Option<PinnedBar> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ring(notification: &str, device: &str, due_at: i64) -> RingRecord {
+        RingRecord {
+            timer_id: heem_core::timers::TimerId("r1".into()),
+            notification_id: NotificationId(notification.into()),
+            device: Some(DeviceId(device.into())),
+            due_at: Timestamp(due_at),
+            rang_at: Timestamp(due_at),
+            settled_at: None,
+        }
+    }
+
+    #[test]
+    fn the_copies_of_one_reminder_count_once_and_the_tablets_own_wins() {
+        let ids: Vec<NotificationId> = ["n1", "n2", "n3", "other"]
+            .iter()
+            .map(|id| NotificationId((*id).into()))
+            .collect();
+        let rings = [
+            ring("n1", "hall", 10),
+            ring("n2", "kitchen", 10),
+            ring("n3", "office", 10),
+        ];
+        let kept = one_copy_each(&ids, &rings, &DeviceId("kitchen".into()));
+        assert_eq!(kept.len(), 2);
+        assert!(kept.contains(&NotificationId("n2".into())));
+        assert!(kept.contains(&NotificationId("other".into())));
+    }
+
+    #[test]
+    fn a_later_occurrence_of_the_same_timer_is_another_item() {
+        let ids = vec![NotificationId("n1".into()), NotificationId("n2".into())];
+        let rings = [ring("n1", "hall", 10), ring("n2", "hall", 20)];
+        let kept = one_copy_each(&ids, &rings, &DeviceId("kitchen".into()));
+        assert_eq!(kept.len(), 2);
+    }
 
     #[test]
     fn a_household_reminder_is_urgent_and_a_timer_ring_is_not() {

@@ -507,6 +507,9 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
+                    self.state
+                        .connections
+                        .set_idle_screen(self.connection, self.capabilities.idle_screen);
                     if let Some(principal) = &self.principal {
                         self.state
                             .identity
@@ -1075,6 +1078,9 @@ impl Session {
         self.state
             .connections
             .set_device(self.connection, device.clone());
+        self.state
+            .connections
+            .set_idle_screen(self.connection, self.capabilities.idle_screen);
         // The form the device said at sign-in, kept before notifications learn the
         // device is here, so routing already knows it. A failure does not stop the sign-in.
         if let Some(form) = self.device_form

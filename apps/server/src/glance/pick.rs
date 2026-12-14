@@ -100,6 +100,7 @@ fn alarm_bars(facts: &GlanceFacts) -> Vec<GlanceBar> {
                     timer_id: timer.timer_id.clone(),
                     label: timer.label.clone(),
                     due_at,
+                    ringing: timer.ringing,
                 },
                 due_at => GlanceFact::Timer {
                     timer_id: timer.timer_id.clone(),

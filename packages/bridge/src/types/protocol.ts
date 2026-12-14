@@ -1102,9 +1102,14 @@ timer_id: TimerId,
  */
 label?: string, 
 /**
- * When it rings.
+ * When it rings next. A repeating alarm that rings now already shows
+ * its next time.
  */
-due_at: Timestamp, } | { "fact_kind": "timer", 
+due_at: Timestamp, 
+/**
+ * It is ringing now.
+ */
+ringing: boolean, } | { "fact_kind": "timer", 
 /**
  * The timer.
  */
