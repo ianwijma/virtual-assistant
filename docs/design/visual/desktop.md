@@ -16,7 +16,10 @@ Status: agreed.
   [the first build task](../technical/clients/desktop.md#the-first-build-task).
 - **The launcher has more than one layout, and the content decides.**
   Where a preview helps, as in the clipboard, the window is wide with the
-  list on the left and a preview of the selected row on the right. Where
+  list on the left and a preview of the selected row on the right. The
+  clipboard view is two columns, drawn in section 3 of
+  [the desktop mock-up](mockups/desktop.html), and the launcher window is
+  540 by 500 in it. Where
   it does not, as in a plain search for actions, the window is a list
   only. These are "Wide with a preview" and "Classic window" on
   [the launcher layout board](examples/launcher-layout-board.html).

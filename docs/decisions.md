@@ -1716,3 +1716,7 @@ points through the question input.
 | 1605 | `clipboard.sent` carries the sending device (`sending_device_id`), filled by the server, so the arrival notice names the sender. Decided on 14 December 2026 | [clipboard](design/technical/server/clipboard.md) |
 | 1606 | The desktop converts PNG and JPEG images before pasting them. Decided on 14 December 2026 | [clipboard](design/technical/server/clipboard.md) |
 | 1607 | On Wayland a copy syncs unless the password-manager hint check fails or marks a password. A stricter check comes with the Linux glue. Decided on 14 December 2026 | [clipboard](design/technical/server/clipboard.md), [desktop](design/technical/clients/desktop.md#linux-desktops) |
+| 1608 | The clipboard view in the launcher is two columns, the list on the left and the preview of the highlighted item on the right, as in section 3 of the desktop mock-up. The owner approved it from pictures on 14 December 2026 | [desktop](design/visual/desktop.md), [mock-up](design/visual/mockups/desktop.html) |
+| 1609 | A clipboard row has no "Sent here" tag. The arrival notice names the sending device. Decided on 14 December 2026 | [components](design/visual/components.md#clipboard-item) |
+| 1610 | The launcher window is 540 by 500 in the clipboard view. Decided on 14 December 2026 | [desktop](design/visual/desktop.md) |
+| 1611 | The preview of an HTML item shows the rendered HTML on top and the plain text below it, labelled "Plain text". Decided on 14 December 2026 | [components](design/visual/components.md#clipboard-item) |
