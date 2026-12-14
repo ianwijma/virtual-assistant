@@ -29,9 +29,16 @@ Status: draft. How a wallpaper looks is in
   building. A gallery has no limit on how many pictures it holds, and
   there is none on total storage, unless that turns out to be a
   problem.
-- **Photos in the common formats can be added.** The server keeps one
-  scaled-down copy, and each device crops it to its own screen, with the
-  centre kept, since tablets differ in shape.
+- **Photos in the common formats can be added.** For now the server
+  keeps the picture as it was uploaded, not scaled and not converted;
+  scaling may come later. Wherever a wallpaper is shown, it covers the
+  whole background and keeps its proportions: a tall picture fills the
+  width, a wide picture fills the height, and what sticks out is cut
+  off, since tablets differ in shape.
+- **Pictures go up and down over HTTP,** like person photos. An admin,
+  or a member where the gallery allows it, uploads a picture with a POST
+  to `/wallpapers/galleries/{gallery_id}/pictures`, and a signed-in
+  device fetches it with a GET from `/wallpapers/pictures/{picture_id}`.
 - **A device keeps the pictures of its gallery on the device,** so the
   idle screen shows them while home cannot be reached. Removing a picture
   or a gallery tells the devices to drop it.
@@ -48,25 +55,9 @@ Status: draft. How a wallpaper looks is in
 
 ## Open questions
 
-1. How do wallpaper pictures reach the server and the devices? Built
-   for now: over HTTP, like person photos. An admin, or a member where
-   the gallery allows it, uploads a picture with a POST to
-   `/wallpapers/galleries/{gallery_id}/pictures`, and a signed-in device
-   fetches the scaled copy with a GET from
-   `/wallpapers/pictures/{picture_id}`.
-   Suggested answer: over HTTP, like person photos, as built.
-
-2. How large is the scaled copy of a wallpaper picture that the server
-   keeps? Built for now: it fits inside 2560 by 2560 pixels, a smaller
-   picture is not enlarged, and it is saved as JPEG at quality 85.
-   Suggested answer: inside 2560 pixels, as JPEG at quality 85, tuned
-   while building.
-
-3. The Wallpapers work package says a wallpaper is assigned "to a device
-   or person", while this design says a gallery is assigned to one
-   household device or to all of them. The package also cites decision
-   1524 for who may add and remove pictures, where that decision is
-   1537. Built for now: a device or all household devices, as this
-   design says.
-   Suggested answer: the design holds, and the package text is corrected
-   to "a device or all household devices" and to decision 1537.
+1. Reading: for now the server keeps a wallpaper picture as it was
+   uploaded, not scaled and not converted; scaling may come later. This
+   sets aside the one scaled-down copy of decision 539 for now. Wherever
+   a wallpaper is shown, it covers the whole background and keeps its
+   proportions: a tall picture fills the width, a wide picture fills the
+   height, and what sticks out is cut off.
