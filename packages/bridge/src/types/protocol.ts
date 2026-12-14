@@ -2545,6 +2545,40 @@ export type HouseholdTimers = {
  */
 timers: Array<HouseholdTimer>, };
 
+export type TimerPause = { 
+/**
+ * The timer to pause.
+ */
+timer_id: TimerId, };
+
+export type TimerResume = { 
+/**
+ * The timer to resume.
+ */
+timer_id: TimerId, };
+
+export type TimerExtend = { 
+/**
+ * The timer that gets more time.
+ */
+timer_id: TimerId, 
+/**
+ * The time to add, in milliseconds.
+ */
+added_ms: number, };
+
+export type TimerCancel = { 
+/**
+ * The timer to cancel.
+ */
+timer_id: TimerId, };
+
+export type TimerRestart = { 
+/**
+ * The timer to restart.
+ */
+timer_id: TimerId, };
+
 export type SignInLink = { 
 /**
  * The token from the link.
@@ -3456,6 +3490,11 @@ export type Messages = {
   "lists.household": HouseholdLists,
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
+  "timers.pause": TimerPause,
+  "timers.resume": TimerResume,
+  "timers.extend": TimerExtend,
+  "timers.cancel": TimerCancel,
+  "timers.restart": TimerRestart,
   "signin.link": SignInLink,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
