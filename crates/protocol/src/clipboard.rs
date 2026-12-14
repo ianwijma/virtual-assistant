@@ -151,6 +151,9 @@ pub struct ClipboardItemSummary {
     pub copied_at: Timestamp,
     /// The item is pinned.
     pub pinned: bool,
+    /// The text came from a password manager.
+    #[serde(default)]
+    pub from_password_manager: bool,
 }
 
 /// Device to server: search the asking person's own copy history.

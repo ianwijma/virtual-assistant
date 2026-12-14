@@ -54,6 +54,7 @@ impl DeviceClipboardHistory for MemoryClipboardHistory {
                 source_device_id: copied.source_device_id.clone(),
                 copied_at: copied.copied_at,
                 pinned: false,
+                from_password_manager: copied.from_password_manager,
             },
             pinned_at: None,
             arrived_at: None,
