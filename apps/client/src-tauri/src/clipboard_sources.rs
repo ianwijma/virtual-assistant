@@ -22,6 +22,31 @@ pub trait CopySources {
     fn clipboard_unchanged(&self, _read_again: &dyn Fn() -> bool) -> bool {
         true
     }
+    /// Who owns the clipboard now. Read before the text and again after the hint.
+    fn selection_owner(&self) -> SelectionOwner {
+        SelectionOwner::NotTracked
+    }
+}
+
+/// The owner of the clipboard at one moment, to show that the text and the hint
+/// come from the same owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionOwner {
+    /// The X11 window that owns the CLIPBOARD selection.
+    Window(u32),
+    /// The owner should be readable and is not (X11 without an owner, or no answer).
+    Unreadable,
+    /// The platform gives no owner to compare (Wayland, and other systems).
+    NotTracked,
+}
+
+/// Whether the owner is shown to be the same before and after. An owner that
+/// cannot be read, or that changed, means the two reads may be of different copies.
+pub fn same_owner(before: SelectionOwner, after: SelectionOwner) -> bool {
+    match (before, after) {
+        (SelectionOwner::Unreadable, _) | (_, SelectionOwner::Unreadable) => false,
+        (before, after) => before == after,
+    }
 }
 
 /// The answers of the running system.
@@ -39,6 +64,25 @@ impl CopySources for SystemSources {
     fn clipboard_unchanged(&self, read_again: &dyn Fn() -> bool) -> bool {
         read_again()
     }
+
+    fn selection_owner(&self) -> SelectionOwner {
+        selection_owner()
+    }
+}
+
+/// The owner of the clipboard. Wayland's data-control protocol hands out offers,
+/// not owners, so there it is not tracked; the hint lookup alone vouches there.
+#[cfg(target_os = "linux")]
+fn selection_owner() -> SelectionOwner {
+    if on_wayland() {
+        return SelectionOwner::NotTracked;
+    }
+    x11::selection_owner().map_or(SelectionOwner::Unreadable, SelectionOwner::Window)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn selection_owner() -> SelectionOwner {
+    SelectionOwner::NotTracked
 }
 
 /// Whether the clipboard offers the password-manager hint with the value `secret`.
@@ -203,6 +247,19 @@ mod x11 {
         let _ = connection.destroy_window(window);
         let _ = connection.flush();
         value
+    }
+
+    /// The window that owns the CLIPBOARD selection. `None` without an owner.
+    pub fn selection_owner() -> Option<u32> {
+        let (connection, _) = RustConnection::connect(None).ok()?;
+        let clipboard = atom(&connection, "CLIPBOARD")?;
+        let owner = connection
+            .get_selection_owner(clipboard)
+            .ok()?
+            .reply()
+            .ok()?
+            .owner;
+        (owner != 0).then_some(owner)
     }
 
     pub fn read_target(target_name: &str) -> Option<Vec<u8>> {
