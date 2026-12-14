@@ -51,7 +51,9 @@ use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::admin::SettingOwner;
-use heem_protocol::clipboard::CLIPBOARD_EVENT_PREFIX;
+use heem_protocol::clipboard::{
+    CLIPBOARD_EVENT_PREFIX, CLIPBOARD_SENT, ClipboardItemId, ClipboardSent,
+};
 use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
     DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
@@ -60,7 +62,7 @@ use heem_protocol::device_copy::{
     DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
     DeviceSettingsSaved, DeviceTimers, DeviceTimersRead,
 };
-use heem_protocol::ids::{AssistantId, ChangeId, LogId, PersonId, Seq, Version};
+use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
     NotificationChanged, NotificationDelivered, NotificationRemoved,
@@ -80,6 +82,10 @@ use crate::storage::DeviceStore;
 /// How long a save waits for the server's answer. After it the change is
 /// `Waiting`: it stays in the outbox and is sent when the server can be reached.
 const SAVE_WAIT: Duration = Duration::from_secs(15);
+
+/// An item sent to this device is announced only when it was sent this recently, in
+/// milliseconds.
+const ARRIVAL_FRESH_MS: i64 = 120_000;
 
 /// How long a read of the people waits for the server's answer.
 const PEOPLE_WAIT: Duration = Duration::from_secs(3);
@@ -192,6 +198,8 @@ pub struct DeviceCopy {
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
     lists_notice: Arc<Notice<()>>,
+    /// An item another device sent here: the item, and the device it came from.
+    clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
 }
 
 impl DeviceCopy {
@@ -219,7 +227,13 @@ impl DeviceCopy {
             layouts,
             layouts_notice: Arc::new(Notice::default()),
             lists_notice: Arc::new(Notice::default()),
+            clipboard_notice: Arc::new(Notice::default()),
         }
+    }
+
+    /// The notice fired when another device sent a clipboard item to this one.
+    pub fn clipboard_notice(&self) -> Arc<Notice<(ClipboardItemId, DeviceId)>> {
+        self.clipboard_notice.clone()
     }
 
     /// The notice fired after a sync changed the lists.
@@ -944,11 +958,42 @@ impl DeviceCopyHost for DeviceCopy {
             {
                 eprintln!("heem: could not fold the clipboard: {error}");
             }
+            self.tell_arrivals(&saved.events);
         }
     }
 }
 
 impl DeviceCopy {
+    /// Tell the pages about clipboard items another device sent here just now. Items
+    /// sent a while ago, such as those a sync brings after the device was away, are
+    /// in the history but are not announced again.
+    fn tell_arrivals(&self, events: &[LogEvent]) {
+        let sent: Vec<ClipboardSent> = events
+            .iter()
+            .filter(|event| event.kind == CLIPBOARD_SENT)
+            .filter_map(|event| serde_json::from_value(event.data.clone()).ok())
+            .collect();
+        if sent.is_empty() {
+            return;
+        }
+        let Ok(Some(own)) = self.store.signed_in_generation() else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
+        for sent in sent {
+            if sent.to_device_id.0 != own.device.0 || now - sent.sent_at.0 >= ARRIVAL_FRESH_MS {
+                continue;
+            }
+            // The event does not say which device sent it; the item's own device stands in.
+            if let Ok(Some(row)) = self.store.clipboard_item(&sent.clipboard_item_id.0) {
+                self.clipboard_notice
+                    .fire((sent.clipboard_item_id, DeviceId(row.item.source_device_id)));
+            }
+        }
+    }
+
     /// The figure package kept for an assistant: the hash the assistant is told
     /// to show, and the zip kept under it. Both are absent when the assistant
     /// shows the sound wave or its package is not kept.

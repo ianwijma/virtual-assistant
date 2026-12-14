@@ -12,7 +12,7 @@ use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
-use heem_protocol::clipboard::ClipboardSearch;
+use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -564,6 +564,7 @@ impl Session {
                     self.on_clipboard_search(re, search);
                 }
             }
+            ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
@@ -832,6 +833,25 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a clipboard search failed: {error}");
                 self.deny(re, "the clipboard cannot be searched");
+            }
+        }
+    }
+
+    /// The signed-in person's other devices, to send a copied item to.
+    fn on_clipboard_send_targets(&mut self, re: MessageId) {
+        let Some((device, Some(person))) = self
+            .principal
+            .as_ref()
+            .map(|p| (p.device.clone(), p.person.clone()))
+        else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        match self.state.clipboard.send_targets(&person, &device) {
+            Ok(found) => self.reply(re, &found),
+            Err(error) => {
+                tracing::warn!("the send targets could not be read: {error}");
+                self.deny(re, "the devices cannot be read");
             }
         }
     }

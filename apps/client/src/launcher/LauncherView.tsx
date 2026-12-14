@@ -104,6 +104,7 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
   timers: [{ keys: "Esc", label: "Back" }],
   clipboard: [
     { keys: enterHint, label: "Paste" },
+    { keys: ["Ctrl", "K"], label: "Actions" },
     { keys: "Esc", label: "Back" },
   ],
   notification: [

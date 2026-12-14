@@ -217,6 +217,19 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
     });
+    // An item another device sent here: the clipboard view shows a short notice.
+    copy.clipboard_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |(clipboard_item_id, from_device_id)| {
+            core.tell_ui(
+                &ui,
+                &heem_protocol::clipboard::ClipboardDeviceArrived {
+                    clipboard_item_id,
+                    from_device_id,
+                },
+            );
+        }
+    });
     copy.layouts_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
         move |screen| {
