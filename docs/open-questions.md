@@ -288,12 +288,6 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
-30b. Reading: whether copies from a password manager sync is a setting
-   of each device, off by default (owner: "This is a device setting").
-   It is built as the device setting `sync_password_manager_copies`, a
-   switch in the device's settings, not on the Clipboard admin page.
-   (from 2. Next) [clipboard]
-
 ## 1. Now
 
 ## 2. Next
