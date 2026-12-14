@@ -69,7 +69,7 @@ fn server_error(error: PortError) -> StatusCode {
     StatusCode::INTERNAL_SERVER_ERROR
 }
 
-fn extension_of(media_type: &str) -> Option<&'static str> {
+pub(crate) fn extension_of(media_type: &str) -> Option<&'static str> {
     match media_type {
         "image/jpeg" => Some("jpg"),
         "image/png" => Some("png"),
