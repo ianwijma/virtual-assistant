@@ -195,6 +195,11 @@ pub struct DeviceCopy {
 }
 
 impl DeviceCopy {
+    /// The source of the connection the device copy asks the server on.
+    pub fn connection(&self) -> ConnectionSource {
+        self.connection.clone()
+    }
+
     pub fn new(store: Arc<DeviceStore>, connection: ConnectionSource) -> Self {
         let layouts = Layouts::new(store.clone());
         Self {
@@ -854,7 +859,9 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
-        if let Some(done) = device_clipboard::answer(&self.store, &self.sync, message).await {
+        if let Some(done) =
+            device_clipboard::answer(&self.store, &self.sync, &self.connection, message).await
+        {
             return match done {
                 Ok(reply) => reply,
                 Err(error) => read_failed(&error),
