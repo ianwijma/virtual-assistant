@@ -247,6 +247,12 @@ impl TimerService {
         Ok(Some((timer, state.version, self.clock.now())))
     }
 
+    /// The rings that were sent: which timer, occurrence and device each
+    /// notification carries. A due reminder or timer is sent once for each device.
+    pub fn rings(&self) -> Vec<RingRecord> {
+        self.book.lock().unwrap().export().rings
+    }
+
     /// A device connected.
     pub fn device_connected(&self, device: &DeviceId) {
         self.book.lock().unwrap().device_connected(device);

@@ -13,6 +13,7 @@ mod envelope;
 pub mod favourites;
 pub mod figure;
 pub mod figure_files;
+pub mod glance;
 pub mod health;
 pub mod ids;
 pub mod layouts;
@@ -31,5 +32,6 @@ pub mod timer_commands;
 pub mod timers;
 pub mod typescript;
 pub mod voice;
+pub mod wallpapers;
 
 pub use envelope::{Envelope, Message, MessageId, MessageIds};

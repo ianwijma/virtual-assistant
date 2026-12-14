@@ -1743,10 +1743,10 @@ Design: [email](design/technical/server/email.md), [approvals](design/technical/
 
 A building thread.
 
-- Galleries, upload and scaled copies.
-- Assigning a wallpaper to a device or person.
-- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1524).
-- Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
+- Galleries and upload; the picture is kept as uploaded (the reading in [wallpapers](design/technical/server/wallpapers.md#open-questions)).
+- Assigning a wallpaper to a device or all household devices.
+- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1537).
+- Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the pictures are files in the data folder.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/wallpapers.rs`): the upload, the galleries and their pictures, and the assignment, which the wallpaper page of Admin pages: features of milestone 3 uses, and the wallpaper a device is sent. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
@@ -1755,7 +1755,7 @@ Owns: `crates/core/src/wallpapers`, `apps/server/src/wallpapers`, `crates/protoc
 
 Needs: Settings and audit log, Admin backend.
 
-Done when: A picture uploaded by a test client is scaled, an admin's test client lists the galleries and assigns one, and a test device assigned to its gallery receives it and changes it at the gallery's interval.
+Done when: A picture uploaded by a test client is kept as uploaded (following the reading on wallpaper pictures in the open questions), an admin's test client lists the galleries and assigns one, and a test device assigned to its gallery receives it and changes it at the gallery's interval.
 
 Design: [wallpapers](design/technical/server/wallpapers.md).
 
