@@ -105,8 +105,8 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
   ],
   timers: [{ keys: "Esc", label: "Back" }],
   clipboard: [
-    { keys: enterHint, label: "Paste" },
-    { keys: ["Ctrl", "K"], label: "Actions" },
+    { keys: enterHint, label: "Copy" },
+    { keys: ["Ctrl", "K"], label: "More" },
     { keys: "Esc", label: "Back" },
   ],
   notification: [
@@ -120,7 +120,7 @@ const placeholders: Record<View, string> = {
   home: "Search commands and views",
   notifications: "Search notifications",
   timers: "Search timers",
-  clipboard: "Search the clipboard",
+  clipboard: "Search what you copied",
   notification: "Search notifications",
 };
 
