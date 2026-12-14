@@ -2388,6 +2388,11 @@ clipboard_item_id: ClipboardItemId,
  */
 to_device_id: DeviceId, 
 /**
+ * The device that sent it. The server fills it from the sending connection, so
+ * the sender leaves it out.
+ */
+sending_device_id?: DeviceId, 
+/**
  * When it was sent.
  */
 sent_at: Timestamp, };

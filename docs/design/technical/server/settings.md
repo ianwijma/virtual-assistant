@@ -127,6 +127,7 @@ stored, at which scope and what it starts as.
 | Line of text on the call | Device | Off | Switched on from the call screen and kept on the device |
 | The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
+| Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key and admin page not yet set. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
@@ -250,6 +251,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Line of text on the call | device | `call_text_line` | switch |
 | The four pinned areas | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
 | The screen the app opens on | device | `opening_screen` | `TEXT`, an area key |
+| Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
 | The long silence that ends a wake-word or typed conversation | household, device | Not yet set | Not yet set |

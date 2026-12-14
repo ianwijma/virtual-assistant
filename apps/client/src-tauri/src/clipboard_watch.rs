@@ -87,11 +87,11 @@ pub fn write_to_system(_plain_text: &str, _html: Option<&str>) -> Result<(), Str
     Err("the system clipboard is not available here".to_owned())
 }
 
-/// Put an image, as PNG bytes, on the system clipboard.
+/// Put an image, as PNG or JPEG bytes, on the system clipboard.
 #[cfg(desktop)]
-pub fn write_image_to_system(png_bytes: &[u8]) -> Result<(), String> {
-    let (width, height, rgba) =
-        crate::clipboard_contents::rgba_from_png(png_bytes).map_err(|error| error.to_string())?;
+pub fn write_image_to_system(image_bytes: &[u8]) -> Result<(), String> {
+    let (width, height, rgba) = crate::clipboard_contents::rgba_from_image(image_bytes)
+        .map_err(|error| error.to_string())?;
     let signature = crate::clipboard_contents::sha256_hex(&rgba);
     let mut guard = lock(&SYSTEM_CLIPBOARD);
     if guard.is_none() {
@@ -364,7 +364,7 @@ fn keep_copy(
             html.as_deref()
         },
         sources.active_application_name(),
-        DeviceId(kept.device.0),
+        DeviceId(kept.device.0.clone()),
         now(),
         from_password_manager,
     );
@@ -404,15 +404,32 @@ fn keep_copy(
             return Err(error);
         }
     };
-    if from_password_manager || too_large_content || too_large_to_sync(&change) {
-        // Kept in the local history only: a password stays on this device, and the
-        // relay would retry an oversized push forever.
+    if (from_password_manager && !syncs_password_manager_copies(store, &kept.device.0))
+        || too_large_content
+        || too_large_to_sync(&change)
+    {
+        // Kept in the local history only: a password stays on this device unless the
+        // device setting says to sync it, and the relay would retry an oversized push
+        // forever.
         store.capture_local_clipboard_copy(generation, &stored, staged.as_ref())?;
         return Ok(());
     }
     // The relay pushes the outbox about once a second while connected.
     store.capture_clipboard_copy(generation, &stored, &change, staged.as_ref())?;
     Ok(())
+}
+
+/// Whether this device's setting says to sync the copies a password manager makes.
+/// Off when the setting is not held.
+#[cfg(desktop)]
+fn syncs_password_manager_copies(store: &DeviceStore, device_id: &str) -> bool {
+    store.setting_values().is_ok_and(|values| {
+        values.iter().any(|stored| {
+            stored.setting_key == "sync_password_manager_copies"
+                && matches!(&stored.owner, heem_core::settings::SettingOwner::Device(device) if device.0 == device_id)
+                && stored.value == serde_json::Value::Bool(true)
+        })
+    })
 }
 
 /// Whether a copy's serialized event is too big to push.
@@ -502,6 +519,41 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert!(rows[0].item.from_password_manager);
         assert_eq!(rows[0].item.plain_text, "hunter2-secret");
+    }
+
+    #[test]
+    fn a_password_manager_copy_is_queued_when_the_device_setting_is_on() {
+        use heem_core::ports::storage::SavedEventStore;
+        let (_directory, store) = signed_in_store();
+        let changed = heem_core::settings::SettingChanged {
+            owner: heem_core::settings::SettingOwner::Device(DeviceId("d1".to_owned())),
+            setting_key: "sync_password_manager_copies".to_owned(),
+            value: serde_json::json!(true),
+        };
+        futures::executor::block_on(store.save(
+            &LogId::Household,
+            vec![heem_protocol::sync::LogEvent {
+                seq: heem_protocol::ids::Seq(1),
+                kind: heem_core::settings::SETTING_CHANGED.to_owned(),
+                record_key: None,
+                by: None,
+                at: Timestamp(1),
+                data: serde_json::to_value(changed).unwrap(),
+            }],
+        ))
+        .unwrap();
+        let sources = FakeSources {
+            password_manager: true,
+        };
+        keep_copy(
+            &store,
+            &text_copy("hunter2-secret"),
+            &sources,
+            SelectionOwner::NotTracked,
+            1000,
+        )
+        .unwrap();
+        assert_eq!(queued(&store).len(), 1);
     }
 
     #[test]
