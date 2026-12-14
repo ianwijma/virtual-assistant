@@ -335,6 +335,21 @@ pub fn protocol_ts() -> String {
     o.message::<clipboard::ClipboardDeviceHistory>();
     o.message::<clipboard::ClipboardDevicePaste>();
     o.message::<clipboard::ClipboardDevicePasted>();
+    o.plain::<clipboard::ClipboardContent>();
+    o.plain::<clipboard::ClipboardHistoryLimitChanged>();
+    o.plain::<clipboard::ClipboardSendTarget>();
+    o.message::<clipboard::ClipboardDevicePin>();
+    o.message::<clipboard::ClipboardDeviceDelete>();
+    o.message::<clipboard::ClipboardDeviceSend>();
+    o.message::<clipboard::ClipboardDeviceOpen>();
+    o.message::<clipboard::ClipboardDeviceActionDone>();
+    o.message::<clipboard::ClipboardDeviceSave>();
+    o.message::<clipboard::ClipboardDeviceSaved>();
+    o.message::<clipboard::ClipboardDevicePreviewRead>();
+    o.message::<clipboard::ClipboardDevicePreview>();
+    o.message::<clipboard::ClipboardDeviceArrived>();
+    o.message::<clipboard::ClipboardSendTargetsRead>();
+    o.message::<clipboard::ClipboardSendTargets>();
     // Timers.
     o.plain::<timers::TimerKind>();
     o.plain::<timers::TimerState>();

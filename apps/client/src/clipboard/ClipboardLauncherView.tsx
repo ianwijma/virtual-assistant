@@ -70,6 +70,7 @@ export function ClipboardLauncherView({
     bridge
       .request("clipboard.device_paste", {
         clipboard_item_id: item.clipboard_item_id,
+        plain_text_only: false,
       })
       .then((answer) => {
         if (answer.type === "clipboard.device_pasted") onPasted();

@@ -218,6 +218,7 @@ fn copied_by_hand(item: &ClipboardItemId, html: &str, copied_at: i64) -> NewEven
         clipboard_item_id: item.clone(),
         content_kind: "html".to_string(),
         plain_text: "invoice 4471".to_string(),
+        content: None,
         cleaned_html: Some(html.to_string()),
         source_app_name: None,
         source_device_id: device("a"),

@@ -31,6 +31,7 @@ async fn a_pushed_copy_is_found_by_the_clipboard_search() {
         clipboard_item_id: item.clone(),
         content_kind: "text".to_string(),
         plain_text: "the quarterly invoice number 4471".to_string(),
+        content: None,
         cleaned_html: None,
         source_app_name: None,
         source_device_id: granted.device.clone(),
@@ -143,6 +144,7 @@ async fn the_desktop_history_shows_a_copy_from_the_test_server_and_pastes_it() {
         &history,
         &system_clipboard,
         &ClipboardDevicePaste {
+            plain_text_only: false,
             clipboard_item_id: item.clone(),
         },
     )

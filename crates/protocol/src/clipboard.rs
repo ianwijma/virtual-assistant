@@ -19,8 +19,42 @@ pub const CLIPBOARD_DELETED: &str = "clipboard.deleted";
 /// A copied item was sent to another device.
 pub const CLIPBOARD_SENT: &str = "clipboard.sent";
 
+/// The household's history limit changed. Written by the server only, in the
+/// Household log.
+pub const CLIPBOARD_HISTORY_LIMIT_CHANGED: &str = "clipboard.history_limit_changed";
+
 /// The prefix of every clipboard event kind.
 pub const CLIPBOARD_EVENT_PREFIX: &str = "clipboard.";
+
+/// The route of an image's or file's bytes. PUT: the raw bytes, with the media type as
+/// Content-Type. GET: the same bytes. Both with the device bearer.
+pub const CLIPBOARD_CONTENT_ROUTE: &str = "/clipboard/contents/{clipboard_item_id}";
+
+/// The most bytes of one image or file the history keeps and syncs.
+pub const MAX_CLIPBOARD_CONTENT_BYTES: u64 = 50_000_000;
+
+/// What an image or file copy holds besides its text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardContent {
+    /// The media type of the bytes, such as `image/png`.
+    pub media_type: String,
+    /// The file's name. Absent for an image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_name: Option<String>,
+    /// The size of the bytes.
+    #[ts(type = "number")]
+    pub size_bytes: u64,
+    /// The SHA-256 of the bytes, in lower-case hex.
+    pub content_sha256: String,
+}
+
+/// Payload of `clipboard.history_limit_changed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardHistoryLimitChanged {
+    /// The new limit.
+    pub history_limit: ClipboardHistoryLimit,
+}
 
 /// A copied item's id. An opaque string: a UUID the device makes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -31,10 +65,15 @@ pub struct ClipboardItemId(pub String);
 pub struct ClipboardCopied {
     /// The new item.
     pub clipboard_item_id: ClipboardItemId,
-    /// `text` or `html`.
+    /// `text`, `html`, `image` or `file`.
     pub content_kind: String,
-    /// The text. For html, the text of the page without its tags.
+    /// The text. For html, the text of the page without its tags. For an image or
+    /// file, its name or "Image".
     pub plain_text: String,
+    /// The bytes' description. Only for `image` and `file`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub content: Option<ClipboardContent>,
     /// The html, cleaned of scripts and remote resources. Only for `html`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -83,10 +122,21 @@ pub struct ClipboardSent {
 pub struct ClipboardItemSummary {
     /// The item's id.
     pub clipboard_item_id: ClipboardItemId,
-    /// `text` or `html`.
+    /// `text`, `html`, `image` or `file`.
     pub content_kind: String,
     /// The text.
     pub plain_text: String,
+    /// The bytes' description. Only for `image` and `file`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub content: Option<ClipboardContent>,
+    /// The bytes are on this device. Only a device read sets it.
+    #[serde(default)]
+    pub content_on_device: bool,
+    /// When the item reached this device, when it came from another device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub arrived_at: Option<Timestamp>,
     /// The cleaned html. Only for `html`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -210,6 +260,9 @@ impl Message for ClipboardDeviceHistory {
 pub struct ClipboardDevicePaste {
     /// The item.
     pub clipboard_item_id: ClipboardItemId,
+    /// Put only the text on the clipboard, without the html. Copy as plain text.
+    #[serde(default)]
+    pub plain_text_only: bool,
 }
 
 impl Message for ClipboardDevicePaste {
@@ -228,6 +281,164 @@ impl Message for ClipboardDevicePasted {
     const TYPE: &'static str = "clipboard.device_pasted";
 }
 
+/// Page to the device's own side: pin or unpin an item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDevicePin {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+    /// Pin it. False unpins it.
+    pub pinned: bool,
+}
+
+impl Message for ClipboardDevicePin {
+    const TYPE: &'static str = "clipboard.device_pin";
+}
+
+/// Page to the device's own side: delete an item from the history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceDelete {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+}
+
+impl Message for ClipboardDeviceDelete {
+    const TYPE: &'static str = "clipboard.device_delete";
+}
+
+/// Page to the device's own side: send an item to another device of the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceSend {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+    /// The device it goes to.
+    pub to_device_id: DeviceId,
+}
+
+impl Message for ClipboardDeviceSend {
+    const TYPE: &'static str = "clipboard.device_send";
+}
+
+/// Page to the device's own side: open an item, a link in the browser or an image or
+/// file in its default app.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceOpen {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+}
+
+impl Message for ClipboardDeviceOpen {
+    const TYPE: &'static str = "clipboard.device_open";
+}
+
+/// The device's own side to the page: the action is done. Answers
+/// `clipboard.device_pin`, `_delete`, `_send` and `_open`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceActionDone {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+    /// The action: `pin`, `delete`, `send` or `open`.
+    pub action_name: String,
+}
+
+impl Message for ClipboardDeviceActionDone {
+    const TYPE: &'static str = "clipboard.device_action_done";
+}
+
+/// Page to the device's own side: save an image or file to the Downloads folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceSave {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+}
+
+impl Message for ClipboardDeviceSave {
+    const TYPE: &'static str = "clipboard.device_save";
+}
+
+/// The device's own side to the page: the item is saved. Answers
+/// `clipboard.device_save`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceSaved {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+    /// Where the file was written.
+    pub saved_path: String,
+}
+
+impl Message for ClipboardDeviceSaved {
+    const TYPE: &'static str = "clipboard.device_saved";
+}
+
+/// Page to the device's own side: read an image for the preview.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDevicePreviewRead {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+}
+
+impl Message for ClipboardDevicePreviewRead {
+    const TYPE: &'static str = "clipboard.device_preview_read";
+}
+
+/// The device's own side to the page: the image for the preview. Answers
+/// `clipboard.device_preview_read`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDevicePreview {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+    /// The image as a data URL. Absent when the item is not an image or cannot be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub image_data_url: Option<String>,
+}
+
+impl Message for ClipboardDevicePreview {
+    const TYPE: &'static str = "clipboard.device_preview";
+}
+
+/// The device's own side to the pages: an item sent by another device arrived.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceArrived {
+    /// The item.
+    pub clipboard_item_id: ClipboardItemId,
+    /// The device that sent it.
+    pub from_device_id: DeviceId,
+}
+
+impl Message for ClipboardDeviceArrived {
+    const TYPE: &'static str = "clipboard.device_arrived";
+}
+
+/// Page to server: read the asking person's other active devices, to send to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ClipboardSendTargetsRead {}
+
+impl Message for ClipboardSendTargetsRead {
+    const TYPE: &'static str = "clipboard.send_targets_read";
+}
+
+/// A device an item can be sent to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardSendTarget {
+    /// The device.
+    pub device_id: DeviceId,
+    /// Its name.
+    pub device_name: String,
+}
+
+/// Server to page: the devices an item can be sent to. Answers
+/// `clipboard.send_targets_read`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardSendTargets {
+    /// The asking person's other active devices.
+    pub send_targets: Vec<ClipboardSendTarget>,
+}
+
+impl Message for ClipboardSendTargets {
+    const TYPE: &'static str = "clipboard.send_targets";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +449,7 @@ mod tests {
             clipboard_item_id: ClipboardItemId("c1".into()),
             content_kind: "text".into(),
             plain_text: "hello".into(),
+            content: None,
             cleaned_html: None,
             source_app_name: None,
             source_device_id: DeviceId("d1".into()),
