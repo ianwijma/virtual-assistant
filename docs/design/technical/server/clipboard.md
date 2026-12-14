@@ -159,3 +159,11 @@ Verified from documentation and source code on 30 November 2026:
   setting.
   Suggested answer: a household setting on the Clipboard admin page, built
   with that page's design.
+
+- On Wayland the desktop cannot tie the password-manager hint and the
+  copied text to one clipboard offer, so a password-manager copy that is
+  swapped for an unmarked one and back during the check could sync. On X11
+  the owner of the clipboard is compared before and after. Keeping every
+  Wayland copy local would stop clipboard sync on Wayland.
+  Suggested answer: on Wayland a copy syncs unless the hint check fails or
+  says it is a password; a stricter check comes with Linux glue.

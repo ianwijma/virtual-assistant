@@ -570,3 +570,11 @@ are not gates.
   show a notice of its own while the launcher is closed.
   Suggested answer: show it as a desktop notification card once the
   desktop shows local notices; until then the launcher notice stands.
+
+- On Wayland the desktop cannot tie the password-manager hint and the
+  copied text to one clipboard offer, so a password-manager copy that is
+  swapped for an unmarked one and back during the check could sync. On X11
+  the owner of the clipboard is compared before and after. Keeping every
+  Wayland copy local would stop clipboard sync on Wayland.
+  Suggested answer: on Wayland a copy syncs unless the hint check fails or
+  says it is a password; a stricter check comes with Linux glue.
