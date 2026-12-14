@@ -73,6 +73,8 @@ export type LauncherViewProps = {
   onOpenArea: (key: string) => void;
   onOpenSettings: () => void;
   onClose: () => void;
+  /** The view needs the wide window (a list with a preview beside it). */
+  onWideChange?: (wide: boolean) => void;
 };
 
 /** One thing the highlighted row can do. The first one is the main action (Enter). */
@@ -169,10 +171,13 @@ export function LauncherView({
   onOpenArea,
   onOpenSettings,
   onClose,
+  onWideChange,
 }: LauncherViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const closedAt = useRef<number | undefined>(undefined);
   const [view, setView] = useState<View>("home");
+  // The clipboard has a preview beside its list: the window widens for it.
+  useEffect(() => onWideChange?.(view === "clipboard"), [view]);
   const [query, setQuery] = useState("");
   const [highlightedId, setHighlightedId] = useState<string | undefined>();
   const [panelOpen, setPanelOpen] = useState(false);

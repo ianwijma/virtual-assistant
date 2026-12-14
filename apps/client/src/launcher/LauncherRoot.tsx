@@ -9,6 +9,7 @@ import {
   type LauncherHost,
   launcherListSize,
   launcherSettingsSize,
+  launcherWideSize,
   memoryLauncherHost,
   tauriLauncherHost,
 } from "./launcherHost";
@@ -72,12 +73,20 @@ export function LauncherRoot() {
   const closedAt = useRef<number | undefined>(undefined);
   const sized = useRef(false);
 
+  // The clipboard view has a preview beside its list: the window is wide.
+  const [wide, setWide] = useState(false);
   useEffect(() => {
-    if (sized.current || settingsOpen) {
-      host.setSize(settingsOpen ? launcherSettingsSize : launcherListSize);
+    if (sized.current || settingsOpen || wide) {
+      host.setSize(
+        settingsOpen
+          ? launcherSettingsSize
+          : wide
+            ? launcherWideSize
+            : launcherListSize,
+      );
     }
     sized.current = true;
-  }, [settingsOpen, host]);
+  }, [settingsOpen, wide, host]);
 
   // Away from the window for a minute: the settings are closed too.
   useEffect(() => {
@@ -152,6 +161,7 @@ export function LauncherRoot() {
           }
           onOpenSettings={() => setSettingsOpen(true)}
           onClose={() => host.hide()}
+          onWideChange={setWide}
         />
       </div>
       {settingsOpen ? (
