@@ -444,7 +444,7 @@ export function ClipboardLauncherView({
             shown={shown}
             onShownChange={setShown}
             note={
-              currentIsHidden
+              current.local_only
                 ? "Kept on this computer only. It is not synced."
                 : isLink(current.plain_text)
                   ? "Ctrl O opens it in the browser."

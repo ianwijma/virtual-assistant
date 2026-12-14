@@ -159,6 +159,9 @@ pub struct ClipboardItemSummary {
     /// The text came from a password manager.
     #[serde(default)]
     pub from_password_manager: bool,
+    /// The item is kept on this device only and is not synced. Only a device read sets it.
+    #[serde(default)]
+    pub local_only: bool,
 }
 
 /// Device to server: search the asking person's own copy history.

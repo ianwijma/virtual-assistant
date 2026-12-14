@@ -71,6 +71,8 @@ pub enum ClipboardEffect {
 pub struct StoredClipboardRow {
     pub item: StoredClipboardItem,
     pub pinned: bool,
+    /// Kept on this device only: not synced.
+    pub local_only: bool,
 }
 
 fn insert_item(connection: &Connection, item: &StoredClipboardItem) -> Result<(), PortError> {
@@ -140,11 +142,12 @@ const ROW_COLUMNS: &str = "i.clipboard_item_id, i.content_kind, i.plain_text, i.
     i.source_app_name, i.source_device_id, i.copied_at_ms, i.from_password_manager,
     i.arrived_at_ms, p.clipboard_item_id IS NOT NULL,
     c.media_type, c.file_name, c.size_bytes, c.content_sha256, c.local_file_name,
-    c.uploaded_at_ms";
+    c.uploaded_at_ms, l.clipboard_item_id IS NOT NULL";
 
 /// The tables `ROW_COLUMNS` read from.
 const ROW_FROM: &str = "FROM device_clipboard_items i
     LEFT JOIN device_clipboard_item_pins p ON p.clipboard_item_id = i.clipboard_item_id
+    LEFT JOIN device_clipboard_local_only_items l ON l.clipboard_item_id = i.clipboard_item_id
     LEFT JOIN device_clipboard_item_contents c ON c.clipboard_item_id = i.clipboard_item_id";
 
 /// Newest first, and the item id for the same moment, so every device lists alike.
@@ -177,6 +180,7 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredClipboardRow> {
             content,
         },
         pinned: row.get(9)?,
+        local_only: row.get(16)?,
     })
 }
 
