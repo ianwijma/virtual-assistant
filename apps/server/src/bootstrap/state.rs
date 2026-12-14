@@ -177,7 +177,9 @@ impl AppState {
                 .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
         );
         let clipboard = Arc::new(
-            ClipboardService::new(clipboard_store.clone()).with_connections(connections.clone()),
+            ClipboardService::new(clipboard_store.clone())
+                .with_connections(connections.clone())
+                .with_identity(identity.clone()),
         );
         let positions = Arc::new(ClipboardEventLog::new(lists_log, clipboard_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);

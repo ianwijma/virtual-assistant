@@ -11,12 +11,14 @@ const historyLimit = 50;
 /**
  * The copy history the device holds, newest first, read again when the words
  * change and each time the launcher is shown (`active`). The device's own side
- * folds what the person's other devices copied before it answers.
+ * folds what the person's other devices copied before it answers. A new
+ * `reloadKey` reads it again (after a pin, a delete or an arrival).
  */
 export function useClipboardHistory(
   bridge: Bridge,
   query: string,
   active: boolean,
+  reloadKey = 0,
 ): ClipboardItemSummary[] {
   // The rows are kept with the query they answer, so rows of an earlier search
   // are never shown (or pasted) while a new search is pending or has failed.
@@ -53,7 +55,7 @@ export function useClipboardHistory(
     return () => {
       stopped = true;
     };
-  }, [bridge, query, active]);
+  }, [bridge, query, active, reloadKey]);
 
   return result.query === query ? result.items : [];
 }

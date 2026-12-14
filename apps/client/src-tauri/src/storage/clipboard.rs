@@ -54,6 +54,18 @@ pub struct StoredClipboardContent {
     pub uploaded_at_ms: Option<i64>,
 }
 
+/// What a launcher action does to this device's own history.
+pub enum ClipboardEffect {
+    /// Pin the item, at this time.
+    Pin { pinned_at_ms: i64 },
+    /// Unpin the item.
+    Unpin,
+    /// Remove the item.
+    Delete,
+    /// Only the change is queued.
+    Nothing,
+}
+
 /// An item with its pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredClipboardRow {
@@ -206,6 +218,41 @@ fn discard_staged_unless(staged: Option<&StagedContentFile>, kept: &Result<bool,
     {
         let _ = std::fs::remove_file(temp_path);
     }
+}
+
+/// Create `path` and its missing parents, readable only by the owner (mode 0700).
+pub fn create_private_dir_all(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(path)
+    }
+}
+
+/// Create or replace a file that only its owner may read (mode 0600), with `content`.
+pub fn write_private_file(
+    path: &std::path::Path,
+    content: &mut dyn std::io::Read,
+) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    std::io::copy(content, &mut file)?;
+    Ok(())
 }
 
 /// A new file only its owner may read (mode 0600).
@@ -378,6 +425,46 @@ impl DeviceStore {
         })();
         discard_staged_unless(staged, &kept);
         kept
+    }
+
+    /// Do a launcher action on an item: apply it to this device's history and
+    /// queue its change for the person's log, in one transaction. An item that
+    /// stays on this device is changed here only. True when the change was
+    /// queued; false when it was not, or when a reset happened since `generation`.
+    pub fn capture_clipboard_action(
+        &self,
+        generation: u64,
+        effect: &ClipboardEffect,
+        change: &Change,
+        clipboard_item_id: &str,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        if self.reset_generation() != generation {
+            return Ok(false);
+        }
+        let transaction = connection.transaction().map_err(port_error)?;
+        // Read before the effect: deleting the item cascades its local-only marker away.
+        let local_only: bool = transaction
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM device_clipboard_local_only_items
+                                WHERE clipboard_item_id = ?1)",
+                params![clipboard_item_id],
+                |row| row.get(0),
+            )
+            .map_err(port_error)?;
+        match effect {
+            ClipboardEffect::Pin { pinned_at_ms } => {
+                set_pin(&transaction, clipboard_item_id, true, *pinned_at_ms)?;
+            }
+            ClipboardEffect::Unpin => set_pin(&transaction, clipboard_item_id, false, 0)?,
+            ClipboardEffect::Delete => delete_item(&transaction, clipboard_item_id)?,
+            ClipboardEffect::Nothing => {}
+        }
+        if !local_only {
+            insert_outbox_change(&transaction, change)?;
+        }
+        transaction.commit().map_err(port_error)?;
+        Ok(!local_only)
     }
 
     /// Keep a copy made on this device that is not queued for the log. Writes
@@ -557,7 +644,7 @@ impl DeviceStore {
         if !is_token(clipboard_item_id) {
             return Err(PortError::other("clipboard content: not an id"));
         }
-        std::fs::create_dir_all(&self.clipboard_contents_folder).map_err(io_error)?;
+        create_private_dir_all(&self.clipboard_contents_folder).map_err(io_error)?;
         let temp_path = self
             .clipboard_contents_folder
             .join(format!("{clipboard_item_id}.{}.tmp", uuid::Uuid::new_v4()));

@@ -56,10 +56,16 @@ The clipboard is a feature of the system. A
   full-text index with a trigram index for clipboard text. See
   [data and sync](data-and-sync.md).
 - **Password-manager copies are not synced** by default. The desktop
-  detects them.
+  detects them. Whether they sync is a setting of each device, "Sync
+  copies from a password manager": a switch in the device's settings,
+  off by default, not on the Clipboard admin page. On Wayland the desktop cannot tie the hint to the copied text,
+  so a copy syncs there unless the hint check fails or marks it as a
+  password. A stricter check comes with Linux glue.
 - **Each item records where it was copied and when,** so that a client
   can show its source and time. The desktop records the application the
-  copy came from.
+  copy came from: read from the active window on X11. On Wayland the
+  source is empty until the Linux glue (the GNOME extension and the
+  compositors' window protocols) provides it.
 - **A person can pin an item to keep it.** A pinned item is stored and
   synced like any other, and a limit on history does not remove it.
 - **The actions on an item are the same everywhere:** copy, open, save to
@@ -70,8 +76,12 @@ The clipboard is a feature of the system. A
 - **Send to a device** carries an item to another of the person's
   devices on request, besides the automatic sharing of the newest item.
   The item is put in the clipboard history of the other device, with a
-  short notice. The launcher shows that notice when an item is sent to
-  the desktop.
+  short notice. `clipboard.sent` carries the sending device, which the
+  server fills, so the notice names the device that sent the item. The
+  launcher shows the notice when an item is sent to the desktop. Once the
+  desktop shows local notices it is a desktop notification card.
+- **The desktop pastes PNG and JPEG images.** It converts the image to
+  what the system clipboard needs before pasting.
 - **The Android app writes an item that arrives from another device to
   the phone's clipboard at once,** also in the background. A setting
   changes this to a notification the person taps. From the phone to
@@ -126,9 +136,8 @@ Verified from documentation and source code on 30 November 2026:
 
 - The Clipboard admin page is not designed. A page built on a reading
   stays in pull request #168 as a placeholder: household defaults only.
-  The history limit is forever (the default), 1 month or 1 year. Copies
-  from a password manager are synced: off. The size limit is 50 MB. No
-  one's history is shown.
+  The history limit is forever (the default), 1 month or 1 year. The size
+  limit is 50 MB. No one's history is shown.
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
