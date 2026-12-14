@@ -4,14 +4,16 @@ import {
   Copy,
   FloppyDisk,
   PushPin,
+  TextT,
   Trash,
 } from "@heem/assets/icons";
 import type { ClipboardItemSummary } from "@heem/bridge";
 import type { PanelAction } from "@heem/ui";
 
-/** The ids of the six actions of an item, in the order the panel shows them. */
+/** The ids of the actions of an item, in the order the panel shows them. */
 export type ClipboardActionId =
   | "copy"
+  | "copy-plain"
   | "open"
   | "save"
   | "pin"
@@ -25,15 +27,26 @@ export function isLink(plainText: string): boolean {
 }
 
 /**
- * The six actions of an item in the design's order: Copy, Open, Save to a file,
- * Pin, Send to a device and Delete. An action the item cannot do is dimmed.
- * Copy's key is Enter; Ctrl Shift C (copy as plain text) has no row of its own.
+ * The actions of an item in the design's order: Copy, Copy as plain text (text
+ * and HTML only), Open, Save to a file, Pin, Send to a device and Delete. An
+ * action the item cannot do is dimmed. Copy's key is Enter.
  */
 export function clipboardActions(item: ClipboardItemSummary): PanelAction[] {
   const hasContent = item.content !== undefined;
   const canOpen = hasContent || isLink(item.plain_text);
+  const isText = item.content_kind === "text" || item.content_kind === "html";
   return [
     { id: "copy", label: "Copy", icon: Copy, keyHint: "↵" },
+    ...(isText
+      ? [
+          {
+            id: "copy-plain",
+            label: "Copy as plain text",
+            icon: TextT,
+            keyHint: "Ctrl ⇧ C",
+          },
+        ]
+      : []),
     {
       id: "open",
       label: "Open",
