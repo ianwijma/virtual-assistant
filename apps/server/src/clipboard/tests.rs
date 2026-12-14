@@ -164,6 +164,7 @@ fn something_copied_on_one_device_is_found_pinned_and_sent_to_another() {
             serde_json::to_value(ClipboardSent {
                 clipboard_item_id: item.clone(),
                 to_device_id: device("b"),
+                sending_device_id: None,
                 sent_at: Timestamp(600),
             })
             .unwrap(),
@@ -180,6 +181,8 @@ fn something_copied_on_one_device_is_found_pinned_and_sent_to_another() {
         let received = b.events(&p_log, Seq(0)).await.unwrap();
         let kinds: Vec<&str> = received.iter().map(|event| event.kind.as_str()).collect();
         assert_eq!(kinds, [CLIPBOARD_COPIED, CLIPBOARD_PINNED, CLIPBOARD_SENT]);
+        // The server filled in who sent it: the sender left it out.
+        assert_eq!(received[2].data["sending_device_id"], "a");
 
         // Folded on device b, the sent item is marked as arrived there.
         let history = MemoryClipboardHistory::default();
@@ -276,6 +279,7 @@ fn the_server_cleans_html_expires_with_a_deleted_event_and_refuses_a_send_to_an_
                 serde_json::to_value(ClipboardSent {
                     clipboard_item_id: item.clone(),
                     to_device_id: device(to),
+                    sending_device_id: None,
                     sent_at: Timestamp(600),
                 })
                 .unwrap(),
