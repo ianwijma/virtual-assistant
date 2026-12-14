@@ -2436,7 +2436,11 @@ copied_at: Timestamp,
 /**
  * The item is pinned.
  */
-pinned: boolean, };
+pinned: boolean, 
+/**
+ * The text came from a password manager.
+ */
+from_password_manager: boolean, };
 
 export type ClipboardSearch = { 
 /**
