@@ -1720,3 +1720,4 @@ points through the question input.
 | 1609 | A clipboard row has no "Sent here" tag. The arrival notice names the sending device. Decided on 14 December 2026 | [components](design/visual/components.md#clipboard-item) |
 | 1610 | The launcher window is 540 by 500 in the clipboard view. Decided on 14 December 2026 | [desktop](design/visual/desktop.md) |
 | 1611 | The preview of an HTML item shows the rendered HTML on top and the plain text below it, labelled "Plain text". Decided on 14 December 2026 | [components](design/visual/components.md#clipboard-item) |
+| 1612 | Whether copies from a password manager sync is a setting of each device, "Sync copies from a password manager": a switch in the device's settings, off by default, not on the Clipboard admin page. Decided on 14 December 2026 | [clipboard](design/technical/server/clipboard.md), [settings](design/technical/server/settings.md) |

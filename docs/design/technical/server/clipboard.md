@@ -56,8 +56,9 @@ The clipboard is a feature of the system. A
   full-text index with a trigram index for clipboard text. See
   [data and sync](data-and-sync.md).
 - **Password-manager copies are not synced** by default. The desktop
-  detects them. A device setting, off by default, syncs them from that
-  device. On Wayland the desktop cannot tie the hint to the copied text,
+  detects them. Whether they sync is a setting of each device, "Sync
+  copies from a password manager": a switch in the device's settings,
+  off by default, not on the Clipboard admin page. On Wayland the desktop cannot tie the hint to the copied text,
   so a copy syncs there unless the hint check fails or marks it as a
   password. A stricter check comes with Linux glue.
 - **Each item records where it was copied and when,** so that a client
@@ -141,7 +142,3 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- Reading: whether copies from a password manager sync is a setting of
-  each device, off by default (owner: "This is a device setting"). It is
-  a switch in the device's settings, so it is not on the Clipboard admin
-  page.
