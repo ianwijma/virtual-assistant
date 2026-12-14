@@ -150,6 +150,7 @@ mod tests {
                     source_device_id: DeviceId("device-1".to_string()),
                     copied_at: Timestamp(5),
                     pinned: false,
+                    from_password_manager: false,
                 }],
             })
         }
