@@ -368,14 +368,7 @@ impl DeviceStore {
             return Ok(false);
         }
         let transaction = connection.transaction().map_err(port_error)?;
-        match effect {
-            ClipboardEffect::Pin { pinned_at_ms } => {
-                set_pin(&transaction, clipboard_item_id, true, *pinned_at_ms)?;
-            }
-            ClipboardEffect::Unpin => set_pin(&transaction, clipboard_item_id, false, 0)?,
-            ClipboardEffect::Delete => delete_item(&transaction, clipboard_item_id)?,
-            ClipboardEffect::Nothing => {}
-        }
+        // Read before the effect: deleting the item cascades its local-only marker away.
         let local_only: bool = transaction
             .query_row(
                 "SELECT EXISTS (SELECT 1 FROM device_clipboard_local_only_items
@@ -384,6 +377,14 @@ impl DeviceStore {
                 |row| row.get(0),
             )
             .map_err(port_error)?;
+        match effect {
+            ClipboardEffect::Pin { pinned_at_ms } => {
+                set_pin(&transaction, clipboard_item_id, true, *pinned_at_ms)?;
+            }
+            ClipboardEffect::Unpin => set_pin(&transaction, clipboard_item_id, false, 0)?,
+            ClipboardEffect::Delete => delete_item(&transaction, clipboard_item_id)?,
+            ClipboardEffect::Nothing => {}
+        }
         if !local_only {
             insert_outbox_change(&transaction, change)?;
         }

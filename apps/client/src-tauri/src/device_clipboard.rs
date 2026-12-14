@@ -293,22 +293,34 @@ fn named_file(
     }
 }
 
-/// `name`, or `name (2)`, `name (3)` and so on, in `folder`: the first that is free.
-fn free_path(folder: &std::path::Path, name: &std::ffi::OsStr) -> std::path::PathBuf {
-    let first = folder.join(name);
-    if !first.exists() {
-        return first;
-    }
+/// Create `name`, or `name (2)`, `name (3)` and so on, in `folder`: the first that
+/// does not exist. `create_new` refuses an existing path and a symlink, so two
+/// saves never share a name and nothing is written through a link.
+fn create_free_file(
+    folder: &std::path::Path,
+    name: &std::ffi::OsStr,
+) -> std::io::Result<(std::fs::File, std::path::PathBuf)> {
     let path = std::path::Path::new(name);
     let stem = path.file_stem().unwrap_or(name).to_string_lossy();
     let extension = path
         .extension()
         .map(|extension| format!(".{}", extension.to_string_lossy()))
         .unwrap_or_default();
-    (2..)
-        .map(|number| folder.join(format!("{stem} ({number}){extension}")))
-        .find(|candidate| !candidate.exists())
-        .unwrap_or(first)
+    let mut candidate = folder.join(name);
+    for number in 2.. {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((file, candidate)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                candidate = folder.join(format!("{stem} ({number}){extension}"));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("the numbers do not run out")
 }
 
 fn now() -> Timestamp {
@@ -507,9 +519,15 @@ async fn save_item(
         .ok_or_else(|| PortError::other("clipboard file has no name"))?;
     std::fs::create_dir_all(folder)
         .map_err(|error| PortError::other(format!("Downloads folder: {error}")))?;
-    let target = free_path(folder, name);
-    std::fs::copy(&source, &target)
-        .map_err(|error| PortError::other(format!("Downloads folder: {error}")))?;
+    let downloads_error =
+        |error: std::io::Error| PortError::other(format!("Downloads folder: {error}"));
+    let (mut file, target) = create_free_file(folder, name).map_err(downloads_error)?;
+    let copied = std::fs::File::open(&source)
+        .and_then(|mut source_file| std::io::copy(&mut source_file, &mut file));
+    if let Err(error) = copied {
+        let _ = std::fs::remove_file(&target);
+        return Err(downloads_error(error));
+    }
     Ok(target.to_string_lossy().into_owned())
 }
 
