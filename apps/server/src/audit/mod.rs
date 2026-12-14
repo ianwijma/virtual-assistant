@@ -2,4 +2,4 @@
 
 mod store;
 
-pub use store::{AuditFilter, SettingChangeEntry, SqliteAuditLog};
+pub use store::{AuditFilter, SettingChangeEntry, SqliteAuditLog, record_in};

@@ -187,42 +187,48 @@ the owner.
     summoning log then records it as a false wake.
     (from 2. Next) [summoning], [wake word]
 
+20. Reading: for now the server keeps a wallpaper picture as it was
+    uploaded, not scaled and not converted; scaling may come later. This
+    sets aside the one scaled-down copy of decision 539 for now. Wherever
+    a wallpaper is shown, it covers the whole background and keeps its
+    proportions: a tall picture fills the width, a wide picture fills the
+    height, and what sticks out is cut off. [wallpapers]
 
-20. Reading: the character tags and pauses of a clause that gets no sound,
+21. Reading: the character tags and pauses of a clause that gets no sound,
     such as when the voice fails for it, are dropped, like the tags of a
     clause that is never played. "Keep listening" and "end" still take effect
     after the answer. [character-control]
 
-21. Reading: each subject keeps its state in its own tables, which are the
+22. Reading: each subject keeps its state in its own tables, which are the
     store; the event log records each change and carries it to devices,
     written in the same transaction. This is the owner's loose answer on
     whether the events table is the only store. [data]
 
-22. Reading: platforms other than the self-hosted servers, YouTube, Plex
+23. Reading: platforms other than the self-hosted servers, YouTube, Plex
     and Spotify come to the media player after the first release, not in
     it. The rest of the media player answer is decisions 1207,
     1208 and 1522 to 1526.
     [a2ui], [packages]
 
-23. Reading: a device that is not yet registered may read the rooms
+24. Reading: a device that is not yet registered may read the rooms
     list (`rooms.list`, decision 1206) only once its code or invite is
     accepted, so a stranger on the network does not see the household's
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-24. Reading: a false wake counts at the time the summoner logs it (the
+25. Reading: a false wake counts at the time the summoner logs it (the
     `decided_at` of the summoning log row, when the wake is classified as
     false, a few seconds after the wake itself), not at the time of the
     wake. A wake at 23:59:58 that is classified at 00:00:04 counts for the
     next day. [wake word]
 
-25. Reading: stored request timelines are deleted after 30 days. The
+26. Reading: stored request timelines are deleted after 30 days. The
     owner chose a limit by age (decision 1326) and did not name the
     number of days. [voice]
 
 Admin pages: a member's own things (readings):
 
-26. Reading: a feature page in the admin panel is mainly for
+27. Reading: a feature page in the admin panel is mainly for
     configuration and for admin tasks, such as creating and managing
     wallpaper galleries. Content that belongs to people is not managed
     there; that happens through the clients. A feature page may show such
@@ -237,7 +243,7 @@ Admin pages: a member's own things (readings):
 
 Admin pages: people and devices (suggested answers and readings):
 
-27. Reading: the admin panel has no screen for a code from a signed-in
+28. Reading: the admin panel has no screen for a code from a signed-in
     device; the owner describes only codes an admin generates. Whether a
     client app shows a code from a signed-in device is a question for the
     client packages. The people and devices package proves
@@ -257,7 +263,7 @@ Admin pages: people and devices (suggested answers and readings):
 
 Desktop listening setting (suggested answers):
 
-28. What does the listening page show on a desktop without the
+29. What does the listening page show on a desktop without the
     GlobalShortcuts portal (COSMIC, Sway, older GNOME), where the person
     binds a command in the desktop's own settings? It is not drawn. For
     now the page shows the "could not be registered" banner.
@@ -269,7 +275,7 @@ Desktop listening setting (suggested answers):
 
 Typed turns and reply tags (reading):
 
-29. On a typed turn, is `[[listen]]` offered and acted on?
+30. On a typed turn, is `[[listen]]` offered and acted on?
     Reading: a tag is used only where the figure and the device support
     it; `[[listen]]` on a typed turn is offered only when the device can
     listen, and is otherwise not offered.
@@ -277,7 +283,7 @@ Typed turns and reply tags (reading):
 
 A layout that cannot be drawn (reading):
 
-29a. Reading: a device does not keep or announce a server-sent layout
+30a. Reading: a device does not keep or announce a server-sent layout
     whose shape is not valid A2UI, and when a kept layout fails to draw,
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
