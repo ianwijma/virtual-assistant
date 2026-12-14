@@ -87,11 +87,11 @@ pub fn write_to_system(_plain_text: &str, _html: Option<&str>) -> Result<(), Str
     Err("the system clipboard is not available here".to_owned())
 }
 
-/// Put an image, as PNG bytes, on the system clipboard.
+/// Put an image, as PNG or JPEG bytes, on the system clipboard.
 #[cfg(desktop)]
-pub fn write_image_to_system(png_bytes: &[u8]) -> Result<(), String> {
-    let (width, height, rgba) =
-        crate::clipboard_contents::rgba_from_png(png_bytes).map_err(|error| error.to_string())?;
+pub fn write_image_to_system(image_bytes: &[u8]) -> Result<(), String> {
+    let (width, height, rgba) = crate::clipboard_contents::rgba_from_image(image_bytes)
+        .map_err(|error| error.to_string())?;
     let signature = crate::clipboard_contents::sha256_hex(&rgba);
     let mut guard = lock(&SYSTEM_CLIPBOARD);
     if guard.is_none() {

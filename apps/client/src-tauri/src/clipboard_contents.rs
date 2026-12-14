@@ -178,6 +178,20 @@ pub fn rgba_from_png(png_bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), PortEr
     Ok((width, height, rgba))
 }
 
+/// The width, height and 8-bit RGBA pixels of a PNG or JPEG file, which are the two
+/// formats the desktop can paste.
+pub fn rgba_from_image(image_bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), PortError> {
+    if image_bytes.starts_with(b"\x89PNG") {
+        return rgba_from_png(image_bytes);
+    }
+    let decoded = image::load_from_memory_with_format(image_bytes, image::ImageFormat::Jpeg)
+        .map_err(png_error)?
+        .into_rgba8();
+    let width = usize::try_from(decoded.width()).map_err(png_error)?;
+    let height = usize::try_from(decoded.height()).map_err(png_error)?;
+    Ok((width, height, decoded.into_raw()))
+}
+
 /// An image the system clipboard held, as a PNG.
 pub fn captured_image(
     width: usize,
@@ -355,4 +369,21 @@ pub async fn paste<C: SystemClipboard + Sync + ?Sized>(
     std::fs::copy(&path, &pasted)
         .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
     system_clipboard.write_files(&[pasted])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_jpeg_image_is_decoded_for_pasting() {
+        let mut jpeg_bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg_bytes)
+            .encode(&[200; 8 * 4 * 3], 8, 4, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let (width, height, rgba) = rgba_from_image(&jpeg_bytes).unwrap();
+        assert_eq!((width, height, rgba.len()), (8, 4, 8 * 4 * 4));
+        let png_bytes = png_from_rgba(2, 1, &[1, 2, 3, 255, 4, 5, 6, 255]).unwrap();
+        assert_eq!(rgba_from_image(&png_bytes).unwrap().0, 2);
+    }
 }
