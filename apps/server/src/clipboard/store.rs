@@ -87,8 +87,12 @@ impl SqliteClipboardStore {
                 serde_json::to_value(&copied).map_err(|e| PortError::other(e.to_string()))?;
         }
         if event.kind == CLIPBOARD_SENT
-            && let Ok(sent) = serde_json::from_value::<ClipboardSent>(event.data.clone())
+            && let Ok(mut sent) = serde_json::from_value::<ClipboardSent>(event.data.clone())
         {
+            // The sender does not say who it is: the connection does.
+            sent.sending_device_id = sender.cloned();
+            event.data =
+                serde_json::to_value(&sent).map_err(|e| PortError::other(e.to_string()))?;
             // Looked up before the database is entered: the devices may use it too.
             let target = self.devices.access(&sent.to_device_id)?;
             let fits = match (log, target) {
