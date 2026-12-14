@@ -123,7 +123,7 @@ impl SqliteClipboardStore {
         let query = query.trim();
         let columns = "i.clipboard_item_id, i.content_kind, i.plain_text, i.cleaned_html,
                        i.source_app_name, i.source_device_id, i.copied_at,
-                       p.clipboard_item_id IS NOT NULL";
+                       p.clipboard_item_id IS NOT NULL, i.from_password_manager";
         let from = "FROM clipboard_items i
                     LEFT JOIN clipboard_item_pins p ON p.clipboard_item_id = i.clipboard_item_id";
         let order = "ORDER BY i.copied_at DESC, i.rowid DESC LIMIT ?3";
@@ -297,6 +297,7 @@ fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardItemSummary
         source_device_id: DeviceId(row.get(5)?),
         copied_at: Timestamp(row.get(6)?),
         pinned: row.get(7)?,
+        from_password_manager: row.get(8)?,
     })
 }
 
