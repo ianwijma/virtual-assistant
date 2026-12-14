@@ -387,26 +387,27 @@ impl DeviceStore {
         staged: Option<&StagedContentFile>,
     ) -> Result<bool, PortError> {
         let kept = (|| {
-            let connection = self.lock()?;
+            let mut connection = self.lock()?;
             if self.reset_generation() != generation {
                 return Ok(false);
             }
+            // The row and its local-only marker are one transaction: a failure between
+            // them would leave a row that cannot be pasted.
+            let transaction = connection.transaction().map_err(port_error)?;
+            insert_item(&transaction, item)?;
+            transaction
+                .execute(
+                    "INSERT OR IGNORE INTO device_clipboard_local_only_items
+                         (clipboard_item_id) VALUES (?1)",
+                    params![item.clipboard_item_id],
+                )
+                .map_err(port_error)?;
             publish_staged(staged)?;
-            let inserted = insert_item(&connection, item).and_then(|()| {
-                connection
-                    .execute(
-                        "INSERT OR IGNORE INTO device_clipboard_local_only_items
-                             (clipboard_item_id) VALUES (?1)",
-                        params![item.clipboard_item_id],
-                    )
-                    .map(|_| ())
-                    .map_err(port_error)
-            });
-            if let Err(error) = inserted {
+            if let Err(error) = transaction.commit() {
                 if let Some((_, final_path)) = staged {
                     let _ = std::fs::remove_file(final_path);
                 }
-                return Err(error);
+                return Err(port_error(error));
             }
             Ok(true)
         })();
