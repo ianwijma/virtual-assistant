@@ -68,31 +68,7 @@ impl SqliteAuditLog {
 
     /// Add an entry. Returns its id.
     pub fn record(&self, entry: &SettingChangeEntry) -> Result<i64, PortError> {
-        let (scope, owner_key) = owner_columns(&entry.owner);
-        self.db.with(|connection| {
-            connection.execute(
-                "INSERT INTO setting_changes \
-                 (change_id, changed_by_person_id, changed_from_device_id, changed_at, \
-                  setting_scope, owner_key, setting_key, old_value_json, new_value_json, \
-                  undoable, not_undoable_reason, undoes_setting_change_id) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![
-                    entry.change.0,
-                    entry.changed_by.as_ref().map(|p| &p.0),
-                    entry.changed_from_device.as_ref().map(|d| &d.0),
-                    entry.changed_at.0,
-                    scope,
-                    owner_key,
-                    entry.setting_key,
-                    entry.old_value.as_ref().map(Value::to_string),
-                    entry.new_value.to_string(),
-                    entry.undoable,
-                    entry.not_undoable_reason,
-                    entry.undoes,
-                ],
-            )?;
-            Ok(connection.last_insert_rowid())
-        })
+        self.db.with(|connection| record_in(connection, entry))
     }
 
     /// One entry.
@@ -157,6 +133,36 @@ fn json_column(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<Optio
     let text: Option<String> = row.get(column)?;
     text.map(|text| serde_json::from_str(&text).map_err(|error| bad(column, error.to_string())))
         .transpose()
+}
+
+/// Add an entry inside the caller's connection or transaction. Returns its id.
+pub fn record_in(
+    connection: &rusqlite::Connection,
+    entry: &SettingChangeEntry,
+) -> rusqlite::Result<i64> {
+    let (scope, owner_key) = owner_columns(&entry.owner);
+    connection.execute(
+        "INSERT INTO setting_changes \
+         (change_id, changed_by_person_id, changed_from_device_id, changed_at, \
+          setting_scope, owner_key, setting_key, old_value_json, new_value_json, \
+          undoable, not_undoable_reason, undoes_setting_change_id) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        params![
+            entry.change.0,
+            entry.changed_by.as_ref().map(|p| &p.0),
+            entry.changed_from_device.as_ref().map(|d| &d.0),
+            entry.changed_at.0,
+            scope,
+            owner_key,
+            entry.setting_key,
+            entry.old_value.as_ref().map(Value::to_string),
+            entry.new_value.to_string(),
+            entry.undoable,
+            entry.not_undoable_reason,
+            entry.undoes,
+        ],
+    )?;
+    Ok(connection.last_insert_rowid())
 }
 
 fn row_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<SettingChangeEntry> {
