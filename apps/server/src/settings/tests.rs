@@ -519,7 +519,18 @@ fn an_unknown_setting_or_a_wrong_value_is_invalid_and_stores_nothing() {
 #[test]
 fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
     block_on(async {
-        let (service, _db, actor) = admin_service();
+        let (service, db, actor) = admin_service();
+        // The wallpaper setting names a gallery, which has to exist.
+        db.with(|connection| {
+            connection
+                .execute(
+                    "INSERT INTO wallpaper_galleries (gallery_id, gallery_name, created_at) \
+                     VALUES ('sample', 'Sample', 0)",
+                    [],
+                )
+                .map(|_| ())
+        })
+        .unwrap();
         for setting in SETTINGS {
             for scope in setting.scopes {
                 let owner = match scope {

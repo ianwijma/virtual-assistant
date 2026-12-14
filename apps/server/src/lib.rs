@@ -13,6 +13,7 @@ pub mod db;
 pub mod enrolment;
 pub mod feedback;
 pub mod figures;
+pub mod glance;
 pub mod harness;
 pub mod identity;
 pub mod layouts;
@@ -28,6 +29,7 @@ pub mod timers;
 pub mod tls;
 pub mod vault;
 pub mod voice;
+pub mod wallpapers;
 
 mod calendar;
 mod files;

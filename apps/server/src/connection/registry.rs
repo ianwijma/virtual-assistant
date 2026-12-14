@@ -54,6 +54,8 @@ struct Entry {
     device: Option<DeviceId>,
     /// The `Host` the connection was opened to, such as `heem.local` or `192.168.1.5:8443`.
     host: Option<String>,
+    /// Whether this connection announced an idle screen.
+    idle_screen: bool,
     commands: UnboundedSender<Command>,
 }
 
@@ -78,6 +80,7 @@ impl Registry {
             Entry {
                 device: None,
                 host: None,
+                idle_screen: false,
                 commands,
             },
         );
@@ -142,6 +145,31 @@ impl Registry {
             .values()
             .filter_map(|entry| entry.device.clone())
             .collect()
+    }
+
+    /// Say whether a connection announced an idle screen.
+    pub fn set_idle_screen(&self, connection: ConnectionId, idle_screen: bool) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.idle_screen = idle_screen;
+        }
+    }
+
+    /// The live device connections that announced an idle screen, with their device.
+    pub fn idle_screen_connections(&self) -> Vec<(ConnectionId, DeviceId)> {
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, entry)| entry.idle_screen)
+            .filter_map(|(id, entry)| entry.device.clone().map(|device| (*id, device)))
+            .collect()
+    }
+
+    /// Send an envelope to one connection.
+    pub fn send_to_connection(&self, connection: ConnectionId, envelope: Envelope) {
+        if let Some(entry) = self.entries.lock().unwrap().get(&connection) {
+            let _ = entry.commands.send(Command::Send(envelope));
+        }
     }
 
     /// End every live connection of a device.
