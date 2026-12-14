@@ -302,6 +302,7 @@ fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardItemSummary
         copied_at: Timestamp(row.get(6)?),
         pinned: row.get(7)?,
         from_password_manager: row.get(8)?,
+        local_only: false,
     })
 }
 
