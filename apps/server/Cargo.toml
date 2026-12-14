@@ -20,7 +20,6 @@ heem-protocol = { workspace = true }
 heem-voice = { workspace = true }
 hostname = { workspace = true }
 if-addrs = { workspace = true }
-image = { workspace = true }
 include_dir = { workspace = true }
 jiff = { workspace = true }
 lettre = { workspace = true }

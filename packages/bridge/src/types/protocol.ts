@@ -3016,7 +3016,7 @@ picture_id: PictureId,
  */
 added_by: PersonId, 
 /**
- * The HTTP path to download the scaled picture from.
+ * The HTTP path to download the picture from.
  */
 picture_path: string, };
 
@@ -3072,7 +3072,7 @@ export type DeviceWallpaperPicture = {
  */
 picture_id: PictureId, 
 /**
- * The HTTP path to download the scaled picture from.
+ * The HTTP path to download the picture from.
  */
 picture_path: string, };
 
@@ -3196,7 +3196,7 @@ picture_id: PictureId,
  */
 gallery_id: GalleryId, 
 /**
- * The HTTP path to download the scaled picture from.
+ * The HTTP path to download the picture from.
  */
 picture_path: string, 
 /**

@@ -37,7 +37,7 @@ pub struct WallpaperPicture {
     pub picture_id: PictureId,
     /// The person who added it.
     pub added_by: PersonId,
-    /// The HTTP path to download the scaled picture from.
+    /// The HTTP path to download the picture from.
     pub picture_path: String,
 }
 
@@ -203,7 +203,7 @@ pub struct WallpaperPictureAdded {
 pub struct DeviceWallpaperPicture {
     /// The picture's id.
     pub picture_id: PictureId,
-    /// The HTTP path to download the scaled picture from.
+    /// The HTTP path to download the picture from.
     pub picture_path: String,
 }
 
@@ -272,7 +272,7 @@ pub struct GalleryPictureAddedEvent {
     pub picture_id: PictureId,
     /// The gallery it was added to.
     pub gallery_id: GalleryId,
-    /// The HTTP path to download the scaled picture from.
+    /// The HTTP path to download the picture from.
     pub picture_path: String,
     /// The person who added it.
     pub added_by: PersonId,

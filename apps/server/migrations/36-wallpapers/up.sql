@@ -17,13 +17,12 @@ CREATE TABLE wallpaper_pictures (
     -- The picture's opaque id, made by the server.
     picture_id TEXT PRIMARY KEY,
     gallery_id TEXT NOT NULL REFERENCES wallpaper_galleries (gallery_id) ON DELETE CASCADE,
-    -- The name of the scaled copy in the wallpapers folder of the data folder.
+    -- The name of the file, as uploaded, in the wallpapers folder of the data folder.
     file_name TEXT NOT NULL,
+    -- The type of the picture: `image/jpeg`, `image/png` or `image/webp`.
+    media_type TEXT NOT NULL,
     -- The person who added it. Not a reference: the picture stays if the person goes.
     added_by_person_id TEXT NOT NULL,
-    -- The size of the scaled copy, in pixels.
-    width_px INTEGER NOT NULL,
-    height_px INTEGER NOT NULL,
     -- When it was added, in milliseconds since 1970. With the id, this is the order shown.
     added_at INTEGER NOT NULL
 );

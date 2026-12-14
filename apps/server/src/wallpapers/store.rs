@@ -22,8 +22,10 @@ pub struct GalleryRow {
 pub struct PictureRow {
     pub picture_id: PictureId,
     pub gallery_id: GalleryId,
-    /// The name of the scaled copy in the wallpapers folder.
+    /// The name of the file in the wallpapers folder.
     pub file_name: String,
+    /// The type of the picture: `image/jpeg`, `image/png` or `image/webp`.
+    pub media_type: String,
     pub added_by: PersonId,
 }
 
@@ -34,7 +36,7 @@ pub struct WallpaperStore {
 }
 
 const GALLERY_COLUMNS: &str = "gallery_id, gallery_name, change_every_minutes, members_may_add";
-const PICTURE_COLUMNS: &str = "picture_id, gallery_id, file_name, added_by_person_id";
+const PICTURE_COLUMNS: &str = "picture_id, gallery_id, file_name, media_type, added_by_person_id";
 
 fn gallery_from_row(row: &Row<'_>) -> rusqlite::Result<GalleryRow> {
     Ok(GalleryRow {
@@ -50,7 +52,8 @@ fn picture_from_row(row: &Row<'_>) -> rusqlite::Result<PictureRow> {
         picture_id: PictureId(row.get(0)?),
         gallery_id: GalleryId(row.get(1)?),
         file_name: row.get(2)?,
-        added_by: PersonId(row.get(3)?),
+        media_type: row.get(3)?,
+        added_by: PersonId(row.get(4)?),
     })
 }
 
@@ -190,13 +193,10 @@ impl WallpaperStore {
         })
     }
 
-    /// Add a picture, and log the event in the same transaction. The size is that of the
-    /// scaled copy.
+    /// Add a picture, and log the event in the same transaction.
     pub fn insert_picture(
         &self,
         row: &PictureRow,
-        width_px: u32,
-        height_px: u32,
         added_at: Timestamp,
         event: &NewEvent,
     ) -> Result<(), PortError> {
@@ -204,15 +204,14 @@ impl WallpaperStore {
             let tx = c.transaction()?;
             tx.execute(
                 "INSERT INTO wallpaper_pictures
-                     (picture_id, gallery_id, file_name, added_by_person_id, width_px, height_px, added_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                     (picture_id, gallery_id, file_name, media_type, added_by_person_id, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     row.picture_id.0,
                     row.gallery_id.0,
                     row.file_name,
+                    row.media_type,
                     row.added_by.0,
-                    width_px,
-                    height_px,
                     added_at.0
                 ],
             )?;

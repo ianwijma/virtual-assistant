@@ -4,8 +4,6 @@
 
 mod common;
 
-use std::io::Cursor;
-
 use common::client::TestClient;
 use common::{SmtpSink, https_request, start_server};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged, SettingOwner};
@@ -19,15 +17,9 @@ use heem_protocol::wallpapers::{
     WallpaperAssign, WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead,
     WallpaperGallerySave, WallpaperGallerySaved, WallpaperPictureAdded, wallpaper_upload_path,
 };
-use image::{ImageFormat, RgbImage};
 
-fn png(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = Cursor::new(Vec::new());
-    RgbImage::new(width, height)
-        .write_to(&mut bytes, ImageFormat::Png)
-        .unwrap();
-    bytes.into_inner()
-}
+/// The start of a PNG file. The server keeps the bytes as they are and never decodes them.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x40\0\0\0\x40\x08\x02\0\0\0";
 
 #[tokio::test]
 async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_time() {
@@ -77,14 +69,25 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
     let bearer = format!("Bearer {}", granted.credential.0);
     let upload_path = wallpaper_upload_path(&saved.gallery_id);
     let mut added = Vec::new();
-    for (width, height) in [(4000, 3000), (800, 600)] {
+    // A type that is not JPEG, PNG or WebP is refused.
+    let refused = https_request(
+        &server,
+        &ca,
+        "POST",
+        &upload_path,
+        &[("Authorization", &bearer), ("Content-Type", "image/gif")],
+        PNG,
+    )
+    .await;
+    assert_eq!(refused.status, 415);
+    for _ in 0..2 {
         let response = https_request(
             &server,
             &ca,
             "POST",
             &upload_path,
-            &[("Authorization", &bearer)],
-            &png(width, height),
+            &[("Authorization", &bearer), ("Content-Type", "image/png")],
+            PNG,
         )
         .await;
         assert_eq!(response.status, 200);
@@ -92,7 +95,7 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
         added.push(body.picture);
     }
 
-    // The scaled copy comes back as a JPEG that fits inside 2560 pixels.
+    // The picture comes back byte for byte, with its content type.
     let download = https_request(
         &server,
         &ca,
@@ -103,9 +106,13 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
     )
     .await;
     assert_eq!(download.status, 200);
-    let scaled = image::load_from_memory_with_format(&download.body_bytes, ImageFormat::Jpeg)
-        .expect("a JPEG");
-    assert_eq!((scaled.width(), scaled.height()), (2560, 1920));
+    assert_eq!(download.body_bytes, PNG);
+    assert!(
+        download
+            .headers
+            .to_ascii_lowercase()
+            .contains("content-type: image/png")
+    );
     // A picture needs a credential.
     let anonymous = https_request(&server, &ca, "GET", &added[0].picture_path, &[], &[]).await;
     assert_eq!(anonymous.status, 401);

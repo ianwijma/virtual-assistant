@@ -40,13 +40,22 @@ pub async fn post_picture(
     let Some(credential) = bearer(&headers).map(str::to_string) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    // Decoding and scaling a large picture takes a while: off the async threads.
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    // Writing a large picture takes a while: off the async threads.
     let added = tokio::task::spawn_blocking(move || {
         let actor = service
             .actor_of_credential(&credential)
             .map_err(AddError::Server)?
             .ok_or(AddError::Forbidden)?;
-        service.add_picture(&actor, &GalleryId(gallery_id), &body)
+        service.add_picture(
+            &actor,
+            &GalleryId(gallery_id),
+            content_type.as_deref(),
+            &body,
+        )
     })
     .await;
     match added {
@@ -62,13 +71,12 @@ pub async fn post_picture(
         Ok(Err(AddError::Forbidden)) => StatusCode::FORBIDDEN.into_response(),
         Ok(Err(AddError::TooLarge)) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
         Ok(Err(AddError::Unsupported)) => StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response(),
-        Ok(Err(AddError::Unreadable)) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         Ok(Err(AddError::Server(error))) => server_error(error).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
-/// `GET /wallpapers/pictures/{picture_id}`: the scaled picture, for any signed-in device.
+/// `GET /wallpapers/pictures/{picture_id}`: the picture as uploaded, for any signed-in device.
 pub async fn get_picture(
     State(state): State<AppState>,
     Path(picture_id): Path<String>,
@@ -83,11 +91,10 @@ pub async fn get_picture(
         Err(error) => return server_error(error).into_response(),
     }
     match state.wallpapers.picture_file(&PictureId(picture_id)) {
-        Ok(Some(bytes)) => (
-            [(CONTENT_TYPE, HeaderValue::from_static("image/jpeg"))],
-            bytes,
-        )
-            .into_response(),
+        Ok(Some((media_type, bytes))) => match HeaderValue::from_str(&media_type) {
+            Ok(media_type) => ([(CONTENT_TYPE, media_type)], bytes).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        },
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(error) => server_error(error).into_response(),
     }

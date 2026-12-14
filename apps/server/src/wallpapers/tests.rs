@@ -17,10 +17,9 @@ use heem_protocol::signin::DeviceKind;
 use heem_protocol::wallpapers::{
     WallpaperAssign, WallpaperGalleryRemove, WallpaperGallerySave, WallpaperPictureRemove,
 };
-use image::{ImageFormat, RgbImage};
 
+use super::WallpaperService;
 use super::service::AddError;
-use super::{ScaleError, WallpaperService, scale_picture};
 use crate::access_log::AccessLog;
 use crate::connection::Registry;
 use crate::db::Database;
@@ -39,13 +38,9 @@ struct World {
     _folder: tempfile::TempDir,
 }
 
-fn png(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    RgbImage::new(width, height)
-        .write_to(&mut bytes, ImageFormat::Png)
-        .unwrap();
-    bytes.into_inner()
-}
+/// The start of a PNG file. The server keeps the bytes as they are and never decodes them.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x40\0\0\0\x40\x08\x02\0\0\0";
+const PNG_TYPE: Option<&str> = Some("image/png");
 
 fn world() -> World {
     let db = Database::open_in_memory().unwrap();
@@ -149,19 +144,25 @@ impl World {
 }
 
 #[test]
-fn a_large_png_is_scaled_to_fit_and_kept_as_jpeg() {
-    let scaled = scale_picture(&png(4000, 3000)).unwrap();
-    assert_eq!((scaled.width_px, scaled.height_px), (2560, 1920));
-    assert_eq!(
-        image::guess_format(&scaled.jpeg_bytes).unwrap(),
-        ImageFormat::Jpeg
-    );
-    let small = scale_picture(&png(100, 50)).unwrap();
-    assert_eq!((small.width_px, small.height_px), (100, 50));
-    assert_eq!(
-        scale_picture(b"not a picture").unwrap_err(),
-        ScaleError::Unsupported
-    );
+fn a_picture_is_kept_as_uploaded_and_only_three_types_are_accepted() {
+    block_on(async {
+        let w = world();
+        let open = w.gallery("Open", true).await;
+        let added = w
+            .service
+            .add_picture(&w.admin, &open, Some("image/png; charset=binary"), PNG)
+            .unwrap();
+        let id = PictureId(added.picture_id.0);
+        let (media_type, bytes) = w.service.picture_file(&id).unwrap().unwrap();
+        assert_eq!(media_type, "image/png");
+        assert_eq!(bytes, PNG);
+        for refused in [None, Some("image/gif"), Some("text/plain")] {
+            assert!(matches!(
+                w.service.add_picture(&w.admin, &open, refused, PNG),
+                Err(AddError::Unsupported)
+            ));
+        }
+    });
 }
 
 #[test]
@@ -170,15 +171,23 @@ fn members_add_only_where_the_gallery_allows_and_guests_never() {
         let w = world();
         let closed = w.gallery("Closed", false).await;
         let open = w.gallery("Open", true).await;
-        let file = png(64, 64);
+        let file = PNG;
         assert!(matches!(
-            w.service.add_picture(&w.member, &closed, &file),
+            w.service.add_picture(&w.member, &closed, PNG_TYPE, file),
             Err(AddError::Forbidden)
         ));
-        assert!(w.service.add_picture(&w.member, &open, &file).is_ok());
-        assert!(w.service.add_picture(&w.admin, &closed, &file).is_ok());
+        assert!(
+            w.service
+                .add_picture(&w.member, &open, PNG_TYPE, file)
+                .is_ok()
+        );
+        assert!(
+            w.service
+                .add_picture(&w.admin, &closed, PNG_TYPE, file)
+                .is_ok()
+        );
         assert!(matches!(
-            w.service.add_picture(&w.guest, &open, &file),
+            w.service.add_picture(&w.guest, &open, PNG_TYPE, file),
             Err(AddError::Forbidden)
         ));
     });
@@ -189,11 +198,13 @@ fn a_member_removes_only_their_own_picture() {
     block_on(async {
         let w = world();
         let open = w.gallery("Open", true).await;
-        let file = png(64, 64);
-        let mine = w.service.add_picture(&w.member, &open, &file).unwrap();
+        let mine = w
+            .service
+            .add_picture(&w.member, &open, PNG_TYPE, PNG)
+            .unwrap();
         let theirs = w
             .service
-            .add_picture(&w.other_member, &open, &file)
+            .add_picture(&w.other_member, &open, PNG_TYPE, PNG)
             .unwrap();
         let pictures = |w: &World| {
             w.service.galleries().unwrap().galleries[0]
@@ -292,7 +303,7 @@ fn every_change_is_also_an_event_in_the_household_log() {
         let open = w.gallery("Open", true).await;
         let picture = w
             .service
-            .add_picture(&w.member, &open, &png(64, 64))
+            .add_picture(&w.member, &open, PNG_TYPE, PNG)
             .unwrap();
         w.send(
             &w.admin,

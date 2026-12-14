@@ -26,10 +26,10 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::scale::{ScaleError, scale_picture};
 use super::store::{GalleryRow, PictureRow, WallpaperStore};
 use crate::access_log::AccessLog;
 use crate::admin::permit::admin_only;
+use crate::admin::photos::extension_of;
 use crate::connection::Registry;
 use crate::db::Database;
 use crate::files::{create_private_dir, write_private_atomic};
@@ -49,10 +49,8 @@ pub enum AddError {
     Forbidden,
     /// The file is over 20 MB.
     TooLarge,
-    /// Not a JPEG, PNG or WebP file.
+    /// The content type is not `image/jpeg`, `image/png` or `image/webp`.
     Unsupported,
-    /// The file cannot be read as a picture.
-    Unreadable,
     /// The database or the disk failed.
     Server(PortError),
 }
@@ -71,7 +69,7 @@ pub struct WallpaperService {
     registry: Arc<Registry>,
     access_log: AccessLog,
     clock: Arc<dyn Clock>,
-    /// The folder of the scaled pictures.
+    /// The folder of the pictures.
     folder: PathBuf,
     ids: Mutex<MessageIds>,
 }
@@ -521,12 +519,14 @@ impl WallpaperService {
         let _ = std::fs::remove_file(self.folder.join(file_name));
     }
 
-    /// Add a picture to a gallery for this person. The file is scaled and kept as JPEG.
+    /// Add a picture to a gallery for this person. The file is kept as it was uploaded; its
+    /// type comes from the content type, as for a person's photo.
     /// Admins may add to every gallery, members where the gallery allows it, guests never.
     pub fn add_picture(
         &self,
         actor: &Actor,
         gallery_id: &GalleryId,
+        content_type: Option<&str>,
         bytes: &[u8],
     ) -> Result<WallpaperPicture, AddError> {
         let gallery = self.store.gallery(gallery_id)?.ok_or(AddError::NotFound)?;
@@ -542,19 +542,20 @@ impl WallpaperService {
         if bytes.len() > WALLPAPER_PICTURE_MAX_BYTES {
             return Err(AddError::TooLarge);
         }
-        let scaled = scale_picture(bytes).map_err(|error| match error {
-            ScaleError::Unsupported => AddError::Unsupported,
-            ScaleError::Unreadable => AddError::Unreadable,
-        })?;
+        let media_type = content_type
+            .map(|value| value.split(';').next().unwrap_or("").trim())
+            .unwrap_or_default();
+        let extension = extension_of(media_type).ok_or(AddError::Unsupported)?;
         let picture_id = PictureId(new_id());
-        let file_name = format!("{}.jpg", picture_id.0);
+        let file_name = format!("{}.{extension}", picture_id.0);
         create_private_dir(&self.folder)
-            .and_then(|()| write_private_atomic(&self.folder.join(&file_name), &scaled.jpeg_bytes))
+            .and_then(|()| write_private_atomic(&self.folder.join(&file_name), bytes))
             .map_err(|error| PortError::other(format!("wallpaper file: {error}")))?;
         let row = PictureRow {
             picture_id,
             gallery_id: gallery.gallery_id,
             file_name: file_name.clone(),
+            media_type: media_type.to_string(),
             added_by: person,
         };
         let picture = Self::picture_of(&row);
@@ -569,13 +570,7 @@ impl WallpaperService {
                 added_by: row.added_by.clone(),
             },
         );
-        if let Err(error) = self.store.insert_picture(
-            &row,
-            scaled.width_px,
-            scaled.height_px,
-            self.clock.now(),
-            &event,
-        ) {
+        if let Err(error) = self.store.insert_picture(&row, self.clock.now(), &event) {
             self.remove_file(&file_name);
             return Err(error.into());
         }
@@ -583,12 +578,17 @@ impl WallpaperService {
         Ok(picture)
     }
 
-    /// The scaled copy of a picture, as JPEG bytes.
-    pub fn picture_file(&self, picture_id: &PictureId) -> Result<Option<Vec<u8>>, PortError> {
+    /// A picture as uploaded: its media type and bytes.
+    pub fn picture_file(
+        &self,
+        picture_id: &PictureId,
+    ) -> Result<Option<(String, Vec<u8>)>, PortError> {
         let Some(row) = self.store.picture(picture_id)? else {
             return Ok(None);
         };
-        Ok(std::fs::read(self.folder.join(row.file_name)).ok())
+        Ok(std::fs::read(self.folder.join(row.file_name))
+            .ok()
+            .map(|bytes| (row.media_type, bytes)))
     }
 
     /// Who a device credential is, when it belongs to an active device.
