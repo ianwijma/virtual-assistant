@@ -1211,8 +1211,11 @@ impl Core for RelayCore {
             }
             return;
         }
-        // `device_copy.*` is answered by the host from the device's own copy.
-        if envelope.kind.starts_with("device_copy.") {
+        // `device_copy.*` and `clipboard.device_*` are answered by the host from the
+        // device's own copy.
+        if envelope.kind.starts_with("device_copy.")
+            || envelope.kind.starts_with("clipboard.device_")
+        {
             if let Some(host) = &self.device_copy
                 && let Some(reply) = host.answer(&envelope).await
             {

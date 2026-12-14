@@ -36,6 +36,9 @@ uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 
 # Android uses the system's own discovery API, not mdns-sd.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# The system clipboard: the history watcher reads it, and a paste writes it.
+# Not a member of the root workspace, so the version is given here.
+arboard = { version = "3.7.0", default-features = false }
 heem-voice = { path = "../../../crates/voice", features = ["device-sound"] }
 mdns-sd = { version = "0.22.1", default-features = false }
 tauri-plugin-global-shortcut = "2.4.1"
@@ -44,6 +47,7 @@ tauri-plugin-single-instance = "2.5.5"
 # The lock state of the computer is read from the system bus. Wayland has no
 # global keys for an app, so push-to-talk asks the GlobalShortcuts portal.
 [target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
 ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
 dbus = "0.9.12"
 

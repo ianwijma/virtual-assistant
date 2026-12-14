@@ -28,6 +28,7 @@ use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
+use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
 use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
@@ -85,7 +86,9 @@ pub struct AppState {
     /// The event logs, as the connections read and write them.
     pub event_log: Arc<TimersEventLog>,
     /// How far each device has read each log.
-    pub positions: Arc<ListsEventLog>,
+    pub positions: Arc<ClipboardEventLog<ListsEventLog>>,
+    /// The copy history search and its retention setting.
+    pub clipboard: Arc<ClipboardService>,
     /// Timers, alarms and reminders.
     pub timers: Arc<TimerService>,
     /// The lists, as the assistant's tools use them.
@@ -167,7 +170,16 @@ impl AppState {
         let lists =
             Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
         lists.create_household_shopping()?;
-        let positions = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let lists_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let clipboard_store = Arc::new(SqliteClipboardStore::new(
+            database.clone(),
+            Arc::new(identity.clone()),
+            clock.clone(),
+        ));
+        let clipboard = Arc::new(
+            ClipboardService::new(clipboard_store.clone()).with_connections(connections.clone()),
+        );
+        let positions = Arc::new(ClipboardEventLog::new(lists_log, clipboard_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
         let notification_calendar = Arc::new(HouseholdCalendar::new());
         let directory = Arc::new(TableDirectory::new(database.clone()));
@@ -283,6 +295,7 @@ impl AppState {
             connections.clone(),
         ));
         admin.set_timers(timers.clone());
+        admin.set_clipboard(clipboard.clone());
         let wallpapers = Arc::new(WallpaperService::new(
             database.clone(),
             identity.clone(),
@@ -361,6 +374,7 @@ impl AppState {
             connections,
             event_log,
             positions,
+            clipboard,
             timers,
             lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),

@@ -51,6 +51,7 @@ use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_protocol::admin::SettingOwner;
+use heem_protocol::clipboard::CLIPBOARD_EVENT_PREFIX;
 use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
     DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
@@ -71,6 +72,7 @@ use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
+use crate::device_clipboard;
 use crate::device_lists;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
@@ -852,6 +854,12 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
+        if let Some(done) = device_clipboard::answer(&self.store, &self.sync, message).await {
+            return match done {
+                Ok(reply) => reply,
+                Err(error) => read_failed(&error),
+            };
+        }
         if let Some(Ok(read)) = message.decode::<DeviceLayoutRead>() {
             return match self.layouts.current(&read.screen) {
                 Some(layout) => DeviceCopyReply::of(&DeviceLayout {
@@ -920,6 +928,14 @@ impl DeviceCopyHost for DeviceCopy {
                     Ok(false) => {}
                     Err(error) => eprintln!("heem: could not fold the lists: {error}"),
                 }
+            }
+            if saved
+                .events
+                .iter()
+                .any(|event| event.kind.starts_with(CLIPBOARD_EVENT_PREFIX))
+                && let Err(error) = device_clipboard::fold_saved(&self.store, &self.sync).await
+            {
+                eprintln!("heem: could not fold the clipboard: {error}");
             }
         }
     }

@@ -1,6 +1,7 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+pub mod clipboard;
 mod delivered_notifications;
 mod figure_packages;
 mod held_screen_layouts;
@@ -498,6 +499,10 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         // Private lists belong to the person who signed in.
         "list_items",
         "lists",
+        // The copy history is the person's: pins go before their items.
+        "device_clipboard_applied_positions",
+        "device_clipboard_item_pins",
+        "device_clipboard_items",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])

@@ -6,6 +6,8 @@
 //! answers by rules stands in for screenshot walks (`HEEM_CLIENT_WALK`) and
 //! for `HEEM_CLIENT_FAKE=1`.
 
+mod clipboard_watch;
+mod device_clipboard;
 mod device_copy;
 mod device_lists;
 #[cfg(desktop)]
@@ -169,6 +171,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         timers::start(app.handle(), store.clone(), timers_notice.clone())?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
+        // What is copied is kept in the history while a person is signed in.
+        clipboard_watch::start(store.clone());
     }
     #[cfg(not(desktop))]
     drop(store);

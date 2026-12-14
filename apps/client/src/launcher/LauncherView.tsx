@@ -26,6 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ClipboardLauncherView } from "../clipboard/ClipboardLauncherView";
 import {
   acknowledgeAction,
   sendActed,
@@ -101,6 +102,10 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
     { keys: "Esc", label: "Back" },
   ],
   timers: [{ keys: "Esc", label: "Back" }],
+  clipboard: [
+    { keys: enterHint, label: "Paste" },
+    { keys: "Esc", label: "Back" },
+  ],
   notification: [
     { keys: ["Ctrl", "D"], label: "Done" },
     { keys: ["Ctrl", "L"], label: "Later" },
@@ -112,6 +117,7 @@ const placeholders: Record<View, string> = {
   home: "Search commands and views",
   notifications: "Search notifications",
   timers: "Search timers",
+  clipboard: "Search the clipboard",
   notification: "Search notifications",
 };
 
@@ -304,6 +310,7 @@ export function LauncherView({
   // A chip and a tile of the sheet open an area the same way.
   const openAreaKey = (key: string) => {
     if (key === "settings") onOpenSettings();
+    else if (key === "clipboard") showView("clipboard");
     else onOpenArea(key);
   };
 
@@ -621,7 +628,8 @@ export function LauncherView({
       }
       return;
     }
-    if (!inLine) return;
+    // The clipboard view owns the arrow keys and Enter itself.
+    if (!inLine || view === "clipboard") return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const at = flat.findIndex((entry) => entry.row.id === currentId);
@@ -702,6 +710,15 @@ export function LauncherView({
           <p className="type-body text-text-2">This notification is gone.</p>
         )}
       </div>
+    );
+  } else if (view === "clipboard") {
+    body = (
+      <ClipboardLauncherView
+        bridge={bridge}
+        query={query}
+        active={active}
+        onPasted={onClose}
+      />
     );
   } else {
     body = (
