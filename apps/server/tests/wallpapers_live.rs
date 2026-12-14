@@ -20,6 +20,8 @@ use heem_protocol::wallpapers::{
 
 /// The start of a PNG file. The server keeps the bytes as they are and never decodes them.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x40\0\0\0\x40\x08\x02\0\0\0";
+/// A second picture, with other bytes.
+const PNG_OTHER: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x20\0\0\0\x20\x08\x02\0\0\0";
 
 #[tokio::test]
 async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_time() {
@@ -80,14 +82,25 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
     )
     .await;
     assert_eq!(refused.status, 415);
-    for _ in 0..2 {
+    // An empty body is refused.
+    let empty = https_request(
+        &server,
+        &ca,
+        "POST",
+        &upload_path,
+        &[("Authorization", &bearer), ("Content-Type", "image/png")],
+        &[],
+    )
+    .await;
+    assert_eq!(empty.status, 400);
+    for file in [PNG, PNG_OTHER] {
         let response = https_request(
             &server,
             &ca,
             "POST",
             &upload_path,
             &[("Authorization", &bearer), ("Content-Type", "image/png")],
-            PNG,
+            file,
         )
         .await;
         assert_eq!(response.status, 200);
@@ -155,6 +168,23 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
     };
     assert_eq!(gallery.gallery_id, saved.gallery_id);
     assert_eq!(gallery.change_every_minutes, 1);
+
+    // The device downloads both pictures with its own credential, from the paths it got
+    // through the household log, and they are the bytes that were uploaded.
+    let device_bearer = format!("Bearer {}", device_granted.credential.0);
+    for (picture, uploaded) in gallery.pictures.iter().zip([PNG, PNG_OTHER]) {
+        let download = https_request(
+            &server,
+            &ca,
+            "GET",
+            &picture.picture_path,
+            &[("Authorization", &device_bearer)],
+            &[],
+        )
+        .await;
+        assert_eq!(download.status, 200);
+        assert_eq!(download.body_bytes, uploaded);
+    }
 
     // Its rotation shows the first picture and changes to the second after a minute.
     let ids = gallery

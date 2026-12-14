@@ -19,7 +19,10 @@ use heem_protocol::wallpapers::{
 };
 
 use super::WallpaperService;
-use super::service::AddError;
+use heem_core::settings::SettingOwner;
+
+use super::service::{AddError, may_add};
+use super::store::GalleryRow;
 use crate::access_log::AccessLog;
 use crate::connection::Registry;
 use crate::db::Database;
@@ -34,6 +37,7 @@ struct World {
     other_member: Actor,
     guest: Actor,
     db: Database,
+    settings: Arc<SettingsService>,
     event_log: Arc<crate::db::event_log::SqliteEventLog>,
     _folder: tempfile::TempDir,
 }
@@ -62,7 +66,7 @@ fn world() -> World {
     let service = WallpaperService::new(
         db.clone(),
         identity.clone(),
-        settings,
+        settings.clone(),
         Arc::new(Registry::new()),
         AccessLog::new(db, clock.clone()),
         clock,
@@ -95,6 +99,7 @@ fn world() -> World {
         service,
         identity,
         db: db_handle,
+        settings,
         event_log,
         _folder: folder,
     }
@@ -162,6 +167,95 @@ fn a_picture_is_kept_as_uploaded_and_only_three_types_are_accepted() {
                 Err(AddError::Unsupported)
             ));
         }
+    });
+}
+
+#[test]
+fn an_empty_upload_is_refused() {
+    block_on(async {
+        let w = world();
+        let open = w.gallery("Open", true).await;
+        assert!(matches!(
+            w.service.add_picture(&w.admin, &open, PNG_TYPE, b""),
+            Err(AddError::Empty)
+        ));
+        assert!(
+            w.service.galleries().unwrap().galleries[0]
+                .pictures
+                .is_empty()
+        );
+    });
+}
+
+#[test]
+fn the_permission_to_add_is_judged_on_the_gallery_as_it_is_at_the_insert() {
+    let gallery = |members_may_add| GalleryRow {
+        gallery_id: GalleryId("g".to_string()),
+        gallery_name: "g".to_string(),
+        change_every_minutes: 5,
+        members_may_add,
+    };
+    use heem_core::ports::permission::Role as CheckRole;
+    assert!(may_add(Some(CheckRole::Member), Some(&gallery(true))));
+    // Closed to members since the first check.
+    assert!(!may_add(Some(CheckRole::Member), Some(&gallery(false))));
+    // Removed since the first check.
+    assert!(!may_add(Some(CheckRole::Admin), None));
+    assert!(may_add(Some(CheckRole::Admin), Some(&gallery(false))));
+    assert!(!may_add(None, Some(&gallery(true))));
+}
+
+#[test]
+fn removing_a_gallery_clears_what_points_at_it_and_a_missing_gallery_counts_as_none() {
+    block_on(async {
+        let w = world();
+        let for_all = w.gallery("All", false).await;
+        let for_kitchen = w.gallery("Kitchen", false).await;
+        let kitchen = w.household_device("kitchen");
+        for (gallery, device) in [(&for_all, None), (&for_kitchen, Some(kitchen.clone()))] {
+            w.send(
+                &w.admin,
+                &WallpaperAssign {
+                    gallery_id: Some(gallery.clone()),
+                    device_id: device,
+                },
+            )
+            .await;
+        }
+        let device_owner = SettingOwner::Device(kitchen.clone());
+        let value = |owner: &SettingOwner| {
+            w.settings
+                .values()
+                .value(owner, "wallpaper_gallery_id")
+                .unwrap()
+        };
+        w.send(
+            &w.admin,
+            &WallpaperGalleryRemove {
+                gallery_id: for_kitchen.clone(),
+            },
+        )
+        .await;
+        assert_eq!(value(&device_owner), None);
+        assert!(value(&SettingOwner::Household).is_some());
+        assert!(
+            household_events(&w)
+                .iter()
+                .any(|kind| kind == "setting.changed")
+        );
+        // An undo, or any other path, may put a gallery that is gone back on the device.
+        w.settings
+            .values()
+            .put_value(
+                &device_owner,
+                "wallpaper_gallery_id",
+                &serde_json::json!(for_kitchen.0),
+            )
+            .unwrap();
+        let listed = w.service.galleries().unwrap();
+        assert_eq!(listed.galleries.len(), 1);
+        assert!(listed.galleries[0].assigned_device_ids.is_empty());
+        assert!(listed.galleries[0].assigned_to_all_household_devices);
     });
 }
 
@@ -342,7 +436,7 @@ fn a_gallery_event_pushed_by_a_device_is_refused() {
         let device = DeviceId("admin-phone".to_string());
         for event in [
             pushed("gallery.saved", Some("gallery:g1")),
-            pushed("other.kind", Some("gallery_picture:p1")),
+            pushed("other.kind", Some("gallery:picture:p1")),
         ] {
             let result = log
                 .append_from(&device, &LogId::Household, event)

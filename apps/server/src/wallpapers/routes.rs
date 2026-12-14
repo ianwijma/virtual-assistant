@@ -69,6 +69,7 @@ pub async fn post_picture(
         },
         Ok(Err(AddError::NotFound)) => StatusCode::NOT_FOUND.into_response(),
         Ok(Err(AddError::Forbidden)) => StatusCode::FORBIDDEN.into_response(),
+        Ok(Err(AddError::Empty)) => StatusCode::BAD_REQUEST.into_response(),
         Ok(Err(AddError::TooLarge)) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
         Ok(Err(AddError::Unsupported)) => StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response(),
         Ok(Err(AddError::Server(error))) => server_error(error).into_response(),

@@ -142,15 +142,18 @@ impl WallpaperStore {
     }
 
     /// Remove a gallery with its pictures, and log the event in the same transaction.
-    /// Gives the file names of the pictures.
+    /// Gives the file names of the pictures. `in_transaction` runs first, in the same
+    /// transaction: when anything fails, none of it is kept.
     pub fn delete_gallery(
         &self,
         id: &GalleryId,
         at: Timestamp,
         event: &NewEvent,
+        in_transaction: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
     ) -> Result<Vec<String>, PortError> {
         self.db.with(|c| {
             let tx = c.transaction()?;
+            in_transaction(&tx)?;
             let files = tx
                 .prepare("SELECT file_name FROM wallpaper_pictures WHERE gallery_id = ?1")?
                 .query_map([&id.0], |row| row.get(0))?
@@ -193,15 +196,30 @@ impl WallpaperStore {
         })
     }
 
-    /// Add a picture, and log the event in the same transaction.
+    /// Add a picture, and log the event in the same transaction. `allowed` judges the
+    /// gallery as it is in that transaction (`None` when it is gone); when it says no,
+    /// nothing is added and the answer is `false`.
     pub fn insert_picture(
         &self,
         row: &PictureRow,
         added_at: Timestamp,
         event: &NewEvent,
-    ) -> Result<(), PortError> {
+        allowed: impl FnOnce(Option<&GalleryRow>) -> bool,
+    ) -> Result<bool, PortError> {
         self.db.with(|c| {
             let tx = c.transaction()?;
+            let gallery = tx
+                .query_row(
+                    &format!(
+                        "SELECT {GALLERY_COLUMNS} FROM wallpaper_galleries WHERE gallery_id = ?1"
+                    ),
+                    [&row.gallery_id.0],
+                    gallery_from_row,
+                )
+                .optional()?;
+            if !allowed(gallery.as_ref()) {
+                return Ok(false);
+            }
             tx.execute(
                 "INSERT INTO wallpaper_pictures
                      (picture_id, gallery_id, file_name, media_type, added_by_person_id, added_at)
@@ -216,7 +234,8 @@ impl WallpaperStore {
                 ],
             )?;
             append_in(&tx, &LogId::Household, added_at, event)?;
-            tx.commit()
+            tx.commit()?;
+            Ok(true)
         })
     }
 

@@ -92,17 +92,21 @@ impl WallpaperBook {
     }
 
     /// The gallery a device shows: the one its own setting names, else the one the
-    /// household setting names. `None` when it names none, or one that is gone.
+    /// household setting names. A value that names a gallery that does not exist counts as
+    /// no value. `None` when no value names a gallery.
     pub fn gallery_for(
         &self,
         device_value: Option<&GalleryId>,
         household_value: Option<&GalleryId>,
     ) -> Option<DeviceGallery> {
-        let wanted = device_value.or(household_value)?;
-        self.galleries
-            .iter()
-            .find(|gallery| &gallery.gallery_id == wanted)
-            .cloned()
+        let existing = |wanted: Option<&GalleryId>| {
+            let wanted = wanted?;
+            self.galleries
+                .iter()
+                .find(|gallery| &gallery.gallery_id == wanted)
+                .cloned()
+        };
+        existing(device_value).or_else(|| existing(household_value))
     }
 }
 
@@ -163,6 +167,17 @@ mod tests {
         let b = book.gallery_for(None, Some(&id("b"))).unwrap();
         assert_eq!(b.pictures.len(), 1);
         assert_eq!(book.gallery_for(None, None), None);
+    }
+
+    #[test]
+    fn a_value_naming_a_missing_gallery_counts_as_no_value() {
+        let book = WallpaperBook::from_events([saved(1, "b", 15)]);
+        // The device value is gone: the household value applies.
+        let shown = book.gallery_for(Some(&id("gone")), Some(&id("b"))).unwrap();
+        assert_eq!(shown.gallery_id, id("b"));
+        // A household value that is gone: nothing is shown.
+        assert_eq!(book.gallery_for(None, Some(&id("gone"))), None);
+        assert_eq!(book.gallery_for(Some(&id("gone")), Some(&id("gone"))), None);
     }
 
     #[test]

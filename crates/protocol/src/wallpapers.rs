@@ -235,14 +235,15 @@ pub fn gallery_key(gallery_id: &GalleryId) -> String {
     format!("gallery:{}", gallery_id.0)
 }
 
-/// The record key of a picture of a gallery.
+/// The record key of a picture of a gallery. It starts with the word of the event kind, and
+/// cannot equal a gallery's key, as ids have no colon.
 pub fn gallery_picture_key(picture_id: &PictureId) -> String {
-    format!("gallery_picture:{}", picture_id.0)
+    format!("gallery:picture:{}", picture_id.0)
 }
 
 /// Whether a record key belongs to gallery events.
 pub fn is_gallery_key(record_key: &str) -> bool {
-    record_key.starts_with("gallery:") || record_key.starts_with("gallery_picture:")
+    record_key.starts_with("gallery:")
 }
 
 /// Payload of `gallery.saved`.

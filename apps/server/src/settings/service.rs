@@ -15,9 +15,10 @@ use serde_json::Value;
 use tokio::sync::watch;
 
 use super::store::SqliteSettingStore;
-use crate::audit::{SettingChangeEntry, SqliteAuditLog};
+use crate::audit::{SettingChangeEntry, SqliteAuditLog, record_in};
 use crate::db::Database;
 use crate::db::devices::{DeviceAccess, Devices};
+use crate::db::event_log::append_in;
 use crate::identity::secrets::new_id;
 
 /// Which log carries the settings of a device: its owner's.
@@ -161,7 +162,8 @@ impl SettingsService {
         self.household_settings_written.subscribe()
     }
 
-    fn note_written(&self, owner: &SettingOwner) {
+    /// Tell the followers that a value of this owner was written.
+    pub fn note_written(&self, owner: &SettingOwner) {
         if matches!(owner, SettingOwner::Household) {
             self.household_settings_written
                 .send_modify(|count| *count = count.wrapping_add(1));
@@ -211,6 +213,56 @@ impl SettingsService {
                 }
             },
         }
+    }
+
+    /// Clear a setting that was set, inside the caller's transaction: the stored value, the
+    /// `setting.changed` event in the household log and the audit entry commit or fail with
+    /// the caller's other work. The caller has checked the permission (an admin, on the
+    /// household or a household device) and passes the value that is cleared. Call
+    /// [`Self::note_written`] after the commit.
+    pub fn clear_in(
+        &self,
+        transaction: &rusqlite::Transaction<'_>,
+        actor: &Actor,
+        owner: &SettingOwner,
+        setting_key: &str,
+        old_value: Value,
+    ) -> rusqlite::Result<()> {
+        let at = self.clock.now();
+        let change = ChangeId(new_id());
+        let data = SettingChanged {
+            owner: owner.clone(),
+            setting_key: setting_key.to_owned(),
+            value: Value::Null,
+        };
+        let event = NewEvent {
+            change: Some(change.clone()),
+            kind: SETTING_CHANGED.to_owned(),
+            record_key: Some(record_key(owner, setting_key)),
+            based_on: None,
+            by: actor.person.clone(),
+            data: serde_json::to_value(&data).unwrap_or(Value::Null),
+        };
+        SqliteSettingStore::clear_column_in(transaction, owner, setting_key)?;
+        append_in(transaction, &LogId::Household, at, &event)?;
+        record_in(
+            transaction,
+            &SettingChangeEntry {
+                setting_change_id: 0,
+                change,
+                changed_by: actor.person.clone(),
+                changed_from_device: Some(actor.device.clone()),
+                changed_at: at,
+                owner: owner.clone(),
+                setting_key: setting_key.to_owned(),
+                old_value: Some(old_value),
+                new_value: Value::Null,
+                undoable: true,
+                not_undoable_reason: None,
+                undoes: None,
+            },
+        )?;
+        Ok(())
     }
 
     /// Save a batch. A refused or denied write does not stop the rest.

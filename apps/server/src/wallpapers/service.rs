@@ -47,6 +47,8 @@ pub enum AddError {
     NotFound,
     /// This person may not add to the gallery.
     Forbidden,
+    /// The body is empty.
+    Empty,
     /// The file is over 20 MB.
     TooLarge,
     /// The content type is not `image/jpeg`, `image/png` or `image/webp`.
@@ -58,6 +60,16 @@ pub enum AddError {
 impl From<PortError> for AddError {
     fn from(error: PortError) -> Self {
         AddError::Server(error)
+    }
+}
+
+/// Whether a person with this role may add a picture to this gallery (`None`: it is gone).
+/// Admins to every gallery, members where the gallery allows it, guests never.
+pub(super) fn may_add(role: Option<Role>, gallery: Option<&GalleryRow>) -> bool {
+    match (role, gallery) {
+        (_, None) | (None, _) => false,
+        (Some(Role::Admin), Some(_)) => true,
+        (Some(Role::Member), Some(gallery)) => gallery.members_may_add,
     }
 }
 
@@ -206,13 +218,19 @@ impl WallpaperService {
             .collect())
     }
 
+    /// The gallery a setting value of this owner names. A value that names a gallery that
+    /// does not exist (for instance after an undo) counts as no value.
     fn assigned(&self, owner: &SettingOwner) -> Result<Option<GalleryId>, PortError> {
-        Ok(self
+        let named = self
             .settings
             .values()
             .value(owner, GALLERY_SETTING)?
             .and_then(|value| value.as_str().map(|id| GalleryId(id.to_string())))
-            .filter(|id| !id.0.is_empty()))
+            .filter(|id| !id.0.is_empty());
+        match named {
+            Some(id) if self.store.gallery(&id)?.is_none() => Ok(None),
+            other => Ok(other),
+        }
     }
 
     fn picture_of(row: &PictureRow) -> WallpaperPicture {
@@ -365,15 +383,16 @@ impl WallpaperService {
             self.refuse(actor, re, AdminRefusedReason::NotFound, "no such gallery");
             return Ok(());
         }
-        // Nothing may point at the gallery any more.
+        // Nothing may point at the gallery any more. The clearing, the removal and its
+        // event are one transaction: when the removal fails, the devices keep their gallery.
+        let mut pointing = Vec::new();
         if self.assigned(&SettingOwner::Household)?.as_ref() == Some(&gallery_id) {
-            self.write_assignment(actor, SettingOwner::Household, None)
-                .await?;
+            pointing.push(SettingOwner::Household);
         }
         for device in self.household_devices()? {
             let owner = SettingOwner::Device(device.device_id);
             if self.assigned(&owner)?.as_ref() == Some(&gallery_id) {
-                self.write_assignment(actor, owner, None).await?;
+                pointing.push(owner);
             }
         }
         let event = Self::log_event(
@@ -384,10 +403,25 @@ impl WallpaperService {
                 gallery_id: gallery_id.clone(),
             },
         );
-        for file_name in self
-            .store
-            .delete_gallery(&gallery_id, self.clock.now(), &event)?
-        {
+        let old_value = Value::String(gallery_id.0.clone());
+        let files =
+            self.store
+                .delete_gallery(&gallery_id, self.clock.now(), &event, |transaction| {
+                    for owner in &pointing {
+                        self.settings.clear_in(
+                            transaction,
+                            actor,
+                            owner,
+                            GALLERY_SETTING,
+                            old_value.clone(),
+                        )?;
+                    }
+                    Ok(())
+                })?;
+        for owner in &pointing {
+            self.settings.note_written(owner);
+        }
+        for file_name in files {
             self.remove_file(&file_name);
         }
         self.wake_followers();
@@ -531,13 +565,11 @@ impl WallpaperService {
     ) -> Result<WallpaperPicture, AddError> {
         let gallery = self.store.gallery(gallery_id)?.ok_or(AddError::NotFound)?;
         let person: PersonId = actor.person.clone().ok_or(AddError::Forbidden)?;
-        let allowed = match actor.role {
-            Some(Role::Admin) => true,
-            Some(Role::Member) => gallery.members_may_add,
-            None => false,
-        };
-        if !allowed {
+        if !may_add(actor.role, Some(&gallery)) {
             return Err(AddError::Forbidden);
+        }
+        if bytes.is_empty() {
+            return Err(AddError::Empty);
         }
         if bytes.len() > WALLPAPER_PICTURE_MAX_BYTES {
             return Err(AddError::TooLarge);
@@ -570,9 +602,26 @@ impl WallpaperService {
                 added_by: row.added_by.clone(),
             },
         );
-        if let Err(error) = self.store.insert_picture(&row, self.clock.now(), &event) {
-            self.remove_file(&file_name);
-            return Err(error.into());
+        // The permission is judged again in the transaction of the insert: the gallery may
+        // have been closed to members or removed since the first check.
+        let role = actor.role;
+        match self
+            .store
+            .insert_picture(&row, self.clock.now(), &event, |gallery| {
+                may_add(role, gallery)
+            }) {
+            Ok(true) => {}
+            Ok(false) => {
+                self.remove_file(&file_name);
+                return Err(match self.store.gallery(gallery_id) {
+                    Ok(Some(_)) => AddError::Forbidden,
+                    _ => AddError::NotFound,
+                });
+            }
+            Err(error) => {
+                self.remove_file(&file_name);
+                return Err(error.into());
+            }
         }
         self.wake_followers();
         Ok(picture)

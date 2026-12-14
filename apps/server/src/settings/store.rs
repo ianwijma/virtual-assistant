@@ -162,6 +162,32 @@ impl SqliteSettingStore {
         Ok(setting.value_from(&cells))
     }
 
+    /// Empty one column of a setting inside the caller's transaction. Only for a setting
+    /// kept in columns of the scope table.
+    pub fn clear_column_in(
+        transaction: &rusqlite::Transaction<'_>,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> rusqlite::Result<()> {
+        let Some(setting) = definition(setting_key) else {
+            return Ok(());
+        };
+        if !matches!(setting.shape, SettingShape::Columns(_)) {
+            return Ok(());
+        }
+        let (table, key_column, key) = scope_table(owner);
+        for column in setting.columns_at(owner.scope()) {
+            transaction.execute(
+                &format!(
+                    "UPDATE {table} SET {} = NULL WHERE {key_column} = ?1",
+                    column.name
+                ),
+                params![key],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Check a value against the catalogue and store it. An invalid value is an error.
     pub fn put_value(
         &self,
