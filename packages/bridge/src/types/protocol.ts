@@ -2445,7 +2445,11 @@ pinned: boolean,
 /**
  * The text came from a password manager.
  */
-from_password_manager: boolean, };
+from_password_manager: boolean, 
+/**
+ * The item is kept on this device only and is not synced. Only a device read sets it.
+ */
+local_only: boolean, };
 
 export type ClipboardSearch = { 
 /**

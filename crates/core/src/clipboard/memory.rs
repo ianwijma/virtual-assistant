@@ -55,6 +55,7 @@ impl DeviceClipboardHistory for MemoryClipboardHistory {
                 copied_at: copied.copied_at,
                 pinned: false,
                 from_password_manager: copied.from_password_manager,
+                local_only: false,
             },
             pinned_at: None,
             arrived_at: None,
