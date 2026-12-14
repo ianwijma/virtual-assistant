@@ -76,6 +76,7 @@ fn summary(item: StoredClipboardItem, pinned: bool) -> ClipboardItemSummary {
         source_device_id: DeviceId(item.source_device_id),
         copied_at: Timestamp(item.copied_at_ms),
         pinned,
+        from_password_manager: item.from_password_manager,
     }
 }
 

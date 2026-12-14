@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[cfg(desktop)]
-use crate::clipboard_sources::{CopySources, SystemSources};
+use crate::clipboard_sources::{CopySources, SelectionOwner, SystemSources, same_owner};
 #[cfg(desktop)]
 use crate::figures::ConnectionSource;
 #[cfg(desktop)]
@@ -212,6 +212,8 @@ pub fn start(store: Arc<DeviceStore>, connection: ConnectionSource) {
                 if tick.is_multiple_of(PRUNE_EVERY_TICKS) {
                     prune_local_only(&store);
                 }
+                // The owner before the read, so the hint can be shown to come from the same copy.
+                let owner_before = SystemSources.selection_owner();
                 let Some(current) = read_system() else {
                     continue;
                 };
@@ -223,6 +225,7 @@ pub fn start(store: Arc<DeviceStore>, connection: ConnectionSource) {
                     &store,
                     &current,
                     &SystemSources,
+                    owner_before,
                     heem_protocol::clipboard::MAX_CLIPBOARD_CONTENT_BYTES,
                 ) {
                     eprintln!("heem: could not keep what was copied: {error}");
@@ -281,6 +284,7 @@ fn keep_copy(
     store: &Arc<DeviceStore>,
     current: &SystemCopy,
     sources: &dyn CopySources,
+    owner_before: SelectionOwner,
     max_content_bytes: u64,
 ) -> Result<(), heem_core::ports::PortError> {
     let (text, html) = match current {
@@ -345,8 +349,11 @@ fn keep_copy(
         None => (text.as_deref(), None),
     };
     // A lookup that failed counts as a password manager's copy, and so does a
-    // clipboard that changed while the hint was read: the copy stays local.
+    // clipboard that changed while the hint was read: the copy stays local. So does
+    // an owner that changed, or cannot be read, between the text and the hint: the
+    // text may be a password that was swapped out while the hint was looked up.
     let from_password_manager = sources.copied_by_password_manager()
+        || !same_owner(owner_before, sources.selection_owner())
         || !sources.clipboard_unchanged(&|| read_system().as_ref() == Some(current));
     let mut copied = heem_core::clipboard::copied_event(
         item_id.clone(),
@@ -371,9 +378,11 @@ fn keep_copy(
     }
     // Content over the limit stays on this device, bytes included, so it can be pasted here.
     let mut too_large_content = false;
+    let mut staged = None;
     if let Some(mut captured) = captured {
-        // The file first, so an upload never finds a row without its bytes.
-        captured.keep(store, &item_id.0, max_content_bytes)?;
+        // The file is staged first and published with the row, under the store's lock, so
+        // an upload never finds a row without its bytes and a sign-out leaves no file.
+        staged = Some(captured.stage(store, &item_id.0, max_content_bytes)?);
         too_large_content = captured.local_only;
         let content = captured.content;
         copied.content = Some(content.clone());
@@ -386,15 +395,23 @@ fn keep_copy(
             uploaded_at_ms: None,
         });
     }
-    let change = copy_change(person, &item_id, &copied)?;
+    let change = match copy_change(person, &item_id, &copied) {
+        Ok(change) => change,
+        Err(error) => {
+            if let Some((temp_path, _)) = &staged {
+                let _ = std::fs::remove_file(temp_path);
+            }
+            return Err(error);
+        }
+    };
     if from_password_manager || too_large_content || too_large_to_sync(&change) {
         // Kept in the local history only: a password stays on this device, and the
         // relay would retry an oversized push forever.
-        store.capture_local_clipboard_copy(generation, &stored)?;
+        store.capture_local_clipboard_copy(generation, &stored, staged.as_ref())?;
         return Ok(());
     }
     // The relay pushes the outbox about once a second while connected.
-    store.capture_clipboard_copy(generation, &stored, &change)?;
+    store.capture_clipboard_copy(generation, &stored, &change, staged.as_ref())?;
     Ok(())
 }
 
@@ -472,7 +489,14 @@ mod tests {
         let sources = FakeSources {
             password_manager: true,
         };
-        keep_copy(&store, &text_copy("hunter2-secret"), &sources, 1000).unwrap();
+        keep_copy(
+            &store,
+            &text_copy("hunter2-secret"),
+            &sources,
+            SelectionOwner::NotTracked,
+            1000,
+        )
+        .unwrap();
         assert!(queued(&store).is_empty());
         let rows = store.clipboard_rows(None, 10).unwrap();
         assert_eq!(rows.len(), 1);
@@ -486,7 +510,14 @@ mod tests {
         let sources = FakeSources {
             password_manager: false,
         };
-        keep_copy(&store, &text_copy("plain words"), &sources, 1000).unwrap();
+        keep_copy(
+            &store,
+            &text_copy("plain words"),
+            &sources,
+            SelectionOwner::NotTracked,
+            1000,
+        )
+        .unwrap();
         let waiting = queued(&store);
         assert_eq!(waiting.len(), 1);
         assert_eq!(waiting[0].data["source_app_name"], "Firefox");
@@ -507,7 +538,7 @@ mod tests {
             height: 2,
             rgba: vec![7; 16],
         };
-        keep_copy(&store, &image, &sources, 10).unwrap();
+        keep_copy(&store, &image, &sources, SelectionOwner::NotTracked, 10).unwrap();
         assert!(queued(&store).is_empty());
         let rows = store.clipboard_rows(None, 10).unwrap();
         assert_eq!(rows.len(), 1);

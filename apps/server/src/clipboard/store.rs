@@ -99,7 +99,20 @@ impl SqliteClipboardStore {
             let name = entry.file_name().to_string_lossy().to_string();
             // A temporary file of an upload under way has a random name; leave it.
             if !kept.contains(&name) && !name.starts_with(".tmp") {
-                let _ = std::fs::remove_file(entry.path());
+                // The snapshot may be older than the file: look again, and unlink, while
+                // holding the database, so an item announced since keeps its file.
+                let _ = self.db.with(|connection| {
+                    let referenced: bool = connection.query_row(
+                        "SELECT EXISTS (SELECT 1 FROM clipboard_item_contents
+                                        WHERE clipboard_item_id = ?1)",
+                        params![name],
+                        |row| row.get(0),
+                    )?;
+                    if !referenced {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                    Ok(())
+                });
             }
         }
     }
@@ -173,7 +186,8 @@ impl SqliteClipboardStore {
         let columns = "i.clipboard_item_id, i.content_kind, i.plain_text, i.cleaned_html,
                        i.source_app_name, i.source_device_id, i.copied_at,
                        p.clipboard_item_id IS NOT NULL,
-                       c.media_type, c.file_name, c.size_bytes, c.content_sha256";
+                       c.media_type, c.file_name, c.size_bytes, c.content_sha256,
+                       i.from_password_manager";
         let from = "FROM clipboard_items i
                     LEFT JOIN clipboard_item_pins p ON p.clipboard_item_id = i.clipboard_item_id
                     LEFT JOIN clipboard_item_contents c ON c.clipboard_item_id = i.clipboard_item_id";
@@ -380,6 +394,7 @@ fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardItemSummary
         source_device_id: DeviceId(row.get(5)?),
         copied_at: Timestamp(row.get(6)?),
         pinned: row.get(7)?,
+        from_password_manager: row.get(12)?,
     })
 }
 

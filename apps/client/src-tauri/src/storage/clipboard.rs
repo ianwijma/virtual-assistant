@@ -195,6 +195,27 @@ fn io_error(error: std::io::Error) -> PortError {
     PortError::other(format!("clipboard content: {error}"))
 }
 
+/// A content file written beside the folder's files, and the path it takes once
+/// published: (temp path, final path).
+pub type StagedContentFile = (std::path::PathBuf, std::path::PathBuf);
+
+/// Rename the staged file into place. The caller holds the database lock.
+fn publish_staged(staged: Option<&StagedContentFile>) -> Result<(), PortError> {
+    if let Some((temp_path, final_path)) = staged {
+        std::fs::rename(temp_path, final_path).map_err(io_error)?;
+    }
+    Ok(())
+}
+
+/// Remove the staged file unless the capture was kept (then it is renamed away).
+fn discard_staged_unless(staged: Option<&StagedContentFile>, kept: &Result<bool, PortError>) {
+    if let Some((temp_path, _)) = staged
+        && !matches!(kept, Ok(true))
+    {
+        let _ = std::fs::remove_file(temp_path);
+    }
+}
+
 /// A new file only its owner may read (mode 0600).
 #[cfg(unix)]
 fn private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
@@ -334,22 +355,37 @@ impl DeviceStore {
     /// Keep a copy made on this device and queue its change for the log, in one
     /// transaction. Writes nothing and returns false when a reset happened since
     /// `generation` was read.
+    ///
+    /// `staged` is the content file written beside the folder's files (see
+    /// [`write_clipboard_temp_file`](Self::write_clipboard_temp_file)). It is renamed into
+    /// place under the same lock as the row, and removed when nothing is written.
     pub fn capture_clipboard_copy(
         &self,
         generation: u64,
         item: &StoredClipboardItem,
         change: &Change,
+        staged: Option<&StagedContentFile>,
     ) -> Result<bool, PortError> {
-        let mut connection = self.lock()?;
-        // Resets bump the generation while holding this lock.
-        if self.reset_generation() != generation {
-            return Ok(false);
-        }
-        let transaction = connection.transaction().map_err(port_error)?;
-        insert_item(&transaction, item)?;
-        insert_outbox_change(&transaction, change)?;
-        transaction.commit().map_err(port_error)?;
-        Ok(true)
+        let kept = (|| {
+            let mut connection = self.lock()?;
+            // Resets bump the generation while holding this lock.
+            if self.reset_generation() != generation {
+                return Ok(false);
+            }
+            let transaction = connection.transaction().map_err(port_error)?;
+            insert_item(&transaction, item)?;
+            insert_outbox_change(&transaction, change)?;
+            publish_staged(staged)?;
+            if let Err(error) = transaction.commit() {
+                if let Some((_, final_path)) = staged {
+                    let _ = std::fs::remove_file(final_path);
+                }
+                return Err(port_error(error));
+            }
+            Ok(true)
+        })();
+        discard_staged_unless(staged, &kept);
+        kept
     }
 
     /// Do a launcher action on an item: apply it to this device's history and
@@ -394,24 +430,40 @@ impl DeviceStore {
 
     /// Keep a copy made on this device that is not queued for the log. Writes
     /// nothing and returns false when a reset happened since `generation` was read.
+    /// `staged` is published and removed as in
+    /// [`capture_clipboard_copy`](Self::capture_clipboard_copy).
     pub fn capture_local_clipboard_copy(
         &self,
         generation: u64,
         item: &StoredClipboardItem,
+        staged: Option<&StagedContentFile>,
     ) -> Result<bool, PortError> {
-        let connection = self.lock()?;
-        if self.reset_generation() != generation {
-            return Ok(false);
-        }
-        insert_item(&connection, item)?;
-        connection
-            .execute(
-                "INSERT OR IGNORE INTO device_clipboard_local_only_items (clipboard_item_id)
-                 VALUES (?1)",
-                params![item.clipboard_item_id],
-            )
-            .map_err(port_error)?;
-        Ok(true)
+        let kept = (|| {
+            let connection = self.lock()?;
+            if self.reset_generation() != generation {
+                return Ok(false);
+            }
+            publish_staged(staged)?;
+            let inserted = insert_item(&connection, item).and_then(|()| {
+                connection
+                    .execute(
+                        "INSERT OR IGNORE INTO device_clipboard_local_only_items
+                             (clipboard_item_id) VALUES (?1)",
+                        params![item.clipboard_item_id],
+                    )
+                    .map(|_| ())
+                    .map_err(port_error)
+            });
+            if let Err(error) = inserted {
+                if let Some((_, final_path)) = staged {
+                    let _ = std::fs::remove_file(final_path);
+                }
+                return Err(error);
+            }
+            Ok(true)
+        })();
+        discard_staged_unless(staged, &kept);
+        kept
     }
 
     /// Keep the household's history limit.
@@ -544,7 +596,7 @@ impl DeviceStore {
 
     /// Write the bytes to a temp file of the contents folder. Returns the temp path
     /// and the path the file has once it is renamed into place.
-    fn write_clipboard_temp_file(
+    pub fn write_clipboard_temp_file(
         &self,
         clipboard_item_id: &str,
         content: &mut dyn std::io::Read,
@@ -567,21 +619,6 @@ impl DeviceStore {
             return Err(io_error(error));
         }
         Ok((temp_path, final_path))
-    }
-
-    /// Copy the content for an item id into the contents folder, without a row.
-    /// Returns the path of the file.
-    pub fn write_clipboard_content_file(
-        &self,
-        clipboard_item_id: &str,
-        content: &mut dyn std::io::Read,
-    ) -> Result<std::path::PathBuf, PortError> {
-        let (temp_path, final_path) = self.write_clipboard_temp_file(clipboard_item_id, content)?;
-        if let Err(error) = std::fs::rename(&temp_path, &final_path) {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(io_error(error));
-        }
-        Ok(final_path)
     }
 
     /// The path of a kept content file, when it is still there.
