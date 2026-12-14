@@ -232,9 +232,8 @@ impl SqliteClipboardStore {
             transaction.commit()?;
             Ok(deleted)
         })?;
-        if deleted {
-            self.remove_orphan_contents();
-        }
+        // Also when nothing expired: an upload may have outlived its item.
+        self.remove_orphan_contents();
         Ok(deleted)
     }
 
