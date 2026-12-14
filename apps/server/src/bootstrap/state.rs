@@ -169,11 +169,10 @@ impl AppState {
             Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
         lists.create_household_shopping()?;
         let lists_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
-        let clipboard_store = Arc::new(SqliteClipboardStore::new(
-            database.clone(),
-            Arc::new(identity.clone()),
-            clock.clone(),
-        ));
+        let clipboard_store = Arc::new(
+            SqliteClipboardStore::new(database.clone(), Arc::new(identity.clone()), clock.clone())
+                .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
+        );
         let clipboard = Arc::new(
             ClipboardService::new(clipboard_store.clone()).with_connections(connections.clone()),
         );
