@@ -496,10 +496,29 @@ impl Session {
             if accepted {
                 return Ok(());
             }
+            if envelope.kind.starts_with("timers.") {
+                // Under the write lock with the device rechecked, as a push is,
+                // so a revoke cannot land between the check and the write.
+                let stored = {
+                    let Some(_held) = self.lock_writes().await? else {
+                        return Ok(());
+                    };
+                    self.state.timers.command(&actor, &actor.device, &envelope)
+                };
+                if let Some(stored) = stored {
+                    if stored {
+                        self.state.connections.wake_all();
+                    }
+                    return Ok(());
+                }
+            }
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());
             }
             if self.state.admin_logs.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
+            if self.state.wallpapers.handle(&actor, &envelope).await? {
                 return Ok(());
             }
         }
@@ -508,6 +527,9 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
+                    self.state
+                        .connections
+                        .set_idle_screen(self.connection, self.capabilities.idle_screen);
                     if let Some(principal) = &self.principal {
                         self.state
                             .identity
@@ -1096,6 +1118,9 @@ impl Session {
         self.state
             .connections
             .set_device(self.connection, device.clone());
+        self.state
+            .connections
+            .set_idle_screen(self.connection, self.capabilities.idle_screen);
         // The form the device said at sign-in, kept before notifications learn the
         // device is here, so routing already knows it. A failure does not stop the sign-in.
         if let Some(form) = self.device_form

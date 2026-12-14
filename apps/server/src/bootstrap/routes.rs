@@ -7,7 +7,7 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, HOST};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{Html, IntoResponse};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use tower_http::services::{ServeDir, ServeFile};
 
 use super::state::AppState;
@@ -17,6 +17,7 @@ use crate::clipboard::{
 };
 use crate::connection;
 use crate::figures::get_figure_package;
+use crate::wallpapers::{WALLPAPER_UPLOAD_LIMIT_BYTES, get_picture, post_picture};
 use heem_protocol::clipboard::{CLIPBOARD_CONTENT_ROUTE, MAX_CLIPBOARD_CONTENT_BYTES};
 
 /// The page for tests, and for a server with no `admin/` folder next to it.
@@ -68,6 +69,11 @@ pub fn https_router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(MAX_CLIPBOARD_CONTENT_BYTES as usize)),
         )
         .route(CLIPBOARD_CONTENT_ROUTE, get(get_clipboard_content))
+        .route(
+            "/wallpapers/galleries/{gallery_id}/pictures",
+            post(post_picture).layer(DefaultBodyLimit::max(WALLPAPER_UPLOAD_LIMIT_BYTES)),
+        )
+        .route("/wallpapers/pictures/{picture_id}", get(get_picture))
         .route("/figures/{file_name}", get(get_figure_package));
     let router = match admin_dir {
         Some(dir) => {
