@@ -22,6 +22,8 @@ export type LauncherHost = {
 
 /** The narrow size of the launcher list (LAUNCHER_NARROW_SIZE in launcher.rs). */
 export const launcherListSize = { width: 440, height: 500 };
+/** The clipboard view: the list with a preview beside it (540 wide on the launcher mock-up). */
+export const launcherWideSize = { width: 540, height: 500 };
 /** The settings view: the "Three columns" board (C) of the settings window. */
 export const launcherSettingsSize = { width: 930, height: 460 };
 

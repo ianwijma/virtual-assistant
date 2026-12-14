@@ -17,7 +17,7 @@ import {
   ClipboardRowList,
   type PanelAction,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   actionOfCtrlKey,
   type ClipboardActionId,
@@ -50,7 +50,7 @@ export function previewDocument(cleanedHtml: string): string {
     if (!element.getAttribute("src")?.startsWith("data:"))
       element.removeAttribute("src");
   }
-  return `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html{pointer-events:none}</style>${page.body.innerHTML}`;
+  return `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html{pointer-events:none;color-scheme:light;background:#fff;color:#000}</style>${page.body.innerHTML}`;
 }
 
 /** "now", "4 m", "3 h", "2 d": the one-line row's time. */
@@ -60,6 +60,25 @@ export function agoLabel(copiedAt: number, now: number): string {
   if (minutes < 60) return `${minutes} m`;
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h`;
   return `${Math.floor(minutes / (60 * 24))} d`;
+}
+
+/** "Today, 09:41", "Yesterday, 09:41", "12 Dec, 09:41": the preview's time. */
+export function whenLabel(copiedAt: number, now: number): string {
+  const time = new Date(copiedAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const startOfDay = (stamp: number) => new Date(stamp).setHours(0, 0, 0, 0);
+  const days = Math.round(
+    (startOfDay(now) - startOfDay(copiedAt)) / 86_400_000,
+  );
+  if (days <= 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  const day = new Date(copiedAt).toLocaleDateString([], {
+    day: "numeric",
+    month: "short",
+  });
+  return `${day}, ${time}`;
 }
 
 function firstLine(text: string): string {
@@ -87,9 +106,17 @@ function rowKind(item: ClipboardItemSummary) {
   return isLink(item.plain_text) ? ("link" as const) : ("text" as const);
 }
 
+/** How big it is: the bytes of a picture or file, the letters of a text. A hidden text gives none. */
+function sizeFact(item: ClipboardItemSummary): string | undefined {
+  if (item.from_password_manager) return undefined;
+  if (item.content !== undefined) return sizeLabel(item.content.size_bytes);
+  const letters = item.plain_text.length;
+  return `${letters} ${letters === 1 ? "character" : "characters"}`;
+}
+
 function previewLabel(item: ClipboardItemSummary): string {
   if (item.from_password_manager) return "Hidden text";
-  if (item.content_kind === "html") return "Copied HTML";
+  if (item.content_kind === "html") return "Plain text";
   if (item.content_kind === "image") return "Image";
   if (item.content_kind === "file") return "File";
   return "Text";
@@ -108,6 +135,7 @@ export function ClipboardLauncherView({
   active,
   onPasted,
 }: ClipboardLauncherViewProps) {
+  const listRef = useRef<HTMLDivElement>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const items = useClipboardHistory(bridge, query, active, reloadKey);
   const [highlightedId, setHighlightedId] = useState<string | undefined>();
@@ -267,19 +295,54 @@ export function ClipboardLauncherView({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // An item another device sent here: a short notice, and the list is read again
-  // so the row is marked.
+  // The names of the person's other devices, for the preview's "Copied on" and
+  // the arrival notice. Read when the view is on show and when an item arrives.
+  const [deviceNames, setDeviceNames] = useState<Map<string, string>>(
+    () => new Map(),
+  );
+  const readDeviceNames = (): Promise<Map<string, string>> =>
+    bridge
+      .request("clipboard.send_targets_read", {})
+      .then((answer) => {
+        const names = new Map<string, string>();
+        if (answer.type === "clipboard.send_targets")
+          for (const target of (answer.body as ClipboardSendTargets)
+            .send_targets)
+            names.set(target.device_id, target.device_name);
+        setDeviceNames(names);
+        return names;
+      })
+      .catch((error) => {
+        console.warn("launcher: could not read your devices", error);
+        return new Map<string, string>();
+      });
+  useEffect(() => {
+    if (active) void readDeviceNames();
+  }, [active]);
+
+  // An item another device sent here: a short notice naming the sender, and the
+  // list is read again so the item is in it.
   useEffect(
     () =>
-      bridge.on("clipboard.device_arrived", () => {
-        setNotice({
-          kind: "neutral",
-          words: "An item was sent to this device.",
-        });
+      bridge.on("clipboard.device_arrived", (arrived) => {
         reload();
+        void readDeviceNames().then((names) =>
+          setNotice({
+            kind: "neutral",
+            words: `${names.get(arrived.from_device_id) ?? "Another device"} sent you an item.`,
+          }),
+        );
       }),
     [bridge],
   );
+
+  // The highlighted row stays in view while the arrow keys move it.
+  useEffect(() => {
+    if (currentId === undefined) return;
+    listRef.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [currentId, items]);
 
   // The picture of the highlighted image, read from the device (it fetches the
   // bytes when it does not hold them).
@@ -376,83 +439,97 @@ export function ClipboardLauncherView({
   return (
     <div className="flex min-h-[0] flex-1 flex-col">
       {notice ? <Banner kind={notice.kind}>{notice.words}</Banner> : null}
-      <div className="min-h-[0] flex-1 overflow-y-auto p-2">
-        {items.length === 0 ? (
-          <ClipboardPreviewEmpty>
-            {query.trim() === ""
-              ? "Nothing was copied yet."
-              : `Nothing matches “${query.trim()}”.`}
-          </ClipboardPreviewEmpty>
-        ) : (
-          <ClipboardRowList inset>
-            {items.map((item) => (
-              <ClipboardRow
-                key={item.clipboard_item_id}
-                inline
-                kind={rowKind(item)}
-                title={firstLine(item.plain_text)}
-                device={item.arrived_at !== undefined ? "Sent here" : undefined}
-                when={agoLabel(item.copied_at, now)}
-                pinned={item.pinned}
-                imageSrc={
-                  preview?.id === item.clipboard_item_id
-                    ? preview.url
-                    : undefined
-                }
-                selected={item.clipboard_item_id === current?.clipboard_item_id}
-                onChoose={() => paste(item, false)}
-              />
-            ))}
-          </ClipboardRowList>
-        )}
-      </div>
-      {current ? (
-        <div className="max-h-[45%] flex-none overflow-y-auto border-line border-t border-solid">
-          {current.cleaned_html !== undefined && !currentIsHidden ? (
-            <iframe
-              title="Copied HTML"
-              sandbox=""
-              srcDoc={previewDocument(current.cleaned_html)}
-              className="m-3 mb-0 h-28 w-[calc(100%-1.5rem)] rounded-md border border-line border-solid bg-white"
-            />
-          ) : null}
-          <ClipboardPreview
-            entryId={current.clipboard_item_id}
-            kind={rowKind(current)}
-            imageSrc={
-              preview?.id === current.clipboard_item_id
-                ? preview.url
-                : undefined
-            }
-            label={previewLabel(current)}
-            text={currentIsImage ? undefined : current.plain_text}
-            pinned={current.pinned}
-            facts={[
-              { term: "Copied", detail: agoLabel(current.copied_at, now) },
-              ...(current.source_app_name !== undefined
-                ? [{ term: "From", detail: current.source_app_name }]
-                : []),
-              ...(current.content !== undefined
-                ? [
-                    {
-                      term: "Size",
-                      detail: sizeLabel(current.content.size_bytes),
-                    },
-                  ]
-                : []),
-            ]}
-            shown={shown}
-            onShownChange={setShown}
-            note={
-              current.local_only
-                ? "Kept on this computer only. It is not synced."
-                : isLink(current.plain_text)
-                  ? "Ctrl O opens it in the browser."
-                  : undefined
-            }
-          />
+      {/* The list at the left, the preview of the highlighted item at the right. */}
+      <div className="flex min-h-[0] flex-1">
+        <div
+          ref={listRef}
+          className={
+            current
+              ? "min-h-[0] w-1/2 flex-none overflow-y-auto border-line border-r border-solid p-2"
+              : "min-h-[0] flex-1 overflow-y-auto p-2"
+          }
+        >
+          {items.length === 0 ? (
+            <ClipboardPreviewEmpty className="h-full">
+              {query.trim() === ""
+                ? "Nothing was copied yet."
+                : `Nothing matches “${query.trim()}”.`}
+            </ClipboardPreviewEmpty>
+          ) : (
+            <ClipboardRowList inset>
+              {items.map((item) => (
+                <ClipboardRow
+                  key={item.clipboard_item_id}
+                  inline
+                  kind={rowKind(item)}
+                  title={firstLine(item.plain_text)}
+                  when={agoLabel(item.copied_at, now)}
+                  pinned={item.pinned}
+                  imageSrc={
+                    preview?.id === item.clipboard_item_id
+                      ? preview.url
+                      : undefined
+                  }
+                  selected={
+                    item.clipboard_item_id === current?.clipboard_item_id
+                  }
+                  onChoose={() => paste(item, false)}
+                />
+              ))}
+            </ClipboardRowList>
+          )}
         </div>
-      ) : null}
+        {current ? (
+          <div className="min-h-[0] min-w-[0] flex-1 overflow-y-auto">
+            {current.cleaned_html !== undefined && !currentIsHidden ? (
+              <iframe
+                title="Copied HTML"
+                sandbox=""
+                srcDoc={previewDocument(current.cleaned_html)}
+                className="mx-3 mt-3 h-28 w-[calc(100%-1.5rem)] rounded-md border border-line border-solid"
+              />
+            ) : null}
+            <ClipboardPreview
+              entryId={current.clipboard_item_id}
+              kind={rowKind(current)}
+              imageSrc={
+                preview?.id === current.clipboard_item_id
+                  ? preview.url
+                  : undefined
+              }
+              label={previewLabel(current)}
+              text={currentIsImage ? undefined : current.plain_text}
+              pinned={current.pinned}
+              facts={[
+                {
+                  term: "Copied on",
+                  detail:
+                    deviceNames.get(current.source_device_id) ?? "This device",
+                },
+                {
+                  term: "When",
+                  detail: whenLabel(current.copied_at, now),
+                },
+                ...(current.source_app_name !== undefined
+                  ? [{ term: "From", detail: current.source_app_name }]
+                  : []),
+                ...(sizeFact(current) !== undefined
+                  ? [{ term: "Size", detail: sizeFact(current) }]
+                  : []),
+              ]}
+              shown={shown}
+              onShownChange={setShown}
+              note={
+                current.local_only
+                  ? "Kept on this computer only. It is not synced."
+                  : isLink(current.plain_text)
+                    ? "Ctrl O opens it in the browser."
+                    : undefined
+              }
+            />
+          </div>
+        ) : null}
+      </div>
       {panel === "actions" && current ? (
         <ActionPanel
           groups={[{ actions: clipboardActions(current) }]}
