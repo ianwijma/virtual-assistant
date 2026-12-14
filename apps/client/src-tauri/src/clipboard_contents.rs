@@ -349,10 +349,11 @@ pub async fn paste<C: SystemClipboard + Sync + ?Sized>(
         .join(&row.item.clipboard_item_id)
         .join(file_name);
     if let Some(folder) = pasted.parent() {
-        std::fs::create_dir_all(folder)
+        crate::storage::clipboard::create_private_dir_all(folder)
             .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
     }
-    std::fs::copy(&path, &pasted)
+    std::fs::File::open(&path)
+        .and_then(|mut source| crate::storage::clipboard::write_private_file(&pasted, &mut source))
         .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
     system_clipboard.write_files(&[pasted])
 }

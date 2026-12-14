@@ -286,9 +286,13 @@ fn named_file(
                 .ok_or_else(|| PortError::other("clipboard content was not kept"))?
                 .join("opened-files")
                 .join(&row.item.clipboard_item_id);
-            std::fs::create_dir_all(&folder).map_err(io_error)?;
+            crate::storage::clipboard::create_private_dir_all(&folder).map_err(io_error)?;
             let path = folder.join(format!("Image.{}", image_extension(media_type)));
-            std::fs::write(&path, content_bytes).map_err(io_error)?;
+            crate::storage::clipboard::write_private_file(
+                &path,
+                &mut std::io::Cursor::new(content_bytes),
+            )
+            .map_err(io_error)?;
             Ok(path)
         }
     }

@@ -216,6 +216,41 @@ fn discard_staged_unless(staged: Option<&StagedContentFile>, kept: &Result<bool,
     }
 }
 
+/// Create `path` and its missing parents, readable only by the owner (mode 0700).
+pub fn create_private_dir_all(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(path)
+    }
+}
+
+/// Create or replace a file that only its owner may read (mode 0600), with `content`.
+pub fn write_private_file(
+    path: &std::path::Path,
+    content: &mut dyn std::io::Read,
+) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    std::io::copy(content, &mut file)?;
+    Ok(())
+}
+
 /// A new file only its owner may read (mode 0600).
 #[cfg(unix)]
 fn private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
@@ -604,7 +639,7 @@ impl DeviceStore {
         if !is_token(clipboard_item_id) {
             return Err(PortError::other("clipboard content: not an id"));
         }
-        std::fs::create_dir_all(&self.clipboard_contents_folder).map_err(io_error)?;
+        create_private_dir_all(&self.clipboard_contents_folder).map_err(io_error)?;
         let temp_path = self
             .clipboard_contents_folder
             .join(format!("{clipboard_item_id}.{}.tmp", uuid::Uuid::new_v4()));
