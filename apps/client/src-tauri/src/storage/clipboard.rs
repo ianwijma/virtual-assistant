@@ -136,7 +136,7 @@ const ROW_FROM: &str = "FROM device_clipboard_items i
     LEFT JOIN device_clipboard_item_contents c ON c.clipboard_item_id = i.clipboard_item_id";
 
 /// Newest first, and the item id for the same moment, so every device lists alike.
-const ROW_ORDER: &str = "ORDER BY i.copied_at_ms DESC, i.clipboard_item_id";
+const ROW_ORDER: &str = "ORDER BY i.copied_at_ms DESC, i.clipboard_item_id DESC";
 
 fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredClipboardRow> {
     let media_type: Option<String> = row.get(10)?;

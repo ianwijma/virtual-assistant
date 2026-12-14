@@ -132,10 +132,10 @@ impl DeviceClipboardHistory for MemoryClipboardHistory {
                 .0
                 .cmp(&a.summary.copied_at.0)
                 .then_with(|| {
-                    a.summary
+                    b.summary
                         .clipboard_item_id
                         .0
-                        .cmp(&b.summary.clipboard_item_id.0)
+                        .cmp(&a.summary.clipboard_item_id.0)
                 })
         });
         Ok(found
