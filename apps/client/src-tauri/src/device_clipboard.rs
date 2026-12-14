@@ -13,16 +13,20 @@ use heem_core::ports::PortError;
 use heem_core::ports::storage::ReadPositionStore;
 use heem_core::sync::SyncClient;
 use heem_protocol::clipboard::{
-    CLIPBOARD_EVENT_PREFIX, ClipboardContent, ClipboardCopied, ClipboardDeviceHistoryRead,
-    ClipboardDevicePaste, ClipboardDevicePasted, ClipboardHistoryLimit, ClipboardItemId,
-    ClipboardItemSummary,
+    CLIPBOARD_DELETED, CLIPBOARD_EVENT_PREFIX, CLIPBOARD_PINNED, CLIPBOARD_SENT, ClipboardContent,
+    ClipboardCopied, ClipboardDeleted, ClipboardDeviceActionDone, ClipboardDeviceDelete,
+    ClipboardDeviceHistoryRead, ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted,
+    ClipboardDevicePin, ClipboardDevicePreview, ClipboardDevicePreviewRead, ClipboardDeviceSave,
+    ClipboardDeviceSaved, ClipboardDeviceSend, ClipboardHistoryLimit, ClipboardItemId,
+    ClipboardItemSummary, ClipboardPinned, ClipboardSent,
 };
-use heem_protocol::ids::{DeviceId, LogId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
+use heem_protocol::sync::Change;
 use heem_protocol::{Envelope, sync::LogEvent};
 
 use crate::figures::ConnectionSource;
 use crate::storage::DeviceStore;
-use crate::storage::clipboard::{StoredClipboardContent, StoredClipboardItem};
+use crate::storage::clipboard::{ClipboardEffect, StoredClipboardContent, StoredClipboardItem};
 
 /// The item as the device keeps it.
 pub fn stored_item(copied: &ClipboardCopied) -> StoredClipboardItem {
@@ -144,6 +148,401 @@ impl SystemClipboard for ArboardClipboard {
     }
 }
 
+/// Opens a link, an image or a file in the application the person has for it.
+pub trait Opener {
+    /// Open `target`: an address or the path of a file.
+    fn open(&self, target: &std::ffi::OsStr) -> Result<(), PortError>;
+}
+
+/// The operating system's opener: `xdg-open` and its like.
+pub struct SystemOpener;
+
+impl Opener for SystemOpener {
+    fn open(&self, target: &std::ffi::OsStr) -> Result<(), PortError> {
+        let program = if cfg!(target_os = "macos") {
+            "open"
+        } else if cfg!(target_os = "windows") {
+            "explorer"
+        } else {
+            "xdg-open"
+        };
+        let mut child = std::process::Command::new(program)
+            .arg(target)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|error| PortError::other(format!("could not open: {error}")))?;
+        // The opener may run a long while; reap it without holding the answer.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+}
+
+/// The person's Downloads folder: `XDG_DOWNLOAD_DIR` of the environment or of
+/// `user-dirs.dirs`, else `Downloads` in the home folder.
+pub fn download_folder() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let absolute = |path: PathBuf| path.is_absolute().then_some(path);
+    if let Some(folder) = std::env::var_os("XDG_DOWNLOAD_DIR")
+        .map(PathBuf::from)
+        .and_then(absolute)
+    {
+        return Some(folder);
+    }
+    let configured = home
+        .as_ref()
+        .and_then(|home| std::fs::read_to_string(home.join(".config/user-dirs.dirs")).ok())
+        .and_then(|text| {
+            let line = text
+                .lines()
+                .find(|line| line.trim_start().starts_with("XDG_DOWNLOAD_DIR="))?;
+            let value = line.split_once('=')?.1.trim().trim_matches('"');
+            let home = home.as_ref()?;
+            absolute(match value.strip_prefix("$HOME") {
+                Some(rest) => PathBuf::from(format!("{}{rest}", home.display())),
+                None => PathBuf::from(value),
+            })
+        });
+    configured.or_else(|| home.map(|home| home.join("Downloads")))
+}
+
+/// What a pick of an image or file item left: the image's bytes, or the file's path.
+enum Picked {
+    Image(Vec<u8>),
+    File(std::path::PathBuf),
+}
+
+/// A system clipboard that keeps what is written to it, so the bytes of an item are
+/// fetched the way a paste fetches them without touching the real clipboard.
+struct PickedContent(std::sync::Mutex<Option<Picked>>);
+
+impl SystemClipboard for PickedContent {
+    fn write(&self, _plain_text: &str, _html: Option<&str>) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn write_image(&self, png_bytes: &[u8]) -> Result<(), PortError> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(Picked::Image(png_bytes.to_vec()));
+        Ok(())
+    }
+
+    fn write_files(&self, paths: &[std::path::PathBuf]) -> Result<(), PortError> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) =
+            paths.first().cloned().map(Picked::File);
+        Ok(())
+    }
+}
+
+/// The bytes or the file of an image or file item, fetched when they are not here.
+async fn picked_content(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    row: &crate::storage::clipboard::StoredClipboardRow,
+) -> Result<Picked, PortError> {
+    let capture = PickedContent(std::sync::Mutex::new(None));
+    crate::clipboard_contents::paste(store, connection, &capture, row).await?;
+    capture
+        .0
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .ok_or_else(|| PortError::other("clipboard item has no content"))
+}
+
+/// The file extension of an image's media type.
+fn image_extension(media_type: &str) -> &'static str {
+    match media_type {
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        _ => "png",
+    }
+}
+
+/// A file in the contents folder's `opened-files`, named for what it is, so the
+/// opening application and the Downloads folder see a real name and extension.
+fn named_file(
+    store: &DeviceStore,
+    row: &crate::storage::clipboard::StoredClipboardRow,
+    picked: Picked,
+) -> Result<std::path::PathBuf, PortError> {
+    let io_error = |error: std::io::Error| PortError::other(format!("clipboard file: {error}"));
+    match picked {
+        Picked::File(path) => Ok(path),
+        Picked::Image(content_bytes) => {
+            let media_type = row
+                .item
+                .content
+                .as_ref()
+                .map_or("image/png", |content| content.media_type.as_str());
+            let folder = store
+                .clipboard_content_path(&row.item.clipboard_item_id)
+                .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
+                .ok_or_else(|| PortError::other("clipboard content was not kept"))?
+                .join("opened-files")
+                .join(&row.item.clipboard_item_id);
+            std::fs::create_dir_all(&folder).map_err(io_error)?;
+            let path = folder.join(format!("Image.{}", image_extension(media_type)));
+            std::fs::write(&path, content_bytes).map_err(io_error)?;
+            Ok(path)
+        }
+    }
+}
+
+/// `name`, or `name (2)`, `name (3)` and so on, in `folder`: the first that is free.
+fn free_path(folder: &std::path::Path, name: &std::ffi::OsStr) -> std::path::PathBuf {
+    let first = folder.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().unwrap_or(name).to_string_lossy();
+    let extension = path
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    (2..)
+        .map(|number| folder.join(format!("{stem} ({number}){extension}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(first)
+}
+
+fn now() -> Timestamp {
+    let elapsed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    Timestamp(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// Queue a change in the person's log for an item and apply what it does here.
+/// False when the item stays on this device and nothing was queued.
+fn queue_action<T: serde::Serialize>(
+    store: &DeviceStore,
+    clipboard_item_id: &ClipboardItemId,
+    kind: &str,
+    payload: &T,
+    effect: &ClipboardEffect,
+) -> Result<bool, PortError> {
+    // Read before the sign-in, so a sign-out in between makes the write do nothing.
+    let generation = store.reset_generation();
+    let person = store
+        .signed_in_person()?
+        .ok_or_else(|| PortError::other("not signed in"))?;
+    let change = Change {
+        change: ChangeId(format!("clipboard-{}", uuid::Uuid::new_v4())),
+        log: LogId::Person(person),
+        record_key: Some(heem_core::clipboard::clipboard_record_key(
+            clipboard_item_id,
+        )),
+        based_on: None,
+        kind: kind.to_owned(),
+        data: serde_json::to_value(payload)
+            .map_err(|error| PortError::other(format!("clipboard event: {error}")))?,
+    };
+    store.capture_clipboard_action(generation, effect, &change, &clipboard_item_id.0)
+}
+
+fn done(clipboard_item_id: &ClipboardItemId, action_name: &str) -> Option<DeviceCopyReply> {
+    DeviceCopyReply::of(&ClipboardDeviceActionDone {
+        clipboard_item_id: clipboard_item_id.clone(),
+        action_name: action_name.to_owned(),
+    })
+}
+
+/// A link: one word that starts with http:// or https://.
+fn link_of(plain_text: &str) -> Option<&str> {
+    let text = plain_text.trim();
+    ((text.starts_with("http://") || text.starts_with("https://"))
+        && !text.contains(char::is_whitespace))
+    .then_some(text)
+}
+
+/// The launcher's actions on an item: pin, delete, send, open, save and the preview.
+/// `None`: not one of them.
+async fn act<O: Opener>(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    opener: &O,
+    downloads: Option<&std::path::Path>,
+    message: &Envelope,
+) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
+    if let Some(Ok(request)) = message.decode::<ClipboardDevicePin>() {
+        let effect = if request.pinned {
+            ClipboardEffect::Pin {
+                pinned_at_ms: now().0,
+            }
+        } else {
+            ClipboardEffect::Unpin
+        };
+        let payload = ClipboardPinned {
+            clipboard_item_id: request.clipboard_item_id.clone(),
+            pinned: request.pinned,
+        };
+        return Some(
+            queue_action(
+                store,
+                &request.clipboard_item_id,
+                CLIPBOARD_PINNED,
+                &payload,
+                &effect,
+            )
+            .map(|_| done(&request.clipboard_item_id, "pin")),
+        );
+    }
+    if let Some(Ok(request)) = message.decode::<ClipboardDeviceDelete>() {
+        let payload = ClipboardDeleted {
+            clipboard_item_id: request.clipboard_item_id.clone(),
+        };
+        return Some(
+            queue_action(
+                store,
+                &request.clipboard_item_id,
+                CLIPBOARD_DELETED,
+                &payload,
+                &ClipboardEffect::Delete,
+            )
+            .map(|_| done(&request.clipboard_item_id, "delete")),
+        );
+    }
+    if let Some(Ok(request)) = message.decode::<ClipboardDeviceSend>() {
+        let payload = ClipboardSent {
+            clipboard_item_id: request.clipboard_item_id.clone(),
+            to_device_id: request.to_device_id.clone(),
+            sent_at: now(),
+        };
+        let sent = queue_action(
+            store,
+            &request.clipboard_item_id,
+            CLIPBOARD_SENT,
+            &payload,
+            &ClipboardEffect::Nothing,
+        );
+        return Some(match sent {
+            Ok(true) => Ok(done(&request.clipboard_item_id, "send")),
+            Ok(false) => Err(PortError::other("this item stays on this device")),
+            Err(error) => Err(error),
+        });
+    }
+    if let Some(Ok(request)) = message.decode::<ClipboardDeviceOpen>() {
+        return Some(
+            open_item(store, connection, opener, &request.clipboard_item_id)
+                .await
+                .map(|()| done(&request.clipboard_item_id, "open")),
+        );
+    }
+    if let Some(Ok(request)) = message.decode::<ClipboardDeviceSave>() {
+        return Some(
+            save_item(store, connection, downloads, &request.clipboard_item_id)
+                .await
+                .map(|saved_path| {
+                    DeviceCopyReply::of(&ClipboardDeviceSaved {
+                        clipboard_item_id: request.clipboard_item_id.clone(),
+                        saved_path,
+                    })
+                }),
+        );
+    }
+    if let Some(Ok(request)) = message.decode::<ClipboardDevicePreviewRead>() {
+        return Some(
+            preview_item(store, connection, &request.clipboard_item_id)
+                .await
+                .map(|image_data_url| {
+                    DeviceCopyReply::of(&ClipboardDevicePreview {
+                        clipboard_item_id: request.clipboard_item_id.clone(),
+                        image_data_url,
+                    })
+                }),
+        );
+    }
+    None
+}
+
+fn row_of(
+    store: &DeviceStore,
+    clipboard_item_id: &ClipboardItemId,
+) -> Result<crate::storage::clipboard::StoredClipboardRow, PortError> {
+    store
+        .clipboard_item(&clipboard_item_id.0)?
+        .ok_or_else(|| PortError::other("clipboard item not found"))
+}
+
+/// A link opens in the browser; an image or file opens in its default application.
+async fn open_item<O: Opener>(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    opener: &O,
+    clipboard_item_id: &ClipboardItemId,
+) -> Result<(), PortError> {
+    let row = row_of(store, clipboard_item_id)?;
+    if row.item.content.is_none() {
+        let link = link_of(&row.item.plain_text)
+            .ok_or_else(|| PortError::other("this item is not a link"))?;
+        return opener.open(std::ffi::OsStr::new(link));
+    }
+    let picked = picked_content(store, connection, &row).await?;
+    let path = named_file(store, &row, picked)?;
+    opener.open(path.as_os_str())
+}
+
+/// Write an image or file item to the Downloads folder. Answers where it went.
+async fn save_item(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    downloads: Option<&std::path::Path>,
+    clipboard_item_id: &ClipboardItemId,
+) -> Result<String, PortError> {
+    let row = row_of(store, clipboard_item_id)?;
+    if row.item.content.is_none() {
+        return Err(PortError::other("only an image or a file can be saved"));
+    }
+    let folder = downloads.ok_or_else(|| PortError::other("no Downloads folder"))?;
+    let picked = picked_content(store, connection, &row).await?;
+    let source = named_file(store, &row, picked)?;
+    let name = source
+        .file_name()
+        .ok_or_else(|| PortError::other("clipboard file has no name"))?;
+    std::fs::create_dir_all(folder)
+        .map_err(|error| PortError::other(format!("Downloads folder: {error}")))?;
+    let target = free_path(folder, name);
+    std::fs::copy(&source, &target)
+        .map_err(|error| PortError::other(format!("Downloads folder: {error}")))?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// The biggest image the preview sends to the page.
+const MAX_PREVIEW_BYTES: usize = 8_000_000;
+
+/// An image item as a data URL. `None` for anything else, or for a very big image.
+async fn preview_item(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    clipboard_item_id: &ClipboardItemId,
+) -> Result<Option<String>, PortError> {
+    use base64::Engine as _;
+    let row = row_of(store, clipboard_item_id)?;
+    let Some(content) = &row.item.content else {
+        return Ok(None);
+    };
+    if row.item.content_kind != "image" || !content.media_type.starts_with("image/") {
+        return Ok(None);
+    }
+    let Picked::Image(content_bytes) = picked_content(store, connection, &row).await? else {
+        return Ok(None);
+    };
+    if content_bytes.len() > MAX_PREVIEW_BYTES {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "data:{};base64,{}",
+        content.media_type,
+        base64::engine::general_purpose::STANDARD.encode(content_bytes)
+    )))
+}
+
 /// Take the saved clipboard events of the person's log that come after the
 /// applied position into the tables. Each log's batch is written in one
 /// transaction with its new position, only when no reset happened since the
@@ -190,7 +589,16 @@ pub async fn answer(
     connection: &ConnectionSource,
     message: &Envelope,
 ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
-    answer_with(store, sync, connection, &ArboardClipboard, message).await
+    answer_with(
+        store,
+        sync,
+        connection,
+        &ArboardClipboard,
+        &SystemOpener,
+        download_folder().as_deref(),
+        message,
+    )
+    .await
 }
 
 /// Put an item on the system clipboard. An image or file item has its bytes
@@ -205,6 +613,12 @@ async fn paste_item<C: SystemClipboard + Sync>(
         .clipboard_item(&request.clipboard_item_id.0)?
         .ok_or_else(|| PortError::other("clipboard item not found"))?;
     if row.item.content.is_none() {
+        if request.plain_text_only {
+            system_clipboard.write(&row.item.plain_text, None)?;
+            return Ok(ClipboardDevicePasted {
+                clipboard_item_id: request.clipboard_item_id.clone(),
+            });
+        }
         return device::paste(store, system_clipboard, request);
     }
     crate::clipboard_contents::paste(store, connection, system_clipboard, &row).await?;
@@ -214,11 +628,13 @@ async fn paste_item<C: SystemClipboard + Sync>(
 }
 
 /// `answer` with the system clipboard it writes to.
-async fn answer_with<C: SystemClipboard + Sync>(
+async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
     store: &DeviceStore,
     sync: &SyncClient,
     connection: &ConnectionSource,
     system_clipboard: &C,
+    opener: &O,
+    downloads: Option<&std::path::Path>,
     message: &Envelope,
 ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
     if let Some(Ok(request)) = message.decode::<ClipboardDeviceHistoryRead>() {
@@ -232,7 +648,7 @@ async fn answer_with<C: SystemClipboard + Sync>(
         let pasted = paste_item(store, connection, system_clipboard, &request).await;
         return Some(pasted.map(|pasted| DeviceCopyReply::of(&pasted)));
     }
-    None
+    act(store, connection, opener, downloads, message).await
 }
 
 #[cfg(test)]
@@ -286,6 +702,15 @@ mod tests {
         }
     }
 
+    /// Opens nothing.
+    struct NoOpener;
+
+    impl Opener for NoOpener {
+        fn open(&self, _target: &std::ffi::OsStr) -> Result<(), PortError> {
+            Ok(())
+        }
+    }
+
     /// No connection: nothing is fetched from the server.
     fn offline() -> ConnectionSource {
         std::sync::Arc::new(|| None)
@@ -326,6 +751,8 @@ mod tests {
             &sync,
             &offline(),
             &fake,
+            &NoOpener,
+            None,
             &Envelope::new(MessageId(1), &read).unwrap(),
         ))
         .unwrap()
@@ -347,6 +774,8 @@ mod tests {
             &sync,
             &offline(),
             &fake,
+            &NoOpener,
+            None,
             &Envelope::new(MessageId(2), &paste).unwrap(),
         ))
         .unwrap()
@@ -506,6 +935,8 @@ mod tests {
                 &sync,
                 &offline(),
                 &fake,
+                &NoOpener,
+                None,
                 &Envelope::new(MessageId(1), &read).unwrap(),
             )
             .await
@@ -533,6 +964,8 @@ mod tests {
             &sync,
             &offline(),
             &fake,
+            &NoOpener,
+            None,
             &Envelope::new(MessageId(2), &paste).unwrap(),
         )
         .await
@@ -544,6 +977,136 @@ mod tests {
             fake.0.lock().unwrap().as_deref(),
             Some("the grocery code 8812")
         );
+    }
+
+    /// The whole chain for a pin: the launcher's `clipboard.device_pin` is queued on
+    /// the desktop, pushed to the real server, and the server's search shows it pinned.
+    #[cfg(desktop)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pin_from_the_launcher_reaches_the_server_search() {
+        use crate::discovery::joined::SmtpSink;
+        use heem_protocol::MessageId;
+        use heem_protocol::clipboard::{
+            ClipboardDeviceActionDone, ClipboardDeviceHistory, ClipboardDevicePin,
+            ClipboardSearchResult,
+        };
+        use heem_protocol::sync::Change;
+        use heem_server::{ServerConfig, start};
+
+        let data = tempfile::tempdir().unwrap();
+        let mut config = ServerConfig::new(data.path());
+        config.https_port = 0;
+        config.http_port = 0;
+        config.announce_on_mdns = false;
+        let server = start(config).await.expect("the server starts");
+        let sink = SmtpSink::start().await;
+        let address = format!("127.0.0.1:{}", server.https_addr.port());
+        let key = server.server_key_fingerprint.clone();
+
+        let (mut phone_ui, phone_store, phone, _phone_dir) =
+            device(&address, &key, &sink, "Phone", true).await;
+        let (_desk_ui, desk_store, _desk, _desk_dir) =
+            device(&address, &key, &sink, "Desk", false).await;
+        let person = phone
+            .person
+            .clone()
+            .expect("a personal device has a person");
+
+        let item_id = ClipboardItemId("phone-pin-1".to_owned());
+        let copied = heem_core::clipboard::copied_event(
+            item_id.clone(),
+            Some("the grocery code 8812"),
+            None,
+            None,
+            phone.device.clone(),
+            Timestamp(10),
+            false,
+        );
+        SyncClient::new(phone_store.sync_stores())
+            .change(Change {
+                change: heem_protocol::ids::ChangeId("clipboard-pin-chain-1".to_owned()),
+                log: LogId::Person(person),
+                record_key: Some(heem_core::clipboard::clipboard_record_key(&item_id)),
+                based_on: None,
+                kind: CLIPBOARD_COPIED.to_owned(),
+                data: serde_json::to_value(&copied).unwrap(),
+            })
+            .await
+            .unwrap();
+
+        // The desktop folds the copy into its history.
+        let sync = SyncClient::new(desk_store.sync_stores());
+        let fake = FakeSystemClipboard(std::sync::Mutex::new(None));
+        let read = ClipboardDeviceHistoryRead {
+            query: None,
+            limit: 10,
+        };
+        let mut seen = false;
+        for _ in 0..100 {
+            let answered = answer_with(
+                &desk_store,
+                &sync,
+                &offline(),
+                &fake,
+                &NoOpener,
+                None,
+                &Envelope::new(MessageId(1), &read).unwrap(),
+            )
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+            let history: ClipboardDeviceHistory = serde_json::from_value(answered.body).unwrap();
+            if !history.clipboard_items.is_empty() {
+                seen = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert!(seen, "the desktop folded the copy");
+
+        // The launcher pins it: the desktop answers, queues the change and applies it here.
+        let pin = ClipboardDevicePin {
+            clipboard_item_id: item_id.clone(),
+            pinned: true,
+        };
+        let answered = answer_with(
+            &desk_store,
+            &sync,
+            &offline(),
+            &fake,
+            &NoOpener,
+            None,
+            &Envelope::new(MessageId(2), &pin).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+        let acted: ClipboardDeviceActionDone = serde_json::from_value(answered.body).unwrap();
+        assert_eq!(acted.action_name, "pin");
+        assert!(
+            device::read(&*desk_store, &read).unwrap().clipboard_items[0].pinned,
+            "pinned on the desktop at once"
+        );
+
+        // The relay pushes it; the server's search shows it pinned.
+        let mut pinned_on_server = false;
+        for _ in 0..100 {
+            let found: ClipboardSearchResult = phone_ui
+                .ask("clipboard.search", json!({ "query": "", "limit": 10 }))
+                .await;
+            if found
+                .clipboard_items
+                .first()
+                .is_some_and(|found| found.pinned)
+            {
+                pinned_on_server = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert!(pinned_on_server, "the server's search shows the pin");
     }
 
     /// The whole chain for an image: a phone's copy and its bytes go to the real
@@ -643,6 +1206,8 @@ mod tests {
                 &sync,
                 &desk_connection,
                 &system_clipboard,
+                &NoOpener,
+                None,
                 &Envelope::new(MessageId(1), &read).unwrap(),
             )
             .await
@@ -669,6 +1234,8 @@ mod tests {
             &sync,
             &desk_connection,
             &system_clipboard,
+            &NoOpener,
+            None,
             &Envelope::new(MessageId(2), &paste).unwrap(),
         )
         .await

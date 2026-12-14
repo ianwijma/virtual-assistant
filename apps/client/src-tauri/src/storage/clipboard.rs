@@ -54,6 +54,18 @@ pub struct StoredClipboardContent {
     pub uploaded_at_ms: Option<i64>,
 }
 
+/// What a launcher action does to this device's own history.
+pub enum ClipboardEffect {
+    /// Pin the item, at this time.
+    Pin { pinned_at_ms: i64 },
+    /// Unpin the item.
+    Unpin,
+    /// Remove the item.
+    Delete,
+    /// Only the change is queued.
+    Nothing,
+}
+
 /// An item with its pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredClipboardRow {
@@ -335,6 +347,45 @@ impl DeviceStore {
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
         Ok(true)
+    }
+
+    /// Do a launcher action on an item: apply it to this device's history and
+    /// queue its change for the person's log, in one transaction. An item that
+    /// stays on this device is changed here only. True when the change was
+    /// queued; false when it was not, or when a reset happened since `generation`.
+    pub fn capture_clipboard_action(
+        &self,
+        generation: u64,
+        effect: &ClipboardEffect,
+        change: &Change,
+        clipboard_item_id: &str,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        if self.reset_generation() != generation {
+            return Ok(false);
+        }
+        let transaction = connection.transaction().map_err(port_error)?;
+        match effect {
+            ClipboardEffect::Pin { pinned_at_ms } => {
+                set_pin(&transaction, clipboard_item_id, true, *pinned_at_ms)?;
+            }
+            ClipboardEffect::Unpin => set_pin(&transaction, clipboard_item_id, false, 0)?,
+            ClipboardEffect::Delete => delete_item(&transaction, clipboard_item_id)?,
+            ClipboardEffect::Nothing => {}
+        }
+        let local_only: bool = transaction
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM device_clipboard_local_only_items
+                                WHERE clipboard_item_id = ?1)",
+                params![clipboard_item_id],
+                |row| row.get(0),
+            )
+            .map_err(port_error)?;
+        if !local_only {
+            insert_outbox_change(&transaction, change)?;
+        }
+        transaction.commit().map_err(port_error)?;
+        Ok(!local_only)
     }
 
     /// Keep a copy made on this device that is not queued for the log. Writes
