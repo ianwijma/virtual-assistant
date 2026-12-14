@@ -288,6 +288,14 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
+31. Reading: the clipboard history is one synced list. What is in the
+   cloud syncs to every device, a new item appears on the person's other
+   computers in the same order, and differences are merged by time and
+   synced back. Another desktop's system clipboard is not replaced
+   unasked: the person searches the clipboard (the whole history), and
+   Enter on an item restores it to the system clipboard so it can be
+   pasted as usual. [clipboard]
+
 ## 1. Now
 
 ## 2. Next
