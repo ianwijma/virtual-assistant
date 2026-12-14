@@ -518,6 +518,7 @@ mod tests {
         let rows = store.clipboard_rows(None, 10).unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].item.from_password_manager);
+        assert!(rows[0].local_only);
         assert_eq!(rows[0].item.plain_text, "hunter2-secret");
     }
 
