@@ -241,6 +241,8 @@ async fn local_content_path(
         return Ok(path);
     }
     let target = connection().ok_or_else(|| PortError::unavailable("not connected"))?;
+    // Read before the fetch: a sign-out during it must not get the bytes kept.
+    let generation = store.reset_generation();
     let content_bytes = SnapshotFetcher::new(&target)?
         .get_clipboard_content(id)
         .await?
@@ -250,7 +252,7 @@ async fn local_content_path(
             "clipboard content does not match its hash",
         ));
     }
-    if !store.keep_clipboard_content_bytes(id, &content_bytes)? {
+    if !store.keep_clipboard_content_bytes(id, &content_bytes, generation)? {
         return Err(PortError::other("clipboard item is gone"));
     }
     store

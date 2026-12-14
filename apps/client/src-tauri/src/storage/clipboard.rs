@@ -169,6 +169,9 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredClipboardRow> {
 }
 
 /// An id is a plain token, so it can never name a path outside the folder.
+/// The subfolders of the contents folder that hold one folder of copies per item.
+const PER_ITEM_FOLDERS: [&str; 2] = ["pasted-files", "opened-files"];
+
 fn is_token(id: &str) -> bool {
     !id.is_empty()
         && id
@@ -449,33 +452,49 @@ impl DeviceStore {
     /// Keep the bytes of an item in the contents folder and note the file in its
     /// row. Written to a temp file and renamed, so a crash never leaves half a file.
     /// False when the item has no content row.
+    ///
+    /// `generation` is the reset generation read before the bytes were fetched. When a
+    /// reset happened since, or the item is gone, no file is kept and this is false.
     pub fn keep_clipboard_content_bytes(
         &self,
         clipboard_item_id: &str,
         content_bytes: &[u8],
+        generation: u64,
     ) -> Result<bool, PortError> {
-        let path = self.write_clipboard_content_file(clipboard_item_id, content_bytes)?;
-        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
-            return Ok(false);
-        };
-        let changed = self
-            .lock()?
-            .execute(
-                "UPDATE device_clipboard_item_contents SET local_file_name = ?2
-                 WHERE clipboard_item_id = ?1",
-                params![clipboard_item_id, file_name],
-            )
-            .map_err(port_error)?;
-        Ok(changed > 0)
+        let (temp_path, final_path) =
+            self.write_clipboard_temp_file(clipboard_item_id, content_bytes)?;
+        let kept = (|| {
+            let connection = self.lock()?;
+            // Resets bump the generation while holding this lock.
+            if self.reset_generation() != generation {
+                return Ok(false);
+            }
+            let changed = connection
+                .execute(
+                    "UPDATE device_clipboard_item_contents SET local_file_name = ?2
+                     WHERE clipboard_item_id = ?1",
+                    params![clipboard_item_id, clipboard_item_id],
+                )
+                .map_err(port_error)?;
+            if changed == 0 {
+                return Ok(false);
+            }
+            std::fs::rename(&temp_path, &final_path).map_err(io_error)?;
+            Ok(true)
+        })();
+        if !matches!(kept, Ok(true)) {
+            let _ = std::fs::remove_file(&temp_path);
+        }
+        kept
     }
 
-    /// Write the bytes for an item id to the contents folder, without a row.
-    /// Returns the path of the file.
-    pub fn write_clipboard_content_file(
+    /// Write the bytes to a temp file of the contents folder. Returns the temp path
+    /// and the path the file has once it is renamed into place.
+    fn write_clipboard_temp_file(
         &self,
         clipboard_item_id: &str,
         content_bytes: &[u8],
-    ) -> Result<std::path::PathBuf, PortError> {
+    ) -> Result<(std::path::PathBuf, std::path::PathBuf), PortError> {
         use std::io::Write;
         if !is_token(clipboard_item_id) {
             return Err(PortError::other("clipboard content: not an id"));
@@ -488,10 +507,25 @@ impl DeviceStore {
         let written = (|| {
             let mut file = private_file(&temp_path)?;
             file.write_all(content_bytes)?;
-            file.sync_all()?;
-            std::fs::rename(&temp_path, &final_path)
+            file.sync_all()
         })();
         if let Err(error) = written {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(io_error(error));
+        }
+        Ok((temp_path, final_path))
+    }
+
+    /// Write the bytes for an item id to the contents folder, without a row.
+    /// Returns the path of the file.
+    pub fn write_clipboard_content_file(
+        &self,
+        clipboard_item_id: &str,
+        content_bytes: &[u8],
+    ) -> Result<std::path::PathBuf, PortError> {
+        let (temp_path, final_path) =
+            self.write_clipboard_temp_file(clipboard_item_id, content_bytes)?;
+        if let Err(error) = std::fs::rename(&temp_path, &final_path) {
             let _ = std::fs::remove_file(&temp_path);
             return Err(io_error(error));
         }
@@ -513,21 +547,41 @@ impl DeviceStore {
         let Ok(entries) = std::fs::read_dir(&self.clipboard_contents_folder) else {
             return;
         };
-        let kept: std::collections::HashSet<String> = (|| {
+        let lookup = |sql: &str| -> Option<std::collections::HashSet<String>> {
             let connection = self.lock().ok()?;
-            let mut statement = connection
-                .prepare(
-                    "SELECT local_file_name FROM device_clipboard_item_contents
-                     WHERE local_file_name IS NOT NULL",
-                )
-                .ok()?;
+            let mut statement = connection.prepare(sql).ok()?;
             let names = statement
                 .query_map([], |row| row.get::<_, String>(0))
                 .ok()?;
-            Some(names.filter_map(Result::ok).collect())
-        })()
-        .unwrap_or_default();
+            names.collect::<Result<_, _>>().ok()
+        };
+        // Without the lists, every file would look orphaned: stop.
+        let Some(kept) = lookup(
+            "SELECT local_file_name FROM device_clipboard_item_contents
+             WHERE local_file_name IS NOT NULL",
+        ) else {
+            return;
+        };
+        let Some(item_ids) = lookup("SELECT clipboard_item_id FROM device_clipboard_items") else {
+            return;
+        };
+        // Copies made for pasting or opening sit in a folder per item.
+        for subfolder in PER_ITEM_FOLDERS {
+            let Ok(folders) = std::fs::read_dir(self.clipboard_contents_folder.join(subfolder))
+            else {
+                continue;
+            };
+            for folder in folders.flatten() {
+                let name = folder.file_name().to_string_lossy().into_owned();
+                if !item_ids.contains(&name) {
+                    let _ = std::fs::remove_dir_all(folder.path());
+                }
+            }
+        }
         for entry in entries.flatten() {
+            if entry.path().is_dir() {
+                continue;
+            }
             let name = entry.file_name().to_string_lossy().into_owned();
             let recent = entry
                 .metadata()

@@ -137,7 +137,7 @@ fn store_content(
         .and_then(|()| write_private_atomic(&folder.join(clipboard_item_id), bytes))
         .map_err(server_error)?;
     let now = state.clock.now().0;
-    state
+    let updated = state
         .database
         .with(|connection| {
             connection.execute(
@@ -147,6 +147,11 @@ fn store_content(
             )
         })
         .map_err(server_error)?;
+    if updated == 0 {
+        // The item was deleted or expired while the bytes came in.
+        let _ = std::fs::remove_file(folder.join(clipboard_item_id));
+        return Err(StatusCode::NOT_FOUND);
+    }
     Ok(())
 }
 
