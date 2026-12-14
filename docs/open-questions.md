@@ -347,9 +347,8 @@ A layout that cannot be drawn (reading):
    [email]
 39. The Clipboard admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: household defaults only.
-   The history limit is forever (the default), 1 month or 1 year. Copies
-   from a password manager are synced: off. The size limit is 50 MB. No
-   one's history is shown.
+   The history limit is forever (the default), 1 month or 1 year. The size
+   limit is 50 MB. No one's history is shown.
    Feedback (owner, 2026-12-09): design it before implementing, using
    existing components and existing views as examples. The page is
    reworked after the design is approved. This is design work for a
