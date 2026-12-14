@@ -1114,9 +1114,10 @@ timer_id: TimerId,
  */
 label?: string, 
 /**
- * When it rings.
+ * When it rings. Absent for a ringing timer with no next due time: the
+ * tablet shows it as ringing, without a clock time.
  */
-due_at: Timestamp, 
+due_at?: Timestamp, 
 /**
  * It is ringing now.
  */
@@ -1157,7 +1158,8 @@ bar_kind: GlanceBarKind,
 fact: GlanceFact, 
 /**
  * The time the bar applies to: the due time of an alarm or timer, the time a
- * notification arrived. Absent for a list.
+ * notification arrived. Absent for a list, and for a ringing timer with no
+ * next due time.
  */
 applies_at?: Timestamp, };
 

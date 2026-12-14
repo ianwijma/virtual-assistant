@@ -41,8 +41,11 @@ pub struct TimerFact {
     pub label: Option<String>,
     /// An alarm, not a timer.
     pub is_alarm: bool,
-    /// When it rings.
-    pub due_at: Timestamp,
+    /// When it rings next. None for a ringing timer that will not ring again.
+    pub due_at: Option<Timestamp>,
+    /// The time the alarms are ordered by: the due time, or the creation time
+    /// of a ringing timer with no next due time. Never sent.
+    pub order_at: Timestamp,
     /// It is ringing now.
     pub ringing: bool,
 }
@@ -71,7 +74,7 @@ pub struct ListFact {
     pub open_entry_count: u32,
 }
 
-/// What is true now. Household things only: no reminders, no private lists.
+/// What is true now. Household things only: no person's reminders, no private lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GlanceFacts {
     /// Household alarms and timers.
@@ -86,27 +89,26 @@ pub struct GlanceFacts {
 fn alarm_bars(facts: &GlanceFacts) -> Vec<GlanceBar> {
     let mut timers: Vec<&TimerFact> = facts.timers.iter().collect();
     timers.sort_by(|a, b| {
-        (!a.ringing, a.due_at, &a.timer_id.0).cmp(&(!b.ringing, b.due_at, &b.timer_id.0))
+        (!a.ringing, a.order_at, &a.timer_id.0).cmp(&(!b.ringing, b.order_at, &b.timer_id.0))
     });
     timers
         .into_iter()
         .map(|timer| GlanceBar {
             bar_kind: GlanceBarKind::Alarms,
-            fact: if timer.is_alarm {
-                GlanceFact::Alarm {
+            fact: match timer.due_at {
+                Some(due_at) if timer.is_alarm => GlanceFact::Alarm {
                     timer_id: timer.timer_id.clone(),
                     label: timer.label.clone(),
-                    due_at: timer.due_at,
-                }
-            } else {
-                GlanceFact::Timer {
+                    due_at,
+                },
+                due_at => GlanceFact::Timer {
                     timer_id: timer.timer_id.clone(),
                     label: timer.label.clone(),
-                    due_at: timer.due_at,
+                    due_at,
                     ringing: timer.ringing,
-                }
+                },
             },
-            applies_at: Some(timer.due_at),
+            applies_at: timer.due_at,
         })
         .collect()
 }
@@ -179,6 +181,13 @@ pub fn pick_bars(choice: &GlanceChoice, facts: &GlanceFacts) -> Vec<GlanceBar> {
             place(bar, &mut bars);
         }
     }
+    // A list chosen for the tablet always gets a bar, after its kinds, when a
+    // place is free.
+    for list in &choice.lists {
+        if let Some(bar) = list_bar(facts, list) {
+            place(bar, &mut bars);
+        }
+    }
     bars
 }
 
@@ -208,9 +217,60 @@ mod tests {
             timer_id: TimerId(id.into()),
             label: None,
             is_alarm: true,
-            due_at: Timestamp(due_at),
+            due_at: Some(Timestamp(due_at)),
+            order_at: Timestamp(due_at),
             ringing: false,
         }
+    }
+
+    fn shopping_list() -> ListFact {
+        ListFact {
+            list_id: ListId("shopping".into()),
+            list_name: "Shopping".into(),
+            open_entry_count: 2,
+        }
+    }
+
+    #[test]
+    fn a_chosen_list_gets_a_free_place_after_the_kinds() {
+        let facts = GlanceFacts {
+            timers: vec![alarm("a1", 100)],
+            lists: vec![shopping_list()],
+            ..GlanceFacts::default()
+        };
+        let choice = GlanceChoice {
+            lists: vec![ListId("shopping".into())],
+            ..default_choice()
+        };
+        let bars = pick_bars(&choice, &facts);
+        assert_eq!(bars.len(), 2);
+        assert!(matches!(bars[0].fact, GlanceFact::Alarm { .. }));
+        assert_eq!(bars[1].bar_kind, GlanceBarKind::List);
+    }
+
+    #[test]
+    fn a_ringing_timer_without_a_due_time_sends_no_time() {
+        let ringing = TimerFact {
+            is_alarm: false,
+            ringing: true,
+            due_at: None,
+            order_at: Timestamp(7),
+            ..alarm("t1", 0)
+        };
+        let facts = GlanceFacts {
+            timers: vec![ringing],
+            ..GlanceFacts::default()
+        };
+        let bars = pick_bars(&default_choice(), &facts);
+        assert_eq!(bars[0].applies_at, None);
+        assert!(matches!(
+            bars[0].fact,
+            GlanceFact::Timer {
+                due_at: None,
+                ringing: true,
+                ..
+            }
+        ));
     }
 
     #[test]

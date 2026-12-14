@@ -109,13 +109,7 @@ impl GlanceService {
         let kinds = values
             .value(&owner, "glance_bar_kinds")?
             .and_then(|value| serde_json::from_value::<Vec<GlanceBarKind>>(value).ok())
-            .unwrap_or_else(|| {
-                // Alarms and urgent items, and the lists chosen for the tablet
-                // ("list bars are added for each tablet").
-                let mut kinds = DEFAULT_KINDS.to_vec();
-                kinds.push(GlanceBarKind::List);
-                kinds
-            });
+            .unwrap_or_else(|| DEFAULT_KINDS.to_vec());
         let lists = values
             .value(&owner, "glance_bar_lists")?
             .and_then(|value| serde_json::from_value::<Vec<String>>(value).ok())
@@ -137,7 +131,7 @@ impl GlanceService {
         })
     }
 
-    /// The household facts a choice needs. Reminders and private lists never get in.
+    /// The household facts a choice needs. A person's reminders and private lists never get in.
     fn facts_for(&self, choice: &GlanceChoice) -> Result<GlanceFacts, PortError> {
         let now = self.clock.now();
         let timers = self
@@ -151,9 +145,9 @@ impl GlanceService {
                     TimerState::Ringing => true,
                     TimerState::Paused | TimerState::Done => return None,
                 };
-                // A ringing timer that will not repeat has no due time left: its
-                // creation time keeps the bar the same from one second to the next.
-                let due_at = match timer.next_due_at {
+                // A ringing timer that will not repeat has no due time left: it
+                // is ordered by its creation time, which is never sent.
+                let order_at = match timer.next_due_at {
                     Some(due_at) => due_at,
                     None if ringing => timer.created_at,
                     None => return None,
@@ -162,7 +156,8 @@ impl GlanceService {
                     timer_id: heem_protocol::ids::TimerId(timer.id.0),
                     label: Some(timer.label).filter(|label| !label.is_empty()),
                     is_alarm: timer.kind == TimerKind::Alarm,
-                    due_at,
+                    due_at: timer.next_due_at,
+                    order_at,
                     ringing,
                 })
             })
@@ -172,13 +167,9 @@ impl GlanceService {
             .list_for(&NotificationOwner::Household, None)
             .into_iter()
             .filter(|notification| notification.section == Section::NeedsAttention)
-            // The ring of a timer or a reminder is already on the alarm bar.
-            .filter(|notification| {
-                !matches!(
-                    notification.kind,
-                    NotificationKind::Timer | NotificationKind::Reminder
-                )
-            })
+            // The ring of a timer is already on the alarm bar. A due household
+            // reminder is an urgent item; a person's reminder is not in this list.
+            .filter(|notification| is_urgent_kind(&notification.kind))
             .filter(|notification| !snoozed(notification.snoozed_until, now))
             .map(|notification| NotificationFact {
                 notification_id: notification.notification_id,
@@ -223,6 +214,11 @@ impl GlanceService {
     }
 }
 
+/// Whether a household notification of this kind can be an urgent item.
+fn is_urgent_kind(kind: &NotificationKind) -> bool {
+    !matches!(kind, NotificationKind::Timer)
+}
+
 fn snoozed(until: Option<Timestamp>, now: Timestamp) -> bool {
     until.is_some_and(|until| until > now)
 }
@@ -237,5 +233,16 @@ fn pinned_bar(value: &Value) -> Option<PinnedBar> {
             Some(PinnedBar::List(ListId(list.to_string())))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_household_reminder_is_urgent_and_a_timer_ring_is_not() {
+        assert!(is_urgent_kind(&NotificationKind::Reminder));
+        assert!(!is_urgent_kind(&NotificationKind::Timer));
     }
 }

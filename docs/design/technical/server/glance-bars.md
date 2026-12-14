@@ -22,7 +22,9 @@ Status: draft.
      tablet, in settings. Any recognised member of the household may
      also change them by voice, see below.
 - **A tablet shows the alarm bar and the bar of urgent items by
-  default,** and list bars are added for each tablet.
+  default.** A list chosen for a tablet always gets a bar, placed after
+  the tablet's kinds when a place is free, without an admin first adding
+  the list kind.
 - **Any recognised household member may change by voice** which lists
   a tablet shows on its glance bars. A guest may not. Only household
   lists can be chosen, never a person's own. The choice can also be
@@ -55,16 +57,19 @@ Status: draft.
 - **The server sends the bars to every connected household device that
   announces an idle screen,** whenever the bars change. It does not
   know when nobody uses the tablet; the tablet shows them while idle.
-  The bars last sent to each device are kept in memory, forgotten on
-  restart, so a device that connects gets them at once.
+  The bars last sent on each connection are kept in memory, forgotten
+  on restart, so a connection that opens gets them at once.
 - **Each kind gives one bar per fact:** one per alarm or running timer,
   one per urgent item, one per chosen list. The bars fill in the order
   of the device's kinds until there are three. Within the alarms, a
   ringing timer comes first, then the rest by the time they are due. A
   ringing timer with no next due time is ordered by the time it was
-  created, oldest first. Urgent items go newest first. A person's
-  reminder is never a bar, and neither is a notification of kind Timer:
-  the timer already gives its own bar.
+  created, oldest first; that time is only the order and is never sent.
+  The bar of such a timer carries no due time, and the tablet shows it
+  as ringing without a clock time. Urgent items go newest first. A
+  person's reminder is never a bar. A due household reminder (set when
+  nobody was recognised) is an urgent item. A notification of kind
+  Timer is never a bar: the timer already gives its own bar.
 - **The pinned bar is placed first.** A pinned kind shows its most
   pressing bar; a pinned list shows that list.
 - **The urgent items are the household notifications that need
@@ -78,14 +83,3 @@ Status: draft.
 - What fills the last place of the shelf is open in
   [the tablet's look](../../visual/tablet.md). Until it is answered, the
   server fills no place with anything other than the kinds above.
-- Is a household reminder (set when nobody was recognised) a glance bar
-  when it is due? A person's reminder never is. Suggested answer: yes,
-  when it is due it is an urgent item, like any household notification
-  that needs attention (decision 1585). Only a person's own reminder is
-  left out.
-- What time does the bar of a ringing timer carry when the timer has no
-  next due time? The message has a `due_at` the tablet counts down from,
-  and the timer record holds no time it began to ring. Suggested answer:
-  `due_at` is optional on a ringing timer's bar and absent in this case;
-  the tablet shows the timer as ringing without a clock. The creation
-  time stays the ordering key only.

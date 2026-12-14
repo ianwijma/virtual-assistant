@@ -46,8 +46,11 @@ pub enum GlanceFact {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         label: Option<String>,
-        /// When it rings.
-        due_at: Timestamp,
+        /// When it rings. Absent for a ringing timer with no next due time: the
+        /// tablet shows it as ringing, without a clock time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        due_at: Option<Timestamp>,
         /// It is ringing now.
         ringing: bool,
     },
@@ -81,7 +84,8 @@ pub struct GlanceBar {
     /// The fact it shows.
     pub fact: GlanceFact,
     /// The time the bar applies to: the due time of an alarm or timer, the time a
-    /// notification arrived. Absent for a list.
+    /// notification arrived. Absent for a list, and for a ringing timer with no
+    /// next due time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub applies_at: Option<Timestamp>,
@@ -124,6 +128,16 @@ mod tests {
                         body: None,
                     },
                     applies_at: Some(Timestamp(5)),
+                },
+                GlanceBar {
+                    bar_kind: GlanceBarKind::Alarms,
+                    fact: GlanceFact::Timer {
+                        timer_id: TimerId("t2".into()),
+                        label: None,
+                        due_at: None,
+                        ringing: true,
+                    },
+                    applies_at: None,
                 },
             ],
         };
