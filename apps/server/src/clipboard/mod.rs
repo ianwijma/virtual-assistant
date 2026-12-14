@@ -6,6 +6,7 @@
 //! events that devices push to the store.
 
 mod event_log;
+mod search_port;
 mod service;
 mod store;
 
