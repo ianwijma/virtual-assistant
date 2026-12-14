@@ -288,51 +288,11 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
-30. Reading: the clipboard history is one synced list. What is in the
-   cloud syncs to every device, a new item appears on the person's other
-   computers in the same order, and differences are merged by time and
-   synced back. Another desktop's system clipboard is not replaced
-   unasked: the person searches the clipboard (the whole history), and
-   Enter on an item restores it to the system clipboard so it can be
-   pasted as usual. [clipboard]
-
-31. On Wayland the desktop cannot read which application a copy came
-   from, so the source is left empty there; on X11 it is read from the
-   active window. Suggested answer: the Wayland and GNOME source comes
-   with Linux glue (the GNOME extension and the compositors' window
-   protocols). (from 2. Next) [clipboard]
-
-32. The short notice when an item is sent to the desktop shows only in
-   the launcher's clipboard view, because the desktop has no way yet to
-   show a notice of its own while the launcher is closed. Suggested
-   answer: show it as a desktop notification card once the desktop
-   shows local notices; until then the launcher notice stands. (from
-   2. Next) [clipboard] [desktop]
-
-33. The `clipboard.sent` event does not say which device sent the item,
-   so the arrival notice names the device the item was copied on.
-   Suggested answer: add the sending device to `clipboard.sent`.
+30b. Reading: whether copies from a password manager sync is a setting
+   of each device, off by default (owner: "This is a device setting").
+   It is built as the device setting `sync_password_manager_copies`, a
+   switch in the device's settings, not on the Clipboard admin page.
    (from 2. Next) [clipboard]
-
-34. The desktop can paste an image only when it is a PNG; an image that
-   another device uploaded in another format cannot be pasted. Suggested
-   answer: the desktop converts PNG and JPEG images before pasting.
-   (from 2. Next) [clipboard]
-
-35. Copies from a password manager are not synced by default. Is there a
-   setting to sync them, and where? The Clipboard package builds no such
-   setting. Suggested answer: a household setting on the Clipboard admin
-   page, built with that page's design. (from 2. Next) [clipboard]
-   [web admin]
-
-36. On Wayland the desktop cannot tie the password-manager hint and the
-   copied text to one clipboard offer, so a password-manager copy that is
-   swapped for an unmarked one and back during the check could sync. On X11
-   the owner of the clipboard is compared before and after. Keeping every
-   Wayland copy local would stop clipboard sync on Wayland. Suggested
-   answer: on Wayland a copy syncs unless the hint check fails or says it is
-   a password; a stricter check comes with Linux glue. (from 2. Next)
-   [clipboard] [desktop]
 
 ## 1. Now
 
@@ -393,9 +353,8 @@ A layout that cannot be drawn (reading):
    [email]
 45. The Clipboard admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: household defaults only.
-   The history limit is forever (the default), 1 month or 1 year. Copies
-   from a password manager are synced: off. The size limit is 50 MB. No
-   one's history is shown.
+   The history limit is forever (the default), 1 month or 1 year. The size
+   limit is 50 MB. No one's history is shown.
    Feedback (owner, 2026-12-09): design it before implementing, using
    existing components and existing views as examples. The page is
    reworked after the design is approved. This is design work for a

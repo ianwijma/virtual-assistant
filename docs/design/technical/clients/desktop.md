@@ -149,7 +149,9 @@ item. A new feature adds commands, and they can be bound at once.
 - **Window control:** control the windows of other applications.
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
-  now.
+  now. The short notice when an item is sent to the desktop shows in the
+  launcher's clipboard view for now. Once the desktop shows local
+  notices, it shows as a desktop notification card.
 - **Notifications:** see and act on notifications. The desktop is the
   notification service of the machine: it shows local notifications at
   once and forwards them to the server. See
@@ -279,6 +281,12 @@ screen that holds the pointer. On Wayland each is different:
   placement is open to an app. So we ship our own GNOME Shell extension
   for them, with a good way to install it from the app. A desktop client
   without clipboard history is broken.
+- **On Wayland a copy syncs unless the password-manager hint check fails
+  or marks it as a password.** The desktop cannot tie the hint and the
+  copied text to one clipboard offer there, so a stricter check comes
+  with this Linux glue. On X11 the owner of the clipboard is compared
+  before and after. The application a copy came from is read from the
+  active window on X11; on Wayland it comes with this glue too.
 - **The extension supports every GNOME version the client runs on,**
   those before GNOME 45 as well as 45 and later. The two need separate
   builds of the extension, since the format changed in GNOME 45. The
@@ -565,16 +573,3 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
-- The short notice when a clipboard item is sent to the desktop shows only
-  in the launcher's clipboard view, because the desktop has no way yet to
-  show a notice of its own while the launcher is closed.
-  Suggested answer: show it as a desktop notification card once the
-  desktop shows local notices; until then the launcher notice stands.
-
-- On Wayland the desktop cannot tie the password-manager hint and the
-  copied text to one clipboard offer, so a password-manager copy that is
-  swapped for an unmarked one and back during the check could sync. On X11
-  the owner of the clipboard is compared before and after. Keeping every
-  Wayland copy local would stop clipboard sync on Wayland.
-  Suggested answer: on Wayland a copy syncs unless the hint check fails or
-  says it is a password; a stricter check comes with Linux glue.
