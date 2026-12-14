@@ -151,6 +151,7 @@ mod tests {
                     copied_at: Timestamp(5),
                     pinned: false,
                     from_password_manager: false,
+                    local_only: false,
                 }],
             })
         }
