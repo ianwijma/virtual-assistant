@@ -5,8 +5,8 @@ CREATE TABLE clipboard_items (
     clipboard_item_id TEXT PRIMARY KEY,
     -- The person whose private history holds the item.
     person_id TEXT NOT NULL,
-    -- text: only the text. html: the text and its cleaned html.
-    content_kind TEXT NOT NULL CHECK (content_kind IN ('text', 'html')),
+    -- text: only the text. html: the text and its cleaned html. image, file: see clipboard_item_contents.
+    content_kind TEXT NOT NULL CHECK (content_kind IN ('text', 'html', 'image', 'file')),
     -- The copied text. For html, the text without its tags.
     plain_text TEXT NOT NULL,
     -- The html, cleaned of scripts and remote resources. Null for text.

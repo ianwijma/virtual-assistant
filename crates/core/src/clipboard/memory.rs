@@ -1,8 +1,11 @@
 //! In-memory clipboard ports, for tests.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-use heem_protocol::clipboard::{ClipboardCopied, ClipboardItemId, ClipboardItemSummary};
+use heem_protocol::clipboard::{
+    ClipboardCopied, ClipboardHistoryLimit, ClipboardItemId, ClipboardItemSummary,
+};
 use heem_protocol::ids::Timestamp;
 
 use super::device::{DeviceClipboardHistory, SystemClipboard};
@@ -19,9 +22,15 @@ struct Entry {
 #[derive(Debug, Default)]
 pub struct MemoryClipboardHistory {
     entries: Mutex<Vec<Entry>>,
+    history_limit: Mutex<ClipboardHistoryLimit>,
 }
 
 impl MemoryClipboardHistory {
+    /// The history limit the server last announced.
+    pub fn history_limit(&self) -> ClipboardHistoryLimit {
+        *self.history_limit.lock().unwrap()
+    }
+
     /// When the item was sent to this device, if it was.
     pub fn arrived_at(&self, clipboard_item_id: &ClipboardItemId) -> Option<Timestamp> {
         let entries = self.entries.lock().unwrap();
@@ -103,6 +112,11 @@ impl DeviceClipboardHistory for MemoryClipboardHistory {
         Ok(())
     }
 
+    fn set_history_limit(&self, history_limit: ClipboardHistoryLimit) -> Result<(), PortError> {
+        *self.history_limit.lock().unwrap() = history_limit;
+        Ok(())
+    }
+
     fn list(
         &self,
         query: Option<&str>,
@@ -114,7 +128,18 @@ impl DeviceClipboardHistory for MemoryClipboardHistory {
             .iter()
             .filter(|entry| query.is_none_or(|query| entry.summary.plain_text.contains(query)))
             .collect();
-        found.sort_by_key(|entry| std::cmp::Reverse(entry.summary.copied_at.0));
+        found.sort_by(|a, b| {
+            b.summary
+                .copied_at
+                .0
+                .cmp(&a.summary.copied_at.0)
+                .then_with(|| {
+                    b.summary
+                        .clipboard_item_id
+                        .0
+                        .cmp(&a.summary.clipboard_item_id.0)
+                })
+        });
         Ok(found
             .into_iter()
             .take(limit as usize)
@@ -138,9 +163,21 @@ impl DeviceClipboardHistory for MemoryClipboardHistory {
 #[derive(Debug, Default)]
 pub struct MemorySystemClipboard {
     written: Mutex<Option<(String, Option<String>)>>,
+    written_image: Mutex<Option<Vec<u8>>>,
+    written_files: Mutex<Option<Vec<PathBuf>>>,
 }
 
 impl MemorySystemClipboard {
+    /// The PNG bytes of the last image written, if any.
+    pub fn written_image(&self) -> Option<Vec<u8>> {
+        self.written_image.lock().unwrap().clone()
+    }
+
+    /// The paths of the last file list written, if any.
+    pub fn written_files(&self) -> Option<Vec<PathBuf>> {
+        self.written_files.lock().unwrap().clone()
+    }
+
     /// The last text and html written, if any.
     pub fn written(&self) -> Option<(String, Option<String>)> {
         self.written.lock().unwrap().clone()
@@ -150,6 +187,16 @@ impl MemorySystemClipboard {
 impl SystemClipboard for MemorySystemClipboard {
     fn write(&self, plain_text: &str, html: Option<&str>) -> Result<(), PortError> {
         *self.written.lock().unwrap() = Some((plain_text.to_owned(), html.map(str::to_owned)));
+        Ok(())
+    }
+
+    fn write_image(&self, png_bytes: &[u8]) -> Result<(), PortError> {
+        *self.written_image.lock().unwrap() = Some(png_bytes.to_vec());
+        Ok(())
+    }
+
+    fn write_files(&self, paths: &[PathBuf]) -> Result<(), PortError> {
+        *self.written_files.lock().unwrap() = Some(paths.to_vec());
         Ok(())
     }
 }

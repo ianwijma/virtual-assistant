@@ -1,5 +1,6 @@
 //! The clipboard tables. A clipboard event goes into the event log and into these tables together.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use heem_core::clipboard::{clean_html, clipboard_record_key};
@@ -7,9 +8,10 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_protocol::clipboard::{
-    CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_EVENT_PREFIX, CLIPBOARD_PINNED, CLIPBOARD_SENT,
-    ClipboardCopied, ClipboardDeleted, ClipboardHistoryLimit, ClipboardItemId,
-    ClipboardItemSummary, ClipboardPinned, ClipboardRetention, ClipboardSent,
+    CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_EVENT_PREFIX, CLIPBOARD_HISTORY_LIMIT_CHANGED,
+    CLIPBOARD_PINNED, CLIPBOARD_SENT, ClipboardContent, ClipboardCopied, ClipboardDeleted,
+    ClipboardHistoryLimit, ClipboardHistoryLimitChanged, ClipboardItemId, ClipboardItemSummary,
+    ClipboardPinned, ClipboardRetention, ClipboardSent, MAX_CLIPBOARD_CONTENT_BYTES,
 };
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Timestamp, Version};
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -26,6 +28,8 @@ pub struct SqliteClipboardStore {
     db: Database,
     devices: Arc<dyn Devices>,
     clock: Arc<dyn Clock>,
+    /// The folder of the content bytes. Files in it whose item is gone are removed.
+    content_dir: Option<PathBuf>,
 }
 
 /// An event that does not fit the clipboard: nothing is written.
@@ -59,7 +63,58 @@ fn parse_limit(name: &str) -> ClipboardHistoryLimit {
 impl SqliteClipboardStore {
     /// A store over the database.
     pub fn new(db: Database, devices: Arc<dyn Devices>, clock: Arc<dyn Clock>) -> Self {
-        Self { db, devices, clock }
+        Self {
+            db,
+            devices,
+            clock,
+            content_dir: None,
+        }
+    }
+
+    /// Keep the content bytes in `folder`, and remove them with their item.
+    pub fn with_content_dir(mut self, folder: PathBuf) -> Self {
+        self.content_dir = Some(folder);
+        self
+    }
+
+    /// Remove the content files whose item is gone.
+    fn remove_orphan_contents(&self) {
+        let Some(folder) = &self.content_dir else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return;
+        };
+        let kept: std::collections::HashSet<String> = match self.db.with(|connection| {
+            // The file of an item is named by its id, so an item with a row keeps its file.
+            let mut statement =
+                connection.prepare("SELECT clipboard_item_id FROM clipboard_item_contents")?;
+            statement.query_map([], |row| row.get(0))?.collect()
+        }) {
+            Ok(kept) => kept,
+            // Without the list of kept items every file would look orphaned.
+            Err(_) => return,
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            // A temporary file of an upload under way has a random name; leave it.
+            if !kept.contains(&name) && !name.starts_with(".tmp") {
+                // The snapshot may be older than the file: look again, and unlink, while
+                // holding the database, so an item announced since keeps its file.
+                let _ = self.db.with(|connection| {
+                    let referenced: bool = connection.query_row(
+                        "SELECT EXISTS (SELECT 1 FROM clipboard_item_contents
+                                        WHERE clipboard_item_id = ?1)",
+                        params![name],
+                        |row| row.get(0),
+                    )?;
+                    if !referenced {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                    Ok(())
+                });
+            }
+        }
     }
 
     /// Add a clipboard event to `log` and to the tables, in one transaction.
@@ -105,7 +160,7 @@ impl SqliteClipboardStore {
                 return Ok(invalid());
             }
         }
-        self.db.with(|connection| {
+        let appended = self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let appended = append_in(&transaction, log, at, &event)?;
             if matches!(appended, Appended::Stored(_)) && !apply(&transaction, log, at, &event)? {
@@ -114,7 +169,14 @@ impl SqliteClipboardStore {
             }
             transaction.commit()?;
             Ok(appended)
-        })
+        })?;
+        // A deletion, or history that expired with a new copy, leaves bytes without an item.
+        if matches!(appended, Appended::Stored(_))
+            && (event.kind == CLIPBOARD_DELETED || event.kind == CLIPBOARD_COPIED)
+        {
+            self.remove_orphan_contents();
+        }
+        Ok(appended)
     }
 
     /// Search the history of `person`, newest first. An empty query lists everything.
@@ -127,10 +189,14 @@ impl SqliteClipboardStore {
         let query = query.trim();
         let columns = "i.clipboard_item_id, i.content_kind, i.plain_text, i.cleaned_html,
                        i.source_app_name, i.source_device_id, i.copied_at,
-                       p.clipboard_item_id IS NOT NULL, i.from_password_manager";
+                       p.clipboard_item_id IS NOT NULL,
+                       c.media_type, c.file_name, c.size_bytes, c.content_sha256,
+                       i.from_password_manager";
         let from = "FROM clipboard_items i
-                    LEFT JOIN clipboard_item_pins p ON p.clipboard_item_id = i.clipboard_item_id";
-        let order = "ORDER BY i.copied_at DESC, i.rowid DESC LIMIT ?3";
+                    LEFT JOIN clipboard_item_pins p ON p.clipboard_item_id = i.clipboard_item_id
+                    LEFT JOIN clipboard_item_contents c ON c.clipboard_item_id = i.clipboard_item_id";
+        // The same order as the device's own read, so the two lists agree.
+        let order = "ORDER BY i.copied_at DESC, i.clipboard_item_id DESC LIMIT ?3";
         self.db.with(|connection| {
             if query.is_empty() {
                 let mut statement = connection.prepare(&format!(
@@ -178,12 +244,15 @@ impl SqliteClipboardStore {
     /// Remove the expired history of every person. True when something was deleted.
     pub fn prune_expired(&self) -> Result<bool, PortError> {
         let now = self.clock.now();
-        self.db.with(|connection| {
+        let deleted = self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let deleted = prune(&transaction, now, None)?;
             transaction.commit()?;
             Ok(deleted)
-        })
+        })?;
+        // Also when nothing expired: an upload may have outlived its item.
+        self.remove_orphan_contents();
+        Ok(deleted)
     }
 
     /// Set the retention and remove the history older than it. The flag is true
@@ -193,7 +262,7 @@ impl SqliteClipboardStore {
         history_limit: ClipboardHistoryLimit,
     ) -> Result<(ClipboardRetention, bool), PortError> {
         let now = self.clock.now();
-        self.db.with(|connection| {
+        let result = self.db.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
                 "INSERT INTO clipboard_history_limits (limit_scope, history_limit, changed_at)
@@ -202,10 +271,30 @@ impl SqliteClipboardStore {
                  SET history_limit = excluded.history_limit, changed_at = excluded.changed_at",
                 params![HOUSEHOLD_SCOPE, limit_name(history_limit), now.0],
             )?;
+            // The devices learn the limit from the Household log, so they can prune
+            // the history they keep only on the device.
+            append_in(
+                &transaction,
+                &LogId::Household,
+                now,
+                &NewEvent {
+                    change: None,
+                    kind: CLIPBOARD_HISTORY_LIMIT_CHANGED.to_string(),
+                    record_key: None,
+                    based_on: None,
+                    by: None,
+                    data: serde_json::to_value(ClipboardHistoryLimitChanged { history_limit })
+                        .unwrap_or_default(),
+                },
+            )?;
             let deleted = prune(&transaction, now, None)?;
             transaction.commit()?;
             Ok((retention_in(connection)?, deleted))
-        })
+        })?;
+        if result.1 {
+            self.remove_orphan_contents();
+        }
+        Ok(result)
     }
 }
 
@@ -293,7 +382,15 @@ fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardItemSummary
         clipboard_item_id: ClipboardItemId(row.get(0)?),
         content_kind: row.get(1)?,
         plain_text: row.get(2)?,
-        content: None,
+        content: match row.get::<_, Option<String>>(8)? {
+            Some(media_type) => Some(ClipboardContent {
+                media_type,
+                file_name: row.get(9)?,
+                size_bytes: row.get::<_, i64>(10)? as u64,
+                content_sha256: row.get(11)?,
+            }),
+            None => None,
+        },
         content_on_device: false,
         arrived_at: None,
         cleaned_html: row.get(3)?,
@@ -301,9 +398,26 @@ fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardItemSummary
         source_device_id: DeviceId(row.get(5)?),
         copied_at: Timestamp(row.get(6)?),
         pinned: row.get(7)?,
-        from_password_manager: row.get(8)?,
+        from_password_manager: row.get(12)?,
         local_only: false,
     })
+}
+
+/// A text or html copy has no content; an image or file copy has content that fits.
+fn content_fits(copied: &ClipboardCopied) -> bool {
+    match (copied.content_kind.as_str(), &copied.content) {
+        ("text" | "html", None) => true,
+        ("image" | "file", Some(content)) => {
+            !content.media_type.is_empty()
+                && content.size_bytes <= MAX_CLIPBOARD_CONTENT_BYTES
+                && content.content_sha256.len() == 64
+                && content
+                    .content_sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        }
+        _ => false,
+    }
 }
 
 /// The person whose item it is, when the item exists.
@@ -344,7 +458,7 @@ fn apply(
             };
             if !valid_id(&copied.clipboard_item_id.0)
                 || record_key != clipboard_record_key(&copied.clipboard_item_id)
-                || !matches!(copied.content_kind.as_str(), "text" | "html")
+                || !content_fits(&copied)
                 || item_owner(transaction, &copied.clipboard_item_id)?.is_some()
             {
                 return Ok(false);
@@ -366,6 +480,20 @@ fn apply(
                     copied.from_password_manager
                 ],
             )?;
+            if let Some(content) = &copied.content {
+                transaction.execute(
+                    "INSERT INTO clipboard_item_contents (clipboard_item_id, media_type,
+                         file_name, size_bytes, content_sha256)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        copied.clipboard_item_id.0,
+                        content.media_type,
+                        content.file_name,
+                        content.size_bytes as i64,
+                        content.content_sha256
+                    ],
+                )?;
+            }
             prune(transaction, at, Some(person))?;
             Ok(true)
         }

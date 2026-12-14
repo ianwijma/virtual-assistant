@@ -55,10 +55,9 @@ impl ClipboardService {
         &self,
         write: ClipboardRetentionWrite,
     ) -> Result<ClipboardRetention, PortError> {
-        let (retention, deleted) = self.store.set_retention(write.history_limit)?;
-        if deleted {
-            self.wake();
-        }
+        // Always woken: the Household log holds the new limit for the devices.
+        let (retention, _deleted) = self.store.set_retention(write.history_limit)?;
+        self.wake();
         Ok(retention)
     }
 

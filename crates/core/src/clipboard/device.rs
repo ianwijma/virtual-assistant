@@ -2,10 +2,14 @@
 //! writes the system clipboard with, and the functions that fold the person's
 //! `clipboard.*` events into it, read it and paste from it.
 
+use std::path::PathBuf;
+
 use heem_protocol::clipboard::{
-    CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_PINNED, CLIPBOARD_SENT, ClipboardCopied,
-    ClipboardDeleted, ClipboardDeviceHistory, ClipboardDeviceHistoryRead, ClipboardDevicePaste,
-    ClipboardDevicePasted, ClipboardItemId, ClipboardItemSummary, ClipboardPinned, ClipboardSent,
+    CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_HISTORY_LIMIT_CHANGED, CLIPBOARD_PINNED,
+    CLIPBOARD_SENT, ClipboardCopied, ClipboardDeleted, ClipboardDeviceHistory,
+    ClipboardDeviceHistoryRead, ClipboardDevicePaste, ClipboardDevicePasted, ClipboardHistoryLimit,
+    ClipboardHistoryLimitChanged, ClipboardItemId, ClipboardItemSummary, ClipboardPinned,
+    ClipboardSent,
 };
 use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::sync::LogEvent;
@@ -31,7 +35,10 @@ pub trait DeviceClipboardHistory {
         clipboard_item_id: &ClipboardItemId,
         at: Timestamp,
     ) -> Result<(), PortError>;
-    /// The items, newest first. A query keeps the items whose text holds it.
+    /// Keep the household's history limit, as the server last announced it.
+    fn set_history_limit(&self, history_limit: ClipboardHistoryLimit) -> Result<(), PortError>;
+    /// The items, newest first, and for the same moment by item id. A query keeps
+    /// the items whose text holds it.
     fn list(&self, query: Option<&str>, limit: u32)
     -> Result<Vec<ClipboardItemSummary>, PortError>;
     /// One item by its id.
@@ -45,6 +52,10 @@ pub trait DeviceClipboardHistory {
 pub trait SystemClipboard {
     /// Put the text on the clipboard, with the html as an alternative when there is one.
     fn write(&self, plain_text: &str, html: Option<&str>) -> Result<(), PortError>;
+    /// Put an image on the clipboard. The bytes are a PNG file.
+    fn write_image(&self, png_bytes: &[u8]) -> Result<(), PortError>;
+    /// Put a list of files on the clipboard, as a file manager does when it copies them.
+    fn write_files(&self, paths: &[PathBuf]) -> Result<(), PortError>;
 }
 
 /// Apply one event of the person's log. Events that are not clipboard events, or
@@ -76,6 +87,13 @@ pub fn fold_event(
                 && Some(&sent.to_device_id) == this_device_id
             {
                 history.mark_arrived(&sent.clipboard_item_id, sent.sent_at)?;
+            }
+        }
+        CLIPBOARD_HISTORY_LIMIT_CHANGED => {
+            if let Ok(changed) =
+                serde_json::from_value::<ClipboardHistoryLimitChanged>(event.data.clone())
+            {
+                history.set_history_limit(changed.history_limit)?;
             }
         }
         _ => {}
