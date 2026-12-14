@@ -113,6 +113,11 @@ pub struct ClipboardSent {
     pub clipboard_item_id: ClipboardItemId,
     /// The device it is sent to.
     pub to_device_id: DeviceId,
+    /// The device that sent it. The server fills it from the sending connection, so
+    /// the sender leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sending_device_id: Option<DeviceId>,
     /// When it was sent.
     pub sent_at: Timestamp,
 }
