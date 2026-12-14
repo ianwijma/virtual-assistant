@@ -218,16 +218,22 @@ impl SettingsService {
     /// Clear a setting that was set, inside the caller's transaction: the stored value, the
     /// `setting.changed` event in the household log and the audit entry commit or fail with
     /// the caller's other work. The caller has checked the permission (an admin, on the
-    /// household or a household device) and passes the value that is cleared. Call
-    /// [`Self::note_written`] after the commit.
+    /// household or a household device) and passes the text value that is cleared. The
+    /// value is read again in the transaction: when it has changed meanwhile, nothing is
+    /// cleared and the answer is `false`. The audit entry is not undoable, as what the
+    /// value pointed at is gone. Call [`Self::note_written`] after the commit.
     pub fn clear_in(
         &self,
         transaction: &rusqlite::Transaction<'_>,
         actor: &Actor,
         owner: &SettingOwner,
         setting_key: &str,
-        old_value: Value,
-    ) -> rusqlite::Result<()> {
+        old_value: &str,
+    ) -> rusqlite::Result<bool> {
+        if !SqliteSettingStore::column_is_in(transaction, owner, setting_key, old_value)? {
+            return Ok(false);
+        }
+        let old_value = Value::String(old_value.to_owned());
         let at = self.clock.now();
         let change = ChangeId(new_id());
         let data = SettingChanged {
@@ -257,12 +263,12 @@ impl SettingsService {
                 setting_key: setting_key.to_owned(),
                 old_value: Some(old_value),
                 new_value: Value::Null,
-                undoable: true,
-                not_undoable_reason: None,
+                undoable: false,
+                not_undoable_reason: Some("the gallery was removed".to_owned()),
                 undoes: None,
             },
         )?;
-        Ok(())
+        Ok(true)
     }
 
     /// Save a batch. A refused or denied write does not stop the rest.

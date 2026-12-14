@@ -385,16 +385,15 @@ impl WallpaperService {
         }
         // Nothing may point at the gallery any more. The clearing, the removal and its
         // event are one transaction: when the removal fails, the devices keep their gallery.
-        let mut pointing = Vec::new();
-        if self.assigned(&SettingOwner::Household)?.as_ref() == Some(&gallery_id) {
-            pointing.push(SettingOwner::Household);
-        }
-        for device in self.household_devices()? {
-            let owner = SettingOwner::Device(device.device_id);
-            if self.assigned(&owner)?.as_ref() == Some(&gallery_id) {
-                pointing.push(owner);
-            }
-        }
+        // Who still points at the gallery is judged inside it, so a device that was moved
+        // to another gallery meanwhile keeps that one.
+        let mut owners = vec![SettingOwner::Household];
+        owners.extend(
+            self.household_devices()?
+                .into_iter()
+                .map(|device| SettingOwner::Device(device.device_id)),
+        );
+        let mut cleared = Vec::new();
         let event = Self::log_event(
             GALLERY_REMOVED,
             gallery_key(&gallery_id),
@@ -403,22 +402,23 @@ impl WallpaperService {
                 gallery_id: gallery_id.clone(),
             },
         );
-        let old_value = Value::String(gallery_id.0.clone());
         let files =
             self.store
                 .delete_gallery(&gallery_id, self.clock.now(), &event, |transaction| {
-                    for owner in &pointing {
-                        self.settings.clear_in(
+                    for owner in &owners {
+                        if self.settings.clear_in(
                             transaction,
                             actor,
                             owner,
                             GALLERY_SETTING,
-                            old_value.clone(),
-                        )?;
+                            &gallery_id.0,
+                        )? {
+                            cleared.push(owner.clone());
+                        }
                     }
                     Ok(())
                 })?;
-        for owner in &pointing {
+        for owner in &cleared {
             self.settings.note_written(owner);
         }
         for file_name in files {
@@ -602,14 +602,13 @@ impl WallpaperService {
                 added_by: row.added_by.clone(),
             },
         );
-        // The permission is judged again in the transaction of the insert: the gallery may
-        // have been closed to members or removed since the first check.
-        let role = actor.role;
+        // The permission is judged again in the transaction of the insert, with the role
+        // the device has then: the gallery may have been closed to members or removed, or
+        // the device revoked, since the first check.
         match self
             .store
-            .insert_picture(&row, self.clock.now(), &event, |gallery| {
-                may_add(role, gallery)
-            }) {
+            .insert_picture(&row, &actor.device, self.clock.now(), &event, may_add)
+        {
             Ok(true) => {}
             Ok(false) => {
                 self.remove_file(&file_name);

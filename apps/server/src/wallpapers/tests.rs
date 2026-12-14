@@ -84,6 +84,16 @@ fn world() -> World {
         .unwrap();
     let actor = |person: &heem_protocol::ids::PersonId, device: &str| {
         identity
+            .register_device(NewDevice {
+                id: DeviceId(device.to_string()),
+                kind: DeviceKind::Personal,
+                person: Some(person.clone()),
+                name: device.to_string(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+        identity
             .actor(&DeviceId(device.to_string()), Some(person))
             .unwrap()
     };
@@ -238,6 +248,24 @@ fn removing_a_gallery_clears_what_points_at_it_and_a_missing_gallery_counts_as_n
         .await;
         assert_eq!(value(&device_owner), None);
         assert!(value(&SettingOwner::Household).is_some());
+        // The clear is in the audit log, and it cannot be undone: the gallery is gone.
+        let cleared = w
+            .settings
+            .audit()
+            .list(&crate::audit::AuditFilter {
+                setting_key: Some("wallpaper_gallery_id".to_string()),
+                ..crate::audit::AuditFilter::default()
+            })
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.owner == device_owner && entry.new_value.is_null())
+            .unwrap();
+        assert!(!cleared.undoable);
+        assert!(cleared.not_undoable_reason.is_some());
+        assert!(matches!(
+            w.settings.undo(&w.admin, cleared.setting_change_id).await,
+            Err(crate::settings::UndoError::NotUndoable(_))
+        ));
         assert!(
             household_events(&w)
                 .iter()
@@ -256,6 +284,81 @@ fn removing_a_gallery_clears_what_points_at_it_and_a_missing_gallery_counts_as_n
         assert_eq!(listed.galleries.len(), 1);
         assert!(listed.galleries[0].assigned_device_ids.is_empty());
         assert!(listed.galleries[0].assigned_to_all_household_devices);
+    });
+}
+
+#[test]
+fn removing_a_gallery_leaves_a_device_that_was_moved_to_another_gallery() {
+    block_on(async {
+        let w = world();
+        let old = w.gallery("Old", false).await;
+        let new = w.gallery("New", false).await;
+        let kitchen = w.household_device("kitchen");
+        let owner = SettingOwner::Device(kitchen.clone());
+        w.send(
+            &w.admin,
+            &WallpaperAssign {
+                gallery_id: Some(old.clone()),
+                device_id: Some(kitchen.clone()),
+            },
+        )
+        .await;
+        w.send(
+            &w.admin,
+            &WallpaperAssign {
+                gallery_id: Some(new.clone()),
+                device_id: Some(kitchen),
+            },
+        )
+        .await;
+        w.send(&w.admin, &WallpaperGalleryRemove { gallery_id: old })
+            .await;
+        let value = w
+            .settings
+            .values()
+            .value(&owner, "wallpaper_gallery_id")
+            .unwrap();
+        assert_eq!(value, Some(serde_json::json!(new.0)));
+    });
+}
+
+#[test]
+fn a_revoked_device_cannot_add_a_picture() {
+    block_on(async {
+        let w = world();
+        let open = w.gallery("Open", true).await;
+        assert!(w.identity.revoke_device(&w.member.device).unwrap());
+        assert!(matches!(
+            w.service.add_picture(&w.member, &open, PNG_TYPE, PNG),
+            Err(AddError::Forbidden)
+        ));
+        assert!(
+            w.service.galleries().unwrap().galleries[0]
+                .pictures
+                .is_empty()
+        );
+    });
+}
+
+#[test]
+fn pictures_are_listed_in_the_order_they_were_added() {
+    block_on(async {
+        let w = world();
+        let open = w.gallery("Open", true).await;
+        let added: Vec<PictureId> = (0..5)
+            .map(|_| {
+                w.service
+                    .add_picture(&w.admin, &open, PNG_TYPE, PNG)
+                    .unwrap()
+                    .picture_id
+            })
+            .collect();
+        let listed: Vec<PictureId> = w.service.galleries().unwrap().galleries[0]
+            .pictures
+            .iter()
+            .map(|picture| picture.picture_id.clone())
+            .collect();
+        assert_eq!(listed, added);
     });
 }
 

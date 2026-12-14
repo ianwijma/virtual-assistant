@@ -2,7 +2,8 @@
 
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::NewEvent;
-use heem_protocol::ids::{GalleryId, LogId, PersonId, PictureId, Timestamp};
+use heem_core::ports::permission::Role;
+use heem_protocol::ids::{DeviceId, GalleryId, LogId, PersonId, PictureId, Timestamp};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::db::Database;
@@ -67,7 +68,7 @@ impl WallpaperStore {
     pub fn galleries(&self) -> Result<Vec<GalleryRow>, PortError> {
         self.db.with(|c| {
             c.prepare(&format!(
-                "SELECT {GALLERY_COLUMNS} FROM wallpaper_galleries ORDER BY created_at, gallery_id"
+                "SELECT {GALLERY_COLUMNS} FROM wallpaper_galleries ORDER BY rowid"
             ))?
             .query_map([], gallery_from_row)?
             .collect()
@@ -177,7 +178,7 @@ impl WallpaperStore {
         self.db.with(|c| {
             c.prepare(&format!(
                 "SELECT {PICTURE_COLUMNS} FROM wallpaper_pictures
-                 WHERE gallery_id = ?1 ORDER BY added_at, picture_id"
+                 WHERE gallery_id = ?1 ORDER BY rowid"
             ))?
             .query_map([&gallery.0], picture_from_row)?
             .collect()
@@ -197,17 +198,36 @@ impl WallpaperStore {
     }
 
     /// Add a picture, and log the event in the same transaction. `allowed` judges the
-    /// gallery as it is in that transaction (`None` when it is gone); when it says no,
-    /// nothing is added and the answer is `false`.
+    /// gallery as it is in that transaction (`None` when it is gone), with the role the
+    /// device `by_device` has in it now (`None` when the device is revoked or its person
+    /// is gone or is not `row.added_by`); when it says no, nothing is added and the
+    /// answer is `false`.
     pub fn insert_picture(
         &self,
         row: &PictureRow,
+        by_device: &DeviceId,
         added_at: Timestamp,
         event: &NewEvent,
-        allowed: impl FnOnce(Option<&GalleryRow>) -> bool,
+        allowed: impl FnOnce(Option<Role>, Option<&GalleryRow>) -> bool,
     ) -> Result<bool, PortError> {
         self.db.with(|c| {
             let tx = c.transaction()?;
+            let role: Option<String> = tx
+                .query_row(
+                    "SELECT p.role FROM devices d JOIN people p ON p.person_id = d.person_id
+                     WHERE d.device_id = ?1 AND p.person_id = ?2
+                       AND d.revoked_at IS NULL AND p.removed_at IS NULL",
+                    [&by_device.0, &row.added_by.0],
+                    |found| found.get(0),
+                )
+                .optional()?;
+            let role = role.map(|role| {
+                if role == "admin" {
+                    Role::Admin
+                } else {
+                    Role::Member
+                }
+            });
             let gallery = tx
                 .query_row(
                     &format!(
@@ -217,7 +237,7 @@ impl WallpaperStore {
                     gallery_from_row,
                 )
                 .optional()?;
-            if !allowed(gallery.as_ref()) {
+            if !allowed(role, gallery.as_ref()) {
                 return Ok(false);
             }
             tx.execute(

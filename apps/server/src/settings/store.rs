@@ -188,6 +188,35 @@ impl SqliteSettingStore {
         Ok(())
     }
 
+    /// Whether the one text column of a setting still holds `expected`, read inside the
+    /// caller's transaction. A setting that is not a single column is never equal.
+    pub fn column_is_in(
+        transaction: &rusqlite::Transaction<'_>,
+        owner: &SettingOwner,
+        setting_key: &str,
+        expected: &str,
+    ) -> rusqlite::Result<bool> {
+        let Some(setting) = definition(setting_key) else {
+            return Ok(false);
+        };
+        let columns = setting.columns_at(owner.scope());
+        let [column] = columns else {
+            return Ok(false);
+        };
+        let (table, key_column, key) = scope_table(owner);
+        let current: Option<Option<String>> = transaction
+            .query_row(
+                &format!(
+                    "SELECT {} FROM {table} WHERE {key_column} = ?1",
+                    column.name
+                ),
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(current.flatten().as_deref() == Some(expected))
+    }
+
     /// Check a value against the catalogue and store it. An invalid value is an error.
     pub fn put_value(
         &self,

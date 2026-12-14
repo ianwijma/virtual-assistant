@@ -23,8 +23,10 @@ CREATE TABLE wallpaper_pictures (
     media_type TEXT NOT NULL,
     -- The person who added it. Not a reference: the picture stays if the person goes.
     added_by_person_id TEXT NOT NULL,
-    -- When it was added, in milliseconds since 1970. With the id, this is the order shown.
+    -- When it was added, in milliseconds since 1970. The order shown is the row order
+    -- (`rowid`): a row is inserted in the transaction that appends its event, so it
+    -- follows the household log.
     added_at INTEGER NOT NULL
 );
 
-CREATE INDEX wallpaper_pictures_by_gallery ON wallpaper_pictures (gallery_id, added_at);
+CREATE INDEX wallpaper_pictures_by_gallery ON wallpaper_pictures (gallery_id);
