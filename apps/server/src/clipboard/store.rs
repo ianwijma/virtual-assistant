@@ -87,8 +87,12 @@ impl SqliteClipboardStore {
                 serde_json::to_value(&copied).map_err(|e| PortError::other(e.to_string()))?;
         }
         if event.kind == CLIPBOARD_SENT
-            && let Ok(sent) = serde_json::from_value::<ClipboardSent>(event.data.clone())
+            && let Ok(mut sent) = serde_json::from_value::<ClipboardSent>(event.data.clone())
         {
+            // The sender does not say who it is: the connection does.
+            sent.sending_device_id = sender.cloned();
+            event.data =
+                serde_json::to_value(&sent).map_err(|e| PortError::other(e.to_string()))?;
             // Looked up before the database is entered: the devices may use it too.
             let target = self.devices.access(&sent.to_device_id)?;
             let fits = match (log, target) {
@@ -123,7 +127,7 @@ impl SqliteClipboardStore {
         let query = query.trim();
         let columns = "i.clipboard_item_id, i.content_kind, i.plain_text, i.cleaned_html,
                        i.source_app_name, i.source_device_id, i.copied_at,
-                       p.clipboard_item_id IS NOT NULL";
+                       p.clipboard_item_id IS NOT NULL, i.from_password_manager";
         let from = "FROM clipboard_items i
                     LEFT JOIN clipboard_item_pins p ON p.clipboard_item_id = i.clipboard_item_id";
         let order = "ORDER BY i.copied_at DESC, i.rowid DESC LIMIT ?3";
@@ -289,11 +293,16 @@ fn summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClipboardItemSummary
         clipboard_item_id: ClipboardItemId(row.get(0)?),
         content_kind: row.get(1)?,
         plain_text: row.get(2)?,
+        content: None,
+        content_on_device: false,
+        arrived_at: None,
         cleaned_html: row.get(3)?,
         source_app_name: row.get(4)?,
         source_device_id: DeviceId(row.get(5)?),
         copied_at: Timestamp(row.get(6)?),
         pinned: row.get(7)?,
+        from_password_manager: row.get(8)?,
+        local_only: false,
     })
 }
 

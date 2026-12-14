@@ -42,11 +42,16 @@ fn summary(item: StoredClipboardItem, pinned: bool) -> ClipboardItemSummary {
         clipboard_item_id: ClipboardItemId(item.clipboard_item_id),
         content_kind: item.content_kind,
         plain_text: item.plain_text,
+        content: None,
+        content_on_device: false,
+        arrived_at: None,
         cleaned_html: item.cleaned_html,
         source_app_name: item.source_app_name,
         source_device_id: DeviceId(item.source_device_id),
         copied_at: Timestamp(item.copied_at_ms),
         pinned,
+        from_password_manager: item.from_password_manager,
+        local_only: false,
     }
 }
 
@@ -199,6 +204,7 @@ mod tests {
             clipboard_item_id: ClipboardItemId(id.to_owned()),
             content_kind: "text".to_owned(),
             plain_text: text.to_owned(),
+            content: None,
             cleaned_html: None,
             source_app_name: None,
             source_device_id: DeviceId("d1".to_owned()),
@@ -265,6 +271,7 @@ mod tests {
 
         let paste = ClipboardDevicePaste {
             clipboard_item_id: ClipboardItemId("a".to_owned()),
+            plain_text_only: false,
         };
         let pasted = futures::executor::block_on(answer_with(
             &store,
@@ -422,6 +429,7 @@ mod tests {
 
         let paste = ClipboardDevicePaste {
             clipboard_item_id: item_id,
+            plain_text_only: false,
         };
         let pasted = answer_with(
             &desk_store,

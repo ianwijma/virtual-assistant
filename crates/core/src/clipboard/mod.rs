@@ -115,6 +115,7 @@ pub fn copied_event(
         }
         .to_owned(),
         plain_text,
+        content: None,
         cleaned_html,
         source_app_name,
         source_device_id,

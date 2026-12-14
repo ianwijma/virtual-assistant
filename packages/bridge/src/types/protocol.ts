@@ -2329,13 +2329,18 @@ export type ClipboardCopied = {
  */
 clipboard_item_id: ClipboardItemId, 
 /**
- * `text` or `html`.
+ * `text`, `html`, `image` or `file`.
  */
 content_kind: string, 
 /**
- * The text. For html, the text of the page without its tags.
+ * The text. For html, the text of the page without its tags. For an image or
+ * file, its name or "Image".
  */
 plain_text: string, 
+/**
+ * The bytes' description. Only for `image` and `file`.
+ */
+content?: ClipboardContent, 
 /**
  * The html, cleaned of scripts and remote resources. Only for `html`.
  */
@@ -2383,6 +2388,11 @@ clipboard_item_id: ClipboardItemId,
  */
 to_device_id: DeviceId, 
 /**
+ * The device that sent it. The server fills it from the sending connection, so
+ * the sender leaves it out.
+ */
+sending_device_id?: DeviceId, 
+/**
  * When it was sent.
  */
 sent_at: Timestamp, };
@@ -2393,13 +2403,25 @@ export type ClipboardItemSummary = {
  */
 clipboard_item_id: ClipboardItemId, 
 /**
- * `text` or `html`.
+ * `text`, `html`, `image` or `file`.
  */
 content_kind: string, 
 /**
  * The text.
  */
 plain_text: string, 
+/**
+ * The bytes' description. Only for `image` and `file`.
+ */
+content?: ClipboardContent, 
+/**
+ * The bytes are on this device. Only a device read sets it.
+ */
+content_on_device: boolean, 
+/**
+ * When the item reached this device, when it came from another device.
+ */
+arrived_at?: Timestamp, 
 /**
  * The cleaned html. Only for `html`.
  */
@@ -2419,7 +2441,15 @@ copied_at: Timestamp,
 /**
  * The item is pinned.
  */
-pinned: boolean, };
+pinned: boolean, 
+/**
+ * The text came from a password manager.
+ */
+from_password_manager: boolean, 
+/**
+ * The item is kept on this device only and is not synced. Only a device read sets it.
+ */
+local_only: boolean, };
 
 export type ClipboardSearch = { 
 /**
@@ -2481,13 +2511,143 @@ export type ClipboardDevicePaste = {
 /**
  * The item.
  */
-clipboard_item_id: ClipboardItemId, };
+clipboard_item_id: ClipboardItemId, 
+/**
+ * Put only the text on the clipboard, without the html. Copy as plain text.
+ */
+plain_text_only: boolean, };
 
 export type ClipboardDevicePasted = { 
 /**
  * The item.
  */
 clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardContent = { 
+/**
+ * The media type of the bytes, such as `image/png`.
+ */
+media_type: string, 
+/**
+ * The file's name. Absent for an image.
+ */
+file_name?: string, 
+/**
+ * The size of the bytes.
+ */
+size_bytes: number, 
+/**
+ * The SHA-256 of the bytes, in lower-case hex.
+ */
+content_sha256: string, };
+
+export type ClipboardHistoryLimitChanged = { 
+/**
+ * The new limit.
+ */
+history_limit: ClipboardHistoryLimit, };
+
+export type ClipboardSendTarget = { 
+/**
+ * The device.
+ */
+device_id: DeviceId, 
+/**
+ * Its name.
+ */
+device_name: string, };
+
+export type ClipboardDevicePin = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * Pin it. False unpins it.
+ */
+pinned: boolean, };
+
+export type ClipboardDeviceDelete = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardDeviceSend = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * The device it goes to.
+ */
+to_device_id: DeviceId, };
+
+export type ClipboardDeviceOpen = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardDeviceActionDone = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * The action: `pin`, `delete`, `send` or `open`.
+ */
+action_name: string, };
+
+export type ClipboardDeviceSave = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardDeviceSaved = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * Where the file was written.
+ */
+saved_path: string, };
+
+export type ClipboardDevicePreviewRead = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, };
+
+export type ClipboardDevicePreview = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * The image as a data URL. Absent when the item is not an image or cannot be read.
+ */
+image_data_url?: string, };
+
+export type ClipboardDeviceArrived = { 
+/**
+ * The item.
+ */
+clipboard_item_id: ClipboardItemId, 
+/**
+ * The device that sent it.
+ */
+from_device_id: DeviceId, };
+
+export type ClipboardSendTargetsRead = Record<string, never>;
+
+export type ClipboardSendTargets = { 
+/**
+ * The asking person's other active devices.
+ */
+send_targets: Array<ClipboardSendTarget>, };
 
 export type TimerKind = "timer" | "alarm" | "reminder";
 
@@ -3665,6 +3825,18 @@ export type Messages = {
   "clipboard.device_history": ClipboardDeviceHistory,
   "clipboard.device_paste": ClipboardDevicePaste,
   "clipboard.device_pasted": ClipboardDevicePasted,
+  "clipboard.device_pin": ClipboardDevicePin,
+  "clipboard.device_delete": ClipboardDeviceDelete,
+  "clipboard.device_send": ClipboardDeviceSend,
+  "clipboard.device_open": ClipboardDeviceOpen,
+  "clipboard.device_action_done": ClipboardDeviceActionDone,
+  "clipboard.device_save": ClipboardDeviceSave,
+  "clipboard.device_saved": ClipboardDeviceSaved,
+  "clipboard.device_preview_read": ClipboardDevicePreviewRead,
+  "clipboard.device_preview": ClipboardDevicePreview,
+  "clipboard.device_arrived": ClipboardDeviceArrived,
+  "clipboard.send_targets_read": ClipboardSendTargetsRead,
+  "clipboard.send_targets": ClipboardSendTargets,
   "timers.household_read": HouseholdTimersRead,
   "timers.household": HouseholdTimers,
   "timers.pause": TimerPause,
