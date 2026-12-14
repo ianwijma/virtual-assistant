@@ -133,3 +133,29 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- On Wayland the desktop cannot read which application a copy came from,
+  so the source is left empty there; on X11 it is read from the active
+  window.
+  Suggested answer: the Wayland and GNOME source comes with Linux glue (the
+  GNOME extension and the compositors' window protocols).
+
+- The short notice when an item is sent to the desktop shows only in the
+  launcher's clipboard view, because the desktop has no way yet to show a
+  notice of its own while the launcher is closed.
+  Suggested answer: show it as a desktop notification card once the
+  desktop shows local notices; until then the launcher notice stands.
+
+- The `clipboard.sent` event does not say which device sent the item, so
+  the arrival notice names the device the item was copied on.
+  Suggested answer: add the sending device to `clipboard.sent`.
+
+- The desktop can paste an image only when it is a PNG; an image that
+  another device uploaded in another format cannot be pasted.
+  Suggested answer: the desktop converts PNG and JPEG images before
+  pasting.
+
+- Copies from a password manager are not synced by default. Is there a
+  setting to sync them, and where? The Clipboard package builds no such
+  setting.
+  Suggested answer: a household setting on the Clipboard admin page, built
+  with that page's design.

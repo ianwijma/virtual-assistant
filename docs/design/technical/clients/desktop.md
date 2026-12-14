@@ -565,3 +565,8 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- The short notice when a clipboard item is sent to the desktop shows only
+  in the launcher's clipboard view, because the desktop has no way yet to
+  show a notice of its own while the launcher is closed.
+  Suggested answer: show it as a desktop notification card once the
+  desktop shows local notices; until then the launcher notice stands.
