@@ -288,76 +288,13 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
-30. When something is copied on one of a person's desktops, does the newest
-   item replace the system clipboard of their other desktops, or does it
-   only come first in their clipboard history? The design says the newest
-   item is pushed to the other devices. The Clipboard package builds the
-   second: it comes first in the history, and Enter in the launcher copies
-   it.
-   Suggested answer: only first in the history. Another desktop's system
-   clipboard is not changed unasked, as with Send to a device (decision
-   552). (from 2. Next) [clipboard]
-
-31. Images and files on the clipboard: an image or a file is uploaded in
-   the background and fetched when picked, and an item above about 50 MB
-   stays on its device. The Clipboard package builds text and copied HTML
-   only.
-   Suggested answer: a later clipboard package builds images and files.
-   (from 2. Next) [clipboard]
-
-32. Copies from a password manager are not synced by default. The
-   Clipboard package has the flag in each copy but the desktop does not
-   yet detect such copies.
-   Suggested answer: detection comes later, with Linux glue, which watches
-   the clipboard on each desktop.
-   (from 2. Next) [clipboard]
-
-33. Each item records where it was copied. The Clipboard package records
-   the device and the time; the application it came from is left empty on
-   the desktop.
-   Suggested answer: the application name comes later, with Linux glue and
-   window control.
-   (from 2. Next) [clipboard]
-
-34. An assistant that searches the clipboard, after asking. The Clipboard
-   package builds no assistant tool.
-   Suggested answer: a later module package gives assistants the clipboard
-   tool, using Approvals.
-   (from 2. Next) [clipboard]
-
-35. The Android behaviour of the clipboard: writing an arriving item at
-   once, the notification setting, sharing to Heem and the "Send
-   clipboard" button. The Clipboard package builds none of it.
-   Suggested answer: the phone app's packages build it.
-   (from 2. Next) [clipboard] [mobile]
-
-36. The launcher's other clipboard actions (pin, send to a device, delete,
-   open, save to a file, copy as plain text) and the short notice when an
-   item is sent to the desktop. The Clipboard package builds them in the
-   server and the core, and in the launcher only copying on Enter.
-   Suggested answer: a later clipboard package adds them to the launcher.
-   (from 2. Next) [clipboard]
-
-37. How does a clipboard history limit reach the event log and the devices?
-   The design says a limit can be set but not how expiry travels. The
-   Clipboard package deletes the expired, unpinned items on the server and
-   appends a `clipboard.deleted` event for each, so devices and a newly
-   paired desktop drop them. The text of the original `clipboard.copied`
-   event stays in the server's event table, and in the saved log events
-   of each device that received it (the device store's
-   `saved_log_events`). Suggested answer: erasing old event payloads, on
-   the server and on the devices, comes with a later clean-up of the
-   event log for every kind, not in this package. (from 2. Next) [clipboard] [data and sync]
-
-38. Reading: the design states that an item above a size limit, such as
-   50 MB, stays on the device it was copied on. A copy travels in one
-   message of the connection, whose frame limit is 16 MiB, so the Clipboard
-   package keeps copies above 8 MiB on the device only and does not sync
-   them. A history limit does not remove such a copy, because the limit is
-   kept on the server and the device does not know it. Suggested answer:
-   keep the 8 MiB sync limit until images and files get their own
-   transfer path (see question 31); that package also sends the history
-   limit to the devices. (from 2. Next) [clipboard]
+31. Reading: the clipboard history is one synced list. What is in the
+   cloud syncs to every device, a new item appears on the person's other
+   computers in the same order, and differences are merged by time and
+   synced back. Another desktop's system clipboard is not replaced
+   unasked: the person searches the clipboard (the whole history), and
+   Enter on an item restores it to the system clipboard so it can be
+   pasted as usual. [clipboard]
 
 ## 1. Now
 

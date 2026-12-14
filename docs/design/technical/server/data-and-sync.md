@@ -151,6 +151,13 @@ are kept for a month by default, see
 days for the clipboard. The household's retention settings are listed in
 [settings](settings.md).
 
+An expired item is deleted and a deletion event is appended, so devices
+drop it. The payload of the original event stays in the server's event
+table, and in the saved log events of each device that received it.
+Erasing old event payloads, on the server and on the devices, comes with a
+later clean-up of the event log for every kind. See
+[clipboard](clipboard.md).
+
 ## Nothing is migrated
 
 The system starts empty. No data is brought over from the earlier voice

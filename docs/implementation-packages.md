@@ -1705,6 +1705,10 @@ A building thread.
 - History kept on the device and the server.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
+- Images and files, with their own transfer path, and the history limit sent to the devices.
+- Detecting password-manager copies and recording the source application on the desktop.
+- The assistant's tool that searches the clipboard, asking first through Approvals.
+- The launcher's other actions (pin, send to a device, delete, open, save to a file, copy as plain text) and the notice when an item is sent to the desktop.
 - History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
