@@ -56,6 +56,11 @@ tauri-plugin-single-instance = "2.5.5"
 arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
 dbus = "0.9.12"
+# The offered formats of the clipboard and the active window, to spot a password
+# manager's copy and the application a copy came from. Both are already arboard's
+# dependencies; MIT OR Apache-2.0.
+wl-clipboard-rs = "0.9.5"
+x11rb = "0.13.2"
 
 # The voice service on Android: the UniFFI module of the bridge, in this library.
 [target.'cfg(target_os = "android")'.dependencies]

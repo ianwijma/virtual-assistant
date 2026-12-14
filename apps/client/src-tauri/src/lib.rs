@@ -7,6 +7,8 @@
 //! for `HEEM_CLIENT_FAKE=1`.
 
 mod clipboard_contents;
+#[cfg(desktop)]
+mod clipboard_sources;
 mod clipboard_watch;
 mod device_clipboard;
 mod device_copy;

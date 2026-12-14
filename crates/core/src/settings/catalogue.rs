@@ -249,6 +249,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
     ),
     single!("opening_screen", DEVICE, "opening_screen", ColumnType::Text),
     single!(
+        "sync_password_manager_copies",
+        DEVICE,
+        "sync_password_manager_copies",
+        ColumnType::Switch
+    ),
+    single!(
         "card_large_seconds",
         HOUSEHOLD_DEVICE,
         "card_large_seconds",

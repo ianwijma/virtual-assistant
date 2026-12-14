@@ -2151,6 +2151,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "wl-clipboard-rs",
+ "x11rb",
 ]
 
 [[package]]

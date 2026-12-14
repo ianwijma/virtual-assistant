@@ -22,7 +22,7 @@ use heem_protocol::{Envelope, sync::LogEvent};
 
 use crate::figures::ConnectionSource;
 use crate::storage::DeviceStore;
-use crate::storage::clipboard::{StoredClipboardContent, StoredClipboardItem};
+use crate::storage::clipboard::{StoredClipboardContent, StoredClipboardItem, StoredClipboardRow};
 
 /// The item as the device keeps it.
 pub fn stored_item(copied: &ClipboardCopied) -> StoredClipboardItem {
@@ -50,7 +50,12 @@ pub fn stored_item(copied: &ClipboardCopied) -> StoredClipboardItem {
     }
 }
 
-fn summary(item: StoredClipboardItem, pinned: bool) -> ClipboardItemSummary {
+fn summary(row: StoredClipboardRow) -> ClipboardItemSummary {
+    let StoredClipboardRow {
+        item,
+        pinned,
+        local_only,
+    } = row;
     let content_on_device = item
         .content
         .as_ref()
@@ -73,7 +78,7 @@ fn summary(item: StoredClipboardItem, pinned: bool) -> ClipboardItemSummary {
         copied_at: Timestamp(item.copied_at_ms),
         pinned,
         from_password_manager: item.from_password_manager,
-        local_only: false,
+        local_only,
     }
 }
 
@@ -115,7 +120,7 @@ impl DeviceClipboardHistory for DeviceStore {
         Ok(self
             .clipboard_rows(query, limit)?
             .into_iter()
-            .map(|row| summary(row.item, row.pinned))
+            .map(summary)
             .collect())
     }
 
@@ -123,9 +128,7 @@ impl DeviceClipboardHistory for DeviceStore {
         &self,
         clipboard_item_id: &ClipboardItemId,
     ) -> Result<Option<ClipboardItemSummary>, PortError> {
-        Ok(self
-            .clipboard_item(&clipboard_item_id.0)?
-            .map(|row| summary(row.item, row.pinned)))
+        Ok(self.clipboard_item(&clipboard_item_id.0)?.map(summary))
     }
 }
 
