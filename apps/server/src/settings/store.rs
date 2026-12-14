@@ -162,6 +162,61 @@ impl SqliteSettingStore {
         Ok(setting.value_from(&cells))
     }
 
+    /// Empty one column of a setting inside the caller's transaction. Only for a setting
+    /// kept in columns of the scope table.
+    pub fn clear_column_in(
+        transaction: &rusqlite::Transaction<'_>,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> rusqlite::Result<()> {
+        let Some(setting) = definition(setting_key) else {
+            return Ok(());
+        };
+        if !matches!(setting.shape, SettingShape::Columns(_)) {
+            return Ok(());
+        }
+        let (table, key_column, key) = scope_table(owner);
+        for column in setting.columns_at(owner.scope()) {
+            transaction.execute(
+                &format!(
+                    "UPDATE {table} SET {} = NULL WHERE {key_column} = ?1",
+                    column.name
+                ),
+                params![key],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Whether the one text column of a setting still holds `expected`, read inside the
+    /// caller's transaction. A setting that is not a single column is never equal.
+    pub fn column_is_in(
+        transaction: &rusqlite::Transaction<'_>,
+        owner: &SettingOwner,
+        setting_key: &str,
+        expected: &str,
+    ) -> rusqlite::Result<bool> {
+        let Some(setting) = definition(setting_key) else {
+            return Ok(false);
+        };
+        let columns = setting.columns_at(owner.scope());
+        let [column] = columns else {
+            return Ok(false);
+        };
+        let (table, key_column, key) = scope_table(owner);
+        let current: Option<Option<String>> = transaction
+            .query_row(
+                &format!(
+                    "SELECT {} FROM {table} WHERE {key_column} = ?1",
+                    column.name
+                ),
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(current.flatten().as_deref() == Some(expected))
+    }
+
     /// Check a value against the catalogue and store it. An invalid value is an error.
     pub fn put_value(
         &self,
@@ -205,9 +260,20 @@ impl SqliteSettingStore {
                 }
             }
         }
+        let mut galleries: Vec<&str> = Vec::new();
+        if let SettingCells::Columns(columns) = cells {
+            for (name, cell) in columns {
+                if let ("wallpaper_gallery_id", Cell::Text(id)) = (*name, cell)
+                    && !id.is_empty()
+                {
+                    galleries.push(id);
+                }
+            }
+        }
         let checks = [
             ("person", "people", "person_id", people),
             ("device", "devices", "device_id", devices),
+            ("gallery", "wallpaper_galleries", "gallery_id", galleries),
         ];
         for (kind, table, column, ids) in checks {
             let sql = format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {column} = ?1)");
