@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use heem_core::clipboard::device::SystemClipboard;
 use heem_core::ports::PortError;
-use heem_protocol::clipboard::{ClipboardContent, MAX_CLIPBOARD_CONTENT_BYTES};
+use heem_protocol::clipboard::ClipboardContent;
 use sha2::{Digest, Sha256};
 
 use crate::figures::{ConnectionSource, SnapshotFetcher};
@@ -18,19 +18,14 @@ use crate::storage::DeviceStore;
 use crate::storage::clipboard::StoredClipboardRow;
 
 /// What a copy of an image or a file came to.
-pub enum Captured {
-    /// Small enough to sync: the event's text, its content and the bytes.
-    Content {
-        content_kind: &'static str,
-        plain_text: String,
-        content: ClipboardContent,
-        content_bytes: Vec<u8>,
-    },
-    /// Over the limit: kept in the history of this device only, by its text.
-    TooLarge {
-        content_kind: &'static str,
-        plain_text: String,
-    },
+pub struct Captured {
+    pub content_kind: &'static str,
+    pub plain_text: String,
+    pub content: ClipboardContent,
+    pub content_bytes: Vec<u8>,
+    /// Over the limit: the bytes stay on this device, and the copy is never
+    /// queued or uploaded.
+    pub local_only: bool,
 }
 
 /// The SHA-256 of bytes, in lower-case hex.
@@ -39,10 +34,6 @@ pub fn sha256_hex(content_bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-
-fn too_big(size: u64) -> bool {
-    size > MAX_CLIPBOARD_CONTENT_BYTES
 }
 
 /// The media type of a file, from its extension.
@@ -127,22 +118,14 @@ pub fn rgba_from_png(png_bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), PortEr
 }
 
 /// An image the system clipboard held, as a PNG.
-pub fn captured_image(width: usize, height: usize, rgba: &[u8]) -> Result<Captured, PortError> {
-    // The pixels are bigger than the PNG, so a copy over the limit is known at once.
-    if too_big(rgba.len() as u64) {
-        return Ok(Captured::TooLarge {
-            content_kind: "image",
-            plain_text: "Image".to_owned(),
-        });
-    }
+pub fn captured_image(
+    width: usize,
+    height: usize,
+    rgba: &[u8],
+    max_bytes: u64,
+) -> Result<Captured, PortError> {
     let content_bytes = png_from_rgba(width, height, rgba)?;
-    if too_big(content_bytes.len() as u64) {
-        return Ok(Captured::TooLarge {
-            content_kind: "image",
-            plain_text: "Image".to_owned(),
-        });
-    }
-    Ok(Captured::Content {
+    Ok(Captured {
         content_kind: "image",
         plain_text: "Image".to_owned(),
         content: ClipboardContent {
@@ -151,12 +134,13 @@ pub fn captured_image(width: usize, height: usize, rgba: &[u8]) -> Result<Captur
             size_bytes: content_bytes.len() as u64,
             content_sha256: sha256_hex(&content_bytes),
         },
+        local_only: content_bytes.len() as u64 > max_bytes,
         content_bytes,
     })
 }
 
 /// A file the system clipboard named. `None` when it is not a regular file.
-pub fn captured_file(path: &Path) -> Result<Option<Captured>, PortError> {
+pub fn captured_file(path: &Path, max_bytes: u64) -> Result<Option<Captured>, PortError> {
     let Ok(metadata) = std::fs::metadata(path) else {
         return Ok(None);
     };
@@ -167,16 +151,9 @@ pub fn captured_file(path: &Path) -> Result<Option<Captured>, PortError> {
         || "File".to_owned(),
         |name| name.to_string_lossy().into_owned(),
     );
-    // The size is read before the file, so a huge file is never read.
-    if too_big(metadata.len()) {
-        return Ok(Some(Captured::TooLarge {
-            content_kind: "file",
-            plain_text: file_name,
-        }));
-    }
     let content_bytes = std::fs::read(path)
         .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
-    Ok(Some(Captured::Content {
+    Ok(Some(Captured {
         content_kind: "file",
         plain_text: file_name.clone(),
         content: ClipboardContent {
@@ -185,6 +162,7 @@ pub fn captured_file(path: &Path) -> Result<Option<Captured>, PortError> {
             size_bytes: content_bytes.len() as u64,
             content_sha256: sha256_hex(&content_bytes),
         },
+        local_only: metadata.len() > max_bytes,
         content_bytes,
     }))
 }

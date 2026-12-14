@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[cfg(desktop)]
-use crate::clipboard_contents::Captured;
+use crate::clipboard_sources::{CopySources, SystemSources};
 #[cfg(desktop)]
 use crate::figures::ConnectionSource;
 #[cfg(desktop)]
@@ -219,7 +219,12 @@ pub fn start(store: Arc<DeviceStore>, connection: ConnectionSource) {
                     continue;
                 }
                 seen = Some(current.clone());
-                if let Err(error) = keep_copy(&store, &current) {
+                if let Err(error) = keep_copy(
+                    &store,
+                    &current,
+                    &SystemSources,
+                    heem_protocol::clipboard::MAX_CLIPBOARD_CONTENT_BYTES,
+                ) {
                     eprintln!("heem: could not keep what was copied: {error}");
                 }
             }
@@ -275,6 +280,8 @@ fn content_signature(current: &SystemCopy) -> Option<String> {
 fn keep_copy(
     store: &Arc<DeviceStore>,
     current: &SystemCopy,
+    sources: &dyn CopySources,
+    max_content_bytes: u64,
 ) -> Result<(), heem_core::ports::PortError> {
     let (text, html) = match current {
         SystemCopy::Text { text, html } => (text, html),
@@ -318,27 +325,26 @@ fn keep_copy(
             height,
             rgba,
         } => Some(crate::clipboard_contents::captured_image(
-            *width, *height, rgba,
+            *width,
+            *height,
+            rgba,
+            max_content_bytes,
         )?),
-        SystemCopy::File(path) => match crate::clipboard_contents::captured_file(path)? {
-            Some(captured) => Some(captured),
-            None => return Ok(()),
-        },
+        SystemCopy::File(path) => {
+            match crate::clipboard_contents::captured_file(path, max_content_bytes)? {
+                Some(captured) => Some(captured),
+                None => return Ok(()),
+            }
+        }
     };
     let (plain_text, content_kind) = match &captured {
-        Some(
-            Captured::Content {
-                plain_text,
-                content_kind,
-                ..
-            }
-            | Captured::TooLarge {
-                plain_text,
-                content_kind,
-            },
-        ) => (Some(plain_text.as_str()), Some(*content_kind)),
+        Some(captured) => (
+            Some(captured.plain_text.as_str()),
+            Some(captured.content_kind),
+        ),
         None => (text.as_deref(), None),
     };
+    let from_password_manager = sources.copied_by_password_manager();
     let mut copied = heem_core::clipboard::copied_event(
         item_id.clone(),
         plain_text,
@@ -347,29 +353,26 @@ fn keep_copy(
         } else {
             html.as_deref()
         },
-        None,
+        sources.active_application_name(),
         DeviceId(kept.device.0),
         now(),
-        false,
+        from_password_manager,
     );
     if copied.plain_text.is_empty() {
         return Ok(());
     }
-    // Content over the limit is kept here only, by its name.
-    let too_large_content = matches!(captured, Some(Captured::TooLarge { .. }));
     let mut stored = crate::device_clipboard::stored_item(&copied);
     if let Some(content_kind) = content_kind {
         content_kind.clone_into(&mut copied.content_kind);
         content_kind.clone_into(&mut stored.content_kind);
     }
-    if let Some(Captured::Content {
-        content,
-        content_bytes,
-        ..
-    }) = captured
-    {
+    // Content over the limit stays on this device, bytes included, so it can be pasted here.
+    let mut too_large_content = false;
+    if let Some(captured) = captured {
         // The file first, so an upload never finds a row without its bytes.
-        store.write_clipboard_content_file(&item_id.0, &content_bytes)?;
+        store.write_clipboard_content_file(&item_id.0, &captured.content_bytes)?;
+        too_large_content = captured.local_only;
+        let content = captured.content;
         copied.content = Some(content.clone());
         stored.content = Some(StoredClipboardContent {
             media_type: content.media_type,
@@ -381,8 +384,9 @@ fn keep_copy(
         });
     }
     let change = copy_change(person, &item_id, &copied)?;
-    if too_large_content || too_large_to_sync(&change) {
-        // Kept in the local history only: the relay would retry the oversized push forever.
+    if from_password_manager || too_large_content || too_large_to_sync(&change) {
+        // Kept in the local history only: a password stays on this device, and the
+        // relay would retry an oversized push forever.
         store.capture_local_clipboard_copy(generation, &stored)?;
         return Ok(());
     }
@@ -420,6 +424,97 @@ fn copy_change(
 mod tests {
     use super::*;
     use heem_protocol::ids::PersonId;
+
+    struct FakeSources {
+        password_manager: bool,
+    }
+
+    impl CopySources for FakeSources {
+        fn copied_by_password_manager(&self) -> bool {
+            self.password_manager
+        }
+
+        fn active_application_name(&self) -> Option<String> {
+            Some("Firefox".to_owned())
+        }
+    }
+
+    fn signed_in_store() -> (tempfile::TempDir, Arc<DeviceStore>) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Arc::new(DeviceStore::open(directory.path().join("device.db")).unwrap());
+        store
+            .keep_signed_in_device(&DeviceId("d1".to_owned()), 1)
+            .unwrap();
+        store
+            .keep_signed_in_person(Some(&PersonId("p1".to_owned())))
+            .unwrap();
+        (directory, store)
+    }
+
+    fn queued(store: &DeviceStore) -> Vec<Change> {
+        use heem_core::ports::storage::OutboxStore;
+        futures::executor::block_on(store.waiting()).unwrap()
+    }
+
+    fn text_copy(text: &str) -> SystemCopy {
+        SystemCopy::Text {
+            text: Some(text.to_owned()),
+            html: None,
+        }
+    }
+
+    #[test]
+    fn a_password_manager_copy_is_kept_locally_and_not_queued() {
+        let (_directory, store) = signed_in_store();
+        let sources = FakeSources {
+            password_manager: true,
+        };
+        keep_copy(&store, &text_copy("hunter2-secret"), &sources, 1000).unwrap();
+        assert!(queued(&store).is_empty());
+        let rows = store.clipboard_rows(None, 10).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].item.from_password_manager);
+        assert_eq!(rows[0].item.plain_text, "hunter2-secret");
+    }
+
+    #[test]
+    fn a_capture_records_the_source_application() {
+        let (_directory, store) = signed_in_store();
+        let sources = FakeSources {
+            password_manager: false,
+        };
+        keep_copy(&store, &text_copy("plain words"), &sources, 1000).unwrap();
+        let waiting = queued(&store);
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].data["source_app_name"], "Firefox");
+        assert_eq!(waiting[0].data["from_password_manager"], false);
+        let rows = store.clipboard_rows(None, 10).unwrap();
+        assert_eq!(rows[0].item.source_app_name.as_deref(), Some("Firefox"));
+    }
+
+    #[test]
+    fn content_over_the_limit_keeps_its_bytes_here_and_is_not_queued() {
+        let (_directory, store) = signed_in_store();
+        let sources = FakeSources {
+            password_manager: false,
+        };
+        // A 2x2 image whose PNG is over a limit of 10 bytes.
+        let image = SystemCopy::Image {
+            width: 2,
+            height: 2,
+            rgba: vec![7; 16],
+        };
+        keep_copy(&store, &image, &sources, 10).unwrap();
+        assert!(queued(&store).is_empty());
+        let rows = store.clipboard_rows(None, 10).unwrap();
+        assert_eq!(rows.len(), 1);
+        let content = rows[0].item.content.as_ref().unwrap();
+        let path = store
+            .clipboard_content_path(content.local_file_name.as_deref().unwrap())
+            .unwrap();
+        assert_eq!(std::fs::metadata(path).unwrap().len(), content.size_bytes);
+        assert!(store.pending_clipboard_uploads("d1").unwrap().is_empty());
+    }
 
     #[test]
     fn a_huge_copy_is_not_queued_for_sync() {
