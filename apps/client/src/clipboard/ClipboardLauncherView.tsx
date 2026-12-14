@@ -112,6 +112,7 @@ export function ClipboardLauncherView({
   const [notice, setNotice] = useState<Notice | undefined>();
   const [panel, setPanel] = useState<PanelName>("none");
   const [targets, setTargets] = useState<ClipboardSendTarget[]>([]);
+  const [sendItemId, setSendItemId] = useState<string | undefined>();
   const [preview, setPreview] = useState<
     { id: string; url: string | undefined } | undefined
   >();
@@ -158,7 +159,8 @@ export function ClipboardLauncherView({
       () => onPasted(),
     );
 
-  const openTargets = () =>
+  // The item is taken when the picker opens: the selection may move while it is open.
+  const openTargets = (clipboard_item_id: string) =>
     ask(
       "clipboard.send_targets_read",
       {},
@@ -166,6 +168,7 @@ export function ClipboardLauncherView({
       "Could not read your devices.",
       (answered) => {
         setTargets((answered as ClipboardSendTargets).send_targets);
+        setSendItemId(clipboard_item_id);
         setPanel("targets");
       },
     );
@@ -223,17 +226,17 @@ export function ClipboardLauncherView({
         );
         break;
       case "send":
-        openTargets();
+        openTargets(clipboard_item_id);
         break;
     }
   };
 
   const sendTo = (target: ClipboardSendTarget) => {
-    if (!current) return;
+    if (!sendItemId) return;
     ask(
       "clipboard.device_send",
       {
-        clipboard_item_id: current.clipboard_item_id,
+        clipboard_item_id: sendItemId,
         to_device_id: target.device_id,
       },
       "clipboard.device_action_done",
