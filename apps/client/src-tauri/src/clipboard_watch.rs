@@ -378,9 +378,11 @@ fn keep_copy(
     }
     // Content over the limit stays on this device, bytes included, so it can be pasted here.
     let mut too_large_content = false;
+    let mut staged = None;
     if let Some(mut captured) = captured {
-        // The file first, so an upload never finds a row without its bytes.
-        captured.keep(store, &item_id.0, max_content_bytes)?;
+        // The file is staged first and published with the row, under the store's lock, so
+        // an upload never finds a row without its bytes and a sign-out leaves no file.
+        staged = Some(captured.stage(store, &item_id.0, max_content_bytes)?);
         too_large_content = captured.local_only;
         let content = captured.content;
         copied.content = Some(content.clone());
@@ -393,15 +395,23 @@ fn keep_copy(
             uploaded_at_ms: None,
         });
     }
-    let change = copy_change(person, &item_id, &copied)?;
+    let change = match copy_change(person, &item_id, &copied) {
+        Ok(change) => change,
+        Err(error) => {
+            if let Some((temp_path, _)) = &staged {
+                let _ = std::fs::remove_file(temp_path);
+            }
+            return Err(error);
+        }
+    };
     if from_password_manager || too_large_content || too_large_to_sync(&change) {
         // Kept in the local history only: a password stays on this device, and the
         // relay would retry an oversized push forever.
-        store.capture_local_clipboard_copy(generation, &stored)?;
+        store.capture_local_clipboard_copy(generation, &stored, staged.as_ref())?;
         return Ok(());
     }
     // The relay pushes the outbox about once a second while connected.
-    store.capture_clipboard_copy(generation, &stored, &change)?;
+    store.capture_clipboard_copy(generation, &stored, &change, staged.as_ref())?;
     Ok(())
 }
 

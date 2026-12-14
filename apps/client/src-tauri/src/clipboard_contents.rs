@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
-use crate::storage::clipboard::StoredClipboardRow;
+use crate::storage::clipboard::{StagedContentFile, StoredClipboardRow};
 
 /// What a copy of an image or a file came to.
 pub struct Captured {
@@ -36,18 +36,19 @@ pub enum CapturedSource {
 }
 
 impl Captured {
-    /// Copy the bytes into the device's content folder under the item id. A file
-    /// is streamed and hashed while it is copied, and the size, the hash and
-    /// whether it is over the limit are taken from what was copied.
-    pub fn keep(
+    /// Stage the bytes in a temp file of the device's content folder. The capture
+    /// publishes it (renames it to the item id) under the store's lock, so a sign-out
+    /// in between leaves no file. A file is streamed and hashed while it is copied, and
+    /// the size, the hash and whether it is over the limit are taken from what was copied.
+    pub fn stage(
         &mut self,
         store: &DeviceStore,
         item_id: &str,
         max_bytes: u64,
-    ) -> Result<(), PortError> {
+    ) -> Result<StagedContentFile, PortError> {
         match &self.source {
             CapturedSource::Bytes(bytes) => {
-                store.write_clipboard_content_file(item_id, &mut std::io::Cursor::new(bytes))?;
+                store.write_clipboard_temp_file(item_id, &mut std::io::Cursor::new(bytes))
             }
             CapturedSource::Path(path) => {
                 let file = std::fs::File::open(path)
@@ -57,7 +58,7 @@ impl Captured {
                     hasher: Sha256::new(),
                     size: 0,
                 };
-                store.write_clipboard_content_file(item_id, &mut reader)?;
+                let staged = store.write_clipboard_temp_file(item_id, &mut reader)?;
                 self.content.size_bytes = reader.size;
                 self.content.content_sha256 = reader
                     .hasher
@@ -66,9 +67,9 @@ impl Captured {
                     .map(|byte| format!("{byte:02x}"))
                     .collect();
                 self.local_only = reader.size > max_bytes;
+                Ok(staged)
             }
         }
-        Ok(())
     }
 }
 
