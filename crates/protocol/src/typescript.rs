@@ -9,7 +9,7 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, device_copy, devices, enrolment,
     favourites, figure, figure_files, glance, health, ids, layouts, lists, notifications, people,
-    permission, reference, rooms, session, setup, signin, speaker, sync, timers, voice,
+    permission, reference, rooms, session, setup, signin, speaker, sync, timers, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -61,6 +61,8 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
     o.plain::<ids::ListId>();
+    o.plain::<ids::GalleryId>();
+    o.plain::<ids::PictureId>();
     o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
     o.plain::<ids::Credential>();
@@ -393,6 +395,27 @@ pub fn protocol_ts() -> String {
     o.message::<admin_logs::SettingChangeUndone>();
     o.message::<admin_logs::ListAdminAccess>();
     o.message::<admin_logs::AdminAccessListed>();
+    // Wallpapers.
+    o.plain::<wallpapers::WallpaperPicture>();
+    o.plain::<wallpapers::WallpaperGallery>();
+    o.plain::<wallpapers::HouseholdDeviceName>();
+    o.plain::<wallpapers::WallpaperPictureAdded>();
+    o.plain::<wallpapers::DeviceWallpaperPicture>();
+    o.plain::<wallpapers::DeviceGallery>();
+    o.message::<wallpapers::WallpaperGalleriesRead>();
+    o.message::<wallpapers::WallpaperGalleries>();
+    o.message::<wallpapers::WallpaperGallerySave>();
+    o.message::<wallpapers::WallpaperGallerySaved>();
+    o.message::<wallpapers::WallpaperGalleryRemove>();
+    o.message::<wallpapers::WallpaperGalleryRemoved>();
+    o.message::<wallpapers::WallpaperPictureRemove>();
+    o.message::<wallpapers::WallpaperPictureRemoved>();
+    o.message::<wallpapers::WallpaperAssign>();
+    o.message::<wallpapers::WallpaperAssigned>();
+    o.plain::<wallpapers::GallerySavedEvent>();
+    o.plain::<wallpapers::GalleryRemovedEvent>();
+    o.plain::<wallpapers::GalleryPictureAddedEvent>();
+    o.plain::<wallpapers::GalleryPictureRemovedEvent>();
     // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
     o.finish()
 }
