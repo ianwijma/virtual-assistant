@@ -85,15 +85,16 @@ impl SqliteClipboardStore {
         let Ok(entries) = std::fs::read_dir(folder) else {
             return;
         };
-        let kept: std::collections::HashSet<String> = self
-            .db
-            .with(|connection| {
-                // The file of an item is named by its id, so an item with a row keeps its file.
-                let mut statement =
-                    connection.prepare("SELECT clipboard_item_id FROM clipboard_item_contents")?;
-                statement.query_map([], |row| row.get(0))?.collect()
-            })
-            .unwrap_or_default();
+        let kept: std::collections::HashSet<String> = match self.db.with(|connection| {
+            // The file of an item is named by its id, so an item with a row keeps its file.
+            let mut statement =
+                connection.prepare("SELECT clipboard_item_id FROM clipboard_item_contents")?;
+            statement.query_map([], |row| row.get(0))?.collect()
+        }) {
+            Ok(kept) => kept,
+            // Without the list of kept items every file would look orphaned.
+            Err(_) => return,
+        };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             // A temporary file of an upload under way has a random name; leave it.
