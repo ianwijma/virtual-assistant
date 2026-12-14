@@ -51,6 +51,7 @@ fn summary(item: StoredClipboardItem, pinned: bool) -> ClipboardItemSummary {
         copied_at: Timestamp(item.copied_at_ms),
         pinned,
         from_password_manager: item.from_password_manager,
+        local_only: false,
     }
 }
 
