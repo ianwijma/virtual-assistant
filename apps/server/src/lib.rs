@@ -28,6 +28,7 @@ pub mod timers;
 pub mod tls;
 pub mod vault;
 pub mod voice;
+pub mod wallpapers;
 
 mod calendar;
 mod files;
