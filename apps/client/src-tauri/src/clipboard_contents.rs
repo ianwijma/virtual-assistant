@@ -124,6 +124,17 @@ fn png_error(error: impl std::fmt::Display) -> PortError {
     PortError::other(format!("clipboard image: {error}"))
 }
 
+/// The most pixels an image may have to be decoded for pasting: 64 megapixels, which
+/// is 256 MiB as RGBA.
+const MAX_DECODED_PIXELS: u64 = 64 * 1024 * 1024;
+
+fn check_pixel_count(width: u32, height: u32) -> Result<(), PortError> {
+    if u64::from(width) * u64::from(height) > MAX_DECODED_PIXELS {
+        return Err(png_error("too many pixels"));
+    }
+    Ok(())
+}
+
 /// A PNG file of 8-bit RGBA pixels.
 pub fn png_from_rgba(width: usize, height: usize, rgba: &[u8]) -> Result<Vec<u8>, PortError> {
     let mut png_bytes = Vec::new();
@@ -145,6 +156,7 @@ pub fn rgba_from_png(png_bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), PortEr
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(png_error)?;
+    check_pixel_count(reader.info().width, reader.info().height)?;
     let mut pixels = vec![
         0;
         reader
@@ -184,6 +196,15 @@ pub fn rgba_from_image(image_bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), Po
     if image_bytes.starts_with(b"\x89PNG") {
         return rgba_from_png(image_bytes);
     }
+    // The size is read from the header first, so a huge image is refused before any
+    // pixel memory is allocated.
+    let (header_width, header_height) = image::ImageReader::with_format(
+        std::io::Cursor::new(image_bytes),
+        image::ImageFormat::Jpeg,
+    )
+    .into_dimensions()
+    .map_err(png_error)?;
+    check_pixel_count(header_width, header_height)?;
     let decoded = image::load_from_memory_with_format(image_bytes, image::ImageFormat::Jpeg)
         .map_err(png_error)?
         .into_rgba8();
@@ -385,5 +406,20 @@ mod tests {
         assert_eq!((width, height, rgba.len()), (8, 4, 8 * 4 * 4));
         let png_bytes = png_from_rgba(2, 1, &[1, 2, 3, 255, 4, 5, 6, 255]).unwrap();
         assert_eq!(rgba_from_image(&png_bytes).unwrap().0, 2);
+    }
+
+    #[test]
+    fn an_image_with_too_many_pixels_is_refused_before_decoding() {
+        let mut jpeg_bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg_bytes)
+            .encode(&[0; 3], 1, 1, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        // Patch the header's height and width (SOF0: height, then width) to 13,000.
+        let sof = jpeg_bytes
+            .windows(2)
+            .position(|pair| pair == [0xFF, 0xC0])
+            .unwrap();
+        jpeg_bytes[sof + 5..sof + 9].copy_from_slice(&[0x32, 0xC8, 0x32, 0xC8]);
+        assert!(rgba_from_image(&jpeg_bytes).is_err());
     }
 }
