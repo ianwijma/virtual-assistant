@@ -142,15 +142,6 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- When something is copied on one of a person's desktops, does the newest
-  item replace the system clipboard of their other desktops, or does it
-  only come first in their clipboard history? The design says the newest
-  item is pushed to the other devices. The Clipboard package builds the
-  second: it comes first in the history, and Enter in the launcher copies
-  it.
-  Suggested answer: only first in the history. Another desktop's system
-  clipboard is not changed unasked, as with Send to a device (decision
-  552).
 - Images and files on the clipboard: an image or a file is uploaded in
   the background and fetched when picked, and an item above about 50 MB
   stays on its device. The Clipboard package builds text and copied HTML
@@ -197,5 +188,5 @@ Verified from documentation and source code on 30 November 2026:
   A history limit does not remove such a copy, because the limit is kept
   on the server and the device does not know it.
   Suggested answer: keep the 8 MiB sync limit until images and files get
-  their own transfer path (see question 31); that package also sends the
+  their own transfer path (see the images and files item above); that package also sends the
   history limit to the devices.
