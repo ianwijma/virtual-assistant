@@ -7,10 +7,10 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, device_copy, devices, enrolment,
-    favourites, figure, figure_files, glance, health, ids, layouts, lists, notifications, people,
-    permission, reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers,
-    voice, wallpapers,
+    admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices,
+    enrolment, favourites, figure, figure_files, glance, health, ids, layouts, lists,
+    notifications, people, permission, reference, rooms, session, setup, signin, speaker, sync,
+    timer_commands, timers, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -326,6 +326,23 @@ pub fn protocol_ts() -> String {
     o.plain::<lists::HouseholdListLine>();
     o.plain::<lists::HouseholdList>();
     o.message::<lists::HouseholdLists>();
+    // Clipboard.
+    o.plain::<clipboard::ClipboardItemId>();
+    o.plain::<clipboard::ClipboardCopied>();
+    o.plain::<clipboard::ClipboardPinned>();
+    o.plain::<clipboard::ClipboardDeleted>();
+    o.plain::<clipboard::ClipboardSent>();
+    o.plain::<clipboard::ClipboardItemSummary>();
+    o.message::<clipboard::ClipboardSearch>();
+    o.message::<clipboard::ClipboardSearchResult>();
+    o.plain::<clipboard::ClipboardHistoryLimit>();
+    o.message::<clipboard::ClipboardRetentionRead>();
+    o.message::<clipboard::ClipboardRetentionWrite>();
+    o.message::<clipboard::ClipboardRetention>();
+    o.message::<clipboard::ClipboardDeviceHistoryRead>();
+    o.message::<clipboard::ClipboardDeviceHistory>();
+    o.message::<clipboard::ClipboardDevicePaste>();
+    o.message::<clipboard::ClipboardDevicePasted>();
     // Timers.
     o.plain::<timers::TimerKind>();
     o.plain::<timers::TimerState>();

@@ -6,6 +6,7 @@ pub mod assistants;
 pub mod audio;
 pub mod call;
 pub mod character;
+pub mod clipboard;
 pub mod device_copy;
 pub mod devices;
 pub mod enrolment;
