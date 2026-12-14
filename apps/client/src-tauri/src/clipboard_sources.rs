@@ -17,6 +17,11 @@ pub trait CopySources {
     fn copied_by_password_manager(&self) -> bool;
     /// The name of the application that is active now, when it can be told.
     fn active_application_name(&self) -> Option<String>;
+    /// Whether the clipboard is still the copy that was read, checked after the
+    /// hint. `read_again` re-reads it and compares.
+    fn clipboard_unchanged(&self, _read_again: &dyn Fn() -> bool) -> bool {
+        true
+    }
 }
 
 /// The answers of the running system.
@@ -30,17 +35,28 @@ impl CopySources for SystemSources {
     fn active_application_name(&self) -> Option<String> {
         active_application_name()
     }
+
+    fn clipboard_unchanged(&self, read_again: &dyn Fn() -> bool) -> bool {
+        read_again()
+    }
 }
 
 /// Whether the clipboard offers the password-manager hint with the value `secret`.
+/// When the formats or the hint cannot be read (on Linux), the answer is `true`:
+/// a copy that cannot be vouched for stays on this device.
 pub fn password_manager_hint() -> bool {
-    if !offered_mime_types()
+    let offered = offered_mime_types();
+    #[cfg(target_os = "linux")]
+    if offered.is_empty() {
+        return true;
+    }
+    if !offered
         .iter()
         .any(|mime| mime == PASSWORD_MANAGER_HINT_MIME)
     {
         return false;
     }
-    read_hint().is_some_and(|value| value.trim_matches('\0').trim() == "secret")
+    read_hint().is_none_or(|value| value.trim_matches('\0').trim() == "secret")
 }
 
 #[cfg(target_os = "linux")]
