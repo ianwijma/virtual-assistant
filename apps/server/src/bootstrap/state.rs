@@ -7,6 +7,7 @@ use heem_core::approvals::SettledApproval;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::notifications::tools as notification_tools;
@@ -220,6 +221,7 @@ impl AppState {
             .chain(timer_tools(timers.clone()))
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
+            .chain(clipboard_tools(clipboard.clone()))
         {
             gateway.register(tool);
         }
