@@ -495,11 +495,21 @@ impl Session {
             if accepted {
                 return Ok(());
             }
-            if let Some(stored) = self.state.timers.command(&actor, &actor.device, &envelope) {
-                if stored {
-                    self.state.connections.wake_all();
+            if envelope.kind.starts_with("timers.") {
+                // Under the write lock with the device rechecked, as a push is,
+                // so a revoke cannot land between the check and the write.
+                let stored = {
+                    let Some(_held) = self.lock_writes().await? else {
+                        return Ok(());
+                    };
+                    self.state.timers.command(&actor, &actor.device, &envelope)
+                };
+                if let Some(stored) = stored {
+                    if stored {
+                        self.state.connections.wake_all();
+                    }
+                    return Ok(());
                 }
-                return Ok(());
             }
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());

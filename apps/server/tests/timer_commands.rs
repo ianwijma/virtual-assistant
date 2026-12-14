@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::timers::sync::set_timer_change;
+use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, LogId, Seq, TimerId, Timestamp};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
@@ -169,21 +170,22 @@ async fn another_person_cannot_cancel_a_private_reminder() {
     // B's cancel is refused. A second reminder of A then comes next in A's
     // log, with no cancel before it.
     b.send(&TimerCancel { timer_id }).await;
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    // The Pong comes after the cancel was handled, as B's messages are in order.
+    let _: Pong = b.ask(&Ping {}).await;
     let second = TimerSet {
         timer_id: TimerId("5b0f0f0e-0000-4000-8000-000000000005".to_string()),
         ..set
     };
-    let result: PushResult = a
-        .ask(&Push {
-            changes: vec![set_timer_change(
-                ChangeId("a-second".into()),
-                LogId::Person(granted_a.person.clone().unwrap()),
-                &second,
-            )],
-        })
-        .await;
-    assert_eq!(result.accepted.len(), 1, "{result:?}");
+    // Sent, not asked: waiting for the answer would drop the Events pages
+    // that arrive first, and a stored cancel with them.
+    a.send(&Push {
+        changes: vec![set_timer_change(
+            ChangeId("a-second".into()),
+            LogId::Person(granted_a.person.clone().unwrap()),
+            &second,
+        )],
+    })
+    .await;
     loop {
         let (page, _) = a.expect::<Events>().await;
         let kinds: Vec<_> = page

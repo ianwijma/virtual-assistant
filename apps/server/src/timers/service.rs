@@ -230,18 +230,21 @@ impl TimerService {
     }
 
     /// One timer as the book holds it, whatever its state.
-    pub(super) fn book_timer(&self, id: &TimerId) -> Option<Timer> {
-        self.book.lock().unwrap().get(id).cloned()
-    }
-
-    /// The version a timer's record has in `log` now, and the server's time.
-    pub(super) fn version_and_now(
+    /// With the version its record has now and the server's time, all read
+    /// under the book lock, which `device_change` holds while it writes, so the
+    /// timer and the version always belong together.
+    pub(super) fn book_timer_and_version(
         &self,
-        log: &LogId,
-        record_key: &str,
-    ) -> Result<(Version, Timestamp), PortError> {
-        let state = self.store.record_state(log, None, record_key)?;
-        Ok((state.version, self.clock.now()))
+        id: &TimerId,
+    ) -> Result<Option<(Timer, Version, Timestamp)>, PortError> {
+        let book = self.book.lock().unwrap();
+        let Some(timer) = book.get(id).cloned() else {
+            return Ok(None);
+        };
+        let state = self
+            .store
+            .record_state(&timer.log(), None, &timer_key(id))?;
+        Ok(Some((timer, state.version, self.clock.now())))
     }
 
     /// A device connected.

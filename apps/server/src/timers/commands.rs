@@ -27,7 +27,10 @@ fn payload(kind: &str, timer: &Timer, now: Timestamp, added_ms: u64) -> Option<s
     let after = |ms: i64| now.0.checked_add(ms).map(Timestamp);
     match kind {
         TIMER_PAUSED => {
-            let left = timer.next_due_at.map_or(0, |due| (due.0 - now.0).max(0));
+            let left = match timer.next_due_at {
+                Some(due) => due.0.checked_sub(now.0)?.max(0),
+                None => 0,
+            };
             to_json(&TimerPaused {
                 timer_id,
                 remaining_ms: u64::try_from(left).ok()?,
@@ -88,8 +91,13 @@ impl TimerService {
             return None;
         };
         let id = TimerId(timer_id.0);
-        let Some(timer) = self.book_timer(&id) else {
-            return Some(false);
+        let (timer, version, now) = match self.book_timer_and_version(&id) {
+            Ok(Some(read)) => read,
+            Ok(None) => return Some(false),
+            Err(error) => {
+                tracing::warn!("timer command: the record state could not be read: {error}");
+                return Some(false);
+            }
         };
         let log = timer.log();
         // A person's log, such as a private reminder, is changed only by that
@@ -100,13 +108,6 @@ impl TimerService {
             return Some(false);
         }
         let record_key = timer_key(&id);
-        let (version, now) = match self.version_and_now(&log, &record_key) {
-            Ok(read) => read,
-            Err(error) => {
-                tracing::warn!("timer command: the record state could not be read: {error}");
-                return Some(false);
-            }
-        };
         let Some(data) = payload(kind, &timer, now, added_ms) else {
             return Some(false);
         };
