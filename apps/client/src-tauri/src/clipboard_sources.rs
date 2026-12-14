@@ -111,13 +111,14 @@ fn on_wayland() -> bool {
 /// The formats the clipboard offers now. Empty when they cannot be read.
 #[cfg(target_os = "linux")]
 pub fn offered_mime_types() -> Vec<String> {
-    if on_wayland()
-        && let Ok(types) = wl_clipboard_rs::paste::get_mime_types_ordered(
+    if on_wayland() {
+        // No fall back to XWayland: its formats may lack the hint of the offer that
+        // supplied the text, so a failed lookup leaves the copy local.
+        return wl_clipboard_rs::paste::get_mime_types_ordered(
             wl_clipboard_rs::paste::ClipboardType::Regular,
             wl_clipboard_rs::paste::Seat::Unspecified,
         )
-    {
-        return types;
+        .unwrap_or_default();
     }
     x11::offered_mime_types()
 }
@@ -125,13 +126,14 @@ pub fn offered_mime_types() -> Vec<String> {
 #[cfg(target_os = "linux")]
 fn read_hint() -> Option<String> {
     use std::io::Read;
-    if on_wayland()
-        && let Ok((reader, _)) = wl_clipboard_rs::paste::get_contents(
+    if on_wayland() {
+        // A failed read is `None`, which counts as a password: no XWayland fall back.
+        let (reader, _) = wl_clipboard_rs::paste::get_contents(
             wl_clipboard_rs::paste::ClipboardType::Regular,
             wl_clipboard_rs::paste::Seat::Unspecified,
             wl_clipboard_rs::paste::MimeType::Specific(PASSWORD_MANAGER_HINT_MIME),
         )
-    {
+        .ok()?;
         let mut value = String::new();
         reader.take(64).read_to_string(&mut value).ok()?;
         return Some(value);
