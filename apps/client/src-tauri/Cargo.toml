@@ -25,6 +25,8 @@ futures-timer = { version = "3.0.4" }
 heem-bridge = { path = "../../../crates/bridge", features = ["native-network", "tauri"] }
 heem-core = { path = "../../../crates/core" }
 heem-protocol = { path = "../../../crates/protocol" }
+# Decodes the JPEG of a copied image before it is pasted. Already in the build through arboard.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 include_dir = "0.7.4"
 # Encodes and decodes the PNG of a copied image. Not a member of the root workspace.
 png = { version = "0.18.1", default-features = false }

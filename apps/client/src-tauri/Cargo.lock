@@ -2134,6 +2134,7 @@ dependencies = [
  "heem-protocol",
  "heem-server",
  "heem-voice",
+ "image",
  "include_dir",
  "mdns-sd",
  "png",
@@ -2598,6 +2599,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
