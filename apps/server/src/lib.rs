@@ -7,6 +7,7 @@ pub mod approvals;
 pub mod assistants;
 pub mod audit;
 pub mod bootstrap;
+pub mod clipboard;
 pub mod connection;
 pub mod conversation;
 pub mod db;

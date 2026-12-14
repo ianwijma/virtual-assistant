@@ -5,6 +5,7 @@
 
 pub mod approvals;
 pub mod character;
+pub mod clipboard;
 pub mod fakes;
 pub mod figures;
 pub mod layouts;
