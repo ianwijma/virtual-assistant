@@ -986,10 +986,9 @@ impl DeviceCopy {
             if sent.to_device_id.0 != own.device.0 || now - sent.sent_at.0 >= ARRIVAL_FRESH_MS {
                 continue;
             }
-            // The event does not say which device sent it; the item's own device stands in.
-            if let Ok(Some(row)) = self.store.clipboard_item(&sent.clipboard_item_id.0) {
+            if let Some(sending_device_id) = sent.sending_device_id {
                 self.clipboard_notice
-                    .fire((sent.clipboard_item_id, DeviceId(row.item.source_device_id)));
+                    .fire((sent.clipboard_item_id, sending_device_id));
             }
         }
     }

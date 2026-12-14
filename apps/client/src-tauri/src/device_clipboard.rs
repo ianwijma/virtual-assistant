@@ -429,6 +429,8 @@ async fn act<O: Opener>(
         let payload = ClipboardSent {
             clipboard_item_id: request.clipboard_item_id.clone(),
             to_device_id: request.to_device_id.clone(),
+            // The server fills in the sending device.
+            sending_device_id: None,
             sent_at: now(),
         };
         let sent = queue_action(
