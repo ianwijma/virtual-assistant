@@ -512,8 +512,10 @@ impl DeviceStore {
         content_bytes: &[u8],
         generation: u64,
     ) -> Result<bool, PortError> {
-        let (temp_path, final_path) =
-            self.write_clipboard_temp_file(clipboard_item_id, content_bytes)?;
+        let (temp_path, final_path) = self.write_clipboard_temp_file(
+            clipboard_item_id,
+            &mut std::io::Cursor::new(content_bytes),
+        )?;
         let kept = (|| {
             let connection = self.lock()?;
             // Resets bump the generation while holding this lock.
@@ -544,9 +546,8 @@ impl DeviceStore {
     fn write_clipboard_temp_file(
         &self,
         clipboard_item_id: &str,
-        content_bytes: &[u8],
+        content: &mut dyn std::io::Read,
     ) -> Result<(std::path::PathBuf, std::path::PathBuf), PortError> {
-        use std::io::Write;
         if !is_token(clipboard_item_id) {
             return Err(PortError::other("clipboard content: not an id"));
         }
@@ -557,7 +558,7 @@ impl DeviceStore {
         let final_path = self.clipboard_contents_folder.join(clipboard_item_id);
         let written = (|| {
             let mut file = private_file(&temp_path)?;
-            file.write_all(content_bytes)?;
+            std::io::copy(content, &mut file)?;
             file.sync_all()
         })();
         if let Err(error) = written {
@@ -567,15 +568,14 @@ impl DeviceStore {
         Ok((temp_path, final_path))
     }
 
-    /// Write the bytes for an item id to the contents folder, without a row.
+    /// Copy the content for an item id into the contents folder, without a row.
     /// Returns the path of the file.
     pub fn write_clipboard_content_file(
         &self,
         clipboard_item_id: &str,
-        content_bytes: &[u8],
+        content: &mut dyn std::io::Read,
     ) -> Result<std::path::PathBuf, PortError> {
-        let (temp_path, final_path) =
-            self.write_clipboard_temp_file(clipboard_item_id, content_bytes)?;
+        let (temp_path, final_path) = self.write_clipboard_temp_file(clipboard_item_id, content)?;
         if let Err(error) = std::fs::rename(&temp_path, &final_path) {
             let _ = std::fs::remove_file(&temp_path);
             return Err(io_error(error));

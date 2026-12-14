@@ -344,7 +344,10 @@ fn keep_copy(
         ),
         None => (text.as_deref(), None),
     };
-    let from_password_manager = sources.copied_by_password_manager();
+    // A lookup that failed counts as a password manager's copy, and so does a
+    // clipboard that changed while the hint was read: the copy stays local.
+    let from_password_manager = sources.copied_by_password_manager()
+        || !sources.clipboard_unchanged(&|| read_system().as_ref() == Some(current));
     let mut copied = heem_core::clipboard::copied_event(
         item_id.clone(),
         plain_text,
@@ -368,9 +371,9 @@ fn keep_copy(
     }
     // Content over the limit stays on this device, bytes included, so it can be pasted here.
     let mut too_large_content = false;
-    if let Some(captured) = captured {
+    if let Some(mut captured) = captured {
         // The file first, so an upload never finds a row without its bytes.
-        store.write_clipboard_content_file(&item_id.0, &captured.content_bytes)?;
+        captured.keep(store, &item_id.0, max_content_bytes)?;
         too_large_content = captured.local_only;
         let content = captured.content;
         copied.content = Some(content.clone());
