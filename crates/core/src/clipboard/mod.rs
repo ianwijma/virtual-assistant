@@ -13,6 +13,7 @@ use heem_protocol::ids::{DeviceId, Timestamp};
 
 pub mod device;
 pub mod memory;
+pub mod search;
 
 #[cfg(test)]
 mod tests;
