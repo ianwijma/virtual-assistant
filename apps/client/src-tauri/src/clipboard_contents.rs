@@ -1,0 +1,318 @@
+//! The bytes of image and file copies: made from what the system clipboard held,
+//! sent to the server in the background, fetched when another device's copy is
+//! picked, and put back on the system clipboard.
+//!
+//! The history rows and the file on the device are the store's
+//! (`storage/clipboard.rs`); the server's route is `PUT/GET /clipboard/contents/{id}`
+//! with the device's bearer credential.
+
+use std::path::{Path, PathBuf};
+
+use heem_core::clipboard::device::SystemClipboard;
+use heem_core::ports::PortError;
+use heem_protocol::clipboard::{ClipboardContent, MAX_CLIPBOARD_CONTENT_BYTES};
+use sha2::{Digest, Sha256};
+
+use crate::figures::{ConnectionSource, SnapshotFetcher};
+use crate::storage::DeviceStore;
+use crate::storage::clipboard::StoredClipboardRow;
+
+/// What a copy of an image or a file came to.
+pub enum Captured {
+    /// Small enough to sync: the event's text, its content and the bytes.
+    Content {
+        content_kind: &'static str,
+        plain_text: String,
+        content: ClipboardContent,
+        content_bytes: Vec<u8>,
+    },
+    /// Over the limit: kept in the history of this device only, by its text.
+    TooLarge {
+        content_kind: &'static str,
+        plain_text: String,
+    },
+}
+
+/// The SHA-256 of bytes, in lower-case hex.
+pub fn sha256_hex(content_bytes: &[u8]) -> String {
+    Sha256::digest(content_bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn too_big(size: u64) -> bool {
+    size > MAX_CLIPBOARD_CONTENT_BYTES
+}
+
+/// The media type of a file, from its extension.
+fn media_type_of(path: &Path) -> &'static str {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        Some("pdf") => "application/pdf",
+        Some("txt" | "md") => "text/plain",
+        Some("html" | "htm") => "text/html",
+        Some("json") => "application/json",
+        Some("zip") => "application/zip",
+        Some("mp3") => "audio/mpeg",
+        Some("mp4") => "video/mp4",
+        _ => "application/octet-stream",
+    }
+}
+
+fn png_error(error: impl std::fmt::Display) -> PortError {
+    PortError::other(format!("clipboard image: {error}"))
+}
+
+/// A PNG file of 8-bit RGBA pixels.
+pub fn png_from_rgba(width: usize, height: usize, rgba: &[u8]) -> Result<Vec<u8>, PortError> {
+    let mut png_bytes = Vec::new();
+    let mut encoder = png::Encoder::new(
+        &mut png_bytes,
+        u32::try_from(width).map_err(png_error)?,
+        u32::try_from(height).map_err(png_error)?,
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(png_error)?;
+    writer.write_image_data(rgba).map_err(png_error)?;
+    writer.finish().map_err(png_error)?;
+    Ok(png_bytes)
+}
+
+/// The width, height and 8-bit RGBA pixels of a PNG file.
+pub fn rgba_from_png(png_bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), PortError> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(png_error)?;
+    let mut pixels = vec![
+        0;
+        reader
+            .output_buffer_size()
+            .ok_or_else(|| png_error("too large"))?
+    ];
+    let frame = reader.next_frame(&mut pixels).map_err(png_error)?;
+    pixels.truncate(frame.buffer_size());
+    let rgba = match frame.color_type {
+        png::ColorType::Rgba => pixels,
+        png::ColorType::Rgb => pixels
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|[red, green, blue]| [*red, *green, *blue, 255])
+            .collect(),
+        png::ColorType::Grayscale => pixels
+            .iter()
+            .flat_map(|gray| [*gray, *gray, *gray, 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => pixels
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|[gray, alpha]| [*gray, *gray, *gray, *alpha])
+            .collect(),
+        png::ColorType::Indexed => return Err(png_error("an indexed image was not expanded")),
+    };
+    let width = usize::try_from(frame.width).map_err(png_error)?;
+    let height = usize::try_from(frame.height).map_err(png_error)?;
+    Ok((width, height, rgba))
+}
+
+/// An image the system clipboard held, as a PNG.
+pub fn captured_image(width: usize, height: usize, rgba: &[u8]) -> Result<Captured, PortError> {
+    // The pixels are bigger than the PNG, so a copy over the limit is known at once.
+    if too_big(rgba.len() as u64) {
+        return Ok(Captured::TooLarge {
+            content_kind: "image",
+            plain_text: "Image".to_owned(),
+        });
+    }
+    let content_bytes = png_from_rgba(width, height, rgba)?;
+    if too_big(content_bytes.len() as u64) {
+        return Ok(Captured::TooLarge {
+            content_kind: "image",
+            plain_text: "Image".to_owned(),
+        });
+    }
+    Ok(Captured::Content {
+        content_kind: "image",
+        plain_text: "Image".to_owned(),
+        content: ClipboardContent {
+            media_type: "image/png".to_owned(),
+            file_name: None,
+            size_bytes: content_bytes.len() as u64,
+            content_sha256: sha256_hex(&content_bytes),
+        },
+        content_bytes,
+    })
+}
+
+/// A file the system clipboard named. `None` when it is not a regular file.
+pub fn captured_file(path: &Path) -> Result<Option<Captured>, PortError> {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return Ok(None);
+    };
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    let file_name = path.file_name().map_or_else(
+        || "File".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    // The size is read before the file, so a huge file is never read.
+    if too_big(metadata.len()) {
+        return Ok(Some(Captured::TooLarge {
+            content_kind: "file",
+            plain_text: file_name,
+        }));
+    }
+    let content_bytes = std::fs::read(path)
+        .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
+    Ok(Some(Captured::Content {
+        content_kind: "file",
+        plain_text: file_name.clone(),
+        content: ClipboardContent {
+            media_type: media_type_of(path).to_owned(),
+            file_name: Some(file_name),
+            size_bytes: content_bytes.len() as u64,
+            content_sha256: sha256_hex(&content_bytes),
+        },
+        content_bytes,
+    }))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Send the bytes of the copies made on this device that the server does not
+/// hold yet. Stops at the first failure; the next call tries again. Returns
+/// how many were sent.
+pub async fn upload_pending(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+) -> Result<usize, PortError> {
+    let Some(own) = store.signed_in_generation()? else {
+        return Ok(0);
+    };
+    let pending = store.pending_clipboard_uploads(&own.device.0)?;
+    if pending.is_empty() {
+        return Ok(0);
+    }
+    let Some(target) = connection() else {
+        return Ok(0);
+    };
+    let fetcher = SnapshotFetcher::new(&target)?;
+    let mut sent = 0;
+    for row in pending {
+        let Some(content) = &row.item.content else {
+            continue;
+        };
+        let Some(path) = content
+            .local_file_name
+            .as_deref()
+            .and_then(|name| store.clipboard_content_path(name))
+        else {
+            continue;
+        };
+        let content_bytes = std::fs::read(path)
+            .map_err(|error| PortError::other(format!("clipboard content: {error}")))?;
+        fetcher
+            .put_clipboard_content(
+                &row.item.clipboard_item_id,
+                &content.media_type,
+                content_bytes,
+            )
+            .await?;
+        store.mark_clipboard_content_uploaded(&row.item.clipboard_item_id, now_ms())?;
+        sent += 1;
+    }
+    Ok(sent)
+}
+
+/// The kept file of an item's bytes: on this device, or fetched from the server
+/// and kept. The bytes must match the item's SHA-256.
+async fn local_content_path(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    row: &StoredClipboardRow,
+) -> Result<PathBuf, PortError> {
+    let id = &row.item.clipboard_item_id;
+    let content = row
+        .item
+        .content
+        .as_ref()
+        .ok_or_else(|| PortError::other("clipboard item has no content"))?;
+    if let Some(path) = content
+        .local_file_name
+        .as_deref()
+        .and_then(|name| store.clipboard_content_path(name))
+    {
+        return Ok(path);
+    }
+    let target = connection().ok_or_else(|| PortError::unavailable("not connected"))?;
+    let content_bytes = SnapshotFetcher::new(&target)?
+        .get_clipboard_content(id)
+        .await?
+        .ok_or_else(|| PortError::unavailable("the content is not on the server yet"))?;
+    if sha256_hex(&content_bytes) != content.content_sha256 {
+        return Err(PortError::other(
+            "clipboard content does not match its hash",
+        ));
+    }
+    if !store.keep_clipboard_content_bytes(id, &content_bytes)? {
+        return Err(PortError::other("clipboard item is gone"));
+    }
+    store
+        .clipboard_content_path(id)
+        .ok_or_else(|| PortError::other("clipboard content was not kept"))
+}
+
+/// Put an image or file item on the system clipboard: an image as an image, a
+/// file as a one-file list under its own name. The bytes are fetched first when
+/// they are not on this device.
+pub async fn paste<C: SystemClipboard + Sync + ?Sized>(
+    store: &DeviceStore,
+    connection: &ConnectionSource,
+    system_clipboard: &C,
+    row: &StoredClipboardRow,
+) -> Result<(), PortError> {
+    let path = local_content_path(store, connection, row).await?;
+    if row.item.content_kind == "image" {
+        let content_bytes = std::fs::read(&path)
+            .map_err(|error| PortError::other(format!("clipboard content: {error}")))?;
+        return system_clipboard.write_image(&content_bytes);
+    }
+    let file_name = row
+        .item
+        .content
+        .as_ref()
+        .and_then(|content| content.file_name.as_deref())
+        .and_then(|name| Path::new(name).file_name())
+        .map_or_else(|| "file".into(), std::ffi::OsStr::to_os_string);
+    let pasted = path
+        .parent()
+        .ok_or_else(|| PortError::other("clipboard content has no folder"))?
+        .join("pasted-files")
+        .join(&row.item.clipboard_item_id)
+        .join(file_name);
+    if let Some(folder) = pasted.parent() {
+        std::fs::create_dir_all(folder)
+            .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
+    }
+    std::fs::copy(&path, &pasted)
+        .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
+    system_clipboard.write_files(&[pasted])
+}

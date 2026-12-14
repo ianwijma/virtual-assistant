@@ -227,6 +227,87 @@ impl SnapshotFetcher {
     }
 }
 
+impl SnapshotFetcher {
+    /// The address of the bytes of a clipboard item. The id is a plain token.
+    fn clipboard_content_url(&self, clipboard_item_id: &str) -> Result<String, PortError> {
+        if clipboard_item_id.is_empty()
+            || !clipboard_item_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(PortError::other("clipboard content: not an id"));
+        }
+        Ok(format!(
+            "https://{}{}",
+            self.origin,
+            heem_protocol::clipboard::CLIPBOARD_CONTENT_ROUTE
+                .replace("{clipboard_item_id}", clipboard_item_id)
+        ))
+    }
+
+    /// Send the bytes of a clipboard item: `PUT /clipboard/contents/{id}` with the
+    /// media type, over the same pinned connection and credential.
+    pub async fn put_clipboard_content(
+        &self,
+        clipboard_item_id: &str,
+        media_type: &str,
+        content_bytes: Vec<u8>,
+    ) -> Result<(), PortError> {
+        let response = self
+            .client
+            .put(self.clipboard_content_url(clipboard_item_id)?)
+            .bearer_auth(&self.credential)
+            .header(reqwest::header::CONTENT_TYPE, media_type)
+            .body(content_bytes)
+            .send()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?;
+        if response.status().is_success() {
+            return Ok(());
+        }
+        Err(PortError::other(format!(
+            "the server answered {} for the clipboard content",
+            response.status()
+        )))
+    }
+
+    /// Get the bytes of a clipboard item: `GET /clipboard/contents/{id}`. None
+    /// while the server does not hold them yet.
+    pub async fn get_clipboard_content(
+        &self,
+        clipboard_item_id: &str,
+    ) -> Result<Option<Vec<u8>>, PortError> {
+        let limit = usize::try_from(heem_protocol::clipboard::MAX_CLIPBOARD_CONTENT_BYTES)
+            .unwrap_or(usize::MAX);
+        let mut response = self
+            .client
+            .get(self.clipboard_content_url(clipboard_item_id)?)
+            .bearer_auth(&self.credential)
+            .send()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(PortError::other(format!(
+                "the server answered {} for the clipboard content",
+                response.status()
+            )));
+        }
+        check_length(response.content_length(), limit)?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| PortError::unavailable(e.to_string()))?
+        {
+            push_chunk(&mut body, &chunk, limit)?;
+        }
+        Ok(Some(body))
+    }
+}
+
 impl PackageGet for SnapshotFetcher {
     fn get(&self, package_hash: &str) -> BoxFuture<'static, Result<Vec<u8>, FetchError>> {
         let url = format!(
