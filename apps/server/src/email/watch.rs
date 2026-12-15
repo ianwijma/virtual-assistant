@@ -149,9 +149,20 @@ impl EmailService {
         Ok(())
     }
 
-    /// Delete the emails older than their mailbox keeps them. Returns how many.
+    /// Delete the emails older than their mailbox keeps them, and their
+    /// notifications with them. Returns how many.
     pub fn remove_expired(&self) -> Result<usize, PortError> {
-        self.store.remove_expired(self.clock.now())
+        let notifications = self.store.remove_expired(self.clock.now())?;
+        self.remove_notifications(&notifications);
+        Ok(notifications.len())
+    }
+
+    /// Delete the notifications of emails that were deleted, on every device.
+    pub(super) fn remove_notifications(&self, notification_ids: &[String]) {
+        for id in notification_ids {
+            self.notifications
+                .remove_notification(&NotificationId(id.clone()));
+        }
     }
 
     /// Look at every mailbox, and forget old emails, every `every`. Errors are

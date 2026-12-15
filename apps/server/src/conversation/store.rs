@@ -276,35 +276,21 @@ impl ConversationStore {
         entries: Vec<NewEntry>,
     ) -> Result<Vec<i64>, PortError> {
         self.append_marked(conversation, entries, None, &[])
-            .map(|(numbers, _)| numbers)
     }
 
     /// Like [`Self::append_all`], and in the same transaction marks the entries
     /// at `marked` (their place in `entries`, and the email they hold). When a
-    /// mark cannot be written, no entry is saved. An email that is no longer
-    /// kept is not saved as text: its entry gets the gone text instead. Returns
-    /// the entry numbers, and the places in `entries` whose text was replaced.
+    /// mark cannot be written, no entry is saved. Returns the entry numbers.
     pub fn append_marked(
         &self,
         conversation: &str,
-        mut entries: Vec<NewEntry>,
+        entries: Vec<NewEntry>,
         marks: Option<&dyn EntryMarks>,
         marked: &[(usize, Option<String>)],
-    ) -> Result<(Vec<i64>, Vec<usize>), PortError> {
+    ) -> Result<Vec<i64>, PortError> {
         let now = self.clock.now().0;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            let mut replaced = Vec::new();
-            if let Some(marks) = marks {
-                for (index, email_id) in marked {
-                    if let Some(email_id) = email_id
-                        && !marks.email_is_kept(&transaction, email_id)?
-                    {
-                        entries[*index].text = crate::email::GONE_TEXT.to_string();
-                        replaced.push(*index);
-                    }
-                }
-            }
             let mut numbers = Vec::with_capacity(entries.len());
             for entry in &entries {
                 numbers.push(insert_entry(&transaction, conversation, entry, now)?);
@@ -324,7 +310,7 @@ impl ConversationStore {
                 params![conversation, now],
             )?;
             transaction.commit()?;
-            Ok((numbers, replaced))
+            Ok(numbers)
         })
     }
 
@@ -348,24 +334,6 @@ impl ConversationStore {
         self.db
             .with(|connection| insert_entry(connection, conversation, &entry, now).map(|_| ()))
     }
-}
-
-/// Replace the text of these entries, given as (conversation, entry number).
-/// For text that may no longer be kept, such as an email that has expired.
-/// Runs on the caller's connection, so it can share a transaction.
-pub fn replace_entry_texts(
-    connection: &rusqlite::Connection,
-    entries: &[(String, i64)],
-    text: &str,
-) -> rusqlite::Result<()> {
-    let mut statement = connection.prepare(
-        "UPDATE conversation_entries SET entry_text = ?3
-         WHERE conversation_id = ?1 AND entry_number = ?2",
-    )?;
-    for (conversation, entry_number) in entries {
-        statement.execute(params![conversation, entry_number, text])?;
-    }
-    Ok(())
 }
 
 /// Insert one entry as the next of its conversation. Returns its entry number.

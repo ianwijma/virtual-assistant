@@ -397,6 +397,15 @@ impl NotificationHub {
         }
     }
 
+    /// Delete a notification whatever its section, and tell the devices it
+    /// reached (or queue the removal for those offline). For a source that
+    /// removes its own notification, such as an email that is no longer kept.
+    pub fn remove_notification(&mut self, id: &NotificationId) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        self.remove(id, &mut out);
+        out
+    }
+
     /// Post a notification straight into `section`, and deliver it to the
     /// devices the rules name. The delivered copy already carries the section.
     pub fn post_in_section(

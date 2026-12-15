@@ -36,7 +36,6 @@ use crate::vault::Vault;
 pub use read::EmailMarks;
 pub use reply::email_tools;
 pub use store::EmailStore;
-pub(crate) use store::GONE_TEXT;
 
 /// What the email service asks of the AI. Both answers are best effort: `None`
 /// when the AI cannot answer.

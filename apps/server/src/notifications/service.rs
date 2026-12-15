@@ -518,6 +518,18 @@ impl NotificationService {
         }
     }
 
+    /// Delete a notification, whatever its section and owner, and tell the
+    /// devices. One that is already gone is left alone.
+    pub fn remove_notification(&self, id: &NotificationId) {
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let out = hub.remove_notification(id);
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
+    }
+
     /// The ids of the notifications that `wanted` picks, in any section.
     pub fn ids_where(&self, wanted: impl Fn(&Notification) -> bool) -> Vec<NotificationId> {
         self.hub

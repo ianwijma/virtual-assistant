@@ -109,9 +109,6 @@ pub struct EmailToRead {
     pub attachment_count: u32,
 }
 
-/// What a conversation entry says after the email it held is deleted.
-pub(crate) const GONE_TEXT: &str = "An email that is no longer kept.";
-
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
     kept_for_days, generation, last_seen_uid, uid_validity";
@@ -447,19 +444,6 @@ impl EmailStore {
         Ok(())
     }
 
-    /// Whether the email is still kept. Runs on the connection (a transaction)
-    /// that saves the entry.
-    pub fn email_is_kept(
-        connection: &rusqlite::Connection,
-        email_id: &str,
-    ) -> rusqlite::Result<bool> {
-        connection.query_row(
-            "SELECT EXISTS (SELECT 1 FROM emails WHERE email_id = ?1)",
-            params![email_id],
-            |row| row.get(0),
-        )
-    }
-
     /// Whether any of these entries of a conversation holds the text of an email.
     pub fn any_entry_marked(
         &self,
@@ -480,26 +464,18 @@ impl EmailStore {
         })
     }
 
-    /// Delete the emails older than their mailbox keeps them. Returns how many.
-    pub fn remove_expired(&self, now: Timestamp) -> Result<usize, PortError> {
+    /// Delete the emails older than their mailbox keeps them. Returns the
+    /// notification ids of the emails removed.
+    pub fn remove_expired(&self, now: Timestamp) -> Result<Vec<String>, PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            // The text of an email that is no longer kept leaves the conversations too.
-            forget_read_emails(
-                &transaction,
-                "emails.received_at < ?1 - 86400000 * \
+            let expired = "received_at < ?1 - 86400000 * \
                  (SELECT kept_for_days FROM email_mailboxes \
-                  WHERE email_mailboxes.mailbox_id = emails.mailbox_id)",
-                now.0,
-            )?;
-            let removed = transaction.execute(
-                "DELETE FROM emails WHERE received_at < ?1 - 86400000 * \
-                 (SELECT kept_for_days FROM email_mailboxes \
-                  WHERE email_mailboxes.mailbox_id = emails.mailbox_id)",
-                [now.0],
-            )?;
+                  WHERE email_mailboxes.mailbox_id = emails.mailbox_id)";
+            let notifications = notifications_of_emails(&transaction, expired, now.0)?;
+            transaction.execute(&format!("DELETE FROM emails WHERE {expired}"), [now.0])?;
             transaction.commit()?;
-            Ok(removed)
+            Ok(notifications)
         })
     }
 
@@ -507,12 +483,13 @@ impl EmailStore {
     /// new settings, the next generation, no emails and no place in the inbox.
     /// A watch that read the old generation can store nothing after this. Only
     /// a mailbox that still has `generation`, the one the edit read, is
-    /// replaced: returns false when it does not, and nothing was changed.
+    /// replaced: returns nothing when it does not, and nothing was changed.
+    /// Otherwise returns the notification ids of the emails removed.
     pub fn replace_mailbox(
         &self,
         mailbox: &MailboxSettings,
         generation: i64,
-    ) -> Result<bool, PortError> {
+    ) -> Result<Option<Vec<String>>, PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let current: bool = transaction.query_row(
@@ -522,9 +499,10 @@ impl EmailStore {
                 |row| row.get(0),
             )?;
             if !current {
-                return Ok(false);
+                return Ok(None);
             }
-            forget_read_emails(&transaction, "emails.mailbox_id = ?1", &mailbox.mailbox_id)?;
+            let notifications =
+                notifications_of_emails(&transaction, "mailbox_id = ?1", &mailbox.mailbox_id)?;
             transaction.execute(
                 "DELETE FROM emails WHERE mailbox_id = ?1",
                 [&mailbox.mailbox_id],
@@ -552,43 +530,40 @@ impl EmailStore {
                 ],
             )?;
             transaction.commit()?;
-            Ok(true)
+            Ok(Some(notifications))
         })
     }
 
-    /// Remove a mailbox and, with it, its emails. Returns whether there was one.
-    pub fn remove_mailbox(&self, mailbox_id: &str) -> Result<bool, PortError> {
+    /// Remove a mailbox and, with it, its emails. Returns the notification ids
+    /// of the emails removed, or nothing when there was no such mailbox.
+    pub fn remove_mailbox(&self, mailbox_id: &str) -> Result<Option<Vec<String>>, PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            forget_read_emails(&transaction, "emails.mailbox_id = ?1", mailbox_id)?;
+            let notifications =
+                notifications_of_emails(&transaction, "mailbox_id = ?1", mailbox_id)?;
             let removed = transaction.execute(
                 "DELETE FROM email_mailboxes WHERE mailbox_id = ?1",
                 [mailbox_id],
             )?;
             transaction.commit()?;
-            Ok(removed > 0)
+            Ok((removed > 0).then_some(notifications))
         })
     }
 }
 
-/// Replace, in every conversation, the text of the entries that read an email
-/// about to be deleted. `which_emails` is a condition on `emails` with one
-/// parameter, `?1`.
-fn forget_read_emails(
+/// The notification ids of the emails about to be deleted. `which_emails` is a
+/// condition on `emails` with one parameter, `?1`.
+fn notifications_of_emails(
     connection: &rusqlite::Connection,
     which_emails: &str,
     parameter: impl rusqlite::ToSql,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<Vec<String>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT reads.conversation_id, reads.entry_number \
-         FROM email_reads_in_conversations AS reads \
-         JOIN emails ON emails.email_id = reads.email_id \
-         WHERE {which_emails}"
+        "SELECT notification_id FROM emails WHERE {which_emails}"
     ))?;
-    let entries = statement
-        .query_map([parameter], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(String, i64)>>>()?;
-    crate::conversation::store::replace_entry_texts(connection, &entries, GONE_TEXT)
+    statement
+        .query_map([parameter], |row| row.get(0))?
+        .collect()
 }
 
 fn read_stored_mailbox(row: &Row<'_>) -> rusqlite::Result<StoredMailbox> {

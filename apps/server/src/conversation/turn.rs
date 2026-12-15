@@ -518,7 +518,6 @@ impl Conversations {
             // The tool entries that hold text from outside the house: their
             // place in `entries`, and the email read when the result says.
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
-            let first_tool_message = messages.len();
             for running_call in running {
                 let outcome = finished(running_call.state).await;
                 let result = match &outcome {
@@ -568,18 +567,12 @@ impl Conversations {
                 });
             }
             // The marks are written with the entries, in one transaction.
-            let (_, replaced) = self.store.append_marked(
+            self.store.append_marked(
                 conversation,
                 entries,
                 self.entry_marks.get().map(|marks| marks.as_ref()),
                 &outside,
             )?;
-            // An email that expired meanwhile is not shown to the next step either.
-            // `entries[0]` is the assistant entry, so entry `index` holds the
-            // tool message at `first_tool_message + index - 1`.
-            for index in replaced {
-                messages[first_tool_message + index - 1].text = crate::email::GONE_TEXT.to_string();
-            }
             // From the next step on, the turn is marked.
             if !outside.is_empty() {
                 caller.turn_read_outside = true;

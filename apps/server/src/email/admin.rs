@@ -147,8 +147,16 @@ impl EmailService {
             kept_for_days,
             has_app_password: true,
         };
+        // The notifications of the emails a replacement deleted.
+        let mut removed_notifications = Vec::new();
         let saved = if replaced {
-            self.store.replace_mailbox(&mailbox, old_generation)
+            self.store
+                .replace_mailbox(&mailbox, old_generation)
+                .map(|removed| {
+                    let saved = removed.is_some();
+                    removed_notifications = removed.unwrap_or_default();
+                    saved
+                })
         } else {
             self.store
                 .save_mailbox(&mailbox, self.clock.now(), old_generation)
@@ -166,6 +174,7 @@ impl EmailService {
             }
             return Err(Refusal::failed(error));
         }
+        self.remove_notifications(&removed_notifications);
         if replaced
             && let Err(error) = self
                 .vault
@@ -182,13 +191,14 @@ impl EmailService {
         let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
             return Err(Refusal::reason(AdminRefusedReason::NotFound));
         };
-        if !self
+        let Some(notifications) = self
             .store
             .remove_mailbox(mailbox_id)
             .map_err(Refusal::failed)?
-        {
+        else {
             return Err(Refusal::reason(AdminRefusedReason::NotFound));
-        }
+        };
+        self.remove_notifications(&notifications);
         self.vault
             .remove(&app_password_name(mailbox_id, old.generation))
             .map_err(Refusal::failed)?;

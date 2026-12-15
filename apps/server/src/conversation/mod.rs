@@ -112,14 +112,6 @@ pub trait EntryMarks: Send + Sync {
         email_id: Option<&str>,
     ) -> rusqlite::Result<()>;
 
-    /// Whether the email is still kept. Runs on the connection (a transaction)
-    /// that saves the entry, so an email that expired in between is seen.
-    fn email_is_kept(
-        &self,
-        connection: &rusqlite::Connection,
-        email_id: &str,
-    ) -> rusqlite::Result<bool>;
-
     /// Whether any of these entries is marked.
     fn any_marked(&self, conversation_id: &str, entry_numbers: &[i64]) -> bool;
 }

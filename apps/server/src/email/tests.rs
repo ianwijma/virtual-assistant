@@ -443,6 +443,23 @@ async fn a_large_email_is_kept_with_cut_text_and_the_next_one_in_the_same_look()
     assert_eq!(lengths[0].0, "Big");
     assert!(lengths[0].1 > 0 && lengths[0].1 < 300_000, "{lengths:?}");
     assert_eq!(lengths[1].0, "Small");
+
+    // Replacing the mailbox deletes its emails, and their notifications with them.
+    assert_eq!(world.bobs_notifications().len(), 2);
+    world
+        .send(
+            &actor("ann", Role::Admin),
+            EmailMailboxSet {
+                mailbox_id: Some(mailbox_id),
+                owner: person_owner("ann"),
+                imap_host: "127.0.0.1".into(),
+                imap_port: imap.port,
+                app_password: Some("another-app-password".into()),
+                ..new_mailbox()
+            },
+        )
+        .await;
+    assert!(world.bobs_notifications().is_empty());
 }
 
 #[tokio::test]

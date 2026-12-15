@@ -108,14 +108,6 @@ impl EntryMarks for EmailMarks {
         )
     }
 
-    fn email_is_kept(
-        &self,
-        connection: &rusqlite::Connection,
-        email_id: &str,
-    ) -> rusqlite::Result<bool> {
-        EmailStore::email_is_kept(connection, email_id)
-    }
-
     fn any_marked(&self, conversation_id: &str, entry_numbers: &[i64]) -> bool {
         self.store
             .any_entry_marked(conversation_id, entry_numbers)
