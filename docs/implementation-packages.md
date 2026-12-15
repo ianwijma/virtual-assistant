@@ -1651,7 +1651,7 @@ Design: [speaker-identification](design/technical/voice/speaker-identification.m
 
 ### Design: voice enrolment screens
 
-A design thread (decision 1613). Runs beside the building threads.
+A design thread (decision 1628). Runs beside the building threads.
 
 - The screens where a person enrols their voice: recording the wake words of the assistants they use, reading the five sentences, and deleting their voice, on the desktop app and the phone app.
 - The open visual questions of these screens.
@@ -1870,7 +1870,7 @@ A research thread. The back end of the media player starts with research (decisi
 - Done on 12 December 2026.
 - How music reaches the media player from self-hosted media servers (Plex, Jellyfin, and open-source self-hostable music servers), from YouTube and from Spotify. Which can be integrated, and through which interface.
 - Whether each one's terms and licence allow GPLv3 and hardware that is sold. A platform whose terms forbid it is a finding for the owner, by the research rules; it is not dropped quietly.
-- Other platforms are out of scope: they come after the first release (reading, to confirm).
+- Other platforms are out of scope: they come after the first release (decision 1613).
 - A report, mostly visual, ending with a recommendation; the choice is put to the owner.
 
 Needs: Nothing.
@@ -2003,7 +2003,7 @@ Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design
 
 ### Voice enrolment screens
 
-A building thread (decision 1613). A front-end package: the enrolment messages are built and wired in the server.
+A building thread (decision 1628). A front-end package: the enrolment messages are built and wired in the server.
 
 - The screens drawn and approved in Design: voice enrolment screens: recording the wake words of the assistants the person uses, reading the five sentences, and deleting their voice.
 - Sent with `enrolment.submit` and `enrolment.delete`, answered with `enrolment.done` or `enrolment.refused`. This package writes no protocol or server code.

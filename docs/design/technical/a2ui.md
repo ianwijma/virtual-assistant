@@ -339,8 +339,9 @@ first release. Each has a spoken form.
   YouTube's streams are not used.
 - **Spotify is not in the first release** (decision 1525). It comes after
   it, through a client the user adds in a container; see
-  [media sources](media-sources.md#spotify). Other platforms come after
-  the first release too (reading, to confirm).
+  [media sources](media-sources.md#spotify).
+- **Other platforms come after the first release,** not in it (decision
+  1613).
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -372,9 +373,6 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Reading: platforms other than the self-hosted servers, YouTube, Plex
-  and Spotify come to the media player after the first release, not in
-  it.
 - Which of the three container routes brings Spotify to the media
   player after the first release: Soloist, the desktop client, or
   go-librespot? The user adds the client; Heem ships only its own side.

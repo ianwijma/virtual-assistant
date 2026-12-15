@@ -266,7 +266,7 @@ Assumed, needing a build to confirm:
   sentences and deletes their voice** are drawn first, in the design
   package "Design: voice enrolment screens" of stage 4, and then built
   in the package "Voice enrolment screens" of stage 5, for the desktop
-  app and the phone app (decision 1613). See
+  app and the phone app (decision 1628). See
   [the work packages](../../../implementation-packages.md).
 
 ## Settings
