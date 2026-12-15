@@ -2054,13 +2054,14 @@ A building thread (decision 1586). A front-end package: the server already remov
 
 - The section for dangerous actions at the end of the settings of the desktop app and the phone app, with the danger section component: reset and sign out.
 - A reset asks the server to remove the device with `devices.revoke`, clears what the device holds (its device store and its credential) and returns it to its first-run screen. If home cannot be reached, the device is still cleared and the record stays until an admin removes it.
+- The household tablet gets it too (decision 1595): the same section in its settings, shown to an admin only.
 - The voice page gets it with its own package, after the first release.
 
 Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`.
 
-Needs: Shared screens in the desktop app, Shared screens on the phone, Device store.
+Needs: Shared screens in the desktop app, Shared screens on the phone, Device store, Household tablet.
 
-Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; and the same holds on the phone on the emulator.
+Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; the same holds on the phone on the emulator; and on the household tablet on the emulator the section is shown to an admin and not to anyone else.
 
 Design: [settings](design/technical/server/settings.md), [clients](design/technical/clients/README.md), [components](design/visual/components.md).
 
@@ -2082,17 +2083,18 @@ Design: [desktop](design/technical/clients/desktop.md), [summoning](design/techn
 
 ### Accents of the household and a device
 
-A building thread (decision 1591; one package for both halves is a reading, to confirm). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
+A building thread (decisions 1591, 1594 and 1595). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
 
 - The household's Accent page in the admin panel, with the accent picker and the preview on all four devices.
 - An Accent page in the settings of the desktop app and the phone app, for that device, with the preview of that device only and "Follow the household".
+- The same Accent page in the settings of the household tablet, for an admin only (decision 1595).
 - Saved with the save bar, through the settings the server has. Where a write is missing, it is added first in a small backend pull request in the settings module.
 
 Owns: `apps/web-admin/src/pages/household`, `packages/screens/src/accent`.
 
-Needs: Admin pages: people and devices, Settings tables, Admin panel on the real server, Shared screens in the desktop app, Shared screens on the phone.
+Needs: Admin pages: people and devices, Settings tables, Admin panel on the real server, Shared screens in the desktop app, Shared screens on the phone, Household tablet.
 
-Done when: Against the real server, an admin changes the household's accent in the panel and a device that follows the household shows it; a person changes the accent of their desktop in its settings and only that desktop shows it; and the same holds on the phone on the emulator.
+Done when: Against the real server, an admin changes the household's accent in the panel and a device that follows the household shows it; a person changes the accent of their desktop in its settings and only that desktop shows it; the same holds on the phone on the emulator; and an admin changes the accent of the household tablet in its settings on the emulator and only the tablet shows it.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [colour](design/visual/colour.md), [components](design/visual/components.md).
 

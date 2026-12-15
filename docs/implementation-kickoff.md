@@ -1236,7 +1236,7 @@ Using $delegate, finish only the work package "Voice enrolment screens" in docs/
 ### Reset and sign out on the clients
 
 Start when: these are merged: Shared screens in the desktop app, Shared
-screens on the phone, Device store. Part of stage 5.
+screens on the phone, Device store, Household tablet. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Reset and sign out on the clients" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -1246,7 +1246,7 @@ Using $delegate, finish only the work package "Reset and sign out on the clients
 
 Start when: these are merged: Admin pages: people and devices, Settings
 tables, Admin panel on the real server, Shared screens in the desktop
-app, Shared screens on the phone. Part of stage 5.
+app, Shared screens on the phone, Household tablet. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Accents of the household and a device" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
