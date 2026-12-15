@@ -47,6 +47,17 @@ pub struct EmailToReply {
     pub message_id_header: Option<String>,
 }
 
+/// An email as the assistant reads it.
+pub struct EmailToRead {
+    pub email_id: String,
+    pub from_address: String,
+    pub to_addresses: String,
+    pub subject: String,
+    pub sent_at: Option<i64>,
+    pub body_text: String,
+    pub attachment_count: u32,
+}
+
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
     kept_for_days";
@@ -273,6 +284,77 @@ impl EmailStore {
                     },
                 )
                 .optional()
+        })
+    }
+
+    /// An email of a person's mailboxes to read: the one with this id, or the
+    /// newest when no id is given. `None` when there is none, or when the email
+    /// is in someone else's mailbox.
+    pub fn email_to_read(
+        &self,
+        person: &PersonId,
+        email_id: Option<&str>,
+    ) -> Result<Option<EmailToRead>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT e.email_id, e.from_address, e.to_addresses, e.subject, e.sent_at, \
+                     e.body_text, e.attachment_count \
+                     FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
+                     WHERE m.owner_person_id = ?1 AND (?2 IS NULL OR e.email_id = ?2) \
+                     ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT 1",
+                    params![person.0, email_id],
+                    |row| {
+                        Ok(EmailToRead {
+                            email_id: row.get(0)?,
+                            from_address: row.get(1)?,
+                            to_addresses: row.get(2)?,
+                            subject: row.get(3)?,
+                            sent_at: row.get(4)?,
+                            body_text: row.get(5)?,
+                            attachment_count: row.get(6)?,
+                        })
+                    },
+                )
+                .optional()
+        })
+    }
+
+    /// Note that a conversation entry holds the text of an email.
+    pub fn mark_entry(
+        &self,
+        conversation_id: &str,
+        entry_number: i64,
+        email_id: Option<&str>,
+        read_at: Timestamp,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "INSERT OR IGNORE INTO email_reads_in_conversations \
+                 (conversation_id, entry_number, email_id, read_at) VALUES (?1, ?2, ?3, ?4)",
+                params![conversation_id, entry_number, email_id, read_at.0],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Whether any of these entries of a conversation holds the text of an email.
+    pub fn any_entry_marked(
+        &self,
+        conversation_id: &str,
+        entry_numbers: &[i64],
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT 1 FROM email_reads_in_conversations \
+                 WHERE conversation_id = ?1 AND entry_number = ?2",
+            )?;
+            for number in entry_numbers {
+                if statement.exists(params![conversation_id, number])? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
         })
     }
 

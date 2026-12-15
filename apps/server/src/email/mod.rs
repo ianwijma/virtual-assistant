@@ -6,6 +6,7 @@
 
 mod admin;
 mod login_code;
+mod read;
 mod reply;
 mod store;
 #[cfg(test)]
@@ -29,6 +30,7 @@ use crate::connection::Registry;
 use crate::db::Database;
 use crate::notifications::NotificationService;
 use crate::vault::Vault;
+pub use read::EmailMarks;
 pub use reply::email_tools;
 pub use store::EmailStore;
 
@@ -93,6 +95,11 @@ impl EmailService {
             ai,
             ids: Mutex::new(MessageIds::new()),
         }
+    }
+
+    /// The marks of conversation entries that hold an email, for the conversations.
+    pub fn entry_marks(&self) -> Arc<EmailMarks> {
+        Arc::new(EmailMarks::new(self.store.clone(), self.clock.clone()))
     }
 
     /// Handle an email message of a device. `false` means it is not one.

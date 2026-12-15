@@ -139,6 +139,16 @@ impl Gateway {
                 touches_admin_matters: spec.touches_admin_matters,
             };
         }
+        // A marked turn asks before it sends a message, spends money or touches security.
+        if !approved
+            && caller.turn_read_outside
+            && matches!(spec.risk, Risk::Message | Risk::Money | Risk::Security)
+        {
+            return ToolOutcome::NeedsApproval {
+                kind: ApprovalKind::Personal,
+                touches_admin_matters: spec.touches_admin_matters,
+            };
+        }
         // The time limit (7) comes later.
         let ctx = ToolContext {
             actor: caller.actor.clone(),

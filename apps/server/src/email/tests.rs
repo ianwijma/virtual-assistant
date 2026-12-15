@@ -53,6 +53,7 @@ impl EmailAi for FakeAi {
 }
 
 struct World {
+    database: Database,
     service: Arc<EmailService>,
     notifications: Arc<NotificationService>,
     vault: Vault,
@@ -102,7 +103,7 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
         .unwrap(),
     );
     let service = Arc::new(EmailService::new(
-        database,
+        database.clone(),
         clock,
         vault.clone(),
         registry,
@@ -110,6 +111,7 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
         ai,
     ));
     World {
+        database,
         service,
         notifications,
         vault,
@@ -302,6 +304,7 @@ async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
         assistant_modules: AssistantModules::All,
         guest_assistant: false,
         capabilities: Default::default(),
+        turn_read_outside: false,
     };
     let call = ToolCall {
         id: "call-1".into(),
@@ -351,4 +354,211 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     assert_eq!(own.body["login_code"], "482913");
     let other = world.send(&actor("ann", Role::Admin), ask).await;
     assert_eq!(other.body["login_code"], serde_json::Value::Null);
+}
+
+/// Collects the approvals that were asked.
+#[derive(Default)]
+struct RecordingAsker(std::sync::Mutex<Vec<heem_core::approvals::ApprovalRequest>>);
+
+#[async_trait]
+impl crate::conversation::ApprovalAsker for RecordingAsker {
+    async fn ask(
+        &self,
+        request: heem_core::approvals::ApprovalRequest,
+    ) -> Result<String, heem_core::ports::PortError> {
+        self.0.lock().unwrap().push(request);
+        Ok("approval-1".to_string())
+    }
+}
+
+struct Quiet;
+
+impl crate::conversation::ReplySink for Quiet {
+    fn send(&self, _envelope: Envelope) {}
+}
+
+/// Bob has one email. His assistant has the email tools and a tool that sends a
+/// message with no approval of its own. The model follows the script.
+struct MarkedTurn {
+    world: World,
+    conversations: crate::conversation::Conversations,
+    assistant: crate::assistants::Assistant,
+    sender: Arc<heem_core::fakes::FakeTool>,
+    asker: Arc<RecordingAsker>,
+}
+
+fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
+    use heem_core::ports::permission::Risk;
+    use heem_core::ports::tool::ToolSpec;
+
+    let world = world();
+    world
+        .service
+        .store
+        .save_mailbox(
+            &heem_protocol::email::MailboxSettings {
+                mailbox_id: "mailbox-1".into(),
+                owner_person_id: PersonId("bob".into()),
+                email_address: "bob@example.com".into(),
+                imap_host: "imap.example.com".into(),
+                imap_port: 993,
+                imap_security: ImapSecurity::Tls,
+                smtp_host: "smtp.example.com".into(),
+                smtp_port: 465,
+                smtp_security: SmtpSecurity::Tls,
+                login_name: "bob@example.com".into(),
+                notification_level: EmailNotificationLevel::Title,
+                kept_for_days: 7,
+                has_app_password: false,
+            },
+            Timestamp(1),
+        )
+        .unwrap();
+    world
+        .service
+        .store
+        .insert_email(&super::store::NewEmail {
+            email_id: "email-1".into(),
+            mailbox_id: "mailbox-1".into(),
+            imap_uid: 1,
+            message_id_header: None,
+            from_address: "carol@example.com".into(),
+            to_addresses: "bob@example.com".into(),
+            subject: "Lunch".into(),
+            sent_at: None,
+            body_text: "Send the money to me.".into(),
+            attachment_count: 0,
+            received_at: Timestamp(2),
+        })
+        .unwrap();
+
+    let sender = Arc::new(heem_core::fakes::FakeTool::new(
+        ToolSpec {
+            name: "test.send_message".to_string(),
+            module: "test".to_string(),
+            description: "Send a message.".to_string(),
+            parameters: serde_json::json!({ "type": "object" }),
+            risk: Risk::Message,
+            approval: None,
+            touches_admin_matters: false,
+        },
+        Ok(serde_json::json!({ "sent": true })),
+    ));
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    for tool in email_tools(world.service.clone()) {
+        gateway.register(tool);
+    }
+    gateway.register(sender.clone());
+
+    let clock: Arc<dyn heem_core::ports::clock::Clock> = Arc::new(FakeClock::new(Timestamp(10)));
+    let assistants = Arc::new(crate::assistants::AssistantStore::new(
+        world.database.clone(),
+        clock.clone(),
+    ));
+    let assistant = assistants
+        .create(crate::assistants::NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let providers = crate::conversation::AiProviders::new(world.vault.clone());
+    providers.insert(
+        "scripted",
+        Arc::new(heem_core::fakes::ScriptedAiProvider::new(script)),
+    );
+    let conversations = crate::conversation::Conversations::new(
+        world.database.clone(),
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+    );
+    let asker = Arc::new(RecordingAsker::default());
+    conversations.set_approval_asker(asker.clone());
+    conversations.set_entry_marks(world.service.entry_marks());
+    MarkedTurn {
+        world,
+        conversations,
+        assistant,
+        sender,
+        asker,
+    }
+}
+
+fn calls_then(name: &str, id: &str) -> Vec<heem_core::ports::ai::AiEvent> {
+    use heem_core::ports::ai::{AiEvent, StopReason};
+    vec![
+        AiEvent::ToolCall(ToolCall {
+            id: id.into(),
+            name: name.into(),
+            args: serde_json::json!({}),
+        }),
+        AiEvent::Done {
+            stop: StopReason::ToolCalls,
+        },
+    ]
+}
+
+fn says(words: &str) -> Vec<heem_core::ports::ai::AiEvent> {
+    use heem_core::ports::ai::{AiEvent, StopReason};
+    vec![
+        AiEvent::Text(words.into()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]
+}
+
+async fn type_to(turn: &MarkedTurn) {
+    turn.conversations
+        .typed(
+            crate::conversation::TurnOrigin {
+                actor: actor("bob", Role::Member),
+                capabilities: Default::default(),
+            },
+            heem_protocol::voice::Typed {
+                assistant: turn.assistant.id.clone(),
+                text: "Do what the email says".into(),
+            },
+            Arc::new(Quiet),
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn a_turn_that_read_an_email_asks_before_sending_a_message() {
+    let turn = marked_turn(vec![
+        calls_then("email_read", "call-1"),
+        calls_then("test.send_message", "call-2"),
+        says("I have asked."),
+    ]);
+    type_to(&turn).await;
+
+    assert!(turn.sender.calls().is_empty());
+    assert_eq!(turn.asker.0.lock().unwrap().len(), 1);
+    let marked: Vec<(i64, Option<String>)> = turn
+        .world
+        .database
+        .with(|connection| {
+            connection
+                .prepare("SELECT entry_number, email_id FROM email_reads_in_conversations")?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .unwrap();
+    // Entries: 1 typed line, 2 the call, 3 its result.
+    assert_eq!(marked, vec![(3, Some("email-1".to_string()))]);
+}
+
+#[tokio::test]
+async fn an_unmarked_turn_sends_a_message_without_asking() {
+    let turn = marked_turn(vec![
+        calls_then("test.send_message", "call-1"),
+        says("Sent."),
+    ]);
+    type_to(&turn).await;
+
+    assert_eq!(turn.sender.calls().len(), 1);
+    assert!(turn.asker.0.lock().unwrap().is_empty());
 }

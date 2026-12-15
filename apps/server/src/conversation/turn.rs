@@ -362,7 +362,12 @@ impl Conversations {
                     assistant.provider_name
                 ))
             })?;
-        let caller = caller_for(from, assistant);
+        let mut caller = caller_for(from, assistant);
+        // A turn starts marked when an entry it loads is marked.
+        caller.turn_read_outside = match self.entry_marks.get() {
+            Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
+            None => false,
+        };
         let tools = self.gateway.tools_for(&caller).await;
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
@@ -449,6 +454,9 @@ impl Conversations {
                 tool_calls: calls,
                 ..entry(from, ChatRole::Assistant, reply)
             }];
+            // The tool entries that hold text from outside the house: their
+            // place in `entries`, and the email read when the result says.
+            let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
                 let outcome =
                     running_call
@@ -484,6 +492,14 @@ impl Conversations {
                     other => other.for_model(),
                 }
                 .to_string();
+                if let ToolOutcome::Done(value) = &outcome
+                    && self
+                        .gateway
+                        .result_comes_from_outside(&running_call.call.name)
+                {
+                    let email_id = value["email_id"].as_str().map(str::to_string);
+                    outside.push((entries.len(), email_id));
+                }
                 messages.push(ChatMessage {
                     role: ChatRole::Tool,
                     text: result.clone(),
@@ -495,7 +511,16 @@ impl Conversations {
                     ..entry(from, ChatRole::Tool, result)
                 });
             }
-            self.store.append_all(conversation, entries)?;
+            let numbers = self.store.append_all(conversation, entries)?;
+            // From the next step on, the turn is marked.
+            if !outside.is_empty() {
+                caller.turn_read_outside = true;
+                if let Some(marks) = self.entry_marks.get() {
+                    for (index, email_id) in &outside {
+                        marks.mark(conversation, numbers[*index], email_id.as_deref());
+                    }
+                }
+            }
             out.saved_with_calls.push_str(&reply_with_calls);
             // A tool may have stored events, such as a new list item.
             out.events_changed();

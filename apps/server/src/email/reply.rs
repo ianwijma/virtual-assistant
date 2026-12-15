@@ -20,9 +20,14 @@ use super::store::EmailToReply;
 use super::{EmailService, app_password_name};
 use crate::calendar::mail_date_now;
 
-/// The tools of the email module: reply to an email.
+/// The tools of the email module: read an email and reply to one.
 pub fn email_tools(service: Arc<EmailService>) -> Vec<Arc<dyn Tool>> {
-    vec![Arc::new(ReplyTool { service })]
+    vec![
+        Arc::new(super::read::ReadTool {
+            service: service.clone(),
+        }),
+        Arc::new(ReplyTool { service }),
+    ]
 }
 
 #[derive(Deserialize)]

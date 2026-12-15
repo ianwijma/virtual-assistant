@@ -59,3 +59,19 @@ CREATE TABLE emails (
 
 CREATE INDEX emails_received_at ON emails (received_at);
 CREATE INDEX emails_notification ON emails (notification_id);
+
+-- The tool results in a conversation that hold an email. A conversation that
+-- holds one is marked: it asks before it sends a message, spends money or
+-- touches security.
+CREATE TABLE email_reads_in_conversations (
+    conversation_id TEXT NOT NULL,
+    -- The entry that holds the email's text.
+    entry_number INTEGER NOT NULL,
+    -- The email that was read. Null when it is not known, or when it has been deleted.
+    email_id TEXT REFERENCES emails (email_id) ON DELETE SET NULL,
+    -- When it was read, in milliseconds since 1970.
+    read_at INTEGER NOT NULL,
+    PRIMARY KEY (conversation_id, entry_number),
+    FOREIGN KEY (conversation_id, entry_number)
+        REFERENCES conversation_entries (conversation_id, entry_number) ON DELETE CASCADE
+);
