@@ -50,7 +50,7 @@ Status: draft.
   One asked from background work, such as a scheduled task or anything
   that does not come from a conversation, arrives on the person's own
   devices: their desktop client and their phone. The background
-  work is blocked until it is answered.
+  work is blocked while the approval waits.
 - **An approval from background work does not run out by itself.** It
   stays until someone accepts or declines it, unless the work that asks
   gave a time by which it needs the answer. If no answer comes in that time, the request
