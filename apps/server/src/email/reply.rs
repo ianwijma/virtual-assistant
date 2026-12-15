@@ -62,7 +62,7 @@ impl ReplyTool {
             .email_to_reply(person, &args.email_id)?
             .ok_or_else(|| PortError::not_found("there is no such email in your mailbox"))?;
         Ok(Reply {
-            to: target.from_address.clone(),
+            to: target.reply_address.clone(),
             subject: reply_subject(&target.subject),
             text: args.text,
             target,

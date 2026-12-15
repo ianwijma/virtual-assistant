@@ -11,7 +11,7 @@ use std::time::Duration;
 use async_imap::Client;
 use futures::TryStreamExt;
 use heem_core::ports::{PortError, PortErrorKind};
-use heem_protocol::email::{EmailNotificationLevel, ImapSecurity, MailboxSettings};
+use heem_protocol::email::{EmailNotificationLevel, ImapSecurity, MailboxOwner, MailboxSettings};
 use heem_protocol::ids::{PersonId, Timestamp};
 use mail_parser::MessageParser;
 use rustls::ClientConfig;
@@ -22,7 +22,7 @@ use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
 use super::masked::Masked;
-use super::store::{Cursor, NewEmail};
+use super::store::{Cursor, NewEmail, UnnotifiedEmail};
 use super::{EmailService, app_password_name, is_plain_port};
 use crate::identity::secrets::new_id;
 
@@ -30,6 +30,9 @@ use crate::identity::secrets::new_id;
 const COULD_NOT_CONNECT: &str = "could not connect to the mail server";
 const LOGIN_REFUSED: &str = "the mail server refused the login";
 const SERVER_ERROR: &str = "the mail server gave an error";
+
+/// The source of the notifications of new emails, for the notification rules.
+const EMAIL_SOURCE: &str = "email";
 
 /// How long one look at one mailbox may take, connecting included.
 const IMAP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -48,6 +51,7 @@ struct Inbox {
 struct ParsedEmail {
     from_address: String,
     from_display: String,
+    reply_address: String,
     to_addresses: String,
     subject: String,
     message_id_header: Option<String>,
@@ -78,16 +82,11 @@ impl EmailService {
             .map_err(|_| unavailable("the mail server took too long"))??;
 
         let fresh = cursor.last_seen_uid.is_none() || cursor.uid_validity != inbox.uid_validity;
-        let mut noticed = 0;
         let mut last_seen_uid = inbox.highest_uid;
         if !fresh {
             for (uid, raw) in inbox.new_emails {
-                match self
-                    .keep_and_notify(&mailbox, uid, inbox.uid_validity.unwrap_or(0), &raw)
-                    .await
-                {
-                    Ok(true) => noticed += 1,
-                    Ok(false) => {}
+                match self.keep_email(&mailbox, uid, inbox.uid_validity.unwrap_or(0), &raw) {
+                    Ok(()) => {}
                     Err(error) => {
                         // Stop here: the next look starts again at this email.
                         tracing::warn!("cannot keep a new email: {error:?}");
@@ -104,7 +103,9 @@ impl EmailService {
                 uid_validity: inbox.uid_validity,
             },
         )?;
-        Ok(noticed)
+        // After the emails are kept, so a restart in between loses no
+        // notification: an email with none is posted on the next look.
+        self.notify_unnotified(&mailbox).await
     }
 
     /// Delete the emails older than their mailbox keeps them. Returns how many.
@@ -136,55 +137,76 @@ impl EmailService {
         }
     }
 
-    /// Keep one email and post its notification. False when it could not be
-    /// read or was kept before.
-    async fn keep_and_notify(
+    /// Keep one email. An email that cannot be read, or was kept before, is
+    /// passed over.
+    fn keep_email(
         &self,
         mailbox: &MailboxSettings,
         uid: u32,
         uid_validity: u32,
         raw: &[u8],
-    ) -> Result<bool, PortError> {
+    ) -> Result<(), PortError> {
         let Some(parsed) = parse_email(raw) else {
             tracing::warn!("cannot read email {uid} of mailbox {}", mailbox.mailbox_id);
-            return Ok(false);
+            return Ok(());
         };
-        let email_id = new_id();
-        let kept = self.store.insert_email(&NewEmail {
-            email_id: email_id.clone(),
+        self.store.insert_email(&NewEmail {
+            email_id: new_id(),
             mailbox_id: mailbox.mailbox_id.clone(),
             imap_uid: uid,
             uid_validity,
-            message_id_header: parsed.message_id_header.clone(),
-            from_address: parsed.from_address.clone(),
-            to_addresses: parsed.to_addresses.clone(),
-            subject: parsed.subject.clone(),
+            message_id_header: parsed.message_id_header,
+            from_address: parsed.from_address,
+            from_display: parsed.from_display,
+            reply_address: parsed.reply_address,
+            to_addresses: parsed.to_addresses,
+            subject: parsed.subject,
             sent_at: parsed.sent_at,
-            body_text: parsed.body_text.clone(),
+            body_text: parsed.body_text,
             attachment_count: parsed.attachment_count,
             received_at: self.clock.now(),
         })?;
-        if !kept {
-            return Ok(false);
+        Ok(())
+    }
+
+    /// Post the notification of every email of a mailbox that has none. Returns
+    /// how many were posted.
+    async fn notify_unnotified(&self, mailbox: &MailboxSettings) -> Result<usize, PortError> {
+        let pending = self.store.unnotified_emails(&mailbox.mailbox_id)?;
+        let mut posted = 0;
+        for email in pending {
+            let (title, body) = self.notification_text(mailbox, &email).await;
+            let notification_id = match &mailbox.owner {
+                MailboxOwner::Person { person_id } => self.notifications.post_to_person_from(
+                    person_id.clone(),
+                    EMAIL_SOURCE,
+                    &title,
+                    &body,
+                ),
+                MailboxOwner::Household => {
+                    self.notifications
+                        .post_to_household(EMAIL_SOURCE, &title, &body)
+                }
+            };
+            self.store
+                .set_email_notification(&email.email_id, &notification_id.0)?;
+            posted += 1;
         }
-        let (title, body) = self.notification_text(mailbox, &parsed).await;
-        let notification_id =
-            self.notifications
-                .post_to_person(mailbox.owner_person_id.clone(), &title, &body);
-        self.store
-            .set_email_notification(&email_id, &notification_id.0)?;
-        Ok(true)
+        Ok(posted)
     }
 
     /// The title and the text of the notification, by the mailbox's level.
     async fn notification_text(
         &self,
         mailbox: &MailboxSettings,
-        email: &ParsedEmail,
+        email: &UnnotifiedEmail,
     ) -> (String, String) {
         match mailbox.notification_level {
             EmailNotificationLevel::Least => {
-                let name = self.person_name(&mailbox.owner_person_id);
+                let name = match &mailbox.owner {
+                    MailboxOwner::Person { person_id } => self.person_name(person_id),
+                    MailboxOwner::Household => None,
+                };
                 let body = match name {
                     Some(name) => format!("{name}, you have a new email"),
                     None => "You have a new email".to_owned(),
@@ -333,9 +355,16 @@ fn parse_email(raw: &[u8]) -> Option<ParsedEmail> {
         .filter_map(|recipient| recipient.address().map(str::to_owned))
         .collect::<Vec<_>>()
         .join(", ");
+    let reply_address = message
+        .reply_to()
+        .and_then(|reply_to| reply_to.first())
+        .and_then(|reply_to| reply_to.address())
+        .filter(|address| !address.is_empty())
+        .map_or_else(|| from_address.clone(), str::to_owned);
     Some(ParsedEmail {
         from_address,
         from_display,
+        reply_address,
         to_addresses,
         subject: message.subject().unwrap_or_default().to_owned(),
         message_id_header: message.message_id().map(str::to_owned),

@@ -4,8 +4,8 @@
 CREATE TABLE email_mailboxes (
     -- The mailbox's opaque id, made by the server.
     mailbox_id TEXT PRIMARY KEY,
-    -- The person the mailbox belongs to.
-    owner_person_id TEXT NOT NULL REFERENCES people (person_id) ON DELETE CASCADE,
+    -- The person the mailbox belongs to. Null: the household's mailbox.
+    owner_person_id TEXT REFERENCES people (person_id) ON DELETE CASCADE,
     -- The mailbox's email address. Replies are sent from it.
     email_address TEXT NOT NULL,
     -- The server that is read.
@@ -45,6 +45,10 @@ CREATE TABLE emails (
     -- The Message-ID header. Replies point to it.
     message_id_header TEXT,
     from_address TEXT NOT NULL,
+    -- Who it is from, as a person would read it: the name, else the address.
+    from_display TEXT NOT NULL,
+    -- Where a reply goes: the Reply-To address, else the From address.
+    reply_address TEXT NOT NULL,
     -- The addresses it was sent to, joined with commas.
     to_addresses TEXT NOT NULL,
     subject TEXT NOT NULL,
@@ -55,7 +59,8 @@ CREATE TABLE emails (
     attachment_count INTEGER NOT NULL,
     -- When the server noticed it, in milliseconds since 1970.
     received_at INTEGER NOT NULL,
-    -- The notification that was posted for it. Null when none was.
+    -- The notification that was posted for it. Null until one is: the watch
+    -- posts it again on its next look.
     notification_id TEXT,
     UNIQUE (mailbox_id, uid_validity, imap_uid)
 );

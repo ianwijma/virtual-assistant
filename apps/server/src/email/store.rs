@@ -1,7 +1,9 @@
 //! The email tables: the watched mailboxes. `emails` is written by the watch.
 
 use heem_core::ports::PortError;
-use heem_protocol::email::{EmailNotificationLevel, ImapSecurity, MailboxSettings, SmtpSecurity};
+use heem_protocol::email::{
+    EmailNotificationLevel, ImapSecurity, MailboxOwner, MailboxSettings, SmtpSecurity,
+};
 use heem_protocol::ids::{PersonId, Timestamp};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
@@ -31,6 +33,8 @@ pub struct NewEmail {
     pub uid_validity: u32,
     pub message_id_header: Option<String>,
     pub from_address: String,
+    pub from_display: String,
+    pub reply_address: String,
     pub to_addresses: String,
     pub subject: String,
     pub sent_at: Option<Timestamp>,
@@ -39,10 +43,41 @@ pub struct NewEmail {
     pub received_at: Timestamp,
 }
 
+/// An email that was kept and has no notification yet.
+pub struct UnnotifiedEmail {
+    pub email_id: String,
+    pub from_display: String,
+    pub subject: String,
+    pub body_text: String,
+}
+
+/// The email a notification was posted for, with whose mailbox it came to.
+pub struct EmailOfNotification {
+    /// None: the household's mailbox.
+    pub owner: Option<PersonId>,
+    pub email_id: String,
+    pub from_address: String,
+    pub reply_address: String,
+    pub to_addresses: String,
+    pub subject: String,
+    pub sent_at: Option<i64>,
+    pub body_text: String,
+    pub attachment_count: u32,
+}
+
+impl EmailOfNotification {
+    /// Whether this person may open the email: the owner of its mailbox, or
+    /// anyone of the household when the mailbox is the household's.
+    pub fn is_for(&self, person: &PersonId) -> bool {
+        self.owner.as_ref().is_none_or(|owner| owner == person)
+    }
+}
+
 /// The email a reply answers, with the mailbox it came to.
 pub struct EmailToReply {
     pub mailbox: MailboxSettings,
-    pub from_address: String,
+    /// Where the reply goes.
+    pub reply_address: String,
     pub subject: String,
     /// Without angle brackets.
     pub message_id_header: Option<String>,
@@ -132,7 +167,7 @@ impl EmailStore {
                  kept_for_days = excluded.kept_for_days",
                 params![
                     mailbox.mailbox_id,
-                    mailbox.owner_person_id.0,
+                    owner_person(&mailbox.owner),
                     mailbox.email_address,
                     mailbox.imap_host,
                     mailbox.imap_port,
@@ -201,9 +236,9 @@ impl EmailStore {
         self.db.with(|connection| {
             let inserted = connection.execute(
                 "INSERT OR IGNORE INTO emails (email_id, mailbox_id, imap_uid, uid_validity, \
-                 message_id_header, from_address, to_addresses, subject, sent_at, body_text, \
-                 attachment_count, received_at) \
-                 VALUES (?1, ?2, ?3, ?12, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 message_id_header, from_address, from_display, reply_address, to_addresses, \
+                 subject, sent_at, body_text, attachment_count, received_at) \
+                 VALUES (?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     email.email_id,
                     email.mailbox_id,
@@ -217,9 +252,32 @@ impl EmailStore {
                     email.attachment_count,
                     email.received_at.0,
                     email.uid_validity,
+                    email.from_display,
+                    email.reply_address,
                 ],
             )?;
             Ok(inserted > 0)
+        })
+    }
+
+    /// The emails of a mailbox that have no notification yet, oldest first.
+    pub fn unnotified_emails(&self, mailbox_id: &str) -> Result<Vec<UnnotifiedEmail>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT email_id, from_display, subject, body_text FROM emails \
+                 WHERE mailbox_id = ?1 AND notification_id IS NULL \
+                 ORDER BY received_at, imap_uid",
+            )?;
+            statement
+                .query_map([mailbox_id], |row| {
+                    Ok(UnnotifiedEmail {
+                        email_id: row.get(0)?,
+                        from_display: row.get(1)?,
+                        subject: row.get(2)?,
+                        body_text: row.get(3)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 
@@ -238,27 +296,40 @@ impl EmailStore {
         })
     }
 
-    /// The text of the email a notification was posted for, with the person
-    /// whose mailbox it came to.
+    /// The email a notification was posted for, with whose mailbox it came to.
     pub fn email_of_notification(
         &self,
         notification_id: &str,
-    ) -> Result<Option<(PersonId, String)>, PortError> {
+    ) -> Result<Option<EmailOfNotification>, PortError> {
         self.db.with(|connection| {
             connection
                 .query_row(
-                    "SELECT m.owner_person_id, e.subject || char(10) || e.body_text \
+                    "SELECT m.owner_person_id, e.email_id, e.from_address, e.reply_address, \
+                     e.to_addresses, e.subject, e.sent_at, e.body_text, e.attachment_count \
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                      WHERE e.notification_id = ?1",
                     [notification_id],
-                    |row| Ok((PersonId(row.get(0)?), row.get(1)?)),
+                    |row| {
+                        Ok(EmailOfNotification {
+                            owner: row.get::<_, Option<String>>(0)?.map(PersonId),
+                            email_id: row.get(1)?,
+                            from_address: row.get(2)?,
+                            reply_address: row.get(3)?,
+                            to_addresses: row.get(4)?,
+                            subject: row.get(5)?,
+                            sent_at: row.get(6)?,
+                            body_text: row.get(7)?,
+                            attachment_count: row.get(8)?,
+                        })
+                    },
                 )
                 .optional()
         })
     }
 
-    /// The email of a person's mailboxes to reply to, with this id. `None` when
-    /// there is none, or when the email is in someone else's mailbox.
+    /// The email of a person's mailboxes, or the household's, to reply to, with
+    /// this id. `None` when there is none, or when the email is in someone
+    /// else's mailbox.
     pub fn email_to_reply(
         &self,
         person: &PersonId,
@@ -270,14 +341,15 @@ impl EmailStore {
                     "SELECT m.mailbox_id, m.owner_person_id, m.email_address, m.imap_host, \
                      m.imap_port, m.imap_security, m.smtp_host, m.smtp_port, m.smtp_security, \
                      m.login_name, m.notification_level, m.kept_for_days, \
-                     e.from_address, e.subject, e.message_id_header \
+                     e.reply_address, e.subject, e.message_id_header \
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
-                     WHERE m.owner_person_id = ?1 AND e.email_id = ?2",
+                     WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL) \
+                     AND e.email_id = ?2",
                     params![person.0, email_id],
                     |row| {
                         Ok(EmailToReply {
                             mailbox: read_mailbox(row)?,
-                            from_address: row.get(12)?,
+                            reply_address: row.get(12)?,
                             subject: row.get(13)?,
                             message_id_header: row.get(14)?,
                         })
@@ -301,7 +373,8 @@ impl EmailStore {
                     "SELECT e.email_id, e.from_address, e.to_addresses, e.subject, e.sent_at, \
                      e.body_text, e.attachment_count \
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
-                     WHERE m.owner_person_id = ?1 AND (?2 IS NULL OR e.email_id = ?2) \
+                     WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL) \
+                     AND (?2 IS NULL OR e.email_id = ?2) \
                      ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT 1",
                     params![person.0, email_id],
                     |row| {
@@ -399,7 +472,12 @@ impl EmailStore {
 fn read_mailbox(row: &Row<'_>) -> rusqlite::Result<MailboxSettings> {
     Ok(MailboxSettings {
         mailbox_id: row.get(0)?,
-        owner_person_id: PersonId(row.get(1)?),
+        owner: match row.get::<_, Option<String>>(1)? {
+            Some(person_id) => MailboxOwner::Person {
+                person_id: PersonId(person_id),
+            },
+            None => MailboxOwner::Household,
+        },
         email_address: row.get(2)?,
         imap_host: row.get(3)?,
         imap_port: row.get(4)?,
@@ -412,6 +490,14 @@ fn read_mailbox(row: &Row<'_>) -> rusqlite::Result<MailboxSettings> {
         kept_for_days: row.get(11)?,
         has_app_password: false,
     })
+}
+
+/// The column value of an owner: null for the household.
+fn owner_person(owner: &MailboxOwner) -> Option<&str> {
+    match owner {
+        MailboxOwner::Person { person_id } => Some(&person_id.0),
+        MailboxOwner::Household => None,
+    }
 }
 
 fn bad_text(column: usize) -> rusqlite::Error {

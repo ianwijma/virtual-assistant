@@ -4,41 +4,68 @@ use heem_protocol::ids::PersonId;
 use heem_protocol::notifications::NotificationId;
 
 use super::EmailService;
+use super::store::EmailOfNotification;
 
-/// Words that say a number nearby is a login code.
-const CODE_WORDS: [&str; 8] = [
-    "code",
-    "codes",
-    "verification",
-    "login",
+/// Phrases that say the number after them is a login code.
+const CODE_PHRASES: [&str; 10] = [
+    "code is",
+    "code:",
+    "verification code",
+    "security code",
+    "one-time",
+    "one time",
     "otp",
-    "token",
     "passcode",
-    "pin",
+    "login code",
+    "sign-in code",
 ];
 
-/// How many words from a code word a code may stand.
+/// How many words after a phrase a code may stand.
 const REACH: usize = 5;
 
-/// A usual login code in the text: 4 to 8 digits, or 6 to 8 capital letters and
-/// digits with at least one of each, standing near a word such as "code". None
-/// when the text has no clear one.
-pub fn find_login_code(text: &str) -> Option<String> {
-    let words: Vec<&str> = text
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    for (at, word) in words.iter().enumerate() {
-        if !CODE_WORDS.contains(&word.to_ascii_lowercase().as_str()) {
-            continue;
-        }
-        let after = words.iter().skip(at + 1).take(REACH);
-        let before = words[..at].iter().rev().take(REACH);
-        if let Some(code) = after.chain(before).find(|word| looks_like_code(word)) {
-            return Some((*code).to_owned());
+/// A usual login code in an email: 4 to 8 digits, or 6 to 8 capital letters and
+/// digits with at least one of each, after a phrase such as "code is". The text
+/// comes before the subject. When a part has more than one different candidate,
+/// there is no clear code: None, and the AI is asked.
+pub fn find_login_code(subject: &str, body: &str) -> Option<String> {
+    for part in [body, subject] {
+        let mut found = candidates(part);
+        found.dedup();
+        match found.len() {
+            0 => {}
+            1 => return found.pop(),
+            _ => return None,
         }
     }
     None
+}
+
+/// The codes after a phrase, in the order they stand, without repeats.
+fn candidates(text: &str) -> Vec<String> {
+    // ASCII lowercase keeps every position, so the code keeps its capitals.
+    let lower = text.to_ascii_lowercase();
+    let mut found: Vec<(usize, String)> = Vec::new();
+    for phrase in CODE_PHRASES {
+        for (at, _) in lower.match_indices(phrase) {
+            let after = &text[at + phrase.len()..];
+            let code = after
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .take(REACH)
+                .find(|word| looks_like_code(word));
+            if let Some(code) = code {
+                found.push((at, code.to_owned()));
+            }
+        }
+    }
+    found.sort_by_key(|(at, _)| *at);
+    let mut codes: Vec<String> = Vec::new();
+    for (_, code) in found {
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
+    codes
 }
 
 fn looks_like_code(word: &str) -> bool {
@@ -55,27 +82,35 @@ fn looks_like_code(word: &str) -> bool {
 }
 
 impl EmailService {
+    /// The email a notification was posted for, when this person may open it:
+    /// the owner of its mailbox, or anyone of the household for a household's.
+    pub(super) fn email_of_notification(
+        &self,
+        person: &PersonId,
+        notification_id: &NotificationId,
+    ) -> Option<EmailOfNotification> {
+        match self.store.email_of_notification(&notification_id.0) {
+            Ok(found) => found.filter(|email| email.is_for(person)),
+            Err(error) => {
+                tracing::warn!("cannot read the email of a notification: {error:?}");
+                None
+            }
+        }
+    }
+
     /// The login code in the email a notification was posted for. Only the
-    /// person whose mailbox it came to gets it. The pattern goes first; the AI
+    /// person who may open the email gets it. The pattern goes first; the AI
     /// is asked when the pattern finds nothing clear.
     pub async fn login_code(
         &self,
         person: &PersonId,
         notification_id: &NotificationId,
     ) -> Option<String> {
-        let (owner, text) = match self.store.email_of_notification(&notification_id.0) {
-            Ok(found) => found?,
-            Err(error) => {
-                tracing::warn!("cannot read the email of a notification: {error:?}");
-                return None;
-            }
-        };
-        if &owner != person {
-            return None;
-        }
-        if let Some(code) = find_login_code(&text) {
+        let email = self.email_of_notification(person, notification_id)?;
+        if let Some(code) = find_login_code(&email.subject, &email.body_text) {
             return Some(code);
         }
+        let text = format!("{}\n{}", email.subject, email.body_text);
         self.ai
             .find_login_code(&text)
             .await

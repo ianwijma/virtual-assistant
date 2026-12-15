@@ -5,12 +5,16 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
 use heem_protocol::admin::AdminRefusedReason;
 use heem_protocol::email::{
-    EmailMailboxRemove, EmailMailboxSet, EmailMailboxes, EmailMailboxesList, MailboxSettings,
+    EmailMailboxRemove, EmailMailboxSet, EmailMailboxes, EmailMailboxesList, MailboxOwner,
+    MailboxSettings,
 };
 
 use super::{EmailService, app_password_name};
 use crate::admin::permit::admin_only;
 use crate::identity::secrets::new_id;
+
+/// How many days a new mailbox keeps its emails.
+const DEFAULT_KEPT_FOR_DAYS: u32 = 7;
 
 impl EmailService {
     pub(super) fn handle_mailboxes(
@@ -67,15 +71,16 @@ impl EmailService {
             || blank(&message.login_name)
             || message.imap_port == 0
             || message.smtp_port == 0
-            || message.kept_for_days == 0
+            || message.kept_for_days == Some(0)
             || message.app_password.as_deref().is_some_and(blank)
         {
             return Err(Refusal::reason(AdminRefusedReason::InvalidValue));
         }
-        if !self
-            .store
-            .person_exists(&message.owner_person_id)
-            .map_err(Refusal::failed)?
+        if let MailboxOwner::Person { person_id } = &message.owner
+            && !self
+                .store
+                .person_exists(person_id)
+                .map_err(Refusal::failed)?
         {
             return Err(Refusal::reason(AdminRefusedReason::NotFound));
         }
@@ -84,15 +89,17 @@ impl EmailService {
         // emails and place in the inbox must not carry over, and the old
         // password is not for the new account.
         let mut replaced = false;
+        let mut kept_for_days = message.kept_for_days.unwrap_or(DEFAULT_KEPT_FOR_DAYS);
         let mailbox_id = match &message.mailbox_id {
             Some(mailbox_id) => {
                 let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
                     return Err(Refusal::reason(AdminRefusedReason::NotFound));
                 };
-                replaced = old.owner_person_id != message.owner_person_id
+                replaced = old.owner != message.owner
                     || old.email_address != message.email_address
                     || old.imap_host != message.imap_host
                     || old.login_name != message.login_name;
+                kept_for_days = message.kept_for_days.unwrap_or(old.kept_for_days);
                 mailbox_id.clone()
             }
             None => new_id(),
@@ -108,7 +115,7 @@ impl EmailService {
         }
         let mailbox = MailboxSettings {
             mailbox_id,
-            owner_person_id: message.owner_person_id,
+            owner: message.owner,
             email_address: message.email_address,
             imap_host: message.imap_host,
             imap_port: message.imap_port,
@@ -118,7 +125,7 @@ impl EmailService {
             smtp_security: message.smtp_security,
             login_name: message.login_name,
             notification_level: message.notification_level,
-            kept_for_days: message.kept_for_days,
+            kept_for_days,
             has_app_password: true,
         };
         if let Err(error) = self.store.save_mailbox(&mailbox, self.clock.now()) {

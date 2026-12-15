@@ -362,12 +362,24 @@ impl NotificationService {
 
     /// Post a plain notification to a person, with the normal routing.
     pub fn post_to_person(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
+        self.post_to_person_from(person, "assistant", title, body)
+    }
+
+    /// Post a plain notification to a person from a named source, with the
+    /// normal routing.
+    pub fn post_to_person_from(
+        &self,
+        person: PersonId,
+        source_name: &str,
+        title: &str,
+        body: &str,
+    ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
         let new = NewNotification {
             owner: NotificationOwner::Person { person },
             kind: NotificationKind::Notification,
-            source_name: "assistant".to_owned(),
+            source_name: source_name.to_owned(),
             title: title.to_owned(),
             body: body.to_owned(),
             needs_answer: false,

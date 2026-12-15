@@ -41,13 +41,28 @@ pub enum SmtpSecurity {
     Starttls,
 }
 
+/// Whose a mailbox is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum MailboxOwner {
+    /// One person's. Only that person reads and replies to its emails.
+    Person {
+        /// The person.
+        person_id: PersonId,
+    },
+    /// The household's. Any signed-in person of the household reads and replies
+    /// to its emails, and its notifications go to the household.
+    Household,
+}
+
 /// A watched mailbox as the admin panel shows it. It has no password.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct MailboxSettings {
     /// The mailbox's opaque id, made by the server.
     pub mailbox_id: String,
-    /// The person the mailbox belongs to.
-    pub owner_person_id: PersonId,
+    /// Whose the mailbox is.
+    pub owner: MailboxOwner,
     /// The mailbox's email address.
     pub email_address: String,
     /// The server that is read.
@@ -97,8 +112,8 @@ impl Message for EmailMailboxes {
 pub struct EmailMailboxSet {
     /// The mailbox to change. None: a new mailbox.
     pub mailbox_id: Option<String>,
-    /// The person the mailbox belongs to.
-    pub owner_person_id: PersonId,
+    /// Whose the mailbox is.
+    pub owner: MailboxOwner,
     /// The mailbox's email address.
     pub email_address: String,
     /// The server that is read.
@@ -117,8 +132,9 @@ pub struct EmailMailboxSet {
     pub login_name: String,
     /// How much of a new email its notification shows.
     pub notification_level: EmailNotificationLevel,
-    /// How many days an email is kept.
-    pub kept_for_days: u32,
+    /// How many days an email is kept. None: keep the current number, or 7 for
+    /// a new mailbox.
+    pub kept_for_days: Option<u32>,
     /// The app password. None: keep the stored one. Needed for a new mailbox.
     pub app_password: Option<String>,
 }
@@ -162,4 +178,49 @@ pub struct EmailLoginCode {
 
 impl Message for EmailLoginCode {
     const TYPE: &'static str = "email.login_code";
+}
+
+/// Device to server: the email a notification is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailGet {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+}
+
+impl Message for EmailGet {
+    const TYPE: &'static str = "email.get";
+}
+
+/// An email, as a device shows it and starts a reply to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailDetails {
+    /// The email's opaque id. A reply names it.
+    pub email_id: String,
+    /// Who sent it.
+    pub from_address: String,
+    /// Where a reply goes: its Reply-To, else its From.
+    pub reply_address: String,
+    /// The addresses it was sent to, joined with commas.
+    pub to_addresses: String,
+    /// The subject.
+    pub subject: String,
+    /// When it was sent, in milliseconds since 1970. None when it has no date.
+    pub sent_at: Option<i64>,
+    /// The plain text.
+    pub text: String,
+    /// How many attachments it has. They are not kept.
+    pub attachment_count: u32,
+}
+
+/// Server to device: the email, or none when it is gone or not the person's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailEmail {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+    /// The email.
+    pub email: Option<EmailDetails>,
+}
+
+impl Message for EmailEmail {
+    const TYPE: &'static str = "email.email";
 }

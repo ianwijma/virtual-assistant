@@ -23,7 +23,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
-use heem_protocol::email::{EmailLoginCode, EmailLoginCodeGet};
+use heem_protocol::email::{EmailDetails, EmailEmail, EmailGet, EmailLoginCode, EmailLoginCodeGet};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -137,6 +137,34 @@ impl EmailService {
                     &EmailLoginCode {
                         notification_id: message.notification_id,
                         login_code,
+                    },
+                );
+                Ok(true)
+            }
+            "email.get" => {
+                let Some(message) = self.decode::<EmailGet>(envelope) else {
+                    return Ok(true);
+                };
+                let email = actor
+                    .person
+                    .as_ref()
+                    .and_then(|person| self.email_of_notification(person, &message.notification_id))
+                    .map(|email| EmailDetails {
+                        email_id: email.email_id,
+                        from_address: email.from_address,
+                        reply_address: email.reply_address,
+                        to_addresses: email.to_addresses,
+                        subject: email.subject,
+                        sent_at: email.sent_at,
+                        text: email.body_text,
+                        attachment_count: email.attachment_count,
+                    });
+                self.reply(
+                    actor,
+                    envelope.id,
+                    &EmailEmail {
+                        notification_id: message.notification_id,
+                        email,
                     },
                 );
                 Ok(true)

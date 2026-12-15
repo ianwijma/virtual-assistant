@@ -386,6 +386,7 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailNotificationLevel>();
     o.plain::<email::ImapSecurity>();
     o.plain::<email::SmtpSecurity>();
+    o.plain::<email::MailboxOwner>();
     o.plain::<email::MailboxSettings>();
     o.message::<email::EmailMailboxesList>();
     o.message::<email::EmailMailboxes>();
@@ -393,6 +394,9 @@ pub fn protocol_ts() -> String {
     o.message::<email::EmailMailboxRemove>();
     o.message::<email::EmailLoginCodeGet>();
     o.message::<email::EmailLoginCode>();
+    o.plain::<email::EmailDetails>();
+    o.message::<email::EmailGet>();
+    o.message::<email::EmailEmail>();
     // Device copy.
     o.message::<device_copy::DeviceIdentityRead>();
     o.message::<device_copy::DeviceIdentity>();

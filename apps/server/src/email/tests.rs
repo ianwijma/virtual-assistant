@@ -8,7 +8,7 @@ use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::email::{
     EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList, EmailNotificationLevel, ImapSecurity,
-    SmtpSecurity,
+    MailboxOwner, SmtpSecurity,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{Notification, NotificationOwner};
@@ -134,7 +134,7 @@ impl World {
 fn new_mailbox() -> EmailMailboxSet {
     EmailMailboxSet {
         mailbox_id: None,
-        owner_person_id: PersonId("bob".into()),
+        owner: person_owner("bob"),
         email_address: "bob@example.com".into(),
         imap_host: "imap.example.com".into(),
         imap_port: 993,
@@ -144,8 +144,14 @@ fn new_mailbox() -> EmailMailboxSet {
         smtp_security: SmtpSecurity::Tls,
         login_name: "bob@example.com".into(),
         notification_level: EmailNotificationLevel::Title,
-        kept_for_days: 7,
+        kept_for_days: None,
         app_password: Some(APP_PASSWORD.into()),
+    }
+}
+
+fn person_owner(person: &str) -> MailboxOwner {
+    MailboxOwner::Person {
+        person_id: PersonId(person.into()),
     }
 }
 
@@ -164,7 +170,8 @@ async fn an_admin_sets_a_mailbox_and_its_password_never_comes_back() {
     assert_eq!(listed.kind, "email.mailboxes");
     let mailbox = &listed.body["mailboxes"][0];
     assert_eq!(listed.body["mailboxes"].as_array().unwrap().len(), 1);
-    assert_eq!(mailbox["owner_person_id"], "bob");
+    assert_eq!(mailbox["owner"]["person_id"], "bob");
+    assert_eq!(mailbox["kept_for_days"], 7);
     assert_eq!(mailbox["imap_host"], "imap.example.com");
     assert_eq!(mailbox["imap_security"], "tls");
     assert_eq!(mailbox["notification_level"], "title");
@@ -181,7 +188,7 @@ async fn an_admin_sets_a_mailbox_and_its_password_never_comes_back() {
     // Another owner is another mailbox: it needs its own password.
     let reassigned = EmailMailboxSet {
         mailbox_id: Some(mailbox_id),
-        owner_person_id: PersonId("ann".into()),
+        owner: person_owner("ann"),
         app_password: None,
         ..new_mailbox()
     };
@@ -374,6 +381,22 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     assert_eq!(own.body["login_code"], "482913");
     let other = world.send(&actor("ann", Role::Admin), ask).await;
     assert_eq!(other.body["login_code"], serde_json::Value::Null);
+
+    // A number in the subject does not beat the code in the text.
+    imap.add(
+        "Shop <shop@example.com>",
+        "Verification code for order 20261216",
+        "Your code is 482913.",
+    );
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let notification_id = world.bobs_notifications()[0].notification_id.clone();
+    let own = world
+        .send(
+            &actor("bob", Role::Member),
+            EmailLoginCodeGet { notification_id },
+        )
+        .await;
+    assert_eq!(own.body["login_code"], "482913");
 }
 
 /// Collects the approvals that were asked.
@@ -418,7 +441,7 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
         .save_mailbox(
             &heem_protocol::email::MailboxSettings {
                 mailbox_id: "mailbox-1".into(),
-                owner_person_id: PersonId("bob".into()),
+                owner: person_owner("bob"),
                 email_address: "bob@example.com".into(),
                 imap_host: "imap.example.com".into(),
                 imap_port: 993,
@@ -444,6 +467,8 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
             uid_validity: 1,
             message_id_header: None,
             from_address: "carol@example.com".into(),
+            from_display: "Carol".into(),
+            reply_address: "carol@example.com".into(),
             to_addresses: "bob@example.com".into(),
             subject: "Lunch".into(),
             sent_at: None,

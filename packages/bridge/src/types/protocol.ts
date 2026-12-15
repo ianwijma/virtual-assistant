@@ -2919,15 +2919,21 @@ export type ImapSecurity = "tls";
 
 export type SmtpSecurity = "tls" | "starttls";
 
+export type MailboxOwner = { "type": "person", 
+/**
+ * The person.
+ */
+person_id: PersonId, } | { "type": "household" };
+
 export type MailboxSettings = { 
 /**
  * The mailbox's opaque id, made by the server.
  */
 mailbox_id: string, 
 /**
- * The person the mailbox belongs to.
+ * Whose the mailbox is.
  */
-owner_person_id: PersonId, 
+owner: MailboxOwner, 
 /**
  * The mailbox's email address.
  */
@@ -2987,9 +2993,9 @@ export type EmailMailboxSet = {
  */
 mailbox_id: string | null, 
 /**
- * The person the mailbox belongs to.
+ * Whose the mailbox is.
  */
-owner_person_id: PersonId, 
+owner: MailboxOwner, 
 /**
  * The mailbox's email address.
  */
@@ -3027,9 +3033,10 @@ login_name: string,
  */
 notification_level: EmailNotificationLevel, 
 /**
- * How many days an email is kept.
+ * How many days an email is kept. None: keep the current number, or 7 for
+ * a new mailbox.
  */
-kept_for_days: number, 
+kept_for_days: number | null, 
 /**
  * The app password. None: keep the stored one. Needed for a new mailbox.
  */
@@ -3056,6 +3063,56 @@ notification_id: NotificationId,
  * The login code in the email.
  */
 login_code: string | null, };
+
+export type EmailDetails = { 
+/**
+ * The email's opaque id. A reply names it.
+ */
+email_id: string, 
+/**
+ * Who sent it.
+ */
+from_address: string, 
+/**
+ * Where a reply goes: its Reply-To, else its From.
+ */
+reply_address: string, 
+/**
+ * The addresses it was sent to, joined with commas.
+ */
+to_addresses: string, 
+/**
+ * The subject.
+ */
+subject: string, 
+/**
+ * When it was sent, in milliseconds since 1970. None when it has no date.
+ */
+sent_at: bigint | null, 
+/**
+ * The plain text.
+ */
+text: string, 
+/**
+ * How many attachments it has. They are not kept.
+ */
+attachment_count: number, };
+
+export type EmailGet = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, };
+
+export type EmailEmail = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, 
+/**
+ * The email.
+ */
+email: EmailDetails | null, };
 
 export type DeviceIdentityRead = Record<string, never>;
 
@@ -3995,6 +4052,8 @@ export type Messages = {
   "email.mailbox.remove": EmailMailboxRemove,
   "email.login_code.get": EmailLoginCodeGet,
   "email.login_code": EmailLoginCode,
+  "email.get": EmailGet,
+  "email.email": EmailEmail,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,
