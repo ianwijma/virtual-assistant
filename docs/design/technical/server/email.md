@@ -117,3 +117,19 @@ requires Modern Authentication (OAuth2) for IMAP.
   codes. Options: the model of the mailbox owner's own assistant; a
   household model for background work set by the admin; a small local
   model.
+- What is the tool that reads an email into a turn called, and what
+  does it give the model? The design names the actions (summarise, ask
+  about it, draft a reply) but not the tool.
+  Suggested answer: one tool, `email_read`, that takes an email id and,
+  when left out, reads the person's newest email; it gives the kept
+  text: from, to, subject, date, text and the number of attachments.
+  Reading it marks the turn.
+- Which approval does a marked turn ask before a tool that sends a
+  message, spends money or touches security?
+  Suggested answer: a personal approval by the person of the turn,
+  unless the tool already asks a stricter kind of its own.
+- How long does the mark last?
+  Suggested answer: the mark is stored with the conversation entry that
+  holds the email's text, and every later turn whose context still holds
+  that entry is marked too, since the model still has the text in front
+  of it.
