@@ -1855,7 +1855,7 @@ A research thread. The back end of the media player starts with research (decisi
 - Done on 12 December 2026.
 - How music reaches the media player from self-hosted media servers (Plex, Jellyfin, and open-source self-hostable music servers), from YouTube and from Spotify. Which can be integrated, and through which interface.
 - Whether each one's terms and licence allow GPLv3 and hardware that is sold. A platform whose terms forbid it is a finding for the owner, by the research rules; it is not dropped quietly.
-- Other platforms are out of scope: they come after the first release (reading, to confirm).
+- Other platforms are out of scope: they come after the first release (decision 1613).
 - A report, mostly visual, ending with a recommendation; the choice is put to the owner.
 
 Needs: Nothing.
