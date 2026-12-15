@@ -17,7 +17,7 @@ use crate::identity::secrets::new_id;
 const DEFAULT_KEPT_FOR_DAYS: u32 = 7;
 
 impl EmailService {
-    pub(super) fn handle_mailboxes(
+    pub(super) async fn handle_mailboxes(
         &self,
         actor: &Actor,
         envelope: &Envelope,
@@ -35,11 +35,11 @@ impl EmailService {
                 Ok(())
             }
             "email.mailbox.set" => match self.decode::<EmailMailboxSet>(envelope) {
-                Some(message) => self.set_mailbox(message),
+                Some(message) => self.set_mailbox(message).await,
                 None => return Ok(true),
             },
             "email.mailbox.remove" => match self.decode::<EmailMailboxRemove>(envelope) {
-                Some(message) => self.remove_mailbox(&message.mailbox_id),
+                Some(message) => self.remove_mailbox(&message.mailbox_id).await,
                 None => return Ok(true),
             },
             _ => return Ok(false),
@@ -67,7 +67,7 @@ impl EmailService {
             .collect())
     }
 
-    fn set_mailbox(&self, message: EmailMailboxSet) -> Result<(), Refusal> {
+    async fn set_mailbox(&self, message: EmailMailboxSet) -> Result<(), Refusal> {
         let blank = |text: &str| text.trim().is_empty();
         if blank(&message.email_address)
             || blank(&message.imap_host)
@@ -95,6 +95,11 @@ impl EmailService {
         let mut replaced = false;
         let mut old_generation = 1;
         let mut kept_for_days = message.kept_for_days.unwrap_or(DEFAULT_KEPT_FOR_DAYS);
+        let mailbox_id = message.mailbox_id.clone().unwrap_or_else(new_id);
+        // Nothing else changes, publishes or sends for this mailbox while it is
+        // edited, from the first read to the commit.
+        let lock = self.mailbox_lock(&mailbox_id);
+        let _editing = lock.write().await;
         let mailbox_id = match &message.mailbox_id {
             Some(mailbox_id) => {
                 let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
@@ -109,7 +114,7 @@ impl EmailService {
                 kept_for_days = message.kept_for_days.unwrap_or(old.kept_for_days);
                 mailbox_id.clone()
             }
-            None => new_id(),
+            None => mailbox_id,
         };
         // A replacement keeps its password under the next generation's name,
         // written before anything else changes.
@@ -143,9 +148,16 @@ impl EmailService {
             has_app_password: true,
         };
         let saved = if replaced {
-            self.store.replace_mailbox(&mailbox)
+            self.store.replace_mailbox(&mailbox, old_generation)
         } else {
-            self.store.save_mailbox(&mailbox, self.clock.now())
+            self.store
+                .save_mailbox(&mailbox, self.clock.now(), old_generation)
+        };
+        // A mailbox that changed since it was read is refused, not overwritten.
+        let saved = match saved {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("the mailbox was changed meanwhile".to_owned()),
+            Err(error) => Err(error.to_string()),
         };
         if let Err(error) = saved {
             if is_new || replaced {
@@ -164,7 +176,9 @@ impl EmailService {
         Ok(())
     }
 
-    fn remove_mailbox(&self, mailbox_id: &str) -> Result<(), Refusal> {
+    async fn remove_mailbox(&self, mailbox_id: &str) -> Result<(), Refusal> {
+        let lock = self.mailbox_lock(mailbox_id);
+        let _editing = lock.write().await;
         let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
             return Err(Refusal::reason(AdminRefusedReason::NotFound));
         };

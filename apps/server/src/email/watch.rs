@@ -217,7 +217,10 @@ impl EmailService {
         let mut posted = 0;
         for email in pending {
             let (title, body) = self.notification_text(&mailbox, &email).await;
-            // The mailbox may have been replaced while the text was made.
+            // The mailbox may have been replaced while the text was made. A
+            // replacement waits until the notification is handed over.
+            let lock = self.mailbox_lock(mailbox_id);
+            let _publishing = lock.read().await;
             if !self.store.generation_is_current(mailbox_id, generation)? {
                 break;
             }

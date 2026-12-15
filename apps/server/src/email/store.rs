@@ -179,14 +179,17 @@ impl EmailStore {
     }
 
     /// Add a mailbox, or change the settings of the one with the same id. The
-    /// place in the inbox the watch has reached is kept.
+    /// place in the inbox the watch has reached is kept. An existing mailbox
+    /// is only changed when it still has `generation`, the one the edit read:
+    /// returns false when it does not, and nothing was stored.
     pub fn save_mailbox(
         &self,
         mailbox: &MailboxSettings,
         created_at: Timestamp,
-    ) -> Result<(), PortError> {
+        generation: i64,
+    ) -> Result<bool, PortError> {
         self.db.with(|connection| {
-            connection.execute(
+            let changed = connection.execute(
                 "INSERT INTO email_mailboxes (mailbox_id, owner_person_id, email_address, \
                  imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, \
                  login_name, notification_level, kept_for_days, created_at) \
@@ -198,7 +201,8 @@ impl EmailStore {
                  smtp_host = excluded.smtp_host, smtp_port = excluded.smtp_port, \
                  smtp_security = excluded.smtp_security, login_name = excluded.login_name, \
                  notification_level = excluded.notification_level, \
-                 kept_for_days = excluded.kept_for_days",
+                 kept_for_days = excluded.kept_for_days \
+                 WHERE email_mailboxes.generation = ?14",
                 params![
                     mailbox.mailbox_id,
                     owner_person(&mailbox.owner),
@@ -213,9 +217,10 @@ impl EmailStore {
                     level_name(mailbox.notification_level),
                     mailbox.kept_for_days,
                     created_at.0,
+                    generation,
                 ],
             )?;
-            Ok(())
+            Ok(changed > 0)
         })
     }
 
@@ -500,10 +505,25 @@ impl EmailStore {
 
     /// Replace a mailbox by another account or owner, in one transaction: the
     /// new settings, the next generation, no emails and no place in the inbox.
-    /// A watch that read the old generation can store nothing after this.
-    pub fn replace_mailbox(&self, mailbox: &MailboxSettings) -> Result<(), PortError> {
+    /// A watch that read the old generation can store nothing after this. Only
+    /// a mailbox that still has `generation`, the one the edit read, is
+    /// replaced: returns false when it does not, and nothing was changed.
+    pub fn replace_mailbox(
+        &self,
+        mailbox: &MailboxSettings,
+        generation: i64,
+    ) -> Result<bool, PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            let current: bool = transaction.query_row(
+                "SELECT EXISTS (SELECT 1 FROM email_mailboxes \
+                 WHERE mailbox_id = ?1 AND generation = ?2)",
+                params![mailbox.mailbox_id, generation],
+                |row| row.get(0),
+            )?;
+            if !current {
+                return Ok(false);
+            }
             forget_read_emails(&transaction, "emails.mailbox_id = ?1", &mailbox.mailbox_id)?;
             transaction.execute(
                 "DELETE FROM emails WHERE mailbox_id = ?1",
@@ -532,7 +552,7 @@ impl EmailStore {
                 ],
             )?;
             transaction.commit()?;
-            Ok(())
+            Ok(true)
         })
     }
 

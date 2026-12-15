@@ -403,8 +403,9 @@ impl NotificationService {
     }
 
     /// Post the notification of a new email, with an id that was made before.
-    /// Posting an id again delivers nothing again, but saves again: a retry
-    /// after a failed save. The error of the save is returned, not only logged.
+    /// Posting an id again delivers it again, with the same id: a retry after
+    /// a crash may have lost the first delivery. When the save fails, the
+    /// notification is withdrawn and nothing is sent: the retry posts it fresh.
     pub fn post_email(
         &self,
         id: NotificationId,
@@ -428,9 +429,13 @@ impl NotificationService {
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
-        let (_, out) = hub.post_with_id(id, new, now, at);
+        let (id, out) = hub.post_with_id(id, new, now, at);
         let sends = self.envelopes(out);
         let saved = self.save_checked(&hub);
+        if saved.is_err() {
+            hub.withdraw(&id);
+            return saved;
+        }
         drop(hub);
         self.send_envelopes(sends);
         saved

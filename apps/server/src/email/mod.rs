@@ -16,6 +16,7 @@ mod testing;
 mod tests;
 mod watch;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -26,6 +27,7 @@ use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::email::{EmailDetails, EmailEmail, EmailGet, EmailLoginCode, EmailLoginCodeGet};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use tokio::sync::RwLock;
 
 use crate::connection::Registry;
 use crate::db::Database;
@@ -91,6 +93,10 @@ pub struct EmailService {
     /// Summaries and login codes.
     ai: Arc<dyn EmailAi>,
     ids: Mutex<MessageIds>,
+    /// One lock per mailbox. An edit or a removal holds the write side from its
+    /// first read; publishing a notification and sending a reply hold the read
+    /// side from the generation check to the hand-off.
+    mailbox_locks: Mutex<HashMap<String, Arc<RwLock<()>>>>,
 }
 
 impl EmailService {
@@ -111,7 +117,18 @@ impl EmailService {
             notifications,
             ai,
             ids: Mutex::new(MessageIds::new()),
+            mailbox_locks: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// The lock of a mailbox, made on first use.
+    fn mailbox_lock(&self, mailbox_id: &str) -> Arc<RwLock<()>> {
+        self.mailbox_locks
+            .lock()
+            .unwrap()
+            .entry(mailbox_id.to_owned())
+            .or_default()
+            .clone()
     }
 
     /// The marks of conversation entries that hold an email, for the conversations.
@@ -123,7 +140,7 @@ impl EmailService {
     pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> Result<bool, PortError> {
         match envelope.kind.as_str() {
             "email.mailboxes.list" | "email.mailbox.set" | "email.mailbox.remove" => {
-                self.handle_mailboxes(actor, envelope)
+                self.handle_mailboxes(actor, envelope).await
             }
             "email.login_code.get" => {
                 let Some(message) = self.decode::<EmailLoginCodeGet>(envelope) else {

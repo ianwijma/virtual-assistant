@@ -497,6 +497,20 @@ async fn a_stale_poll_cannot_store_into_a_replaced_mailbox() {
     let after = store.mailbox(&mailbox_id).unwrap().unwrap();
     assert_eq!(after.cursor.last_seen_uid, None);
 
+    // A non-replacing edit that read the old generation changes nothing.
+    let mut stale_edit = replaced.settings.clone();
+    stale_edit.kept_for_days = 99;
+    assert!(!store.save_mailbox(&stale_edit, Timestamp(3), 1).unwrap());
+    assert_eq!(
+        store
+            .mailbox(&mailbox_id)
+            .unwrap()
+            .unwrap()
+            .settings
+            .kept_for_days,
+        replaced.settings.kept_for_days
+    );
+
     // The current generation stores as before.
     assert!(store.insert_email(&email, 2).unwrap());
 }
@@ -557,6 +571,7 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
                 has_app_password: false,
             },
             Timestamp(1),
+            1,
         )
         .unwrap();
     world

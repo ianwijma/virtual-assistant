@@ -106,7 +106,10 @@ impl Tool for ReplyTool {
             .vault
             .get(&app_password_name(&mailbox.mailbox_id, generation))
             .ok_or_else(|| PortError::unavailable("the mailbox has no app password"))?;
-        // The mailbox may have been replaced since the reply was read.
+        // The mailbox may have been replaced since the reply was read. A
+        // replacement waits until the reply is handed to the mail server.
+        let lock = self.service.mailbox_lock(&mailbox.mailbox_id);
+        let _sending = lock.read().await;
         if !self
             .service
             .store
