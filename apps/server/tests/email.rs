@@ -49,5 +49,8 @@ async fn an_admin_sets_a_mailbox_and_lists_it_without_its_password() {
     assert_eq!(mailbox.owner_person_id, person);
     assert!(mailbox.has_app_password);
     let raw = serde_json::to_string(&envelope).unwrap();
-    assert!(!raw.contains(APP_PASSWORD), "the reply must not carry the password");
+    assert!(
+        !raw.contains(APP_PASSWORD),
+        "the reply must not carry the password"
+    );
 }
