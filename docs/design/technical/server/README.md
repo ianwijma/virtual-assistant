@@ -94,6 +94,10 @@ as a service, and the same thing as a container image.
   suggested.
 - **An admin can ignore one version.** The next release is announced
   again.
+- **The notice is a notification to every admin,** through
+  [notifications and routing](notifications-and-routing.md), with the
+  actions Accept and "Skip this version"; skipping sets the ignored
+  version. The package Updates and backups builds it (decision 1618).
 - **How the update is carried out depends on how the server runs:**
 
   | Form | How it updates |

@@ -121,7 +121,10 @@ referral programme. The small return helps keep the project running.
 This applies throughout the project, not only in set-up. A referral
 link is marked as a referral link, next to the link. Only ElevenLabs has
 a programme that the project can use today (verified from documentation
-on 30 November 2026).
+on 30 November 2026). The package Cloud speech shows the ElevenLabs
+referral link with its mark where the Speech page and the set-up suggest
+ElevenLabs, in two small pull requests: one in the admin panel's Speech
+page and one in the speech pane of the first-run set-up (decision 1619).
 
 ## Verified and assumed
 

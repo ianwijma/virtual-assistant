@@ -96,6 +96,12 @@ The clipboard is a feature of the system. A
   and holding it opens the item with what else is known about it.
 - **Phones** cannot read the clipboard in the background. They use a share
   action, a shortcut or a keyboard.
+- **The desktop side is built by the Clipboard package** (decision
+  1614): watching the clipboard on X11, on Wayland through the
+  data-control protocol and on GNOME through our extension. The GNOME
+  extension's part is a small pull request in Linux glue's folder. The
+  Android side is built by the phone app's packages (decision 1598). See
+  [the work packages](../../../implementation-packages.md).
 
 ## Requirements from the desktop brief
 

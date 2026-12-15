@@ -29,7 +29,8 @@ Status: agreed by the owner on 1 December 2026, with the plan.
   backend, Admin logs backend, Call messages, Rooms list message, Layout messages, Figure
   files to devices (hook and route), Speaker messages, Device control,
   Media sources, Clipboard, New-email notifications, Wallpapers,
-  Updates and backups, and Claude Code and Codex. Each lands its lines
+  Updates and backups, Claude Code and Codex, Report a bug from the
+  apps, and Push-to-talk message. Each lands its lines
   in its own small pull request and rebases on whichever landed first.
   There is no fixed order, so the packages stay parallel.
 
@@ -491,7 +492,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-58 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
+64 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
 
 ### Voice loop
 
@@ -727,7 +728,7 @@ A building thread.
 - Issues go to `ianwijma/virtual-assistant-feedback`; tests use the token on the development machine.
 - Reports and drafts are stored in a database table (suggested: `feedback_reports`), and the attached logs in another (suggested: `feedback_attachments`).
 - Its module.
-- The facts and log lines an app attaches are built by each client package with its "Report a bug" screen; this package has the seam and the server's own log lines are added later with it.
+- The facts and log lines an app attaches are built by Report a bug from the apps, with its "Report a bug" screen (decision 1616); this package has the seam and the server's own log lines are added later with it.
 
 Owns: `apps/server/src/feedback`, `crates/modules/src/feedback`.
 
@@ -1648,6 +1649,19 @@ Done when: In a test against the real server, a stand-in voice matched to an enr
 
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [household-tablet](design/technical/clients/household-tablet.md), [tablet](design/visual/tablet.md).
 
+### Design: voice enrolment screens
+
+A design thread (decision 1628). Runs beside the building threads.
+
+- The screens where a person enrols their voice: recording the wake words of the assistants they use, reading the five sentences, and deleting their voice, on the desktop app and the phone app.
+- The open visual questions of these screens.
+
+Needs: Speaker match.
+
+Done when: Each screen is approved from a preview.
+
+Design: [speaker-identification](design/technical/voice/speaker-identification.md), [components](design/visual/components.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
+
 ### M2 The joined voice path
 
 A building thread.
@@ -1696,7 +1710,7 @@ Design: [voice](design/technical/voice/README.md#speed-targets), [mobile](design
 
 ## Stage 5: Milestone 3: the rest of the first release
 
-17 threads, one of them research. Ends when: every piece in the first release table works, joined on the real server.
+25 threads, one of them research. Ends when: every piece in the first release table works, joined on the real server.
 
 ### Clipboard
 
@@ -1713,12 +1727,13 @@ A building thread.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/clipboard.rs`), with the admin messages the clipboard page of Admin pages: features of milestone 3 needs: the retention setting and how much history is kept. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
+- The desktop side (decision 1614): watching the clipboard on X11, on Wayland through the data-control protocol, and on GNOME through our extension. The GNOME extension's part is a small pull request in Linux glue's folder (`apps/client/gnome-extension`). The Android behaviour of the clipboard is built by the phone app's packages (decision 1598), not here.
 
-Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`, `crates/protocol/src/clipboard.rs`, `apps/server/src/connection` (the clipboard dispatch only).
+Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`, the clipboard files in `apps/client/src-tauri/src` (`clipboard_watch.rs` and the files beside it), `crates/protocol/src/clipboard.rs`, `apps/server/src/connection` (the clipboard dispatch only).
 
-Needs: S1 Storage and sync, Approvals, Launcher, Device store, Admin backend.
+Needs: S1 Storage and sync, Approvals, Launcher, Device store, Admin backend; the Wayland and GNOME watching also needs Linux glue.
 
-Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; and in the launcher with a test server the history shows and an item is pasted.
+Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; in the launcher with a test server the history shows and an item is pasted; and text copied in another application under X11 and under one Wayland desktop shows in the history.
 
 Design: [clipboard](design/technical/server/clipboard.md).
 
@@ -1908,12 +1923,13 @@ A building thread.
 - ElevenLabs and Cartesia for the voice.
 - Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
 - The timings of both voices returned with the audio: the time of each character from ElevenLabs, the time of each word from Cartesia.
+- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, once Admin pages: assistants, AI and speech is merged, in two small pull requests of their own: one in the admin panel's Speech page, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
 
-Owns: `crates/voice/src/cloud`.
+Owns: `crates/voice/src/cloud`, `apps/web-admin/src/pages/speech` (the referral link only), `apps/web-admin/src/setup` (the referral link only).
 
 Needs: S8 Speech parts.
 
-Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine.
+Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and against the real server both the Speech page and the speech pane of the first-run set-up show the ElevenLabs link with its referral mark.
 
 Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md), [development-machine](development-machine.md).
 
@@ -1940,6 +1956,7 @@ A building thread.
 - A copy of the database before an update.
 - The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
+- The notice that an update is ready (decision 1618): a notification to every admin, through Notifications and routing, with the actions Accept and "Skip this version"; skipping sets the ignored version.
 - Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
 - The admin messages the backup page of Admin pages: features of milestone 3 needs: the list of database copies, and the removal settings of the copies, in a file of their own (`crates/protocol/src/update.rs`) with the update's own messages. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
@@ -1947,7 +1964,7 @@ Owns: `apps/server/src/update`, `crates/protocol/src/update.rs`, `apps/server/sr
 
 Needs: Set-up, S1 Storage and sync, Notifications and routing, Admin backend.
 
-Done when: The server moves from one throwaway candidate to the next after an admin accepts through a test client; a candidate whose migration fails is rolled back to the previous program and database, and the admins are told; and an admin's test client lists the database copies, while a member's is refused.
+Done when: An admin's test client gets the notice that a candidate is ready, with Accept and "Skip this version", and skipping one makes the next candidate be announced; the server moves from one throwaway candidate to the next after an admin accepts through a test client; a candidate whose migration fails is rolled back to the previous program and database, and the admins are told; and an admin's test client lists the database copies, while a member's is refused.
 
 Design: [server](design/technical/server/README.md).
 
@@ -1984,6 +2001,139 @@ Done when: Against the real server, the wallpaper, backup, email and clipboard p
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [wallpapers](design/technical/server/wallpapers.md), [email](design/technical/server/email.md), [clipboard](design/technical/server/clipboard.md).
 
+### Voice enrolment screens
+
+A building thread (decision 1628). A front-end package: the enrolment messages are built and wired in the server.
+
+- The screens drawn and approved in Design: voice enrolment screens: recording the wake words of the assistants the person uses, reading the five sentences, and deleting their voice.
+- Sent with `enrolment.submit` and `enrolment.delete`, answered with `enrolment.done` or `enrolment.refused`. This package writes no protocol or server code.
+- In the desktop app and the phone app, on the device's own microphone.
+- The screens are mounted in the settings of each app by small pull requests in the folders that own them.
+
+Owns: `packages/screens/src/enrolment`.
+
+Needs: Design: voice enrolment screens, Voice wired in the server, Desktop voice, Android voice service, Shared screens in the desktop app, Shared screens on the phone.
+
+Done when: On the desktop app with a test server, a person records the wake word and reads the five sentences and the server answers `enrolment.done`; their voice is then recognised in a request; after they delete their voice, the same voice is treated as a guest; and the same screens enrol a person on the phone on the emulator, with recorded sound fed to its microphone.
+
+Design: [speaker-identification](design/technical/voice/speaker-identification.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
+
+### Launcher: applications
+
+A building thread (decision 1615).
+
+- An index of the installed applications, read from their desktop entries on Linux, kept on the device in a table of its own in the device store.
+- The index is kept up to date when applications are installed or removed.
+- Applications found by name in the launcher's search and started from it, with the keyboard.
+
+Owns: `apps/client/src-tauri/src/applications`, `apps/client/src/launcher` (the application results only).
+
+Needs: Launcher, Device store.
+
+Done when: In the app in a Linux test session, an application installed with a desktop entry is found by its name in the launcher and started with Enter; an application removed afterwards is no longer found.
+
+Design: [desktop](design/technical/clients/desktop.md), [desktop](design/visual/desktop.md).
+
+### Report a bug from the apps
+
+A building thread (decision 1616). Backend first: part 1 is the message, part 2 the screen. Part 2 starts only once part 1 is merged.
+
+- Part 1: a device message that files a report or a suggestion with the person's words, the app's version, platform, device type and its own recent log lines, in a file of its own (`crates/protocol/src/feedback.rs`); the server hands it to Feedback, which adds its own log lines and tells every admin. The connection hands it over through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
+- Part 2: "Report a bug" and "Suggest a feature" in the settings of the desktop app and the phone app. The screen is drawn first and approved by the owner from a preview, then built against the real server. The person who files a report sees no preview of the issue.
+- Part 2's screens are mounted in the settings of each app by small pull requests in the folders that own them.
+
+Owns: `crates/protocol/src/feedback.rs`, `apps/server/src/feedback` (the device report only), `apps/server/src/connection` (the feedback dispatch only), `packages/screens/src/feedback`.
+
+Needs: Part 1: Feedback, Notifications wired in the server. Part 2 adds: part 1 merged, Shared screens in the desktop app, Shared screens on the phone, Admin pages: features.
+
+Done when: Part 1: in a test against the real server, a test client files a report with its facts and log lines, and every admin gets the notification; the admin's preview holds the app's facts and both sets of log lines. Part 2: on the desktop app and the phone on the emulator with a test server, a person files a bug and a suggestion from the settings, and both reach the admin panel's feedback page.
+
+Design: [feedback](design/technical/server/feedback.md), [clients](design/technical/clients/README.md).
+
+### Reset and sign out on the clients
+
+A building thread (decision 1617). A front-end package: the server already removes a person's own device (`devices.revoke`).
+
+- The section for dangerous actions at the end of the settings of the desktop app and the phone app, with the danger section component: reset and sign out.
+- A reset asks the server to remove the device with `devices.revoke`, clears what the device holds (its device store and its credential) and returns it to its first-run screen. If home cannot be reached, the device is still cleared and the record stays until an admin removes it.
+- The household tablet gets it too (decision 1626): the same section in its settings, shown to an admin only.
+- The voice page gets it with its own package, after the first release.
+
+Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`.
+
+Needs: Shared screens in the desktop app, Shared screens on the phone, Device store, Household tablet.
+
+Done when: On the desktop app with a test server, typing the word and resetting removes the device on the server, empties its device store and shows the first-run screen, and the device can be set up again as new; with the test server stopped the reset still clears the device; the same holds on the phone on the emulator; and on the household tablet on the emulator the section is shown to an admin and not to anyone else.
+
+Design: [settings](design/technical/server/settings.md), [clients](design/technical/clients/README.md), [components](design/visual/components.md).
+
+### Push-to-talk message
+
+A building thread (decision 1621). Backend first: the message and the server's handling come first, the desktop's part after.
+
+- The "push-to-talk pressed / released" voice message, in a file of its own (`crates/protocol/src/push_to_talk.rs`), handed over by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
+- On pressed, the server listens without the wake word; on released, it ends the request.
+- The desktop sends pressed and released from its push-to-talk key, in place of only opening the microphone while the key is held.
+
+Owns: `crates/protocol/src/push_to_talk.rs`, `apps/server/src/summoning` (push-to-talk only), `apps/server/src/connection` (the push-to-talk dispatch only), `apps/client/src-tauri/src/listening` (sending the message only).
+
+Needs: Summoning, Voice wired in the server, Desktop voice, Desktop listening setting.
+
+Done when: In a test against the real server, a test client sends pressed, streams recorded speech without the wake word, sends released and gets the reply; and in the desktop app with a test server, holding the push-to-talk key and speaking without the wake word gets an answer.
+
+Design: [desktop](design/technical/clients/desktop.md), [summoning](design/technical/voice/summoning.md).
+
+### Accents of the household and a device
+
+A building thread (decisions 1622, 1625 and 1626). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
+
+- The household's Accent page in the admin panel, with the accent picker and the preview on all four devices.
+- An Accent page in the settings of the desktop app and the phone app, for that device, with the preview of that device only and "Follow the household".
+- The same Accent page in the settings of the household tablet, for an admin only (decision 1626).
+- Saved with the save bar, through the settings the server has. Where a write is missing, it is added first in a small backend pull request in the settings module.
+
+Owns: `apps/web-admin/src/pages/household`, `packages/screens/src/accent`.
+
+Needs: Admin pages: people and devices, Settings tables, Admin panel on the real server, Shared screens in the desktop app, Shared screens on the phone, Household tablet.
+
+Done when: Against the real server, an admin changes the household's accent in the panel and a device that follows the household shows it; a person changes the accent of their desktop in its settings and only that desktop shows it; the same holds on the phone on the emulator; and an admin changes the accent of the household tablet in its settings on the emulator and only the tablet shows it.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [colour](design/visual/colour.md), [components](design/visual/components.md).
+
+### Quiet states in the apps
+
+A building thread (decision 1623).
+
+- The states every client shows, built from the Quiet states component, in the screens of the desktop app, the phone app, the household tablet and the admin panel: the thin wait line, one sentence where a place is empty, the "Home cannot be reached" bar with the time of the saved copy and Try again, and the "Waiting to send" marks with their count.
+- On the household tablet the bar runs across the top and the rest of the screen becomes a little smaller, and it shows no count of waiting changes.
+- The admin panel says that home cannot be reached and shows no copy.
+- Small pull requests in the folders of the screens it touches, named in the pull request.
+
+Owns: `packages/screens/src/quiet`.
+
+Needs: Shared screens in the desktop app, Shared screens: lists and timers, Shared screens on the phone, Household tablet, Device store wired in the client, Admin panel on the real server.
+
+Done when: With a test server that is stopped and started again: the desktop app and the phone on the emulator show the bar with the time of the saved copy, a change made meanwhile shows "Waiting to send" and is counted, and the bar and the marks go once home is back; the household tablet on the emulator shows the bar across the top, without a count; an empty list shows its one sentence; and the admin panel says that home cannot be reached.
+
+Design: [clients](design/technical/clients/README.md), [components](design/visual/components.md).
+
+### Sounds and vibration
+
+A building thread (decision 1624).
+
+- The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
+- Vibration on the phone, off in a conversation unless switched on.
+- The switches for sounds and vibration, per device, in the settings of the desktop app and the phone app; the setting keys are added in a small pull request in the settings module.
+- How a ringing timer reaches the person is not part of this package; it is an open question for the lists and timers screens.
+
+Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vibration in the Kotlin package of `apps/client/src-tauri/gen/android`.
+
+Needs: Notifications wired in the server, Desktop voice, Android voice service, Settings tables, Shared screens in the desktop app, Shared screens on the phone.
+
+Done when: On the desktop app with a test server, a notification plays the notification sound, and not once it is switched off; the listening tone plays only once switched on; and on the phone on the emulator, vibration is called when switched on and not otherwise.
+
+Design: [motion](design/visual/motion.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
+
 ### M3 The joined release path
 
 A building thread. Joins the parts of milestone 3 on the real server, in the manner of M1 The joined path.
@@ -1994,7 +2144,7 @@ A building thread. Joins the parts of milestone 3 on the real server, in the man
 
 Owns: `apps/server/tests/joined_release`.
 
-Needs: M2 The joined voice path, M2 The joined screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3.
+Needs: M2 The joined voice path, M2 The joined screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3, Voice enrolment screens, Launcher: applications, Report a bug from the apps, Reset and sign out on the clients, Push-to-talk message, Accents of the household and a device, Quiet states in the apps, Sounds and vibration.
 
 Done when: With a test server started on an empty database: text copied on the desktop is found in the launcher and sent to a second device; an email to the test mail server arrives as a notification; a wallpaper assigned to the desktop shows; the idle tablet shows the next alarm on its glance bars; "open the settings" said to the desktop opens its settings; a card an assistant composes draws in Chat and sends what a person enters back; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory).
 
@@ -2017,7 +2167,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
 | No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
 | No stored listening setting, push-to-talk key or lock check in the desktop app (decision 1469) | `apps/client/src-tauri` | Desktop listening setting |
-| No "push-to-talk pressed / released" voice message: the desktop only opens the microphone while the key is held and the wake word is still needed | `apps/client/src-tauri/src/listening`, `crates/protocol` | No package named yet |
+| No "push-to-talk pressed / released" voice message: the desktop only opens the microphone while the key is held and the wake word is still needed | `apps/client/src-tauri/src/listening`, `crates/protocol` | Push-to-talk message |
 | No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service (done) |
 | A notification that arrives spoken is shown on the phone and not spoken (decision 1519) | `apps/client/src-tauri/gen/android` (`VoiceNotifications`), `apps/server/src/notifications` | Notifications wired in the server |
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |

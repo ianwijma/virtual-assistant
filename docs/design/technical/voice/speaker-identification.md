@@ -262,6 +262,12 @@ Assumed, needing a build to confirm:
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
+- **The screens where a person records the wake words, reads the five
+  sentences and deletes their voice** are drawn first, in the design
+  package "Design: voice enrolment screens" of stage 4, and then built
+  in the package "Voice enrolment screens" of stage 5, for the desktop
+  app and the phone app (decision 1628). See
+  [the work packages](../../../implementation-packages.md).
 
 ## Settings
 

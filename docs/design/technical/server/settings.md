@@ -380,6 +380,13 @@ device it is for an admin. A reset asks the server to remove the device,
 and a device that is reset is set up again as new. If home cannot be
 reached, the record stays until an admin removes it.
 
+The package "Reset and sign out on the clients" of stage 5 builds the
+dangerous section, with reset and signing out, in the settings of the
+desktop app and the phone app, with the danger section component and
+`devices.revoke` (decision 1617). The voice page gets it with its own
+package. The same package builds it for the household tablet too, where
+it is for an admin (decision 1626).
+
 ## The audit log
 
 - **Every change to a setting is in the audit log,** with who made it,

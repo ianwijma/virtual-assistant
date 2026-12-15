@@ -141,6 +141,8 @@ There are two kinds of device:
   account unlocked, so that the passcode is not asked at each unlock;
   this is off by default. The accounts can be different people in
   one household, or one person's accounts on different servers.
+  Several accounts come after the first release; until then a computer
+  holds one account (decision 1620).
 - **The account switch** shows the people as photos in their rings, and
   then asks for the passcode. The accounts offered are those signed in
   on that computer, taken from the people of the server, so that a photo

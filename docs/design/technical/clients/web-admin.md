@@ -215,6 +215,15 @@ are a plain list under the search field.
   The accent of one device is previewed on that device only. The panel
   draws the preview itself, and nothing is sent to the real devices. See
   [protocol](../server/protocol.md).
+- **The household's accent is chosen in the admin panel, and a device's
+  accent in that device's own settings,** in stage 5 (decision 1622).
+  One package, "Accents of the household and a device", builds both
+  (decision 1625):
+  the household's Accent page in the admin panel, and an Accent page in
+  the settings of the desktop app and the phone app. It also builds the
+  Accent page in the household tablet's own settings, for the tablet's
+  own accent, which an admin chooses (decision 1626). The household's
+  accent is chosen only in the admin panel.
 
 ### Pages
 

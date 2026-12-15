@@ -157,6 +157,9 @@ The same three states look the same in every client. See
   they have been sent, the marks and the count go away. If someone else
   changed the same thing first, the first change stands and the second
   person is told. See [data and sync](../server/data-and-sync.md).
+- **The package "Quiet states in the apps" of stage 5 puts these states
+  into the screens** of the desktop app, the phone app, the household
+  tablet and the admin panel (decision 1623).
 
 ## Saving settings
 

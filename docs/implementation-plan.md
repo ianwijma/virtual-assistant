@@ -31,8 +31,8 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 58 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
-| 5 | Milestone 3: the rest of the first release | 17, with 1 research thread, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
+| 4 | Milestone 2: voice, and the first features | 64 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
+| 5 | Milestone 3: the rest of the first release | 25, with 1 research thread, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
 What each part of a stage builds, what it needs and when it is done is
@@ -236,6 +236,9 @@ merged.
   screen off and one interruption on a real phone. The time to the
   first sound is noted against
   [the speed target](design/technical/voice/README.md#speed-targets).
+- **Design: voice enrolment screens:** the screens where a person enrols
+  and deletes their voice, drawn and approved before stage 5 builds
+  them. See [the work package](implementation-packages.md#design-voice-enrolment-screens).
 
 Each thread checks its own work at its own interface, with fakes or a
 test client; a front end is checked against the real server or core.
@@ -265,6 +268,15 @@ no shipped program constructs a fake, against
 - **Models and notices:** the local speech model and voice, downloaded
   during the server's first set-up, their attribution, and the
   generated Licences screen.
+- **Gaps found in the plan audit (December 2026):**
+  [Voice enrolment screens](implementation-packages.md#voice-enrolment-screens),
+  [Launcher: applications](implementation-packages.md#launcher-applications),
+  [Report a bug from the apps](implementation-packages.md#report-a-bug-from-the-apps),
+  [Reset and sign out on the clients](implementation-packages.md#reset-and-sign-out-on-the-clients),
+  [Push-to-talk message](implementation-packages.md#push-to-talk-message),
+  [Accents of the household and a device](implementation-packages.md#accents-of-the-household-and-a-device),
+  [Quiet states in the apps](implementation-packages.md#quiet-states-in-the-apps)
+  and [Sounds and vibration](implementation-packages.md#sounds-and-vibration).
 - **M3, the joined release path:** one thread runs the parts of this
   stage together on the real server, as M1 does for stage 3.
 
@@ -378,7 +390,9 @@ None of this holds stages 1 to 3, except the first item.
 
 As the design already says: the voice page, macOS, Windows and iOS,
 sealed data and the password manager, a children's role, smart-home
-control, long-term memory, other languages, and speech on devices.
+control, long-term memory, other languages, and speech on devices. Also
+several accounts on one desktop, with the account switch and the
+passcode (decision 1620).
 
 ## Verified and assumed
 
