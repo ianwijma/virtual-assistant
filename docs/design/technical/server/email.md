@@ -79,7 +79,10 @@ reader, and it does not mirror a mailbox.
 
   The person chooses the level, per account. The fuller levels are shown
   or spoken on their own devices. A household device keeps to the least,
-  unless the person allows it to say more.
+  unless the person allows it to say more. The notification of a
+  household mailbox always keeps to the least, because it can reach a
+  shared device; the email is opened from it on a person's own device
+  (a reading, see To confirm).
 - A new email is an event. It becomes a notification that is routed like
   any other. See
   [notifications and routing](notifications-and-routing.md).
@@ -164,3 +167,25 @@ requires Modern Authentication (OAuth2) for IMAP.
   deleted (their text leaves conversations too), the inbox is read again
   from where it stands, and a new app password is required. A change of
   level, kept period, ports or sending server keeps everything.
+- When an email is no longer kept, is the text it left elsewhere
+  removed too: its notification's title and text, and an assistant's
+  answer that quoted it?
+  Suggested answer: the notification of the email is removed with it,
+  at the end of the kept period and when the mailbox is removed or
+  replaced. An assistant's own answer stays: it is the assistant's
+  words, kept with the conversation like any other answer.
+
+## To confirm
+
+- Reading: "a household device keeps to the least" holds for a household
+  mailbox too. Its notification says only "New email", whatever level
+  is set, because household notifications can reach a shared device;
+  a person opens the email itself from the notification on their own
+  device. There is no permission yet to let a household mailbox say
+  more.
+- Reading: the package's "a login code is copied" is met in this
+  package by a test in which the owner's test client asks for the code
+  of the new-email notification and writes it to a device clipboard.
+  The copy button itself comes with the email card, which the A2UI
+  package draws. The code never enters the clipboard history on the
+  server.
