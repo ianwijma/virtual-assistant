@@ -492,7 +492,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-65 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
+64 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
 
 ### Voice loop
 
@@ -1923,7 +1923,7 @@ A building thread.
 - ElevenLabs and Cartesia for the voice.
 - Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
 - The timings of both voices returned with the audio: the time of each character from ElevenLabs, the time of each word from Cartesia.
-- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, in two small pull requests of their own: one in the admin panel's Speech page, once Admin pages: assistants, AI and speech is merged, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
+- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, once Admin pages: assistants, AI and speech is merged, in two small pull requests of their own: one in the admin panel's Speech page, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
 
 Owns: `crates/voice/src/cloud`, `apps/web-admin/src/pages/speech` (the referral link only), `apps/web-admin/src/setup` (the referral link only).
 
@@ -2044,7 +2044,7 @@ A building thread (decision 1616). Backend first: part 1 is the message, part 2 
 
 Owns: `crates/protocol/src/feedback.rs`, `apps/server/src/feedback` (the device report only), `apps/server/src/connection` (the feedback dispatch only), `packages/screens/src/feedback`.
 
-Needs: Part 1: Feedback, Notifications wired in the server. Part 2 adds: part 1 merged, Shared screens in the desktop app, Shared screens on the phone.
+Needs: Part 1: Feedback, Notifications wired in the server. Part 2 adds: part 1 merged, Shared screens in the desktop app, Shared screens on the phone, Admin pages: features.
 
 Done when: Part 1: in a test against the real server, a test client files a report with its facts and log lines, and every admin gets the notification; the admin's preview holds the app's facts and both sets of log lines. Part 2: on the desktop app and the phone on the emulator with a test server, a person files a bug and a suggestion from the settings, and both reach the admin panel's feedback page.
 

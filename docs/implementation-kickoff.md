@@ -525,7 +525,8 @@ Using $delegate, finish only the work package "Sign-in codes kept" in docs/imple
 
 ## Wave 5
 
-26 threads.
+26 threads. Some start later than this wave; their "Start when" line
+holds.
 
 ### OpenRouter without genai
 
@@ -1237,7 +1238,8 @@ Using $delegate, finish only the work package "Voice enrolment screens" in docs/
 
 Start when: part 1 of Report a bug from the apps is merged, and these
 are merged: Shared screens in the desktop app, Shared screens on the
-phone. Part of stage 5. No new thread: the thread of part 1 continues.
+phone, Admin pages: features. Part of stage 5. No new thread: the thread
+of part 1 continues.
 
 ```text
 Continue with part 2 of the work package "Report a bug from the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
