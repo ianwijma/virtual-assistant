@@ -99,8 +99,8 @@ added to its address. The owner has approved them.
   the tone when an assistant starts to listen. The screen shows those.
 - **Every other sound is on unless switched off,** such as a
   notification. An alarm or a timer that a person set always rings.
-- **The phone can vibrate as part of the feel.** In a conversation this
-  is off unless switched on.
+- **The phone can vibrate as part of the feel.** This is off unless
+  switched on.
 - **The package "Sounds and vibration" of stage 5 builds this**
   (decision 1624): it plays the notification sound and the listening
   tone, makes the phone vibrate, and builds the switches for sounds and

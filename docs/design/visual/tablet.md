@@ -109,13 +109,10 @@ Status: agreed.
   on the chip with the name, or saying so, reports the match as wrong. It
   does not offer other people to choose from. See
   [speaker identification](../technical/voice/speaker-identification.md).
-- **No countdown is shown.** Whether the character winds down is an
-  open question in
-  [summoning](../technical/voice/summoning.md#open-questions).
+- **No countdown is shown,** and the character does not wind down.
 - **A question to approve that is not answered** when the conversation
-  stops counts silently as No if it is personal. Any other approval stays
-  in Notifications, under what needs attention, until it is answered.
-  See [approvals](../technical/server/approvals.md).
+  stops runs out. A personal one counts silently as No. A household one
+  is marked as expired, in the settled section of Notifications. See [approvals](../technical/server/approvals.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
   chip, only when the assistant is a guest assistant and guests are
   allowed on that device and in the household. Otherwise the assistant

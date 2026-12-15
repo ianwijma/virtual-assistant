@@ -49,11 +49,11 @@ Status: draft.
   inside a conversation arrives on the device the person is talking to.
   One asked from background work, such as a scheduled task or anything
   that does not come from a conversation, arrives on the person's own
-  devices: their desktop client and their phone. It stays until it is
-  answered, and the background work is blocked until then.
-- **An approval from background work does not run out by itself.**
-  Someone accepts or declines it. The work that asks may give a time by
-  which it needs the answer. If no answer comes in that time, the request
+  devices: their desktop client and their phone. The background
+  work is blocked until it is answered.
+- **An approval from background work does not run out by itself.** It
+  stays until someone accepts or declines it, unless the work that asks
+  gave a time by which it needs the answer. If no answer comes in that time, the request
   is marked as expired. It stays visible as expired in Notifications, in
   the settled section, so the person knows it was asked and ran out.
 - **A request that no assistant asked does not run out either,** such as
