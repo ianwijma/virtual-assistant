@@ -629,20 +629,34 @@ async fn a_batch_that_reads_an_email_gates_the_message_in_the_same_batch() {
             args: serde_json::json!({}),
         })
     };
-    let turn = marked_turn(vec![
-        vec![
-            call("email_read", "call-1"),
-            call("test.send_message", "call-2"),
-            AiEvent::Done {
-                stop: StopReason::ToolCalls,
-            },
-        ],
-        says("I have asked."),
-    ]);
-    type_to(&turn).await;
+    // The read comes first, then last: the message is gated either way.
+    for read_first in [true, false] {
+        let (first, second) = if read_first {
+            (
+                call("email_read", "call-1"),
+                call("test.send_message", "call-2"),
+            )
+        } else {
+            (
+                call("test.send_message", "call-1"),
+                call("email_read", "call-2"),
+            )
+        };
+        let turn = marked_turn(vec![
+            vec![
+                first,
+                second,
+                AiEvent::Done {
+                    stop: StopReason::ToolCalls,
+                },
+            ],
+            says("I have asked."),
+        ]);
+        type_to(&turn).await;
 
-    assert!(turn.sender.calls().is_empty());
-    assert_eq!(turn.asker.0.lock().unwrap().len(), 1);
+        assert!(turn.sender.calls().is_empty());
+        assert_eq!(turn.asker.0.lock().unwrap().len(), 1);
+    }
 }
 
 #[tokio::test]

@@ -95,7 +95,7 @@ pub struct EmailToRead {
 }
 
 /// What a conversation entry says after the email it held is deleted.
-const GONE_TEXT: &str = "An email that is no longer kept.";
+pub(crate) const GONE_TEXT: &str = "An email that is no longer kept.";
 
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
@@ -411,6 +411,19 @@ impl EmailStore {
             params![conversation_id, entry_number, email_id, read_at.0],
         )?;
         Ok(())
+    }
+
+    /// Whether the email is still kept. Runs on the connection (a transaction)
+    /// that saves the entry.
+    pub fn email_is_kept(
+        connection: &rusqlite::Connection,
+        email_id: &str,
+    ) -> rusqlite::Result<bool> {
+        connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM emails WHERE email_id = ?1)",
+            params![email_id],
+            |row| row.get(0),
+        )
     }
 
     /// Whether any of these entries of a conversation holds the text of an email.

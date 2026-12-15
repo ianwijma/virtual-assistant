@@ -12,7 +12,7 @@ use heem_core::approvals::{
 };
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
-use heem_modules::{Caller, ToolOutcome};
+use heem_modules::{Caller, Gateway, ToolOutcome};
 use heem_protocol::voice::{DeviceState, Typed};
 use serde_json::json;
 use tokio::task::JoinHandle;
@@ -70,7 +70,37 @@ fn settlement_note(settled: &SettledApproval) -> String {
 /// A tool call that runs while the model is still talking.
 struct RunningCall {
     call: ToolCall,
-    outcome: JoinHandle<ToolOutcome>,
+    state: CallState,
+}
+
+/// Where a tool call is. A call that could cause a harm outside the house is
+/// held until the reads of its batch are known, because one of them may mark
+/// the turn.
+enum CallState {
+    Held,
+    Started(JoinHandle<ToolOutcome>),
+    Finished(ToolOutcome),
+}
+
+/// Start a tool call on its own task.
+fn start_call(gateway: &Arc<Gateway>, caller: &Caller, call: &ToolCall) -> JoinHandle<ToolOutcome> {
+    let gateway = gateway.clone();
+    let caller = caller.clone();
+    let call = call.clone();
+    tokio::spawn(async move { gateway.call(&caller, &call).await })
+}
+
+/// The outcome of a call that has been started.
+async fn finished(state: CallState) -> ToolOutcome {
+    match state {
+        CallState::Started(handle) => handle.await.unwrap_or_else(|error| ToolOutcome::Failed {
+            reason: format!("the tool did not finish: {error}"),
+        }),
+        CallState::Finished(outcome) => outcome,
+        CallState::Held => ToolOutcome::Failed {
+            reason: "the tool was not started".to_string(),
+        },
+    }
 }
 
 impl Conversations {
@@ -393,23 +423,17 @@ impl Conversations {
                         reply.push_str(&piece);
                         out.piece(piece);
                     }
-                    // A tool starts as soon as its call arrives.
+                    // A tool starts as soon as its call arrives. While the turn is
+                    // unmarked, a call that could cause a harm waits for the reads
+                    // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
-                        let gateway = self.gateway.clone();
-                        let call_caller = caller.clone();
-                        let to_run = call.clone();
-                        let reads_outside = self.gateway.result_comes_from_outside(&call.name);
-                        running.push(RunningCall {
-                            call,
-                            outcome: tokio::spawn(async move {
-                                gateway.call(&call_caller, &to_run).await
-                            }),
-                        });
-                        // Every later call of this batch is made by a marked turn,
-                        // before the read has ended.
-                        if reads_outside {
-                            caller.turn_read_outside = true;
-                        }
+                        let state =
+                            if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
+                                CallState::Held
+                            } else {
+                                CallState::Started(start_call(&self.gateway, &caller, &call))
+                            };
+                        running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
                     AiEvent::Done { stop: reason } => {
@@ -428,6 +452,37 @@ impl Conversations {
                     return Err(PortError::other(format!("the model failed: {message}")));
                 }
                 Some(_) => {}
+            }
+
+            // Held calls start once the reads of the batch are known: a read
+            // that came back marks the turn for them.
+            if running
+                .iter()
+                .any(|running_call| matches!(running_call.state, CallState::Held))
+            {
+                for running_call in running.iter_mut() {
+                    if matches!(running_call.state, CallState::Started(_)) {
+                        let state = std::mem::replace(&mut running_call.state, CallState::Held);
+                        let outcome = finished(state).await;
+                        if matches!(outcome, ToolOutcome::Done(_))
+                            && self
+                                .gateway
+                                .result_comes_from_outside(&running_call.call.name)
+                        {
+                            caller.turn_read_outside = true;
+                        }
+                        running_call.state = CallState::Finished(outcome);
+                    }
+                }
+                for running_call in running.iter_mut() {
+                    if matches!(running_call.state, CallState::Held) {
+                        running_call.state = CallState::Started(start_call(
+                            &self.gateway,
+                            &caller,
+                            &running_call.call,
+                        ));
+                    }
+                }
             }
 
             if running.is_empty() {
@@ -463,14 +518,9 @@ impl Conversations {
             // The tool entries that hold text from outside the house: their
             // place in `entries`, and the email read when the result says.
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+            let first_tool_message = messages.len();
             for running_call in running {
-                let outcome =
-                    running_call
-                        .outcome
-                        .await
-                        .unwrap_or_else(|error| ToolOutcome::Failed {
-                            reason: format!("the tool did not finish: {error}"),
-                        });
+                let outcome = finished(running_call.state).await;
                 let result = match &outcome {
                     ToolOutcome::NeedsApproval {
                         kind,
@@ -518,12 +568,18 @@ impl Conversations {
                 });
             }
             // The marks are written with the entries, in one transaction.
-            self.store.append_marked(
+            let (_, replaced) = self.store.append_marked(
                 conversation,
                 entries,
                 self.entry_marks.get().map(|marks| marks.as_ref()),
                 &outside,
             )?;
+            // An email that expired meanwhile is not shown to the next step either.
+            // `entries[0]` is the assistant entry, so entry `index` holds the
+            // tool message at `first_tool_message + index - 1`.
+            for index in replaced {
+                messages[first_tool_message + index - 1].text = crate::email::GONE_TEXT.to_string();
+            }
             // From the next step on, the turn is marked.
             if !outside.is_empty() {
                 caller.turn_read_outside = true;
@@ -602,9 +658,13 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
 /// Let the started tool calls end, so none is left running in the background.
 /// When any ran, devices are told that stored events may have changed.
 async fn wait_for(running: Vec<RunningCall>, out: &Output) {
-    let any = !running.is_empty();
+    let any = running
+        .iter()
+        .any(|call| matches!(call.state, CallState::Started(_)));
     for call in running {
-        let _ = call.outcome.await;
+        if matches!(call.state, CallState::Started(_)) {
+            finished(call.state).await;
+        }
     }
     if any {
         out.events_changed();

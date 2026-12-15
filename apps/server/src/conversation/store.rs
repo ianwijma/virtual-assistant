@@ -276,21 +276,35 @@ impl ConversationStore {
         entries: Vec<NewEntry>,
     ) -> Result<Vec<i64>, PortError> {
         self.append_marked(conversation, entries, None, &[])
+            .map(|(numbers, _)| numbers)
     }
 
     /// Like [`Self::append_all`], and in the same transaction marks the entries
     /// at `marked` (their place in `entries`, and the email they hold). When a
-    /// mark cannot be written, no entry is saved.
+    /// mark cannot be written, no entry is saved. An email that is no longer
+    /// kept is not saved as text: its entry gets the gone text instead. Returns
+    /// the entry numbers, and the places in `entries` whose text was replaced.
     pub fn append_marked(
         &self,
         conversation: &str,
-        entries: Vec<NewEntry>,
+        mut entries: Vec<NewEntry>,
         marks: Option<&dyn EntryMarks>,
         marked: &[(usize, Option<String>)],
-    ) -> Result<Vec<i64>, PortError> {
+    ) -> Result<(Vec<i64>, Vec<usize>), PortError> {
         let now = self.clock.now().0;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            let mut replaced = Vec::new();
+            if let Some(marks) = marks {
+                for (index, email_id) in marked {
+                    if let Some(email_id) = email_id
+                        && !marks.email_is_kept(&transaction, email_id)?
+                    {
+                        entries[*index].text = crate::email::GONE_TEXT.to_string();
+                        replaced.push(*index);
+                    }
+                }
+            }
             let mut numbers = Vec::with_capacity(entries.len());
             for entry in &entries {
                 numbers.push(insert_entry(&transaction, conversation, entry, now)?);
@@ -310,7 +324,7 @@ impl ConversationStore {
                 params![conversation, now],
             )?;
             transaction.commit()?;
-            Ok(numbers)
+            Ok((numbers, replaced))
         })
     }
 
