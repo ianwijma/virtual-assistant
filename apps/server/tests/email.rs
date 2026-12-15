@@ -6,7 +6,7 @@ use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_protocol::email::{
     EmailMailboxSet, EmailMailboxes, EmailMailboxesList, EmailNotificationLevel, ImapSecurity,
-    SmtpSecurity,
+    MailboxOwner, SmtpSecurity,
 };
 
 const APP_PASSWORD: &str = "correct-horse-app-password";
@@ -25,7 +25,9 @@ async fn an_admin_sets_a_mailbox_and_lists_it_without_its_password() {
     admin
         .send(&EmailMailboxSet {
             mailbox_id: None,
-            owner_person_id: person.clone(),
+            owner: MailboxOwner::Person {
+                person_id: person.clone(),
+            },
             email_address: "admin@example.org".to_string(),
             imap_host: "imap.example.org".to_string(),
             imap_port: 993,
@@ -35,7 +37,7 @@ async fn an_admin_sets_a_mailbox_and_lists_it_without_its_password() {
             smtp_security: SmtpSecurity::Tls,
             login_name: "admin".to_string(),
             notification_level: EmailNotificationLevel::Title,
-            kept_for_days: 30,
+            kept_for_days: Some(30),
             app_password: Some(APP_PASSWORD.to_string()),
         })
         .await;
@@ -46,7 +48,7 @@ async fn an_admin_sets_a_mailbox_and_lists_it_without_its_password() {
     assert_eq!(listed.mailboxes.len(), 1);
     let mailbox = &listed.mailboxes[0];
     assert_eq!(mailbox.email_address, "admin@example.org");
-    assert_eq!(mailbox.owner_person_id, person);
+    assert_eq!(mailbox.owner, MailboxOwner::Person { person_id: person });
     assert!(mailbox.has_app_password);
     let raw = serde_json::to_string(&envelope).unwrap();
     assert!(
