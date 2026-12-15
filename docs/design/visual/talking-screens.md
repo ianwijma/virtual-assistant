@@ -111,3 +111,6 @@ drawn on their pages (2 December 2026).
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
+- Where does the folded call sit on a wide screen while the person is in
+  another area, and how does it look there (decision 1629)? Only the
+  phone's folded call is drawn. It needs a preview.

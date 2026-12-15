@@ -640,6 +640,9 @@ detail.
    server forgets the chip, but no message tells the tablet, so the chip
    stays and a touch on it does nothing. [speaker identification]
    [visual tablet]
+84. Where does the folded call sit on a wide screen while the person is
+   in another area, and how does it look there (decision 1629)? Only the
+   phone's folded call is drawn. It needs a preview. [talking screens]
 
 ### The mockups
 
