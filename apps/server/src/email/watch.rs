@@ -4,11 +4,12 @@
 //! how far the inbox goes, so the emails that were already there do not each
 //! make a notification.
 
-use std::collections::HashMap;
 use std::fmt::{Debug, Display};
+use std::future::Future;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use async_imap::imap_proto::BodyStructure;
 use async_imap::{Client, Session};
 use futures::TryStreamExt;
 use heem_core::ports::{PortError, PortErrorKind};
@@ -36,8 +37,10 @@ const SERVER_ERROR: &str = "the mail server gave an error";
 /// The source of the notifications of new emails, for the notification rules.
 const EMAIL_SOURCE: &str = "email";
 
-/// How long one look at one mailbox may take, connecting included.
-const IMAP_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long one step with the mail server may take: connecting, signing in,
+/// selecting the inbox, a search, and each fetch of one email. A look is the
+/// sum of its steps, so one slow email cannot hold the others back.
+const IMAP_STEP_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How long signing out may take. It runs apart from the look: its result is not needed.
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -45,14 +48,29 @@ const LOGOUT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The most new emails one look fetches. A backlog is read over several looks.
 const CATCH_UP_BATCH: usize = 25;
 
+/// How many bytes of the text of an email are fetched. An attachment is never
+/// downloaded whole.
+const TEXT_LIMIT: usize = 262_144;
+
+/// The text of an email whose text could not be fetched.
+const UNREADABLE_TEXT: &str = "The text of this email could not be read.";
+
 /// What one look at an inbox found.
 struct Inbox {
     uid_validity: Option<u32>,
-    /// The highest email number in the inbox, or the one last seen when the
-    /// inbox has nothing newer.
+    /// The highest email number dealt with: kept, or gone from the inbox. When
+    /// the inbox has nothing newer, the one last seen.
     highest_uid: u32,
-    /// The new emails: their number and their whole text.
-    new_emails: Vec<(u32, Vec<u8>)>,
+}
+
+/// One email as fetched: the header, and the first part of the text.
+struct Fetched {
+    uid: u32,
+    raw: Vec<u8>,
+    /// The number of attachments, from the structure the mail server gave.
+    attachment_count: Option<u32>,
+    /// The text could not be fetched: only the header is there.
+    text_missing: bool,
 }
 
 /// An email as the watch keeps it.
@@ -93,36 +111,35 @@ impl EmailService {
             .vault
             .get(&app_password_name(mailbox_id, generation))
             .ok_or_else(|| PortError::new(PortErrorKind::Refused, "the mailbox has no password"))?;
-        let inbox = timeout(IMAP_TIMEOUT, read_inbox(&mailbox, &password, cursor))
-            .await
-            .map_err(|_| unavailable("the mail server took too long"))??;
-
-        let fresh = cursor.last_seen_uid.is_none() || cursor.uid_validity != inbox.uid_validity;
-        let mut last_seen_uid = inbox.highest_uid;
-        if !fresh {
-            for (uid, raw) in inbox.new_emails {
-                match self.keep_email(
-                    &mailbox,
-                    generation,
-                    uid,
-                    inbox.uid_validity.unwrap_or(0),
-                    &raw,
-                ) {
-                    Ok(()) => {}
-                    Err(error) => {
-                        // Stop here: the next look starts again at this email.
-                        tracing::warn!("cannot keep a new email: {error:?}");
-                        last_seen_uid = uid.saturating_sub(1).max(cursor.last_seen_uid.unwrap());
-                        break;
-                    }
-                }
+        // Each email is kept, and the place in the inbox moved past it, as soon
+        // as it is fetched: a later email that times out loses none before it.
+        let mut keep = |fetched: Fetched, uid_validity: Option<u32>| -> Result<(), PortError> {
+            let uid = fetched.uid;
+            self.keep_email(&mailbox, generation, uid_validity.unwrap_or(0), fetched)?;
+            let moved = self.store.set_cursor(
+                mailbox_id,
+                generation,
+                Cursor {
+                    last_seen_uid: Some(uid),
+                    uid_validity,
+                },
+            )?;
+            if moved {
+                Ok(())
+            } else {
+                Err(PortError::new(
+                    PortErrorKind::Refused,
+                    "the mailbox was replaced",
+                ))
             }
-        }
+        };
+        let inbox = read_inbox(&mailbox, &password, cursor, &mut keep).await?;
+
         let moved = self.store.set_cursor(
             mailbox_id,
             generation,
             Cursor {
-                last_seen_uid: Some(last_seen_uid),
+                last_seen_uid: Some(inbox.highest_uid),
                 uid_validity: inbox.uid_validity,
             },
         )?;
@@ -167,14 +184,20 @@ impl EmailService {
         &self,
         mailbox: &MailboxSettings,
         generation: i64,
-        uid: u32,
         uid_validity: u32,
-        raw: &[u8],
+        fetched: Fetched,
     ) -> Result<(), PortError> {
-        let Some(parsed) = parse_email(raw) else {
+        let uid = fetched.uid;
+        let Some(mut parsed) = parse_email(&fetched.raw) else {
             tracing::warn!("cannot read email {uid} of mailbox {}", mailbox.mailbox_id);
             return Ok(());
         };
+        if let Some(count) = fetched.attachment_count {
+            parsed.attachment_count = count;
+        }
+        if fetched.text_missing {
+            parsed.body_text = UNREADABLE_TEXT.to_owned();
+        }
         self.store.insert_email(
             &NewEmail {
                 email_id: new_id(),
@@ -285,17 +308,29 @@ impl EmailService {
     }
 }
 
-/// Connect to a mailbox, read what is new in its inbox and sign out.
-async fn read_inbox(
+/// Run one step with the mail server within its time limit.
+async fn within<F: Future>(step: F) -> Result<F::Output, PortError> {
+    timeout(IMAP_STEP_TIMEOUT, step)
+        .await
+        .map_err(|_| unavailable("the mail server took too long"))
+}
+
+/// Connect to a mailbox, read what is new in its inbox and sign out. Each new
+/// email is given to `keep` as soon as it is fetched.
+async fn read_inbox<K>(
     mailbox: &MailboxSettings,
     password: &str,
     cursor: Cursor,
-) -> Result<Inbox, PortError> {
+    keep: &mut K,
+) -> Result<Inbox, PortError>
+where
+    K: FnMut(Fetched, Option<u32>) -> Result<(), PortError> + Send,
+{
     // The IMAP client only ever sees the placeholder: see `Masked`.
     let placeholder = format!("heem-password-{}", new_id());
     let address = (mailbox.imap_host.as_str(), mailbox.imap_port);
-    let tcp = TcpStream::connect(address)
-        .await
+    let tcp = within(TcpStream::connect(address))
+        .await?
         .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
     if is_plain_port(mailbox.imap_port) {
         let stream = Masked::new(tcp, &placeholder, password);
@@ -304,15 +339,15 @@ async fn read_inbox(
             &mailbox.login_name,
             &placeholder,
             cursor,
+            keep,
         )
         .await;
     }
     let ImapSecurity::Tls = mailbox.imap_security;
     let name = ServerName::try_from(mailbox.imap_host.clone())
         .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
-    let tls = TlsConnector::from(tls_config())
-        .connect(name, tcp)
-        .await
+    let tls = within(TlsConnector::from(tls_config()).connect(name, tcp))
+        .await?
         .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
     let stream = Masked::new(tls, &placeholder, password);
     read_inbox_over(
@@ -320,32 +355,32 @@ async fn read_inbox(
         &mailbox.login_name,
         &placeholder,
         cursor,
+        keep,
     )
     .await
 }
 
-async fn read_inbox_over<T>(
+async fn read_inbox_over<T, K>(
     mut client: Client<T>,
     login_name: &str,
     password: &str,
     cursor: Cursor,
+    keep: &mut K,
 ) -> Result<Inbox, PortError>
 where
     T: AsyncRead + AsyncWrite + Unpin + Debug + Send + 'static,
+    K: FnMut(Fetched, Option<u32>) -> Result<(), PortError> + Send,
 {
     // The server's greeting. The errors of the mail server are not passed on:
     // their text comes from outside, and may echo what was sent.
-    client
-        .read_response()
-        .await
+    within(client.read_response())
+        .await?
         .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
-    let mut session = client
-        .login(login_name, password)
-        .await
+    let mut session = within(client.login(login_name, password))
+        .await?
         .map_err(|_| unavailable(LOGIN_REFUSED))?;
-    let selected = session
-        .select("INBOX")
-        .await
+    let selected = within(session.select("INBOX"))
+        .await?
         .map_err(|_| unavailable(SERVER_ERROR))?;
     let uid_validity = selected.uid_validity;
     let fresh = cursor.last_seen_uid.is_none() || cursor.uid_validity != uid_validity;
@@ -354,11 +389,12 @@ where
         .uid_next
         .ok_or_else(|| unavailable(SERVER_ERROR))?
         .saturating_sub(1);
-    let (new_emails, highest_uid) = if fresh {
-        (Vec::new(), highest_possible)
+    let highest_uid = if fresh {
+        highest_possible
     } else {
         let last = cursor.last_seen_uid.unwrap_or(0);
-        catch_up(&mut session, last, highest_possible).await?
+        let mut keep = |fetched| keep(fetched, uid_validity);
+        catch_up(&mut session, last, highest_possible, &mut keep).await?
     };
     // Signing out is politeness: it runs apart, so a server that does not
     // answer cannot take the emails of this look with it.
@@ -368,30 +404,114 @@ where
     Ok(Inbox {
         uid_validity,
         highest_uid,
-        new_emails,
     })
 }
 
-/// The new emails above `last`, up to `upper` (the highest number the inbox
-/// has given out), at most one batch. Returns them with the highest number
-/// that is dealt with: kept, or gone from the inbox. The numbers are dealt with
-/// in order, so the place in the inbox never jumps over an email that is still
-/// there.
-async fn catch_up<T>(
+/// Fetch one email: its header, and the first part of its text, one fetch each
+/// with a time limit of its own. `Ok(None)` when the inbox does not have it.
+/// A text that cannot be fetched gives the email with its header only, and
+/// `false` for "go on": the connection is not trusted after it.
+async fn fetch_email<T>(
     session: &mut Session<T>,
-    last: u32,
-    upper: u32,
-) -> Result<(Vec<(u32, Vec<u8>)>, u32), PortError>
+    uid: u32,
+) -> Result<Option<(Fetched, bool)>, PortError>
 where
     T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
 {
+    let header = within(async {
+        session
+            .uid_fetch(
+                uid.to_string(),
+                "(UID RFC822.SIZE BODYSTRUCTURE BODY.PEEK[HEADER])",
+            )
+            .await?
+            .try_collect::<Vec<_>>()
+            .await
+    })
+    .await?
+    .map_err(|_| unavailable(SERVER_ERROR))?;
+    let Some(found) = header.iter().find(|fetch| fetch.uid == Some(uid)) else {
+        return Ok(None);
+    };
+    let Some(head) = found.header() else {
+        return Err(unavailable(SERVER_ERROR));
+    };
+    let mut raw = head.to_vec();
+    let attachment_count = found.bodystructure().map(count_attachments);
+
+    // Only the first part of the text: an attachment is never downloaded whole.
+    let text = within(async {
+        session
+            .uid_fetch(
+                uid.to_string(),
+                format!("(UID BODY.PEEK[TEXT]<0.{TEXT_LIMIT}>)"),
+            )
+            .await?
+            .try_collect::<Vec<_>>()
+            .await
+    })
+    .await
+    .and_then(|fetched| fetched.map_err(|_| unavailable(SERVER_ERROR)));
+    let text = text.ok().and_then(|fetched| {
+        fetched
+            .iter()
+            .find(|fetch| fetch.uid == Some(uid))
+            .and_then(|fetch| fetch.text().map(<[u8]>::to_vec))
+    });
+    let text_missing = text.is_none();
+    if let Some(text) = text {
+        raw.extend_from_slice(&text);
+    }
+    Ok(Some((
+        Fetched {
+            uid,
+            raw,
+            attachment_count,
+            text_missing,
+        },
+        !text_missing,
+    )))
+}
+
+/// How many parts of the structure of an email are attachments.
+fn count_attachments(structure: &BodyStructure<'_>) -> u32 {
+    let attached = |common: &async_imap::imap_proto::BodyContentCommon<'_>| {
+        common
+            .disposition
+            .as_ref()
+            .is_some_and(|disposition| disposition.ty.eq_ignore_ascii_case("attachment"))
+    };
+    match structure {
+        BodyStructure::Multipart { bodies, .. } => bodies.iter().map(count_attachments).sum(),
+        BodyStructure::Text { common, .. } => u32::from(attached(common)),
+        BodyStructure::Basic { common, .. } | BodyStructure::Message { common, .. } => {
+            u32::from(attached(common) || !common.ty.ty.eq_ignore_ascii_case("text"))
+        }
+    }
+}
+
+/// The new emails above `last`, up to `upper` (the highest number the inbox
+/// has given out), at most one batch, each fetched on its own and given to
+/// `keep` at once. Returns the highest number that is dealt with: kept, or
+/// gone from the inbox. The numbers are dealt with in order, so the place in
+/// the inbox never jumps over an email that is still there. A fetch that fails
+/// ends the look: the next one starts at that email.
+async fn catch_up<T, K>(
+    session: &mut Session<T>,
+    last: u32,
+    upper: u32,
+    keep: &mut K,
+) -> Result<u32, PortError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+    K: FnMut(Fetched) -> Result<(), PortError> + Send,
+{
     if last >= upper {
-        return Ok((Vec::new(), last));
+        return Ok(last);
     }
     // Ask which numbers exist, with a real upper bound, and fetch only a batch.
-    let mut asked: Vec<u32> = session
-        .uid_search(format!("UID {}:{upper}", last + 1))
-        .await
+    let mut asked: Vec<u32> = within(session.uid_search(format!("UID {}:{upper}", last + 1)))
+        .await?
         .map_err(|_| unavailable(SERVER_ERROR))?
         .into_iter()
         .filter(|uid| *uid > last && *uid <= upper)
@@ -401,50 +521,50 @@ where
     asked.truncate(CATCH_UP_BATCH);
     let Some(&highest_asked) = asked.last() else {
         // Nothing is there: every number up to `upper` was removed.
-        return Ok((Vec::new(), upper));
+        return Ok(upper);
     };
-    let set = asked
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let fetches: Vec<_> = session
-        .uid_fetch(set, "(UID BODY.PEEK[])")
-        .await
-        .map_err(|_| unavailable(SERVER_ERROR))?
-        .try_collect()
-        .await
-        .map_err(|_| unavailable(SERVER_ERROR))?;
-    let mut bodies: HashMap<u32, Vec<u8>> = fetches
-        .iter()
-        .filter_map(|fetch| Some((fetch.uid?, fetch.body()?.to_vec())))
-        .collect();
 
-    let mut new_emails = Vec::new();
     let mut dealt_with = last;
     for uid in asked {
-        match bodies.remove(&uid) {
-            Some(body) => new_emails.push((uid, body)),
-            None => {
+        match fetch_email(session, uid).await {
+            Ok(Some((fetched, go_on))) => {
+                if let Err(error) = keep(fetched) {
+                    // Stop here: the next look starts again at this email.
+                    tracing::warn!("cannot keep a new email: {error:?}");
+                    return Ok(dealt_with);
+                }
+                dealt_with = uid;
+                if !go_on {
+                    // Kept with its header only. The connection is dropped:
+                    // the next look goes on after it.
+                    return Ok(dealt_with);
+                }
+            }
+            Ok(None) => {
                 // Asked and not returned: gone since, or the answer was cut
                 // short. Only a number the inbox no longer has is passed over.
-                let still_there = session
-                    .uid_search(format!("UID {uid}"))
+                let still_there = within(session.uid_search(format!("UID {uid}")))
                     .await
+                    .and_then(|found| found.map_err(|_| unavailable(SERVER_ERROR)))
                     .map(|found| !found.is_empty())
                     .unwrap_or(true);
                 if still_there {
-                    break;
+                    return Ok(dealt_with);
                 }
+                dealt_with = uid;
+            }
+            Err(error) => {
+                // The header did not arrive: stop before this email.
+                tracing::warn!("cannot fetch email {uid}: {error:?}");
+                return Ok(dealt_with);
             }
         }
-        dealt_with = uid;
     }
     if whole && dealt_with == highest_asked {
         // Every number above it, up to `upper`, was removed.
         dealt_with = upper;
     }
-    Ok((new_emails, dealt_with))
+    Ok(dealt_with)
 }
 
 fn parse_email(raw: &[u8]) -> Option<ParsedEmail> {

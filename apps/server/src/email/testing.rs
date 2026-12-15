@@ -131,12 +131,19 @@ fn uid_command(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
                 .collect();
             format!("* SEARCH {}\r\n{tag} OK done\r\n", found.join(" "))
         }
-        _ => uid_fetch(tag, words.get(1).copied().unwrap_or_default(), inbox),
+        _ => uid_fetch(
+            tag,
+            words.get(1).copied().unwrap_or_default(),
+            &words[2.min(words.len())..].join(" "),
+            inbox,
+        ),
     }
 }
 
-/// `UID FETCH <set> ...`: the emails whose number is in the set.
-fn uid_fetch(tag: &str, set: &str, inbox: &Mutex<Inbox>) -> String {
+/// `UID FETCH <set> <items>`: the emails whose number is in the set, with the
+/// header (`BODY.PEEK[HEADER]`) and the text (`BODY.PEEK[TEXT]<0.limit>`) the
+/// items ask for.
+fn uid_fetch(tag: &str, set: &str, items: &str, inbox: &Mutex<Inbox>) -> String {
     let inbox = inbox.lock().unwrap();
     let answered: Vec<_> = inbox
         .emails
@@ -145,12 +152,26 @@ fn uid_fetch(tag: &str, set: &str, inbox: &Mutex<Inbox>) -> String {
         .filter(|(_, (uid, _))| in_set(set, *uid))
         .collect();
     let mut reply = String::new();
+    let limit = items
+        .split_once("<0.")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .and_then(|(limit, _)| limit.parse::<usize>().ok());
     for (at, (uid, text)) in answered {
-        reply.push_str(&format!(
-            "* {} FETCH (UID {uid} BODY[] {{{}}}\r\n{text})\r\n",
-            at + 1,
-            text.len()
-        ));
+        let split = text.find("\r\n\r\n").map_or(text.len(), |at| at + 4);
+        let (head, body) = text.split_at(split);
+        let mut parts = String::new();
+        if items.contains("BODY.PEEK[HEADER]") {
+            parts.push_str(&format!(
+                " RFC822.SIZE {} BODY[HEADER] {{{}}}\r\n{head}",
+                text.len(),
+                head.len()
+            ));
+        }
+        if items.contains("BODY.PEEK[TEXT]") {
+            let body = &body[..limit.map_or(body.len(), |limit| limit.min(body.len()))];
+            parts.push_str(&format!(" BODY[TEXT]<0> {{{}}}\r\n{body}", body.len()));
+        }
+        reply.push_str(&format!("* {} FETCH (UID {uid}{parts})\r\n", at + 1));
     }
     reply.push_str(&format!("{tag} OK done\r\n"));
     reply

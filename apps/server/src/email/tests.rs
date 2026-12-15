@@ -422,6 +422,30 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
 }
 
 #[tokio::test]
+async fn a_large_email_is_kept_with_cut_text_and_the_next_one_in_the_same_look() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add("Carol <carol@example.com>", "Big", &"x".repeat(300_000));
+    imap.add("Dave <dave@example.com>", "Small", "Hello.");
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 2);
+    let lengths: Vec<(String, i64)> = world
+        .database
+        .with(|connection| {
+            let mut rows = connection
+                .prepare("SELECT subject, LENGTH(body_text) FROM emails ORDER BY imap_uid")?;
+            rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(lengths.len(), 2);
+    assert_eq!(lengths[0].0, "Big");
+    assert!(lengths[0].1 > 0 && lengths[0].1 < 300_000, "{lengths:?}");
+    assert_eq!(lengths[1].0, "Small");
+}
+
+#[tokio::test]
 async fn a_stale_poll_cannot_store_into_a_replaced_mailbox() {
     use super::store::{Cursor, NewEmail};
     let mut world = world();
