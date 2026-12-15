@@ -75,8 +75,9 @@ CREATE TABLE email_reads_in_conversations (
     conversation_id TEXT NOT NULL,
     -- The entry that holds the email's text.
     entry_number INTEGER NOT NULL,
-    -- The email that was read. Null when it is not known, or when it has been deleted.
-    email_id TEXT REFERENCES emails (email_id) ON DELETE SET NULL,
+    -- The email that was read. Null when it is not known. No foreign key: the
+    -- email may be deleted while the mark stays.
+    email_id TEXT,
     -- When it was read, in milliseconds since 1970.
     read_at INTEGER NOT NULL,
     PRIMARY KEY (conversation_id, entry_number),

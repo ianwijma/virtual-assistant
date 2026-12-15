@@ -92,13 +92,20 @@ impl EmailMarks {
 }
 
 impl EntryMarks for EmailMarks {
-    fn mark(&self, conversation_id: &str, entry_number: i64, email_id: Option<&str>) {
-        let marked =
-            self.store
-                .mark_entry(conversation_id, entry_number, email_id, self.clock.now());
-        if let Err(error) = marked {
-            tracing::warn!(%error, "an email read was not marked");
-        }
+    fn mark(
+        &self,
+        connection: &rusqlite::Connection,
+        conversation_id: &str,
+        entry_number: i64,
+        email_id: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        EmailStore::mark_entry(
+            connection,
+            conversation_id,
+            entry_number,
+            email_id,
+            self.clock.now(),
+        )
     }
 
     fn any_marked(&self, conversation_id: &str, entry_numbers: &[i64]) -> bool {

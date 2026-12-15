@@ -102,8 +102,15 @@ pub trait ReminderHook: Send + Sync {
 /// after a turn ends.
 pub trait EntryMarks: Send + Sync {
     /// Mark an entry. `email_id` is the email that was read, when it is known.
-    /// A failure is logged inside: it never fails a turn.
-    fn mark(&self, conversation_id: &str, entry_number: i64, email_id: Option<&str>);
+    /// Runs on the connection (a transaction) that saves the entry: when the
+    /// mark cannot be written, the entry is not saved either.
+    fn mark(
+        &self,
+        connection: &rusqlite::Connection,
+        conversation_id: &str,
+        entry_number: i64,
+        email_id: Option<&str>,
+    ) -> rusqlite::Result<()>;
 
     /// Whether any of these entries is marked.
     fn any_marked(&self, conversation_id: &str, entry_numbers: &[i64]) -> bool;

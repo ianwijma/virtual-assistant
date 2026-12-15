@@ -10,6 +10,7 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
+use super::EntryMarks;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
@@ -274,12 +275,35 @@ impl ConversationStore {
         conversation: &str,
         entries: Vec<NewEntry>,
     ) -> Result<Vec<i64>, PortError> {
+        self.append_marked(conversation, entries, None, &[])
+    }
+
+    /// Like [`Self::append_all`], and in the same transaction marks the entries
+    /// at `marked` (their place in `entries`, and the email they hold). When a
+    /// mark cannot be written, no entry is saved.
+    pub fn append_marked(
+        &self,
+        conversation: &str,
+        entries: Vec<NewEntry>,
+        marks: Option<&dyn EntryMarks>,
+        marked: &[(usize, Option<String>)],
+    ) -> Result<Vec<i64>, PortError> {
         let now = self.clock.now().0;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let mut numbers = Vec::with_capacity(entries.len());
             for entry in &entries {
                 numbers.push(insert_entry(&transaction, conversation, entry, now)?);
+            }
+            if let Some(marks) = marks {
+                for (index, email_id) in marked {
+                    marks.mark(
+                        &transaction,
+                        conversation,
+                        numbers[*index],
+                        email_id.as_deref(),
+                    )?;
+                }
             }
             transaction.execute(
                 "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
@@ -310,6 +334,24 @@ impl ConversationStore {
         self.db
             .with(|connection| insert_entry(connection, conversation, &entry, now).map(|_| ()))
     }
+}
+
+/// Replace the text of these entries, given as (conversation, entry number).
+/// For text that may no longer be kept, such as an email that has expired.
+/// Runs on the caller's connection, so it can share a transaction.
+pub fn replace_entry_texts(
+    connection: &rusqlite::Connection,
+    entries: &[(String, i64)],
+    text: &str,
+) -> rusqlite::Result<()> {
+    let mut statement = connection.prepare(
+        "UPDATE conversation_entries SET entry_text = ?3
+         WHERE conversation_id = ?1 AND entry_number = ?2",
+    )?;
+    for (conversation, entry_number) in entries {
+        statement.execute(params![conversation, entry_number, text])?;
+    }
+    Ok(())
 }
 
 /// Insert one entry as the next of its conversation. Returns its entry number.

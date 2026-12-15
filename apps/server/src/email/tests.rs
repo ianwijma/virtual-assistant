@@ -595,6 +595,54 @@ async fn a_turn_that_read_an_email_asks_before_sending_a_message() {
         .unwrap();
     // Entries: 1 typed line, 2 the call, 3 its result.
     assert_eq!(marked, vec![(3, Some("email-1".to_string()))]);
+
+    // After a restart: a fresh marks object over the same database still sees it.
+    let conversation: String = turn
+        .world
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT conversation_id FROM email_reads_in_conversations",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    let restarted = super::read::EmailMarks::new(
+        super::store::EmailStore::new(turn.world.database.clone()),
+        Arc::new(FakeClock::new(Timestamp(20))),
+    );
+    assert!(crate::conversation::EntryMarks::any_marked(
+        &restarted,
+        &conversation,
+        &[1, 2, 3]
+    ));
+}
+
+#[tokio::test]
+async fn a_batch_that_reads_an_email_gates_the_message_in_the_same_batch() {
+    use heem_core::ports::ai::{AiEvent, StopReason};
+    let call = |name: &str, id: &str| {
+        AiEvent::ToolCall(ToolCall {
+            id: id.into(),
+            name: name.into(),
+            args: serde_json::json!({}),
+        })
+    };
+    let turn = marked_turn(vec![
+        vec![
+            call("email_read", "call-1"),
+            call("test.send_message", "call-2"),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        says("I have asked."),
+    ]);
+    type_to(&turn).await;
+
+    assert!(turn.sender.calls().is_empty());
+    assert_eq!(turn.asker.0.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]

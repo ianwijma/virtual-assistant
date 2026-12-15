@@ -94,6 +94,9 @@ pub struct EmailToRead {
     pub attachment_count: u32,
 }
 
+/// What a conversation entry says after the email it held is deleted.
+const GONE_TEXT: &str = "An email that is no longer kept.";
+
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
     kept_for_days";
@@ -393,22 +396,21 @@ impl EmailStore {
         })
     }
 
-    /// Note that a conversation entry holds the text of an email.
+    /// Note that a conversation entry holds the text of an email. Runs on the
+    /// connection (a transaction) that saves the entry.
     pub fn mark_entry(
-        &self,
+        connection: &rusqlite::Connection,
         conversation_id: &str,
         entry_number: i64,
         email_id: Option<&str>,
         read_at: Timestamp,
-    ) -> Result<(), PortError> {
-        self.db.with(|connection| {
-            connection.execute(
-                "INSERT OR IGNORE INTO email_reads_in_conversations \
-                 (conversation_id, entry_number, email_id, read_at) VALUES (?1, ?2, ?3, ?4)",
-                params![conversation_id, entry_number, email_id, read_at.0],
-            )?;
-            Ok(())
-        })
+    ) -> rusqlite::Result<()> {
+        connection.execute(
+            "INSERT OR IGNORE INTO email_reads_in_conversations \
+             (conversation_id, entry_number, email_id, read_at) VALUES (?1, ?2, ?3, ?4)",
+            params![conversation_id, entry_number, email_id, read_at.0],
+        )?;
+        Ok(())
     }
 
     /// Whether any of these entries of a conversation holds the text of an email.
@@ -434,12 +436,23 @@ impl EmailStore {
     /// Delete the emails older than their mailbox keeps them. Returns how many.
     pub fn remove_expired(&self, now: Timestamp) -> Result<usize, PortError> {
         self.db.with(|connection| {
-            connection.execute(
+            let transaction = connection.transaction()?;
+            // The text of an email that is no longer kept leaves the conversations too.
+            forget_read_emails(
+                &transaction,
+                "emails.received_at < ?1 - 86400000 * \
+                 (SELECT kept_for_days FROM email_mailboxes \
+                  WHERE email_mailboxes.mailbox_id = emails.mailbox_id)",
+                now.0,
+            )?;
+            let removed = transaction.execute(
                 "DELETE FROM emails WHERE received_at < ?1 - 86400000 * \
                  (SELECT kept_for_days FROM email_mailboxes \
                   WHERE email_mailboxes.mailbox_id = emails.mailbox_id)",
                 [now.0],
-            )
+            )?;
+            transaction.commit()?;
+            Ok(removed)
         })
     }
 
@@ -447,12 +460,15 @@ impl EmailStore {
     /// is replaced by another account or owner.
     pub fn clear_mailbox_mail(&self, mailbox_id: &str) -> Result<(), PortError> {
         self.db.with(|connection| {
-            connection.execute("DELETE FROM emails WHERE mailbox_id = ?1", [mailbox_id])?;
-            connection.execute(
+            let transaction = connection.transaction()?;
+            forget_read_emails(&transaction, "emails.mailbox_id = ?1", mailbox_id)?;
+            transaction.execute("DELETE FROM emails WHERE mailbox_id = ?1", [mailbox_id])?;
+            transaction.execute(
                 "UPDATE email_mailboxes SET last_seen_uid = NULL, uid_validity = NULL \
                  WHERE mailbox_id = ?1",
                 [mailbox_id],
             )?;
+            transaction.commit()?;
             Ok(())
         })
     }
@@ -460,13 +476,36 @@ impl EmailStore {
     /// Remove a mailbox and, with it, its emails. Returns whether there was one.
     pub fn remove_mailbox(&self, mailbox_id: &str) -> Result<bool, PortError> {
         self.db.with(|connection| {
-            let removed = connection.execute(
+            let transaction = connection.transaction()?;
+            forget_read_emails(&transaction, "emails.mailbox_id = ?1", mailbox_id)?;
+            let removed = transaction.execute(
                 "DELETE FROM email_mailboxes WHERE mailbox_id = ?1",
                 [mailbox_id],
             )?;
+            transaction.commit()?;
             Ok(removed > 0)
         })
     }
+}
+
+/// Replace, in every conversation, the text of the entries that read an email
+/// about to be deleted. `which_emails` is a condition on `emails` with one
+/// parameter, `?1`.
+fn forget_read_emails(
+    connection: &rusqlite::Connection,
+    which_emails: &str,
+    parameter: impl rusqlite::ToSql,
+) -> rusqlite::Result<()> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT reads.conversation_id, reads.entry_number \
+         FROM email_reads_in_conversations AS reads \
+         JOIN emails ON emails.email_id = reads.email_id \
+         WHERE {which_emails}"
+    ))?;
+    let entries = statement
+        .query_map([parameter], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(String, i64)>>>()?;
+    crate::conversation::store::replace_entry_texts(connection, &entries, GONE_TEXT)
 }
 
 fn read_mailbox(row: &Row<'_>) -> rusqlite::Result<MailboxSettings> {

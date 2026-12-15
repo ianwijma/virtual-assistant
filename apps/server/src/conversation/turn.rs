@@ -396,14 +396,20 @@ impl Conversations {
                     // A tool starts as soon as its call arrives.
                     AiEvent::ToolCall(call) if !last => {
                         let gateway = self.gateway.clone();
-                        let caller = caller.clone();
+                        let call_caller = caller.clone();
                         let to_run = call.clone();
+                        let reads_outside = self.gateway.result_comes_from_outside(&call.name);
                         running.push(RunningCall {
                             call,
-                            outcome: tokio::spawn(
-                                async move { gateway.call(&caller, &to_run).await },
-                            ),
+                            outcome: tokio::spawn(async move {
+                                gateway.call(&call_caller, &to_run).await
+                            }),
                         });
+                        // Every later call of this batch is made by a marked turn,
+                        // before the read has ended.
+                        if reads_outside {
+                            caller.turn_read_outside = true;
+                        }
                     }
                     AiEvent::ToolCall(_) => {}
                     AiEvent::Done { stop: reason } => {
@@ -511,15 +517,16 @@ impl Conversations {
                     ..entry(from, ChatRole::Tool, result)
                 });
             }
-            let numbers = self.store.append_all(conversation, entries)?;
+            // The marks are written with the entries, in one transaction.
+            self.store.append_marked(
+                conversation,
+                entries,
+                self.entry_marks.get().map(|marks| marks.as_ref()),
+                &outside,
+            )?;
             // From the next step on, the turn is marked.
             if !outside.is_empty() {
                 caller.turn_read_outside = true;
-                if let Some(marks) = self.entry_marks.get() {
-                    for (index, email_id) in &outside {
-                        marks.mark(conversation, numbers[*index], email_id.as_deref());
-                    }
-                }
             }
             out.saved_with_calls.push_str(&reply_with_calls);
             // A tool may have stored events, such as a new list item.
@@ -550,6 +557,9 @@ impl Conversations {
         let caller = caller_for(from, assistant);
         if let Some(read_back) = self.gateway.approval_read_back(&caller, call) {
             prompt_text = format!("{prompt_text}:\n{read_back}");
+        } else if !call.args.is_null() {
+            // No read-back: show the arguments, so the destination and text are visible.
+            prompt_text = format!("{prompt_text}:\n{}", call.args);
         }
         let request = ApprovalRequest {
             kind,
