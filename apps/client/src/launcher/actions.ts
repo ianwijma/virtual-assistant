@@ -1,8 +1,15 @@
-import { Bell, GearSix, type Icon, Sparkle, Timer } from "@heem/assets/icons";
+import {
+  Bell,
+  ClipboardText,
+  GearSix,
+  type Icon,
+  Sparkle,
+  Timer,
+} from "@heem/assets/icons";
 import { screenAreas } from "@heem/screens";
 
 /** The views the launcher itself draws, besides the home list. */
-export type LauncherListView = "notifications" | "timers";
+export type LauncherListView = "notifications" | "timers" | "clipboard";
 
 /** What an action may do to the app. */
 export type LauncherContext = {
@@ -29,7 +36,12 @@ export type LauncherAction = {
 
 // The areas that already have an action of their own, or a view of the
 // launcher: they are not listed a second time.
-const areasWithOwnAction = new Set(["assistant", "settings", "timers"]);
+const areasWithOwnAction = new Set([
+  "assistant",
+  "clipboard",
+  "settings",
+  "timers",
+]);
 
 /**
  * The registry, in its fixed order (it breaks ties between equal use). The
@@ -59,6 +71,13 @@ export function launcherActions(assistantName: string): LauncherAction[] {
       icon: Timer,
       keywords: ["alarms", "reminders", "countdown"],
       run: (context) => context.openView("timers"),
+    },
+    {
+      name: "open_clipboard",
+      title: "Clipboard",
+      icon: ClipboardText,
+      keywords: ["copy", "paste", "history", "copied"],
+      run: (context) => context.openView("clipboard"),
     },
     {
       name: "open_settings",

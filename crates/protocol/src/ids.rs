@@ -21,6 +21,14 @@ pub struct AssistantId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ListId(pub String);
 
+/// A wallpaper gallery's id. An opaque string made by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct GalleryId(pub String);
+
+/// A wallpaper picture's id. An opaque string made by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct PictureId(pub String);
+
 /// A timer's id. An opaque string: a UUID the device makes, or an id the server makes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct TimerId(pub String);

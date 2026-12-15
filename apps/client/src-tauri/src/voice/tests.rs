@@ -938,7 +938,11 @@ async fn stop_said_in_a_gap_of_the_speech_ends_the_answer() {
         desk.states()
     );
     assert!(
-        !desk.link.stop_reports().is_empty(),
+        wait_for(Duration::from_secs(3), || !desk
+            .link
+            .stop_reports()
+            .is_empty())
+        .await,
         "the stop was reported"
     );
     desk.server.shutdown().await;

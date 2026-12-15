@@ -205,9 +205,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let background_tasks = vec![
         spawn_notification_ticks(state.clone()),
         spawn_timer_ticks(state.clone()),
+        crate::glance::spawn_glance_ticks(state.clone()),
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
+        spawn_clipboard_expiry(state.clone()),
         speech_reloads,
     ];
     complete_owed_approval_follow_ups(&state).await;
@@ -302,6 +304,19 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             }
             settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// Every hour: remove the clipboard history that has passed its limit.
+fn spawn_clipboard_expiry(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+        loop {
+            interval.tick().await;
+            if let Err(error) = state.clipboard.prune_expired() {
+                tracing::error!("cannot expire the clipboard history: {error}");
+            }
         }
     })
 }

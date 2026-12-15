@@ -236,6 +236,9 @@ merged.
   screen off and one interruption on a real phone. The time to the
   first sound is noted against
   [the speed target](design/technical/voice/README.md#speed-targets).
+- **Design: voice enrolment screens:** the screens where a person enrols
+  and deletes their voice, drawn and approved before stage 5 builds
+  them. See [the work package](implementation-packages.md#design-voice-enrolment-screens).
 
 Each thread checks its own work at its own interface, with fakes or a
 test client; a front end is checked against the real server or core.
@@ -265,6 +268,15 @@ no shipped program constructs a fake, against
 - **Models and notices:** the local speech model and voice, downloaded
   during the server's first set-up, their attribution, and the
   generated Licences screen.
+- **Gaps found in the plan audit (December 2026):**
+  [Voice enrolment screens](implementation-packages.md#voice-enrolment-screens),
+  [Launcher: applications](implementation-packages.md#launcher-applications),
+  [Report a bug from the apps](implementation-packages.md#report-a-bug-from-the-apps),
+  [Reset and sign out on the clients](implementation-packages.md#reset-and-sign-out-on-the-clients),
+  [Push-to-talk message](implementation-packages.md#push-to-talk-message),
+  [Accents of the household and a device](implementation-packages.md#accents-of-the-household-and-a-device),
+  [Quiet states in the apps](implementation-packages.md#quiet-states-in-the-apps)
+  and [Sounds and vibration](implementation-packages.md#sounds-and-vibration).
 - **M3, the joined release path:** one thread runs the parts of this
   stage together on the real server, as M1 does for stage 3.
 
@@ -378,7 +390,9 @@ None of this holds stages 1 to 3, except the first item.
 
 As the design already says: the voice page, macOS, Windows and iOS,
 sealed data and the password manager, a children's role, smart-home
-control, long-term memory, other languages, and speech on devices.
+control, long-term memory, other languages, and speech on devices. Also
+several accounts on one desktop, with the account switch and the
+passcode (decision 1620).
 
 ## Verified and assumed
 

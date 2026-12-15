@@ -800,7 +800,12 @@ rules above hold for all of them. Each is drawn on its page in
 - **An item copied from a password manager is hidden.** Its row shows a lock
   and the word "Hidden", and the preview and the sheet show dots with Show
   and Hide at the end of the field. Show lasts while the item is open. The
-  item says it is kept on that computer only and is not synced.
+  item says it is kept on that computer only and is not synced. Only an item
+  kept on that computer only says so, not one that came from another device.
+- **A row has no "Sent here" tag.** The notice that an item arrived names the
+  device that sent it.
+- **The preview of an HTML item shows the rendered HTML on top and the plain
+  text below it,** under the label "Plain text".
 - **Pinned items stay in time order and carry the pin mark.**
 - **The sheet of a clipboard item holds six actions, in this order:** Copy
   (the primary button), Open, Save to a file, Pin, Send to a device and

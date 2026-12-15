@@ -7,6 +7,7 @@ use heem_core::approvals::SettledApproval;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::notifications::tools as notification_tools;
@@ -28,6 +29,7 @@ use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
+use crate::clipboard::{ClipboardEventLog, ClipboardService, SqliteClipboardStore};
 use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
@@ -48,6 +50,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::vault::Vault;
+use crate::wallpapers::{WallpaperService, WallpapersEventLog};
 
 /// The server's shared state. Clones share everything. Later parts add their
 /// own fields here.
@@ -84,7 +87,9 @@ pub struct AppState {
     /// The event logs, as the connections read and write them.
     pub event_log: Arc<TimersEventLog>,
     /// How far each device has read each log.
-    pub positions: Arc<ListsEventLog>,
+    pub positions: Arc<ClipboardEventLog<ListsEventLog>>,
+    /// The copy history search and its retention setting.
+    pub clipboard: Arc<ClipboardService>,
     /// Timers, alarms and reminders.
     pub timers: Arc<TimerService>,
     /// The lists, as the assistant's tools use them.
@@ -110,6 +115,8 @@ pub struct AppState {
     pub access_log: AccessLog,
     /// The admin logs' messages.
     pub admin_logs: Arc<AdminLogs>,
+    /// The wallpaper galleries and the pictures.
+    pub wallpapers: Arc<WallpaperService>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The newest layout of each screen.
@@ -164,7 +171,17 @@ impl AppState {
         let lists =
             Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
         lists.create_household_shopping()?;
-        let positions = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let lists_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let clipboard_store = Arc::new(
+            SqliteClipboardStore::new(database.clone(), Arc::new(identity.clone()), clock.clone())
+                .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
+        );
+        let clipboard = Arc::new(
+            ClipboardService::new(clipboard_store.clone())
+                .with_connections(connections.clone())
+                .with_identity(identity.clone()),
+        );
+        let positions = Arc::new(ClipboardEventLog::new(lists_log, clipboard_store));
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
         let notification_calendar = Arc::new(HouseholdCalendar::new());
         let directory = Arc::new(TableDirectory::new(database.clone()));
@@ -190,7 +207,11 @@ impl AppState {
         let ring_siblings: Arc<dyn crate::notifications::RingSiblings> = timers.clone();
         notifications.set_ring_siblings(Arc::downgrade(&ring_siblings));
         // Devices push list and timer events through this log, so they reach those tables too.
-        let event_log = Arc::new(TimersEventLog::new(positions.clone(), timers.clone()));
+        // Gallery events are the server's own: a device may not push them.
+        let event_log = Arc::new(TimersEventLog::new(
+            Arc::new(WallpapersEventLog::new(positions.clone())),
+            timers.clone(),
+        ));
         let layouts = LayoutService::new(database.clone())?;
         layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(
@@ -208,6 +229,7 @@ impl AppState {
             .chain(timer_tools(timers.clone()))
             .chain(notification_tools(notifications.clone()))
             .chain(feedback_tools(feedback.clone()))
+            .chain(clipboard_tools(clipboard.clone()))
         {
             gateway.register(tool);
         }
@@ -276,6 +298,16 @@ impl AppState {
             connections.clone(),
         ));
         admin.set_timers(timers.clone());
+        admin.set_clipboard(clipboard.clone());
+        let wallpapers = Arc::new(WallpaperService::new(
+            database.clone(),
+            identity.clone(),
+            settings.clone(),
+            connections.clone(),
+            access_log.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+        ));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
@@ -311,6 +343,7 @@ impl AppState {
             admin,
             access_log,
             admin_logs,
+            wallpapers,
             voice_store,
             wrong_match_log,
             speaker_reports,
@@ -344,6 +377,7 @@ impl AppState {
             connections,
             event_log,
             positions,
+            clipboard,
             timers,
             lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),

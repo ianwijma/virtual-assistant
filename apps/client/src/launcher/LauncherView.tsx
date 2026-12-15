@@ -26,6 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ClipboardLauncherView } from "../clipboard/ClipboardLauncherView";
 import {
   acknowledgeAction,
   sendActed,
@@ -72,6 +73,8 @@ export type LauncherViewProps = {
   onOpenArea: (key: string) => void;
   onOpenSettings: () => void;
   onClose: () => void;
+  /** The view needs the wide window (a list with a preview beside it). */
+  onWideChange?: (wide: boolean) => void;
 };
 
 /** One thing the highlighted row can do. The first one is the main action (Enter). */
@@ -101,6 +104,11 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
     { keys: "Esc", label: "Back" },
   ],
   timers: [{ keys: "Esc", label: "Back" }],
+  clipboard: [
+    { keys: enterHint, label: "Copy" },
+    { keys: ["Ctrl", "K"], label: "More" },
+    { keys: "Esc", label: "Back" },
+  ],
   notification: [
     { keys: ["Ctrl", "D"], label: "Done" },
     { keys: ["Ctrl", "L"], label: "Later" },
@@ -112,6 +120,7 @@ const placeholders: Record<View, string> = {
   home: "Search commands and views",
   notifications: "Search notifications",
   timers: "Search timers",
+  clipboard: "Search what you copied",
   notification: "Search notifications",
 };
 
@@ -162,10 +171,13 @@ export function LauncherView({
   onOpenArea,
   onOpenSettings,
   onClose,
+  onWideChange,
 }: LauncherViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const closedAt = useRef<number | undefined>(undefined);
   const [view, setView] = useState<View>("home");
+  // The clipboard has a preview beside its list: the window widens for it.
+  useEffect(() => onWideChange?.(view === "clipboard"), [view]);
   const [query, setQuery] = useState("");
   const [highlightedId, setHighlightedId] = useState<string | undefined>();
   const [panelOpen, setPanelOpen] = useState(false);
@@ -304,6 +316,7 @@ export function LauncherView({
   // A chip and a tile of the sheet open an area the same way.
   const openAreaKey = (key: string) => {
     if (key === "settings") onOpenSettings();
+    else if (key === "clipboard") showView("clipboard");
     else onOpenArea(key);
   };
 
@@ -621,7 +634,8 @@ export function LauncherView({
       }
       return;
     }
-    if (!inLine) return;
+    // The clipboard view owns the arrow keys and Enter itself.
+    if (!inLine || view === "clipboard") return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const at = flat.findIndex((entry) => entry.row.id === currentId);
@@ -702,6 +716,15 @@ export function LauncherView({
           <p className="type-body text-text-2">This notification is gone.</p>
         )}
       </div>
+    );
+  } else if (view === "clipboard") {
+    body = (
+      <ClipboardLauncherView
+        bridge={bridge}
+        query={query}
+        active={active}
+        onPasted={onClose}
+      />
     );
   } else {
     body = (

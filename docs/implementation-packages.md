@@ -728,7 +728,7 @@ A building thread.
 - Issues go to `ianwijma/virtual-assistant-feedback`; tests use the token on the development machine.
 - Reports and drafts are stored in a database table (suggested: `feedback_reports`), and the attached logs in another (suggested: `feedback_attachments`).
 - Its module.
-- The facts and log lines an app attaches are built by Report a bug from the apps, with its "Report a bug" screen (decision 1585); this package has the seam and the server's own log lines are added later with it.
+- The facts and log lines an app attaches are built by Report a bug from the apps, with its "Report a bug" screen (decision 1616); this package has the seam and the server's own log lines are added later with it.
 
 Owns: `apps/server/src/feedback`, `crates/modules/src/feedback`.
 
@@ -1651,7 +1651,7 @@ Design: [speaker-identification](design/technical/voice/speaker-identification.m
 
 ### Design: voice enrolment screens
 
-A design thread (decision 1582). Runs beside the building threads.
+A design thread (decision 1613). Runs beside the building threads.
 
 - The screens where a person enrols their voice: recording the wake words of the assistants they use, reading the five sentences, and deleting their voice, on the desktop app and the phone app.
 - The open visual questions of these screens.
@@ -1719,19 +1719,21 @@ A building thread.
 - History kept on the device and the server.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
+- Images and files, with their own transfer path, and the history limit sent to the devices.
+- Detecting password-manager copies and recording the source application on the desktop.
+- The assistant's tool that searches the clipboard, asking first through Approvals.
+- The launcher's other actions (pin, send to a device, delete, open, save to a file, copy as plain text) and the notice when an item is sent to the desktop.
 - History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/clipboard.rs`), with the admin messages the clipboard page of Admin pages: features of milestone 3 needs: the retention setting and how much history is kept. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
-- The device side (decision 1583): watching the clipboard on X11, on Wayland through the data-control protocol, and on GNOME through our extension. The GNOME extension's part is a small pull request in Linux glue's folder (`apps/client/gnome-extension`).
-- On Android: sharing to Heem, the "Send clipboard" button in the app's notification, reading the clipboard when the app is opened, and writing an item from another device to the phone's clipboard at once, also in the background, with sensitive items marked.
-- Order of work: the server side and its messages first, then the device side against the real server.
+- The desktop side (decision 1614): watching the clipboard on X11, on Wayland through the data-control protocol, and on GNOME through our extension. The GNOME extension's part is a small pull request in Linux glue's folder (`apps/client/gnome-extension`). The Android behaviour of the clipboard is built by the phone app's packages (decision 1598), not here.
 
-Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`, `apps/client/src-tauri/src/clipboard`, the clipboard's Kotlin package in `apps/client/src-tauri/gen/android`, `crates/protocol/src/clipboard.rs`, `apps/server/src/connection` (the clipboard dispatch only).
+Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`, the clipboard files in `apps/client/src-tauri/src` (`clipboard_watch.rs` and the files beside it), `crates/protocol/src/clipboard.rs`, `apps/server/src/connection` (the clipboard dispatch only).
 
-Needs: S1 Storage and sync, Approvals, Launcher, Device store, Admin backend, Linux glue, Android voice service.
+Needs: S1 Storage and sync, Approvals, Launcher, Device store, Admin backend; the Wayland and GNOME watching also needs Linux glue.
 
-Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; in the launcher with a test server the history shows and an item is pasted; text copied in another application under X11 and under one Wayland desktop shows in the history; and on the emulator an item sent from another device lands in the phone's clipboard.
+Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; in the launcher with a test server the history shows and an item is pasted; and text copied in another application under X11 and under one Wayland desktop shows in the history.
 
 Design: [clipboard](design/technical/server/clipboard.md).
 
@@ -1760,10 +1762,10 @@ Design: [email](design/technical/server/email.md), [approvals](design/technical/
 
 A building thread.
 
-- Galleries, upload and scaled copies.
-- Assigning a wallpaper to a device or person.
-- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1524).
-- Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
+- Galleries and upload; the picture is kept as uploaded (the reading in [wallpapers](design/technical/server/wallpapers.md#open-questions)).
+- Assigning a wallpaper to a device or all household devices.
+- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1537).
+- Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the pictures are files in the data folder.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
 - Its protocol messages in a file of their own (`crates/protocol/src/wallpapers.rs`): the upload, the galleries and their pictures, and the assignment, which the wallpaper page of Admin pages: features of milestone 3 uses, and the wallpaper a device is sent. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
@@ -1772,7 +1774,7 @@ Owns: `crates/core/src/wallpapers`, `apps/server/src/wallpapers`, `crates/protoc
 
 Needs: Settings and audit log, Admin backend.
 
-Done when: A picture uploaded by a test client is scaled, an admin's test client lists the galleries and assigns one, and a test device assigned to its gallery receives it and changes it at the gallery's interval.
+Done when: A picture uploaded by a test client is kept as uploaded (following the reading on wallpaper pictures in the open questions), an admin's test client lists the galleries and assigns one, and a test device assigned to its gallery receives it and changes it at the gallery's interval.
 
 Design: [wallpapers](design/technical/server/wallpapers.md).
 
@@ -1921,13 +1923,13 @@ A building thread.
 - ElevenLabs and Cartesia for the voice.
 - Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
 - The timings of both voices returned with the audio: the time of each character from ElevenLabs, the time of each word from Cartesia.
-- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1588). It follows in a small pull request of its own in the admin panel's Speech page, after the first one, once Admin pages: assistants, AI and speech is merged.
+- The ElevenLabs referral link, marked as a referral link next to it, where the Speech page and the set-up suggest ElevenLabs (decision 1619). It follows after the first pull request, in two small pull requests of their own: one in the admin panel's Speech page, once Admin pages: assistants, AI and speech is merged, and one in the speech pane of the first-run set-up, in S6's folder (`apps/web-admin/src/setup`).
 
-Owns: `crates/voice/src/cloud`, `apps/web-admin/src/pages/speech` (the referral link only).
+Owns: `crates/voice/src/cloud`, `apps/web-admin/src/pages/speech` (the referral link only), `apps/web-admin/src/setup` (the referral link only).
 
 Needs: S8 Speech parts.
 
-Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and against the real server the Speech page shows the ElevenLabs link with its referral mark.
+Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine; and against the real server both the Speech page and the speech pane of the first-run set-up show the ElevenLabs link with its referral mark.
 
 Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md), [development-machine](development-machine.md).
 
@@ -1954,7 +1956,7 @@ A building thread.
 - A copy of the database before an update.
 - The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
-- The notice that an update is ready (decision 1587): a notification to every admin, through Notifications and routing, with the actions Accept and "Skip this version"; skipping sets the ignored version.
+- The notice that an update is ready (decision 1618): a notification to every admin, through Notifications and routing, with the actions Accept and "Skip this version"; skipping sets the ignored version.
 - Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
 - The admin messages the backup page of Admin pages: features of milestone 3 needs: the list of database copies, and the removal settings of the copies, in a file of their own (`crates/protocol/src/update.rs`) with the update's own messages. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
@@ -2001,7 +2003,7 @@ Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design
 
 ### Voice enrolment screens
 
-A building thread (decision 1582). A front-end package: the enrolment messages are built and wired in the server.
+A building thread (decision 1613). A front-end package: the enrolment messages are built and wired in the server.
 
 - The screens drawn and approved in Design: voice enrolment screens: recording the wake words of the assistants the person uses, reading the five sentences, and deleting their voice.
 - Sent with `enrolment.submit` and `enrolment.delete`, answered with `enrolment.done` or `enrolment.refused`. This package writes no protocol or server code.
@@ -2018,7 +2020,7 @@ Design: [speaker-identification](design/technical/voice/speaker-identification.m
 
 ### Launcher: applications
 
-A building thread (decision 1584).
+A building thread (decision 1615).
 
 - An index of the installed applications, read from their desktop entries on Linux, kept on the device in a table of its own in the device store.
 - The index is kept up to date when applications are installed or removed.
@@ -2034,7 +2036,7 @@ Design: [desktop](design/technical/clients/desktop.md), [desktop](design/visual/
 
 ### Report a bug from the apps
 
-A building thread (decision 1585). Backend first: part 1 is the message, part 2 the screen.
+A building thread (decision 1616). Backend first: part 1 is the message, part 2 the screen. Part 2 starts only once part 1 is merged.
 
 - Part 1: a device message that files a report or a suggestion with the person's words, the app's version, platform, device type and its own recent log lines, in a file of its own (`crates/protocol/src/feedback.rs`); the server hands it to Feedback, which adds its own log lines and tells every admin. The connection hands it over through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - Part 2: "Report a bug" and "Suggest a feature" in the settings of the desktop app and the phone app. The screen is drawn first and approved by the owner from a preview, then built against the real server. The person who files a report sees no preview of the issue.
@@ -2042,7 +2044,7 @@ A building thread (decision 1585). Backend first: part 1 is the message, part 2 
 
 Owns: `crates/protocol/src/feedback.rs`, `apps/server/src/feedback` (the device report only), `apps/server/src/connection` (the feedback dispatch only), `packages/screens/src/feedback`.
 
-Needs: Part 1: Feedback, Notifications wired in the server. Part 2 adds: Shared screens in the desktop app, Shared screens on the phone.
+Needs: Part 1: Feedback, Notifications wired in the server. Part 2 adds: part 1 merged, Shared screens in the desktop app, Shared screens on the phone.
 
 Done when: Part 1: in a test against the real server, a test client files a report with its facts and log lines, and every admin gets the notification; the admin's preview holds the app's facts and both sets of log lines. Part 2: on the desktop app and the phone on the emulator with a test server, a person files a bug and a suggestion from the settings, and both reach the admin panel's feedback page.
 
@@ -2050,11 +2052,11 @@ Design: [feedback](design/technical/server/feedback.md), [clients](design/techni
 
 ### Reset and sign out on the clients
 
-A building thread (decision 1586). A front-end package: the server already removes a person's own device (`devices.revoke`).
+A building thread (decision 1617). A front-end package: the server already removes a person's own device (`devices.revoke`).
 
 - The section for dangerous actions at the end of the settings of the desktop app and the phone app, with the danger section component: reset and sign out.
 - A reset asks the server to remove the device with `devices.revoke`, clears what the device holds (its device store and its credential) and returns it to its first-run screen. If home cannot be reached, the device is still cleared and the record stays until an admin removes it.
-- The household tablet gets it too (decision 1595): the same section in its settings, shown to an admin only.
+- The household tablet gets it too (decision 1626): the same section in its settings, shown to an admin only.
 - The voice page gets it with its own package, after the first release.
 
 Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`.
@@ -2067,7 +2069,7 @@ Design: [settings](design/technical/server/settings.md), [clients](design/techni
 
 ### Push-to-talk message
 
-A building thread (decision 1590). Backend first: the message and the server's handling come first, the desktop's part after.
+A building thread (decision 1621). Backend first: the message and the server's handling come first, the desktop's part after.
 
 - The "push-to-talk pressed / released" voice message, in a file of its own (`crates/protocol/src/push_to_talk.rs`), handed over by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - On pressed, the server listens without the wake word; on released, it ends the request.
@@ -2083,11 +2085,11 @@ Design: [desktop](design/technical/clients/desktop.md), [summoning](design/techn
 
 ### Accents of the household and a device
 
-A building thread (decisions 1591, 1594 and 1595). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
+A building thread (decisions 1622, 1625 and 1626). A front-end package: the server already keeps `accent_name` for the household and a device (decision 1250).
 
 - The household's Accent page in the admin panel, with the accent picker and the preview on all four devices.
 - An Accent page in the settings of the desktop app and the phone app, for that device, with the preview of that device only and "Follow the household".
-- The same Accent page in the settings of the household tablet, for an admin only (decision 1595).
+- The same Accent page in the settings of the household tablet, for an admin only (decision 1626).
 - Saved with the save bar, through the settings the server has. Where a write is missing, it is added first in a small backend pull request in the settings module.
 
 Owns: `apps/web-admin/src/pages/household`, `packages/screens/src/accent`.
@@ -2100,23 +2102,24 @@ Design: [web-admin](design/technical/clients/web-admin.md), [colour](design/visu
 
 ### Quiet states in the apps
 
-A building thread (decision 1592).
+A building thread (decision 1623).
 
-- The states every client shows, built from the Quiet states component, in the screens of the desktop app, the phone app and the admin panel: the thin wait line, one sentence where a place is empty, the "Home cannot be reached" bar with the time of the saved copy and Try again, and the "Waiting to send" marks with their count.
+- The states every client shows, built from the Quiet states component, in the screens of the desktop app, the phone app, the household tablet and the admin panel: the thin wait line, one sentence where a place is empty, the "Home cannot be reached" bar with the time of the saved copy and Try again, and the "Waiting to send" marks with their count.
+- On the household tablet the bar runs across the top and the rest of the screen becomes a little smaller, and it shows no count of waiting changes.
 - The admin panel says that home cannot be reached and shows no copy.
 - Small pull requests in the folders of the screens it touches, named in the pull request.
 
 Owns: `packages/screens/src/quiet`.
 
-Needs: Shared screens in the desktop app, Shared screens: lists and timers, Shared screens on the phone, Device store wired in the client, Admin panel on the real server.
+Needs: Shared screens in the desktop app, Shared screens: lists and timers, Shared screens on the phone, Household tablet, Device store wired in the client, Admin panel on the real server.
 
-Done when: With a test server that is stopped and started again: the desktop app and the phone on the emulator show the bar with the time of the saved copy, a change made meanwhile shows "Waiting to send" and is counted, and the bar and the marks go once home is back; an empty list shows its one sentence; and the admin panel says that home cannot be reached.
+Done when: With a test server that is stopped and started again: the desktop app and the phone on the emulator show the bar with the time of the saved copy, a change made meanwhile shows "Waiting to send" and is counted, and the bar and the marks go once home is back; the household tablet on the emulator shows the bar across the top, without a count; an empty list shows its one sentence; and the admin panel says that home cannot be reached.
 
 Design: [clients](design/technical/clients/README.md), [components](design/visual/components.md).
 
 ### Sounds and vibration
 
-A building thread (decision 1593).
+A building thread (decision 1624).
 
 - The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
 - Vibration on the phone, off in a conversation unless switched on.

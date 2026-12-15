@@ -51,7 +51,7 @@ release.
   type and its own recent log lines with the report, and the server adds
   its own recent log lines.
 - **The package "Report a bug from the apps" of stage 5 builds the app's
-  part** (decision 1585): a device message that files a report with the
+  part** (decision 1616): a device message that files a report with the
   app's version, platform, device type and recent log lines, and the
   screen in the settings of the desktop and phone apps, drawn first.
 - **Trimming the preview is saved with the save bar.** An admin removes

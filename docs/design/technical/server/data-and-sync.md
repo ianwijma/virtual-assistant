@@ -151,6 +151,13 @@ are kept for a month by default, see
 days for the clipboard. The household's retention settings are listed in
 [settings](settings.md).
 
+An expired item is deleted and a deletion event is appended, so devices
+drop it. The payload of the original event stays in the server's event
+table, and in the saved log events of each device that received it.
+Erasing old event payloads, on the server and on the devices, comes with a
+later clean-up of the event log for every kind. See
+[clipboard](clipboard.md).
+
 ## Nothing is migrated
 
 The system starts empty. No data is brought over from the earlier voice
@@ -273,3 +280,13 @@ own. See [timers](timers.md).
 - Reading: each subject keeps its state in its own tables, which are the
   store; the event log records each change and carries it to devices,
   written in the same transaction. See "The database" above.
+- How does a clipboard history limit reach the event log and the devices?
+  The design says a limit can be set but not how expiry travels. The
+  Clipboard package deletes the expired, unpinned items on the server and
+  appends a `clipboard.deleted` event for each, so devices and a newly
+  paired desktop drop them. The text of the original `clipboard.copied`
+  event stays in the server's event table, and in the saved log events of
+  each device that received it (the device store's `saved_log_events`).
+  Suggested answer: erasing old event payloads, on the server and on the
+  devices, comes with a later clean-up of the event log for every kind,
+  not in this package.

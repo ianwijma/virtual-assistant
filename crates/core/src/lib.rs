@@ -5,6 +5,7 @@
 
 pub mod approvals;
 pub mod character;
+pub mod clipboard;
 pub mod fakes;
 pub mod figures;
 pub mod layouts;
@@ -14,3 +15,4 @@ pub mod ports;
 pub mod settings;
 pub mod sync;
 pub mod timers;
+pub mod wallpapers;

@@ -1,6 +1,7 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+pub mod clipboard;
 mod delivered_notifications;
 mod figure_packages;
 mod held_screen_layouts;
@@ -107,6 +108,9 @@ pub struct DeviceStore {
     figures_folder: PathBuf,
     /// Where the photos of people are kept: `person_photos`, next to the file.
     person_photos_folder: PathBuf,
+    /// Where the bytes of image and file copies are kept: `clipboard_contents`,
+    /// next to the file.
+    clipboard_contents_folder: PathBuf,
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
     reset_generation: Arc<AtomicU64>,
@@ -157,6 +161,7 @@ impl DeviceStore {
             connection: Arc::new(Mutex::new(connection)),
             figures_folder: path.with_file_name("figures"),
             person_photos_folder: path.with_file_name("person_photos"),
+            clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
         })
     }
@@ -453,6 +458,7 @@ impl SignInStore for DeviceStore {
         transaction.commit().map_err(port_error)?;
         if switched {
             self.remove_person_photo_files();
+            self.remove_clipboard_content_files();
         }
         Ok(())
     }
@@ -470,6 +476,7 @@ impl SignInStore for DeviceStore {
             transaction.commit().map_err(port_error)?;
         }
         self.remove_person_photo_files();
+        self.remove_clipboard_content_files();
         Ok(())
     }
 }
@@ -498,6 +505,13 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         // Private lists belong to the person who signed in.
         "list_items",
         "lists",
+        // The copy history is the person's: pins go before their items.
+        "device_clipboard_applied_positions",
+        "device_clipboard_history_limits",
+        "device_clipboard_local_only_items",
+        "device_clipboard_item_contents",
+        "device_clipboard_item_pins",
+        "device_clipboard_items",
     ] {
         transaction
             .execute(&format!("DELETE FROM {table}"), [])

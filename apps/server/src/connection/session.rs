@@ -12,6 +12,7 @@ use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
+use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -495,10 +496,29 @@ impl Session {
             if accepted {
                 return Ok(());
             }
+            if envelope.kind.starts_with("timers.") {
+                // Under the write lock with the device rechecked, as a push is,
+                // so a revoke cannot land between the check and the write.
+                let stored = {
+                    let Some(_held) = self.lock_writes().await? else {
+                        return Ok(());
+                    };
+                    self.state.timers.command(&actor, &actor.device, &envelope)
+                };
+                if let Some(stored) = stored {
+                    if stored {
+                        self.state.connections.wake_all();
+                    }
+                    return Ok(());
+                }
+            }
             if self.state.admin.handle(&actor, &envelope).await? {
                 return Ok(());
             }
             if self.state.admin_logs.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
+            if self.state.wallpapers.handle(&actor, &envelope).await? {
                 return Ok(());
             }
         }
@@ -507,6 +527,9 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
+                    self.state
+                        .connections
+                        .set_idle_screen(self.connection, self.capabilities.idle_screen);
                     if let Some(principal) = &self.principal {
                         self.state
                             .identity
@@ -558,6 +581,12 @@ impl Session {
                     self.on_sign_in_invite(re, invite)?;
                 }
             }
+            ClipboardSearch::TYPE => {
+                if let Some(Ok(search)) = envelope.decode::<ClipboardSearch>() {
+                    self.on_clipboard_search(re, search);
+                }
+            }
+            ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
@@ -812,6 +841,40 @@ impl Session {
             self.state
                 .speaker_reports
                 .on_wrong_match(&principal.device, self.connection, chip);
+        }
+    }
+
+    /// Search the signed-in person's own copy history.
+    fn on_clipboard_search(&mut self, re: MessageId, search: ClipboardSearch) {
+        let Some(person) = self.principal.as_ref().and_then(|p| p.person.clone()) else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        match self.state.clipboard.search(&person, search) {
+            Ok(found) => self.reply(re, &found),
+            Err(error) => {
+                tracing::warn!("a clipboard search failed: {error}");
+                self.deny(re, "the clipboard cannot be searched");
+            }
+        }
+    }
+
+    /// The signed-in person's other devices, to send a copied item to.
+    fn on_clipboard_send_targets(&mut self, re: MessageId) {
+        let Some((device, Some(person))) = self
+            .principal
+            .as_ref()
+            .map(|p| (p.device.clone(), p.person.clone()))
+        else {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        };
+        match self.state.clipboard.send_targets(&person, &device) {
+            Ok(found) => self.reply(re, &found),
+            Err(error) => {
+                tracing::warn!("the send targets could not be read: {error}");
+                self.deny(re, "the devices cannot be read");
+            }
         }
     }
 
@@ -1075,6 +1138,9 @@ impl Session {
         self.state
             .connections
             .set_device(self.connection, device.clone());
+        self.state
+            .connections
+            .set_idle_screen(self.connection, self.capabilities.idle_screen);
         // The form the device said at sign-in, kept before notifications learn the
         // device is here, so routing already knows it. A failure does not stop the sign-in.
         if let Some(form) = self.device_form

@@ -123,8 +123,8 @@ link is marked as a referral link, next to the link. Only ElevenLabs has
 a programme that the project can use today (verified from documentation
 on 30 November 2026). The package Cloud speech shows the ElevenLabs
 referral link with its mark where the Speech page and the set-up suggest
-ElevenLabs, in a small pull request in the admin panel's Speech page
-(decision 1588).
+ElevenLabs, in two small pull requests: one in the admin panel's Speech
+page and one in the speech pane of the first-run set-up (decision 1619).
 
 ## Verified and assumed
 

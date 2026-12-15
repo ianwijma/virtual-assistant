@@ -127,6 +127,7 @@ stored, at which scope and what it starts as.
 | Line of text on the call | Device | Off | Switched on from the call screen and kept on the device |
 | The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
+| Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key and admin page not yet set. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
@@ -138,7 +139,7 @@ stored, at which scope and what it starts as.
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
 | A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
 | The pinned glance bar | Household, device | None | Set by an admin for each device, and the household can set a default so that it need not be set on each device. See [glance bars](glance-bars.md) |
-| The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
+| The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. A chosen list always gets a bar, after the kinds, when a place is free. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
 | Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. There is no household value. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
 | The household time zone | Household | | Work hours and quiet hours in routing rules use this time. Saved as `household_time_zone`, an IANA name such as `Europe/Amsterdam`; a missing or unknown name means UTC. See [notifications and routing](notifications-and-routing.md) |
@@ -250,6 +251,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Line of text on the call | device | `call_text_line` | switch |
 | The four pinned areas | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
 | The screen the app opens on | device | `opening_screen` | `TEXT`, an area key |
+| Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
 | The long silence that ends a wake-word or typed conversation | household, device | Not yet set | Not yet set |
@@ -381,9 +383,9 @@ reached, the record stays until an admin removes it.
 The package "Reset and sign out on the clients" of stage 5 builds the
 dangerous section, with reset and signing out, in the settings of the
 desktop app and the phone app, with the danger section component and
-`devices.revoke` (decision 1586). The voice page gets it with its own
+`devices.revoke` (decision 1617). The voice page gets it with its own
 package. The same package builds it for the household tablet too, where
-it is for an admin (decision 1595).
+it is for an admin (decision 1626).
 
 ## The audit log
 

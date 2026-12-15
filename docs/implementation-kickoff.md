@@ -364,7 +364,7 @@ Using $delegate, finish only the work package "S8 Speech parts" in docs/implemen
 
 ## Wave 4
 
-17 threads.
+17 threads, and Settings tables, which runs in the Device store thread.
 
 ### S4 Desktop shell
 
@@ -525,7 +525,7 @@ Using $delegate, finish only the work package "Sign-in codes kept" in docs/imple
 
 ## Wave 5
 
-24 threads.
+26 threads.
 
 ### OpenRouter without genai
 
@@ -1072,8 +1072,8 @@ Using $delegate, finish only the work package "Timer commands from a client" in 
 ### Clipboard
 
 Start when: these are merged: S1 Storage and sync, Approvals, Launcher,
-Device store, Admin backend, Linux glue, Android voice service. Part of
-stage 5.
+Device store, Admin backend; the Wayland and GNOME watching also waits
+for Linux glue. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -1109,14 +1109,13 @@ Start when: these are merged: Launcher, Device store. Part of stage 5.
 Using $delegate, finish only the work package "Launcher: applications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Report a bug from the apps
+### Report a bug from the apps, part 1
 
-Start when: part 1: these are merged: Feedback, Notifications wired in
-the server. Part 2 also waits for: Shared screens in the desktop app,
-Shared screens on the phone. Part of stage 5.
+Start when: these are merged: Feedback, Notifications wired in the
+server. Part of stage 5. Part 2 is in wave 10.
 
 ```text
-Using $delegate, finish only the work package "Report a bug from the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+Using $delegate, finish only part 1 of the work package "Report a bug from the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until the "Done when" of part 1 holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Push-to-talk message
@@ -1204,7 +1203,8 @@ Using $delegate, finish only the work package "Shared screens on the phone" in d
 
 ## Wave 10
 
-6 threads.
+6 threads, and part 2 of Report a bug from the apps in the thread of its
+part 1.
 
 ### M2 The joined screens
 
@@ -1233,6 +1233,16 @@ screens in the desktop app, Shared screens on the phone. Part of stage 5.
 Using $delegate, finish only the work package "Voice enrolment screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Report a bug from the apps, part 2
+
+Start when: part 1 of Report a bug from the apps is merged, and these
+are merged: Shared screens in the desktop app, Shared screens on the
+phone. Part of stage 5. No new thread: the thread of part 1 continues.
+
+```text
+Continue with part 2 of the work package "Report a bug from the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Reset and sign out on the clients
 
 Start when: these are merged: Shared screens in the desktop app, Shared
@@ -1255,8 +1265,9 @@ Using $delegate, finish only the work package "Accents of the household and a de
 ### Quiet states in the apps
 
 Start when: these are merged: Shared screens in the desktop app, Shared
-screens: lists and timers, Shared screens on the phone, Device store
-wired in the client, Admin panel on the real server. Part of stage 5.
+screens: lists and timers, Shared screens on the phone, Household
+tablet, Device store wired in the client, Admin panel on the real
+server. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Quiet states in the apps" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
