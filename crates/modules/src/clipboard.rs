@@ -172,6 +172,7 @@ mod tests {
             assistant_modules: AssistantModules::Named(BTreeSet::from(["clipboard".to_string()])),
             guest_assistant: false,
             capabilities: Default::default(),
+            turn_read_outside: false,
         };
         let call = ToolCall {
             id: "call-1".to_string(),

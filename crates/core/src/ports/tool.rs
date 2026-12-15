@@ -50,4 +50,16 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         ctx: &ToolContext,
         args: serde_json::Value,
     ) -> Result<serde_json::Value, PortError>;
+
+    /// The final text of a call, to read back in the approval prompt, for a tool
+    /// that sends something out. `None`: the prompt only names the tool.
+    fn approval_read_back(&self, _ctx: &ToolContext, _args: &serde_json::Value) -> Option<String> {
+        None
+    }
+
+    /// The result holds text from outside the house, such as an email. Reading it
+    /// marks the turn.
+    fn result_comes_from_outside(&self) -> bool {
+        false
+    }
 }

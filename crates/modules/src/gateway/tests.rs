@@ -34,6 +34,7 @@ fn caller(person: Option<&str>, modules: AssistantModules, guest_assistant: bool
         assistant_modules: modules,
         guest_assistant,
         capabilities: Default::default(),
+        turn_read_outside: false,
     }
 }
 

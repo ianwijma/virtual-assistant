@@ -555,6 +555,7 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
         assistant_modules: assistant.modules.clone(),
         guest_assistant: assistant.serves_guests,
         capabilities: from.capabilities.clone(),
+        turn_read_outside: false,
     }
 }
 
