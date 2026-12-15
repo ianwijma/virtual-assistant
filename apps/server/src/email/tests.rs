@@ -169,14 +169,24 @@ async fn an_admin_sets_a_mailbox_and_its_password_never_comes_back() {
     assert_eq!(mailbox["imap_security"], "tls");
     assert_eq!(mailbox["notification_level"], "title");
     assert_eq!(mailbox["has_app_password"], true);
-    let mailbox_id = mailbox["mailbox_id"].as_str().unwrap();
+    let mailbox_id = mailbox["mailbox_id"].as_str().unwrap().to_owned();
     assert_eq!(
-        world.vault.get(&app_password_name(mailbox_id)).as_deref(),
+        world.vault.get(&app_password_name(&mailbox_id)).as_deref(),
         Some(APP_PASSWORD)
     );
     for reply in [saved, listed] {
         assert!(!reply.to_json().unwrap().contains(APP_PASSWORD));
     }
+
+    // Another owner is another mailbox: it needs its own password.
+    let reassigned = EmailMailboxSet {
+        mailbox_id: Some(mailbox_id),
+        owner_person_id: PersonId("ann".into()),
+        app_password: None,
+        ..new_mailbox()
+    };
+    let refused = world.send(&admin, reassigned).await;
+    assert_eq!(refused.kind, "admin.refused");
 }
 
 impl World {
@@ -188,7 +198,6 @@ impl World {
                 EmailMailboxSet {
                     imap_host: "127.0.0.1".into(),
                     imap_port: imap.port,
-                    imap_security: ImapSecurity::None,
                     notification_level: level,
                     ..new_mailbox()
                 },
@@ -281,10 +290,8 @@ async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
             EmailMailboxSet {
                 imap_host: "127.0.0.1".into(),
                 imap_port: imap.port,
-                imap_security: ImapSecurity::None,
                 smtp_host: "127.0.0.1".into(),
                 smtp_port: smtp.port,
-                smtp_security: SmtpSecurity::None,
                 ..new_mailbox()
             },
         )
@@ -306,11 +313,24 @@ async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
         capabilities: Default::default(),
         turn_read_outside: false,
     };
+    let email_id: String = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
     let call = ToolCall {
         id: "call-1".into(),
         name: "email_reply".into(),
+        args: serde_json::json!({ "email_id": email_id, "text": "Noon is fine." }),
+    };
+    // A reply that does not name its email is not sent.
+    let unnamed = ToolCall {
+        id: "call-0".into(),
+        name: "email_reply".into(),
         args: serde_json::json!({ "text": "Noon is fine." }),
     };
+    let outcome = gateway.call_approved(&caller, &unnamed).await;
+    assert!(!matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    assert!(smtp.messages().is_empty());
 
     let read_back = gateway.approval_read_back(&caller, &call).unwrap();
     assert!(read_back.contains("carol@example.com"));
@@ -421,6 +441,7 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
             email_id: "email-1".into(),
             mailbox_id: "mailbox-1".into(),
             imap_uid: 1,
+            uid_validity: 1,
             message_id_header: None,
             from_address: "carol@example.com".into(),
             to_addresses: "bob@example.com".into(),

@@ -6,6 +6,7 @@
 
 mod admin;
 mod login_code;
+mod masked;
 mod read;
 mod reply;
 mod store;
@@ -55,6 +56,20 @@ impl EmailAi for NoEmailAi {
 
     async fn find_login_code(&self, _email_text: &str) -> Option<String> {
         None
+    }
+}
+
+/// Whether the connection to this port is plain. Only the fake servers of the
+/// tests are: a mailbox is always reached encrypted.
+fn is_plain_port(port: u16) -> bool {
+    #[cfg(test)]
+    {
+        testing::is_plain_port(port)
+    }
+    #[cfg(not(test))]
+    {
+        let _ = port;
+        false
     }
 }
 

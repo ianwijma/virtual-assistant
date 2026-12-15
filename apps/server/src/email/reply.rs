@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::store::EmailToReply;
-use super::{EmailService, app_password_name};
+use super::{EmailService, app_password_name, is_plain_port};
 use crate::calendar::mail_date_now;
 
 /// The tools of the email module: read an email and reply to one.
@@ -32,7 +32,7 @@ pub fn email_tools(service: Arc<EmailService>) -> Vec<Arc<dyn Tool>> {
 
 #[derive(Deserialize)]
 struct ReplyArgs {
-    email_id: Option<String>,
+    email_id: String,
     text: String,
 }
 
@@ -59,7 +59,7 @@ impl ReplyTool {
         let target = self
             .service
             .store
-            .email_to_reply(person, args.email_id.as_deref())?
+            .email_to_reply(person, &args.email_id)?
             .ok_or_else(|| PortError::not_found("there is no such email in your mailbox"))?;
         Ok(Reply {
             to: target.from_address.clone(),
@@ -82,10 +82,10 @@ impl Tool for ReplyTool {
             parameters: json!({
                 "type": "object",
                 "properties": {
-                    "email_id": { "type": "string", "description": "The email to reply to. Optional: the newest email." },
+                    "email_id": { "type": "string", "description": "The email to reply to." },
                     "text": { "type": "string", "description": "The text of the reply." }
                 },
-                "required": ["text"]
+                "required": ["email_id", "text"]
             }),
             risk: Risk::Message,
             approval: Some(ApprovalKind::Personal),
@@ -108,15 +108,18 @@ impl Tool for ReplyTool {
         send_reply(mailbox, &password, &reply)
             .await
             .map_err(PortError::unavailable)?;
-        Ok(json!({ "sent_to": reply.to, "subject": reply.subject }))
+        // Nothing from the incoming email or the mail server goes back to the model.
+        Ok(json!({ "sent": true }))
     }
 
     fn approval_read_back(&self, ctx: &ToolContext, args: &serde_json::Value) -> Option<String> {
-        let reply = self.reply(ctx, args).ok()?;
-        Some(format!(
-            "Send to {}, subject {}:\n{}",
-            reply.to, reply.subject, reply.text
-        ))
+        Some(match self.reply(ctx, args) {
+            Ok(reply) => format!(
+                "Send to {}, subject {}:\n{}",
+                reply.to, reply.subject, reply.text
+            ),
+            Err(_) => "Nothing will be sent: there is no such email in your mailbox.".to_owned(),
+        })
     }
 }
 
@@ -155,10 +158,13 @@ async fn send_reply(
     let from: Address = mailbox
         .email_address
         .parse()
-        .map_err(|e| format!("{}: {e}", mailbox.email_address))?;
-    let to: Address = reply.to.parse().map_err(|e| format!("{}: {e}", reply.to))?;
-    let envelope =
-        Envelope::new(Some(from.clone()), vec![to.clone()]).map_err(|e| e.to_string())?;
+        .map_err(|_| "the mailbox address is not valid")?;
+    let to: Address = reply
+        .to
+        .parse()
+        .map_err(|_| "the address to reply to is not valid")?;
+    let envelope = Envelope::new(Some(from.clone()), vec![to.clone()])
+        .map_err(|_| "the address to reply to is not valid")?;
     let mut headers = format!(
         "From: <{from}>\r\nTo: <{to}>\r\nDate: {}\r\nSubject: {}\r\n",
         mail_date_now(),
@@ -175,16 +181,22 @@ async fn send_reply(
          Content-Transfer-Encoding: 8bit\r\n\r\n{body}\r\n"
     );
 
-    let builder = match mailbox.smtp_security {
-        SmtpSecurity::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&mailbox.smtp_host),
-        SmtpSecurity::Starttls => {
-            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&mailbox.smtp_host)
-        }
-        SmtpSecurity::None => Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(
+    let builder = if is_plain_port(mailbox.smtp_port) {
+        // Only the fake server of a test is reached this way.
+        Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(
             &mailbox.smtp_host,
-        )),
+        ))
+    } else {
+        match mailbox.smtp_security {
+            SmtpSecurity::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&mailbox.smtp_host),
+            SmtpSecurity::Starttls => {
+                AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&mailbox.smtp_host)
+            }
+        }
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|_| "could not connect to the mail server")?;
+    // The errors of the mail server are not passed on: their text comes from
+    // outside. (lettre's own `tracing` feature, which logs what it sends, is off.)
     builder
         .port(mailbox.smtp_port)
         .credentials(Credentials::new(
@@ -195,5 +207,11 @@ async fn send_reply(
         .send_raw(&envelope, message.as_bytes())
         .await
         .map(|_| ())
-        .map_err(|e| format!("mail server: {e}"))
+        .map_err(|error| {
+            if error.is_permanent() || error.is_transient() {
+                "the mail server refused to send the reply".to_owned()
+            } else {
+                "could not connect to the mail server".to_owned()
+            }
+        })
 }

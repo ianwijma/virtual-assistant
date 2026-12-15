@@ -80,22 +80,25 @@ impl EmailService {
             return Err(Refusal::reason(AdminRefusedReason::NotFound));
         }
         let is_new = message.mailbox_id.is_none();
+        // Another owner or another account is another mailbox: the old one's
+        // emails and place in the inbox must not carry over, and the old
+        // password is not for the new account.
+        let mut replaced = false;
         let mailbox_id = match &message.mailbox_id {
             Some(mailbox_id) => {
-                if self
-                    .store
-                    .mailbox(mailbox_id)
-                    .map_err(Refusal::failed)?
-                    .is_none()
-                {
+                let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
                     return Err(Refusal::reason(AdminRefusedReason::NotFound));
-                }
+                };
+                replaced = old.owner_person_id != message.owner_person_id
+                    || old.email_address != message.email_address
+                    || old.imap_host != message.imap_host
+                    || old.login_name != message.login_name;
                 mailbox_id.clone()
             }
             None => new_id(),
         };
         let password_name = app_password_name(&mailbox_id);
-        if is_new && message.app_password.is_none() {
+        if (is_new || replaced) && message.app_password.is_none() {
             return Err(Refusal::reason(AdminRefusedReason::InvalidValue));
         }
         if let Some(app_password) = &message.app_password {
@@ -124,6 +127,11 @@ impl EmailService {
                 let _ = self.vault.remove(&password_name);
             }
             return Err(Refusal::failed(error));
+        }
+        if replaced {
+            self.store
+                .clear_mailbox_mail(&mailbox.mailbox_id)
+                .map_err(Refusal::failed)?;
         }
         Ok(())
     }

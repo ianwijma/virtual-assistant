@@ -28,6 +28,7 @@ pub struct NewEmail {
     pub email_id: String,
     pub mailbox_id: String,
     pub imap_uid: u32,
+    pub uid_validity: u32,
     pub message_id_header: Option<String>,
     pub from_address: String,
     pub to_addresses: String,
@@ -199,10 +200,10 @@ impl EmailStore {
     pub fn insert_email(&self, email: &NewEmail) -> Result<bool, PortError> {
         self.db.with(|connection| {
             let inserted = connection.execute(
-                "INSERT OR IGNORE INTO emails (email_id, mailbox_id, imap_uid, \
+                "INSERT OR IGNORE INTO emails (email_id, mailbox_id, imap_uid, uid_validity, \
                  message_id_header, from_address, to_addresses, subject, sent_at, body_text, \
                  attachment_count, received_at) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 VALUES (?1, ?2, ?3, ?12, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     email.email_id,
                     email.mailbox_id,
@@ -215,6 +216,7 @@ impl EmailStore {
                     email.body_text,
                     email.attachment_count,
                     email.received_at.0,
+                    email.uid_validity,
                 ],
             )?;
             Ok(inserted > 0)
@@ -255,13 +257,12 @@ impl EmailStore {
         })
     }
 
-    /// An email of a person's mailboxes to reply to: the one with this id, or
-    /// the newest when no id is given. `None` when there is none, or when the
-    /// email is in someone else's mailbox.
+    /// The email of a person's mailboxes to reply to, with this id. `None` when
+    /// there is none, or when the email is in someone else's mailbox.
     pub fn email_to_reply(
         &self,
         person: &PersonId,
-        email_id: Option<&str>,
+        email_id: &str,
     ) -> Result<Option<EmailToReply>, PortError> {
         self.db.with(|connection| {
             connection
@@ -271,8 +272,7 @@ impl EmailStore {
                      m.login_name, m.notification_level, m.kept_for_days, \
                      e.from_address, e.subject, e.message_id_header \
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
-                     WHERE m.owner_person_id = ?1 AND (?2 IS NULL OR e.email_id = ?2) \
-                     ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT 1",
+                     WHERE m.owner_person_id = ?1 AND e.email_id = ?2",
                     params![person.0, email_id],
                     |row| {
                         Ok(EmailToReply {
@@ -370,6 +370,20 @@ impl EmailStore {
         })
     }
 
+    /// Delete a mailbox's emails and its place in the inbox. For a mailbox that
+    /// is replaced by another account or owner.
+    pub fn clear_mailbox_mail(&self, mailbox_id: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute("DELETE FROM emails WHERE mailbox_id = ?1", [mailbox_id])?;
+            connection.execute(
+                "UPDATE email_mailboxes SET last_seen_uid = NULL, uid_validity = NULL \
+                 WHERE mailbox_id = ?1",
+                [mailbox_id],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Remove a mailbox and, with it, its emails. Returns whether there was one.
     pub fn remove_mailbox(&self, mailbox_id: &str) -> Result<bool, PortError> {
         self.db.with(|connection| {
@@ -411,14 +425,12 @@ fn bad_text(column: usize) -> rusqlite::Error {
 fn imap_security_name(security: ImapSecurity) -> &'static str {
     match security {
         ImapSecurity::Tls => "tls",
-        ImapSecurity::None => "none",
     }
 }
 
 fn parse_imap_security(name: &str) -> Option<ImapSecurity> {
     match name {
         "tls" => Some(ImapSecurity::Tls),
-        "none" => Some(ImapSecurity::None),
         _ => None,
     }
 }
@@ -427,7 +439,6 @@ fn smtp_security_name(security: SmtpSecurity) -> &'static str {
     match security {
         SmtpSecurity::Tls => "tls",
         SmtpSecurity::Starttls => "starttls",
-        SmtpSecurity::None => "none",
     }
 }
 
@@ -435,7 +446,6 @@ fn parse_smtp_security(name: &str) -> Option<SmtpSecurity> {
     match name {
         "tls" => Some(SmtpSecurity::Tls),
         "starttls" => Some(SmtpSecurity::Starttls),
-        "none" => Some(SmtpSecurity::None),
         _ => None,
     }
 }

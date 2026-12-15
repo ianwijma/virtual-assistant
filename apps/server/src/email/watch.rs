@@ -21,9 +21,15 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
+use super::masked::Masked;
 use super::store::{Cursor, NewEmail};
-use super::{EmailService, app_password_name};
+use super::{EmailService, app_password_name, is_plain_port};
 use crate::identity::secrets::new_id;
+
+/// What a failed look says. Fixed words: nothing the mail server wrote.
+const COULD_NOT_CONNECT: &str = "could not connect to the mail server";
+const LOGIN_REFUSED: &str = "the mail server refused the login";
+const SERVER_ERROR: &str = "the mail server gave an error";
 
 /// How long one look at one mailbox may take, connecting included.
 const IMAP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -76,7 +82,10 @@ impl EmailService {
         let mut last_seen_uid = inbox.highest_uid;
         if !fresh {
             for (uid, raw) in inbox.new_emails {
-                match self.keep_and_notify(&mailbox, uid, &raw).await {
+                match self
+                    .keep_and_notify(&mailbox, uid, inbox.uid_validity.unwrap_or(0), &raw)
+                    .await
+                {
                     Ok(true) => noticed += 1,
                     Ok(false) => {}
                     Err(error) => {
@@ -133,6 +142,7 @@ impl EmailService {
         &self,
         mailbox: &MailboxSettings,
         uid: u32,
+        uid_validity: u32,
         raw: &[u8],
     ) -> Result<bool, PortError> {
         let Some(parsed) = parse_email(raw) else {
@@ -144,6 +154,7 @@ impl EmailService {
             email_id: email_id.clone(),
             mailbox_id: mailbox.mailbox_id.clone(),
             imap_uid: uid,
+            uid_validity,
             message_id_header: parsed.message_id_header.clone(),
             from_address: parsed.from_address.clone(),
             to_addresses: parsed.to_addresses.clone(),
@@ -208,21 +219,37 @@ async fn read_inbox(
     password: &str,
     cursor: Cursor,
 ) -> Result<Inbox, PortError> {
+    // The IMAP client only ever sees the placeholder: see `Masked`.
+    let placeholder = format!("heem-password-{}", new_id());
     let address = (mailbox.imap_host.as_str(), mailbox.imap_port);
-    let tcp = TcpStream::connect(address).await.map_err(unavailable)?;
-    match mailbox.imap_security {
-        ImapSecurity::None => {
-            read_inbox_over(Client::new(tcp), &mailbox.login_name, password, cursor).await
-        }
-        ImapSecurity::Tls => {
-            let name = ServerName::try_from(mailbox.imap_host.clone()).map_err(unavailable)?;
-            let tls = TlsConnector::from(tls_config())
-                .connect(name, tcp)
-                .await
-                .map_err(unavailable)?;
-            read_inbox_over(Client::new(tls), &mailbox.login_name, password, cursor).await
-        }
+    let tcp = TcpStream::connect(address)
+        .await
+        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+    if is_plain_port(mailbox.imap_port) {
+        let stream = Masked::new(tcp, &placeholder, password);
+        return read_inbox_over(
+            Client::new(stream),
+            &mailbox.login_name,
+            &placeholder,
+            cursor,
+        )
+        .await;
     }
+    let ImapSecurity::Tls = mailbox.imap_security;
+    let name = ServerName::try_from(mailbox.imap_host.clone())
+        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+    let tls = TlsConnector::from(tls_config())
+        .connect(name, tcp)
+        .await
+        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+    let stream = Masked::new(tls, &placeholder, password);
+    read_inbox_over(
+        Client::new(stream),
+        &mailbox.login_name,
+        &placeholder,
+        cursor,
+    )
+    .await
 }
 
 async fn read_inbox_over<T>(
@@ -234,13 +261,20 @@ async fn read_inbox_over<T>(
 where
     T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
 {
-    // The server's greeting.
-    client.read_response().await.map_err(unavailable)?;
+    // The server's greeting. The errors of the mail server are not passed on:
+    // their text comes from outside, and may echo what was sent.
+    client
+        .read_response()
+        .await
+        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
     let mut session = client
         .login(login_name, password)
         .await
-        .map_err(|(error, _)| unavailable(error))?;
-    let selected = session.select("INBOX").await.map_err(unavailable)?;
+        .map_err(|_| unavailable(LOGIN_REFUSED))?;
+    let selected = session
+        .select("INBOX")
+        .await
+        .map_err(|_| unavailable(SERVER_ERROR))?;
     let uid_validity = selected.uid_validity;
     let fresh = cursor.last_seen_uid.is_none() || cursor.uid_validity != uid_validity;
 
@@ -248,17 +282,17 @@ where
     let highest_uid = if fresh {
         selected
             .uid_next
-            .ok_or_else(|| unavailable("the inbox has no next number"))?
+            .ok_or_else(|| unavailable(SERVER_ERROR))?
             .saturating_sub(1)
     } else {
         let last = cursor.last_seen_uid.unwrap_or(0);
         let fetches: Vec<_> = session
             .uid_fetch(format!("{}:*", last + 1), "(UID BODY.PEEK[])")
             .await
-            .map_err(unavailable)?
+            .map_err(|_| unavailable(SERVER_ERROR))?
             .try_collect()
             .await
-            .map_err(unavailable)?;
+            .map_err(|_| unavailable(SERVER_ERROR))?;
         // `n:*` also answers with the last email when it is lower than `n`.
         for fetch in &fetches {
             if let (Some(uid), Some(body)) = (fetch.uid, fetch.body())

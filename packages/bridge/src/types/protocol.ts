@@ -2915,9 +2915,9 @@ link_token: string, };
 
 export type EmailNotificationLevel = "least" | "title" | "summary";
 
-export type ImapSecurity = "tls" | "none";
+export type ImapSecurity = "tls";
 
-export type SmtpSecurity = "tls" | "starttls" | "none";
+export type SmtpSecurity = "tls" | "starttls";
 
 export type MailboxSettings = { 
 /**

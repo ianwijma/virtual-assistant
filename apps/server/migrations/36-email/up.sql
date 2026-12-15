@@ -11,11 +11,11 @@ CREATE TABLE email_mailboxes (
     -- The server that is read.
     imap_host TEXT NOT NULL,
     imap_port INTEGER NOT NULL,
-    imap_security TEXT NOT NULL CHECK (imap_security IN ('tls', 'none')),
+    imap_security TEXT NOT NULL CHECK (imap_security IN ('tls')),
     -- The server that sends replies.
     smtp_host TEXT NOT NULL,
     smtp_port INTEGER NOT NULL,
-    smtp_security TEXT NOT NULL CHECK (smtp_security IN ('tls', 'starttls', 'none')),
+    smtp_security TEXT NOT NULL CHECK (smtp_security IN ('tls', 'starttls')),
     -- The name to sign in with, on both servers.
     login_name TEXT NOT NULL,
     -- How much of a new email its notification shows.
@@ -39,6 +39,9 @@ CREATE TABLE emails (
     mailbox_id TEXT NOT NULL REFERENCES email_mailboxes (mailbox_id) ON DELETE CASCADE,
     -- The email's number in the inbox.
     imap_uid INTEGER NOT NULL,
+    -- The inbox's number series when it was noticed. A new series starts the
+    -- numbers again, so a number alone does not say which email it is.
+    uid_validity INTEGER NOT NULL,
     -- The Message-ID header. Replies point to it.
     message_id_header TEXT,
     from_address TEXT NOT NULL,
@@ -54,7 +57,7 @@ CREATE TABLE emails (
     received_at INTEGER NOT NULL,
     -- The notification that was posted for it. Null when none was.
     notification_id TEXT,
-    UNIQUE (mailbox_id, imap_uid)
+    UNIQUE (mailbox_id, uid_validity, imap_uid)
 );
 
 CREATE INDEX emails_received_at ON emails (received_at);

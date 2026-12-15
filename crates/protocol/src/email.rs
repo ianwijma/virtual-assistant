@@ -26,10 +26,9 @@ pub enum EmailNotificationLevel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ImapSecurity {
-    /// Encrypted from the start.
+    /// Encrypted from the start. The only way to read a mailbox: the password is
+    /// never sent in the clear.
     Tls,
-    /// Not encrypted.
-    None,
 }
 
 /// How the server connects to send a reply.
@@ -40,8 +39,6 @@ pub enum SmtpSecurity {
     Tls,
     /// Starts plain, then switches to encrypted.
     Starttls,
-    /// Not encrypted.
-    None,
 }
 
 /// A watched mailbox as the admin panel shows it. It has no password.

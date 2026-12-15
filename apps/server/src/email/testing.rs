@@ -9,6 +9,14 @@ use tokio::net::{TcpListener, TcpStream};
 
 const UID_VALIDITY: u32 = 7;
 
+/// The ports of the fake servers. They speak plain, which a real mailbox never does.
+static PLAIN_PORTS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+/// Whether a fake server listens on this port.
+pub fn is_plain_port(port: u16) -> bool {
+    PLAIN_PORTS.lock().unwrap().contains(&port)
+}
+
 /// The inbox the fake server holds.
 #[derive(Default)]
 struct Inbox {
@@ -28,6 +36,7 @@ impl FakeImap {
     pub async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
+        PLAIN_PORTS.lock().unwrap().push(port);
         let inbox = Arc::new(Mutex::new(Inbox::default()));
         let served = inbox.clone();
         tokio::spawn(async move {
@@ -138,6 +147,7 @@ impl FakeSmtp {
     pub async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
+        PLAIN_PORTS.lock().unwrap().push(port);
         let received = Arc::new(Mutex::new(Vec::new()));
         let kept = received.clone();
         tokio::spawn(async move {
