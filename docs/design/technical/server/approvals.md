@@ -14,11 +14,11 @@ Status: draft.
 - **It is shown where the person is.** On a device in a conversation it
   is a card on the stage, see [components](../../visual/components.md).
   It is also an item in Notifications from the moment it is asked.
-- **It stays until it is answered or dismissed.** When the conversation
-  ends or the card closes, the item stays in Notifications under needs
-  attention. A person can answer it there, from any of their devices, or
-  dismiss it. A personal approval that was ignored in a conversation is
-  the exception, see below.
+- **It stays until it is answered, dismissed or runs out.** When the card
+  closes, the item stays in Notifications under needs attention. A person
+  can answer it there, from any of their devices, or dismiss it. One
+  asked in a conversation runs out once the conversation stops; one from
+  background work does not, see below.
 - **There are three kinds, by the matter they are about.** Who may give
   an approval follows the kind:
   1. **A personal matter:** only the person the request is for may
@@ -34,7 +34,7 @@ Status: draft.
   personal matter. The person a personal approval is for may answer it at
   a household device only at the device it was asked on, in a
   conversation with them. Otherwise they answer it only from their own
-  devices. A household or admin approval stays until it is answered.
+  devices.
 
   A household tablet's Overview shows only the household approvals, which
   anyone in the household may answer. A personal approval is not shown
@@ -51,15 +51,15 @@ Status: draft.
   that does not come from a conversation, arrives on the person's own
   devices: their desktop client and their phone. It stays until it is
   answered, and the background work is blocked until then.
-- **A time-sensitive approval can expire.** The work that asks may give
-  a time by which it needs the answer. Without one the approval never
-  expires, and there is no general time. If no answer comes in time, the
-  request is marked as expired. It stays visible as expired in Notifications, in the settled
-  section, so the person knows it was asked and ran out.
-- **An approval is not turned into No by time.** It stays until it is
-  answered, except as the two rules above and below say. While the person
-  keeps talking with the assistant that asked, the assistant reminds
-  them. There are two kinds of reminder, each its own setting of the
+- **An approval from background work does not run out by itself.**
+  Someone accepts or declines it. The work that asks may give a time by
+  which it needs the answer. If no answer comes in that time, the request
+  is marked as expired. It stays visible as expired in Notifications, in
+  the settled section, so the person knows it was asked and ran out.
+- **A request that no assistant asked does not run out either,** such as
+  a new device that waits to join. It waits until an admin answers.
+- **The assistant reminds.** While the person keeps talking with the
+  assistant that asked, the assistant reminds them. There are two kinds of reminder, each its own setting of the
   person, true or false and on by default: `approval_reminder_after_answers`
   and `approval_reminder_on_silence`.
   1. at the end of an answer, every so often and not with every message.
@@ -98,15 +98,15 @@ Status: draft.
   - **The counts are stored** in the table `approval_reminder_counters`
     (`conversation_id`, `answers_since_reminder`, `last_activity_at`), in
     the approvals part's own migrations. They survive a restart.
-- **A personal approval asked in a conversation that is ignored counts
-  silently as No** once the conversation stops. A personal approval is
-  one that only the person the request is for may give. A household or
-  admin approval, and a personal approval from background work, stays.
+- **An approval asked in a conversation runs out once the conversation
+  stops,** whatever its kind. A personal one counts silently as No. A
+  household or admin one is marked as expired and stays visible in the
+  settled section.
 - **A conversation counts as stopped two minutes after its last
   entry.** The two minutes are fixed, not a setting, and no longer tied
   to how long the assistant remembers a conversation. From then on the
-  next request starts a new conversation. This is the moment an ignored
-  personal approval counts as No and the reminders stop.
+  next request starts a new conversation. This is the moment its
+  unanswered approvals run out and the reminders stop.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
@@ -159,4 +159,9 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- Reading: when an approval asked in a conversation runs out (decision
+  1633), a personal one counts silently as No, and a household or admin
+  one is marked as expired and stays visible in the settled part of
+  Notifications. Background work may still give a time of its own by
+  which it needs the answer (decision 580); without one its approval
+  stays.

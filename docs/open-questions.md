@@ -282,6 +282,16 @@ A layout that cannot be drawn (reading):
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
 
+An approval that runs out (reading):
+
+30b. Reading: when an approval asked in a conversation runs out
+    (decision 1633), a personal one counts silently as No, and a
+    household or admin one is marked as expired and stays visible in the
+    settled part of Notifications. Background work may still give a time
+    of its own by which it needs the answer (decision 580); without one
+    its approval stays.
+    (from the check of the decisions for conflicts) [approvals]
+
 ## 1. Now
 
 ## 2. Next

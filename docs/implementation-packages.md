@@ -1764,7 +1764,7 @@ A building thread.
 
 - Galleries and upload; the picture is kept as uploaded (the reading in [wallpapers](design/technical/server/wallpapers.md#open-questions)).
 - Assigning a wallpaper to a device or all household devices.
-- Each picture records the person who added it. A member may add pictures and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1537).
+- Each picture records the person who added it. A member may add pictures where the gallery allows it and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1537).
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the pictures are files in the data folder.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 

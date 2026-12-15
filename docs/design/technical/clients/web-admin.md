@@ -117,8 +117,8 @@ state of the screen, and every visit loads from the server.
   them. A member sees only their own assistants: the household's
   assistants are hidden from a member, and the server refuses a member's
   request for them. A member sees the wallpaper galleries read-only and
-  may add pictures and remove a picture they added themselves, only
-  their own. The server checks in the handler who added the picture and
+  may add pictures where an admin allows it for that gallery, and remove
+  a picture they added themselves, only their own. The server checks in the handler who added the picture and
   refuses a member's change or removal of a gallery or of another
   person's picture; the page shows the remove action only on a member's
   own pictures. A member's own assistant gets its AI provider and model
@@ -439,8 +439,8 @@ there and then.
 
 The speech step of the set-up has no pickers: it shows one fixed line,
 Moonshine and the Piper voice `ljspeech`. On Continue it sends
-`setup.speech` with provider `moonshine` (decision 722; the speech-to-text
-provider is saved in `speech_to_text_provider`, see
+`setup.speech` with `speech_to_text_provider` and
+`text_to_speech_provider`, each `local` (see
 [settings](../server/settings.md)),
 voice `ljspeech` (decision 722), and the language chosen on the welcome
 step.

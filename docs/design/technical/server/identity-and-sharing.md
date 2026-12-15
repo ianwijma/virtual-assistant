@@ -123,7 +123,7 @@ There are two kinds of device:
   admin created: a code or a QR code that can be saved and passed on, for
   example in a group chat. See [pairing](pairing.md). The device does
   nothing until an admin approves it. For each invite the admin can set
-  how many devices it may add and how long it is valid. Both are
+  how many devices it may add, 1 at first, and how long it is valid,
   unlimited unless set. An admin can withdraw an invite at any time.
   The request to join reaches every admin as an approval in
   [Notifications](notifications-and-routing.md).
@@ -298,8 +298,9 @@ The first rules of the permission check:
   [web admin](../clients/web-admin.md#signing-in-and-out)). The server
   also refuses a member the People list, the AI providers, Speech and AI
   command-line tool pages, Feedback and all logs. A member sees the
-  galleries read-only, may add pictures and may remove a picture they
-  added themselves from a wallpaper gallery. A member changes no gallery
+  galleries read-only, may add pictures to a wallpaper gallery for which
+  an admin allows it, and may remove a picture they added themselves. A
+  member changes no gallery
   and no one else's picture.
   A member creates only their own assistants and their own settings,
   with no cap on their own assistants, and no people, household devices,

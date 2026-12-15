@@ -32,7 +32,8 @@ Status: agreed. What the web engine of each platform can do is found out during 
 - **The desktop launcher appears with a very short animation,** of about
   80 ms. It is drawn and takes typing at once; the animation does not
   delay it. See [desktop](../technical/clients/desktop.md).
-- **Sounds and vibration are switched on per device.**
+- **Sounds and vibration are switched on or off per device.** What is on
+  at first is under [sound and vibration](#sound-and-vibration).
 - **Whether the web engine of a platform can grow one thing out of
   another is found out while each client is built.** In WebKitGTK our
   demos do it with `clip-path` and `@property`.
