@@ -78,24 +78,39 @@ struct RunningCall {
 /// the turn.
 enum CallState {
     Held,
-    Started(JoinHandle<ToolOutcome>),
+    Started(AbortOnDrop),
     Finished(ToolOutcome),
 }
 
+/// A started call's task. Dropping it, as when the turn is cancelled, stops the task.
+struct AbortOnDrop(JoinHandle<ToolOutcome>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// Start a tool call on its own task.
-fn start_call(gateway: &Arc<Gateway>, caller: &Caller, call: &ToolCall) -> JoinHandle<ToolOutcome> {
+fn start_call(gateway: &Arc<Gateway>, caller: &Caller, call: &ToolCall) -> AbortOnDrop {
     let gateway = gateway.clone();
     let caller = caller.clone();
     let call = call.clone();
-    tokio::spawn(async move { gateway.call(&caller, &call).await })
+    AbortOnDrop(tokio::spawn(
+        async move { gateway.call(&caller, &call).await },
+    ))
 }
 
 /// The outcome of a call that has been started.
 async fn finished(state: CallState) -> ToolOutcome {
     match state {
-        CallState::Started(handle) => handle.await.unwrap_or_else(|error| ToolOutcome::Failed {
-            reason: format!("the tool did not finish: {error}"),
-        }),
+        CallState::Started(mut task) => {
+            (&mut task.0)
+                .await
+                .unwrap_or_else(|error| ToolOutcome::Failed {
+                    reason: format!("the tool did not finish: {error}"),
+                })
+        }
         CallState::Finished(outcome) => outcome,
         CallState::Held => ToolOutcome::Failed {
             reason: "the tool was not started".to_string(),

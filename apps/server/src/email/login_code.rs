@@ -20,6 +20,36 @@ const CODE_PHRASES: [&str; 10] = [
     "sign-in code",
 ];
 
+/// The phrases that only say "code", whatever kind it is.
+const GENERIC_PHRASES: [&str; 2] = ["code is", "code:"];
+
+/// A word before "code" that says it is not a login code.
+const CODE_QUALIFIERS: [&str; 15] = [
+    "order",
+    "invoice",
+    "booking",
+    "reference",
+    "discount",
+    "promo",
+    "coupon",
+    "gift",
+    "tracking",
+    "postal",
+    "zip",
+    "product",
+    "voucher",
+    "customer",
+    "account",
+];
+
+/// Whether the word right before the end of `before` is a qualifier.
+fn has_qualifier_before(before: &str) -> bool {
+    before
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .rfind(|word| !word.is_empty())
+        .is_some_and(|word| CODE_QUALIFIERS.contains(&word))
+}
+
 /// How many words after a phrase a code may stand.
 const REACH: usize = 5;
 
@@ -47,6 +77,11 @@ fn candidates(text: &str) -> Vec<String> {
     let mut found: Vec<(usize, String)> = Vec::new();
     for phrase in CODE_PHRASES {
         for (at, _) in lower.match_indices(phrase) {
+            // A bare "code" is a login code only without a qualifier before it:
+            // "order code is 123456" is something else, and is left to the AI.
+            if GENERIC_PHRASES.contains(&phrase) && has_qualifier_before(&lower[..at]) {
+                continue;
+            }
             let after = &text[at + phrase.len()..];
             // The digits count only when the phrase labels them directly:
             // any word between that is not a joining word ("order", "date",
