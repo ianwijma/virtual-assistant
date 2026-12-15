@@ -126,21 +126,41 @@ requires Modern Authentication (OAuth2) for IMAP.
   Reading it marks the turn.
 - Which approval does a marked turn ask before a tool that sends a
   message, spends money or touches security?
-  Suggested answer: a personal approval by the person of the turn,
-  unless the tool already asks a stricter kind of its own.
+  Suggested answer: a personal approval by the person of the turn. A
+  tool that asks an admin approval of its own keeps it; a household
+  approval, or none, becomes a personal one.
 - How long does the mark last?
   Suggested answer: the mark is stored with the conversation entry that
-  holds the email's text, and every later turn whose context still holds
-  that entry is marked too, since the model still has the text in front
-  of it.
+  holds the email's text, in the same save, and every later turn whose
+  context still holds that entry is marked too, since the model still
+  has the text in front of it.
 - When an email's kept period ends, is its text also removed from
   conversations in which an assistant read it?
   Suggested answer: yes. The text in the conversation is replaced by "An
   email that is no longer kept."; the mark that the turn read an email
-  stays.
+  stays. The same holds when a mailbox is removed or replaced.
 - Who may read, copy a code from and reply to an email of a household
   mailbox?
   Suggested answer: every person of the household, on their own devices;
   its notifications go to the household, routed by the household source
   rules. A reply still needs the personal approval of the person who
   sends it.
+- Does the reply tool need the email named, or may it reply to the
+  newest email?
+  Suggested answer: it needs the email's id. The approval reads back the
+  address, subject and text for that email, and the same email is used
+  when the reply is sent, so an email that arrives while the approval
+  waits cannot change where the reply goes.
+- Where does a reply go?
+  Suggested answer: to the email's Reply-To address when it has one,
+  otherwise to its From address. The approval shows that address.
+- Which connection security may a mailbox use?
+  Suggested answer: only encrypted connections: IMAP over TLS, and SMTP
+  over TLS or STARTTLS. A plain connection is not offered, because the
+  app password would travel unencrypted.
+- What happens when an admin changes a mailbox's owner, address, IMAP
+  server or login name?
+  Suggested answer: it counts as another mailbox. Its kept emails are
+  deleted (their text leaves conversations too), the inbox is read again
+  from where it stands, and a new app password is required. A change of
+  level, kept period, ports or sending server keeps everything.

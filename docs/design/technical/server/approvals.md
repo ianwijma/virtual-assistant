@@ -159,4 +159,8 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- When a tool that needs an approval has no read-back of its own, what
+  does the approval show?
+  Suggested answer: the tool's name and its arguments as compact JSON,
+  so the destination and the text are visible. A tool can add a plain
+  read-back later, as the email reply tool has.
