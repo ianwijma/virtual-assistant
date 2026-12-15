@@ -99,6 +99,18 @@ impl Gateway {
             .is_some_and(|tool| tool.result_comes_from_outside())
     }
 
+    /// Whether a mark on the turn changes how the named tool is called: it
+    /// sends a message, spends money or touches security. A turn holds such a
+    /// call until it knows whether the calls of the same batch read outside text.
+    pub fn mark_matters(&self, name: &str) -> bool {
+        self.tools.get(name).is_some_and(|tool| {
+            matches!(
+                tool.spec().risk,
+                Risk::Message | Risk::Money | Risk::Security
+            )
+        })
+    }
+
     async fn run(&self, caller: &Caller, call: &ToolCall, approved: bool) -> ToolOutcome {
         let Some(tool) = self.tools.get(&call.name) else {
             return ToolOutcome::Failed {
