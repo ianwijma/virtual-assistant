@@ -149,8 +149,3 @@ Verified from documentation and source code on 30 November 2026:
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- Reading: the approved answer on the device side of the clipboard
-  (decision 1614) also named the Android side for the Clipboard package.
-  Decision 1598 gives the Android behaviour to the phone app's packages,
-  so it is read as giving way to that decision: the Clipboard package
-  builds the desktop side only, and Android has one owner.

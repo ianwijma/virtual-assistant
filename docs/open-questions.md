@@ -283,20 +283,10 @@ Typed turns and reply tags (reading):
 
 A layout that cannot be drawn (reading):
 
-30a. Reading: a device does not keep or announce a server-sent layout
+31. Reading: a device does not keep or announce a server-sent layout
     whose shape is not valid A2UI, and when a kept layout fails to draw,
     the screen falls back to the bundled layout.
     (from A2UI renderer and bundled layouts, review round 1) [a2ui]
-
-The device side of the clipboard (reading):
-
-31. Reading: the approved answer on the device side of the clipboard
-    (decision 1614) also named the Android side for the Clipboard
-    package. Decision 1598 gives the Android behaviour of the clipboard
-    to the phone app's packages, so the answer is read as giving way to
-    it: the Clipboard package builds the desktop side only (X11, Wayland
-    and GNOME), and Android has one owner.
-    (from Sol's review of pull request 456) [clipboard]
 
 ## 1. Now
 
