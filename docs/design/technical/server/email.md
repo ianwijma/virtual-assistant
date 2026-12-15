@@ -133,3 +133,14 @@ requires Modern Authentication (OAuth2) for IMAP.
   holds the email's text, and every later turn whose context still holds
   that entry is marked too, since the model still has the text in front
   of it.
+- When an email's kept period ends, is its text also removed from
+  conversations in which an assistant read it?
+  Suggested answer: yes. The text in the conversation is replaced by "An
+  email that is no longer kept."; the mark that the turn read an email
+  stays.
+- Who may read, copy a code from and reply to an email of a household
+  mailbox?
+  Suggested answer: every person of the household, on their own devices;
+  its notifications go to the household, routed by the household source
+  rules. A reply still needs the personal approval of the person who
+  sends it.
