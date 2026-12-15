@@ -272,6 +272,7 @@ impl AppState {
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
         conversations.set_approval_asker(approvals.clone());
+        conversations.set_entry_marks(email.entry_marks());
         conversations.set_reminder_hook(Arc::new(ApprovalReminders::new(
             database.clone(),
             approvals.clone(),
