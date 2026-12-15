@@ -74,9 +74,10 @@ fn is_plain_port(port: u16) -> bool {
     }
 }
 
-/// The vault name of a mailbox's app password.
-pub fn app_password_name(mailbox_id: &str) -> String {
-    format!("email.mailbox.{mailbox_id}.app_password")
+/// The vault name of a mailbox's app password. It holds the generation, so the
+/// password of a replaced mailbox is never read for the new one.
+pub fn app_password_name(mailbox_id: &str, generation: i64) -> String {
+    format!("email.mailbox.{mailbox_id}.{generation}.app_password")
 }
 
 /// The mailboxes, and what is done with the emails that come to them.

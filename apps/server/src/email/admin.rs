@@ -53,14 +53,18 @@ impl EmailService {
 
     /// Every mailbox, with whether its password is stored.
     fn mailboxes(&self) -> Result<Vec<MailboxSettings>, Refusal> {
-        let mut mailboxes = self.store.mailboxes().map_err(Refusal::failed)?;
-        for mailbox in &mut mailboxes {
-            mailbox.has_app_password = self
-                .vault
-                .get(&app_password_name(&mailbox.mailbox_id))
-                .is_some();
-        }
-        Ok(mailboxes)
+        let stored = self.store.mailboxes().map_err(Refusal::failed)?;
+        Ok(stored
+            .into_iter()
+            .map(|stored| {
+                let mut mailbox = stored.settings;
+                mailbox.has_app_password = self
+                    .vault
+                    .get(&app_password_name(&mailbox.mailbox_id, stored.generation))
+                    .is_some();
+                mailbox
+            })
+            .collect())
     }
 
     fn set_mailbox(&self, message: EmailMailboxSet) -> Result<(), Refusal> {
@@ -89,12 +93,15 @@ impl EmailService {
         // emails and place in the inbox must not carry over, and the old
         // password is not for the new account.
         let mut replaced = false;
+        let mut old_generation = 1;
         let mut kept_for_days = message.kept_for_days.unwrap_or(DEFAULT_KEPT_FOR_DAYS);
         let mailbox_id = match &message.mailbox_id {
             Some(mailbox_id) => {
                 let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
                     return Err(Refusal::reason(AdminRefusedReason::NotFound));
                 };
+                old_generation = old.generation;
+                let old = old.settings;
                 replaced = old.owner != message.owner
                     || old.email_address != message.email_address
                     || old.imap_host != message.imap_host
@@ -104,7 +111,14 @@ impl EmailService {
             }
             None => new_id(),
         };
-        let password_name = app_password_name(&mailbox_id);
+        // A replacement keeps its password under the next generation's name,
+        // written before anything else changes.
+        let generation = if replaced {
+            old_generation + 1
+        } else {
+            old_generation
+        };
+        let password_name = app_password_name(&mailbox_id, generation);
         if (is_new || replaced) && message.app_password.is_none() {
             return Err(Refusal::reason(AdminRefusedReason::InvalidValue));
         }
@@ -128,22 +142,32 @@ impl EmailService {
             kept_for_days,
             has_app_password: true,
         };
-        if let Err(error) = self.store.save_mailbox(&mailbox, self.clock.now()) {
-            if is_new {
+        let saved = if replaced {
+            self.store.replace_mailbox(&mailbox)
+        } else {
+            self.store.save_mailbox(&mailbox, self.clock.now())
+        };
+        if let Err(error) = saved {
+            if is_new || replaced {
                 // Nothing keeps the password of a mailbox that was not saved.
                 let _ = self.vault.remove(&password_name);
             }
             return Err(Refusal::failed(error));
         }
-        if replaced {
-            self.store
-                .clear_mailbox_mail(&mailbox.mailbox_id)
-                .map_err(Refusal::failed)?;
+        if replaced
+            && let Err(error) = self
+                .vault
+                .remove(&app_password_name(&mailbox.mailbox_id, old_generation))
+        {
+            tracing::warn!("cannot remove the old app password: {error}");
         }
         Ok(())
     }
 
     fn remove_mailbox(&self, mailbox_id: &str) -> Result<(), Refusal> {
+        let Some(old) = self.store.mailbox(mailbox_id).map_err(Refusal::failed)? else {
+            return Err(Refusal::reason(AdminRefusedReason::NotFound));
+        };
         if !self
             .store
             .remove_mailbox(mailbox_id)
@@ -152,7 +176,7 @@ impl EmailService {
             return Err(Refusal::reason(AdminRefusedReason::NotFound));
         }
         self.vault
-            .remove(&app_password_name(mailbox_id))
+            .remove(&app_password_name(mailbox_id, old.generation))
             .map_err(Refusal::failed)?;
         Ok(())
     }

@@ -76,7 +76,7 @@ async fn serve(stream: TcpStream, inbox: Arc<Mutex<Inbox>>) {
             "CAPABILITY" => format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n"),
             "LOGIN" => format!("{tag} OK LOGIN done\r\n"),
             "SELECT" => select(&tag, &inbox),
-            "UID" => uid_fetch(&tag, &rest, &inbox),
+            "UID" => uid_command(&tag, &rest, &inbox),
             "LOGOUT" => {
                 let _ = write
                     .write_all(format!("* BYE\r\n{tag} OK done\r\n").as_bytes())
@@ -101,27 +101,49 @@ fn select(tag: &str, inbox: &Mutex<Inbox>) -> String {
     )
 }
 
-/// `UID FETCH <from>:* ...`. Like a real server, the last email answers when
-/// it is lower than `from`.
-fn uid_fetch(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
+/// Whether a number is in a set like `3`, `3:7` or `2,5:6`.
+fn in_set(set: &str, uid: u32) -> bool {
+    set.split(',').any(|part| match part.split_once(':') {
+        Some((from, to)) => {
+            from.parse::<u32>().is_ok_and(|from| from <= uid)
+                && to.parse::<u32>().is_ok_and(|to| uid <= to)
+        }
+        None => part.parse::<u32>().is_ok_and(|number| number == uid),
+    })
+}
+
+/// `UID SEARCH UID <set>` and `UID FETCH <set> ...`.
+fn uid_command(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    match words
+        .first()
+        .map(|word| word.to_ascii_uppercase())
+        .as_deref()
+    {
+        Some("SEARCH") => {
+            let inbox = inbox.lock().unwrap();
+            let set = words.get(2).copied().unwrap_or_default();
+            let found: Vec<String> = inbox
+                .emails
+                .iter()
+                .filter(|(uid, _)| in_set(set, *uid))
+                .map(|(uid, _)| uid.to_string())
+                .collect();
+            format!("* SEARCH {}\r\n{tag} OK done\r\n", found.join(" "))
+        }
+        _ => uid_fetch(tag, words.get(1).copied().unwrap_or_default(), inbox),
+    }
+}
+
+/// `UID FETCH <set> ...`: the emails whose number is in the set.
+fn uid_fetch(tag: &str, set: &str, inbox: &Mutex<Inbox>) -> String {
     let inbox = inbox.lock().unwrap();
-    let from: u32 = rest
-        .split_whitespace()
-        .nth(1)
-        .and_then(|range| range.split(':').next())
-        .and_then(|from| from.parse().ok())
-        .unwrap_or(1);
-    let mut answered: Vec<_> = inbox
+    let answered: Vec<_> = inbox
         .emails
         .iter()
         .enumerate()
-        .filter(|(_, (uid, _))| *uid >= from)
+        .filter(|(_, (uid, _))| in_set(set, *uid))
         .collect();
-    if answered.is_empty()
-        && let Some(last) = inbox.emails.len().checked_sub(1)
-    {
-        answered.push((last, &inbox.emails[last]));
-    }
     let mut reply = String::new();
     for (at, (uid, text)) in answered {
         reply.push_str(&format!(

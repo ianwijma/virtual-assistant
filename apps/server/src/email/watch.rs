@@ -4,15 +4,17 @@
 //! how far the inbox goes, so the emails that were already there do not each
 //! make a notification.
 
+use std::collections::HashMap;
 use std::fmt::{Debug, Display};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use async_imap::Client;
+use async_imap::{Client, Session};
 use futures::TryStreamExt;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::email::{EmailNotificationLevel, ImapSecurity, MailboxOwner, MailboxSettings};
 use heem_protocol::ids::{PersonId, Timestamp};
+use heem_protocol::notifications::{NotificationId, NotificationOwner};
 use mail_parser::MessageParser;
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
@@ -36,6 +38,12 @@ const EMAIL_SOURCE: &str = "email";
 
 /// How long one look at one mailbox may take, connecting included.
 const IMAP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long signing out may take. It runs apart from the look: its result is not needed.
+const LOGOUT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The most new emails one look fetches. A backlog is read over several looks.
+const CATCH_UP_BATCH: usize = 25;
 
 /// What one look at an inbox found.
 struct Inbox {
@@ -61,22 +69,30 @@ struct ParsedEmail {
 }
 
 impl EmailService {
-    /// Look at a mailbox once. Returns how many new emails were noticed. The
+    /// Look at a mailbox once. Returns how many notifications were posted. The
     /// first look, and a look at an inbox whose numbers started again, notify
-    /// nothing.
+    /// nothing. The notifications that are still to post are posted whatever
+    /// the mail server did: an outage does not hold them back.
     pub async fn check_mailbox(&self, mailbox_id: &str) -> Result<usize, PortError> {
-        let mailbox = self
+        let looked = self.look_at_mailbox(mailbox_id).await;
+        let posted = self.notify_unnotified(mailbox_id).await;
+        looked?;
+        posted
+    }
+
+    /// Keep the new emails of a mailbox and move its place in the inbox. All
+    /// of it works from one snapshot of the mailbox: when the mailbox is
+    /// replaced meanwhile, nothing is stored.
+    async fn look_at_mailbox(&self, mailbox_id: &str) -> Result<(), PortError> {
+        let stored = self
             .store
             .mailbox(mailbox_id)?
             .ok_or_else(|| PortError::new(PortErrorKind::NotFound, "no such mailbox"))?;
+        let (mailbox, generation, cursor) = (stored.settings, stored.generation, stored.cursor);
         let password = self
             .vault
-            .get(&app_password_name(mailbox_id))
+            .get(&app_password_name(mailbox_id, generation))
             .ok_or_else(|| PortError::new(PortErrorKind::Refused, "the mailbox has no password"))?;
-        let cursor = self.store.cursor(mailbox_id)?.unwrap_or(Cursor {
-            last_seen_uid: None,
-            uid_validity: None,
-        });
         let inbox = timeout(IMAP_TIMEOUT, read_inbox(&mailbox, &password, cursor))
             .await
             .map_err(|_| unavailable("the mail server took too long"))??;
@@ -85,7 +101,13 @@ impl EmailService {
         let mut last_seen_uid = inbox.highest_uid;
         if !fresh {
             for (uid, raw) in inbox.new_emails {
-                match self.keep_email(&mailbox, uid, inbox.uid_validity.unwrap_or(0), &raw) {
+                match self.keep_email(
+                    &mailbox,
+                    generation,
+                    uid,
+                    inbox.uid_validity.unwrap_or(0),
+                    &raw,
+                ) {
                     Ok(()) => {}
                     Err(error) => {
                         // Stop here: the next look starts again at this email.
@@ -96,16 +118,18 @@ impl EmailService {
                 }
             }
         }
-        self.store.set_cursor(
+        let moved = self.store.set_cursor(
             mailbox_id,
+            generation,
             Cursor {
                 last_seen_uid: Some(last_seen_uid),
                 uid_validity: inbox.uid_validity,
             },
         )?;
-        // After the emails are kept, so a restart in between loses no
-        // notification: an email with none is posted on the next look.
-        self.notify_unnotified(&mailbox).await
+        if !moved {
+            tracing::info!("mailbox {mailbox_id} was replaced during a look: nothing stored");
+        }
+        Ok(())
     }
 
     /// Delete the emails older than their mailbox keeps them. Returns how many.
@@ -119,12 +143,12 @@ impl EmailService {
         loop {
             match self.store.mailboxes() {
                 Ok(mailboxes) => {
-                    for mailbox in mailboxes {
-                        if let Err(error) = self.check_mailbox(&mailbox.mailbox_id).await {
-                            tracing::warn!(
-                                "cannot check mailbox {}: {error:?}",
-                                mailbox.mailbox_id
-                            );
+                    for stored in mailboxes {
+                        let mailbox_id = stored.settings.mailbox_id;
+                        // Also posts the notifications that are still to post,
+                        // whatever the mail server answered.
+                        if let Err(error) = self.check_mailbox(&mailbox_id).await {
+                            tracing::warn!("cannot check mailbox {mailbox_id}: {error:?}");
                         }
                     }
                 }
@@ -142,6 +166,7 @@ impl EmailService {
     fn keep_email(
         &self,
         mailbox: &MailboxSettings,
+        generation: i64,
         uid: u32,
         uid_validity: u32,
         raw: &[u8],
@@ -150,58 +175,80 @@ impl EmailService {
             tracing::warn!("cannot read email {uid} of mailbox {}", mailbox.mailbox_id);
             return Ok(());
         };
-        self.store.insert_email(&NewEmail {
-            email_id: new_id(),
-            mailbox_id: mailbox.mailbox_id.clone(),
-            imap_uid: uid,
-            uid_validity,
-            message_id_header: parsed.message_id_header,
-            from_address: parsed.from_address,
-            from_display: parsed.from_display,
-            reply_address: parsed.reply_address,
-            to_addresses: parsed.to_addresses,
-            subject: parsed.subject,
-            sent_at: parsed.sent_at,
-            body_text: parsed.body_text,
-            attachment_count: parsed.attachment_count,
-            received_at: self.clock.now(),
-        })?;
+        self.store.insert_email(
+            &NewEmail {
+                email_id: new_id(),
+                notification_id: new_id(),
+                mailbox_id: mailbox.mailbox_id.clone(),
+                imap_uid: uid,
+                uid_validity,
+                message_id_header: parsed.message_id_header,
+                from_address: parsed.from_address,
+                from_display: parsed.from_display,
+                reply_address: parsed.reply_address,
+                to_addresses: parsed.to_addresses,
+                subject: parsed.subject,
+                sent_at: parsed.sent_at,
+                body_text: parsed.body_text,
+                attachment_count: parsed.attachment_count,
+                received_at: self.clock.now(),
+            },
+            generation,
+        )?;
         Ok(())
     }
 
-    /// Post the notification of every email of a mailbox that has none. Returns
-    /// how many were posted.
-    async fn notify_unnotified(&self, mailbox: &MailboxSettings) -> Result<usize, PortError> {
-        let pending = self.store.unnotified_emails(&mailbox.mailbox_id)?;
+    /// Post the notification of every email of a mailbox that is not saved as
+    /// posted yet. Returns how many were posted. An email carries its
+    /// notification id from the start, and posting an id twice changes
+    /// nothing, so a retry after a failure is safe.
+    async fn notify_unnotified(&self, mailbox_id: &str) -> Result<usize, PortError> {
+        let Some(stored) = self.store.mailbox(mailbox_id)? else {
+            return Ok(0);
+        };
+        let (mailbox, generation) = (stored.settings, stored.generation);
+        let pending = self.store.unnotified_emails(mailbox_id)?;
+        let owner = match &mailbox.owner {
+            MailboxOwner::Person { person_id } => NotificationOwner::Person {
+                person: person_id.clone(),
+            },
+            MailboxOwner::Household => NotificationOwner::Household,
+        };
         let mut posted = 0;
         for email in pending {
-            let (title, body) = self.notification_text(mailbox, &email).await;
-            let notification_id = match &mailbox.owner {
-                MailboxOwner::Person { person_id } => self.notifications.post_to_person_from(
-                    person_id.clone(),
-                    EMAIL_SOURCE,
-                    &title,
-                    &body,
-                ),
-                MailboxOwner::Household => {
-                    self.notifications
-                        .post_to_household(EMAIL_SOURCE, &title, &body)
-                }
-            };
+            let (title, body) = self.notification_text(&mailbox, &email).await;
+            // The mailbox may have been replaced while the text was made.
+            if !self.store.generation_is_current(mailbox_id, generation)? {
+                break;
+            }
+            self.notifications.post_email(
+                NotificationId(email.notification_id.clone()),
+                owner.clone(),
+                EMAIL_SOURCE,
+                &title,
+                &body,
+            )?;
             self.store
-                .set_email_notification(&email.email_id, &notification_id.0)?;
+                .set_email_notified(&email.email_id, self.clock.now())?;
             posted += 1;
         }
         Ok(posted)
     }
 
-    /// The title and the text of the notification, by the mailbox's level.
+    /// The title and the text of the notification, by the mailbox's level. A
+    /// household mailbox always gets the least: its notification can reach a
+    /// device that is shared. The email itself is opened from the notification
+    /// on a person's own device.
     async fn notification_text(
         &self,
         mailbox: &MailboxSettings,
         email: &UnnotifiedEmail,
     ) -> (String, String) {
-        match mailbox.notification_level {
+        let level = match mailbox.owner {
+            MailboxOwner::Person { .. } => mailbox.notification_level,
+            MailboxOwner::Household => EmailNotificationLevel::Least,
+        };
+        match level {
             EmailNotificationLevel::Least => {
                 let name = match &mailbox.owner {
                     MailboxOwner::Person { person_id } => self.person_name(person_id),
@@ -281,7 +328,7 @@ async fn read_inbox_over<T>(
     cursor: Cursor,
 ) -> Result<Inbox, PortError>
 where
-    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send + 'static,
 {
     // The server's greeting. The errors of the mail server are not passed on:
     // their text comes from outside, and may echo what was sent.
@@ -300,39 +347,101 @@ where
     let uid_validity = selected.uid_validity;
     let fresh = cursor.last_seen_uid.is_none() || cursor.uid_validity != uid_validity;
 
-    let mut new_emails = Vec::new();
-    let highest_uid = if fresh {
-        selected
-            .uid_next
-            .ok_or_else(|| unavailable(SERVER_ERROR))?
-            .saturating_sub(1)
+    let highest_possible = selected
+        .uid_next
+        .ok_or_else(|| unavailable(SERVER_ERROR))?
+        .saturating_sub(1);
+    let (new_emails, highest_uid) = if fresh {
+        (Vec::new(), highest_possible)
     } else {
         let last = cursor.last_seen_uid.unwrap_or(0);
-        let fetches: Vec<_> = session
-            .uid_fetch(format!("{}:*", last + 1), "(UID BODY.PEEK[])")
-            .await
-            .map_err(|_| unavailable(SERVER_ERROR))?
-            .try_collect()
-            .await
-            .map_err(|_| unavailable(SERVER_ERROR))?;
-        // `n:*` also answers with the last email when it is lower than `n`.
-        for fetch in &fetches {
-            if let (Some(uid), Some(body)) = (fetch.uid, fetch.body())
-                && uid > last
-            {
-                new_emails.push((uid, body.to_vec()));
-            }
-        }
-        new_emails.sort_by_key(|(uid, _)| *uid);
-        new_emails.last().map_or(last, |(uid, _)| *uid)
+        catch_up(&mut session, last, highest_possible).await?
     };
-    // Signing out is politeness: the look is done either way.
-    let _ = session.logout().await;
+    // Signing out is politeness: it runs apart, so a server that does not
+    // answer cannot take the emails of this look with it.
+    tokio::spawn(async move {
+        let _ = timeout(LOGOUT_TIMEOUT, session.logout()).await;
+    });
     Ok(Inbox {
         uid_validity,
         highest_uid,
         new_emails,
     })
+}
+
+/// The new emails above `last`, up to `upper` (the highest number the inbox
+/// has given out), at most one batch. Returns them with the highest number
+/// that is dealt with: kept, or gone from the inbox. The numbers are dealt with
+/// in order, so the place in the inbox never jumps over an email that is still
+/// there.
+async fn catch_up<T>(
+    session: &mut Session<T>,
+    last: u32,
+    upper: u32,
+) -> Result<(Vec<(u32, Vec<u8>)>, u32), PortError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
+    if last >= upper {
+        return Ok((Vec::new(), last));
+    }
+    // Ask which numbers exist, with a real upper bound, and fetch only a batch.
+    let mut asked: Vec<u32> = session
+        .uid_search(format!("UID {}:{upper}", last + 1))
+        .await
+        .map_err(|_| unavailable(SERVER_ERROR))?
+        .into_iter()
+        .filter(|uid| *uid > last && *uid <= upper)
+        .collect();
+    asked.sort_unstable();
+    let whole = asked.len() <= CATCH_UP_BATCH;
+    asked.truncate(CATCH_UP_BATCH);
+    let Some(&highest_asked) = asked.last() else {
+        // Nothing is there: every number up to `upper` was removed.
+        return Ok((Vec::new(), upper));
+    };
+    let set = asked
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let fetches: Vec<_> = session
+        .uid_fetch(set, "(UID BODY.PEEK[])")
+        .await
+        .map_err(|_| unavailable(SERVER_ERROR))?
+        .try_collect()
+        .await
+        .map_err(|_| unavailable(SERVER_ERROR))?;
+    let mut bodies: HashMap<u32, Vec<u8>> = fetches
+        .iter()
+        .filter_map(|fetch| Some((fetch.uid?, fetch.body()?.to_vec())))
+        .collect();
+
+    let mut new_emails = Vec::new();
+    let mut dealt_with = last;
+    for uid in asked {
+        match bodies.remove(&uid) {
+            Some(body) => new_emails.push((uid, body)),
+            None => {
+                // Asked and not returned: gone since, or the answer was cut
+                // short. Only a number the inbox no longer has is passed over.
+                let still_there = session
+                    .uid_search(format!("UID {uid}"))
+                    .await
+                    .map(|found| !found.is_empty())
+                    .unwrap_or(true);
+                if still_there {
+                    break;
+                }
+            }
+        }
+        dealt_with = uid;
+    }
+    if whole && dealt_with == highest_asked {
+        // Every number above it, up to `upper`, was removed.
+        dealt_with = upper;
+    }
+    Ok((new_emails, dealt_with))
 }
 
 fn parse_email(raw: &[u8]) -> Option<ParsedEmail> {

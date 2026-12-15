@@ -28,7 +28,11 @@ CREATE TABLE email_mailboxes (
     -- The inbox's number series. When it changes, the numbers start again.
     uid_validity INTEGER,
     -- When it was added, in milliseconds since 1970.
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    -- Goes up by one when the mailbox is replaced by another account or owner.
+    -- The app password is in the vault under a name that holds it, and the
+    -- watch writes only while the number is the one it read.
+    generation INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX email_mailboxes_owner ON email_mailboxes (owner_person_id);
@@ -59,9 +63,12 @@ CREATE TABLE emails (
     attachment_count INTEGER NOT NULL,
     -- When the server noticed it, in milliseconds since 1970.
     received_at INTEGER NOT NULL,
-    -- The notification that was posted for it. Null until one is: the watch
-    -- posts it again on its next look.
-    notification_id TEXT,
+    -- The id of the notification for it, made when the email is kept. Posting
+    -- it again with this id changes nothing.
+    notification_id TEXT NOT NULL,
+    -- When that notification was saved, in milliseconds since 1970. Null until
+    -- it is: the watch posts it again on its next look.
+    notified_at INTEGER,
     UNIQUE (mailbox_id, uid_validity, imap_uid)
 );
 

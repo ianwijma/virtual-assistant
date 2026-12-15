@@ -100,11 +100,20 @@ impl Tool for ReplyTool {
     ) -> Result<serde_json::Value, PortError> {
         let reply = self.reply(ctx, &args)?;
         let mailbox = &reply.target.mailbox;
+        let generation = reply.target.generation;
         let password = self
             .service
             .vault
-            .get(&app_password_name(&mailbox.mailbox_id))
+            .get(&app_password_name(&mailbox.mailbox_id, generation))
             .ok_or_else(|| PortError::unavailable("the mailbox has no app password"))?;
+        // The mailbox may have been replaced since the reply was read.
+        if !self
+            .service
+            .store
+            .generation_is_current(&mailbox.mailbox_id, generation)?
+        {
+            return Err(PortError::unavailable("the mailbox was replaced"));
+        }
         send_reply(mailbox, &password, &reply)
             .await
             .map_err(PortError::unavailable)?;

@@ -25,9 +25,21 @@ pub struct Cursor {
     pub uid_validity: Option<u32>,
 }
 
+/// A mailbox as one look at the table found it: its settings, how far the
+/// watch has read it, and its generation. The watch and a reply work from one
+/// of these, so they never mix the settings of one account with another's.
+pub struct StoredMailbox {
+    pub settings: MailboxSettings,
+    /// Goes up when the mailbox is replaced by another account or owner.
+    pub generation: i64,
+    pub cursor: Cursor,
+}
+
 /// A new email, as it is kept.
 pub struct NewEmail {
     pub email_id: String,
+    /// The id of the notification that will be posted for it.
+    pub notification_id: String,
     pub mailbox_id: String,
     pub imap_uid: u32,
     pub uid_validity: u32,
@@ -46,6 +58,7 @@ pub struct NewEmail {
 /// An email that was kept and has no notification yet.
 pub struct UnnotifiedEmail {
     pub email_id: String,
+    pub notification_id: String,
     pub from_display: String,
     pub subject: String,
     pub body_text: String,
@@ -76,6 +89,8 @@ impl EmailOfNotification {
 /// The email a reply answers, with the mailbox it came to.
 pub struct EmailToReply {
     pub mailbox: MailboxSettings,
+    /// The mailbox's generation when this was read.
+    pub generation: i64,
     /// Where the reply goes.
     pub reply_address: String,
     pub subject: String,
@@ -99,7 +114,7 @@ pub(crate) const GONE_TEXT: &str = "An email that is no longer kept.";
 
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
-    kept_for_days";
+    kept_for_days, generation, last_seen_uid, uid_validity";
 
 impl EmailStore {
     /// A store over the database.
@@ -109,27 +124,43 @@ impl EmailStore {
 
     /// Every mailbox, in the order they were added. `has_app_password` is false:
     /// the vault knows, not the table.
-    pub fn mailboxes(&self) -> Result<Vec<MailboxSettings>, PortError> {
+    pub fn mailboxes(&self) -> Result<Vec<StoredMailbox>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(&format!(
                 "SELECT {MAILBOX_COLUMNS} FROM email_mailboxes ORDER BY created_at, mailbox_id"
             ))?;
             statement
-                .query_map([], read_mailbox)?
+                .query_map([], read_stored_mailbox)?
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 
     /// One mailbox, or none.
-    pub fn mailbox(&self, mailbox_id: &str) -> Result<Option<MailboxSettings>, PortError> {
+    pub fn mailbox(&self, mailbox_id: &str) -> Result<Option<StoredMailbox>, PortError> {
         self.db.with(|connection| {
             connection
                 .query_row(
                     &format!("SELECT {MAILBOX_COLUMNS} FROM email_mailboxes WHERE mailbox_id = ?1"),
                     [mailbox_id],
-                    read_mailbox,
+                    read_stored_mailbox,
                 )
                 .optional()
+        })
+    }
+
+    /// Whether the mailbox still has this generation.
+    pub fn generation_is_current(
+        &self,
+        mailbox_id: &str,
+        generation: i64,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM email_mailboxes \
+                 WHERE mailbox_id = ?1 AND generation = ?2)",
+                params![mailbox_id, generation],
+                |row| row.get(0),
+            )
         })
     }
 
@@ -188,35 +219,27 @@ impl EmailStore {
         })
     }
 
-    /// How far the watch has read a mailbox: the highest email number seen and
-    /// the inbox's number series. `None` when the mailbox does not exist.
-    pub fn cursor(&self, mailbox_id: &str) -> Result<Option<Cursor>, PortError> {
+    /// Record how far the watch has read a mailbox, when the mailbox still has
+    /// the generation the watch read. Returns false when it does not: nothing
+    /// was stored.
+    pub fn set_cursor(
+        &self,
+        mailbox_id: &str,
+        generation: i64,
+        cursor: Cursor,
+    ) -> Result<bool, PortError> {
         self.db.with(|connection| {
-            connection
-                .query_row(
-                    "SELECT last_seen_uid, uid_validity FROM email_mailboxes \
-                     WHERE mailbox_id = ?1",
-                    [mailbox_id],
-                    |row| {
-                        Ok(Cursor {
-                            last_seen_uid: row.get(0)?,
-                            uid_validity: row.get(1)?,
-                        })
-                    },
-                )
-                .optional()
-        })
-    }
-
-    /// Record how far the watch has read a mailbox.
-    pub fn set_cursor(&self, mailbox_id: &str, cursor: Cursor) -> Result<(), PortError> {
-        self.db.with(|connection| {
-            connection.execute(
+            let changed = connection.execute(
                 "UPDATE email_mailboxes SET last_seen_uid = ?1, uid_validity = ?2 \
-                 WHERE mailbox_id = ?3",
-                params![cursor.last_seen_uid, cursor.uid_validity, mailbox_id],
+                 WHERE mailbox_id = ?3 AND generation = ?4",
+                params![
+                    cursor.last_seen_uid,
+                    cursor.uid_validity,
+                    mailbox_id,
+                    generation
+                ],
             )?;
-            Ok(())
+            Ok(changed > 0)
         })
     }
 
@@ -234,14 +257,20 @@ impl EmailStore {
         })
     }
 
-    /// Keep a new email. Returns false when its number was already kept.
-    pub fn insert_email(&self, email: &NewEmail) -> Result<bool, PortError> {
+    /// Keep a new email, when its mailbox still has the generation the watch
+    /// read. Returns false when its number was already kept, or the mailbox
+    /// was replaced: nothing was stored.
+    pub fn insert_email(&self, email: &NewEmail, generation: i64) -> Result<bool, PortError> {
         self.db.with(|connection| {
+            // One statement: the generation is checked and the email stored
+            // under the same lock of the database.
             let inserted = connection.execute(
                 "INSERT OR IGNORE INTO emails (email_id, mailbox_id, imap_uid, uid_validity, \
                  message_id_header, from_address, from_display, reply_address, to_addresses, \
-                 subject, sent_at, body_text, attachment_count, received_at) \
-                 VALUES (?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 subject, sent_at, body_text, attachment_count, received_at, notification_id) \
+                 SELECT ?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11, ?16 \
+                 WHERE EXISTS (SELECT 1 FROM email_mailboxes \
+                               WHERE mailbox_id = ?2 AND generation = ?15)",
                 params![
                     email.email_id,
                     email.mailbox_id,
@@ -257,43 +286,42 @@ impl EmailStore {
                     email.uid_validity,
                     email.from_display,
                     email.reply_address,
+                    generation,
+                    email.notification_id,
                 ],
             )?;
             Ok(inserted > 0)
         })
     }
 
-    /// The emails of a mailbox that have no notification yet, oldest first.
+    /// The emails of a mailbox whose notification was not saved yet, oldest first.
     pub fn unnotified_emails(&self, mailbox_id: &str) -> Result<Vec<UnnotifiedEmail>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
-                "SELECT email_id, from_display, subject, body_text FROM emails \
-                 WHERE mailbox_id = ?1 AND notification_id IS NULL \
+                "SELECT email_id, notification_id, from_display, subject, body_text FROM emails \
+                 WHERE mailbox_id = ?1 AND notified_at IS NULL \
                  ORDER BY received_at, imap_uid",
             )?;
             statement
                 .query_map([mailbox_id], |row| {
                     Ok(UnnotifiedEmail {
                         email_id: row.get(0)?,
-                        from_display: row.get(1)?,
-                        subject: row.get(2)?,
-                        body_text: row.get(3)?,
+                        notification_id: row.get(1)?,
+                        from_display: row.get(2)?,
+                        subject: row.get(3)?,
+                        body_text: row.get(4)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 
-    /// Note the notification that was posted for an email.
-    pub fn set_email_notification(
-        &self,
-        email_id: &str,
-        notification_id: &str,
-    ) -> Result<(), PortError> {
+    /// Note that the notification of an email was saved.
+    pub fn set_email_notified(&self, email_id: &str, at: Timestamp) -> Result<(), PortError> {
         self.db.with(|connection| {
             connection.execute(
-                "UPDATE emails SET notification_id = ?1 WHERE email_id = ?2",
-                params![notification_id, email_id],
+                "UPDATE emails SET notified_at = ?1 WHERE email_id = ?2",
+                params![at.0, email_id],
             )?;
             Ok(())
         })
@@ -344,7 +372,7 @@ impl EmailStore {
                     "SELECT m.mailbox_id, m.owner_person_id, m.email_address, m.imap_host, \
                      m.imap_port, m.imap_security, m.smtp_host, m.smtp_port, m.smtp_security, \
                      m.login_name, m.notification_level, m.kept_for_days, \
-                     e.reply_address, e.subject, e.message_id_header \
+                     e.reply_address, e.subject, e.message_id_header, m.generation \
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                      WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL) \
                      AND e.email_id = ?2",
@@ -355,6 +383,7 @@ impl EmailStore {
                             reply_address: row.get(12)?,
                             subject: row.get(13)?,
                             message_id_header: row.get(14)?,
+                            generation: row.get(15)?,
                         })
                     },
                 )
@@ -469,17 +498,38 @@ impl EmailStore {
         })
     }
 
-    /// Delete a mailbox's emails and its place in the inbox. For a mailbox that
-    /// is replaced by another account or owner.
-    pub fn clear_mailbox_mail(&self, mailbox_id: &str) -> Result<(), PortError> {
+    /// Replace a mailbox by another account or owner, in one transaction: the
+    /// new settings, the next generation, no emails and no place in the inbox.
+    /// A watch that read the old generation can store nothing after this.
+    pub fn replace_mailbox(&self, mailbox: &MailboxSettings) -> Result<(), PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            forget_read_emails(&transaction, "emails.mailbox_id = ?1", mailbox_id)?;
-            transaction.execute("DELETE FROM emails WHERE mailbox_id = ?1", [mailbox_id])?;
+            forget_read_emails(&transaction, "emails.mailbox_id = ?1", &mailbox.mailbox_id)?;
             transaction.execute(
-                "UPDATE email_mailboxes SET last_seen_uid = NULL, uid_validity = NULL \
+                "DELETE FROM emails WHERE mailbox_id = ?1",
+                [&mailbox.mailbox_id],
+            )?;
+            transaction.execute(
+                "UPDATE email_mailboxes SET owner_person_id = ?2, email_address = ?3, \
+                 imap_host = ?4, imap_port = ?5, imap_security = ?6, smtp_host = ?7, \
+                 smtp_port = ?8, smtp_security = ?9, login_name = ?10, \
+                 notification_level = ?11, kept_for_days = ?12, generation = generation + 1, \
+                 last_seen_uid = NULL, uid_validity = NULL \
                  WHERE mailbox_id = ?1",
-                [mailbox_id],
+                params![
+                    mailbox.mailbox_id,
+                    owner_person(&mailbox.owner),
+                    mailbox.email_address,
+                    mailbox.imap_host,
+                    mailbox.imap_port,
+                    imap_security_name(mailbox.imap_security),
+                    mailbox.smtp_host,
+                    mailbox.smtp_port,
+                    smtp_security_name(mailbox.smtp_security),
+                    mailbox.login_name,
+                    level_name(mailbox.notification_level),
+                    mailbox.kept_for_days,
+                ],
             )?;
             transaction.commit()?;
             Ok(())
@@ -519,6 +569,17 @@ fn forget_read_emails(
         .query_map([parameter], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(String, i64)>>>()?;
     crate::conversation::store::replace_entry_texts(connection, &entries, GONE_TEXT)
+}
+
+fn read_stored_mailbox(row: &Row<'_>) -> rusqlite::Result<StoredMailbox> {
+    Ok(StoredMailbox {
+        settings: read_mailbox(row)?,
+        generation: row.get(12)?,
+        cursor: Cursor {
+            last_seen_uid: row.get(13)?,
+            uid_validity: row.get(14)?,
+        },
+    })
 }
 
 fn read_mailbox(row: &Row<'_>) -> rusqlite::Result<MailboxSettings> {

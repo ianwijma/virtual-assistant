@@ -101,9 +101,14 @@ impl NotificationService {
     /// Save the hub. Called with the hub locked, after a change. A failure is
     /// logged: the server goes on with what it has in memory.
     fn save(&self, hub: &NotificationHub) {
-        if let Err(error) = self.store.save(&hub.export()) {
+        if let Err(error) = self.save_checked(hub) {
             tracing::error!("cannot save the notifications: {error}");
         }
+    }
+
+    /// Save the hub, and say whether it worked.
+    fn save_checked(&self, hub: &NotificationHub) -> Result<(), PortError> {
+        self.store.save(&hub.export())
     }
 
     /// Handle a message from a device. Returns false when it is not one of ours.
@@ -395,6 +400,40 @@ impl NotificationService {
         drop(hub);
         self.send_envelopes(sends);
         id
+    }
+
+    /// Post the notification of a new email, with an id that was made before.
+    /// Posting an id again delivers nothing again, but saves again: a retry
+    /// after a failed save. The error of the save is returned, not only logged.
+    pub fn post_email(
+        &self,
+        id: NotificationId,
+        owner: NotificationOwner,
+        source_name: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), PortError> {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner,
+            kind: NotificationKind::Notification,
+            source_name: source_name.to_owned(),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            needs_answer: false,
+            forwarded_from: None,
+            arrival_override: None,
+            timer_ring: None,
+        };
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let (_, out) = hub.post_with_id(id, new, now, at);
+        let sends = self.envelopes(out);
+        let saved = self.save_checked(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
+        saved
     }
 
     /// Post an item that needs an answer (an approval or a question). With a

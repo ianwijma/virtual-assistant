@@ -329,7 +329,23 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        self.post_in(new, Section::NeedsAttention, now, at)
+        self.post_in(None, new, Section::NeedsAttention, now, at)
+    }
+
+    /// Post a notification with an id the caller chose, and deliver it to the
+    /// devices the rules name. When a notification with that id exists, nothing
+    /// is posted or delivered again: posting is safe to repeat.
+    pub fn post_with_id(
+        &mut self,
+        id: NotificationId,
+        new: NewNotification,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> (NotificationId, Vec<Outgoing>) {
+        if self.notifications.contains_key(&id) {
+            return (id, Vec::new());
+        }
+        self.post_in(Some(id), new, Section::NeedsAttention, now, at)
     }
 
     /// Post a notification straight into `section`, and deliver it to the
@@ -341,7 +357,7 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        self.post_in(new, section, now, at)
+        self.post_in(None, new, section, now, at)
     }
 
     /// Whether a snoozed notification is due to return at `now`.
@@ -356,6 +372,7 @@ impl NotificationHub {
 
     fn post_in(
         &mut self,
+        chosen_id: Option<NotificationId>,
         new: NewNotification,
         section: Section,
         now: Timestamp,
@@ -367,7 +384,10 @@ impl NotificationHub {
             .forwarded_from
             .as_ref()
             .map(|origin| origin.device.clone());
-        let id = self.create(new, now);
+        let id = match chosen_id {
+            Some(id) => self.create_as(id, new, now),
+            None => self.create(new, now),
+        };
         self.edit(&id, |n| n.section = section);
         let notification = self.notifications[&id].notification.clone();
         let handed_to = people_handed_to(&notification, &self.rules, at);
@@ -719,6 +739,15 @@ impl NotificationHub {
 
     fn create(&mut self, new: NewNotification, now: Timestamp) -> NotificationId {
         let id = NotificationId((self.next_id)());
+        self.create_as(id, new, now)
+    }
+
+    fn create_as(
+        &mut self,
+        id: NotificationId,
+        new: NewNotification,
+        now: Timestamp,
+    ) -> NotificationId {
         let notification = Notification {
             notification_id: id.clone(),
             owner: new.owner,

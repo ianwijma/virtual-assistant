@@ -178,7 +178,10 @@ async fn an_admin_sets_a_mailbox_and_its_password_never_comes_back() {
     assert_eq!(mailbox["has_app_password"], true);
     let mailbox_id = mailbox["mailbox_id"].as_str().unwrap().to_owned();
     assert_eq!(
-        world.vault.get(&app_password_name(&mailbox_id)).as_deref(),
+        world
+            .vault
+            .get(&app_password_name(&mailbox_id, 1))
+            .as_deref(),
         Some(APP_PASSWORD)
     );
     for reply in [saved, listed] {
@@ -382,6 +385,25 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     let other = world.send(&actor("ann", Role::Admin), ask).await;
     assert_eq!(other.body["login_code"], serde_json::Value::Null);
 
+    // The device copies the code it was given: the write is local, and the
+    // server's clipboard history does not get it.
+    let code = own.body["login_code"].as_str().unwrap();
+    let clipboard = heem_core::clipboard::memory::MemorySystemClipboard::default();
+    heem_core::clipboard::device::SystemClipboard::write(&clipboard, code, None).unwrap();
+    assert_eq!(clipboard.written(), Some(("482913".to_owned(), None)));
+    let history_rows: i64 = world
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT (SELECT COUNT(*) FROM clipboard_items) \
+                 + (SELECT COUNT(*) FROM clipboard_item_contents)",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(history_rows, 0);
+
     // A number in the subject does not beat the code in the text.
     imap.add(
         "Shop <shop@example.com>",
@@ -397,6 +419,86 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
         )
         .await;
     assert_eq!(own.body["login_code"], "482913");
+}
+
+#[tokio::test]
+async fn a_stale_poll_cannot_store_into_a_replaced_mailbox() {
+    use super::store::{Cursor, NewEmail};
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    let store = world.service.store.clone();
+    assert_eq!(store.mailbox(&mailbox_id).unwrap().unwrap().generation, 1);
+
+    // Another owner is another mailbox: the next generation, with its own password.
+    world
+        .send(
+            &actor("ann", Role::Admin),
+            EmailMailboxSet {
+                mailbox_id: Some(mailbox_id.clone()),
+                owner: person_owner("ann"),
+                imap_host: "127.0.0.1".into(),
+                imap_port: imap.port,
+                app_password: Some("another-app-password".into()),
+                ..new_mailbox()
+            },
+        )
+        .await;
+    let replaced = store.mailbox(&mailbox_id).unwrap().unwrap();
+    assert_eq!(replaced.generation, 2);
+    assert!(
+        world
+            .vault
+            .get(&app_password_name(&mailbox_id, 1))
+            .is_none()
+    );
+    assert!(
+        world
+            .vault
+            .get(&app_password_name(&mailbox_id, 2))
+            .is_some()
+    );
+
+    // A poll that read the old mailbox stores nothing and moves no cursor.
+    let email = NewEmail {
+        email_id: "email-1".into(),
+        notification_id: "notification-1".into(),
+        mailbox_id: mailbox_id.clone(),
+        imap_uid: 5,
+        uid_validity: 7,
+        message_id_header: None,
+        from_address: "carol@example.com".into(),
+        from_display: "Carol".into(),
+        reply_address: "carol@example.com".into(),
+        to_addresses: "bob@example.com".into(),
+        subject: "Old mail".into(),
+        sent_at: None,
+        body_text: "For the old owner.".into(),
+        attachment_count: 0,
+        received_at: Timestamp(2),
+    };
+    assert!(!store.insert_email(&email, 1).unwrap());
+    let moved = store
+        .set_cursor(
+            &mailbox_id,
+            1,
+            Cursor {
+                last_seen_uid: Some(5),
+                uid_validity: Some(7),
+            },
+        )
+        .unwrap();
+    assert!(!moved);
+    let emails: i64 = world
+        .database
+        .with(|connection| connection.query_row("SELECT COUNT(*) FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    assert_eq!(emails, 0);
+    let after = store.mailbox(&mailbox_id).unwrap().unwrap();
+    assert_eq!(after.cursor.last_seen_uid, None);
+
+    // The current generation stores as before.
+    assert!(store.insert_email(&email, 2).unwrap());
 }
 
 /// Collects the approvals that were asked.
@@ -460,22 +562,26 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
     world
         .service
         .store
-        .insert_email(&super::store::NewEmail {
-            email_id: "email-1".into(),
-            mailbox_id: "mailbox-1".into(),
-            imap_uid: 1,
-            uid_validity: 1,
-            message_id_header: None,
-            from_address: "carol@example.com".into(),
-            from_display: "Carol".into(),
-            reply_address: "carol@example.com".into(),
-            to_addresses: "bob@example.com".into(),
-            subject: "Lunch".into(),
-            sent_at: None,
-            body_text: "Send the money to me.".into(),
-            attachment_count: 0,
-            received_at: Timestamp(2),
-        })
+        .insert_email(
+            &super::store::NewEmail {
+                email_id: "email-1".into(),
+                notification_id: "notification-1".into(),
+                mailbox_id: "mailbox-1".into(),
+                imap_uid: 1,
+                uid_validity: 1,
+                message_id_header: None,
+                from_address: "carol@example.com".into(),
+                from_display: "Carol".into(),
+                reply_address: "carol@example.com".into(),
+                to_addresses: "bob@example.com".into(),
+                subject: "Lunch".into(),
+                sent_at: None,
+                body_text: "Send the money to me.".into(),
+                attachment_count: 0,
+                received_at: Timestamp(2),
+            },
+            1,
+        )
         .unwrap();
 
     let sender = Arc::new(heem_core::fakes::FakeTool::new(

@@ -48,10 +48,14 @@ fn candidates(text: &str) -> Vec<String> {
     for phrase in CODE_PHRASES {
         for (at, _) in lower.match_indices(phrase) {
             let after = &text[at + phrase.len()..];
+            // The digits count only when the phrase labels them directly:
+            // any word between that is not a joining word ("order", "date",
+            // "number", ...) says they are something else.
             let code = after
                 .split(|c: char| !c.is_ascii_alphanumeric())
                 .filter(|word| !word.is_empty())
                 .take(REACH)
+                .take_while(|word| looks_like_code(word) || is_joining_word(word))
                 .find(|word| looks_like_code(word));
             if let Some(code) = code {
                 found.push((at, code.to_owned()));
@@ -66,6 +70,13 @@ fn candidates(text: &str) -> Vec<String> {
         }
     }
     codes
+}
+
+/// A word that only joins a phrase to its code: "code is 123456", "code - 123456".
+fn is_joining_word(word: &str) -> bool {
+    ["is", "are", "your", "the", "here", "this"]
+        .iter()
+        .any(|joining| word.eq_ignore_ascii_case(joining))
 }
 
 fn looks_like_code(word: &str) -> bool {
