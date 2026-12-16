@@ -35,8 +35,16 @@ export function usePinnedAreas(
   // Saves go one after the other, each on the version the one before made.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  // A main window made again starts from the four the launcher shows.
-  useEffect(() => requestPinnedAreas(setBarKeys), []);
+  // The saved four are the one source. Until they are read, the launcher's
+  // four stand in; a launcher reply that comes after the read is ignored.
+  const readDone = useRef(false);
+  useEffect(
+    () =>
+      requestPinnedAreas((keys) => {
+        if (!readDone.current) setBarKeys(keys);
+      }),
+    [],
+  );
 
   useEffect(() => {
     let live = true;
@@ -57,6 +65,7 @@ export function usePinnedAreas(
           version: stored?.version ?? kept?.based_on_version,
         };
         const keys = pinnedAreasToKeys(kept?.value ?? stored?.value);
+        if (live) readDone.current = true;
         if (live && keys) {
           setBarKeys(keys);
           announcePinnedAreas(keys);
