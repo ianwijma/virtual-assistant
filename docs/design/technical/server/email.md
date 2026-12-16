@@ -65,9 +65,9 @@ reader, and it does not mirror a mailbox.
 - **A text the mail server fails to give for a while is not lost.** A
   time limit, an error or no answer for the email is a passing failure:
   the email is not kept yet, the watch's place stays before it, and the
-  next look tries it again. After a few failed looks (see the open
-  questions) it is kept without its text, so it never holds the emails
-  after it back for long. An answer without any text is a lasting
+  next look tries it again. After three failed looks it is kept without
+  its text, so a short outage costs no text and one email holds the
+  emails after it back for at most two looks. An answer without any text is a lasting
   failure: the email is kept at once without its text. An email kept
   without its text gets the text, under the same email id, when a later
   fetch has it, for example a search at the mail provider. A search does
@@ -114,16 +114,16 @@ reader, and it does not mirror a mailbox.
 - **An email the search finds at the mail provider is kept,** for its
   mailbox's kept period, and is from then on a kept email like any other.
   The kept period counts from the moment it was found, not from the
-  email's own date (a reading, see "To confirm" in the open questions).
+  email's own date, so an older email is not removed at once.
   It is kept the same way as an email the watch notices: Reply-To,
-  addresses, subject and the number of attachments alike. It makes no
-  notification, now or later, and it does not move the place the watch
-  has reached. An email that is already kept is not kept twice. When the
+  addresses, subject and the number of attachments alike. The search
+  makes no notification, and it does not move the place the watch has
+  reached. An email that is already kept is not kept twice. When the
   mailbox is replaced while the search runs, nothing is kept and that
   mailbox's emails are left out of the result.
-- **When the watch later notices an email a search kept,** it is not kept
-  twice: it gets its notification then, as a new email (a suggested
-  answer, see the open questions).
+- **When the watch later notices an email a search kept,** because it
+  arrived after the watch's last look, it is not kept twice: it is a new
+  email in the inbox and gets its normal notification then.
 - **`email_reply`** replies to one kept email, named by its id, also one
   a search kept. The
   approval reads back the address, subject and text for that email, and
@@ -224,16 +224,3 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
-- Reading: the kept period of an email that `email_search` found at the
-  mail provider counts from the moment it was found, not from the
-  email's own date; otherwise an older email would be removed at once.
-- When the watch later notices an email that a search already kept (it
-  arrived after the watch's last look), does it get a notification?
-  Suggested answer: yes. It is a new email in the inbox, so it gets its
-  notification as any new email does; it is not kept twice.
-- When the mail server fails for a while to give the text of a new email,
-  how many looks does the watch try again before it keeps the email
-  without its text and goes on to the ones after it?
-  Suggested answer: three looks. A short outage then costs no text, and
-  one email holds the next ones back for at most two looks. A search that
-  later fetches the text still puts it in, under the same email id.

@@ -270,6 +270,32 @@ async fn notification_of_new_email(
     notifications.remove(0)
 }
 
+/// Issue 468: a stop between deleting an expired email and removing its
+/// notification leaves the removal noted, and the next sweep removes it.
+#[tokio::test]
+async fn an_expired_emails_notification_goes_also_after_a_stop_in_between() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add(
+        "Carol <carol@example.com>",
+        "Lunch tomorrow",
+        "Shall we eat at noon?",
+    );
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 1);
+    assert_eq!(world.bobs_notifications().len(), 1);
+
+    let later = Timestamp(1000 + 8 * 86_400_000);
+    // The stop: the email is deleted, its notification not yet removed.
+    assert_eq!(world.service.store.remove_expired(later).unwrap().len(), 1);
+    assert_eq!(world.bobs_notifications().len(), 1);
+
+    world.clock.set(later);
+    assert_eq!(world.service.remove_expired().unwrap(), 0);
+    assert!(world.bobs_notifications().is_empty());
+}
+
 #[tokio::test]
 async fn a_title_notification_names_the_sender_and_the_subject() {
     let notification =
