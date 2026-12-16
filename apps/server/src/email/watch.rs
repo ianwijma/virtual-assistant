@@ -25,7 +25,7 @@ use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
 use super::masked::Masked;
-use super::store::{Cursor, NewEmail, UnnotifiedEmail};
+use super::store::{Cursor, EmailStore, NewEmail, UnnotifiedEmail};
 use super::{EmailService, app_password_name, is_plain_port};
 use crate::identity::secrets::new_id;
 
@@ -265,9 +265,10 @@ impl EmailService {
                 EMAIL_SOURCE,
                 &title,
                 &body,
+                |transaction| {
+                    EmailStore::set_email_notified(transaction, &email.email_id, self.clock.now())
+                },
             )?;
-            self.store
-                .set_email_notified(&email.email_id, self.clock.now())?;
             posted += 1;
         }
         Ok(posted)

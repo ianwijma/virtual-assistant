@@ -406,6 +406,9 @@ impl NotificationService {
     /// Posting an id again delivers it again, with the same id: a retry after
     /// a crash may have lost the first delivery. When the save fails, the
     /// notification is withdrawn and nothing is sent: the retry posts it fresh.
+    /// `mark_posted` notes the post with the email, in the same transaction as
+    /// the notification: a post is never stored without its note, so one the
+    /// person deleted is not posted again.
     pub fn post_email(
         &self,
         id: NotificationId,
@@ -413,6 +416,7 @@ impl NotificationService {
         source_name: &str,
         title: &str,
         body: &str,
+        mark_posted: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), PortError> {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
@@ -429,11 +433,16 @@ impl NotificationService {
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
+        let new_post = hub.notification(&id).is_none();
         let (id, out) = hub.post_with_id(id, new, now, at);
         let sends = self.envelopes(out);
-        let saved = self.save_checked(&hub);
+        let saved = self.store.save_with(&hub.export(), mark_posted);
         if saved.is_err() {
-            hub.withdraw(&id);
+            // Only a post made now is taken back: one saved before stays, so
+            // the retry finds it and does not alert again.
+            if new_post {
+                hub.withdraw(&id);
+            }
             return saved;
         }
         drop(hub);

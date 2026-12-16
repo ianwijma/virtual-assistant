@@ -52,8 +52,19 @@ impl SqliteNotificationStore {
 
     /// Replace what is saved with `records`, in one transaction.
     pub fn save(&self, records: &HubRecords) -> Result<(), PortError> {
+        self.save_with(records, |_| Ok(()))
+    }
+
+    /// Replace what is saved with `records`, and run `also` in the same
+    /// transaction: both are stored, or neither.
+    pub fn save_with(
+        &self,
+        records: &HubRecords,
+        also: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
+    ) -> Result<(), PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            also(&transaction)?;
             // The answers, snoozes, forwarded sources, seen marks, reached people
             // and deliveries go with them (cascade; foreign keys are on).
             transaction.execute("DELETE FROM notifications", [])?;

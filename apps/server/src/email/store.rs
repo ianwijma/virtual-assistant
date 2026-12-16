@@ -434,15 +434,18 @@ impl EmailStore {
         })
     }
 
-    /// Note that the notification of an email was saved.
-    pub fn set_email_notified(&self, email_id: &str, at: Timestamp) -> Result<(), PortError> {
-        self.db.with(|connection| {
-            connection.execute(
-                "UPDATE emails SET notified_at = ?1 WHERE email_id = ?2",
-                params![at.0, email_id],
-            )?;
-            Ok(())
-        })
+    /// Note that the notification of an email was saved, in the transaction
+    /// that saves the notification.
+    pub fn set_email_notified(
+        transaction: &rusqlite::Transaction<'_>,
+        email_id: &str,
+        at: Timestamp,
+    ) -> rusqlite::Result<()> {
+        transaction.execute(
+            "UPDATE emails SET notified_at = ?1 WHERE email_id = ?2",
+            params![at.0, email_id],
+        )?;
+        Ok(())
     }
 
     /// The email a notification was posted for, with whose mailbox it came to.
