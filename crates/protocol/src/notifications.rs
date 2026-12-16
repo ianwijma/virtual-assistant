@@ -223,6 +223,19 @@ impl Message for NotificationsReceived {
     const TYPE: &'static str = "notifications.received";
 }
 
+/// Server to device: the server saved these receipts and never sends these
+/// messages again. A device remembers a delivery it showed until this comes,
+/// so a delivery sent again never alerts twice.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationsConfirmed {
+    /// The deliveries, changes and removals whose receipt is saved.
+    pub delivery_ids: Vec<DeliveryId>,
+}
+
+impl Message for NotificationsConfirmed {
+    const TYPE: &'static str = "notifications.confirmed";
+}
+
 /// Server to device: a notification changed. A change never alerts.
 ///
 /// The device answers with [`NotificationsReceived`] once it has taken it in.

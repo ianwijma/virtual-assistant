@@ -43,5 +43,7 @@ export function devNotificationFeed(): NotificationFeed {
     onDelivered: register(delivered),
     onChanged: register(changed),
     onRemoved: register(removed),
+    // The fake keeps no receipts.
+    onConfirmed: () => () => {},
   };
 }

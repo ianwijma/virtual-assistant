@@ -974,6 +974,12 @@ export type NotificationsReceived = {
  */
 delivery_ids: Array<DeliveryId>, };
 
+export type NotificationsConfirmed = { 
+/**
+ * The deliveries, changes and removals whose receipt is saved.
+ */
+delivery_ids: Array<DeliveryId>, };
+
 export type NotificationChanged = { 
 /**
  * The notification as it is now.
@@ -3970,6 +3976,7 @@ export type Messages = {
   "enrolment.delete": Delete,
   "notifications.delivered": NotificationDelivered,
   "notifications.received": NotificationsReceived,
+  "notifications.confirmed": NotificationsConfirmed,
   "notifications.changed": NotificationChanged,
   "notifications.removed": NotificationRemoved,
   "notifications.forwarded": NotificationForwarded,

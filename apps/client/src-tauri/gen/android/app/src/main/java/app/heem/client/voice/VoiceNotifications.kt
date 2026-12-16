@@ -28,7 +28,6 @@ object VoiceNotifications {
   private const val ARRIVAL_SILENT = "silent"
   private const val PREFERENCES = "notifications"
   private const val KEY_SHOWN = "shown_deliveries"
-  private const val MAX_SHOWN = 256
   private const val EXTRA_DELIVERY_ID = "app.heem.client.delivery_id"
   // The system notification of a notification is known by its tag, the full
   // notification id, and this one number.
@@ -141,6 +140,12 @@ object VoiceNotifications {
         voiceNotificationShown(deliveryId)
       }
     }
+
+    // The server saved these receipts and never sends them again: they are
+    // forgotten. On the main thread, after the posts that came before.
+    override fun deliveriesConfirmed(deliveryIds: List<String>) {
+      mainHandler.post { forgetShown(application, deliveryIds) }
+    }
   }
 
   // The system notification still posted for a notification, or null when
@@ -161,15 +166,26 @@ object VoiceNotifications {
   private fun wasShown(context: Context, deliveryId: String) =
     deliveryId in shownDeliveries(context)
 
-  // Moves the delivery to the newest, so one the server may still send again
-  // stays remembered. Returns whether it was written.
+  // Kept until the server says the receipt is saved, however many come
+  // after it, so one the server may still send again never alerts twice.
+  // Returns whether it was written.
   private fun rememberShown(context: Context, deliveryId: String): Boolean {
-    val shown = (shownDeliveries(context) - deliveryId + deliveryId).takeLast(MAX_SHOWN)
-    return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    val shown = shownDeliveries(context)
+    if (deliveryId in shown) return true
+    return writeShown(context, shown + deliveryId)
+  }
+
+  private fun forgetShown(context: Context, deliveryIds: List<String>) {
+    val shown = shownDeliveries(context)
+    val kept = shown - deliveryIds.toSet()
+    if (kept.size != shown.size) writeShown(context, kept)
+  }
+
+  private fun writeShown(context: Context, shown: List<String>): Boolean =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
       .edit()
       .putString(KEY_SHOWN, shown.joinToString("\n"))
       .commit()
-  }
 
   // Whether the system notification of this delivery is still in the shade:
   // posted just before the app stopped, before it was remembered.

@@ -12,7 +12,8 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
-    NotificationId, NotificationKind, NotificationOwner, NotificationsReceived, Section,
+    NotificationId, NotificationKind, NotificationOwner, NotificationsConfirmed,
+    NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -122,14 +123,32 @@ impl NotificationService {
                     let at = self.calendar.local_time(now);
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
-                    let (changed, out) = hub.confirm(&actor.device, &message.delivery_ids, now, at);
-                    if changed {
-                        // What waited for room goes out now.
-                        let sends = self.envelopes(out);
-                        self.save(&hub);
-                        drop(hub);
-                        self.send_envelopes(sends);
+                    // What waited for room goes out now.
+                    let (_, out) = hub.confirm(&actor.device, &message.delivery_ids, now, at);
+                    let mut sends = self.envelopes(out);
+                    // Saved also when nothing changed: an earlier save may have
+                    // failed. Only a saved receipt is answered, and the device
+                    // forgets a shown delivery only then: until it is saved,
+                    // a restart may send it again.
+                    match self.save_checked(&hub) {
+                        Ok(()) => {
+                            let id = self.message_ids.lock().unwrap().next();
+                            let confirmed = NotificationsConfirmed {
+                                delivery_ids: message.delivery_ids,
+                            };
+                            match wrap(id, &confirmed) {
+                                Ok(envelope) => sends.push((actor.device.clone(), envelope)),
+                                Err(error) => {
+                                    tracing::error!(
+                                        "cannot build notifications.confirmed: {error}"
+                                    );
+                                }
+                            }
+                        }
+                        Err(error) => tracing::error!("cannot save the notifications: {error}"),
                     }
+                    drop(hub);
+                    self.send_envelopes(sends);
                 }
                 Err(error) => tracing::warn!("bad notifications.received: {error}"),
             }

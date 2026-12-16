@@ -11,6 +11,7 @@ const TYPES = [
   "notifications.delivered",
   "notifications.changed",
   "notifications.removed",
+  "notifications.confirmed",
 ] as const;
 type NotificationType = (typeof TYPES)[number];
 
@@ -57,6 +58,7 @@ export function createNotificationHub(bridge: Bridge): NotificationHub {
       onDelivered: (handler) => join("notifications.delivered", handler),
       onChanged: (handler) => join("notifications.changed", handler),
       onRemoved: (handler) => join("notifications.removed", handler),
+      onConfirmed: (handler) => join("notifications.confirmed", handler),
     },
     bridge: {
       ...bridge,

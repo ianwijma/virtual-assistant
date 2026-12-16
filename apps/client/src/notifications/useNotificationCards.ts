@@ -46,6 +46,8 @@ export function useNotificationCards(
         history.remove(notification_id);
         shelf.dismiss(notification_id);
       }),
+      // Saved on the server: never sent again, so no longer kept.
+      feed.onConfirmed(({ delivery_ids }) => shown.forget(delivery_ids)),
     ];
     return () => {
       for (const stop of stops) stop();

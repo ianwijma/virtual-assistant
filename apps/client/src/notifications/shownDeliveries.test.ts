@@ -16,4 +16,14 @@ test("a delivery shown before a restart opens no second card; a new ring does", 
   expect(restarted.firstTime("d1")).toBe(false);
   // The snooze ends: the same notification, a new delivery.
   expect(restarted.firstTime("d2")).toBe(true);
+
+  // Kept until the server saved the receipt, also after many more deliveries.
+  for (let n = 0; n < 1000; n += 1) restarted.firstTime(`many-${n}`);
+  expect(createShownDeliveries(storage).firstTime("d1")).toBe(false);
+  restarted.forget(["d1"]);
+  expect(
+    JSON.parse(kept.get("heem.notifications.shown-deliveries") ?? "[]"),
+  ).not.toContain("d1");
+  // The page's own replay of a forgotten delivery still opens no card.
+  expect(restarted.firstTime("d1")).toBe(false);
 });

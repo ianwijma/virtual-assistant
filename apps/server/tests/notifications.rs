@@ -17,7 +17,8 @@ use heem_core::settings::SettingOwner;
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationKind, NotificationOwner, NotificationRemoved, NotificationsReceived, Section,
+    NotificationKind, NotificationOwner, NotificationRemoved, NotificationsConfirmed,
+    NotificationsReceived, Section,
 };
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
@@ -806,11 +807,13 @@ async fn a_delivery_lost_with_the_connection_arrives_once_after_a_restart() {
     assert_nothing_delivered(&mut admin).await;
     admin
         .send(&NotificationsReceived {
-            delivery_ids: vec![again.delivery_id],
+            delivery_ids: vec![again.delivery_id.clone()],
         })
         .await;
-    // The confirmation has no answer: give the server a moment to handle it.
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // Once the receipt is saved the server says so: only then does the device
+    // forget the delivery it showed.
+    let (confirmed, _) = admin.expect::<NotificationsConfirmed>().await;
+    assert_eq!(confirmed.delivery_ids, vec![again.delivery_id]);
     drop(admin);
 
     // Confirmed: the next connection gets nothing.

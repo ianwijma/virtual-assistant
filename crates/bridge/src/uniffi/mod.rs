@@ -23,7 +23,7 @@ use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::notifications::{
     Arrival, DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
-    NotificationsReceived, Section,
+    NotificationsConfirmed, NotificationsReceived, Section,
 };
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
@@ -131,15 +131,25 @@ pub trait VoiceListener: Send + Sync {
     /// there is one, then call [`voice_notification_shown`] with
     /// `delivery_id`. The server sends it again until it is confirmed.
     fn remove_notification(&self, notification_id: String, delivery_id: String);
+
+    /// The server saved the receipts of these deliveries, changes and
+    /// removals, and never sends them again: forget them as shown. Keep a
+    /// shown delivery until then, however long, so one sent again never
+    /// alerts twice.
+    fn deliveries_confirmed(&self, delivery_ids: Vec<String>);
 }
 
 /// Sends one item through the handle of the session it was queued in. False
 /// when it was not sent.
 type Sink = Arc<dyn Fn(SessionSender, Outgoing) -> BoxFuture<'static, bool> + Send + Sync>;
 
-/// A delivery, change or removal of a notification for the listener.
+/// A delivery, change or removal of a notification for the listener, or the
+/// receipts the server saved.
 #[derive(Clone, Debug, PartialEq)]
 enum NotificationCall {
+    Confirmed {
+        delivery_ids: Vec<String>,
+    },
     Show {
         notification_id: String,
         delivery_id: String,
@@ -162,6 +172,7 @@ enum NotificationCall {
 impl NotificationCall {
     fn notification_id(&self) -> &str {
         match self {
+            NotificationCall::Confirmed { .. } => "",
             NotificationCall::Show {
                 notification_id, ..
             }
@@ -177,9 +188,13 @@ impl NotificationCall {
     /// Whether this call makes an older held one of the same notification
     /// needless. As on the server: a delivery replaces a delivery and a
     /// change, a change replaces a change, a removal replaces everything.
+    /// Saved receipts are about no one notification: they never replace and
+    /// are never replaced.
     fn replaces(&self, older: &NotificationCall) -> bool {
         older.notification_id() == self.notification_id()
+            && !matches!(older, NotificationCall::Confirmed { .. })
             && match self {
+                NotificationCall::Confirmed { .. } => false,
                 NotificationCall::Show { .. } => !matches!(older, NotificationCall::Remove { .. }),
                 NotificationCall::Change { .. } => matches!(older, NotificationCall::Change { .. }),
                 NotificationCall::Remove { .. } => true,
@@ -188,6 +203,9 @@ impl NotificationCall {
 
     fn call(self, listener: &dyn VoiceListener) {
         match self {
+            NotificationCall::Confirmed { delivery_ids } => {
+                listener.deliveries_confirmed(delivery_ids);
+            }
             NotificationCall::Show {
                 notification_id,
                 delivery_id,
@@ -802,6 +820,12 @@ impl Hub {
                 notification_id: removed.notification_id.0,
                 delivery_id: removed.delivery_id.0,
             });
+        } else if let Some(Ok(confirmed)) = envelope.decode::<NotificationsConfirmed>() {
+            // In order after the deliveries before it, so one sent again just
+            // before is still known as shown when it arrives.
+            self.notification_call(NotificationCall::Confirmed {
+                delivery_ids: confirmed.delivery_ids.into_iter().map(|id| id.0).collect(),
+            });
         } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
             let name = match state.state {
                 DeviceState::Idle => "idle",
@@ -1025,6 +1049,12 @@ mod tests {
                 })
                 .unwrap();
         }
+
+        fn deliveries_confirmed(&self, delivery_ids: Vec<String>) {
+            self.shown
+                .send(NotificationCall::Confirmed { delivery_ids })
+                .unwrap();
+        }
     }
 
     fn fake_listener() -> (
@@ -1208,6 +1238,17 @@ mod tests {
                 .unwrap(),
             true,
         );
+        // Saved receipts are held in their place and replace nothing.
+        let confirmed = NotificationsConfirmed {
+            delivery_ids: vec![DeliveryId("d-n1".into())],
+        };
+        hub.server_text(
+            &Envelope::new(MessageId(4), &confirmed)
+                .unwrap()
+                .to_json()
+                .unwrap(),
+            true,
+        );
         let (listener, shown, _, _) = fake_listener();
         hub.listen(listener);
         let calls: Vec<NotificationCall> = shown.try_iter().collect();
@@ -1221,6 +1262,9 @@ mod tests {
                 NotificationCall::Remove {
                     notification_id: "n2".into(),
                     delivery_id: "c-n2".into(),
+                },
+                NotificationCall::Confirmed {
+                    delivery_ids: vec!["d-n1".into()],
                 },
             ]
         );

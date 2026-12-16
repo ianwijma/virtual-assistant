@@ -729,7 +729,10 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod5 : com.sun.jna.Cal
 internal interface UniffiCallbackInterfaceVoiceListenerMethod6 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification", "changeNotification", "removeNotification")
+internal interface UniffiCallbackInterfaceVoiceListenerMethod7 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`deliveryIds`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification", "changeNotification", "removeNotification", "deliveriesConfirmed")
 internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -740,6 +743,7 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
     @JvmField internal var `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
     @JvmField internal var `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
+    @JvmField internal var `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod7? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -751,7 +755,8 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
         `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
         `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
-    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`showNotification`,`changeNotification`,`removeNotification`,), Structure.ByValue
+        `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod7? = null,
+    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`showNotification`,`changeNotification`,`removeNotification`,`deliveriesConfirmed`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceVoiceListener) {
         `uniffiFree` = other.`uniffiFree`
@@ -763,6 +768,7 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `showNotification` = other.`showNotification`
         `changeNotification` = other.`changeNotification`
         `removeNotification` = other.`removeNotification`
+        `deliveriesConfirmed` = other.`deliveriesConfirmed`
     }
 
 }
@@ -819,6 +825,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_remove_notification(
     ): Int
+    external fun uniffi_heem_bridge_checksum_method_voicelistener_deliveries_confirmed(
+    ): Int
     external fun ffi_heem_bridge_uniffi_contract_version(
     ): Int
 
@@ -860,6 +868,8 @@ internal object UniffiLib {
     external fun uniffi_heem_bridge_fn_method_voicelistener_change_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_remove_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_bridge_fn_method_voicelistener_deliveries_confirmed(`ptr`: Long,`deliveryIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_listen(`listener`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -1034,6 +1044,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_remove_notification() and 0xFFFF) != 59451) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_deliveries_confirmed() and 0xFFFF) != 14733) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1531,6 +1544,14 @@ public interface VoiceListener {
      */
     fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String)
     
+    /**
+     * The server saved the receipts of these deliveries, changes and
+     * removals, and never sends them again: forget them as shown. Keep a
+     * shown delivery until then, however long, so one sent again never
+     * alerts twice.
+     */
+    fun `deliveriesConfirmed`(`deliveryIds`: List<kotlin.String>)
+    
     companion object
 }
 
@@ -1789,6 +1810,25 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
     
 
     
+    /**
+     * The server saved the receipts of these deliveries, changes and
+     * removals, and never sends them again: forget them as shown. Keep a
+     * shown delivery until then, however long, so one sent again never
+     * alerts twice.
+     */override fun `deliveriesConfirmed`(`deliveryIds`: List<kotlin.String>)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_method_voicelistener_deliveries_confirmed(
+        it,
+        
+        FfiConverterSequenceString.lower(`deliveryIds`),_status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -1897,6 +1937,18 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `deliveriesConfirmed`: UniffiCallbackInterfaceVoiceListenerMethod7 {
+        override fun callback(`uniffiHandle`: Long,`deliveryIds`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`deliveriesConfirmed`(
+                    FfiConverterSequenceString.lift(`deliveryIds`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -1920,6 +1972,7 @@ internal object uniffiCallbackInterfaceVoiceListener {
         `showNotification`,
         `changeNotification`,
         `removeNotification`,
+        `deliveriesConfirmed`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -1964,6 +2017,34 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
 
     override fun write(value: VoiceListener, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
     }
 }
         /**
