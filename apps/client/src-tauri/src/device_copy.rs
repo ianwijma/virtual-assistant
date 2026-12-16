@@ -1057,6 +1057,19 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => eprintln!("heem: could not restore a refused cancel: {error:?}"),
             }
             self.settle(result, refused);
+            // A refused list change left the outbox: the lists are folded from
+            // the saved events again, so a deleted list, a removed line or a
+            // moved list the server did not take stands again as the server has it.
+            if refused
+                .iter()
+                .any(|(change, _)| change.kind.starts_with(LIST_EVENT_PREFIX))
+            {
+                match device_lists::fold_saved(&self.store, &self.sync).await {
+                    Ok(true) => self.lists_notice.fire(()),
+                    Ok(false) => {}
+                    Err(error) => eprintln!("heem: could not fold the lists: {error}"),
+                }
+            }
         } else if let Some(Ok(saved)) = message.decode::<Events>() {
             if saved
                 .events
