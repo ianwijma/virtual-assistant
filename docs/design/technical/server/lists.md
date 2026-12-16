@@ -66,9 +66,13 @@ Status: draft. Only the outline is decided.
   can both see. The assistant asks which one is meant.
 - **An admin's read of the household's lists** is the message
   `lists.household_read`, answered with `lists.household`. When the
-  reply holds another person's private list, the read writes one
-  access-log entry for that person (decision 1376). See
+  reply holds another person's lists, the read writes one access-log
+  entry for that person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
+- **On a feature page an admin sees names and counts only:** for each
+  person how many lists and entries they have, without a title, and for
+  each household list its name and the number of entries, never an
+  entry. The same rule holds for timers, email and the clipboard.
 - **The A2UI renderer and bundled layouts package** copies synced list
   changes into the device's list tables, and adds a device-copy read for
   lists. That code sits in the client's sync path, outside the lists
@@ -76,10 +80,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- What does the read-only view of people's content on a feature page
-  leave out? The owner's example: a birthday gift list that the admin
-  should not see. See
-  [web-admin](../clients/web-admin.md#open-questions).
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is

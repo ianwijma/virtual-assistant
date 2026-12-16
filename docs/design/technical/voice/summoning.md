@@ -132,7 +132,12 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   log (see [wake word](wake-word.md#measuring-wakes)). A follow-up
   window that ends with nothing said, after a request that succeeded, in
   silence or after sound that held no words, is not a false wake. It is
-  logged as "follow_up_timed_out" and is not counted.
+  logged as "follow_up_timed_out" and is not counted. A wake that the
+  person cancels is recorded as a false wake in the summoning log, once
+  the summoning design has a cancel event.
+- **The rows of the summoning log are kept for 1 year.**
+- **Nothing is stored about speech without a wake word** on an idle
+  device.
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
@@ -150,8 +155,10 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   device has one. In "the assistant decides" mode it also ends after an
   answer that carries no `[[listen]]` tag.
 - **The long silence is a setting per household,** with an override per
-  device. Its default length is 30 seconds. Its key and admin page are an
-  open question below.
+  device, which overrides the household's value. Its default length is
+  30 seconds. Its key is `conversation_silence_seconds`, and the value of
+  a device is set on the device's page in the admin panel (reading, see
+  the open questions).
 - **How it goes on is a setting per household,** with an override per
   device. It applies to wake-word and typed conversations only.
   "Continuous": it stays open and listens without the wake word until a
@@ -218,20 +225,9 @@ A shortcut also mutes the microphone for the assistant.
 
 ## Open questions
 
-- Reading: a desktop that always listens does so only while the computer
-  is unlocked (decided, decisions 1469 and 1544). Where a computer holds
-  several accounts, the passcode is
+- Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- What are the key and the admin page of the setting for the long silence
-  that ends a conversation?
-- How long are the rows of the summoning log, the access-log entries and
-  the settings audit entries kept, and is speech without a wake word on
-  an idle device stored at all? Every event is now one row, and nothing
-  is deleted. The access log and the settings audit log are decided
-  together with this.
-- The design counts a wake that the person cancelled as a false wake.
-  Summoning has no cancel path yet, so that kind is never recorded as a
-  false wake in the summoning log. When is it added?
-  Suggested answer: when the summoning design gets its cancel event; the
-  summoning log then records it as a false wake.
+- Reading: the key of the long silence that ends a conversation is
+  `conversation_silence_seconds`, and the value of a device is set on the
+  device's page in the admin panel.

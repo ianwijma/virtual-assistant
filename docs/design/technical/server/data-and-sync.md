@@ -220,8 +220,6 @@ assistant.
 - **Each subject keeps its state in its own tables, and they are the
   store.** The log records each change and carries it to the devices. A
   change is written to the tables and to the log in one transaction.
-  Reading: this is the owner's answer on current-state tables, taken as
-  tables of their own per subject with the log beside them.
 - **A person's notification is an example.** The notifications tables
   hold the item, who has seen it, who it reached, its deliveries and
   what waits for a device. An event in the person's log tells their
@@ -277,9 +275,6 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-- Reading: each subject keeps its state in its own tables, which are the
-  store; the event log records each change and carries it to devices,
-  written in the same transaction. See "The database" above.
 - How does a clipboard history limit reach the event log and the devices?
   The design says a limit can be set but not how expiry travels. The
   Clipboard package deletes the expired, unpinned items on the server and

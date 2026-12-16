@@ -125,12 +125,12 @@ stored, at which scope and what it starts as.
 | Reduced motion | Device | Off | A setting only. A device is not measured. The client also follows the device's own setting, and that is read on the device, not stored |
 | Chat text size | Device | Medium | Small, medium or large |
 | Line of text on the call | Device | Off | Switched on from the call screen and kept on the device |
-| The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
+| The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat. A household tablet: the assistant, Lists, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
 | Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key and admin page not yet set. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel (reading, see the open questions). See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
@@ -148,8 +148,8 @@ stored, at which scope and what it starts as.
 | Quiet hours | Person, device | None | Saved as `quiet_hours`, a weekly schedule, and stored in the tables `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | 0.8, interim | Stored as `wake_word_threshold`, a number from 0 to 1: the lowest match score that wakes. Kept for the household and per device. On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
-| Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | Not on the Speech page for now; they keep their defaults. Changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
-| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
+| Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | In an advanced, folded part of the Speech page. Changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
+| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only. A household tablet's welcome has no language choice: it takes the household's |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
 The Speech page of the admin panel sets the provider of each side, one
@@ -254,7 +254,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
-| The long silence that ends a wake-word or typed conversation | household, device | Not yet set | Not yet set |
+| The long silence that ends a wake-word or typed conversation | household, device | `conversation_silence_seconds` (reading) | `INTEGER` |
 | Archive old conversations | household | `archive_old_conversations`; `archive_after_days`, `delete_archived_after_days` | switch; `INTEGER` each |
 | A reminder that an approval is waiting, at the end of every third answer | person | `approval_reminder_after_answers` | switch, on by default |
 | A reminder that an approval is waiting, after silence | person | `approval_reminder_on_silence` | switch, on by default |
@@ -287,7 +287,8 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   admin can set them for a household device. A person's second device
   starts with the default four, not with those of the first.
 - **On a personal device the person chooses them,** on that device.
-- **On a household tablet an admin sets them,** from the admin panel. The
+- **On a household tablet an admin sets them,** from the admin panel. A
+  tablet starts with the assistant, Lists, Timeline and Chat. The
   tablet shows no sign that they were set by an admin and no pencil to
   change them.
 - Anything can be pinned: an area, a single list such as Shopping, and
@@ -406,9 +407,7 @@ it is for an admin (decision 1626).
 - **The log is filtered** by person, by kind of change and by date. The
   person filter matches who made the change, not whose setting it is. An
   owner filter can follow.
-- **Entries are kept with no deletion for now,** like the summoning log.
-  Their retention is decided together with it, see the open question
-  below.
+- **Entries are kept for 1 year,** like the summoning log.
 - **A read returns at most 200 entries,** newest first, and the next page
   is asked with a `before` position. See
   [web admin](../clients/web-admin.md#how-a-log-is-read).
@@ -421,10 +420,7 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- What are the key and the admin page of the setting for the long silence
-  that ends a conversation? See
+- Reading: the key of the long silence that ends a conversation is
+  `conversation_silence_seconds`, and the value of a device is set on the
+  device's page in the admin panel. See
   [summoning](../voice/summoning.md#open-questions).
-- How long are the rows of the summoning log, the access-log entries and
-  the settings audit entries kept? Nothing is deleted now. See the
-  summoning-log retention question in
-  [summoning](../voice/summoning.md).

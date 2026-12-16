@@ -202,16 +202,13 @@ Status: draft. Only the outline is decided.
   request, so a ring from the device's own copy reaches the server at
   once, not at the next reconnect (decision 1399). See
   [work packages](../../../implementation-packages.md).
+- **A timer that rings on the desktop while the window is hidden, or
+  while another area is open,** shows a system notification with the
+  alarm sound, and nothing more. See
+  [the desktop client](../clients/desktop.md#notifications).
 
 ## Open questions
 
-- How does a timer that the desktop app rings from its own copy reach the
-  person? The app emits a `heem-timers:ringing` event that nothing shows
-  or plays yet. Options: (a) the page plays the alarm sound on repeat and
-  opens the lists and timers area with the ringing timer first, built by
-  the lists and timers screens package; (b) an OS notification with the
-  alarm sound; (c) both. For the lists and timers screens thread; the
-  pull requests of "Timer and list messages" do not wait for it.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.

@@ -49,9 +49,9 @@ Status: draft.
 - **In a typed reply a reply tag fires at its place in the text,** not
   after the whole message: `TagMoment::AtTextOffset { text_offset_chars }`.
   The end and control tags stay after the answer.
-- Reading: a tag is used only where the figure and the device support it.
+- **A tag is used only where the figure and the device support it.**
   `[[listen]]` on a typed turn is offered only when the device can listen,
-  and is otherwise not offered. See the open question below.
+  and is otherwise not offered.
 - **"Keep listening" and "end" always take effect after the whole
   answer,** wherever they stand in the reply: when the last clause has
   finished playing, or, in a typed reply, when the message is complete.
@@ -131,7 +131,4 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 ## Open questions
 
-- On a typed turn, is `[[listen]]` offered and acted on?
-  Reading: a tag is used only where the figure and the device support
-  it; `[[listen]]` on a typed turn is offered only when the device can
-  listen, and is otherwise not offered.
+None at the moment.

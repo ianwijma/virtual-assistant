@@ -37,6 +37,9 @@ Status: draft.
   pinned bar.** See [settings](settings.md).
 - **At most three are shown, the most pressing:** alarms first, then
   urgent items, then the chosen lists.
+- **When there are fewer pressing things than places, the last place
+  shows the latest household notification that is not settled.** See
+  [the tablet's look](../../visual/tablet.md).
 - **An admin can pin one bar that always shows.** Only an admin may set
   it. A pinned bar takes one of the three places. The pin is set for
   each device, so that the kitchen tablet can pin the shopping list, and
@@ -80,6 +83,4 @@ Status: draft.
 
 ## Open questions
 
-- What fills the last place of the shelf is open in
-  [the tablet's look](../../visual/tablet.md). Until it is answered, the
-  server fills no place with anything other than the kinds above.
+None at the moment.

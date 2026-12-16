@@ -136,7 +136,9 @@ drawn in
 - **When changes that waited have been sent, their marks and the count go
   away.** A refused change is the one exception: it is in Notifications.
 - **The chat's history shows that a screen was composed, and which tools
-  were used, only in an advanced mode.**
+  were used, only in an advanced mode.** Its line names the tools, as
+  drawn; the server sends their names to the device of a person who has
+  the advanced mode on.
 - **A sheet with unsaved input asks before it closes by a touch outside
   it.**
 - **A card that was asked for stays large for 10 seconds.** The time is
@@ -389,7 +391,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **"Follows the household" and "Later" are a small chip after the name of
   a setting,** the first with a house icon.
 - **A settings group lays its fields in two columns only when it asks for
-  it, and only while it is 520 wide or more.** Toggles, sliders and rows
+  it, and only while it is 520 wide or more.** Exactly 520 is two
+  columns; below 520 it is one. Toggles, sliders and rows
   that drill in always take the full width.
 - **Inside glass a settings group has the ground of a control,** with its
   fields on the solid glass ground.
@@ -398,8 +401,11 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **A capital does not matter in the typed word.** "reset" and "RESET"
   both make the danger button work for the word "Reset". The label always
-  shows the word with its capital. The error line appears only once a
-  whole wrong word is typed, so nothing is red while typing. Drawn on
+  shows the word with its capital. Spaces before and after the typed
+  word are ignored. The error line appears only once a whole wrong word
+  is typed, so nothing is red while typing: once as many letters are
+  typed as the word has, or more, and it is not the word. A shorter
+  start such as "Re" shows nothing. Drawn on
   [the danger section page](components/composed/danger-section.html).
 - **The danger button is filled in the danger colour when it works,** and
   grey while it does not work yet. The core danger button is coloured
@@ -546,7 +552,9 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **The folded call is 62 high,** with the animated face view 44 high
   in place of the small whole figure, and small Mute and End buttons. It
-  takes the place of the top bar.
+  takes the place of the top bar. On a wide screen the folded call is a
+  small card in the side bar, above the person. See
+  [the talking screens](talking-screens.md).
 
 ### Conversation
 
@@ -602,7 +610,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **The idle shelf is a slim glass shelf along the bottom of the idle
   tablet,** with the dots that switch between the figures at its left and
   up to three glance bars at its right. A glance bar is a small flat card
-  with an icon and two lines. What fills the last place stays open.
+  with an icon and two lines. When there are fewer pressing things than
+  places, the last place shows the latest household notification that is
+  not settled.
 - **The title of a glance bar is 17 and the second line 13.**
 - **The bar of a ringing timer carries a small Stop button.**
 - **An urgent glance bar takes the accent,** not the danger colour.
@@ -982,7 +992,8 @@ This is "A", the picture on top, on
   card shows YouTube's own player with YouTube's controls, at least 200
   by 200, and Heem's own controls are not drawn over it.
 - **The player can hold several items in a row,** such as the tracks of an
-  album. Previous and Next move between them.
+  album. Previous and Next move between them. A video can have a next
+  one, like music. The media source gives the player its items.
 - **A touch or click on the left half of the picture goes back 10
   seconds, and on the right half forward 10 seconds.** A soft round mark
   with an arrow and "10 s" shows for a moment.
@@ -1116,27 +1127,12 @@ dark, built from [components.css](examples/components.css).
   The screens package draws it with a notification row for now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- Who gives the media player its items, and does a video ever have a next
-  one?
-- Should the tablet's welcome step have the languages and the language
-  chip? The admin panel design says the language is chosen on the welcome
-  step, but the tablet mockup has none. Drawn on [the set-up pane
-  page](components/composed/setup-pane.html).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly. Note: the tab bar page says without blur the bar is
   "flat, almost solid glass", but its style sets a solid ground. Built
   for now: the solid ground, as drawn. Which holds? Drawn on [the tab bar
   page](components/composed/tab-bar.html).
-- At exactly 520 wide, does a settings group lay its fields in two
-  columns or in one? The design says two columns "only while it is 520
-  wide or more", so exactly 520 is two columns. The approved page's
-  style has `max-width: 520px`, which includes 520, so at exactly 520
-  the page shows one column. Built for now: two columns from 520 up, as
-  the text says. Drawn on [the settings group
-  page](components/composed/settings-group.html).
-  Suggested answer: the text holds; the page's style is brought in step
-  with it, so that one column is shown only below 520.
 - How does a sheet close: which duration and which easing? The approved
   sheet page says it shrinks back into what opened it, and with reduced
   motion only fades, but gives no duration or easing for closing. The
@@ -1145,21 +1141,6 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
-- When does a wrong word typed to confirm a dangerous action show as
-  wrong? Built for now: only once as many letters are typed as the word
-  has, or more, and it is not the word; a shorter start such as "Re"
-  shows nothing. The check uses the typed text as it is. The page says
-  the error line appears only once a whole wrong word is typed, and
-  draws "Reboot" with the error line; it does not say what counts as
-  whole.
-  Suggested answer: Only once as many letters are typed as the word has,
-  or more; a shorter start such as 'Re' shows nothing.
-- Do spaces at the start or end of the typed word count? The approved
-  danger section page decides capitals (they do not count) but draws no
-  spaces. Built for now: the typed text is used as it is, so " Reset"
-  does not make the button work. Drawn on [the danger section
-  page](components/composed/danger-section.html).
-  (from 6. Visual design, Tokens and components)
 
 ### Work for the components thread
 

@@ -245,8 +245,4 @@ component library are untouched.
 
 ## Open questions
 
-- Reading: "the canvas effect looks way better on our own elements"
-  means that the owner chose the canvas for the glass on Linux. "If the
-  operating system supports blurring behind the window, we should be
-  see-through; where it does not, we show our own background" is what
-  the design already says, so nothing changed there.
+None at the moment.

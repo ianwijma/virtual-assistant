@@ -178,6 +178,9 @@ Members missed in noise:
   one accepted match. A touch sends `speaker.wrong_match` with that id;
   the server takes it only from the connection the chip was sent over,
   while the conversation it was sent in is open, and only once. See [colour](../../visual/colour.md).
+- **The chip stays on a household tablet when a later voice in the same
+  conversation is refused.** The server forgets the chip,
+  but no message tells the tablet, so a touch on it then does nothing.
 - **The device takes the person's accent** while the conversation lasts,
   and returns to its own or the household's when it ends. An unrecognised
   voice changes nothing. This holds for a household device only; a
@@ -284,7 +287,3 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
-- What does a household tablet show when a recognised person's chip is
-  up and a later voice in the same conversation is refused? The server
-  forgets the chip, but no message tells the tablet, so the chip stays
-  and a touch on it does nothing.

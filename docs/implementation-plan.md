@@ -22,6 +22,8 @@ Status: agreed by the owner on 1 December 2026.
   Sol on each pull request before the owner sees it, and what is
   still open after that becomes a GitHub issue. This is the
   rule in [the repository layout](design/technical/repository.md#review-and-testing).
+  The owner merges a pull request, or a thread does when the owner says
+  so.
 
 ## The stages
 
@@ -418,10 +420,4 @@ Assumed:
 
 ## Open questions
 
-Each is also in [the open questions list](open-questions.md).
-
-- Reading: threads may merge their own pull requests later, when the
-  owner says so. Until then the owner reviews and merges each one.
-- Reading: a device that is not yet registered reads the rooms list
-  only once its code or invite is accepted. Also in
-  [pairing](design/technical/server/pairing.md).
+None at the moment.

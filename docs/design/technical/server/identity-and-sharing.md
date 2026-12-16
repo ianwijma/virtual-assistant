@@ -91,13 +91,12 @@ local thing.
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.
 - **Without internet no email arrives.** A person can then sign in a new
-  device with a code from a device where they are already signed in, or
-  with a code an admin issues for them. If neither is available, they
-  cannot sign in until the internet is back. Devices that are already
-  signed in keep working.
-- A code from a device that is already signed in also works when there is
-  internet, as a quick way to add a device.
-- **A code an admin issues, or that a device asks for,** is valid for 10
+  device with a code an admin issues for them. Without one, they cannot
+  sign in until the internet is back. Devices that are already signed in
+  keep working.
+- **Only an admin makes a sign-in code for a new device,** in the admin
+  panel. A signed-in app never shows a code for another device.
+- **A code an admin issues** is valid for 10
   minutes, like an emailed code. A new code replaces a pending emailed
   one for the same address, by the same rule. Like an emailed code, it is
   accepted only after `signin.email` on the same connection.
@@ -246,7 +245,7 @@ a removed device.
   `devices.revoke` are handled in the connection dispatch, outside the
   admin handlers, and are not yet logged. The person filter of the log
   matches the admin who acted and the person whose things were read.
-  Entries are kept with no deletion for now. See
+  Entries are kept for 1 year. See
   [web admin](../clients/web-admin.md#the-access-log).
 - **Only admins open the request timeline,** since it shows the first
   words a person said.
@@ -308,8 +307,8 @@ The first rules of the permission check:
   own assistants and remove their own devices, and not themselves, other
   people or household things. Removed things of their own are not shown
   to a member and only an admin restores them. A member may turn on any
-  module for their own assistant. A member gets no code for a new device
-  in the admin panel; that comes only from the client apps. The server
+  module for their own assistant. A member makes no sign-in code for a
+  new device; only an admin does, in the admin panel. The server
   sends a member only what they may see, and leaves out the devices they
   have removed. The role comes from the server when the session starts,
   as a `role` in the session welcome message (`session.welcome`), added
@@ -332,17 +331,13 @@ The settings model is in [settings](settings.md).
 
 ## Admin reads of private data
 
-For now an admin's read of timers and lists includes other people's
-private reminders and private lists.
+On a feature page of the admin panel an admin sees names and counts
+only: for each person how many lists and entries they have, without a
+title, and for each household list its name and the number of entries,
+never an entry. The same rule holds for timers, email and the clipboard.
 
 ## Open questions
 
-- Reading: a desktop that always listens does so only while the computer
-  is unlocked (decided, decisions 1469 and 1544). Where a computer holds
-  several accounts, the passcode is
+- Reading: where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- How long are the rows of the summoning log, the access-log entries and
-  the settings audit entries kept? Nothing is deleted now. See the
-  summoning-log retention question in
-  [summoning](../voice/summoning.md).

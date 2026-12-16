@@ -176,5 +176,4 @@ when a service is ready (`sd_notify`).
 
 ## Open questions
 
-- Reading: an admin can set after how long the database copies made
-  before updates are removed, and can switch that removal off.
+None at the moment.

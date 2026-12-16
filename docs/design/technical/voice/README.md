@@ -176,9 +176,6 @@ from, so the Admin pages: logs can filter on them. The tables are keyed by
 Stored timelines are kept for a limited time, by age: a timeline older
 than a set number of days is deleted. The number of days is 30.
 
-Reading: stored request timelines are deleted after 30 days. This is
-listed under "To confirm" in [open questions](../../../open-questions.md#to-confirm).
-
 ## Speed targets
 
 These are targets to tune against, not gates.

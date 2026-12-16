@@ -106,7 +106,7 @@ state of the screen, and every visit loads from the server.
   own devices, and not themselves, other people or household things. A
   member does not see or restore removed things of their own; restoring
   is for an admin only. The panel does not offer a member a code for a
-  new device; that comes only from the client apps. A member may turn on
+  new device; only an admin makes one. A member may turn on
   any module for their own assistant. The backup overview is hidden from
   a member. A member lands on their own person page (their profile) after
   sign-in. The People destination is hidden from a member; a "Profile"
@@ -275,8 +275,9 @@ are a plain list under the search field.
   button to test each. The page saves speech to text in
   `speech_to_text_provider` and text to speech in
   `text_to_speech_provider` (the provider of the chosen voice); the voice
-  no longer implies the provider. It does not hold the interruption
-  numbers for now; they keep their defaults. See
+  no longer implies the provider. An advanced part of the page, folded
+  at first, holds the interruption numbers (2000 ms, 500 ms and
+  4000 ms), which an admin sets there. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
 - **The AI providers page has no list column,** like Speech and Feedback;
@@ -355,10 +356,8 @@ Every admin read or change of another person's data is in the access log.
   who acted and the person whose things were read. In the settings audit
   log it matches who made the change, not whose setting it is. An owner
   filter can follow.
-- **Entries are kept with no deletion for now,** in the access log and
-  the settings audit log, like the summoning log. Their retention is
-  decided together with the summoning log's, see the open question
-  below.
+- **Entries are kept for 1 year,** in the access log and the settings
+  audit log, like the summoning log.
 
 ## How a log is read
 
@@ -502,53 +501,32 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   [the visual design](../../visual/admin-panel.md).
 - **The admin panel shows a code where the admin generates it,** so the
   admin can hand it to a person or type it on a device. Once the code is
-  used it is never shown again (decision 1516). The people and devices
-  package proves `signin.code_for_device` in its end-to-end test only, and
-  builds no screen for it. Whether a client app shows a code from a
-  signed-in device is left to the client packages (reading, see the open
-  questions).
+  used it is never shown again (decision 1516). Only an admin makes a
+  sign-in code for a new device, here in the admin panel. A signed-in app
+  never shows a code, and there is no `signin.code_for_device`.
 
 - **The admin's read of timers and lists** uses messages in the protocol
   files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
   They are request and reply, not sync, since the admin panel keeps no
   household data.
-- **The admin read includes other people's private reminders and private
-  lists,** since an admin can read all data for now.
+- **On a feature page an admin sees names and counts only.** For each
+  person it shows how many lists and entries they have, without a title,
+  and for each household list its name and the number of entries, never
+  an entry. The same rule holds for timers, email and the clipboard.
 - **Each admin read of timers and lists that returns another person's
-  private reminders or private lists writes one access-log entry for
-  each such person,** with the read message as `request_type`, like the
+  reminders or lists writes one access-log entry for each such
+  person,** with the
+  read message as `request_type`, like the
   other admin listings (see [the access log](#the-access-log)). The
   admin's own and the household's things are not logged.
 
 ## Open questions
 
-- How long are the rows of the summoning log, the access-log entries and
-  the settings audit entries kept? Nothing is deleted now. See the
-  summoning-log retention question in
-  [summoning](../voice/summoning.md).
-- Where do the interruption numbers that
-  [settings](../server/settings.md) says only an admin changes (2000 ms,
-  500 ms and 4000 ms) go later, and how do they relate to the silence
-  timings of each assistant (250 ms and 600 ms, set per assistant, see
-  [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
-  not on the Speech page for now.
-
-- Reading: a feature page in the admin panel is mainly for configuration
-  and for admin tasks, such as creating and managing wallpaper galleries.
-  Content that belongs to people is not managed there; that happens
-  through the clients. A feature page may show such content read-only, so
-  an admin can see what people are doing.
-  Feedback (owner, 2026-12-12): "I think a feature page is not needed to
-  be read by the end user. By a normal member."
-  Reading: feature pages are for admins only. A normal member does not
-  need to read them, so a member sees no feature pages (decision 1539).
-  Whether an admin's feature page shows people's content read-only is
-  still to confirm.
-- What does the read-only view of people's content on a feature page
-  leave out? The owner's example: a birthday gift list that the admin
-  should not see. It belongs to the design of the timers, lists, email
-  and clipboard pages. See also [lists](../server/lists.md#open-questions).
-- The Timers admin page is not designed. A page built on this reading
+- How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
+  to the silence timings of each assistant (250 ms and 600 ms, set per
+  assistant, see
+  [assistants](../voice/assistants.md#settings-of-an-assistant))?
+- The Timers admin page is not designed. A page built without a design
   stays in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.
   Changing alarms waits for the approved design.
@@ -556,23 +534,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-
-Admin pages: people and devices.
-
-- Reading: the admin panel has no screen for a code from a signed-in
-  device; the owner describes only codes an admin generates. Whether a
-  client app shows a code from a signed-in device is a question for the
-  client packages. The people and devices package proves
-  `signin.code_for_device` in its end-to-end test only.
-  Feedback (owner, 2026-12-12): "A code is single use only. So once
-  signed in, it's not needed anymore. So we don't need to show it
-  anywhere"
-  Feedback (owner, 2026-12-12): "We only show the code to ones still
-  active to be claimed, so we don't show it after it's claimed"
-  Feedback (owner, 2026-12-12): "in the admin panel, you are able to
-  generate a device code, right? Then it's visible on the generator
-  because I don't know how else you hand it out, right? Then you give it
-  to a device or to a person for their device. They register their
-  device, the code is used, and then it's never shown again because it
-  is used."
 
