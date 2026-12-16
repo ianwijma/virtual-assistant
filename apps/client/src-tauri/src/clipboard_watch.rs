@@ -87,17 +87,22 @@ pub fn write_to_system(_plain_text: &str, _html: Option<&str>) -> Result<(), Str
     Err("the system clipboard is not available here".to_owned())
 }
 
-/// Note that the app itself puts this text on the clipboard, so the watcher
-/// does not take it as a new copy.
-pub fn mark_written_by_app(plain_text: &str) {
-    *lock(&LAST_PASTED_TEXT) = Some(plain_text.to_owned());
+/// The secret text the app put on the clipboard last, such as a login code.
+/// Unlike `LAST_PASTED_TEXT` it is never cleared by the watcher, so a snapshot
+/// the watcher read before the write cannot let the secret in later: the
+/// watcher never keeps this text, in history or for sync.
+static LAST_SECRET_TEXT: Mutex<Option<String>> = Mutex::new(None);
+
+/// Tell the watcher, before the write, that the app puts this secret on the
+/// clipboard, so it never takes it as a copy.
+pub fn mark_secret(plain_text: &str) {
+    *lock(&LAST_SECRET_TEXT) = Some(plain_text.to_owned());
 }
 
 /// Put a secret text on the system clipboard with the password manager's
 /// hint (`x-kde-passwordManagerHint`, and its like on Windows and macOS), so the
 /// desktop's clipboard managers keep it out of their history as well. The
-/// caller marks it first with `mark_written_by_app`, so this app's own watcher
-/// skips it.
+/// caller marks it first with `mark_secret`, so this app's own watcher skips it.
 #[cfg(desktop)]
 pub fn write_secret_to_system(plain_text: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -328,6 +333,10 @@ fn keep_copy(
         SystemCopy::Text { text, html } => (text, html),
         _ => (&None, &None),
     };
+    // A secret the app wrote is never kept, whatever was read in between.
+    if text.is_some() && *text == *lock(&LAST_SECRET_TEXT) {
+        return Ok(());
+    }
     // What a paste put there is not a new copy. Once the clipboard holds
     // something else, or is empty, the marker is cleared, so copying that text by hand later counts.
     {
@@ -588,10 +597,20 @@ mod tests {
         assert_eq!(answered.kind, ClipboardDeviceSecretWritten::TYPE);
         assert_eq!(clipboard.written(), Some(("482913".to_owned(), None)));
 
-        // The watcher then finds it on the clipboard, with the password manager's hint.
+        // The watcher read an earlier copy just before the write, and handles that
+        // stale snapshot only now: it must not open the way for the code.
         let sources = FakeSources {
             password_manager: true,
         };
+        keep_copy(
+            &store,
+            &text_copy("an earlier copy"),
+            &sources,
+            SelectionOwner::NotTracked,
+            1000,
+        )
+        .unwrap();
+        // Then it finds the code on the clipboard, with the password manager's hint.
         keep_copy(
             &store,
             &text_copy("482913"),
@@ -600,7 +619,9 @@ mod tests {
             1000,
         )
         .unwrap();
-        assert!(store.clipboard_rows(None, 10).unwrap().is_empty());
+        let rows = store.clipboard_rows(None, 10).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].item.plain_text, "an earlier copy");
         assert!(queued(&store).is_empty());
     }
 

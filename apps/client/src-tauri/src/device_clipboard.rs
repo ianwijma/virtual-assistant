@@ -685,8 +685,8 @@ pub(crate) async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
         return Some(pasted.map(|pasted| DeviceCopyReply::of(&pasted)));
     }
     if let Some(Ok(request)) = message.decode::<ClipboardDeviceWriteSecret>() {
-        // Marked first, so this app's watcher never takes it as a copy.
-        crate::clipboard_watch::mark_written_by_app(&request.plain_text);
+        // The watcher is told first, so it never takes it as a copy.
+        crate::clipboard_watch::mark_secret(&request.plain_text);
         let written = system_clipboard.write_secret(&request.plain_text);
         return Some(written.map(|()| DeviceCopyReply::of(&ClipboardDeviceSecretWritten {})));
     }

@@ -24,6 +24,7 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
+use super::login_code::{as_typed, find_login_code};
 use super::masked::Masked;
 use super::store::{Cursor, EmailStore, NewEmail, UnnotifiedEmail};
 use super::{EmailService, app_password_name, is_plain_port};
@@ -251,10 +252,28 @@ impl EmailService {
             },
             MailboxOwner::Household => NotificationOwner::Household,
         };
+        // The texts and the code checks of all the emails are made at the same
+        // time, each within its own time limit, so a slow model holds no email
+        // back behind another.
+        let mailbox = &mailbox;
+        let prepared = futures::future::join_all(pending.into_iter().map(|email| async move {
+            let ((title, text), code) = tokio::join!(
+                self.notification_text(mailbox, &email),
+                self.code_for_row(mailbox, &email)
+            );
+            let body = match text {
+                NotificationText::Summary(summary)
+                    if summary_holds_code(&summary, code.as_deref()) =>
+                {
+                    SUMMARY_WITH_CODE.to_owned()
+                }
+                NotificationText::Summary(body) | NotificationText::Plain(body) => body,
+            };
+            (email, title, body, code.is_some())
+        }))
+        .await;
         let mut posted = 0;
-        for email in pending {
-            let (title, body) = self.notification_text(&mailbox, &email).await;
-            let has_login_code = self.shows_copy_code(&mailbox, &email).await;
+        for (email, title, body, has_login_code) in prepared {
             // The mailbox may have been replaced while the text was made. A
             // replacement waits until the notification is handed over.
             let lock = self.mailbox_lock(mailbox_id);
@@ -286,7 +305,7 @@ impl EmailService {
         &self,
         mailbox: &MailboxSettings,
         email: &UnnotifiedEmail,
-    ) -> (String, String) {
+    ) -> (String, NotificationText) {
         let level = match mailbox.owner {
             MailboxOwner::Person { .. } => mailbox.notification_level,
             MailboxOwner::Household => EmailNotificationLevel::Least,
@@ -301,9 +320,12 @@ impl EmailService {
                     Some(name) => format!("{name}, you have a new email"),
                     None => "You have a new email".to_owned(),
                 };
-                ("New email".to_owned(), body)
+                ("New email".to_owned(), NotificationText::Plain(body))
             }
-            EmailNotificationLevel::Title => (email.from_display.clone(), email.subject.clone()),
+            EmailNotificationLevel::Title => (
+                email.from_display.clone(),
+                NotificationText::Plain(email.subject.clone()),
+            ),
             EmailNotificationLevel::Summary => {
                 let text = format!("{}\n{}", email.subject, email.body_text);
                 let summary = self
@@ -314,28 +336,52 @@ impl EmailService {
                     .filter(|summary| !summary.is_empty());
                 (
                     email.from_display.clone(),
-                    summary.unwrap_or_else(|| email.subject.clone()),
+                    summary.map_or_else(
+                        || NotificationText::Plain(email.subject.clone()),
+                        NotificationText::Summary,
+                    ),
                 )
             }
         }
     }
 
-    /// Whether the notification offers Copy code: the email holds a login code,
-    /// and the row shows buttons at all. A household mailbox's row says only
-    /// "New email", and so does the least level: neither has buttons.
-    async fn shows_copy_code(&self, mailbox: &MailboxSettings, email: &UnnotifiedEmail) -> bool {
+    /// The login code, when the notification offers Copy code: the email holds
+    /// one, and the row shows buttons at all. A household mailbox's row says
+    /// only "New email", and so does the least level: neither has buttons. The
+    /// code is only held to keep it out of the summary; it is never stored.
+    async fn code_for_row(
+        &self,
+        mailbox: &MailboxSettings,
+        email: &UnnotifiedEmail,
+    ) -> Option<String> {
         let with_buttons = matches!(mailbox.owner, MailboxOwner::Person { .. })
             && mailbox.notification_level != EmailNotificationLevel::Least;
-        with_buttons
-            && self
-                .code_in(&email.subject, &email.body_text)
-                .await
-                .is_some()
+        if !with_buttons {
+            return None;
+        }
+        self.code_in(&email.subject, &email.body_text).await
     }
 
     fn person_name(&self, person: &PersonId) -> Option<String> {
         self.store.person_name(person).ok().flatten()
     }
+}
+
+/// The text of a notification: the AI's summary, or a text the server made.
+enum NotificationText {
+    Summary(String),
+    Plain(String),
+}
+
+/// The text in place of a summary that repeats the login code: the code is
+/// copied with the button, never shown in the notification.
+const SUMMARY_WITH_CODE: &str = "An email with a login code";
+
+/// Whether a summary holds a login code: the email's own code, or one the
+/// pattern finds in it.
+fn summary_holds_code(summary: &str, code: Option<&str>) -> bool {
+    find_login_code("", summary).is_some()
+        || code.is_some_and(|code| as_typed(summary).contains(code))
 }
 
 /// Run one step with the mail server within its time limit.

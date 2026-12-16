@@ -12,40 +12,100 @@ const noticeMs = 4_000;
 export const codeGoneWords = "The code is gone: the email is no longer kept.";
 /** The words when the code could not be put on the clipboard. */
 export const notCopiedWords = "Could not put it on the clipboard.";
+/** The words when the server cannot be reached, as the chat bar says it. */
+export const unreachableWords = "Cannot reach home right now";
+
+/**
+ * How long a touch waits for the server's answer, in milliseconds. The server
+ * gives the AI at most 10 seconds to find a code.
+ */
+const answerWaitMs = 20_000;
 
 export type CopyCodeButtonProps = {
   bridge: Bridge;
   /** The notification of the new email. */
   notificationId: string;
+  /** A signed-in session is open: the server can be asked. */
+  signedIn: boolean;
   /** Tell the person that the copy failed. */
   onFailed: (words: string) => void;
 };
 
 /**
+ * Settles with "lost" when the connection drops or the answer takes too long,
+ * so a touch never waits for an answer that will not come.
+ */
+function whenLost(bridge: Bridge): {
+  lost: Promise<"lost">;
+  stop: () => void;
+} {
+  let stop = () => {};
+  const lost = new Promise<"lost">((resolve) => {
+    const timer = setTimeout(() => resolve("lost"), answerWaitMs);
+    const unsubscribe = bridge.on("session.connect_failed", () =>
+      resolve("lost"),
+    );
+    stop = () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  });
+  return { lost, stop };
+}
+
+/**
  * The small primary Copy code of a new email's row. A touch asks the server for
  * the code and has the device put it on the clipboard, out of every history.
  * The code is held only for that moment and never logged. After the copy the
- * button shows the tick for a moment.
+ * button shows the tick for a moment. A row that goes away while the server
+ * answers, or a connection that drops, puts nothing on the clipboard.
  */
 export function CopyCodeButton({
   bridge,
   notificationId,
+  signedIn,
   onFailed,
 }: CopyCodeButtonProps) {
   const [waiting, setWaiting] = useState(false);
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
 
   const copy = async () => {
+    if (!signedIn) {
+      onFailed(unreachableWords);
+      return;
+    }
     setWaiting(true);
+    const { lost, stop } = whenLost(bridge);
     try {
-      const answer = await bridge.request("email.login_code.get", {
-        notification_id: notificationId,
-      });
+      const answer = await Promise.race([
+        bridge.request("email.login_code.get", {
+          notification_id: notificationId,
+        }),
+        lost,
+      ]);
+      if (answer === "lost") {
+        onFailed(unreachableWords);
+        return;
+      }
+      // The row is gone: its email was removed while the server answered.
+      if (!shown.current) return;
+      const body = answer.body as {
+        notification_id?: string;
+        login_code?: string | null;
+      };
       const code =
-        answer.type === "email.login_code"
-          ? (answer.body as { login_code?: string | null }).login_code
+        answer.type === "email.login_code" &&
+        body.notification_id === notificationId
+          ? body.login_code
           : undefined;
       if (!code) {
         onFailed(codeGoneWords);
@@ -58,6 +118,7 @@ export function CopyCodeButton({
         onFailed(notCopiedWords);
         return;
       }
+      if (!shown.current) return;
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), tickMs);
@@ -65,7 +126,8 @@ export function CopyCodeButton({
       // The error may hold the request, so it is not logged.
       onFailed(notCopiedWords);
     } finally {
-      setWaiting(false);
+      stop();
+      if (shown.current) setWaiting(false);
     }
   };
 
@@ -88,7 +150,10 @@ export function CopyCodeButton({
  * that says when a copy failed. The server marks only a person's own email,
  * never a household mailbox's row and never the copy for a shared device.
  */
-export function useCopyCode(bridge: Bridge): {
+export function useCopyCode(
+  bridge: Bridge,
+  signedIn: boolean,
+): {
   rowButtons: (notification: Notification) => ReactNode;
   notice: ReactNode;
 } {
@@ -105,6 +170,7 @@ export function useCopyCode(bridge: Bridge): {
         <CopyCodeButton
           bridge={bridge}
           notificationId={notification.notification_id}
+          signedIn={signedIn}
           onFailed={setFailure}
         />
       ) : undefined,

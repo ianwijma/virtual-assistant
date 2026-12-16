@@ -326,6 +326,18 @@ async fn a_summary_notification_carries_the_summary_of_the_ai() {
 }
 
 #[tokio::test]
+async fn a_summary_that_repeats_the_login_code_is_not_shown() {
+    let ai = FakeAi {
+        summary: Some("Your Shop code is 4827 1934.".into()),
+        login_code: Some("4827 1934".into()),
+    };
+    let notification =
+        notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
+    assert!(notification.has_login_code);
+    assert_eq!(notification.body, "An email with a login code");
+}
+
+#[tokio::test]
 async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
     let mut world = world();
     let imap = FakeImap::start().await;

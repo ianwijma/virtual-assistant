@@ -1,5 +1,7 @@
 //! Finding the login code in the text of an email.
 
+use std::time::Duration;
+
 use heem_protocol::ids::PersonId;
 use heem_protocol::notifications::NotificationId;
 
@@ -50,6 +52,10 @@ fn has_qualifier_before(before: &str) -> bool {
         .is_some_and(|word| CODE_QUALIFIERS.contains(&word))
 }
 
+/// How long the AI may take to find a code. Past it there is no code, so a
+/// slow model never holds a notification or a touch of Copy code for long.
+const AI_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// How many words after a phrase a code may stand.
 const REACH: usize = 5;
 
@@ -86,14 +92,13 @@ fn candidates(text: &str) -> Vec<String> {
             // The digits count only when the phrase labels them directly:
             // any word between that is not a joining word ("order", "date",
             // "number", ...) says they are something else.
-            let code = after
-                .split(|c: char| !c.is_ascii_alphanumeric())
-                .filter(|word| !word.is_empty())
+            let code = code_words(after)
+                .into_iter()
                 .take(REACH)
                 .take_while(|word| looks_like_code(word) || is_joining_word(word))
                 .find(|word| looks_like_code(word));
             if let Some(code) = code {
-                found.push((at, code.to_owned()));
+                found.push((at, code));
             }
         }
     }
@@ -105,6 +110,73 @@ fn candidates(text: &str) -> Vec<String> {
         }
     }
     codes
+}
+
+/// The words of a text, as runs of letters and digits. A code written in groups,
+/// "4927-8163" or "492 781", is one word without its hyphen or space, as a
+/// person types it. Groups that make no code together stay one word, so half a
+/// code is never taken.
+fn code_words(text: &str) -> Vec<String> {
+    // Each run, with the text between it and the next run.
+    let mut runs: Vec<(&str, &str)> = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(|c: char| c.is_ascii_alphanumeric()) {
+        if let Some(last) = runs.last_mut() {
+            last.1 = &rest[..start];
+        }
+        rest = &rest[start..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(rest.len());
+        runs.push((&rest[..end], ""));
+        rest = &rest[end..];
+        if runs.len() > REACH * 4 {
+            break;
+        }
+    }
+    let mut words = Vec::new();
+    let mut index = 0;
+    while index < runs.len() {
+        let mut word = runs[index].0.to_owned();
+        while index + 1 < runs.len() {
+            let (between, left, right) = (runs[index].1, runs[index].0, runs[index + 1].0);
+            if joins(between, left, right) {
+                word.push_str(right);
+            } else if between == "-" {
+                // Hyphenated, but not in code groups: kept with its hyphen, so
+                // it is no code at all rather than half of one.
+                word.push('-');
+                word.push_str(right);
+            } else {
+                break;
+            }
+            index += 1;
+        }
+        words.push(word);
+        index += 1;
+    }
+    words
+}
+
+/// Whether two runs are groups of one code: 2 to 4 digits or capitals on both
+/// sides of one hyphen, or 2 to 4 digits on both sides of one space.
+fn joins(between: &str, left: &str, right: &str) -> bool {
+    let group = |word: &str, capitals: bool| {
+        (2..=4).contains(&word.len())
+            && word
+                .chars()
+                .all(|c| c.is_ascii_digit() || (capitals && c.is_ascii_uppercase()))
+    };
+    match between {
+        "-" => group(left, true) && group(right, true),
+        " " => group(left, false) && group(right, false),
+        _ => false,
+    }
+}
+
+/// A code as a person types it: without the hyphens and spaces of its groups.
+pub(super) fn as_typed(code: &str) -> String {
+    code.chars().filter(|c| *c != '-' && *c != ' ').collect()
 }
 
 /// A word that only joins a phrase to its code: "code is 123456", "code - 123456".
@@ -153,7 +225,13 @@ impl EmailService {
         notification_id: &NotificationId,
     ) -> Option<String> {
         let email = self.email_of_notification(person, notification_id)?;
-        self.code_in(&email.subject, &email.body_text).await
+        let code = self.code_in(&email.subject, &email.body_text).await?;
+        // The AI may take a while: the email, or the person's access to it,
+        // may be gone by then, and then no code is given.
+        let still_there = self
+            .email_of_notification(person, notification_id)
+            .is_some_and(|now| now.email_id == email.email_id);
+        still_there.then_some(code)
     }
 
     /// The login code in an email's subject and text: the pattern first, then
@@ -163,10 +241,32 @@ impl EmailService {
             return Some(code);
         }
         let text = format!("{subject}\n{body_text}");
-        self.ai
-            .find_login_code(&text)
+        tokio::time::timeout(AI_CHECK_TIMEOUT, self.ai.find_login_code(&text))
             .await
-            .map(|code| code.trim().to_owned())
+            .ok()
+            .flatten()
+            .map(|code| as_typed(code.trim()))
             .filter(|code| !code.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_login_code;
+
+    #[test]
+    fn a_code_in_groups_is_found_whole() {
+        let code = |body: &str| find_login_code("", body);
+        assert_eq!(
+            code("Your verification code is 4927-8163."),
+            Some("49278163".into())
+        );
+        assert_eq!(
+            code("Your code is 492 781, valid 10 minutes."),
+            Some("492781".into())
+        );
+        assert_eq!(code("Security code: ABC-123"), Some("ABC123".into()));
+        // Groups that make no code are never half taken.
+        assert_eq!(code("Your code is 12345-6789."), None);
     }
 }
