@@ -149,6 +149,8 @@ pub struct NewNotification {
     pub arrival_override: Option<Arrival>,
     /// The timer occurrence it rings for, when it is a ring.
     pub timer_ring: Option<TimerRingRef>,
+    /// A new email's notification whose email holds a login code.
+    pub has_login_code: bool,
 }
 
 struct Stored {
@@ -641,6 +643,7 @@ impl NotificationHub {
             }),
             arrival_override: None,
             timer_ring: None,
+            has_login_code: false,
         };
         self.post(new, now, at)
     }
@@ -1113,6 +1116,7 @@ impl NotificationHub {
             forwarded_from: new.forwarded_from,
             waiting_for_source: false,
             timer_ring: new.timer_ring,
+            has_login_code: new.has_login_code,
         };
         self.notifications.insert(
             id.clone(),
@@ -1175,6 +1179,7 @@ impl NotificationHub {
             notification.answer_text = None;
             notification.forwarded_from = None;
             notification.timer_ring = None;
+            notification.has_login_code = false;
             notification.seen_by.clear();
         }
         Some((notification, owner_only))
@@ -1674,6 +1679,7 @@ mod tests {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            has_login_code: false,
         }
     }
 

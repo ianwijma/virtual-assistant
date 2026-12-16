@@ -1677,6 +1677,7 @@ mod tests {
             forwarded_from: None,
             waiting_for_source: false,
             timer_ring: None,
+            has_login_code: false,
         };
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n1", "first"),
@@ -1749,6 +1750,7 @@ mod tests {
                 forwarded_from: None,
                 waiting_for_source: false,
                 timer_ring: None,
+                has_login_code: false,
             },
             delivery_id: DeliveryId("d-late".to_owned()),
             arrival: Arrival::Silent,

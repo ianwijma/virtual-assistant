@@ -1,4 +1,4 @@
-import { House } from "@heem/assets/icons";
+import { EnvelopeSimple, House } from "@heem/assets/icons";
 import type { Notification, Section } from "@heem/bridge";
 import {
   Character,
@@ -35,7 +35,17 @@ export type OverviewScreenProps = {
   onSnooze?: (notificationId: string) => void;
   onSettle?: (notificationId: string) => void;
   onMoveTo?: (notificationId: string, section: Section) => void;
+  /**
+   * The buttons at the end of a row, such as Copy code on a new email. They
+   * take the place of the time. Undefined keeps the time.
+   */
+  rowButtons?: (notification: Notification) => ReactNode;
+  /** A short notice above the list, such as a banner after a failed action. */
+  notice?: ReactNode;
 };
+
+/** The source name of a new email's notification. */
+const emailSource = "email";
 
 const sectionNames: Record<Section, NotificationSectionName> = {
   needs_attention: "attention",
@@ -71,6 +81,8 @@ export function OverviewScreen({
   onSnooze,
   onSettle,
   onMoveTo,
+  rowButtons,
+  notice,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
   const sections = sortIntoSections(notifications, now, personId);
@@ -82,6 +94,7 @@ export function OverviewScreen({
 
   const row = (notification: Notification, dimmed: boolean): ReactNode => {
     const snoozed = isSnoozed(notification, now);
+    const buttons = rowButtons?.(notification);
     return (
       <NotificationItem
         key={notification.notification_id}
@@ -105,7 +118,15 @@ export function OverviewScreen({
           ((name) =>
             onMoveTo(notification.notification_id, sectionsByName[name]))
         }
-        leading={<Icon icon={kindIcons[notification.kind]} />}
+        leading={
+          <Icon
+            icon={
+              notification.source_name === emailSource
+                ? EnvelopeSimple
+                : kindIcons[notification.kind]
+            }
+          />
+        }
         title={notification.title}
         description={
           snoozed && notification.snoozed_until !== undefined ? (
@@ -117,13 +138,14 @@ export function OverviewScreen({
             notification.body
           )
         }
-        end={<RowTime>{clock(notification.arrived_at)}</RowTime>}
+        end={buttons ?? <RowTime>{clock(notification.arrived_at)}</RowTime>}
       />
     );
   };
 
   const list = (
     <>
+      {notice}
       {plain ? (
         <NotificationListHead
           icon={<Icon icon={House} />}

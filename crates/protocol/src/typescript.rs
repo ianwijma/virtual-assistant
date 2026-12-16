@@ -346,6 +346,8 @@ pub fn protocol_ts() -> String {
     o.message::<clipboard::ClipboardDeviceHistory>();
     o.message::<clipboard::ClipboardDevicePaste>();
     o.message::<clipboard::ClipboardDevicePasted>();
+    o.message::<clipboard::ClipboardDeviceWriteSecret>();
+    o.message::<clipboard::ClipboardDeviceSecretWritten>();
     o.plain::<clipboard::ClipboardContent>();
     o.plain::<clipboard::ClipboardHistoryLimitChanged>();
     o.plain::<clipboard::ClipboardSendTarget>();

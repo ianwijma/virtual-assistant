@@ -153,10 +153,16 @@ impl EmailService {
         notification_id: &NotificationId,
     ) -> Option<String> {
         let email = self.email_of_notification(person, notification_id)?;
-        if let Some(code) = find_login_code(&email.subject, &email.body_text) {
+        self.code_in(&email.subject, &email.body_text).await
+    }
+
+    /// The login code in an email's subject and text: the pattern first, then
+    /// the AI when the pattern finds nothing clear.
+    pub(super) async fn code_in(&self, subject: &str, body_text: &str) -> Option<String> {
+        if let Some(code) = find_login_code(subject, body_text) {
             return Some(code);
         }
-        let text = format!("{}\n{}", email.subject, email.body_text);
+        let text = format!("{subject}\n{body_text}");
         self.ai
             .find_login_code(&text)
             .await

@@ -412,7 +412,15 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
         "Your verification code is 482913. It expires soon.",
     );
     world.service.check_mailbox(&mailbox_id).await.unwrap();
-    let notification_id = world.bobs_notifications()[0].notification_id.clone();
+    // The notification says that there is a code, and not the code.
+    let notification = world.bobs_notifications()[0].clone();
+    assert!(notification.has_login_code);
+    assert!(
+        !serde_json::to_string(&notification)
+            .unwrap()
+            .contains("482913")
+    );
+    let notification_id = notification.notification_id;
 
     let ask = EmailLoginCodeGet { notification_id };
     let own = world.send(&actor("bob", Role::Member), ask.clone()).await;
@@ -420,25 +428,6 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     assert_eq!(own.body["login_code"], "482913");
     let other = world.send(&actor("ann", Role::Admin), ask).await;
     assert_eq!(other.body["login_code"], serde_json::Value::Null);
-
-    // The device copies the code it was given: the write is local, and the
-    // server's clipboard history does not get it.
-    let code = own.body["login_code"].as_str().unwrap();
-    let clipboard = heem_core::clipboard::memory::MemorySystemClipboard::default();
-    heem_core::clipboard::device::SystemClipboard::write(&clipboard, code, None).unwrap();
-    assert_eq!(clipboard.written(), Some(("482913".to_owned(), None)));
-    let history_rows: i64 = world
-        .database
-        .with(|connection| {
-            connection.query_row(
-                "SELECT (SELECT COUNT(*) FROM clipboard_items) \
-                 + (SELECT COUNT(*) FROM clipboard_item_contents)",
-                [],
-                |row| row.get(0),
-            )
-        })
-        .unwrap();
-    assert_eq!(history_rows, 0);
 
     // A number in the subject does not beat the code in the text.
     imap.add(
@@ -1194,8 +1183,9 @@ async fn the_household_model_summarises_only_once_the_admin_sets_it() {
             .iter()
             .any(|notification| notification.body == "Carol suggests lunch at noon.")
     );
+    // The summary, then the login code the pattern did not find.
     let asked = provider.requests();
-    assert_eq!(asked.len(), 1);
+    assert_eq!(asked.len(), 2);
     assert_eq!(asked[0].model, "small");
     assert!(asked[0].tools.is_empty());
     assert!(asked[0].messages[1].text.contains("Noon on Friday?"));

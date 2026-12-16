@@ -135,6 +135,12 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub timer_ring: Option<TimerRingRef>,
+    /// The notification of a new email whose email holds a login code. The code
+    /// itself is asked with `email.login_code.get`. Never set on the copy a
+    /// household device gets, nor for a household mailbox.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub has_login_code: bool,
 }
 
 /// What a person does with a notification.

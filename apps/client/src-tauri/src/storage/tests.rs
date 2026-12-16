@@ -169,6 +169,7 @@ fn notification(
         forwarded_from: None,
         waiting_for_source: false,
         timer_ring: None,
+        has_login_code: false,
     }
 }
 

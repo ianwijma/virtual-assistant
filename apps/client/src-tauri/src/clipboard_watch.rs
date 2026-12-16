@@ -87,6 +87,43 @@ pub fn write_to_system(_plain_text: &str, _html: Option<&str>) -> Result<(), Str
     Err("the system clipboard is not available here".to_owned())
 }
 
+/// Note that the app itself puts this text on the clipboard, so the watcher
+/// does not take it as a new copy.
+pub fn mark_written_by_app(plain_text: &str) {
+    *lock(&LAST_PASTED_TEXT) = Some(plain_text.to_owned());
+}
+
+/// Put a secret text on the system clipboard with the password manager's
+/// hint (`x-kde-passwordManagerHint`, and its like on Windows and macOS), so the
+/// desktop's clipboard managers keep it out of their history as well. The
+/// caller marks it first with `mark_written_by_app`, so this app's own watcher
+/// skips it.
+#[cfg(desktop)]
+pub fn write_secret_to_system(plain_text: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    use arboard::SetExtApple;
+    #[cfg(target_os = "linux")]
+    use arboard::SetExtLinux;
+    #[cfg(target_os = "windows")]
+    use arboard::SetExtWindows;
+
+    let mut guard = lock(&SYSTEM_CLIPBOARD);
+    if guard.is_none() {
+        *guard = Some(arboard::Clipboard::new().map_err(|error| error.to_string())?);
+    }
+    let clipboard = guard.as_mut().ok_or("no system clipboard")?;
+    clipboard
+        .set()
+        .exclude_from_history()
+        .text(plain_text.to_owned())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(desktop))]
+pub fn write_secret_to_system(_plain_text: &str) -> Result<(), String> {
+    Err("the system clipboard is not available here".to_owned())
+}
+
 /// Put an image, as PNG or JPEG bytes, on the system clipboard.
 #[cfg(desktop)]
 pub fn write_image_to_system(image_bytes: &[u8]) -> Result<(), String> {
@@ -520,6 +557,51 @@ mod tests {
         assert!(rows[0].item.from_password_manager);
         assert!(rows[0].local_only);
         assert_eq!(rows[0].item.plain_text, "hunter2-secret");
+    }
+
+    #[test]
+    fn a_copied_login_code_is_on_the_clipboard_and_in_no_history() {
+        use heem_core::clipboard::memory::MemorySystemClipboard;
+        use heem_protocol::clipboard::{ClipboardDeviceSecretWritten, ClipboardDeviceWriteSecret};
+        use heem_protocol::{Envelope, Message, MessageId};
+
+        let (_directory, store) = signed_in_store();
+        let sync = heem_core::sync::SyncClient::new(store.sync_stores());
+        let clipboard = MemorySystemClipboard::default();
+        let offline: ConnectionSource = Arc::new(|| None);
+        // The Copy code button, once the server gave the code.
+        let touch = ClipboardDeviceWriteSecret {
+            plain_text: "482913".to_owned(),
+        };
+        let answered = futures::executor::block_on(crate::device_clipboard::answer_with(
+            &store,
+            &sync,
+            &offline,
+            &clipboard,
+            &crate::device_clipboard::SystemOpener,
+            None,
+            &Envelope::new(MessageId(1), &touch).unwrap(),
+        ))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+        assert_eq!(answered.kind, ClipboardDeviceSecretWritten::TYPE);
+        assert_eq!(clipboard.written(), Some(("482913".to_owned(), None)));
+
+        // The watcher then finds it on the clipboard, with the password manager's hint.
+        let sources = FakeSources {
+            password_manager: true,
+        };
+        keep_copy(
+            &store,
+            &text_copy("482913"),
+            &sources,
+            SelectionOwner::NotTracked,
+            1000,
+        )
+        .unwrap();
+        assert!(store.clipboard_rows(None, 10).unwrap().is_empty());
+        assert!(queued(&store).is_empty());
     }
 
     #[test]

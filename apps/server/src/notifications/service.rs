@@ -356,6 +356,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: Some(Arrival::Silent),
             timer_ring: None,
+            has_login_code: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -404,6 +405,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            has_login_code: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -441,6 +443,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            has_login_code: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -456,6 +459,7 @@ impl NotificationService {
     /// Posting a saved id again sends nothing: what the first post sent waits
     /// for its receipts in the saved records. When the save fails, the
     /// notification is withdrawn and nothing is sent: the retry posts it fresh.
+    /// `has_login_code` says that the email holds a login code, without the code.
     /// `mark_posted` notes the post with the email, in the same transaction as
     /// the notification: a post is never stored without its note, so one the
     /// person deleted is not posted again.
@@ -466,6 +470,7 @@ impl NotificationService {
         source_name: &str,
         title: &str,
         body: &str,
+        has_login_code: bool,
         mark_posted: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), PortError> {
         let now = self.clock.now();
@@ -480,6 +485,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            has_login_code,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -521,6 +527,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
             timer_ring: None,
+            has_login_code: false,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -682,6 +689,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: request.announcement.then_some(Arrival::Spoken),
             timer_ring: request.timer_ring.clone(),
+            has_login_code: false,
         }
     }
 }

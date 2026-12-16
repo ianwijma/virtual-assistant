@@ -254,6 +254,7 @@ impl EmailService {
         let mut posted = 0;
         for email in pending {
             let (title, body) = self.notification_text(&mailbox, &email).await;
+            let has_login_code = self.shows_copy_code(&mailbox, &email).await;
             // The mailbox may have been replaced while the text was made. A
             // replacement waits until the notification is handed over.
             let lock = self.mailbox_lock(mailbox_id);
@@ -267,6 +268,7 @@ impl EmailService {
                 EMAIL_SOURCE,
                 &title,
                 &body,
+                has_login_code,
                 |transaction| {
                     EmailStore::set_email_notified(transaction, &email.email_id, self.clock.now())
                 },
@@ -316,6 +318,19 @@ impl EmailService {
                 )
             }
         }
+    }
+
+    /// Whether the notification offers Copy code: the email holds a login code,
+    /// and the row shows buttons at all. A household mailbox's row says only
+    /// "New email", and so does the least level: neither has buttons.
+    async fn shows_copy_code(&self, mailbox: &MailboxSettings, email: &UnnotifiedEmail) -> bool {
+        let with_buttons = matches!(mailbox.owner, MailboxOwner::Person { .. })
+            && mailbox.notification_level != EmailNotificationLevel::Least;
+        with_buttons
+            && self
+                .code_in(&email.subject, &email.body_text)
+                .await
+                .is_some()
     }
 
     fn person_name(&self, person: &PersonId) -> Option<String> {
