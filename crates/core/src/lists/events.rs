@@ -2,8 +2,9 @@
 
 use heem_protocol::ids::ListId;
 pub use heem_protocol::lists::{
-    LIST_CREATED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
-    ListCreated, ListItemAdded, ListItemChanged, ListKindChanged,
+    LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED,
+    LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded,
+    ListItemChanged, ListItemRemoved, ListKindChanged, ListRenamed,
 };
 
 use crate::ports::lists::ListKind;

@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use heem_core::lists::{
-    LIST_CREATED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
-    ListCreated, ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name, list_key,
+    LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED,
+    LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded,
+    ListItemChanged, ListItemRemoved, ListKindChanged, ListRenamed, item_key, kind_name, list_key,
     parse_kind, valid_id,
 };
 use heem_core::ports::PortError;
@@ -30,6 +31,14 @@ fn owner_of_log(log: &LogId) -> Option<&PersonId> {
         LogId::Household => None,
         LogId::Person(person) => Some(person),
     }
+}
+
+/// The kinds that change something that exists. A device must say which version it saw.
+fn is_versioned_edit(kind: &str) -> bool {
+    matches!(
+        kind,
+        LIST_ITEM_CHANGED | LIST_KIND_CHANGED | LIST_RENAMED | LIST_DELETED | LIST_ITEM_REMOVED
+    )
 }
 
 /// An event that does not fit the lists: nothing is written.
@@ -91,7 +100,7 @@ impl SqliteListStore {
             // A resend is answered by the event log as a duplicate, before any of this.
             if !is_resend(&transaction, log, &event)? {
                 if event.change.is_some()
-                    && matches!(event.kind.as_str(), LIST_ITEM_CHANGED | LIST_KIND_CHANGED)
+                    && is_versioned_edit(&event.kind)
                     && let Some(based_on) = event.based_on
                     && let Some(record_key) = event.record_key.as_deref()
                 {
@@ -137,7 +146,7 @@ impl SqliteListStore {
             if matches!(appended, Appended::Stored(_)) {
                 let blind_edit = event.change.is_some()
                     && event.based_on.is_none()
-                    && matches!(event.kind.as_str(), LIST_ITEM_CHANGED | LIST_KIND_CHANGED);
+                    && is_versioned_edit(&event.kind);
                 if blind_edit || !apply(&transaction, log, at, &event)? {
                     // Dropping the transaction rolls the log entry back too.
                     return Ok(invalid());
@@ -465,6 +474,60 @@ fn apply(
             transaction.execute(
                 "UPDATE lists SET list_kind = ?2 WHERE list_id = ?1",
                 params![changed.list_id.0, kind_name(kind)],
+            )?;
+            Ok(true)
+        }
+        LIST_RENAMED => {
+            let Ok(renamed) = serde_json::from_value::<ListRenamed>(data) else {
+                return Ok(false);
+            };
+            if !valid_id(&renamed.list_id.0)
+                || record_key != list_key(&renamed.list_id)
+                || !list_in_log(transaction, log, &renamed.list_id)?
+            {
+                return Ok(false);
+            }
+            transaction.execute(
+                "UPDATE lists SET list_name = ?2 WHERE list_id = ?1",
+                params![renamed.list_id.0, renamed.list_name],
+            )?;
+            Ok(true)
+        }
+        LIST_DELETED => {
+            let Ok(deleted) = serde_json::from_value::<ListDeleted>(data) else {
+                return Ok(false);
+            };
+            if !valid_id(&deleted.list_id.0)
+                || record_key != list_key(&deleted.list_id)
+                || !list_in_log(transaction, log, &deleted.list_id)?
+            {
+                return Ok(false);
+            }
+            transaction.execute(
+                "DELETE FROM list_items WHERE list_id = ?1",
+                params![deleted.list_id.0],
+            )?;
+            transaction.execute(
+                "DELETE FROM lists WHERE list_id = ?1",
+                params![deleted.list_id.0],
+            )?;
+            Ok(true)
+        }
+        LIST_ITEM_REMOVED => {
+            let Ok(removed) = serde_json::from_value::<ListItemRemoved>(data) else {
+                return Ok(false);
+            };
+            if !valid_id(&removed.list_id.0)
+                || !valid_id(&removed.item_id)
+                || record_key != item_key(&removed.list_id, &removed.item_id)
+                || !list_in_log(transaction, log, &removed.list_id)?
+                || !item_exists(transaction, &removed.list_id, &removed.item_id)?
+            {
+                return Ok(false);
+            }
+            transaction.execute(
+                "DELETE FROM list_items WHERE list_id = ?1 AND item_id = ?2",
+                params![removed.list_id.0, removed.item_id],
             )?;
             Ok(true)
         }

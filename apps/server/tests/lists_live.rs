@@ -9,7 +9,10 @@ use std::sync::Arc;
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::fakes::ScriptedAiProvider;
-use heem_core::lists::{ListView, change_item_change};
+use heem_core::lists::{
+    ListView, add_item_change, change_item_change, delete_list_change, remove_item_change,
+    rename_list_change,
+};
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::lists::Lists;
 use heem_protocol::ids::{ChangeId, ListId, LogId, Seq};
@@ -157,4 +160,143 @@ async fn a_tool_added_item_reaches_a_connected_device_and_its_offline_tick_is_ke
     assert_eq!(on_server.len(), 1);
     assert_eq!(on_server[0].text, "eggs");
     assert!(on_server[0].done);
+}
+
+/// Push one change from `client` and say whether the server stored it.
+async fn push_stored(client: &mut TestClient, change: heem_protocol::sync::Change) -> bool {
+    let result: PushResult = client
+        .ask(&Push {
+            changes: vec![change],
+        })
+        .await;
+    if result.accepted.len() == 1 {
+        assert!(result.refused.is_empty(), "{result:?}");
+        true
+    } else {
+        assert_eq!(result.refused.len(), 1, "{result:?}");
+        false
+    }
+}
+
+#[tokio::test]
+async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_client_sees_each() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
+    a.invite_person("member@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.sign_in_personal(&sink, "member@example.org").await;
+    b.send(&follow_from(0)).await;
+    let mut seen = events_until(&mut b, "list.created").await;
+    let list = ListView::from_events(seen.clone())
+        .list_named("Shopping")
+        .expect("the Shopping list")
+        .id
+        .clone();
+    let list_version = ListView::from_events(seen.clone())
+        .list_named("Shopping")
+        .unwrap()
+        .version;
+
+    let actor = server
+        .state
+        .identity
+        .actor(&granted_a.device, granted_a.person.as_ref())
+        .unwrap();
+
+    // Device a adds two items; b sees them.
+    for (change, item, text) in [("a-add-1", "i1", "eggs"), ("a-add-2", "i2", "milk")] {
+        let added = add_item_change(
+            ChangeId(change.to_string()),
+            LogId::Household,
+            &list,
+            item,
+            text,
+        );
+        assert!(push_stored(&mut a, added).await);
+    }
+
+    // Rename.
+    let renamed = rename_list_change(
+        ChangeId("a-rename".to_string()),
+        LogId::Household,
+        &list,
+        "Groceries",
+        list_version,
+    );
+    assert!(push_stored(&mut a, renamed).await);
+    seen.extend(events_until(&mut b, "list.renamed").await);
+    let view = ListView::from_events(seen.clone());
+    let renamed_list = view.list_named("Groceries").expect("renamed");
+    assert_eq!(renamed_list.items.len(), 2);
+    let created_version = list_version;
+    let list_version = renamed_list.version;
+    let item_version = view.base_for(&list, "i1");
+    let summaries = server.state.lists.lists(&actor).await.unwrap();
+    assert!(summaries.iter().any(|summary| summary.name == "Groceries"));
+
+    // A rename based on the old version is refused: the first change stands.
+    let stale = rename_list_change(
+        ChangeId("a-rename-stale".to_string()),
+        LogId::Household,
+        &list,
+        "Food",
+        created_version,
+    );
+    assert!(!push_stored(&mut a, stale).await);
+
+    // Remove one item.
+    let removed = remove_item_change(
+        ChangeId("a-remove".to_string()),
+        LogId::Household,
+        &list,
+        "i1",
+        item_version,
+    );
+    assert!(push_stored(&mut a, removed).await);
+    seen.extend(events_until(&mut b, "list.item_removed").await);
+    let view = ListView::from_events(seen.clone());
+    let items = &view.list_named("Groceries").unwrap().items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, "i2");
+    let on_server = server.state.lists.items(&actor, &list).await.unwrap();
+    assert_eq!(on_server.len(), 1);
+    assert_eq!(on_server[0].text, "milk");
+
+    // Delete the list: its items go with it.
+    let deleted = delete_list_change(
+        ChangeId("a-delete".to_string()),
+        LogId::Household,
+        &list,
+        list_version,
+    );
+    assert!(push_stored(&mut a, deleted).await);
+    seen.extend(events_until(&mut b, "list.deleted").await);
+    assert!(
+        ListView::from_events(seen.clone())
+            .list_named("Groceries")
+            .is_none()
+    );
+    let summaries = server.state.lists.lists(&actor).await.unwrap();
+    assert!(!summaries.iter().any(|summary| summary.id == list));
+    // Its items are gone with it: the list is not found any more.
+    assert!(server.state.lists.items(&actor, &list).await.is_err());
+
+    // A later event for the deleted list is refused.
+    let late = add_item_change(
+        ChangeId("a-late".to_string()),
+        LogId::Household,
+        &list,
+        "i3",
+        "late",
+    );
+    assert!(!push_stored(&mut a, late).await);
+
+    server.shutdown().await;
 }

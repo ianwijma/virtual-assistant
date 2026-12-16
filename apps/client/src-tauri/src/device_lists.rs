@@ -5,13 +5,15 @@
 //! differ, so it is safe to run again at any time (after a sync, and before a
 //! read, which also covers events saved by an earlier run).
 
+use std::collections::HashSet;
+
 use heem_core::lists::events::{LIST_EVENT_PREFIX, kind_name};
 use heem_core::lists::view::ListView;
 use heem_core::ports::PortError;
 use heem_core::ports::storage::ReadPositionStore;
 use heem_core::sync::SyncClient;
 use heem_protocol::device_copy::DeviceLists;
-use heem_protocol::ids::{LogId, PersonId, Seq};
+use heem_protocol::ids::{ListId, LogId, PersonId, Seq};
 use heem_protocol::lists::{HouseholdList, HouseholdListLine};
 
 use crate::storage::DeviceStore;
@@ -23,6 +25,8 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
     // here, so a sign-out between the read and the write leaves nothing behind.
     let generation = store.reset_generation();
     let mut to_write: Vec<(StoredList, Vec<StoredListItem>)> = Vec::new();
+    let mut removed_items: Vec<(ListId, String)> = Vec::new();
+    let mut folded_lists: HashSet<ListId> = HashSet::new();
     for position in ReadPositionStore::all(store).await? {
         let events = sync.events(&position.log, Seq(0)).await?;
         let view = ListView::from_events(
@@ -42,7 +46,14 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
                 list_kind: kind_name(list.kind).to_owned(),
                 list_version: list.version,
             };
+            folded_lists.insert(list.id.clone());
             let held_items = store.stored_list_items(&list.id)?;
+            removed_items.extend(
+                held_items
+                    .iter()
+                    .filter(|held| !list.items.iter().any(|item| item.id == held.item_id))
+                    .map(|held| (list.id.clone(), held.item_id.clone())),
+            );
             let wanted_items: Vec<StoredListItem> = list
                 .items
                 .iter()
@@ -71,10 +82,17 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
             }
         }
     }
-    if to_write.is_empty() {
+    // A list the device holds that no log has any more was deleted.
+    let deleted_lists: Vec<ListId> = store
+        .stored_lists()?
+        .into_iter()
+        .map(|held| held.list_id)
+        .filter(|held| !folded_lists.contains(held))
+        .collect();
+    if to_write.is_empty() && removed_items.is_empty() && deleted_lists.is_empty() {
         return Ok(false);
     }
-    store.write_lists_if_current(generation, &to_write)
+    store.write_lists_if_current(generation, &to_write, &deleted_lists, &removed_items)
 }
 
 /// The lists the device holds, with their lines.

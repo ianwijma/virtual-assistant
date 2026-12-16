@@ -114,11 +114,14 @@ impl DeviceStore {
     }
 
     /// Save lists and their lines in one transaction, only when no reset has
-    /// happened since `generation` was read. False when nothing was written.
+    /// happened since `generation` was read. The `deleted_lists` go with their lines,
+    /// and the `removed_items` go from their lists. False when nothing was written.
     pub fn write_lists_if_current(
         &self,
         generation: u64,
         lists: &[(StoredList, Vec<StoredListItem>)],
+        deleted_lists: &[ListId],
+        removed_items: &[(ListId, String)],
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         // Resets bump the generation while holding this lock, so the check and
@@ -127,6 +130,20 @@ impl DeviceStore {
             return Ok(false);
         }
         let transaction = connection.transaction().map_err(port_error)?;
+        for list in deleted_lists {
+            // The lines go with the list (ON DELETE CASCADE).
+            transaction
+                .execute("DELETE FROM lists WHERE list_id = ?1", params![list.0])
+                .map_err(port_error)?;
+        }
+        for (list, item) in removed_items {
+            transaction
+                .execute(
+                    "DELETE FROM list_items WHERE list_id = ?1 AND item_id = ?2",
+                    params![list.0, item],
+                )
+                .map_err(port_error)?;
+        }
         for (list, items) in lists {
             upsert_list_row(&transaction, list)?;
             for item in items {

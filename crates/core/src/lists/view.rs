@@ -4,8 +4,9 @@ use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 
 use super::events::{
-    LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED, ListCreated,
-    ListItemAdded, ListItemChanged, ListKindChanged, item_key, list_key, parse_kind,
+    LIST_CREATED, LIST_DELETED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_ITEM_REMOVED,
+    LIST_KIND_CHANGED, LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded, ListItemChanged,
+    ListItemRemoved, ListKindChanged, ListRenamed, item_key, kind_name, list_key, parse_kind,
 };
 use crate::ports::lists::ListKind;
 
@@ -134,6 +135,30 @@ impl ListView {
                     list.version = version;
                 }
             }
+            LIST_RENAMED => {
+                let Ok(renamed) = serde_json::from_value::<ListRenamed>(event.data.clone()) else {
+                    return;
+                };
+                if let Some(list) = self.list_mut(&renamed.list_id) {
+                    list.name = renamed.list_name;
+                    list.version = version;
+                }
+            }
+            LIST_DELETED => {
+                let Ok(deleted) = serde_json::from_value::<ListDeleted>(event.data.clone()) else {
+                    return;
+                };
+                self.lists.retain(|list| list.id != deleted.list_id);
+            }
+            LIST_ITEM_REMOVED => {
+                let Ok(removed) = serde_json::from_value::<ListItemRemoved>(event.data.clone())
+                else {
+                    return;
+                };
+                if let Some(list) = self.list_mut(&removed.list_id) {
+                    list.items.retain(|item| item.id != removed.item_id);
+                }
+            }
             _ => {}
         }
     }
@@ -226,6 +251,96 @@ pub fn change_item_change(
     }
 }
 
+/// The change a device queues to make a list.
+pub fn create_list_change(
+    change: ChangeId,
+    log: LogId,
+    list: &ListId,
+    name: &str,
+    kind: ListKind,
+) -> Change {
+    let payload = ListCreated {
+        list_id: list.clone(),
+        list_name: name.to_string(),
+        list_kind: kind_name(kind).to_string(),
+    };
+    Change {
+        change,
+        log,
+        record_key: Some(list_key(list)),
+        based_on: None,
+        kind: LIST_CREATED.to_string(),
+        data: serde_json::to_value(payload).unwrap_or_default(),
+    }
+}
+
+/// The change a device queues to rename a list. `based_on` is the version of the list
+/// the device saw.
+pub fn rename_list_change(
+    change: ChangeId,
+    log: LogId,
+    list: &ListId,
+    name: &str,
+    based_on: Version,
+) -> Change {
+    let payload = ListRenamed {
+        list_id: list.clone(),
+        list_name: name.to_string(),
+    };
+    Change {
+        change,
+        log,
+        record_key: Some(list_key(list)),
+        based_on: Some(based_on),
+        kind: LIST_RENAMED.to_string(),
+        data: serde_json::to_value(payload).unwrap_or_default(),
+    }
+}
+
+/// The change a device queues to delete a list with its items. `based_on` is the
+/// version of the list the device saw.
+pub fn delete_list_change(
+    change: ChangeId,
+    log: LogId,
+    list: &ListId,
+    based_on: Version,
+) -> Change {
+    let payload = ListDeleted {
+        list_id: list.clone(),
+    };
+    Change {
+        change,
+        log,
+        record_key: Some(list_key(list)),
+        based_on: Some(based_on),
+        kind: LIST_DELETED.to_string(),
+        data: serde_json::to_value(payload).unwrap_or_default(),
+    }
+}
+
+/// The change a device queues to remove an item. `based_on` is the version of the item
+/// the device saw.
+pub fn remove_item_change(
+    change: ChangeId,
+    log: LogId,
+    list: &ListId,
+    item_id: &str,
+    based_on: Version,
+) -> Change {
+    let payload = ListItemRemoved {
+        list_id: list.clone(),
+        item_id: item_id.to_string(),
+    };
+    Change {
+        change,
+        log,
+        record_key: Some(item_key(list, item_id)),
+        based_on: Some(based_on),
+        kind: LIST_ITEM_REMOVED.to_string(),
+        data: serde_json::to_value(payload).unwrap_or_default(),
+    }
+}
+
 /// The record key of a list, for a device that wants to change the list itself.
 pub fn list_record_key(list: &ListId) -> String {
     list_key(list)
@@ -273,5 +388,47 @@ mod tests {
         let item = view.item(&list.id, "i1").unwrap();
         assert!(item.ticked);
         assert_eq!(item.version, Version(3));
+    }
+
+    #[test]
+    fn rename_item_remove_and_delete_fold_and_later_events_are_ignored() {
+        let mut events = vec![
+            event(
+                1,
+                LIST_CREATED,
+                json!({"list_id": "l1", "list_name": "Shopping", "list_kind": "checklist"}),
+            ),
+            event(
+                2,
+                LIST_ITEM_ADDED,
+                json!({"list_id": "l1", "item_id": "i1", "item_text": "milk"}),
+            ),
+            event(
+                3,
+                LIST_RENAMED,
+                json!({"list_id": "l1", "list_name": "Groceries"}),
+            ),
+        ];
+        let view = ListView::from_events(events.clone());
+        let list = view.list_named("groceries").unwrap();
+        assert_eq!(list.version, Version(3));
+        assert_eq!(list.items.len(), 1);
+
+        events.push(event(
+            4,
+            LIST_ITEM_REMOVED,
+            json!({"list_id": "l1", "item_id": "i1"}),
+        ));
+        let view = ListView::from_events(events.clone());
+        assert!(view.list_named("groceries").unwrap().items.is_empty());
+
+        events.push(event(5, LIST_DELETED, json!({"list_id": "l1"})));
+        events.push(event(
+            6,
+            LIST_ITEM_ADDED,
+            json!({"list_id": "l1", "item_id": "i2", "item_text": "eggs"}),
+        ));
+        let view = ListView::from_events(events);
+        assert!(view.lists().is_empty());
     }
 }
