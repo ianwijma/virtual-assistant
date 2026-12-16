@@ -10,9 +10,9 @@ use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Timestamp, Version
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
-    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged,
-    TimerExtended, TimerPaused, TimerRang, TimerRangOnDevice, TimerRestarted, TimerResumed,
-    TimerRingPlace, TimerSet, TimerSnoozedOnDevice, TimerStopped,
+    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
+    TimerCancelled, TimerChanged, TimerExtended, TimerPaused, TimerRang, TimerRangOnDevice,
+    TimerRestarted, TimerResumed, TimerRingPlace, TimerSet, TimerSnoozedOnDevice, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -129,8 +129,12 @@ impl DeviceTimer {
         if self.next_due_at != Some(due_at) {
             return;
         }
-        // A new occurrence ends the snooze of an earlier one.
-        self.snoozed = None;
+        // A new occurrence ends the snooze of an earlier one. The report of
+        // the occurrence that is snoozed (this device's own ring, echoed back)
+        // leaves its snooze alone.
+        if self.snoozed.is_some_and(|snooze| snooze.due_at != due_at) {
+            self.snoozed = None;
+        }
         match (self.repeat_days.is_empty(), self.minute_of_day) {
             (false, Some(minute)) => {
                 self.timer_state = TimerState::Running;
@@ -209,8 +213,13 @@ impl DeviceTimer {
     /// The timer counts down to `due`.
     fn run_until(&mut self, due: Timestamp) {
         // The server's echo of this device's own change finds the due time
-        // already set and leaves a newer snooze alone.
-        if self.next_due_at != Some(due) || self.timer_state != TimerState::Running {
+        // already set and leaves a newer snooze alone. An echo of an earlier
+        // edit (a pause and a resume of the occurrence that was snoozed since)
+        // carries the due time of the snoozed occurrence, and leaves it alone too.
+        let snoozed_occurrence = self.snoozed.is_some_and(|snooze| snooze.due_at == due);
+        if !snoozed_occurrence
+            && (self.next_due_at != Some(due) || self.timer_state != TimerState::Running)
+        {
             self.snoozed = None;
         }
         self.timer_state = TimerState::Running;
@@ -453,7 +462,43 @@ impl DeviceTimers {
                     stopped.due_at,
                     stopped.next_due_at,
                     version,
-                )
+                )?;
+                // A stopped occurrence does not ring again.
+                self.fold(&stopped.timer_id.0, version, |timer| {
+                    if timer
+                        .snoozed
+                        .is_some_and(|snooze| snooze.due_at == stopped.due_at)
+                    {
+                        timer.snoozed = None;
+                    }
+                })
+            }
+            TIMER_SNOOZED_ON_DEVICE => {
+                let Ok(snoozed) =
+                    serde_json::from_value::<TimerSnoozedOnDevice>(event.data.clone())
+                else {
+                    return Ok(());
+                };
+                // This device's own snooze, echoed back: it is applied when an
+                // earlier echo took it away, and is already there otherwise.
+                // One that has run out has rung again, and does not come back.
+                if snoozed.device != self.device || snoozed.snoozed_until <= now {
+                    return Ok(());
+                }
+                self.fold(&snoozed.timer_id.0, version, |timer| {
+                    let current = timer.last_rang_due_at == Some(snoozed.due_at)
+                        && timer.timer_state != TimerState::Paused
+                        && timer.snoozed.is_none_or(|held| {
+                            held.due_at != snoozed.due_at
+                                || held.snoozed_until < snoozed.snoozed_until
+                        });
+                    if current {
+                        timer.snoozed = Some(DeviceSnooze {
+                            due_at: snoozed.due_at,
+                            snoozed_until: snoozed.snoozed_until,
+                        });
+                    }
+                })
             }
             TIMER_RANG_ON_DEVICE => {
                 let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
@@ -467,9 +512,9 @@ impl DeviceTimers {
                     return Ok(());
                 };
                 self.fold(&paused.timer_id.0, version, |timer| {
-                    if timer.timer_state != TimerState::Paused {
-                        timer.snoozed = None;
-                    }
+                    // A paused timer does not ring, so a snooze waits: a resume
+                    // that moves the due time ends it. This keeps the snooze of
+                    // a later ring when the pause is this device's own echo.
                     timer.timer_state = TimerState::Paused;
                     timer.next_due_at = None;
                     timer.remaining_ms = Some(paused.remaining_ms);
@@ -1369,6 +1414,66 @@ mod tests {
             .unwrap();
         assert_eq!(stop.timer_after.timer_state, TimerState::Done);
         assert_eq!(stop.timer_after.snoozed, None);
+    }
+
+    #[test]
+    fn the_echo_of_an_earlier_pause_and_resume_keeps_a_later_snooze() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        // Offline: pause, resume, let it ring, snooze it.
+        let pause = timers
+            .plan_local_pause(&id, Timestamp(10_000), ChangeId("p".into()))
+            .unwrap();
+        store.save_timer(&pause.timer_after).unwrap();
+        let resume = timers
+            .plan_local_resume(&id, Timestamp(20_000), ChangeId("r".into()))
+            .unwrap();
+        store.save_timer(&resume.timer_after).unwrap();
+        let ring = timers
+            .plan_local_ring(
+                &id,
+                Timestamp(70_000),
+                Timestamp(70_010),
+                ChangeId("g".into()),
+                &CAL,
+            )
+            .unwrap();
+        store.save_timer(&ring.timer_after).unwrap();
+        let snooze = timers
+            .plan_local_snooze(
+                &id,
+                Timestamp(70_000),
+                Timestamp(71_000),
+                ChangeId("s".into()),
+            )
+            .unwrap();
+        store.save_timer(&snooze.timer_after).unwrap();
+        let held = store.load_timers().unwrap();
+
+        // The server echoes the four changes back, in order.
+        for (seq, change) in [
+            (2, pause.change),
+            (3, resume.change),
+            (4, ring.change),
+            (5, snooze.change),
+        ] {
+            let echo = LogEvent {
+                seq: Seq(seq),
+                kind: change.kind,
+                record_key: change.record_key,
+                by: None,
+                at: Timestamp(0),
+                data: change.data,
+            };
+            timers.apply(&echo, Timestamp(72_000), &CAL).unwrap();
+        }
+        let after = store.load_timers().unwrap();
+        assert_eq!(after[0].snoozed, held[0].snoozed);
+        assert!(after[0].snoozed.is_some());
+        let back = Timestamp(71_000 + SNOOZE_MS);
+        assert_eq!(timers.due(back).unwrap().len(), 1);
     }
 
     #[test]
