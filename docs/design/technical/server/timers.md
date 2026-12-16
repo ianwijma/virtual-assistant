@@ -179,7 +179,9 @@ Status: draft. Only the outline is decided.
 - **A device that rings from its own copy keeps its snooze itself.** It
   rings again after 10 minutes, also while the server is out of reach.
   It reports the snooze through the outbox, and the server snoozes the
-  other rings of that occurrence to the same time.
+  other rings of that occurrence that are still open to the same time. A
+  ring the device's own report settled stays settled, so only the device
+  rings again.
 - **The table `timer_running_items`** holds the item of each running
   timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
   not post it twice. A row stays until its item is removed.
@@ -215,11 +217,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- When the desktop rings from its own copy, the server settles the other
-  rings of that occurrence at once (decision 1448), so a snooze on the
-  desktop finds none to snooze. Does the phone ring again too?
-  Suggested answer: no. The other rings stay settled and only the desktop
-  rings again. A ring that is still open is snoozed to the same time.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.
