@@ -354,6 +354,33 @@ detail.
 
 39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
+40. Which design does the recording step of voice enrolment have: one at
+    a time, one page, with the assistant, or read along?
+    [visual voice enrolment]
+41. Does a person press a button for every recording of their voice, or
+    once for all of them? [visual voice enrolment]
+42. Where does a person come across enrolling their voice: only in the
+    settings, or also when they set up the app? [visual voice enrolment]
+43. When a wake word is added, does a person record only that wake word,
+    or everything again? [visual voice enrolment]
+44. What happens when a recording is too quiet or holds no speech?
+    [visual voice enrolment]
+45. Which recordings can a person do again before they are sent?
+    [visual voice enrolment]
+46. What happens to the recordings when a person leaves halfway?
+    [visual voice enrolment]
+47. In which order are the wake words of several assistants and the
+    sentences recorded? [visual voice enrolment]
+48. What happens to the old voice while a person records again?
+    [visual voice enrolment]
+49. How is deleting a voice confirmed? [visual voice enrolment]
+50. Where does a person choose the microphone for recording?
+    [visual voice enrolment]
+51. What does the last screen of voice enrolment promise?
+    [visual voice enrolment]
+52. How do the apps learn whether a person has enrolled, and which wake
+    words and sentences to record? No message tells them today.
+    [visual voice enrolment]
 
 ### The mockups
 
@@ -424,6 +451,7 @@ detail.
 [visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md
+[visual voice enrolment]: design/visual/voice-enrolment.md
 [talking screens]: design/visual/talking-screens.md
 [harness]: design/technical/harness/README.md
 [harness core]: design/technical/harness/core.md
