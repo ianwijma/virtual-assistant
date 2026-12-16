@@ -280,7 +280,9 @@ every kind and source (decision 1717).
   It confirms a change once it has updated the
   system notification, if that is still posted, and a removal once it has
   taken the system notification down, if there was one. The desktop app's
-  copy on the phone does not confirm.
+  copy on the phone does not confirm. A browser, such as the admin panel,
+  keeps no copy: it confirms each message as soon as the page has it, so
+  the server keeps nothing for it.
 - **Settled anywhere, the phone takes its system notification down**
   (decision 1719). A change that moves a notification to Settled, on
   another device or on the phone itself, is handled on the phone as a
