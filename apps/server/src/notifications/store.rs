@@ -2,6 +2,7 @@
 
 use heem_core::notifications::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
+    UnconfirmedMessage, UnconfirmedRecord,
 };
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
@@ -70,6 +71,7 @@ impl SqliteNotificationStore {
             // and deliveries go with them (cascade; foreign keys are on).
             transaction.execute("DELETE FROM notifications", [])?;
             transaction.execute("DELETE FROM notification_queued_messages", [])?;
+            transaction.execute("DELETE FROM notification_unconfirmed_deliveries", [])?;
             for record in &records.notifications {
                 insert_notification(&transaction, record)?;
             }
@@ -87,17 +89,23 @@ impl SqliteNotificationStore {
             }
             // In the order they were first sent: they are sent again in it.
             for unconfirmed in &records.unconfirmed {
-                let Some(delivery_id) = &unconfirmed.delivery_id else {
-                    continue;
+                let (message_type, arrival) = match unconfirmed.message {
+                    UnconfirmedMessage::Delivered { arrival } => {
+                        ("delivered", Some(enum_text(&arrival)))
+                    }
+                    UnconfirmedMessage::Changed => ("changed", None),
+                    UnconfirmedMessage::Removed => ("removed", None),
                 };
                 transaction.execute(
                     "INSERT INTO notification_unconfirmed_deliveries \
-                     (notification_id, device_id, arrival, delivery_id) VALUES (?1, ?2, ?3, ?4)",
+                     (delivery_id, notification_id, device_id, message_type, arrival) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![
+                        unconfirmed.delivery_id.0,
                         unconfirmed.notification_id.0,
                         unconfirmed.device.0,
-                        enum_text(&unconfirmed.arrival),
-                        delivery_id.0
+                        message_type,
+                        arrival
                     ],
                 )?;
             }
@@ -372,19 +380,33 @@ fn load_held(connection: &Connection) -> rusqlite::Result<Vec<DeliveryRecord>> {
     Ok(held)
 }
 
-fn load_unconfirmed(connection: &Connection) -> rusqlite::Result<Vec<DeliveryRecord>> {
+fn load_unconfirmed(connection: &Connection) -> rusqlite::Result<Vec<UnconfirmedRecord>> {
     let mut statement = connection.prepare(
-        "SELECT notification_id, device_id, arrival, delivery_id \
+        "SELECT delivery_id, notification_id, device_id, message_type, arrival \
          FROM notification_unconfirmed_deliveries ORDER BY rowid",
     )?;
     let mut unconfirmed = Vec::new();
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
-        unconfirmed.push(DeliveryRecord {
-            notification_id: NotificationId(row.get(0)?),
-            device: DeviceId(row.get(1)?),
-            arrival: parse_enum(&row.get::<_, String>(2)?, 2)?,
-            delivery_id: Some(DeliveryId(row.get(3)?)),
+        let message = match row.get::<_, String>(3)?.as_str() {
+            "delivered" => UnconfirmedMessage::Delivered {
+                arrival: parse_enum(&row.get::<_, String>(4)?, 4)?,
+            },
+            "changed" => UnconfirmedMessage::Changed,
+            "removed" => UnconfirmedMessage::Removed,
+            other => {
+                return Err(rusqlite::Error::FromSqlConversionFailure(
+                    3,
+                    Type::Text,
+                    format!("unknown message type {other}").into(),
+                ));
+            }
+        };
+        unconfirmed.push(UnconfirmedRecord {
+            delivery_id: DeliveryId(row.get(0)?),
+            notification_id: NotificationId(row.get(1)?),
+            device: DeviceId(row.get(2)?),
+            message,
         });
     }
     Ok(unconfirmed)

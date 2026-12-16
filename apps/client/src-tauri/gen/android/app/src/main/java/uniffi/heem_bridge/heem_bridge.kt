@@ -723,7 +723,13 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod3 : com.sun.jna.Cal
 internal interface UniffiCallbackInterfaceVoiceListenerMethod4 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification")
+internal interface UniffiCallbackInterfaceVoiceListenerMethod5 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceVoiceListenerMethod6 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification", "changeNotification", "removeNotification")
 internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -732,6 +738,8 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
     @JvmField internal var `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
     @JvmField internal var `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
     @JvmField internal var `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
+    @JvmField internal var `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
+    @JvmField internal var `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -741,7 +749,9 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `voiceSessionEnded`: UniffiCallbackInterfaceVoiceListenerMethod2? = null,
         `connectionChanged`: UniffiCallbackInterfaceVoiceListenerMethod3? = null,
         `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4? = null,
-    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`showNotification`,), Structure.ByValue
+        `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5? = null,
+        `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6? = null,
+    ): UniffiVTableCallbackInterfaceVoiceListener(`uniffiFree`,`uniffiClone`,`playSpeechFrame`,`speechStateChanged`,`voiceSessionEnded`,`connectionChanged`,`showNotification`,`changeNotification`,`removeNotification`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceVoiceListener) {
         `uniffiFree` = other.`uniffiFree`
@@ -751,6 +761,8 @@ internal open class UniffiVTableCallbackInterfaceVoiceListener(
         `voiceSessionEnded` = other.`voiceSessionEnded`
         `connectionChanged` = other.`connectionChanged`
         `showNotification` = other.`showNotification`
+        `changeNotification` = other.`changeNotification`
+        `removeNotification` = other.`removeNotification`
     }
 
 }
@@ -803,6 +815,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_bridge_checksum_method_voicelistener_show_notification(
     ): Int
+    external fun uniffi_heem_bridge_checksum_method_voicelistener_change_notification(
+    ): Int
+    external fun uniffi_heem_bridge_checksum_method_voicelistener_remove_notification(
+    ): Int
     external fun ffi_heem_bridge_uniffi_contract_version(
     ): Int
 
@@ -840,6 +856,10 @@ internal object UniffiLib {
     external fun uniffi_heem_bridge_fn_method_voicelistener_connection_changed(`ptr`: Long,`connected`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_show_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_bridge_fn_method_voicelistener_change_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_bridge_fn_method_voicelistener_remove_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_listen(`listener`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -980,7 +1000,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_func_voice_microphone_frame() and 0xFFFF) != 60050) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_func_voice_notification_shown() and 0xFFFF) != 11989) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_notification_shown() and 0xFFFF) != 53798) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_playback_report() and 0xFFFF) != 25609) {
@@ -1008,6 +1028,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 60178) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_change_notification() and 0xFFFF) != 32847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_remove_notification() and 0xFFFF) != 59451) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1490,6 +1516,21 @@ public interface VoiceListener {
      */
     fun `showNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
     
+    /**
+     * A notification changed. Update its system notification, if it is
+     * still posted, without alerting; one not posted is not posted now.
+     * Then call [`voice_notification_shown`] with `delivery_id`. The server
+     * sends a change again, with the latest state, until it is confirmed.
+     */
+    fun `changeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String)
+    
+    /**
+     * A notification was deleted. Take its system notification down, if
+     * there is one, then call [`voice_notification_shown`] with
+     * `delivery_id`. The server sends it again until it is confirmed.
+     */
+    fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String)
+    
     companion object
 }
 
@@ -1707,6 +1748,47 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
     
 
     
+    /**
+     * A notification changed. Update its system notification, if it is
+     * still posted, without alerting; one not posted is not posted now.
+     * Then call [`voice_notification_shown`] with `delivery_id`. The server
+     * sends a change again, with the latest state, until it is confirmed.
+     */override fun `changeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_method_voicelistener_change_notification(
+        it,
+        
+        FfiConverterString.lower(`notificationId`),
+        FfiConverterString.lower(`deliveryId`),
+        FfiConverterString.lower(`title`),
+        FfiConverterString.lower(`body`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A notification was deleted. Take its system notification down, if
+     * there is one, then call [`voice_notification_shown`] with
+     * `delivery_id`. The server sends it again until it is confirmed.
+     */override fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_method_voicelistener_remove_notification(
+        it,
+        
+        FfiConverterString.lower(`notificationId`),
+        FfiConverterString.lower(`deliveryId`),_status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -1787,6 +1869,34 @@ internal object uniffiCallbackInterfaceVoiceListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `changeNotification`: UniffiCallbackInterfaceVoiceListenerMethod5 {
+        override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`changeNotification`(
+                    FfiConverterString.lift(`notificationId`),
+                    FfiConverterString.lift(`deliveryId`),
+                    FfiConverterString.lift(`title`),
+                    FfiConverterString.lift(`body`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod6 {
+        override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`removeNotification`(
+                    FfiConverterString.lift(`notificationId`),
+                    FfiConverterString.lift(`deliveryId`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -1808,6 +1918,8 @@ internal object uniffiCallbackInterfaceVoiceListener {
         `voiceSessionEnded`,
         `connectionChanged`,
         `showNotification`,
+        `changeNotification`,
+        `removeNotification`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -1889,9 +2001,10 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
     
 
         /**
-         * The system notification of this delivery is posted, now or before: the
-         * server counts the delivery as done (`notifications.received`). Call it only
-         * after the post succeeded. Must not block.
+         * The system notification of this delivery is posted, now or before, or
+         * this change or removal is applied: the server counts it as done
+         * (`notifications.received`). Call it only after the post succeeded. Must not
+         * block.
          */ fun `voiceNotificationShown`(`deliveryId`: kotlin.String)
         = 
     uniffiRustCall() { _status ->

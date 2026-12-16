@@ -970,7 +970,7 @@ owner_only: boolean, };
 
 export type NotificationsReceived = { 
 /**
- * The deliveries taken in.
+ * The deliveries, changes and removals taken in.
  */
 delivery_ids: Array<DeliveryId>, };
 
@@ -978,13 +978,21 @@ export type NotificationChanged = {
 /**
  * The notification as it is now.
  */
-notification: Notification, };
+notification: Notification, 
+/**
+ * This change to this device. Kept when it is sent again.
+ */
+delivery_id: DeliveryId, };
 
 export type NotificationRemoved = { 
 /**
  * The notification that is gone.
  */
-notification_id: NotificationId, };
+notification_id: NotificationId, 
+/**
+ * This removal to this device. Kept when it is sent again.
+ */
+delivery_id: DeliveryId, };
 
 export type NotificationForwarded = { 
 /**

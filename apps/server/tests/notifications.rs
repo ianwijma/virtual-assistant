@@ -819,3 +819,69 @@ async fn a_delivery_lost_with_the_connection_arrives_once_after_a_restart() {
     assert_nothing_delivered(&mut admin).await;
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_removal_lost_with_the_connection_arrives_after_a_restart() {
+    let setup = setup("notifications.send", json!({})).await;
+    let person = setup.admin_granted.person.clone().unwrap();
+    route_to_admin_device(
+        &setup,
+        NotificationOwner::Person {
+            person: person.clone(),
+        },
+    );
+    let Setup {
+        server,
+        mut admin,
+        admin_granted,
+        _folder: folder,
+        ..
+    } = setup;
+
+    // The device has the notification and confirmed it.
+    let id = server
+        .state
+        .notifications
+        .post_to_person(person, "Bins out", "Tonight");
+    let (delivered, _) = admin.expect::<NotificationDelivered>().await;
+    admin
+        .send(&NotificationsReceived {
+            delivery_ids: vec![delivered.delivery_id],
+        })
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    // It is removed, then the connection drops before the device confirms.
+    server.state.notifications.remove_notification(&id);
+    let (removed, _) = admin.expect::<NotificationRemoved>().await;
+    assert_eq!(removed.notification_id, id);
+    drop(admin);
+    server.shutdown().await;
+
+    // After a restart the device connects again: the same removal comes, and
+    // it removes the notification.
+    let server = start_server(folder.path()).await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(Some(&admin_granted.credential)).await;
+    let (again, _) = admin.expect::<NotificationRemoved>().await;
+    assert_eq!(again.notification_id, id);
+    assert_eq!(again.delivery_id, removed.delivery_id);
+    admin
+        .send(&NotificationsReceived {
+            delivery_ids: vec![again.delivery_id],
+        })
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    drop(admin);
+
+    // Confirmed: the next connection gets no removal.
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(Some(&admin_granted.credential)).await;
+    let waited = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        admin.expect::<NotificationRemoved>(),
+    )
+    .await;
+    assert!(waited.is_err(), "the confirmed removal came again");
+    server.shutdown().await;
+}

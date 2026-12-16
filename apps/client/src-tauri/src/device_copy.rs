@@ -387,22 +387,30 @@ impl DeviceCopy {
                 self.confirm_received(delivered.delivery_id);
             }
             written
+        } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
+            // Changes and removals are confirmed the same way: unconfirmed,
+            // the server sends the latest state again at the next connection.
+            let kept = self
+                .store
+                .keep_delivered_notification(&changed.notification);
+            if matches!(kept, Ok(true)) && cfg!(not(target_os = "android")) {
+                self.confirm_received(changed.delivery_id);
+            }
+            true
+        } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
+            let kept = self
+                .store
+                .remove_delivered_notification(&removed.notification_id);
+            if kept.is_ok() && cfg!(not(target_os = "android")) {
+                self.confirm_received(removed.delivery_id);
+            }
+            true
         } else {
-            let _ = if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
-                self.store
-                    .keep_delivered_notification(&changed.notification)
-                    .map(drop)
-            } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
-                self.store
-                    .remove_delivered_notification(&removed.notification_id)
-            } else {
-                Ok(())
-            };
             true
         }
     }
 
-    /// Tell the server the device took a delivered notification in.
+    /// Tell the server the device took a delivery, change or removal in.
     fn confirm_received(&self, delivery_id: DeliveryId) {
         let Some(sender) = lock(&self.session).clone() else {
             return;
@@ -1646,15 +1654,17 @@ mod tests {
         }));
         copy.on_server_text(&text_of(&NotificationChanged {
             notification: notification("n1", "changed"),
+            delivery_id: DeliveryId("d2".to_owned()),
         }));
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n2", "gone"),
-            delivery_id: DeliveryId("d2".to_owned()),
+            delivery_id: DeliveryId("d3".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));
         copy.on_server_text(&text_of(&NotificationRemoved {
             notification_id: NotificationId("n2".to_owned()),
+            delivery_id: DeliveryId("d4".to_owned()),
         }));
         let read = Envelope::new(MessageId(1), &DeviceNotificationsRead {}).unwrap();
         let reply = copy.answer(&read).await.unwrap();

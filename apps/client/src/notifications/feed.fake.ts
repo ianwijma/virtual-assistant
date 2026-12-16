@@ -56,10 +56,18 @@ export function fakeNotificationFeed(): FakeNotificationFeed {
       delivered.send({ notification, delivery_id, arrival, owner_only: false });
     },
     change(notification) {
-      changed.send({ notification });
+      fakeDeliveries += 1;
+      changed.send({
+        notification,
+        delivery_id: `fake-delivery-${fakeDeliveries}`,
+      });
     },
     remove(id) {
-      removed.send({ notification_id: id });
+      fakeDeliveries += 1;
+      removed.send({
+        notification_id: id,
+        delivery_id: `fake-delivery-${fakeDeliveries}`,
+      });
     },
   };
 }

@@ -19,6 +19,7 @@ pub use hub::{
 pub use port::{NotificationSender, SendRequest, SendTarget};
 pub use records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
+    UnconfirmedMessage, UnconfirmedRecord,
 };
 pub use routing::{RoutingRule, RuleTarget, RuleWhat, RuleWhen, route};
 pub use schedule::{

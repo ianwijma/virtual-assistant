@@ -104,7 +104,44 @@ object VoiceNotifications {
         }
       }
     }
+
+    override fun changeNotification(
+      notificationId: String,
+      deliveryId: String,
+      title: String,
+      body: String,
+    ) {
+      mainHandler.post {
+        // A change never alerts, also when it is sent again: it only updates
+        // a notification that is still posted, on the silent channel, and it
+        // keeps the delivery id of the post. One that is not posted stays
+        // away. With notifications off it is confirmed all the same.
+        val postedDelivery = postedDeliveryId(application, notificationId)
+        if (postedDelivery != null) {
+          post(application, notificationId, postedDelivery, title, body, CHANNEL_NOTIFICATIONS_SILENT)
+        }
+        voiceNotificationShown(deliveryId)
+      }
+    }
+
+    // A notification deleted, or settled here or on another device: its system
+    // notification comes down.
+    override fun removeNotification(notificationId: String, deliveryId: String) {
+      mainHandler.post {
+        // Also when it was never posted: confirmed, the server stops sending it.
+        NotificationManagerCompat.from(application).cancel(notificationId.hashCode())
+        voiceNotificationShown(deliveryId)
+      }
+    }
   }
+
+  // The delivery id of the system notification still posted for a
+  // notification, or null when none is.
+  private fun postedDeliveryId(context: Context, notificationId: String): String? =
+    context.getSystemService(NotificationManager::class.java)
+      .activeNotifications
+      .firstOrNull { it.id == notificationId.hashCode() }
+      ?.let { it.notification.extras.getString(EXTRA_DELIVERY_ID) ?: "" }
 
   // The deliveries posted, newest last, kept across restarts.
   private fun shownDeliveries(context: Context): List<String> =
@@ -146,6 +183,19 @@ object VoiceNotifications {
     arrival: String,
   ): Boolean {
     val channel = if (arrival == ARRIVAL_SILENT) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS
+    return post(context, notificationId, deliveryId, title, body, channel)
+  }
+
+  // Posts or replaces the system notification. Returns whether it was posted:
+  // not when the person switched notifications, or this channel, off.
+  private fun post(
+    context: Context,
+    notificationId: String,
+    deliveryId: String,
+    title: String,
+    body: String,
+    channel: String,
+  ): Boolean {
     val manager = NotificationManagerCompat.from(context)
     val channelOff =
       manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE

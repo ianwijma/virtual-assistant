@@ -10,8 +10,8 @@ use crate::ids::{DeviceId, PersonId, TimerId, Timestamp};
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct NotificationId(pub String);
 
-/// One delivery of a notification to one device. An opaque string made by the
-/// server; sending the same delivery again keeps it.
+/// One delivery, change or removal of a notification to one device. An opaque
+/// string made by the server; sending the same one again keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct DeliveryId(pub String);
 
@@ -210,11 +210,12 @@ impl Message for NotificationDelivered {
     const TYPE: &'static str = "notifications.delivered";
 }
 
-/// Device to server: the device has taken these delivered notifications in
-/// (kept or shown them). The server counts a delivery as done only then.
+/// Device to server: the device has taken these deliveries, changes and
+/// removals in (kept, shown, updated or removed). The server counts each as
+/// done only then.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct NotificationsReceived {
-    /// The deliveries taken in.
+    /// The deliveries, changes and removals taken in.
     pub delivery_ids: Vec<DeliveryId>,
 }
 
@@ -222,11 +223,17 @@ impl Message for NotificationsReceived {
     const TYPE: &'static str = "notifications.received";
 }
 
-/// Server to device: a notification changed.
+/// Server to device: a notification changed. A change never alerts.
+///
+/// The device answers with [`NotificationsReceived`] once it has taken it in.
+/// Until then the server sends it again, with the latest state and the same
+/// `delivery_id`, each time the device connects.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct NotificationChanged {
     /// The notification as it is now.
     pub notification: Notification,
+    /// This change to this device. Kept when it is sent again.
+    pub delivery_id: DeliveryId,
 }
 
 impl Message for NotificationChanged {
@@ -234,10 +241,16 @@ impl Message for NotificationChanged {
 }
 
 /// Server to device: a notification was deleted.
+///
+/// The device answers with [`NotificationsReceived`] once it has removed it,
+/// also when it never had it. Until then the server sends it again, with the
+/// same `delivery_id`, each time the device connects.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct NotificationRemoved {
     /// The notification that is gone.
     pub notification_id: NotificationId,
+    /// This removal to this device. Kept when it is sent again.
+    pub delivery_id: DeliveryId,
 }
 
 impl Message for NotificationRemoved {

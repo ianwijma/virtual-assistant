@@ -263,49 +263,73 @@ every kind and source (decision 1717).
 - **Each delivery has a delivery id.** The server makes a new one each
   time it really sends a notification to a device: the first time, and
   again for a new ring, such as a snoozed alarm that rings again. A
-  delivery sent again keeps its delivery id. A change of a notification
-  (`notifications.changed`) is no delivery and has none.
+  delivery sent again keeps its delivery id.
+- **Changes and removals are confirmed too** (decision 1718). Each
+  `notifications.changed` and `notifications.removed` sent to a device
+  has a delivery id of its own, made when it is first sent and kept when
+  it is sent again. They go through the same receipt and the same table
+  as the deliveries, so a notification that was settled or deleted does
+  not stay on a device when the socket closes at that moment.
 - **The device confirms by delivery id** with `notifications.received`
-  once it has durably taken the notification in. The desktop app confirms
-  once the notification is written to the device store. The phone
-  confirms once the system notification is posted and remembered, and
-  only when the app's own list holds it too. A delivery the app's list
-  could not take still alerts at once, but is not confirmed: the server
-  sends it again and the list takes it then. The desktop app's copy on
-  the phone does not confirm.
+  once it has durably taken the message in. The desktop app confirms once
+  the device store has written the notification or its change, or has
+  removed it. The phone confirms a delivery once the system notification
+  is posted and remembered, and only when the app's own list holds it
+  too. A delivery the app's list could not take still alerts at once, but
+  is not confirmed: the server sends it again and the list takes it then.
+  It confirms a change once it has updated the
+  system notification, if that is still posted, and a removal once it has
+  taken the system notification down, if there was one. The desktop app's
+  copy on the phone does not confirm.
+- **Settled anywhere, the phone takes its system notification down**
+  (decision 1719). A change that moves a notification to Settled, on
+  another device or on the phone itself, is handled on the phone as a
+  removal: its system notification comes down, and the change is
+  confirmed.
 - **Reading: a phone with notifications switched off confirms without an
   alert.** When the person switched the app's notifications off, or the
   channel of the notification, or did not give the permission to post,
   the phone confirms the delivery as received but not shown. It is not
-  sent again; it stays in the app's list. See the open questions.
+  sent again; it stays in the app's list. A change or a removal is
+  confirmed the same way. See the open questions.
 - **The server counts a delivery as done only then.** Until it is
   confirmed, the delivery is unconfirmed: kept in a table, so it is still
   there after a restart. A receipt clears only the delivery with that
   delivery id: an older receipt never clears a newer ring of the same
   notification.
-- **One unconfirmed delivery per notification and device: the newest.**
-  A new delivery of a notification, such as a new ring, replaces an older
-  unconfirmed one to the same device, also when the new one waits in a
-  queue or for quiet hours. An older one sent again never replaces a
-  newer one, so the device gets only the newest, once.
+- **Only the latest state of a notification matters to a device.** A
+  new delivery of a notification, such as a new ring, replaces an older
+  unconfirmed delivery to the same device, also when the new one waits in
+  a queue or for quiet hours; once sent, it also replaces an unconfirmed
+  change, because it carries the state of the moment. An older one sent
+  again never replaces a newer one, so the device gets only the newest,
+  once. A newer change replaces an older change, but not a delivery: the
+  delivery may still have to alert. A removal replaces whatever of that
+  notification the device has not confirmed, also a delivery that waits
+  for quiet hours, so a device that never got the notification never
+  shows it afterwards.
 - **Each time the device connects, what it did not confirm is sent
   again,** with the same delivery id, in the order it was first sent,
   before what was queued while it was offline. It is built from the
-  notification as it is then: one that was settled or deleted meanwhile
-  is not sent, and quiet hours and snoozes hold it as they hold any
-  delivery. Held that way it stays among the unconfirmed, in its place and
-  with its delivery id, so a late receipt from the old connection still
-  clears it and the send order is kept.
-- **At most 128 unconfirmed deliveries per device,** half the 256 a
-  device remembers. A further delivery waits in the device's queue, in
-  order, and goes out as the device confirms: a long catch-up is sent in
-  parts. Nothing leaves the unconfirmed except by a receipt, a newer
-  delivery of the same notification, settling or deleting it, or a
-  revoked device, so a socket that drops in the middle of a catch-up
-  loses nothing. Every delivery the server may send again is still
-  remembered on the device, and a catch-up never alerts twice. While
-  something waits in a device's queue, a change, a removal or a request
-  to that device waits behind it, so the order is kept.
+  notification as it is then: a delivery of one that was settled or
+  deleted meanwhile is not sent, and quiet hours and snoozes hold a
+  delivery as they hold any. Held that way it stays among the
+  unconfirmed, in its place and with its delivery id, so a late receipt
+  from the old connection still clears it and the send order is kept.
+- **A change never alerts,** also when it is sent again. The phone
+  updates a system notification that is still posted, on the silent
+  channel, and posts none that is not.
+- **At most 128 unconfirmed messages per device,** half the 256
+  deliveries a device remembers; changes and removals count too. A
+  further message waits in the device's queue, in order, and goes out as
+  the device confirms: a long catch-up is sent in parts. Nothing leaves
+  the unconfirmed except by a receipt, a newer state of the same
+  notification, settling it (its deliveries only) or a revoked device, so
+  a socket that drops in the middle of a catch-up loses nothing, also no
+  removal. Every delivery the server may send again is still remembered
+  on the device, and a catch-up never alerts twice. While something
+  waits in a device's queue, a request to that device waits behind it,
+  so the order is kept.
 - **A device alerts once per delivery id, also after a restart.** The
   desktop app keeps the delivery ids that made a card in the page's own
   storage, and the phone keeps the ones it posted in its app storage,
@@ -318,14 +342,14 @@ every kind and source (decision 1717).
   quiet hours, does not count as shown: the delivery after it still makes
   its card.
 - **What can never be sent again is dropped:** the unconfirmed and held
-  deliveries of a settled notification, and everything that waits for a
-  device that is revoked. A later change of a notification no longer goes
-  to a revoked device, also not when it is the device the notification
-  was forwarded from; a request to a revoked source is not sent.
+  deliveries of a settled notification (its changes stay, so the device
+  learns that it is settled), and everything that waits for a device that
+  is revoked. A later change of a notification no longer goes to a
+  revoked device, also not when it is the device the notification was
+  forwarded from; a request to a revoked source is not sent. A confirmed
+  message goes at once.
 - The routing rules are unchanged: confirming only decides whether a
-  delivery that was already routed is sent again.
-- Changes and removals (`notifications.changed`, `notifications.removed`)
-  are not confirmed. See the open questions.
+  message that was already routed is sent again.
 
 ## When the server is down
 
@@ -346,11 +370,15 @@ row, and never changes the `notifications` table.
 - **`notification_snoozes`** holds the snoozes.
 - **`notification_forwarded_sources`** holds the source of a forwarded
   notification.
-- **`notification_unconfirmed_deliveries`** holds the deliveries sent
-  and not yet confirmed by their device, with the arrival they were sent
-  with and their delivery id, in the order they were first sent, also
-  while quiet hours or a snooze hold one back. A held delivery in
-  `notification_deliveries` was never sent and has no delivery id.
+- **`notification_unconfirmed_deliveries`** holds the deliveries,
+  changes and removals sent and not yet confirmed by their device, one
+  row per delivery id, in the order they were first sent, also while
+  quiet hours or a snooze hold a delivery back: what was sent
+  (`message_type`), and for a delivery the arrival it was sent with. It
+  does not refer to `notifications`, because a removal outlives its
+  notification; the hub drops a notification's rows itself. A held
+  delivery in `notification_deliveries` was never sent and has no
+  delivery id.
 - The code handles one reply and one snooze per notification for now.
 - **The running server hooks up the notifications service** in a small
   backend package of its own, "Notifications wired in the server": one
@@ -366,14 +394,6 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Are changes and removals of a notification confirmed too? Only
-  deliveries are confirmed now (decision 1717). A change or removal lost
-  with the socket stays lost until the next change of that notification,
-  so a device can keep showing one that was settled or deleted.
-  Suggested answer: yes, with the same message and table: the server
-  keeps the last change or the removal per device until it is confirmed,
-  and sends it again on connect. Built in a later step, not in New-email
-  notifications.
 - Reading: "a device ignores an id it already has" (decision 1717) means
   the delivery id, not the notification id: a resend stays quiet, while a
   new ring of the same notification (a snooze that ends) alerts again. A
@@ -388,6 +408,7 @@ row, and never changes the `notifications` table.
   app's, or the channel's, or no permission to post), the phone confirms a
   delivery as received but not shown, so it is not sent again at every
   connection. It stays in the app's list; switched on again later, the
-  phone does not alert for it.
+  phone does not alert for it. A change or a removal is confirmed the
+  same way.
   Suggested answer: keep it so. The person chose not to be alerted, and
   the list still holds the notification.
