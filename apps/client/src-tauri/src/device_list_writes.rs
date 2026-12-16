@@ -14,7 +14,7 @@
 //! here, so the server's echo of a change lands on the same row.
 
 use heem_bridge::relay::DeviceCopyReply;
-use heem_core::lists::events::{LIST_ITEM_ADDED, item_key, kind_name, list_key, parse_kind};
+use heem_core::lists::events::{item_key, kind_name, list_key, parse_kind};
 use heem_core::lists::view::{
     add_item_change, change_item_change, change_list_kind_change, create_list_change,
     delete_list_change, remove_item_change, rename_list_change,
@@ -288,11 +288,12 @@ impl Writer<'_> {
         let pending = self
             .pending(&item_key(&edit.list_id, &edit.item_id))
             .await?;
-        let (based_on, added_by_change) =
-            match pending.iter().find(|change| change.kind == LIST_ITEM_ADDED) {
-                Some(add) => (Version(0), Some(add.change.clone())),
-                None => (item.item_version, None),
-            };
+        // It names the latest change still waiting: a tick after an add names the
+        // add, an untick after the tick names the tick.
+        let (based_on, added_by_change) = match pending.last() {
+            Some(latest) => (Version(0), Some(latest.change.clone())),
+            None => (item.item_version, None),
+        };
         let change = change_item_change(
             new_change_id(),
             log_of(&list),

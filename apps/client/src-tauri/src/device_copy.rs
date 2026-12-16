@@ -2578,6 +2578,15 @@ mod tests {
             )
             .await;
         assert!(ticked.saved);
+        // Ticked and unticked again, still cut off: the second edit stands on the first.
+        let unticked: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_change",
+                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": false }),
+            )
+            .await;
+        assert!(unticked.saved);
 
         // The copy shows it at once.
         let lists: DeviceLists = one.ui.ask("device_copy.lists_read", json!({})).await;
@@ -2590,11 +2599,11 @@ mod tests {
         assert_eq!(ours.len(), 1, "{lists:?}");
         assert_eq!(ours[0].list_name, "Groceries");
         assert_eq!(ours[0].lines.len(), 1);
-        assert!(ours[0].lines[0].ticked);
-        // Cut off: the three changes wait in the outbox.
-        assert_eq!(OutboxStore::waiting(&*one.store).await.unwrap().len(), 3);
+        assert!(!ours[0].lines[0].ticked);
+        // Cut off: the four changes wait in the outbox.
+        assert_eq!(OutboxStore::waiting(&*one.store).await.unwrap().len(), 4);
 
-        // Two reconnects: the server holds one item, ticked, and the copy too.
+        // Two reconnects: the server holds one item, not ticked, and the copy too.
         for _ in 0..2 {
             let server = restarted(data.path(), https_port, http_port).await;
             one.ui.connect(&address, Some(&key)).await;
@@ -2611,14 +2620,22 @@ mod tests {
                     .items(&actor, &created.list_id)
                     .await
                     .unwrap_or_default();
-                if items.iter().any(|item| item.done) {
+                // The outbox is empty once the server settled every change.
+                if OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
+            // Read again: the server settled everything before the outbox emptied.
+            items = server
+                .state
+                .lists
+                .items(&actor, &created.list_id)
+                .await
+                .unwrap_or_default();
             assert_eq!(items.len(), 1);
             assert_eq!(items[0].text, "milk");
-            assert!(items[0].done);
+            assert!(!items[0].done);
             // The server's events are folded in: its own default list shows.
             let lists: DeviceLists =
                 until(&mut one, "device_copy.lists_read", |lists: &DeviceLists| {
@@ -2636,7 +2653,7 @@ mod tests {
                 .collect();
             assert_eq!(ours.len(), 1, "{lists:?}");
             assert_eq!(ours[0].lines.len(), 1);
-            assert!(ours[0].lines[0].ticked);
+            assert!(!ours[0].lines[0].ticked);
             server.shutdown().await;
         }
     }
