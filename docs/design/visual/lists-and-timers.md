@@ -117,3 +117,12 @@ an approved screen counts as approved with it.
   from its end where the window is too narrow.
 - **A new timer in the launcher is the same form in place of the list,**
   with Enter Start and Esc Back in the foot.
+
+## Open questions
+
+- Which package builds making and changing by hand: the sheets for a new
+  list, timer, alarm and reminder, and the menus with Rename, Make
+  private and Delete? The designs are approved, but no package names
+  them.
+  Suggested answer: a follow-up package of its own. Until then the New
+  buttons and those menu entries are not shown.

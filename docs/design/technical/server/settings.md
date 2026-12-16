@@ -420,4 +420,8 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Where are a person's four pinned areas saved, now that a list can be
+  one of them? The table `device_pinned_areas` exists, but nothing saves
+  to it.
+  Suggested answer: Shared screens: lists and timers adds the save to the
+  settings module, in a small pull request of its own.

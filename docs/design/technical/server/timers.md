@@ -211,6 +211,13 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- How is a ring snoozed on a device that rings from its own copy, such as
+  the desktop? The server never sends it a ring, so there is no ring
+  notification to snooze.
+  Suggested answer: the device keeps the snooze itself and rings again
+  after 10 minutes, also without the server. It reports the snooze
+  through the outbox, and the server snoozes the other rings of that
+  occurrence to the same time.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.
