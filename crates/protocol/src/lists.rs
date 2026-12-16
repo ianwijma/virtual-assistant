@@ -17,6 +17,12 @@ pub const LIST_ITEM_ADDED: &str = "list.item_added";
 pub const LIST_ITEM_CHANGED: &str = "list.item_changed";
 /// A list changed between a checklist and a note.
 pub const LIST_KIND_CHANGED: &str = "list.kind_changed";
+/// A list got a new name.
+pub const LIST_RENAMED: &str = "list.renamed";
+/// A list was deleted, with its items.
+pub const LIST_DELETED: &str = "list.deleted";
+/// An item was removed from a list.
+pub const LIST_ITEM_REMOVED: &str = "list.item_removed";
 
 /// The prefix of every list event kind.
 pub const LIST_EVENT_PREFIX: &str = "list.";
@@ -73,6 +79,31 @@ pub struct ListKindChanged {
     pub list_id: ListId,
     /// `checklist` or `note`.
     pub list_kind: String,
+}
+
+/// Payload of `list.renamed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListRenamed {
+    /// The list.
+    pub list_id: ListId,
+    /// Its new name.
+    pub list_name: String,
+}
+
+/// Payload of `list.deleted`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListDeleted {
+    /// The list that is deleted.
+    pub list_id: ListId,
+}
+
+/// Payload of `list.item_removed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListItemRemoved {
+    /// The list of the item.
+    pub list_id: ListId,
+    /// The item that is removed.
+    pub item_id: String,
 }
 
 /// Admin to server: read every list of the household and of every person, with
