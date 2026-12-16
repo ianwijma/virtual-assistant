@@ -258,7 +258,7 @@ to personal devices.
 
 A socket can close right after the server sent a notification, so a sent
 delivery is not yet a done one. This holds for every notification, of
-every kind and source (decision 1647).
+every kind and source (decision 1717).
 
 - **Each delivery has a delivery id.** The server makes a new one each
   time it really sends a notification to a device: the first time, and
@@ -364,9 +364,9 @@ row, and never changes the `notifications` table.
 ## Open questions
 
 - Are changes and removals of a notification confirmed too? Only
-  deliveries are confirmed now. A change or removal lost with the socket
-  stays lost until the next change of that notification, so a device can
-  keep showing one that was settled or deleted.
+  deliveries are confirmed now (decision 1717). A change or removal lost
+  with the socket stays lost until the next change of that notification,
+  so a device can keep showing one that was settled or deleted.
   Suggested answer: yes, with the same message and table: the server
   keeps the last change or the removal per device until it is confirmed,
   and sends it again on connect. Built in a later step, not in New-email

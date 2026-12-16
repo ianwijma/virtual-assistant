@@ -70,7 +70,36 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-None at the moment. The list starts at number 4.
+Devices confirm what they received (a suggested answer, and two readings
+with suggested answers):
+
+1. Are changes and removals of a notification confirmed too? Only
+   deliveries are confirmed now (decision 1717). A change or removal lost
+   with the socket stays lost until the next change of that notification,
+   so a device can keep showing one that was settled or deleted.
+   Suggested answer: yes, with the same message and table: the server
+   keeps the last change or the removal per device until it is confirmed,
+   and sends it again on connect. Built in a later step, not in New-email
+   notifications.
+   (from 2. Next) [notifications]
+2. Reading: "a device ignores an id it already has" (decision 1717)
+   means a delivery id the server makes for each real delivery, not the
+   notification id: a resend stays quiet, while a new ring of the same
+   notification (a snooze that ends) alerts again. A device keeps the
+   latest 256 delivery ids it showed, across restarts.
+   And: when an unconfirmed delivery is followed by a new ring of the same
+   notification before the device reconnects, does the device get both?
+   Suggested answer: no, the newer delivery replaces the older one, so
+   the device gets only the newer, once.
+   (from Sol review round 1 of pull request 465) [notifications]
+3. Reading: when the person switched the phone's notifications off (the
+   app's, or the channel's, or no permission to post), the phone confirms
+   a delivery as received but not shown, so it is not sent again at every
+   connection. It stays in the app's list; switched on again later, the
+   phone does not alert for it.
+   Suggested answer: keep it so. The person chose not to be alerted, and
+   the list still holds the notification.
+   (from Sol review round 2 of pull request 465) [notifications]
 
 ## 1. Now
 
