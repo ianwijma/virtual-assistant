@@ -330,7 +330,7 @@ screen that holds the pointer. On Wayland each is different:
   command `heem-client --toggle-microphone` with a Copy button and the
   line "Add this command as a shortcut in your desktop's keyboard
   settings. Each press turns the microphone on or off.", also where the
-  app can set the key itself (reading, see the open questions).
+  app can set the key itself.
 - **A push-to-talk key needs a modifier** (Control, Alt, Shift or Super),
   so typing cannot open the microphone. Only F1 to F24 may be used alone.
 - **Several push-to-talk keys may be set,** each a row of its own. On
@@ -569,11 +569,4 @@ are not gates.
 
 ## Open questions
 
-- Reading: the command `heem-client --toggle-microphone`, with its Copy
-  button and the line "Add this command as a shortcut in your desktop's
-  keyboard settings. Each press turns the microphone on or off.", is
-  always shown in the Push-to-talk group, also where the app can set the
-  key itself.
-- Reading: where a computer holds several accounts, the passcode is
-  asked at each unlock, unless a person chooses to keep their account
-  unlocked, which is off by default.
+None at the moment.

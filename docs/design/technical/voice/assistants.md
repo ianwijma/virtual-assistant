@@ -213,7 +213,7 @@ is used.
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | How long a device listens for the request after a lone wake word | 8 seconds |
 | How a wake-word or typed conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
-| The long silence that ends a wake-word or typed conversation | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel (reading, see [summoning](summoning.md#open-questions)) |
+| The long silence that ends a wake-word or typed conversation | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel. See [summoning](summoning.md#how-a-conversation-closes) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
@@ -233,10 +233,6 @@ is used.
 
 ## Open questions
 
-- Reading: the key of the long silence that ends a conversation is
-  `conversation_silence_seconds`, and the value of a device is set on the
-  device's page in the admin panel. See
-  [summoning](summoning.md#open-questions).
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

@@ -288,12 +288,4 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Should a notification's row menu offer Acknowledge (mark it seen) for a
-  notification that needs no reply? The row menu lists only Snooze, Mark
-  as settled and Move to; a notification sent with the Notifications tool
-  can be snoozed or settled but stays unseen.
-  Suggested answer: add Acknowledge to the row menu for notifications
-  that need no reply.
-- Reading: "an alarm or a timer always rings" also means that quiet hours
-  do not hold it back, neither a person's nor a device's. A reminder
-  waits for quiet hours like any other notification.
+None at the moment.

@@ -157,8 +157,7 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **The long silence is a setting per household,** with an override per
   device, which overrides the household's value. Its default length is
   30 seconds. Its key is `conversation_silence_seconds`, and the value of
-  a device is set on the device's page in the admin panel (reading, see
-  the open questions).
+  a device is set on the device's page in the admin panel.
 - **How it goes on is a setting per household,** with an override per
   device. It applies to wake-word and typed conversations only.
   "Continuous": it stays open and listens without the wake word until a
@@ -225,9 +224,4 @@ A shortcut also mutes the microphone for the assistant.
 
 ## Open questions
 
-- Reading: where a computer holds several accounts, the passcode is
-  asked at each unlock, unless a person chooses to keep their account
-  unlocked, which is off by default.
-- Reading: the key of the long silence that ends a conversation is
-  `conversation_silence_seconds`, and the value of a device is set on the
-  device's page in the admin panel.
+None at the moment.

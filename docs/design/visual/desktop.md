@@ -105,7 +105,7 @@ Status: agreed.
   `heem-client --toggle-microphone` with a Copy button and the line "Add
   this command as a shortcut in your desktop's keyboard settings. Each
   press turns the microphone on or off.", also where the app can set the
-  key itself (reading, see the open questions).
+  key itself.
 - **A change the server denies leaves the unsaved changes.** The person
   may not change that setting, such as a setting of the household for
   someone who is not an admin. Its control goes back to the value before,
@@ -235,8 +235,4 @@ clipboard item are decided as drawn. They are written out in
 
 ## Open questions
 
-- Reading: the command `heem-client --toggle-microphone`, with its Copy
-  button and the line "Add this command as a shortcut in your desktop's
-  keyboard settings. Each press turns the microphone on or off.", is
-  always shown in the Push-to-talk group, also where the app can set the
-  key itself.
+None at the moment.

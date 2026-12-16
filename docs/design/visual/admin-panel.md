@@ -267,12 +267,8 @@ Status: agreed.
 - **The fields for the conversation settings** (how a wake-word or typed
   conversation goes on, and the long silence that ends it, per household
   with an override per device) are not placed yet, except the long
-  silence of a device, which is set on the device's page (reading, see
-  the open questions).
+  silence of a device, which is set on the device's page.
 
 ## Open questions
 
-- Reading: the key of the long silence that ends a conversation is
-  `conversation_silence_seconds`, and the value of a device is set on
-  the device's page in the admin panel. See
-  [summoning](../technical/voice/summoning.md#open-questions).
+None at the moment.

@@ -338,6 +338,4 @@ never an entry. The same rule holds for timers, email and the clipboard.
 
 ## Open questions
 
-- Reading: where a computer holds several accounts, the passcode is
-  asked at each unlock, unless a person chooses to keep their account
-  unlocked, which is off by default.
+None at the moment.

@@ -70,21 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-1. Reading: where a computer holds several accounts, the passcode is
-   asked at each unlock, unless a person chooses to keep their account
-   unlocked, which is off by default. [summoning], [desktop], [identity]
-
-2. Reading: the long silence that ends a conversation has the key
-   `conversation_silence_seconds`. Its value for one device is set on
-   that device's page in the admin panel (decision 1652). [summoning],
-   [settings]
-
-3. Reading: "the command would always be good to have there" means that
-   the Push-to-talk group always shows the command
-   `heem-client --toggle-microphone` with a Copy button and the line "Add
-   this command as a shortcut in your desktop's keyboard settings. Each
-   press turns the microphone on or off.", also where the app can set the
-   key itself (decision 1671). [visual desktop], [desktop]
+None at the moment. The list starts at number 4.
 
 ## 1. Now
 
