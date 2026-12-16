@@ -10,6 +10,7 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
+use super::EntryMarks;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
@@ -264,22 +265,65 @@ impl ConversationStore {
 
     /// Add an entry at the end, and mark the conversation as active now.
     pub fn append(&self, conversation: &str, entry: NewEntry) -> Result<(), PortError> {
-        self.append_all(conversation, vec![entry])
+        self.append_all(conversation, vec![entry]).map(|_| ())
     }
 
     /// Add several entries at the end, in order, in one transaction: all or none.
-    pub fn append_all(&self, conversation: &str, entries: Vec<NewEntry>) -> Result<(), PortError> {
+    /// Returns their entry numbers, in order.
+    pub fn append_all(
+        &self,
+        conversation: &str,
+        entries: Vec<NewEntry>,
+    ) -> Result<Vec<i64>, PortError> {
+        self.append_marked(conversation, entries, None, &[])
+    }
+
+    /// Like [`Self::append_all`], and in the same transaction marks the entries
+    /// at `marked` (their place in `entries`, and the email they hold). When a
+    /// mark cannot be written, no entry is saved. Returns the entry numbers.
+    pub fn append_marked(
+        &self,
+        conversation: &str,
+        entries: Vec<NewEntry>,
+        marks: Option<&dyn EntryMarks>,
+        marked: &[(usize, Option<String>)],
+    ) -> Result<Vec<i64>, PortError> {
         let now = self.clock.now().0;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            let mut numbers = Vec::with_capacity(entries.len());
             for entry in &entries {
-                insert_entry(&transaction, conversation, entry, now)?;
+                numbers.push(insert_entry(&transaction, conversation, entry, now)?);
+            }
+            if let Some(marks) = marks {
+                for (index, email_id) in marked {
+                    marks.mark(
+                        &transaction,
+                        conversation,
+                        numbers[*index],
+                        email_id.as_deref(),
+                    )?;
+                }
             }
             transaction.execute(
                 "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
                 params![conversation, now],
             )?;
-            transaction.commit()
+            transaction.commit()?;
+            Ok(numbers)
+        })
+    }
+
+    /// The numbers of every entry of a conversation, oldest first.
+    pub fn entry_numbers(&self, conversation: &str) -> Result<Vec<i64>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT entry_number FROM conversation_entries
+                 WHERE conversation_id = ?1 ORDER BY entry_number",
+            )?;
+            statement
+                .query_map([conversation], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 
@@ -288,26 +332,27 @@ impl ConversationStore {
     pub fn append_reminder(&self, conversation: &str, entry: NewEntry) -> Result<(), PortError> {
         let now = self.clock.now().0;
         self.db
-            .with(|connection| insert_entry(connection, conversation, &entry, now))
+            .with(|connection| insert_entry(connection, conversation, &entry, now).map(|_| ()))
     }
 }
 
-/// Insert one entry as the next of its conversation.
+/// Insert one entry as the next of its conversation. Returns its entry number.
 fn insert_entry(
     connection: &rusqlite::Connection,
     conversation: &str,
     entry: &NewEntry,
     now: i64,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<i64> {
     let calls = (!entry.tool_calls.is_empty()).then(|| calls_to_json(&entry.tool_calls));
-    connection.execute(
+    connection.query_row(
         "INSERT INTO conversation_entries
             (conversation_id, entry_number, role, entry_text, tool_calls_json,
              tool_call_id, device_id, was_typed, created_at)
          VALUES (?1,
             (SELECT COALESCE(MAX(entry_number), 0) + 1
              FROM conversation_entries WHERE conversation_id = ?1),
-            ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         RETURNING entry_number",
         params![
             conversation,
             role_text(entry.role),
@@ -318,6 +363,6 @@ fn insert_entry(
             entry.was_typed,
             now,
         ],
-    )?;
-    Ok(())
+        |row| row.get(0),
+    )
 }

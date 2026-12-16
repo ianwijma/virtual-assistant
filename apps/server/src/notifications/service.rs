@@ -101,9 +101,14 @@ impl NotificationService {
     /// Save the hub. Called with the hub locked, after a change. A failure is
     /// logged: the server goes on with what it has in memory.
     fn save(&self, hub: &NotificationHub) {
-        if let Err(error) = self.store.save(&hub.export()) {
+        if let Err(error) = self.save_checked(hub) {
             tracing::error!("cannot save the notifications: {error}");
         }
+    }
+
+    /// Save the hub, and say whether it worked.
+    fn save_checked(&self, hub: &NotificationHub) -> Result<(), PortError> {
+        self.store.save(&hub.export())
     }
 
     /// Handle a message from a device. Returns false when it is not one of ours.
@@ -362,12 +367,24 @@ impl NotificationService {
 
     /// Post a plain notification to a person, with the normal routing.
     pub fn post_to_person(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
+        self.post_to_person_from(person, "assistant", title, body)
+    }
+
+    /// Post a plain notification to a person from a named source, with the
+    /// normal routing.
+    pub fn post_to_person_from(
+        &self,
+        person: PersonId,
+        source_name: &str,
+        title: &str,
+        body: &str,
+    ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
         let new = NewNotification {
             owner: NotificationOwner::Person { person },
             kind: NotificationKind::Notification,
-            source_name: "assistant".to_owned(),
+            source_name: source_name.to_owned(),
             title: title.to_owned(),
             body: body.to_owned(),
             needs_answer: false,
@@ -383,6 +400,54 @@ impl NotificationService {
         drop(hub);
         self.send_envelopes(sends);
         id
+    }
+
+    /// Post the notification of a new email, with an id that was made before.
+    /// Posting an id again delivers it again, with the same id: a retry after
+    /// a crash may have lost the first delivery. When the save fails, the
+    /// notification is withdrawn and nothing is sent: the retry posts it fresh.
+    /// `mark_posted` notes the post with the email, in the same transaction as
+    /// the notification: a post is never stored without its note, so one the
+    /// person deleted is not posted again.
+    pub fn post_email(
+        &self,
+        id: NotificationId,
+        owner: NotificationOwner,
+        source_name: &str,
+        title: &str,
+        body: &str,
+        mark_posted: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
+    ) -> Result<(), PortError> {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner,
+            kind: NotificationKind::Notification,
+            source_name: source_name.to_owned(),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            needs_answer: false,
+            forwarded_from: None,
+            arrival_override: None,
+            timer_ring: None,
+        };
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let new_post = hub.notification(&id).is_none();
+        let (id, out) = hub.post_with_id(id, new, now, at);
+        let sends = self.envelopes(out);
+        let saved = self.store.save_with(&hub.export(), mark_posted);
+        if saved.is_err() {
+            // Only a post made now is taken back: one saved before stays, so
+            // the retry finds it and does not alert again.
+            if new_post {
+                hub.withdraw(&id);
+            }
+            return saved;
+        }
+        drop(hub);
+        self.send_envelopes(sends);
+        saved
     }
 
     /// Post an item that needs an answer (an approval or a question). With a
@@ -460,6 +525,18 @@ impl NotificationService {
             }
             Err(error) => tracing::warn!("cannot settle an approval item: {error}"),
         }
+    }
+
+    /// Delete a notification, whatever its section and owner, and tell the
+    /// devices. One that is already gone is left alone.
+    pub fn remove_notification(&self, id: &NotificationId) {
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let out = hub.remove_notification(id);
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// The ids of the notifications that `wanted` picks, in any section.

@@ -513,6 +513,20 @@ fn notifications_survive_a_restart() {
 }
 
 #[test]
+fn a_failed_repost_of_an_email_keeps_the_saved_notification() {
+    let Setup { service, .. } = setup();
+    let id = NotificationId("email-1".to_owned());
+    let post = |mark: rusqlite::Result<()>| {
+        service.post_email(id.clone(), ian_owner(), "email", "New email", "", |_| mark)
+    };
+    post(Ok(())).unwrap();
+    // The note with the email fails: the save is undone as a whole, and the
+    // notification saved before stays, so the retry does not alert again.
+    assert!(post(Err(rusqlite::Error::InvalidQuery)).is_err());
+    assert!(service.notification(&id).is_some());
+}
+
+#[test]
 fn post_to_person_makes_a_plain_notification_of_the_assistant() {
     let Setup { service, .. } = setup();
     let id = service.post_to_person(ian(), "An approved action did not happen", "Body");

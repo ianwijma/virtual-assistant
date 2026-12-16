@@ -159,4 +159,7 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- When a tool that needs an approval has no read-back of its own, what
+  does the approval show?
+  Feedback (owner, 2026-12-16): not raw JSON, but a nice view of what
+  will be done. Designs are being made.

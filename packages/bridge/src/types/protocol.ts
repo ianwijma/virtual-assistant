@@ -2913,6 +2913,233 @@ export type SignInLink = {
  */
 link_token: string, };
 
+export type EmailNotificationLevel = "least" | "title" | "summary";
+
+export type ImapSecurity = "tls";
+
+export type SmtpSecurity = "tls" | "starttls";
+
+export type MailboxOwner = { "type": "person", 
+/**
+ * The person.
+ */
+person_id: PersonId, } | { "type": "household" };
+
+export type MailboxSettings = { 
+/**
+ * The mailbox's opaque id, made by the server.
+ */
+mailbox_id: string, 
+/**
+ * Whose the mailbox is.
+ */
+owner: MailboxOwner, 
+/**
+ * The mailbox's email address.
+ */
+email_address: string, 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * How much of a new email its notification shows.
+ */
+notification_level: EmailNotificationLevel, 
+/**
+ * How many days an email is kept.
+ */
+kept_for_days: number, 
+/**
+ * Whether an app password is stored for the mailbox.
+ */
+has_app_password: boolean, };
+
+export type EmailMailboxesList = Record<string, never>;
+
+export type EmailMailboxes = { 
+/**
+ * The mailboxes.
+ */
+mailboxes: Array<MailboxSettings>, };
+
+export type EmailMailboxSet = { 
+/**
+ * The mailbox to change. None: a new mailbox.
+ */
+mailbox_id: string | null, 
+/**
+ * Whose the mailbox is.
+ */
+owner: MailboxOwner, 
+/**
+ * The mailbox's email address.
+ */
+email_address: string, 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * How much of a new email its notification shows.
+ */
+notification_level: EmailNotificationLevel, 
+/**
+ * How many days an email is kept. None: keep the current number, or 7 for
+ * a new mailbox.
+ */
+kept_for_days: number | null, 
+/**
+ * The app password. None: keep the stored one. Needed for a new mailbox.
+ */
+app_password: string | null, };
+
+export type EmailMailboxRemove = { 
+/**
+ * The mailbox to remove.
+ */
+mailbox_id: string, };
+
+export type EmailLoginCodeGet = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, };
+
+export type EmailLoginCode = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, 
+/**
+ * The login code in the email.
+ */
+login_code: string | null, };
+
+export type EmailDetails = { 
+/**
+ * The email's opaque id. A reply names it.
+ */
+email_id: string, 
+/**
+ * Who sent it.
+ */
+from_address: string, 
+/**
+ * Where a reply goes: its Reply-To, else its From.
+ */
+reply_address: string, 
+/**
+ * The addresses it was sent to, joined with commas.
+ */
+to_addresses: string, 
+/**
+ * The subject.
+ */
+subject: string, 
+/**
+ * When it was sent, in milliseconds since 1970. None when it has no date.
+ */
+sent_at: bigint | null, 
+/**
+ * The plain text.
+ */
+text: string, 
+/**
+ * How many attachments it has. They are not kept.
+ */
+attachment_count: number, };
+
+export type EmailGet = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, };
+
+export type EmailEmail = { 
+/**
+ * The notification of the new email.
+ */
+notification_id: NotificationId, 
+/**
+ * The email.
+ */
+email: EmailDetails | null, };
+
+export type BackgroundModel = { 
+/**
+ * The AI provider, as an assistant names it: `openrouter` or `ollama`.
+ */
+provider_name: string, 
+/**
+ * The model of that provider.
+ */
+model_name: string, };
+
+export type BackgroundModelGet = Record<string, never>;
+
+export type BackgroundModelSet = { 
+/**
+ * The model to use.
+ */
+model: BackgroundModel, };
+
+export type BackgroundModelClear = Record<string, never>;
+
+export type BackgroundModelState = { 
+/**
+ * The model. None: none is set, and no email text goes to an AI.
+ */
+model: BackgroundModel | null, };
+
 export type DeviceIdentityRead = Record<string, never>;
 
 export type DeviceIdentity = { 
@@ -3845,6 +4072,18 @@ export type Messages = {
   "timers.cancel": TimerCancel,
   "timers.restart": TimerRestart,
   "signin.link": SignInLink,
+  "email.mailboxes.list": EmailMailboxesList,
+  "email.mailboxes": EmailMailboxes,
+  "email.mailbox.set": EmailMailboxSet,
+  "email.mailbox.remove": EmailMailboxRemove,
+  "email.login_code.get": EmailLoginCodeGet,
+  "email.login_code": EmailLoginCode,
+  "email.get": EmailGet,
+  "email.email": EmailEmail,
+  "background_model.get": BackgroundModelGet,
+  "background_model.set": BackgroundModelSet,
+  "background_model.clear": BackgroundModelClear,
+  "background_model": BackgroundModelState,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,

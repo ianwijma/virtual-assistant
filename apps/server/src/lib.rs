@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod connection;
 pub mod conversation;
 pub mod db;
+pub mod email;
 pub mod enrolment;
 pub mod feedback;
 pub mod figures;

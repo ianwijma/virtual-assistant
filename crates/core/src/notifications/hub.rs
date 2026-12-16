@@ -329,7 +329,81 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        self.post_in(new, Section::NeedsAttention, now, at)
+        self.post_in(None, new, Section::NeedsAttention, now, at)
+    }
+
+    /// Post a notification with an id the caller chose, and deliver it to the
+    /// devices the rules name. When a notification with that id exists, it is
+    /// not posted again but delivered again, with the same id, to the devices it
+    /// was delivered or routed to: a retry after a crash may have lost the first
+    /// delivery, and a client replaces a notification it already has.
+    pub fn post_with_id(
+        &mut self,
+        id: NotificationId,
+        new: NewNotification,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> (NotificationId, Vec<Outgoing>) {
+        if let Some(stored) = self.notifications.get(&id) {
+            let notification = stored.notification.clone();
+            let mut devices: BTreeMap<DeviceId, Arrival> = stored
+                .delivered_to
+                .iter()
+                .map(|device| (device.clone(), Arrival::Sound))
+                .collect();
+            for (device, arrival) in route(&notification, &self.rules, self.directory.as_ref(), at)
+            {
+                devices.insert(device, arrival);
+            }
+            let mut out = Vec::new();
+            for (device, arrival) in devices {
+                // A delivery that is still waiting is not made twice.
+                let waiting = self
+                    .held
+                    .iter()
+                    .any(|held| held.notification_id == id && held.device == device)
+                    || self.queues.get(&device).is_some_and(|queue| {
+                        queue.iter().any(|queued| {
+                            matches!(queued, Queued::Delivered { .. })
+                                && queued.notification_id() == &id
+                        })
+                    });
+                if waiting {
+                    continue;
+                }
+                self.deliver(
+                    Delivery {
+                        notification_id: id.clone(),
+                        device,
+                        arrival,
+                    },
+                    now,
+                    at,
+                    &mut out,
+                );
+            }
+            return (id, out);
+        }
+        self.post_in(Some(id), new, Section::NeedsAttention, now, at)
+    }
+
+    /// Take a notification back that was just posted and could not be saved:
+    /// nothing keeps it, and the retry posts it fresh.
+    pub fn withdraw(&mut self, id: &NotificationId) {
+        self.notifications.remove(id);
+        self.held.retain(|held| &held.notification_id != id);
+        for queue in self.queues.values_mut() {
+            queue.retain(|queued| queued.notification_id() != id);
+        }
+    }
+
+    /// Delete a notification whatever its section, and tell the devices it
+    /// reached (or queue the removal for those offline). For a source that
+    /// removes its own notification, such as an email that is no longer kept.
+    pub fn remove_notification(&mut self, id: &NotificationId) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        self.remove(id, &mut out);
+        out
     }
 
     /// Post a notification straight into `section`, and deliver it to the
@@ -341,7 +415,7 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        self.post_in(new, section, now, at)
+        self.post_in(None, new, section, now, at)
     }
 
     /// Whether a snoozed notification is due to return at `now`.
@@ -356,6 +430,7 @@ impl NotificationHub {
 
     fn post_in(
         &mut self,
+        chosen_id: Option<NotificationId>,
         new: NewNotification,
         section: Section,
         now: Timestamp,
@@ -367,7 +442,10 @@ impl NotificationHub {
             .forwarded_from
             .as_ref()
             .map(|origin| origin.device.clone());
-        let id = self.create(new, now);
+        let id = match chosen_id {
+            Some(id) => self.create_as(id, new, now),
+            None => self.create(new, now),
+        };
         self.edit(&id, |n| n.section = section);
         let notification = self.notifications[&id].notification.clone();
         let handed_to = people_handed_to(&notification, &self.rules, at);
@@ -719,6 +797,15 @@ impl NotificationHub {
 
     fn create(&mut self, new: NewNotification, now: Timestamp) -> NotificationId {
         let id = NotificationId((self.next_id)());
+        self.create_as(id, new, now)
+    }
+
+    fn create_as(
+        &mut self,
+        id: NotificationId,
+        new: NewNotification,
+        now: Timestamp,
+    ) -> NotificationId {
         let notification = Notification {
             notification_id: id.clone(),
             owner: new.owner,
@@ -1072,6 +1159,35 @@ mod tests {
                 end_minute: 7 * 60,
             }],
         }
+    }
+
+    #[test]
+    fn posting_an_id_again_delivers_it_again_and_a_withdrawn_one_posts_fresh() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let id = NotificationId("email-1".to_owned());
+        let post = |hub: &mut NotificationHub| {
+            hub.post_with_id(
+                id.clone(),
+                new_notification(ian(), "email"),
+                Timestamp(1),
+                monday,
+            )
+            .1
+        };
+        // The first delivery may have been lost: the retry sends it again.
+        assert_eq!(post(&mut hub).len(), 1);
+        let again = post(&mut hub);
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].device, device("ian-phone"));
+        let OutgoingMessage::Delivered(delivered) = &again[0].message else {
+            panic!("not a delivery");
+        };
+        assert_eq!(delivered.notification.notification_id, id);
+
+        // A notification that could not be saved is taken back, and posts fresh.
+        hub.withdraw(&id);
+        assert_eq!(post(&mut hub).len(), 1);
     }
 
     #[test]

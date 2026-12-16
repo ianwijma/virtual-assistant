@@ -96,6 +96,26 @@ pub trait ReminderHook: Send + Sync {
     fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str>;
 }
 
+/// Where the marks of conversation entries are kept. An entry is marked when a
+/// tool result in it came from outside the house, such as an email. The server
+/// wires it to the module that keeps the marks. Without one, nothing is marked
+/// after a turn ends.
+pub trait EntryMarks: Send + Sync {
+    /// Mark an entry. `email_id` is the email that was read, when it is known.
+    /// Runs on the connection (a transaction) that saves the entry: when the
+    /// mark cannot be written, the entry is not saved either.
+    fn mark(
+        &self,
+        connection: &rusqlite::Connection,
+        conversation_id: &str,
+        entry_number: i64,
+        email_id: Option<&str>,
+    ) -> rusqlite::Result<()>;
+
+    /// Whether any of these entries is marked.
+    fn any_marked(&self, conversation_id: &str, entry_numbers: &[i64]) -> bool;
+}
+
 /// Who spoke, and from what device.
 #[derive(Clone, Debug)]
 pub struct TurnOrigin {
@@ -118,6 +138,7 @@ pub struct Conversations {
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
     reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
+    entry_marks: OnceLock<Arc<dyn EntryMarks>>,
 }
 
 impl Conversations {
@@ -138,7 +159,14 @@ impl Conversations {
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
             reminder_hook: OnceLock::new(),
+            entry_marks: OnceLock::new(),
         }
+    }
+
+    /// Where the marks of entries are kept. Without one, nothing is marked.
+    /// Set once; a second call changes nothing.
+    pub fn set_entry_marks(&self, marks: Arc<dyn EntryMarks>) {
+        let _ = self.entry_marks.set(marks);
     }
 
     /// Where the approval reminders are counted. Without one, nothing reminds.

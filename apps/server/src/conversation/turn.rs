@@ -12,7 +12,7 @@ use heem_core::approvals::{
 };
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
-use heem_modules::{Caller, ToolOutcome};
+use heem_modules::{Caller, Gateway, ToolOutcome};
 use heem_protocol::voice::{DeviceState, Typed};
 use serde_json::json;
 use tokio::task::JoinHandle;
@@ -70,7 +70,52 @@ fn settlement_note(settled: &SettledApproval) -> String {
 /// A tool call that runs while the model is still talking.
 struct RunningCall {
     call: ToolCall,
-    outcome: JoinHandle<ToolOutcome>,
+    state: CallState,
+}
+
+/// Where a tool call is. A call that could cause a harm outside the house is
+/// held until the reads of its batch are known, because one of them may mark
+/// the turn.
+enum CallState {
+    Held,
+    Started(AbortOnDrop),
+    Finished(ToolOutcome),
+}
+
+/// A started call's task. Dropping it, as when the turn is cancelled, stops the task.
+struct AbortOnDrop(JoinHandle<ToolOutcome>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Start a tool call on its own task.
+fn start_call(gateway: &Arc<Gateway>, caller: &Caller, call: &ToolCall) -> AbortOnDrop {
+    let gateway = gateway.clone();
+    let caller = caller.clone();
+    let call = call.clone();
+    AbortOnDrop(tokio::spawn(
+        async move { gateway.call(&caller, &call).await },
+    ))
+}
+
+/// The outcome of a call that has been started.
+async fn finished(state: CallState) -> ToolOutcome {
+    match state {
+        CallState::Started(mut task) => {
+            (&mut task.0)
+                .await
+                .unwrap_or_else(|error| ToolOutcome::Failed {
+                    reason: format!("the tool did not finish: {error}"),
+                })
+        }
+        CallState::Finished(outcome) => outcome,
+        CallState::Held => ToolOutcome::Failed {
+            reason: "the tool was not started".to_string(),
+        },
+    }
 }
 
 impl Conversations {
@@ -362,7 +407,12 @@ impl Conversations {
                     assistant.provider_name
                 ))
             })?;
-        let caller = caller_for(from, assistant);
+        let mut caller = caller_for(from, assistant);
+        // A turn starts marked when an entry it loads is marked.
+        caller.turn_read_outside = match self.entry_marks.get() {
+            Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
+            None => false,
+        };
         let tools = self.gateway.tools_for(&caller).await;
         // Set once a call asked for an approval: the next request has no tools, so
         // the assistant says that it asked, and the turn ends (decision 970).
@@ -388,17 +438,17 @@ impl Conversations {
                         reply.push_str(&piece);
                         out.piece(piece);
                     }
-                    // A tool starts as soon as its call arrives.
+                    // A tool starts as soon as its call arrives. While the turn is
+                    // unmarked, a call that could cause a harm waits for the reads
+                    // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
-                        let gateway = self.gateway.clone();
-                        let caller = caller.clone();
-                        let to_run = call.clone();
-                        running.push(RunningCall {
-                            call,
-                            outcome: tokio::spawn(
-                                async move { gateway.call(&caller, &to_run).await },
-                            ),
-                        });
+                        let state =
+                            if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
+                                CallState::Held
+                            } else {
+                                CallState::Started(start_call(&self.gateway, &caller, &call))
+                            };
+                        running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
                     AiEvent::Done { stop: reason } => {
@@ -417,6 +467,37 @@ impl Conversations {
                     return Err(PortError::other(format!("the model failed: {message}")));
                 }
                 Some(_) => {}
+            }
+
+            // Held calls start once the reads of the batch are known: a read
+            // that came back marks the turn for them.
+            if running
+                .iter()
+                .any(|running_call| matches!(running_call.state, CallState::Held))
+            {
+                for running_call in running.iter_mut() {
+                    if matches!(running_call.state, CallState::Started(_)) {
+                        let state = std::mem::replace(&mut running_call.state, CallState::Held);
+                        let outcome = finished(state).await;
+                        if matches!(outcome, ToolOutcome::Done(_))
+                            && self
+                                .gateway
+                                .result_comes_from_outside(&running_call.call.name)
+                        {
+                            caller.turn_read_outside = true;
+                        }
+                        running_call.state = CallState::Finished(outcome);
+                    }
+                }
+                for running_call in running.iter_mut() {
+                    if matches!(running_call.state, CallState::Held) {
+                        running_call.state = CallState::Started(start_call(
+                            &self.gateway,
+                            &caller,
+                            &running_call.call,
+                        ));
+                    }
+                }
             }
 
             if running.is_empty() {
@@ -449,14 +530,11 @@ impl Conversations {
                 tool_calls: calls,
                 ..entry(from, ChatRole::Assistant, reply)
             }];
+            // The tool entries that hold text from outside the house: their
+            // place in `entries`, and the email read when the result says.
+            let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
-                let outcome =
-                    running_call
-                        .outcome
-                        .await
-                        .unwrap_or_else(|error| ToolOutcome::Failed {
-                            reason: format!("the tool did not finish: {error}"),
-                        });
+                let outcome = finished(running_call.state).await;
                 let result = match &outcome {
                     ToolOutcome::NeedsApproval {
                         kind,
@@ -484,6 +562,14 @@ impl Conversations {
                     other => other.for_model(),
                 }
                 .to_string();
+                if let ToolOutcome::Done(value) = &outcome
+                    && self
+                        .gateway
+                        .result_comes_from_outside(&running_call.call.name)
+                {
+                    let email_id = value["email_id"].as_str().map(str::to_string);
+                    outside.push((entries.len(), email_id));
+                }
                 messages.push(ChatMessage {
                     role: ChatRole::Tool,
                     text: result.clone(),
@@ -495,7 +581,17 @@ impl Conversations {
                     ..entry(from, ChatRole::Tool, result)
                 });
             }
-            self.store.append_all(conversation, entries)?;
+            // The marks are written with the entries, in one transaction.
+            self.store.append_marked(
+                conversation,
+                entries,
+                self.entry_marks.get().map(|marks| marks.as_ref()),
+                &outside,
+            )?;
+            // From the next step on, the turn is marked.
+            if !outside.is_empty() {
+                caller.turn_read_outside = true;
+            }
             out.saved_with_calls.push_str(&reply_with_calls);
             // A tool may have stored events, such as a new list item.
             out.events_changed();
@@ -521,6 +617,14 @@ impl Conversations {
         let Some(person) = from.actor.person.clone() else {
             return Err("a guest cannot ask for an approval".to_string());
         };
+        let mut prompt_text = format!("{} asks to use {}", assistant.name, call.name);
+        let caller = caller_for(from, assistant);
+        if let Some(read_back) = self.gateway.approval_read_back(&caller, call) {
+            prompt_text = format!("{prompt_text}:\n{read_back}");
+        } else if !call.args.is_null() {
+            // No read-back: show the arguments, so the destination and text are visible.
+            prompt_text = format!("{prompt_text}:\n{}", call.args);
+        }
         let request = ApprovalRequest {
             kind,
             touches_admin_matters,
@@ -531,7 +635,7 @@ impl Conversations {
                 conversation_id: conversation.to_string(),
                 device: from.actor.device.clone(),
             },
-            prompt_text: format!("{} asks to use {}", assistant.name, call.name),
+            prompt_text,
             answer_needed_by: None,
             waiting_tool_call: Some(WaitingToolCall {
                 call_id: call.id.clone(),
@@ -562,9 +666,13 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
 /// Let the started tool calls end, so none is left running in the background.
 /// When any ran, devices are told that stored events may have changed.
 async fn wait_for(running: Vec<RunningCall>, out: &Output) {
-    let any = !running.is_empty();
+    let any = running
+        .iter()
+        .any(|call| matches!(call.state, CallState::Started(_)));
     for call in running {
-        let _ = call.outcome.await;
+        if matches!(call.state, CallState::Started(_)) {
+            finished(call.state).await;
+        }
     }
     if any {
         out.events_changed();

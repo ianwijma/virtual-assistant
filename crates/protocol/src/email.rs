@@ -1,0 +1,279 @@
+//! Email: the mailboxes the server watches, and the login code of a new email.
+//!
+//! The admin sets up a mailbox for a person. The app password is only ever sent
+//! to the server: no reply carries it.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::PersonId;
+use crate::notifications::NotificationId;
+
+/// How much of a new email its notification shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailNotificationLevel {
+    /// "<Name>, you have a new email".
+    Least,
+    /// Who it is from and the subject.
+    Title,
+    /// A summary of the text, made by the AI.
+    Summary,
+}
+
+/// How the server connects to the mailbox to read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ImapSecurity {
+    /// Encrypted from the start. The only way to read a mailbox: the password is
+    /// never sent in the clear.
+    Tls,
+}
+
+/// How the server connects to send a reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SmtpSecurity {
+    /// Encrypted from the start.
+    Tls,
+    /// Starts plain, then switches to encrypted.
+    Starttls,
+}
+
+/// Whose a mailbox is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum MailboxOwner {
+    /// One person's. Only that person reads and replies to its emails.
+    Person {
+        /// The person.
+        person_id: PersonId,
+    },
+    /// The household's. Any signed-in person of the household reads and replies
+    /// to its emails, and its notifications go to the household.
+    Household,
+}
+
+/// A watched mailbox as the admin panel shows it. It has no password.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MailboxSettings {
+    /// The mailbox's opaque id, made by the server.
+    pub mailbox_id: String,
+    /// Whose the mailbox is.
+    pub owner: MailboxOwner,
+    /// The mailbox's email address.
+    pub email_address: String,
+    /// The server that is read.
+    pub imap_host: String,
+    /// The port of the server that is read.
+    pub imap_port: u16,
+    /// How the server that is read is reached.
+    pub imap_security: ImapSecurity,
+    /// The server that sends replies.
+    pub smtp_host: String,
+    /// The port of the server that sends replies.
+    pub smtp_port: u16,
+    /// How the server that sends replies is reached.
+    pub smtp_security: SmtpSecurity,
+    /// The name to sign in with.
+    pub login_name: String,
+    /// How much of a new email its notification shows.
+    pub notification_level: EmailNotificationLevel,
+    /// How many days an email is kept.
+    pub kept_for_days: u32,
+    /// Whether an app password is stored for the mailbox.
+    pub has_app_password: bool,
+}
+
+/// Admin to server: list the watched mailboxes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct EmailMailboxesList {}
+
+impl Message for EmailMailboxesList {
+    const TYPE: &'static str = "email.mailboxes.list";
+}
+
+/// Server to admin: the watched mailboxes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailMailboxes {
+    /// The mailboxes.
+    pub mailboxes: Vec<MailboxSettings>,
+}
+
+impl Message for EmailMailboxes {
+    const TYPE: &'static str = "email.mailboxes";
+}
+
+/// Admin to server: add a mailbox or change one. The reply is the full list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailMailboxSet {
+    /// The mailbox to change. None: a new mailbox.
+    pub mailbox_id: Option<String>,
+    /// Whose the mailbox is.
+    pub owner: MailboxOwner,
+    /// The mailbox's email address.
+    pub email_address: String,
+    /// The server that is read.
+    pub imap_host: String,
+    /// The port of the server that is read.
+    pub imap_port: u16,
+    /// How the server that is read is reached.
+    pub imap_security: ImapSecurity,
+    /// The server that sends replies.
+    pub smtp_host: String,
+    /// The port of the server that sends replies.
+    pub smtp_port: u16,
+    /// How the server that sends replies is reached.
+    pub smtp_security: SmtpSecurity,
+    /// The name to sign in with.
+    pub login_name: String,
+    /// How much of a new email its notification shows.
+    pub notification_level: EmailNotificationLevel,
+    /// How many days an email is kept. None: keep the current number, or 7 for
+    /// a new mailbox.
+    pub kept_for_days: Option<u32>,
+    /// The app password. None: keep the stored one. Needed for a new mailbox.
+    pub app_password: Option<String>,
+}
+
+impl Message for EmailMailboxSet {
+    const TYPE: &'static str = "email.mailbox.set";
+}
+
+/// Admin to server: stop watching a mailbox and forget its password and emails.
+/// The reply is the full list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailMailboxRemove {
+    /// The mailbox to remove.
+    pub mailbox_id: String,
+}
+
+impl Message for EmailMailboxRemove {
+    const TYPE: &'static str = "email.mailbox.remove";
+}
+
+/// Device to server: the login code of the email a notification is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailLoginCodeGet {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+}
+
+impl Message for EmailLoginCodeGet {
+    const TYPE: &'static str = "email.login_code.get";
+}
+
+/// Server to device: the login code, or none when the email has none or is not
+/// the person's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailLoginCode {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+    /// The login code in the email.
+    pub login_code: Option<String>,
+}
+
+impl Message for EmailLoginCode {
+    const TYPE: &'static str = "email.login_code";
+}
+
+/// Device to server: the email a notification is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailGet {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+}
+
+impl Message for EmailGet {
+    const TYPE: &'static str = "email.get";
+}
+
+/// An email, as a device shows it and starts a reply to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailDetails {
+    /// The email's opaque id. A reply names it.
+    pub email_id: String,
+    /// Who sent it.
+    pub from_address: String,
+    /// Where a reply goes: its Reply-To, else its From.
+    pub reply_address: String,
+    /// The addresses it was sent to, joined with commas.
+    pub to_addresses: String,
+    /// The subject.
+    pub subject: String,
+    /// When it was sent, in milliseconds since 1970. None when it has no date.
+    pub sent_at: Option<i64>,
+    /// The plain text.
+    pub text: String,
+    /// How many attachments it has. They are not kept.
+    pub attachment_count: u32,
+}
+
+/// Server to device: the email, or none when it is gone or not the person's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailEmail {
+    /// The notification of the new email.
+    pub notification_id: NotificationId,
+    /// The email.
+    pub email: Option<EmailDetails>,
+}
+
+impl Message for EmailEmail {
+    const TYPE: &'static str = "email.email";
+}
+
+/// The household's model for background work: the summaries of new emails,
+/// and the login codes the simple pattern does not find. It is here while email
+/// is its only user.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundModel {
+    /// The AI provider, as an assistant names it: `openrouter` or `ollama`.
+    pub provider_name: String,
+    /// The model of that provider.
+    pub model_name: String,
+}
+
+/// Admin to server: the household's model for background work.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct BackgroundModelGet {}
+
+impl Message for BackgroundModelGet {
+    const TYPE: &'static str = "background_model.get";
+}
+
+/// Admin to server: set the household's model for background work. The reply
+/// is `background_model`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundModelSet {
+    /// The model to use.
+    pub model: BackgroundModel,
+}
+
+impl Message for BackgroundModelSet {
+    const TYPE: &'static str = "background_model.set";
+}
+
+/// Admin to server: use no model for background work, so no email text goes to
+/// an AI. The reply is `background_model`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct BackgroundModelClear {}
+
+impl Message for BackgroundModelClear {
+    const TYPE: &'static str = "background_model.clear";
+}
+
+/// Server to admin: the household's model for background work.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundModelState {
+    /// The model. None: none is set, and no email text goes to an AI.
+    pub model: Option<BackgroundModel>,
+}
+
+impl Message for BackgroundModelState {
+    const TYPE: &'static str = "background_model";
+}
