@@ -33,10 +33,9 @@ use std::sync::Arc;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction,
-    NotificationChanged,
-    NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
-    NotificationOwner, NotificationRemoved, Section, SourceActionRequested, SourceRequest,
-    TimerRingRef,
+    NotificationChanged, NotificationDelivered, NotificationForwarded, NotificationId,
+    NotificationKind, NotificationOwner, NotificationRemoved, Section, SourceActionRequested,
+    SourceRequest, TimerRingRef,
 };
 
 use super::directory::Directory;

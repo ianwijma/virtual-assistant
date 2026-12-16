@@ -8,8 +8,7 @@ use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, ApprovalViewRow, ApprovalViewValue, Arrival, DeliveryId, ForwardOrigin,
-    Notification,
-    NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
+    Notification, NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
