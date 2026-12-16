@@ -93,6 +93,13 @@ answers):
    the list still holds the notification.
    (from Sol review round 2 of pull request 465) [notifications]
 
+Copy code in the desktop app (a reading):
+
+3. Reading: the household model for background work answers eight
+   questions at a time. The owner answered "more than two; build eight".
+   The others wait, and their time limit starts when their turn comes.
+   (from the owner's answer of 16 December 2026) [email]
+
 ## 1. Now
 
 ## 2. Next

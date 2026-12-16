@@ -149,11 +149,11 @@ reader, and it does not mirror a mailbox.
   the email is not kept yet, the watch's place stays before it, and the
   next look tries it again. After three failed looks it is kept without
   its text, so a short outage costs no text and one email holds the
-  emails after it back for at most two looks. An answer without any text is a lasting
-  failure: the email is kept at once without its text. An email kept
-  without its text gets the text, under the same email id, when a later
-  fetch has it, for example a search at the mail provider. A search does
-  not keep an email whose text failed for a while.
+  emails after it back for at most two looks. An answer without any text
+  is a lasting failure: the email is kept at once without its text. An
+  email kept without its text gets the text, under the same email id,
+  when a later fetch has it, for example a search at the mail provider. A
+  search does not keep an email whose text failed for a while.
 - **A household mailbox is the household's.** Every person of the
   household may read its emails, copy a code from them and reply to them,
   on their own devices. Its notifications go to the household, routed by

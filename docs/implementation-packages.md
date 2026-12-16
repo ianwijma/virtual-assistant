@@ -1751,7 +1751,7 @@ A building thread.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them, and adds the control for the household model once its design is approved.
 - Every device confirms the notifications it received, for every notification, not only email; the server keeps the unconfirmed ones in a table and sends them again when the device connects (decision 1717). Changes and removals are confirmed the same way (decision 1718).
-- Built as a stack of pull requests, merged in order: the turn mark in the gateway (#460), the email service with its tools and tables (#457), its wiring into the server (#458), devices confirming deliveries (#465), and changes and removals (#476).
+- Built as a stack of pull requests, merged in order: the turn mark in the gateway (#460), the email service with its tools and tables (#457), its wiring into the server (#458), devices confirming deliveries (#465), changes and removals (#476), and Copy code in the desktop app (#466).
 
 - The admin messages the email page of Admin pages: features of milestone 3 needs: the mailboxes watched, their notification level and the kept period, set and read, with the account credential going to the vault and never sent back. In a file of their own (`crates/protocol/src/email.rs`), handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
