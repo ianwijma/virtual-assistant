@@ -1929,6 +1929,7 @@ impl Session {
             }
             if device.is_some() {
                 self.state.identity.revoke_device(&revoke.device)?;
+                self.state.notifications.device_revoked(&revoke.device);
                 // A device that was approved while away may still have its request.
                 self.state.waiting_devices.remove(&revoke.device)?;
                 None

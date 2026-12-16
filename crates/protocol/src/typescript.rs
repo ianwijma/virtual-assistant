@@ -170,6 +170,7 @@ pub fn protocol_ts() -> String {
     o.message::<enrolment::Delete>();
     // Notifications.
     o.plain::<notifications::NotificationId>();
+    o.plain::<notifications::DeliveryId>();
     o.plain::<notifications::NotificationOwner>();
     o.plain::<notifications::NotificationKind>();
     o.plain::<notifications::Section>();

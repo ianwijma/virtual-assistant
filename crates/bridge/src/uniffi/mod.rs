@@ -22,7 +22,7 @@ use heem_echo::EchoCanceller;
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::notifications::{
-    Arrival, NotificationDelivered, NotificationId, NotificationsReceived,
+    Arrival, DeliveryId, NotificationDelivered, NotificationsReceived,
 };
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
@@ -57,10 +57,6 @@ const MAX_WRITTEN_SAMPLES: usize = 10 * 16_000;
 
 /// Played frames waiting to be fed to the echo canceller: one second, at most.
 const MAX_READY_FRAMES: usize = 50;
-
-/// Ids of notifications shown, remembered so a delivery the server sends again
-/// is not shown twice.
-const MAX_SHOWN_IDS: usize = 256;
 
 /// What this module sends on the connection.
 enum Outgoing {
@@ -104,9 +100,15 @@ pub trait VoiceListener: Send + Sync {
     fn connection_changed(&self, connected: bool);
 
     /// Show a notification. `arrival` is `silent`, `sound` or `spoken`.
+    ///
+    /// The server sends a delivery again, with the same `delivery_id`, until
+    /// the device confirms it: alert once per `delivery_id`, also after a
+    /// restart. Once the system notification is posted (or was posted for
+    /// this `delivery_id` before), call [`voice_notification_shown`].
     fn show_notification(
         &self,
         notification_id: String,
+        delivery_id: String,
         title: String,
         body: String,
         arrival: String,
@@ -117,8 +119,8 @@ pub trait VoiceListener: Send + Sync {
 /// when it was not sent.
 type Sink = Arc<dyn Fn(SessionSender, Outgoing) -> BoxFuture<'static, bool> + Send + Sync>;
 
-/// A notification to show: id, title, body and arrival.
-type HeldNotification = (String, String, String, String);
+/// A notification to show: id, delivery id, title, body and arrival.
+type HeldNotification = (String, String, String, String, String);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -133,7 +135,7 @@ struct Queues {
     reports: VecDeque<(Instant, Played)>,
     /// Notifications shown and not yet confirmed to the server. They never
     /// expire while their session lives; after it, the server sends them again.
-    receipts: VecDeque<NotificationId>,
+    receipts: VecDeque<DeliveryId>,
     sound: VecDeque<(Instant, Vec<u8>)>,
     /// The handle of the live session. None between sessions.
     session: Option<SessionSender>,
@@ -187,13 +189,13 @@ impl Outbox {
         self.wake.notify_one();
     }
 
-    fn push_receipt(&self, notification_id: NotificationId) {
+    fn push_receipt(&self, delivery_id: DeliveryId) {
         {
             let mut queues = lock(&self.queues);
             if queues.session.is_none() {
                 return;
             }
-            queues.receipts.push_back(notification_id);
+            queues.receipts.push_back(delivery_id);
         }
         self.wake.notify_one();
     }
@@ -260,10 +262,10 @@ impl Outbox {
             }
         }
         if !queues.receipts.is_empty() {
-            let notification_ids = queues.receipts.drain(..).collect();
+            let delivery_ids = queues.receipts.drain(..).collect();
             return Ok(Some((
                 session,
-                Outgoing::Received(NotificationsReceived { notification_ids }),
+                Outgoing::Received(NotificationsReceived { delivery_ids }),
             )));
         }
         while let Some((queued_at, bytes)) = queues.sound.pop_front() {
@@ -393,8 +395,6 @@ struct Attached {
 struct Listening {
     listener: Option<Arc<dyn VoiceListener>>,
     held: VecDeque<HeldNotification>,
-    /// The ids of the latest notifications shown, the oldest first.
-    shown: VecDeque<String>,
     /// Whether a connection to the server is ready, whether or not the
     /// voice is attached.
     connected: bool,
@@ -408,15 +408,6 @@ struct Listening {
 struct Hub {
     listening: Mutex<Listening>,
     attached: Mutex<Option<Attached>>,
-}
-
-/// Remember that a notification was shown, forgetting the oldest beyond
-/// [`MAX_SHOWN_IDS`].
-fn remember_shown(listening: &mut Listening, id: &str) {
-    listening.shown.push_back(id.to_owned());
-    while listening.shown.len() > MAX_SHOWN_IDS {
-        listening.shown.pop_front();
-    }
 }
 
 fn samples_of(pcm: &[u8]) -> Option<AudioFrame> {
@@ -444,26 +435,20 @@ impl Hub {
             let mut listening = lock(&self.listening);
             listening.listener = Some(listener.clone());
             listening.told = None;
-            let held = std::mem::take(&mut listening.held);
-            for (id, ..) in &held {
-                remember_shown(&mut listening, id);
-            }
-            held
+            std::mem::take(&mut listening.held)
         };
         self.tell_connection();
-        for (id, title, body, arrival) in held {
-            listener.show_notification(id.clone(), title, body, arrival);
-            self.confirm_shown(id);
+        for (id, delivery_id, title, body, arrival) in held {
+            listener.show_notification(id, delivery_id, title, body, arrival);
         }
     }
 
-    /// Tell the server a notification was shown. Sent on the live session;
-    /// when there is none, the server sends it again at the next one.
-    fn confirm_shown(&self, notification_id: String) {
+    /// Tell the server a notification was shown: Kotlin calls it once the
+    /// system notification is posted. Sent on the live session; when there is
+    /// none, the server sends it again at the next one.
+    fn notification_shown(&self, delivery_id: String) {
         if let Some(attached) = lock(&self.attached).as_ref() {
-            attached
-                .outbox
-                .push_receipt(NotificationId(notification_id));
+            attached.outbox.push_receipt(DeliveryId(delivery_id));
         }
     }
 
@@ -633,31 +618,20 @@ impl Hub {
             let notification = delivered.notification;
             let shown = (
                 notification.notification_id.0,
+                delivered.delivery_id.0,
                 notification.title,
                 notification.body,
                 arrival.to_owned(),
             );
             let listener = {
                 let mut listening = lock(&self.listening);
-                let id = &shown.0;
-                if listening.shown.contains(id) {
-                    // Sent again because the confirmation was lost: confirm
-                    // it once more, and do not show it twice.
-                    drop(listening);
-                    self.confirm_shown(shown.0);
-                    return;
-                }
-                if listening.held.iter().any(|(held, ..)| held == id) {
-                    return;
-                }
                 match listening.listener.clone() {
-                    Some(listener) => {
-                        remember_shown(&mut listening, id);
-                        Some(listener)
-                    }
+                    Some(listener) => Some(listener),
                     None => {
                         // Held until the listener registers, so the server's
-                        // delivery is not lost.
+                        // delivery is not lost. A newer delivery of the same
+                        // notification replaces the one held.
+                        listening.held.retain(|(id, ..)| id != &shown.0);
                         if listening.held.len() >= MAX_HELD_NOTIFICATIONS {
                             listening.held.pop_front();
                         }
@@ -667,9 +641,8 @@ impl Hub {
                 }
             };
             if let Some(listener) = listener {
-                let (id, title, body, arrival) = shown;
-                listener.show_notification(id.clone(), title, body, arrival);
-                self.confirm_shown(id);
+                let (id, delivery_id, title, body, arrival) = shown;
+                listener.show_notification(id, delivery_id, title, body, arrival);
             }
         } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
             let name = match state.state {
@@ -730,11 +703,9 @@ pub fn session_started(sender: SessionSender) {
 }
 
 /// Act on the text of a message from the server: a `notifications.delivered`
-/// is shown through the listener (held until there is one) and then confirmed
-/// to the server with `notifications.received`; one already shown is only
-/// confirmed again. A
-/// `voice.state` goes to it as a speech state change. Other messages are
-/// ignored. Must not block.
+/// is shown through the listener (held until there is one); Kotlin confirms
+/// it with [`voice_notification_shown`]. A `voice.state` goes to it as a
+/// speech state change. Other messages are ignored. Must not block.
 pub fn server_text(text: &str) {
     hub().server_text(text);
 }
@@ -765,6 +736,14 @@ pub fn voice_listen(listener: Arc<dyn VoiceListener>) {
 #[uniffi::export]
 pub fn voice_unlisten() {
     hub().unlisten();
+}
+
+/// The system notification of this delivery is posted, now or before: the
+/// server counts the delivery as done (`notifications.received`). Call it only
+/// after the post succeeded. Must not block.
+#[uniffi::export]
+pub fn voice_notification_shown(delivery_id: String) {
+    hub().notification_shown(delivery_id);
 }
 
 /// One 20 ms microphone frame (640 bytes), the track generation the head
@@ -840,8 +819,17 @@ mod tests {
             self.states.send("session_ended".into()).unwrap();
         }
 
-        fn show_notification(&self, id: String, title: String, body: String, arrival: String) {
-            self.shown.send((id, title, body, arrival)).unwrap();
+        fn show_notification(
+            &self,
+            id: String,
+            delivery_id: String,
+            title: String,
+            body: String,
+            arrival: String,
+        ) {
+            self.shown
+                .send((id, delivery_id, title, body, arrival))
+                .unwrap();
         }
     }
 
@@ -896,6 +884,7 @@ mod tests {
                 waiting_for_source: false,
                 timer_ring: None,
             },
+            delivery_id: DeliveryId(format!("d-{id}")),
             arrival: Arrival::Sound,
             owner_only: false,
         };
@@ -925,7 +914,13 @@ mod tests {
         hub.listen(listener.clone());
         assert_eq!(
             shown.try_recv().unwrap(),
-            ("n1".into(), "Title".into(), "Body".into(), "sound".into())
+            (
+                "n1".into(),
+                "d-n1".into(),
+                "Title".into(),
+                "Body".into(),
+                "sound".into()
+            )
         );
         assert!(shown.try_recv().is_err());
 

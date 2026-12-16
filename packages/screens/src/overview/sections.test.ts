@@ -128,6 +128,7 @@ test("the messages add, replace and remove", () => {
   const first = make("a", { title: "one" });
   let list = applyNotificationMessage([], "notifications.delivered", {
     notification: first,
+    delivery_id: "d1",
     arrival: "silent",
     owner_only: false,
   });

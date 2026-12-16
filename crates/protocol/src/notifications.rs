@@ -10,6 +10,11 @@ use crate::ids::{DeviceId, PersonId, TimerId, Timestamp};
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct NotificationId(pub String);
 
+/// One delivery of a notification to one device. An opaque string made by the
+/// server; sending the same delivery again keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct DeliveryId(pub String);
+
 /// Whose a notification is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -185,12 +190,16 @@ pub enum SourceRequest {
 /// Server to device: a new notification.
 ///
 /// The device answers with [`NotificationsReceived`] once it has taken it in.
-/// Until then the server sends it again each time the device connects, so a
-/// device ignores a delivery of an id it already has.
+/// Until then the server sends it again each time the device connects, with
+/// the same `delivery_id`, so a device alerts once per `delivery_id`. A new
+/// ring of the same notification, such as the end of a snooze, is a new
+/// delivery with a new `delivery_id`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct NotificationDelivered {
     /// The notification.
     pub notification: Notification,
+    /// This delivery to this device. Kept when it is sent again.
+    pub delivery_id: DeliveryId,
     /// How it reaches this device.
     pub arrival: Arrival,
     /// When set, title and body are empty: a household device may only say who it is for.
@@ -205,8 +214,8 @@ impl Message for NotificationDelivered {
 /// (kept or shown them). The server counts a delivery as done only then.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct NotificationsReceived {
-    /// The notifications taken in.
-    pub notification_ids: Vec<NotificationId>,
+    /// The deliveries taken in.
+    pub delivery_ids: Vec<DeliveryId>,
 }
 
 impl Message for NotificationsReceived {

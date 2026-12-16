@@ -15,14 +15,17 @@
 //! A delivery that was sent stays unconfirmed until the device says it took
 //! it in ([`NotificationHub::confirm`]). The socket may close after the server
 //! sent it, so each time the device connects, what it did not confirm is sent
-//! again, with the same id. A device ignores an id it already has.
+//! again, in the order it was first sent, with the same delivery id. Each
+//! delivery that is really sent gets a new delivery id; the device alerts once
+//! per delivery id, so a resend stays quiet and a new ring (a snooze that
+//! ends) alerts again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, ForwardOrigin, Notification, NotificationAction, NotificationChanged,
+    Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction, NotificationChanged,
     NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
     NotificationOwner, NotificationRemoved, Section, SourceActionRequested, SourceRequest,
     TimerRingRef,
@@ -146,6 +149,37 @@ struct Delivery {
     notification_id: NotificationId,
     device: DeviceId,
     arrival: Arrival,
+    /// Set once it was sent: a resend keeps it, so the device knows it.
+    delivery_id: Option<DeliveryId>,
+}
+
+impl Delivery {
+    fn new(notification_id: NotificationId, device: DeviceId, arrival: Arrival) -> Self {
+        Self {
+            notification_id,
+            device,
+            arrival,
+            delivery_id: None,
+        }
+    }
+
+    fn from_record(record: DeliveryRecord) -> Self {
+        Self {
+            notification_id: record.notification_id,
+            device: record.device,
+            arrival: record.arrival,
+            delivery_id: record.delivery_id,
+        }
+    }
+
+    fn record(&self) -> DeliveryRecord {
+        DeliveryRecord {
+            notification_id: self.notification_id.clone(),
+            device: self.device.clone(),
+            arrival: self.arrival,
+            delivery_id: self.delivery_id.clone(),
+        }
+    }
 }
 
 /// What waits for a device that is offline. Built into messages on connect.
@@ -179,9 +213,9 @@ pub struct NotificationHub {
     connected: BTreeSet<DeviceId>,
     queues: BTreeMap<DeviceId, Vec<Queued>>,
     held: Vec<Delivery>,
-    /// Deliveries sent and not yet confirmed by their device, with the
-    /// arrival they were sent with.
-    unconfirmed: BTreeMap<(DeviceId, NotificationId), Arrival>,
+    /// Deliveries sent and not yet confirmed by their device, the first sent
+    /// first. Each has its delivery id.
+    unconfirmed: Vec<Delivery>,
     rules: Vec<RoutingRule>,
     person_quiet: BTreeMap<PersonId, WeeklySchedule>,
     device_quiet: BTreeMap<DeviceId, WeeklySchedule>,
@@ -202,7 +236,7 @@ impl NotificationHub {
             connected: BTreeSet::new(),
             queues: BTreeMap::new(),
             held: Vec::new(),
-            unconfirmed: BTreeMap::new(),
+            unconfirmed: Vec::new(),
             rules: Vec::new(),
             person_quiet: BTreeMap::new(),
             device_quiet: BTreeMap::new(),
@@ -234,16 +268,12 @@ impl NotificationHub {
         hub.held = records
             .held
             .into_iter()
-            .map(|record| Delivery {
-                notification_id: record.notification_id,
-                device: record.device,
-                arrival: record.arrival,
-            })
+            .map(Delivery::from_record)
             .collect();
         hub.unconfirmed = records
             .unconfirmed
             .into_iter()
-            .map(|record| ((record.device, record.notification_id), record.arrival))
+            .map(Delivery::from_record)
             .collect();
         for record in records.queued {
             let queued = match record.message {
@@ -301,24 +331,8 @@ impl NotificationHub {
                     answer: stored.answer.clone(),
                 })
                 .collect(),
-            held: self
-                .held
-                .iter()
-                .map(|delivery| DeliveryRecord {
-                    notification_id: delivery.notification_id.clone(),
-                    device: delivery.device.clone(),
-                    arrival: delivery.arrival,
-                })
-                .collect(),
-            unconfirmed: self
-                .unconfirmed
-                .iter()
-                .map(|((device, notification_id), arrival)| DeliveryRecord {
-                    notification_id: notification_id.clone(),
-                    device: device.clone(),
-                    arrival: *arrival,
-                })
-                .collect(),
+            held: self.held.iter().map(Delivery::record).collect(),
+            unconfirmed: self.unconfirmed.iter().map(Delivery::record).collect(),
             queued,
             latest_now: self.latest_now,
         }
@@ -395,11 +409,7 @@ impl NotificationHub {
                     continue;
                 }
                 self.deliver(
-                    Delivery {
-                        notification_id: id.clone(),
-                        device,
-                        arrival,
-                    },
+                    Delivery::new(id.clone(), device, arrival),
                     now,
                     at,
                     &mut out,
@@ -416,23 +426,37 @@ impl NotificationHub {
         self.notifications.remove(id);
         self.held.retain(|held| &held.notification_id != id);
         self.unconfirmed
-            .retain(|(_, unconfirmed), _| unconfirmed != id);
+            .retain(|unconfirmed| &unconfirmed.notification_id != id);
         for queue in self.queues.values_mut() {
             queue.retain(|queued| queued.notification_id() != id);
         }
     }
 
     /// A device took these deliveries in: they are not sent to it again.
-    /// Returns whether anything changed, so the caller saves only then.
-    pub fn confirm(&mut self, device: &DeviceId, ids: &[NotificationId]) -> bool {
-        let mut changed = false;
-        for id in ids {
-            changed |= self
-                .unconfirmed
-                .remove(&(device.clone(), id.clone()))
-                .is_some();
-        }
-        changed
+    /// Only the delivery with that id is done: a newer ring of the same
+    /// notification is not. A resend that waits for quiet hours to end counts
+    /// too. Returns whether anything changed, so the caller saves only then.
+    pub fn confirm(&mut self, device: &DeviceId, ids: &[DeliveryId]) -> bool {
+        let confirmed = |delivery: &Delivery| {
+            &delivery.device == device
+                && delivery
+                    .delivery_id
+                    .as_ref()
+                    .is_some_and(|delivery_id| ids.contains(delivery_id))
+        };
+        let before = self.unconfirmed.len() + self.held.len();
+        self.unconfirmed.retain(|delivery| !confirmed(delivery));
+        self.held.retain(|delivery| !confirmed(delivery));
+        before != self.unconfirmed.len() + self.held.len()
+    }
+
+    /// A device was revoked for good: nothing waits for it any more.
+    pub fn forget_device(&mut self, device: &DeviceId) {
+        self.connected.remove(device);
+        self.queues.remove(device);
+        self.held.retain(|delivery| &delivery.device != device);
+        self.unconfirmed
+            .retain(|delivery| &delivery.device != device);
     }
 
     /// Delete a notification whatever its section, and tell the devices it
@@ -498,11 +522,7 @@ impl NotificationHub {
                 continue;
             }
             self.deliver(
-                Delivery {
-                    notification_id: id.clone(),
-                    device,
-                    arrival: arrival_override.unwrap_or(arrival),
-                },
+                Delivery::new(id.clone(), device, arrival_override.unwrap_or(arrival)),
                 now,
                 at,
                 &mut out,
@@ -524,11 +544,7 @@ impl NotificationHub {
         let id = self.create(new, now);
         let mut out = Vec::new();
         self.deliver(
-            Delivery {
-                notification_id: id.clone(),
-                device,
-                arrival,
-            },
+            Delivery::new(id.clone(), device, arrival),
             now,
             at,
             &mut out,
@@ -701,11 +717,7 @@ impl NotificationHub {
                 .map(|stored| stored.delivered_to.iter().cloned().collect())
                 .unwrap_or_default();
             for device in rang_on {
-                let delivery = Delivery {
-                    notification_id: id.clone(),
-                    device,
-                    arrival: Arrival::Sound,
-                };
+                let delivery = Delivery::new(id.clone(), device, Arrival::Sound);
                 self.deliver(delivery, now, at, &mut out);
             }
         }
@@ -730,26 +742,15 @@ impl NotificationHub {
         self.connected.insert(device.clone());
         let mut out = Vec::new();
         // Sent before, perhaps lost with the old socket. Sent again as it is
-        // now: one that was settled or deleted meanwhile is dropped.
-        let unconfirmed: Vec<(NotificationId, Arrival)> = self
-            .unconfirmed
-            .iter()
-            .filter(|((unconfirmed_device, _), _)| unconfirmed_device == device)
-            .map(|((_, id), arrival)| (id.clone(), *arrival))
-            .collect();
-        for (notification_id, arrival) in unconfirmed {
-            self.unconfirmed
-                .remove(&(device.clone(), notification_id.clone()));
-            self.deliver(
-                Delivery {
-                    notification_id,
-                    device: device.clone(),
-                    arrival,
-                },
-                now,
-                at,
-                &mut out,
-            );
+        // now: one that was settled or deleted meanwhile is dropped. Each
+        // keeps its delivery id, also when it waits for quiet hours to end.
+        let (resend, others): (Vec<Delivery>, Vec<Delivery>) =
+            std::mem::take(&mut self.unconfirmed)
+                .into_iter()
+                .partition(|delivery| &delivery.device == device);
+        self.unconfirmed = others;
+        for delivery in resend {
+            self.deliver(delivery, now, at, &mut out);
         }
         let mut sent_to_source = Vec::new();
         for queued in self.queues.remove(device).unwrap_or_default() {
@@ -758,11 +759,7 @@ impl NotificationHub {
                     notification_id,
                     arrival,
                 } => self.deliver(
-                    Delivery {
-                        notification_id,
-                        device: device.clone(),
-                        arrival,
-                    },
+                    Delivery::new(notification_id, device.clone(), arrival),
                     now,
                     at,
                     &mut out,
@@ -899,6 +896,12 @@ impl NotificationHub {
     fn edit(&mut self, id: &NotificationId, change: impl FnOnce(&mut Notification)) {
         if let Some(stored) = self.notifications.get_mut(id) {
             change(&mut stored.notification);
+            // A settled one is never sent again: no delivery of it waits for
+            // a confirmation.
+            if stored.notification.section == Section::Settled {
+                self.unconfirmed
+                    .retain(|unconfirmed| &unconfirmed.notification_id != id);
+            }
         }
     }
 
@@ -948,7 +951,7 @@ impl NotificationHub {
     /// notification or in quiet hours is held.
     fn deliver(
         &mut self,
-        delivery: Delivery,
+        mut delivery: Delivery,
         now: Timestamp,
         at: LocalTime,
         out: &mut Vec<Outgoing>,
@@ -975,17 +978,23 @@ impl NotificationHub {
             if let Some(stored) = self.notifications.get_mut(&delivery.notification_id) {
                 stored.delivered_to.insert(delivery.device.clone());
             }
-            // Done only once the device confirms it.
-            self.unconfirmed.insert(
-                (delivery.device.clone(), delivery.notification_id.clone()),
-                delivery.arrival,
-            );
+            // A first send gets its delivery id; a resend keeps it. A newer
+            // delivery of the same notification replaces an older unconfirmed
+            // one. Done only once the device confirms it.
+            if delivery.delivery_id.is_none() {
+                delivery.delivery_id = Some(DeliveryId((self.next_id)()));
+            }
+            self.keep_unconfirmed(delivery.clone());
             if let Some(message) = self.delivered_message(&delivery) {
                 out.push(Outgoing {
                     device: delivery.device,
                     message,
                 });
             }
+        } else if delivery.delivery_id.is_some() {
+            // Sent before and released while the device is away: it waits
+            // with its delivery id, for the next connection.
+            self.keep_unconfirmed(delivery);
         } else {
             self.queues
                 .entry(delivery.device)
@@ -997,11 +1006,22 @@ impl NotificationHub {
         }
     }
 
+    /// Keep a sent delivery until it is confirmed. It replaces an older
+    /// unconfirmed delivery of the same notification to the same device.
+    fn keep_unconfirmed(&mut self, delivery: Delivery) {
+        self.unconfirmed.retain(|unconfirmed| {
+            unconfirmed.device != delivery.device
+                || unconfirmed.notification_id != delivery.notification_id
+        });
+        self.unconfirmed.push(delivery);
+    }
+
     fn delivered_message(&self, delivery: &Delivery) -> Option<OutgoingMessage> {
         let stored = self.notifications.get(&delivery.notification_id)?;
         let (notification, owner_only) = self.copy_for(&stored.notification, &delivery.device)?;
         Some(OutgoingMessage::Delivered(NotificationDelivered {
             notification,
+            delivery_id: delivery.delivery_id.clone()?,
             arrival: delivery.arrival,
             owner_only,
         }))
@@ -1073,7 +1093,7 @@ impl NotificationHub {
         self.notifications.remove(id);
         self.held.retain(|held| &held.notification_id != id);
         self.unconfirmed
-            .retain(|(_, unconfirmed), _| unconfirmed != id);
+            .retain(|unconfirmed| &unconfirmed.notification_id != id);
         for device in targets {
             if self.connected.contains(&device) {
                 out.push(Outgoing {
@@ -1445,6 +1465,54 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].device, device("ian-phone"));
         assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
+    }
+
+    #[test]
+    fn a_resend_keeps_its_delivery_id_and_a_new_ring_gets_a_new_one() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let phone = device("ian-phone");
+        let delivery_id = |out: &[Outgoing]| {
+            out.iter()
+                .find_map(|o| match &o.message {
+                    OutgoingMessage::Delivered(delivered) if o.device == phone => {
+                        Some(delivered.delivery_id.clone())
+                    }
+                    _ => None,
+                })
+                .expect("a delivery to the phone")
+        };
+        let mut ring = new_notification(ian(), "alarm");
+        ring.kind = NotificationKind::Timer;
+        let (id, out) = hub.post(ring, Timestamp(1), monday);
+        let first = delivery_id(&out);
+
+        // The receipt was lost with the socket: the same delivery comes again.
+        hub.device_disconnected(&phone);
+        let out = hub.device_connected(&phone, Timestamp(2), monday);
+        assert_eq!(delivery_id(&out), first);
+
+        // The snooze ends: a new ring, which the old receipt does not clear.
+        hub.act(
+            &phone,
+            Some(&person("ian")),
+            &id,
+            NotificationAction::Snooze {
+                until: Some(Timestamp(1000)),
+            },
+            Timestamp(3),
+            &calendar(),
+        )
+        .unwrap();
+        let again = delivery_id(&hub.tick(Timestamp(1000), monday));
+        assert_ne!(again, first);
+        assert!(!hub.confirm(&phone, std::slice::from_ref(&first)));
+        assert!(hub.confirm(&phone, &[again]));
+        hub.device_disconnected(&phone);
+        assert!(
+            hub.device_connected(&phone, Timestamp(1001), monday)
+                .is_empty()
+        );
     }
 
     #[test]

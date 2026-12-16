@@ -4,7 +4,9 @@
 //! the rules, the quiet hours and the morning times (they come from settings).
 
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
-use heem_protocol::notifications::{Arrival, Notification, NotificationId, SourceActionRequested};
+use heem_protocol::notifications::{
+    Arrival, DeliveryId, Notification, NotificationId, SourceActionRequested,
+};
 
 /// Everything the hub keeps that must survive a restart.
 #[derive(Clone, Debug, PartialEq)]
@@ -13,8 +15,8 @@ pub struct HubRecords {
     pub notifications: Vec<NotificationRecord>,
     /// Deliveries that wait for quiet hours or a snooze to end.
     pub held: Vec<DeliveryRecord>,
-    /// Deliveries that were sent and that their device has not confirmed yet.
-    /// They are sent again when the device connects.
+    /// Deliveries that were sent and that their device has not confirmed yet,
+    /// the first sent first. They are sent again when the device connects.
     pub unconfirmed: Vec<DeliveryRecord>,
     /// What waits for devices that are offline, in the order it was queued.
     pub queued: Vec<QueuedRecord>,
@@ -54,6 +56,9 @@ pub struct DeliveryRecord {
     pub device: DeviceId,
     /// How it is to arrive.
     pub arrival: Arrival,
+    /// The delivery, once it was sent: sent again, it keeps this. None for
+    /// one never sent.
+    pub delivery_id: Option<DeliveryId>,
 }
 
 /// One message that waits for an offline device.

@@ -119,7 +119,7 @@ impl NotificationService {
             match decoded {
                 Ok(message) => {
                     let mut hub = self.hub.lock().unwrap();
-                    if hub.confirm(&actor.device, &message.notification_ids) {
+                    if hub.confirm(&actor.device, &message.delivery_ids) {
                         self.save(&hub);
                     }
                 }
@@ -265,6 +265,14 @@ impl NotificationService {
         self.save(&hub);
         drop(hub);
         self.send_envelopes(sends);
+    }
+
+    /// A device was revoked for good: drop what waits for it, so nothing is
+    /// kept for a device that can never connect again.
+    pub fn device_revoked(&self, device: &DeviceId) {
+        let mut hub = self.hub.lock().unwrap();
+        hub.forget_device(device);
+        self.save(&hub);
     }
 
     /// A device disconnected. Called under the registry lock: takes only the

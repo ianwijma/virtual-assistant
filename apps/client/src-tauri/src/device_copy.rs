@@ -65,7 +65,7 @@ use heem_protocol::device_copy::{
 use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
-    NotificationChanged, NotificationDelivered, NotificationId, NotificationRemoved,
+    DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
     NotificationsReceived,
 };
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
@@ -363,11 +363,13 @@ impl DeviceCopy {
         let _ = if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
             // Kept: the server may count the delivery as done. Unconfirmed, it
             // comes again at the next connection, and the store keeps it once.
+            // On Android the voice bridge confirms instead, once the system
+            // notification is posted.
             let kept = self
                 .store
                 .keep_delivered_notification(&delivered.notification);
-            if kept.is_ok() {
-                self.confirm_received(delivered.notification.notification_id);
+            if kept.is_ok() && cfg!(not(target_os = "android")) {
+                self.confirm_received(delivered.delivery_id);
             }
             kept
         } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
@@ -382,14 +384,14 @@ impl DeviceCopy {
     }
 
     /// Tell the server the device took a delivered notification in.
-    fn confirm_received(&self, notification_id: NotificationId) {
+    fn confirm_received(&self, delivery_id: DeliveryId) {
         let Some(sender) = lock(&self.session).clone() else {
             return;
         };
         tauri::async_runtime::spawn(async move {
             sender
                 .send_message(&NotificationsReceived {
-                    notification_ids: vec![notification_id],
+                    delivery_ids: vec![delivery_id],
                 })
                 .await;
         });

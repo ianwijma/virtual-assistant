@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceListen
+import uniffi.heem_bridge.voiceNotificationShown
 
 // Registers the one voice listener, so notifications arrive whether or not the
 // microphone service runs (the two permissions are independent). Speech and
@@ -22,6 +23,9 @@ object VoiceNotifications {
   private const val CHANNEL_NOTIFICATIONS = "notifications"
   private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
   private const val ARRIVAL_SILENT = "silent"
+  private const val PREFERENCES = "notifications"
+  private const val KEY_SHOWN = "shown_deliveries"
+  private const val MAX_SHOWN = 256
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -70,27 +74,58 @@ object VoiceNotifications {
 
     override fun showNotification(
       notificationId: String,
+      deliveryId: String,
       title: String,
       body: String,
       arrival: String,
     ) {
-      mainHandler.post { notify(application, notificationId, title, body, arrival) }
+      mainHandler.post {
+        // The server sends a delivery again until it is confirmed: one posted
+        // before, also before a restart, is only confirmed again.
+        if (wasShown(application, deliveryId) ||
+          notify(application, notificationId, title, body, arrival)
+        ) {
+          rememberShown(application, deliveryId)
+          voiceNotificationShown(deliveryId)
+        }
+      }
     }
+  }
+
+  // The deliveries posted, newest last, kept across restarts.
+  private fun shownDeliveries(context: Context): List<String> =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .getString(KEY_SHOWN, "")!!
+      .split('\n')
+      .filter { it.isNotEmpty() }
+
+  private fun wasShown(context: Context, deliveryId: String) =
+    deliveryId in shownDeliveries(context)
+
+  private fun rememberShown(context: Context, deliveryId: String) {
+    val shown = (shownDeliveries(context) - deliveryId + deliveryId).takeLast(MAX_SHOWN)
+    // Written before the receipt is sent, so a restart never shows it twice.
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .edit()
+      .putString(KEY_SHOWN, shown.joinToString("\n"))
+      .commit()
   }
 
   // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
   // audibly. Who speaks a spoken one is decision 1519: the phone only shows it.
+  // Returns whether it was posted: without the permission it is not, and the
+  // server sends it again at the next connection.
   private fun notify(
     context: Context,
     notificationId: String,
     title: String,
     body: String,
     arrival: String,
-  ) {
+  ): Boolean {
     if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
       PackageManager.PERMISSION_GRANTED
     ) {
-      return
+      return false
     }
     val channel = if (arrival == ARRIVAL_SILENT) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS
     val notification = NotificationCompat.Builder(context, channel)
@@ -101,5 +136,6 @@ object VoiceNotifications {
       .setAutoCancel(true)
       .build()
     NotificationManagerCompat.from(context).notify(notificationId.hashCode(), notification)
+    return true
   }
 }

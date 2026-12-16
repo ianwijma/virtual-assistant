@@ -7,8 +7,6 @@ export type NotificationHistory = {
   update(notification: Notification): void;
   /** Forgets a notification that is gone. */
   remove(id: NotificationId): void;
-  /** Whether a notification with this id is kept. */
-  has(id: NotificationId): boolean;
   /** Every notification delivered, the newest first. A new array on every change. */
   all(): readonly Notification[];
   subscribe(listener: () => void): () => void;
@@ -57,7 +55,6 @@ export function createNotificationHistory(): NotificationHistory {
       ];
       for (const listener of [...listeners]) listener();
     },
-    has: (id) => kept.some((n) => n.notification_id === id),
     all: () => kept,
     subscribe(listener) {
       listeners.add(listener);

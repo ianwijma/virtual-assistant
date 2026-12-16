@@ -799,12 +799,14 @@ async fn a_delivery_lost_with_the_connection_arrives_once_after_a_restart() {
     let server = start_server(folder.path()).await;
     let mut admin = TestClient::connect(&server).await;
     admin.hello(Some(&admin_granted.credential)).await;
+    // The same delivery, so the device does not alert twice.
     let (again, _) = admin.expect::<NotificationDelivered>().await;
     assert_eq!(again.notification.notification_id, id);
+    assert_eq!(again.delivery_id, delivered.delivery_id);
     assert_nothing_delivered(&mut admin).await;
     admin
         .send(&NotificationsReceived {
-            notification_ids: vec![id],
+            delivery_ids: vec![again.delivery_id],
         })
         .await;
     // The confirmation has no answer: give the server a moment to handle it.
