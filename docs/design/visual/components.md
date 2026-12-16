@@ -466,8 +466,12 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   exact name as written, in the code type, not in capitals.
 - **A placeholder word** ("Empty", "Not given", "Yes") is in the quiet
   colour and slanted, unlike a text value.
-- **A hidden character** shows as its code, "U+200B". How it is drawn is
-  an open question in [approvals](../technical/server/approvals.md#open-questions).
+- **A text with hidden characters looks normal.** One line under the
+  row's values says "This text holds hidden characters.", with the
+  warning mark in the warning colour and the words in the label type, as
+  the colour wheel's warning. Ordinary joiners in emoji and in scripts
+  that need them give no warning. See
+  [approvals](../technical/server/approvals.md).
 - **A long value is cut after four lines,** with "Show more" under it in
   the accent.
 - **The tool's technical name is small under the block,** in the code

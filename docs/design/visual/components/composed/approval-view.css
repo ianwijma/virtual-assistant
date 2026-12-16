@@ -7,7 +7,7 @@
           .apv-h (the heading: the tool's description, in the heading type)
           .apv-cap.is-exact (an exact name, when two names read the same: as written, in the code type)
           .apv-v.is-word (a placeholder word such as "Empty": quiet colour, slanted)
-          .apv-hidden (a hidden character: its code in a small chip with a hairline)
+          .apv-warn (under a row's values whose text holds hidden characters: the warning mark in the warning colour, then "This text holds hidden characters." in the label type)
           .apv-rows (the values on one plain block: the control ground with a hairline)
           .apv-row (one value: .apv-cap, the name in capitals in the quiet colour, above .apv-v, the value in the body type)
           .apv-v.is-cut (cut after four lines)  .apv-more (the "Show more" words in the accent, under a cut value)
@@ -22,7 +22,8 @@
 .apv-h { font: var(--type-heading); color: var(--text); margin: 0; }
 .apv-cap.is-exact { text-transform: none; letter-spacing: 0; font-family: var(--font-mono); font-weight: 600; }
 .apv-v.is-word { color: var(--text-2); font-style: italic; }
-.apv-hidden { display: inline-block; vertical-align: middle; margin: 0 1px; padding: 0 var(--s-1); border: 1px solid var(--line); border-radius: var(--r-sm); font: var(--type-caption); font-family: var(--font-mono); color: var(--text-2); }
+.apv-warn { display: flex; align-items: flex-start; gap: var(--s-2); font: var(--type-label); font-weight: 600; color: var(--text); }
+.apv-warn i { display: inline-flex; flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--warning); }
 .apv-rows { background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
 .apv-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); }
 .apv-row + .apv-row { border-top: 1px solid var(--line); }

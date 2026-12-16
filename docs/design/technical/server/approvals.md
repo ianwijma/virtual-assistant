@@ -173,35 +173,57 @@ Status: draft.
     spaces "Only spaces", an empty list "None", true and false "Yes" and
     "No". A device draws a placeholder unlike a text value, so the text
     "Empty" is never taken for an empty value.
-  - **Hidden characters are made visible.** An invisible or
-    direction-changing character in a value or a name, such as a
-    zero-width space or a right-to-left override, is shown by its code,
-    "U+200B". The tool still gets the call exactly as the model gave it.
-    Each value and label keeps its own text direction, so one cannot
-    turn the text around it.
+  - **Hidden characters give a warning line.** When a value or a name
+    holds an invisible or direction-changing character, such as a
+    zero-width space or a right-to-left override, the text looks normal
+    and one line under the row's values says "This text holds hidden
+    characters." Reading (to confirm): the hidden characters are left
+    out of the text that is drawn or spoken, and the line is one per
+    row. An ordinary joiner gives no warning and stays: a zero width
+    joiner or non-joiner between two emoji, as in 👩‍💻, or between two
+    letters of Arabic, Persian, Syriac or an Indic script, as in
+    "می‌روم". Each value and label keeps its own text direction, so one
+    cannot turn the text around it.
   - **Two names that read the same show their exact names.** When two
     labels would read the same, apart from case and hidden characters,
     as "person" and "Person", both rows show the exact name, case kept,
     and `label_is_exact_name` is set. A device draws an exact name as
-    written, in the code type, not in capitals.
+    written, in the code type, not in capitals. The exact name of a
+    nested value is its path: a nested name after a dot, a place in a
+    list in brackets, and a name with anything but letters, digits, `_`
+    and `-` in quotes, so `address.city` (nested) and `"address · city"`
+    never read the same.
   - **"Show more" turns into "Show less"** once a long value is open.
   - **The text has the same values as plain lines.** The item's title,
     which is spoken or shown where the view is not drawn, says "Juno
     asks to use notifications.send:" and then one line per row, such as
     "To: Sam". No JSON goes into it. A placeholder word is in brackets,
     "Query: (Empty)". A text that could be taken for one, or that starts
-    or ends with a space, is in quotes: `Query: "Empty"`. A hidden
-    character is named, "⟨U+200B⟩". The second line of a value, and each
-    further value of a list, starts with two spaces, so no line in a
-    value can pass for a row of its own.
+    or ends with a space, says so in words: `Query: the text "Empty"`.
+    A row with hidden characters ends with the line "This text holds
+    hidden characters." The second line of a value, and each further
+    value of a list, starts with two spaces, so no line in a value can
+    pass for a row of its own.
   - **In the desktop launcher** the view fills the read view, under the
-    launcher's own head.
+    launcher's own head. Where a device shows the plain lines instead,
+    it keeps their line breaks and spaces.
+  - **What is approved is what runs.** Before a call asks, the gateway
+    checks its arguments against the tool's parameters: an unknown name,
+    a value of the wrong type or out of range is refused, and the model
+    reads why. A left-out argument with a default gets the default
+    written in, so the approval shows "Limit: 10" and the tool runs with
+    10. The approval keeps these checked arguments, and they are what
+    runs. A person or device name that two share finds neither, so the
+    send fails instead of picking one.
   - **The description is kept with the waiting tool call** in
     `approval_waiting_tool_calls.tool_description`; the rows are made
     again from the kept arguments. The item keeps its view in
     `notification_approval_views`, `notification_approval_view_rows` and
     `notification_approval_view_values`, so it survives a restart. The
-    assistant's name is the one it had when it asked.
+    assistant's name is the one it had when it asked, kept in
+    `approval_waiting_tool_calls.asking_assistant_name`, so an item
+    posted after a restart has the same head line. When no name is
+    known the head line says "The assistant asks".
   - **A household device never gets the view of a personal item,** in
     the same way as it never learns of a personal approval.
 - **An answer is final.** Approving, refusing or dismissing settles the
@@ -217,7 +239,8 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- How does the approval view draw a hidden character?
-  Suggested answer: as a small chip in the line of the text, with its
-  code, "U+200B", in the code type in the quiet colour, a hairline round
-  it. See the picture of review round 2 in the pull request.
+- Reading (to confirm, question 34 in the list): the hidden characters
+  are left out of the text that is drawn or spoken, the warning line is
+  one per row and also comes for a name, and an ordinary joiner is a zero
+  width joiner or non-joiner between two emoji or two letters of Arabic,
+  Persian, Syriac or an Indic script.

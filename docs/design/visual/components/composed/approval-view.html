@@ -59,12 +59,12 @@ Blue bowl</span></div>
 
 <section class="spec">
   <h2>Values that could mislead</h2>
-  <p>Two calls that differ never look the same. <b>A placeholder word</b>, for a missing, empty or yes/no value, is in the quiet colour and slanted, so the text "Empty" is not taken for an empty value. <b>A hidden character</b>, invisible or direction-changing, shows as its code (open question: how it is drawn). <b>Two names that read the same</b> show their exact names, as written, in the code type.</p>
+  <p>Two calls that differ never look the same. <b>A placeholder word</b>, for a missing, empty or yes/no value, is in the quiet colour and slanted, so the text "Empty" is not taken for an empty value. <b>A text with hidden characters</b>, invisible or direction-changing, looks normal, with one warning line under the value (decision 1649). Ordinary joiners in emoji and in scripts that need them give no warning. <b>Two names that read the same</b> show their exact names, as written, in the code type.</p>
   <div class="demo" data-ground="glass">
     <div class="apv w-view">
       <div class="apv-head"><span class="apv-who"><i data-i="sparkle"></i>Juno asks</span><h2 class="apv-h">Send a notification to a person.</h2></div>
       <div class="apv-rows">
-        <div class="apv-row"><span class="apv-cap is-exact">person</span><span class="apv-v">Sa<span class="apv-hidden">U+200B</span>m</span></div>
+        <div class="apv-row"><span class="apv-cap is-exact">person</span><span class="apv-v">Sam</span><span class="apv-warn"><i data-i="warning"></i><span>This text holds hidden characters.</span></span></div>
         <div class="apv-row"><span class="apv-cap is-exact">Person</span><span class="apv-v">Alex</span></div>
         <div class="apv-row"><span class="apv-cap">Title</span><span class="apv-v is-word">Empty</span></div>
         <div class="apv-row"><span class="apv-cap">Text</span><span class="apv-v">Empty</span></div>
