@@ -103,8 +103,10 @@ A setting is kept at one or more of three scopes:
   that does not exist, a schedule with no window or a window with no
   weekday, a repeated weekday and start minute in one schedule, and a
   repeated entry in a list.
-- **Not saved yet:** the four pinned areas and history retention have
-  their tables, but no save.
+- **The four pinned areas are saved per device** in
+  `device_pinned_areas`, so a pinned list is still there after a restart.
+  The package "Shared screens: lists and timers" adds the save.
+- **Not saved yet:** history retention has its tables, but no save.
 
 ## The settings
 
@@ -420,8 +422,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Where are a person's four pinned areas saved, now that a list can be
-  one of them? The table `device_pinned_areas` exists, but nothing saves
-  to it.
-  Suggested answer: Shared screens: lists and timers adds the save to the
-  settings module, in a small pull request of its own.
+None at the moment.
