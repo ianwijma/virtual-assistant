@@ -1,4 +1,4 @@
-// The 15 composed components of the tools, one folder each.
+// The 16 composed components of the tools, one folder each.
 export * from "./accent-picker/AccentPicker";
 export {
   type AccentColours,
@@ -6,6 +6,7 @@ export {
   readyPairs,
 } from "./accent-picker/accent-picker";
 export * from "./action-panel/ActionPanel";
+export * from "./approval-view/ApprovalView";
 export * from "./audit-log/AuditLog";
 export * from "./character-card/CharacterCard";
 export * from "./clipboard-item/ClipboardItem";

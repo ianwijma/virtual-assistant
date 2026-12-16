@@ -9,6 +9,7 @@ import {
 import {
   ActionPanel,
   AllAreasSheet,
+  ApprovalView,
   Field,
   Icon,
   LauncherFoot,
@@ -375,8 +376,11 @@ export function LauncherView({
       setPanelOpen(false);
       setReplyText("");
     };
+    // An approval with label and value rows is answered with Approve or Deny.
     const canReply =
-      notification.needs_answer && notification.answer_text === undefined;
+      notification.needs_answer &&
+      notification.answer_text === undefined &&
+      notification.approval_view === undefined;
     return [
       ...(reading
         ? []
@@ -676,7 +680,22 @@ export function LauncherView({
   if (view === "notification") {
     body = (
       <div className="min-h-[0] flex-1 overflow-y-auto px-5 py-3">
-        {reading ? (
+        {reading?.approval_view && reading.answer_text === undefined ? (
+          // A tool without a read-back of its own: label and value rows.
+          <ApprovalView
+            description={reading.approval_view.tool_description}
+            rows={reading.approval_view.rows}
+            toolName={reading.approval_view.tool_name}
+            onApprove={() => {
+              sendActed(bridge, reading.notification_id, { type: "approve" });
+              showView("notifications");
+            }}
+            onDeny={() => {
+              sendActed(bridge, reading.notification_id, { type: "refuse" });
+              showView("notifications");
+            }}
+          />
+        ) : reading ? (
           <>
             <div className="type-heading text-text">{reading.title}</div>
             <div className="type-caption mt-1 text-text-2">
