@@ -962,6 +962,12 @@ arrival: Arrival,
  */
 owner_only: boolean, };
 
+export type NotificationsReceived = { 
+/**
+ * The notifications taken in.
+ */
+notification_ids: Array<NotificationId>, };
+
 export type NotificationChanged = { 
 /**
  * The notification as it is now.
@@ -3949,6 +3955,7 @@ export type Messages = {
   "enrolment.refused": EnrolmentRefused,
   "enrolment.delete": Delete,
   "notifications.delivered": NotificationDelivered,
+  "notifications.received": NotificationsReceived,
   "notifications.changed": NotificationChanged,
   "notifications.removed": NotificationRemoved,
   "notifications.forwarded": NotificationForwarded,

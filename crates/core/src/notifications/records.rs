@@ -13,6 +13,9 @@ pub struct HubRecords {
     pub notifications: Vec<NotificationRecord>,
     /// Deliveries that wait for quiet hours or a snooze to end.
     pub held: Vec<DeliveryRecord>,
+    /// Deliveries that were sent and that their device has not confirmed yet.
+    /// They are sent again when the device connects.
+    pub unconfirmed: Vec<DeliveryRecord>,
     /// What waits for devices that are offline, in the order it was queued.
     pub queued: Vec<QueuedRecord>,
     /// The latest time the hub was told.

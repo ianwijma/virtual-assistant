@@ -17,7 +17,7 @@ use heem_core::settings::SettingOwner;
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationKind, NotificationOwner, NotificationRemoved, Section,
+    NotificationKind, NotificationOwner, NotificationRemoved, NotificationsReceived, Section,
 };
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
@@ -765,4 +765,55 @@ async fn a_report_filed_with_the_feedback_tool_reaches_the_admins() {
     let (delivered, _) = setup.admin.expect::<NotificationDelivered>().await;
     assert_eq!(delivered.notification.title, "Bug report from a member");
     assert_eq!(delivered.notification.body, "The lamp stays on");
+}
+
+#[tokio::test]
+async fn a_delivery_lost_with_the_connection_arrives_once_after_a_restart() {
+    let setup = setup("notifications.send", json!({})).await;
+    let person = setup.admin_granted.person.clone().unwrap();
+    route_to_admin_device(
+        &setup,
+        NotificationOwner::Person {
+            person: person.clone(),
+        },
+    );
+    let Setup {
+        server,
+        mut admin,
+        admin_granted,
+        _folder: folder,
+        ..
+    } = setup;
+
+    // Sent, then the connection drops before the device confirms it.
+    let id = server
+        .state
+        .notifications
+        .post_to_person(person, "Bins out", "Tonight");
+    let (delivered, _) = admin.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.notification_id, id);
+    drop(admin);
+    server.shutdown().await;
+
+    // After a restart the device connects again: it gets it once, and confirms.
+    let server = start_server(folder.path()).await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(Some(&admin_granted.credential)).await;
+    let (again, _) = admin.expect::<NotificationDelivered>().await;
+    assert_eq!(again.notification.notification_id, id);
+    assert_nothing_delivered(&mut admin).await;
+    admin
+        .send(&NotificationsReceived {
+            notification_ids: vec![id],
+        })
+        .await;
+    // The confirmation has no answer: give the server a moment to handle it.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    drop(admin);
+
+    // Confirmed: the next connection gets nothing.
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(Some(&admin_granted.credential)).await;
+    assert_nothing_delivered(&mut admin).await;
+    server.shutdown().await;
 }

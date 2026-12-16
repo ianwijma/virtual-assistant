@@ -183,6 +183,10 @@ pub enum SourceRequest {
 }
 
 /// Server to device: a new notification.
+///
+/// The device answers with [`NotificationsReceived`] once it has taken it in.
+/// Until then the server sends it again each time the device connects, so a
+/// device ignores a delivery of an id it already has.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct NotificationDelivered {
     /// The notification.
@@ -195,6 +199,18 @@ pub struct NotificationDelivered {
 
 impl Message for NotificationDelivered {
     const TYPE: &'static str = "notifications.delivered";
+}
+
+/// Device to server: the device has taken these delivered notifications in
+/// (kept or shown them). The server counts a delivery as done only then.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationsReceived {
+    /// The notifications taken in.
+    pub notification_ids: Vec<NotificationId>,
+}
+
+impl Message for NotificationsReceived {
+    const TYPE: &'static str = "notifications.received";
 }
 
 /// Server to device: a notification changed.

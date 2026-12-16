@@ -21,7 +21,9 @@ use futures_timer::Delay;
 use heem_echo::EchoCanceller;
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
-use heem_protocol::notifications::{Arrival, NotificationDelivered};
+use heem_protocol::notifications::{
+    Arrival, NotificationDelivered, NotificationId, NotificationsReceived,
+};
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
 
@@ -56,12 +58,18 @@ const MAX_WRITTEN_SAMPLES: usize = 10 * 16_000;
 /// Played frames waiting to be fed to the echo canceller: one second, at most.
 const MAX_READY_FRAMES: usize = 50;
 
+/// Ids of notifications shown, remembered so a delivery the server sends again
+/// is not shown twice.
+const MAX_SHOWN_IDS: usize = 256;
+
 /// What this module sends on the connection.
 enum Outgoing {
     /// A cleaned microphone frame.
     Sound(Vec<u8>),
     /// How far the speaker has played.
     Played(Played),
+    /// Notifications shown: the server counts their delivery as done.
+    Received(NotificationsReceived),
 }
 
 /// What Kotlin does with what the server sends.
@@ -123,6 +131,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 struct Queues {
     reports: VecDeque<(Instant, Played)>,
+    /// Notifications shown and not yet confirmed to the server. They never
+    /// expire while their session lives; after it, the server sends them again.
+    receipts: VecDeque<NotificationId>,
     sound: VecDeque<(Instant, Vec<u8>)>,
     /// The handle of the live session. None between sessions.
     session: Option<SessionSender>,
@@ -176,6 +187,17 @@ impl Outbox {
         self.wake.notify_one();
     }
 
+    fn push_receipt(&self, notification_id: NotificationId) {
+        {
+            let mut queues = lock(&self.queues);
+            if queues.session.is_none() {
+                return;
+            }
+            queues.receipts.push_back(notification_id);
+        }
+        self.wake.notify_one();
+    }
+
     /// A session started: items are queued for it and sent through `sender`.
     fn start_session(&self, sender: SessionSender) {
         self.replace_session(Some(sender));
@@ -194,6 +216,7 @@ impl Outbox {
             queues.session = session;
             queues.sound.clear();
             queues.reports.clear();
+            queues.receipts.clear();
         }
         self.session_changed.notify_waiters();
     }
@@ -235,6 +258,13 @@ impl Outbox {
             if played.playback_stopped || queued_at.elapsed() <= MAX_REPORT_AGE {
                 return Ok(Some((session, Outgoing::Played(played))));
             }
+        }
+        if !queues.receipts.is_empty() {
+            let notification_ids = queues.receipts.drain(..).collect();
+            return Ok(Some((
+                session,
+                Outgoing::Received(NotificationsReceived { notification_ids }),
+            )));
         }
         while let Some((queued_at, bytes)) = queues.sound.pop_front() {
             if queued_at.elapsed() <= MAX_FRAME_AGE {
@@ -363,6 +393,8 @@ struct Attached {
 struct Listening {
     listener: Option<Arc<dyn VoiceListener>>,
     held: VecDeque<HeldNotification>,
+    /// The ids of the latest notifications shown, the oldest first.
+    shown: VecDeque<String>,
     /// Whether a connection to the server is ready, whether or not the
     /// voice is attached.
     connected: bool,
@@ -376,6 +408,15 @@ struct Listening {
 struct Hub {
     listening: Mutex<Listening>,
     attached: Mutex<Option<Attached>>,
+}
+
+/// Remember that a notification was shown, forgetting the oldest beyond
+/// [`MAX_SHOWN_IDS`].
+fn remember_shown(listening: &mut Listening, id: &str) {
+    listening.shown.push_back(id.to_owned());
+    while listening.shown.len() > MAX_SHOWN_IDS {
+        listening.shown.pop_front();
+    }
 }
 
 fn samples_of(pcm: &[u8]) -> Option<AudioFrame> {
@@ -403,11 +444,26 @@ impl Hub {
             let mut listening = lock(&self.listening);
             listening.listener = Some(listener.clone());
             listening.told = None;
-            std::mem::take(&mut listening.held)
+            let held = std::mem::take(&mut listening.held);
+            for (id, ..) in &held {
+                remember_shown(&mut listening, id);
+            }
+            held
         };
         self.tell_connection();
         for (id, title, body, arrival) in held {
-            listener.show_notification(id, title, body, arrival);
+            listener.show_notification(id.clone(), title, body, arrival);
+            self.confirm_shown(id);
+        }
+    }
+
+    /// Tell the server a notification was shown. Sent on the live session;
+    /// when there is none, the server sends it again at the next one.
+    fn confirm_shown(&self, notification_id: String) {
+        if let Some(attached) = lock(&self.attached).as_ref() {
+            attached
+                .outbox
+                .push_receipt(NotificationId(notification_id));
         }
     }
 
@@ -583,8 +639,22 @@ impl Hub {
             );
             let listener = {
                 let mut listening = lock(&self.listening);
-                match &listening.listener {
-                    Some(listener) => Some(listener.clone()),
+                let id = &shown.0;
+                if listening.shown.contains(id) {
+                    // Sent again because the confirmation was lost: confirm
+                    // it once more, and do not show it twice.
+                    drop(listening);
+                    self.confirm_shown(shown.0);
+                    return;
+                }
+                if listening.held.iter().any(|(held, ..)| held == id) {
+                    return;
+                }
+                match listening.listener.clone() {
+                    Some(listener) => {
+                        remember_shown(&mut listening, id);
+                        Some(listener)
+                    }
                     None => {
                         // Held until the listener registers, so the server's
                         // delivery is not lost.
@@ -598,7 +668,8 @@ impl Hub {
             };
             if let Some(listener) = listener {
                 let (id, title, body, arrival) = shown;
-                listener.show_notification(id, title, body, arrival);
+                listener.show_notification(id.clone(), title, body, arrival);
+                self.confirm_shown(id);
             }
         } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
             let name = match state.state {
@@ -641,6 +712,7 @@ pub fn attach(relay: Arc<RelayCore>, runtime: tokio::runtime::Handle) {
             match item {
                 Outgoing::Sound(bytes) => session.send_binary(bytes).await,
                 Outgoing::Played(played) => session.send_message(&played).await,
+                Outgoing::Received(received) => session.send_message(&received).await,
             }
         })
     });
@@ -658,7 +730,9 @@ pub fn session_started(sender: SessionSender) {
 }
 
 /// Act on the text of a message from the server: a `notifications.delivered`
-/// is shown through the listener (held until there is one), and a
+/// is shown through the listener (held until there is one) and then confirmed
+/// to the server with `notifications.received`; one already shown is only
+/// confirmed again. A
 /// `voice.state` goes to it as a speech state change. Other messages are
 /// ignored. Must not block.
 pub fn server_text(text: &str) {

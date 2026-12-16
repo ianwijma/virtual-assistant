@@ -180,6 +180,7 @@ pub fn protocol_ts() -> String {
     o.plain::<notifications::NotificationAction>();
     o.plain::<notifications::SourceRequest>();
     o.message::<notifications::NotificationDelivered>();
+    o.message::<notifications::NotificationsReceived>();
     o.message::<notifications::NotificationChanged>();
     o.message::<notifications::NotificationRemoved>();
     o.message::<notifications::NotificationForwarded>();

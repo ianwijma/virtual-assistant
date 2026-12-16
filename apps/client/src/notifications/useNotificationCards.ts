@@ -25,6 +25,13 @@ export function useNotificationCards(
   useEffect(() => {
     const stops = [
       feed.onDelivered(({ notification }) => {
+        // The server sends a delivery again until the device confirms it: an
+        // id already here is no new card, only its latest state.
+        if (history.has(notification.notification_id)) {
+          history.update(notification);
+          shelf.update(notification);
+          return;
+        }
         history.add(notification);
         shelf.add(notification);
       }),

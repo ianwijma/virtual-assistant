@@ -12,7 +12,7 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
-    NotificationId, NotificationKind, NotificationOwner, Section,
+    NotificationId, NotificationKind, NotificationOwner, NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -115,6 +115,18 @@ impl NotificationService {
     ///
     /// A refused action is logged and answered with `permission.denied`.
     pub fn handle(&self, actor: &Actor, envelope: &Envelope) -> bool {
+        if let Some(decoded) = envelope.decode::<NotificationsReceived>() {
+            match decoded {
+                Ok(message) => {
+                    let mut hub = self.hub.lock().unwrap();
+                    if hub.confirm(&actor.device, &message.notification_ids) {
+                        self.save(&hub);
+                    }
+                }
+                Err(error) => tracing::warn!("bad notifications.received: {error}"),
+            }
+            return true;
+        }
         if let Some(decoded) = envelope.decode::<NotificationForwarded>() {
             match decoded {
                 Ok(message) => {
