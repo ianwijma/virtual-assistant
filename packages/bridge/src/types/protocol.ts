@@ -867,17 +867,38 @@ application: string,
  */
 source_key: string, };
 
+export type ApprovalValueKind = "text" | "placeholder";
+
+export type ApprovalViewValue = { 
+/**
+ * Whether it is the call's text or a placeholder word.
+ */
+value_kind: ApprovalValueKind, 
+/**
+ * The text, or the placeholder word.
+ */
+value_text: string, };
+
 export type ApprovalViewRow = { 
 /**
  * The argument's name, made readable, such as "To" or "Items 2 · Name".
+ * When two names would read the same, both show their exact names.
  */
 label: string, 
 /**
- * The value as plain text. A list of plain values has one per line.
+ * Whether the label is the exact name, case kept, shown as written.
  */
-value: string, };
+label_is_exact_name: boolean, 
+/**
+ * The values: one, or one per item of a list of plain values.
+ */
+values: Array<ApprovalViewValue>, };
 
 export type ApprovalView = { 
+/**
+ * The name of the assistant that asks, for the head line "Juno asks".
+ */
+assistant_name: string, 
 /**
  * The tool's technical name, such as `notifications.send`.
  */

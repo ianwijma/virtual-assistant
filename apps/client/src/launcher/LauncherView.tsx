@@ -683,6 +683,7 @@ export function LauncherView({
         {reading?.approval_view && reading.answer_text === undefined ? (
           // A tool without a read-back of its own: label and value rows.
           <ApprovalView
+            assistantName={reading.approval_view.assistant_name}
             description={reading.approval_view.tool_description}
             rows={reading.approval_view.rows}
             toolName={reading.approval_view.tool_name}

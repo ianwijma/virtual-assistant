@@ -270,6 +270,7 @@ impl AppState {
             database.clone(),
             notifications.clone(),
             identity.clone(),
+            assistants.clone(),
         ));
         let approvals = Arc::new(ApprovalService::new(
             database.clone(),
