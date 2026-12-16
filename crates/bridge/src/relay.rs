@@ -24,6 +24,7 @@ use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
 use heem_protocol::ids::{ChangeId, Credential};
+use heem_protocol::notifications::NotificationsReceived;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
@@ -1152,7 +1153,10 @@ impl RelayCore {
     /// Give a UI envelope its wire id and note the UI's id. Gives the JSON text.
     fn number(&self, state: &mut State, mut envelope: Envelope) -> Option<String> {
         let wire = state.wire_ids.next();
-        state.ui_ids.insert(wire, envelope.id);
+        // A receipt gets no reply: no id to map back, so the map does not grow.
+        if envelope.kind != NotificationsReceived::TYPE {
+            state.ui_ids.insert(wire, envelope.id);
+        }
         envelope.id = wire;
         // A UI reply to a server message keeps its `re`: it is a server id.
         envelope.to_json().ok()

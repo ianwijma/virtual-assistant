@@ -770,9 +770,12 @@ impl Hub {
                 arrival: arrival.to_owned(),
             });
         } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
-            if stored {
-                self.note_stored(&changed.delivery_id.0);
+            // A change or a removal the app's list could not take is not
+            // passed on: unconfirmed, the server sends it again.
+            if !stored {
+                return;
             }
+            self.note_stored(&changed.delivery_id.0);
             let notification = changed.notification;
             // Settled, here or on another device: its system notification
             // comes down, as for a removal (decision 1651).
@@ -791,9 +794,10 @@ impl Hub {
             };
             self.notification_call(call);
         } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
-            if stored {
-                self.note_stored(&removed.delivery_id.0);
+            if !stored {
+                return;
             }
+            self.note_stored(&removed.delivery_id.0);
             self.notification_call(NotificationCall::Remove {
                 notification_id: removed.notification_id.0,
                 delivery_id: removed.delivery_id.0,

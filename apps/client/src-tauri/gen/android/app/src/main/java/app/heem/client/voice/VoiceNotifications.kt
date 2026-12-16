@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -29,6 +30,9 @@ object VoiceNotifications {
   private const val KEY_SHOWN = "shown_deliveries"
   private const val MAX_SHOWN = 256
   private const val EXTRA_DELIVERY_ID = "app.heem.client.delivery_id"
+  // The system notification of a notification is known by its tag, the full
+  // notification id, and this one number.
+  private const val SYSTEM_NOTIFICATION_ID = 1
   private const val TAG = "HeemNotifications"
 
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -116,9 +120,13 @@ object VoiceNotifications {
         // a notification that is still posted, on the silent channel, and it
         // keeps the delivery id of the post. One that is not posted stays
         // away. With notifications off it is confirmed all the same.
-        val postedDelivery = postedDeliveryId(application, notificationId)
-        if (postedDelivery != null) {
-          post(application, notificationId, postedDelivery, title, body, CHANNEL_NOTIFICATIONS_SILENT)
+        // Explicitly silent, on the channel of the post, also when the person
+        // made the silent channel alert in the system settings.
+        val posted = postedNotification(application, notificationId)
+        if (posted != null) {
+          val postedDelivery = posted.notification.extras.getString(EXTRA_DELIVERY_ID) ?: ""
+          val channel = posted.notification.channelId ?: CHANNEL_NOTIFICATIONS_SILENT
+          post(application, notificationId, postedDelivery, title, body, channel, silent = true)
         }
         voiceNotificationShown(deliveryId)
       }
@@ -129,19 +137,19 @@ object VoiceNotifications {
     override fun removeNotification(notificationId: String, deliveryId: String) {
       mainHandler.post {
         // Also when it was never posted: confirmed, the server stops sending it.
-        NotificationManagerCompat.from(application).cancel(notificationId.hashCode())
+        NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
         voiceNotificationShown(deliveryId)
       }
     }
   }
 
-  // The delivery id of the system notification still posted for a
-  // notification, or null when none is.
-  private fun postedDeliveryId(context: Context, notificationId: String): String? =
+  // The system notification still posted for a notification, or null when
+  // none is. Found by its tag, the full notification id: a hash could match
+  // another one.
+  private fun postedNotification(context: Context, notificationId: String): StatusBarNotification? =
     context.getSystemService(NotificationManager::class.java)
       .activeNotifications
-      .firstOrNull { it.id == notificationId.hashCode() }
-      ?.let { it.notification.extras.getString(EXTRA_DELIVERY_ID) ?: "" }
+      .firstOrNull { it.tag == notificationId && it.id == SYSTEM_NOTIFICATION_ID }
 
   // The deliveries posted, newest last, kept across restarts.
   private fun shownDeliveries(context: Context): List<String> =
@@ -195,6 +203,7 @@ object VoiceNotifications {
     title: String,
     body: String,
     channel: String,
+    silent: Boolean = false,
   ): Boolean {
     val manager = NotificationManagerCompat.from(context)
     val channelOff =
@@ -212,9 +221,11 @@ object VoiceNotifications {
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setAutoCancel(true)
+      .setSilent(silent)
+      .setOnlyAlertOnce(silent)
       .addExtras(Bundle().apply { putString(EXTRA_DELIVERY_ID, deliveryId) })
       .build()
-    manager.notify(notificationId.hashCode(), notification)
+    manager.notify(notificationId, SYSTEM_NOTIFICATION_ID, notification)
     return true
   }
 }

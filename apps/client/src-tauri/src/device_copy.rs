@@ -286,9 +286,10 @@ impl DeviceCopy {
     /// the household's people are kept. (Push results and saved events come
     /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
     ///
-    /// Returns false only for a delivery the device store could not write: on
-    /// Android the phone may alert for it, but does not confirm it, so the
-    /// server sends it again until the app's own list holds it.
+    /// Returns false only for a delivery, a change or a removal of a
+    /// notification that could not be written: the phone then does not
+    /// confirm it either, so the server sends it again. A delivery still
+    /// alerts on the phone.
     pub fn on_server_text(&self, text: &str) -> bool {
         if let Ok(envelope) = Envelope::from_json(text)
             && envelope.kind.starts_with("notifications.")
@@ -361,8 +362,9 @@ impl DeviceCopy {
 
     /// Keep a delivered, changed or removed notification of the server in the
     /// device store. Any other message is ignored. Returns false for a
-    /// delivery that was not written: on Android the phone then does not
-    /// confirm it. Its alert is not held back: the alert matters more than
+    /// message that was not written: on Android the phone then does not
+    /// confirm it, so the device store never misses what the server has let
+    /// go. A delivery's alert is not held back: the alert matters more than
     /// the copy, and the copy comes with the resend.
     fn keep_notification(&self, text: &str) -> bool {
         let Ok(envelope) = Envelope::from_json(text) else {
@@ -393,18 +395,20 @@ impl DeviceCopy {
             let kept = self
                 .store
                 .keep_delivered_notification(&changed.notification);
-            if matches!(kept, Ok(true)) && cfg!(not(target_os = "android")) {
+            let written = matches!(kept, Ok(true));
+            if written && cfg!(not(target_os = "android")) {
                 self.confirm_received(changed.delivery_id);
             }
-            true
+            written
         } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
-            let kept = self
+            let written = self
                 .store
-                .remove_delivered_notification(&removed.notification_id);
-            if kept.is_ok() && cfg!(not(target_os = "android")) {
+                .remove_delivered_notification(&removed.notification_id)
+                .is_ok();
+            if written && cfg!(not(target_os = "android")) {
                 self.confirm_received(removed.delivery_id);
             }
-            true
+            written
         } else {
             true
         }
