@@ -1169,13 +1169,14 @@ impl NotificationHub {
         notification: &Notification,
         device: &DeviceId,
     ) -> Option<(Notification, bool)> {
-        if let Some(owner) = only_for_owner(notification)
-            && self
-                .directory
-                .person_of_device(device)
-                .is_some_and(|person| &person != owner)
-        {
-            return None;
+        // Fails closed: a device the directory cannot place gets nothing.
+        if let Some(owner) = only_for_owner(notification) {
+            match self.directory.person_of_device(device) {
+                Some(person) if &person == owner => {}
+                Some(_) => return None,
+                None if !self.directory.is_household_device(device) => return None,
+                None => {}
+            }
         }
         let mut notification = notification.clone();
         let personal = matches!(notification.owner, NotificationOwner::Person { .. });
@@ -1198,6 +1199,16 @@ impl NotificationHub {
             notification.seen_by.clear();
         }
         Some((notification, owner_only))
+    }
+
+    /// Whether the directory could not say whose a device is, for a personal
+    /// approval or question: neither a person's device nor the household's,
+    /// as when it cannot be read. Nothing of it goes there, and its delivery
+    /// waits, so it still reaches its owner once the lookup works again.
+    fn owner_unknown(&self, notification: &Notification, device: &DeviceId) -> bool {
+        only_for_owner(notification).is_some()
+            && self.directory.person_of_device(device).is_none()
+            && !self.directory.is_household_device(device)
     }
 
     /// Send a delivery now, or keep it until it may be sent.
@@ -1223,6 +1234,22 @@ impl NotificationHub {
                         .copy_for(&stored.notification, &delivery.device)
                         .is_some()
             });
+        let unknown = self
+            .notifications
+            .get(&delivery.notification_id)
+            .is_some_and(|stored| {
+                stored.notification.section != Section::Settled
+                    && self.owner_unknown(&stored.notification, &delivery.device)
+            });
+        if unknown {
+            // Not sent, and not lost: tried again on the next tick.
+            if delivery.delivery_id.is_some() {
+                self.keep_delivery_unconfirmed(&delivery, true);
+            } else {
+                self.held.push(delivery);
+            }
+            return;
+        }
         if !sendable {
             if let Some(delivery_id) = &delivery.delivery_id {
                 self.unconfirmed
@@ -1844,6 +1871,82 @@ mod tests {
         let devices: Vec<&DeviceId> = out.iter().map(|o| &o.device).collect();
         assert_eq!(devices, vec![&device("ian-phone")]);
         assert_eq!(waiting_for_sam(&hub), 1);
+    }
+
+    /// A directory whose device lookups fail while `failing` is set, as when
+    /// it cannot be read.
+    struct FlakyDirectory {
+        inner: MemoryDirectory,
+        failing: std::sync::atomic::AtomicBool,
+    }
+
+    impl FlakyDirectory {
+        fn failing(&self) -> bool {
+            self.failing.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl Directory for FlakyDirectory {
+        fn person_of_device(&self, device: &DeviceId) -> Option<PersonId> {
+            (!self.failing())
+                .then(|| self.inner.person_of_device(device))
+                .flatten()
+        }
+        fn is_household_device(&self, device: &DeviceId) -> bool {
+            !self.failing() && self.inner.is_household_device(device)
+        }
+        fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
+            self.inner.phone_of(person)
+        }
+        fn admins(&self) -> Vec<PersonId> {
+            self.inner.admins()
+        }
+        fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
+            self.inner.devices_of(person)
+        }
+        fn people(&self) -> Vec<PersonId> {
+            self.inner.people()
+        }
+        fn find_person(&self, name_or_id: &str) -> Option<PersonId> {
+            self.inner.find_person(name_or_id)
+        }
+        fn find_device(&self, name_or_id: &str) -> Option<DeviceId> {
+            self.inner.find_device(name_or_id)
+        }
+    }
+
+    #[test]
+    fn an_approval_waits_while_its_device_cannot_be_looked_up() {
+        let directory = Arc::new(FlakyDirectory {
+            inner: MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_device(
+                    device("ian-phone"),
+                    "Ian's phone",
+                    Some(person("ian")),
+                    true,
+                ),
+            failing: std::sync::atomic::AtomicBool::new(true),
+        });
+        let mut hub = NotificationHub::new(directory.clone(), Box::new(|| "n1".to_owned()));
+        let monday = at(Weekday::Monday, 12);
+        hub.device_connected(&device("ian-phone"), Timestamp(0), monday);
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.needs_answer = true;
+
+        // Whose the phone is cannot be read: nothing of the approval goes out.
+        let (_, out) = hub.post(approval, Timestamp(1), monday);
+        assert!(out.is_empty());
+        assert!(hub.tick(Timestamp(2), monday).is_empty());
+
+        // Once it can, the approval reaches its owner.
+        directory
+            .failing
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        let out = hub.tick(Timestamp(3), monday);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].device, device("ian-phone"));
     }
 
     #[test]
