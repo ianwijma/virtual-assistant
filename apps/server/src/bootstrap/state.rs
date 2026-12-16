@@ -34,7 +34,7 @@ use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
-use crate::email::{EmailService, NoEmailAi, email_tools};
+use crate::email::{BackgroundModels, EmailService, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{
     DatabaseVoiceStore, DatabaseWrongMatchLog, NoAdminNotices, WrongMatchReporter,
@@ -225,14 +225,21 @@ impl AppState {
             vault.clone(),
             Arc::new(GitHubIssues::default()),
         ));
-        // No provider and model is chosen for the email AI yet, so it never answers.
-        let email = Arc::new(EmailService::new(
+        // A clone shares the providers put in later with the conversations.
+        let providers = AiProviders::new(vault.clone());
+        // The email AI is the household's model for background work. Until the
+        // admin sets one, no email text goes to an AI.
+        let email = Arc::new(EmailService::with_background_models(
             database.clone(),
             clock.clone(),
             vault.clone(),
             connections.clone(),
             notifications.clone(),
-            Arc::new(NoEmailAi),
+            Arc::new(BackgroundModels::new(
+                database.clone(),
+                providers.clone(),
+                clock.clone(),
+            )),
         ));
         let mut gateway = Gateway::new(permissions.clone());
         for tool in base_tools(lists.clone())
@@ -251,7 +258,6 @@ impl AppState {
         }
         let module_names = gateway.module_names();
         let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
-        let providers = AiProviders::new(vault.clone());
         let conversations = Arc::new(Conversations::new(
             database.clone(),
             clock.clone(),
