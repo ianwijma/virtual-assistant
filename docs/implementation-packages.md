@@ -1059,9 +1059,9 @@ A building thread.
 - Mounted in the desktop app beside the other shared screens, in the place Shared screens in the desktop app made for them.
 - Snooze of a ringing alarm and of a due reminder, on the messages of Timers follow-up.
 - Switching on the timer card's pause, resume, +1 minute, cancel and restart buttons.
-- A snooze kept by a device that rings from its own copy, and its report to the server (decision 1733).
-- The save of the four pinned areas, in the settings module, in a small pull request of its own (decision 1734).
-- Making and changing by hand: the sheets for a new list, timer, alarm and reminder, and the menus with Rename, Make private and Delete, with the server parts they miss (decision 1735, issue 249).
+- A snooze kept by a device that rings from its own copy, and its report to the server (decision 1741).
+- The save of the four pinned areas, in the settings module, in a small pull request of its own (decision 1742).
+- Making and changing by hand: the sheets for a new list, timer, alarm and reminder, and the menus with Rename, Make private and Delete, with the server parts they miss (decision 1743, issue 249).
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 
