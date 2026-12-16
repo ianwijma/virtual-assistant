@@ -41,6 +41,48 @@ reader, and it does not mirror a mailbox.
   draws the composed cards. It asks the server for the code of the
   notification (`email.login_code.get`) and writes it to the device's
   clipboard. The code never enters the clipboard history on the server.
+  How it is built:
+  - The notification says only that the email holds a code
+    (`has_login_code`), never the code. The server sets it for a
+    person's own mailbox, and keeps it in the table
+    `notification_login_code_marks`. A household mailbox's "New email"
+    row never has it, and the copy a household device gets has it
+    cleared, so a shared device shows no button.
+  - **When it is known that an email holds a code:** when the email
+    arrives, for a person's own mailbox at the title or summary level.
+    The pattern goes first, then the household model for background work
+    when the pattern finds nothing clear. The model is given at most 10
+    seconds, and the checks of all the new emails of a look run at the
+    same time, so a slow model holds no notification back behind
+    another. The code itself is asked for when the button is touched;
+    an email that is gone by the time the model answers gives no code.
+  - **Where it shows:** on the email's row in the Overview, as the email
+    card draws it. The card at the top right keeps no buttons (decision
+    601), so it gets no Copy code.
+  - **After a touch** the button shows a tick before the word "Copied"
+    for 1.6 seconds, as long as the copy button of a field shows its
+    tick, then "Copy code" again. A connection that drops, or an answer
+    that does not come within 20 seconds, ends the wait with the app's
+    own words "Cannot reach home right now". A row that goes away while
+    the server answers puts nothing on the clipboard.
+  - The device writes the code with `clipboard.device_write_secret`. It
+    is marked as a password manager marks its copy
+    (`x-kde-passwordManagerHint`), so the desktop's clipboard managers
+    skip it. This app's own watcher is told before the write and never
+    keeps that text, even when it reads the clipboard in between: it
+    enters no history on the device or the server. The code is never
+    logged.
+  - Reading: a code written in groups, such as "4927-8163" or "492 781",
+    is copied whole without the hyphen or space, as a person types it
+    into a code field. Groups that make no code together give no code
+    from the pattern, never half of one.
+  - Reading: at the title level the row shows the subject, also when the
+    subject holds the code, because the person chose that level. How the
+    code is kept out of the AI summary is an open question below.
+  - Built now: the small primary Copy code on the email's row in the
+    Overview. The rest of the email card (Reply, the sheet, Summarise,
+    Ask a question, Open in mail) and the card an assistant composes
+    are drawn by Cards an assistant composes, which uses this button.
 - **The kept period is set per mailbox,** 1 week by default, so a person
   can change it for their own account. The admin page can set the same
   value on all household mailboxes.
