@@ -451,15 +451,23 @@ rules above hold for all of them. Each is drawn on its page in
 Drawn on [the approval view page](components/composed/approval-view.html).
 
 - **An approval for a tool without a read-back of its own shows label and
-  value rows** (decision 1644). This is "A" of the approval view board,
-  chosen on 16 December 2026. See
+  value rows** (decisions 1647 and 1648). This is "A" of the approval
+  view board, chosen on 16 December 2026. See
   [approvals](../technical/server/approvals.md).
+- **A head line says who asks,** "Juno asks" after the sparkle, in the
+  strong body type, as in the approved picture. Also in the desktop
+  launcher, under its own head.
 - **The tool's description is the heading.** Under it the values sit on
   one plain block, the ground of a control with a hairline, one row each
   with a rule between the rows.
 - **Each row has the value's name as a small label above it,** in capitals
   in the quiet colour, and the value in the body type. Every value has the
-  same weight.
+  same weight. When two names would read the same, the label is the
+  exact name as written, in the code type, not in capitals.
+- **A placeholder word** ("Empty", "Not given", "Yes") is in the quiet
+  colour and slanted, unlike a text value.
+- **A hidden character** shows as its code, "U+200B". How it is drawn is
+  an open question in [approvals](../technical/server/approvals.md#open-questions).
 - **A long value is cut after four lines,** with "Show more" under it in
   the accent.
 - **The tool's technical name is small under the block,** in the code

@@ -147,28 +147,61 @@ Status: draft.
   settings. The gateway reads it, and the server then makes the approval
   an admin matter.
 - **An approval for a tool without a read-back of its own shows label and
-  value rows, never raw JSON** (decision 1644). This is design A, "Label
-  and value rows", of the
+  value rows, never raw JSON** (decisions 1647 and 1648). This is design
+  A, "Label and value rows", of the
   [approval view](../../visual/components.md#approval-view). A tool with
   a read-back, such as an email reply, keeps its own text.
   - **The approval carries the view as separate fields.** The item in
-    Notifications has `approval_view`: the tool's technical name
-    (`tool_name`), its description (`tool_description`) and a list of
-    `rows`, each a `label` and a `value`. A device draws it; it does
-    not read JSON.
+    Notifications has `approval_view`: the name of the assistant that
+    asks (`assistant_name`), the tool's technical name (`tool_name`), its
+    description (`tool_description`) and a list of `rows`. Each row has
+    a `label`, `label_is_exact_name` and its `values`; each value has a
+    `value_kind`, `text` or `placeholder`, and its `value_text`. A
+    device draws it; it does not read JSON.
+  - **The view starts with who asks,** "Juno asks", above the heading,
+    as in the approved picture. **The heading is the tool's
+    description** as the tool gives it.
   - **The rows come from the arguments,** one per value, in the order
-    the model gave them. The label is the argument's name made readable.
-    Nested values and lists stay readable and complete: nothing is left
-    out.
+    the model gave them. The label is the argument's name made readable:
+    "send_at" and "sendAt" become "Send at". A nested value gives one
+    row per inner value, the names joined with " · " ("Address · City").
+    A list of plain values is one row with one value per item, a line
+    each. A list that holds objects or lists gives numbered rows
+    ("Items 2 · Name"). Nothing is left out.
+  - **A value without text is a placeholder word,** marked as such: a
+    missing value is "Not given", an empty text "Empty", a text of only
+    spaces "Only spaces", an empty list "None", true and false "Yes" and
+    "No". A device draws a placeholder unlike a text value, so the text
+    "Empty" is never taken for an empty value.
+  - **Hidden characters are made visible.** An invisible or
+    direction-changing character in a value or a name, such as a
+    zero-width space or a right-to-left override, is shown by its code,
+    "U+200B". The tool still gets the call exactly as the model gave it.
+    Each value and label keeps its own text direction, so one cannot
+    turn the text around it.
+  - **Two names that read the same show their exact names.** When two
+    labels would read the same, apart from case and hidden characters,
+    as "person" and "Person", both rows show the exact name, case kept,
+    and `label_is_exact_name` is set. A device draws an exact name as
+    written, in the code type, not in capitals.
+  - **"Show more" turns into "Show less"** once a long value is open.
   - **The text has the same values as plain lines.** The item's title,
     which is spoken or shown where the view is not drawn, says "Juno
     asks to use notifications.send:" and then one line per row, such as
-    "To: Sam". No JSON goes into it.
+    "To: Sam". No JSON goes into it. A placeholder word is in brackets,
+    "Query: (Empty)". A text that could be taken for one, or that starts
+    or ends with a space, is in quotes: `Query: "Empty"`. A hidden
+    character is named, "⟨U+200B⟩". The second line of a value, and each
+    further value of a list, starts with two spaces, so no line in a
+    value can pass for a row of its own.
+  - **In the desktop launcher** the view fills the read view, under the
+    launcher's own head.
   - **The description is kept with the waiting tool call** in
     `approval_waiting_tool_calls.tool_description`; the rows are made
     again from the kept arguments. The item keeps its view in
-    `notification_approval_views` and `notification_approval_view_rows`,
-    so it survives a restart.
+    `notification_approval_views`, `notification_approval_view_rows` and
+    `notification_approval_view_values`, so it survives a restart. The
+    assistant's name is the one it had when it asked.
   - **A household device never gets the view of a personal item,** in
     the same way as it never learns of a personal approval.
 - **An answer is final.** Approving, refusing or dismissing settles the
@@ -184,17 +217,7 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- How does an approval without a read-back of its own show the values
-  of the call, and what is its heading?
-  Suggested answer: the heading is the tool's description as the tool
-  gives it. Each argument is a row, its name made readable ("send_at"
-  becomes "Send at"). A nested value gives one row per inner value, the
-  names joined with " · " ("Address · City"); a list of plain values is
-  one row with a value per line; a list that holds objects gives
-  numbered rows ("Items 2 · Name"). A missing value reads "Not given",
-  an empty text "Empty", an empty list "None", true and false "Yes" and
-  "No". "Show more" turns into "Show less" once open. The text that is
-  spoken or shown elsewhere has the same rows as plain lines, "To: Sam".
-  In the desktop launcher the view fills the read view, under the
-  launcher's own head, without the card head "Juno asks" of the
-  approved picture.
+- How does the approval view draw a hidden character?
+  Suggested answer: as a small chip in the line of the text, with its
+  code, "U+200B", in the code type in the quiet colour, a hairline round
+  it. See the picture of review round 2 in the pull request.
