@@ -59,7 +59,19 @@ reader, and it does not mirror a mailbox.
   when its mailbox is removed or replaced, its notification is removed
   with it. The text an assistant read into a conversation stays there
   after the kept period, and so does an assistant's answer that quoted
-  it: both are part of the conversation.
+  it: both are part of the conversation. The removal is noted in the same
+  save that deletes the email, and the watch tries it again on its next
+  round until it is done, also after a restart.
+- **A text the mail server fails to give for a while is not lost.** A
+  time limit, an error or no answer for the email is a passing failure:
+  the email is not kept yet, the watch's place stays before it, and the
+  next look tries it again. After a few failed looks (see the open
+  questions) it is kept without its text, so it never holds the emails
+  after it back for long. An answer without any text is a lasting
+  failure: the email is kept at once without its text. An email kept
+  without its text gets the text, under the same email id, when a later
+  fetch has it, for example a search at the mail provider. A search does
+  not keep an email whose text failed for a while.
 - **A household mailbox is the household's.** Every person of the
   household may read its emails, copy a code from them and reply to them,
   on their own devices. Its notifications go to the household, routed by
@@ -90,7 +102,15 @@ reader, and it does not mirror a mailbox.
   offers `UTF8=ACCEPT`, again after enabling it. A server that refuses
   both gives the normal outcome "nothing found at the provider", not an
   error. A word with a control character is not sent at all, so the
-  search is never made wider than asked.
+  search is never made wider than asked. The date range goes as
+  `SENTSINCE` and `SENTBEFORE`, by the date the email was sent, as the
+  kept emails are searched.
+- **Access is checked again when the result is put together.** For kept
+  emails and emails from the provider alike, each mailbox's generation and
+  owner are checked once more just before the result is given: a mailbox
+  that was replaced, or no longer belongs to the person or the household,
+  meanwhile gives nothing, even what it gave before another mailbox's
+  search finished.
 - **An email the search finds at the mail provider is kept,** for its
   mailbox's kept period, and is from then on a kept email like any other.
   The kept period counts from the moment it was found, not from the
@@ -211,3 +231,9 @@ requires Modern Authentication (OAuth2) for IMAP.
   arrived after the watch's last look), does it get a notification?
   Suggested answer: yes. It is a new email in the inbox, so it gets its
   notification as any new email does; it is not kept twice.
+- When the mail server fails for a while to give the text of a new email,
+  how many looks does the watch try again before it keeps the email
+  without its text and goes on to the ones after it?
+  Suggested answer: three looks. A short outage then costs no text, and
+  one email holds the next ones back for at most two looks. A search that
+  later fetches the text still puts it in, under the same email id.

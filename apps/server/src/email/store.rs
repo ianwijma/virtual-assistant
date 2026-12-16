@@ -53,6 +53,8 @@ pub struct NewEmail {
     pub subject: String,
     pub sent_at: Option<Timestamp>,
     pub body_text: String,
+    /// False: the text could not be fetched, and `body_text` says so.
+    pub body_text_complete: bool,
     pub attachment_count: u32,
     pub received_at: Timestamp,
 }
@@ -126,6 +128,9 @@ pub struct KeptSearch<'a> {
 /// A kept email a search found. `email_read` reads its text.
 pub struct KeptMatch {
     pub email_id: String,
+    pub mailbox_id: String,
+    /// The mailbox's generation when the search read it.
+    pub generation: i64,
     pub from_display: String,
     pub from_address: String,
     pub subject: String,
@@ -192,6 +197,72 @@ impl EmailStore {
                 params![mailbox_id, generation],
                 |row| row.get(0),
             )
+        })
+    }
+
+    /// Whether the mailbox still has this generation and is open to the
+    /// person: theirs, or the household's.
+    pub fn mailbox_open_to(
+        &self,
+        person: &PersonId,
+        mailbox_id: &str,
+        generation: i64,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM email_mailboxes \
+                 WHERE mailbox_id = ?1 AND generation = ?2 \
+                 AND (owner_person_id = ?3 OR owner_person_id IS NULL))",
+                params![mailbox_id, generation, person.0],
+                |row| row.get(0),
+            )
+        })
+    }
+
+    /// Count one more look that could not fetch the text of a new email.
+    /// Returns how many looks failed so far, or `None` when the mailbox no
+    /// longer has `generation`: nothing was stored.
+    pub fn add_text_fetch_failure(
+        &self,
+        mailbox_id: &str,
+        generation: i64,
+        uid_validity: u32,
+        imap_uid: u32,
+    ) -> Result<Option<u32>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "INSERT INTO email_text_fetch_failures \
+                     (mailbox_id, uid_validity, imap_uid, failed_tries) \
+                     SELECT ?1, ?2, ?3, 1 WHERE EXISTS (SELECT 1 FROM email_mailboxes \
+                       WHERE mailbox_id = ?1 AND generation = ?4) \
+                     ON CONFLICT (mailbox_id, uid_validity, imap_uid) \
+                     DO UPDATE SET failed_tries = failed_tries + 1 \
+                     RETURNING failed_tries",
+                    params![mailbox_id, uid_validity, imap_uid, generation],
+                    |row| row.get(0),
+                )
+                .optional()
+        })
+    }
+
+    /// The notifications of deleted emails that are still to be removed.
+    pub fn pending_notification_removals(&self) -> Result<Vec<String>, PortError> {
+        self.db.with(|connection| {
+            let mut statement =
+                connection.prepare("SELECT notification_id FROM email_notification_removals")?;
+            statement.query_map([], |row| row.get(0))?.collect()
+        })
+    }
+
+    /// Note that the notification of a deleted email was removed.
+    pub fn notification_removed(&self, notification_id: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM email_notification_removals WHERE notification_id = ?1",
+                [notification_id],
+            )?;
+            Ok(())
         })
     }
 
@@ -296,10 +367,19 @@ impl EmailStore {
     /// Keep a new email, when its mailbox still has the generation the watch
     /// read. Returns false when its number was already kept, or the mailbox
     /// was replaced: nothing was stored. When a search kept the email first,
-    /// the watch gives it its notification.
+    /// the watch gives it its notification. Its failed text fetches are forgotten.
     pub fn insert_email(&self, email: &NewEmail, generation: i64) -> Result<bool, PortError> {
-        self.db
-            .with(|connection| insert_email_on(connection, email, generation))
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            let changed = insert_email_on(&transaction, email, generation)?;
+            transaction.execute(
+                "DELETE FROM email_text_fetch_failures \
+                 WHERE mailbox_id = ?1 AND uid_validity = ?2 AND imap_uid = ?3",
+                params![email.mailbox_id, email.uid_validity, email.imap_uid],
+            )?;
+            transaction.commit()?;
+            Ok(changed)
+        })
     }
 
     /// Keep an email a search found, when its mailbox still has the generation
@@ -476,7 +556,7 @@ impl EmailStore {
     ) -> Result<Vec<KeptMatch>, PortError> {
         let mut sql = String::from(
             "SELECT e.email_id, e.from_display, e.from_address, e.subject, e.sent_at, \
-             e.attachment_count \
+             e.attachment_count, e.mailbox_id, m.generation \
              FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
              WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL)",
         );
@@ -525,6 +605,8 @@ impl EmailStore {
                         subject: row.get(3)?,
                         sent_at: row.get(4)?,
                         attachment_count: row.get(5)?,
+                        mailbox_id: row.get(6)?,
+                        generation: row.get(7)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -612,6 +694,10 @@ impl EmailStore {
                 [&mailbox.mailbox_id],
             )?;
             transaction.execute(
+                "DELETE FROM email_text_fetch_failures WHERE mailbox_id = ?1",
+                [&mailbox.mailbox_id],
+            )?;
+            transaction.execute(
                 "UPDATE email_mailboxes SET owner_person_id = ?2, email_address = ?3, \
                  imap_host = ?4, imap_port = ?5, imap_security = ?6, smtp_host = ?7, \
                  smtp_port = ?8, smtp_security = ?9, login_name = ?10, \
@@ -657,9 +743,10 @@ impl EmailStore {
 
 /// Keep an email, when its mailbox still has `generation`. One statement: the
 /// generation is checked and the email stored under the same lock of the
-/// database. An email with the same number is kept once: when the one kept
-/// has no notification (a search found it) and this one has (the watch
-/// noticed it), it gets this notification. Returns whether a row changed.
+/// database. An email with the same number is kept once, under its first id:
+/// when the one kept has no notification (a search found it) and this one has
+/// (the watch noticed it), it gets this notification; when the one kept lacks
+/// its text and this one has it, it gets the text. Returns whether a row changed.
 fn insert_email_on(
     connection: &rusqlite::Connection,
     email: &NewEmail,
@@ -668,13 +755,19 @@ fn insert_email_on(
     let changed = connection.execute(
         "INSERT INTO emails (email_id, mailbox_id, imap_uid, uid_validity, \
          message_id_header, from_address, from_display, reply_address, to_addresses, \
-         subject, sent_at, body_text, attachment_count, received_at, notification_id) \
-         SELECT ?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11, ?16 \
+         subject, sent_at, body_text, attachment_count, received_at, notification_id, \
+         body_text_complete) \
+         SELECT ?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11, ?16, ?17 \
          WHERE EXISTS (SELECT 1 FROM email_mailboxes \
                        WHERE mailbox_id = ?2 AND generation = ?15) \
          ON CONFLICT (mailbox_id, uid_validity, imap_uid) DO UPDATE SET \
-         notification_id = excluded.notification_id \
-         WHERE emails.notification_id IS NULL AND excluded.notification_id IS NOT NULL",
+         notification_id = COALESCE(emails.notification_id, excluded.notification_id), \
+         body_text = CASE WHEN emails.body_text_complete = 0 \
+             AND excluded.body_text_complete = 1 \
+             THEN excluded.body_text ELSE emails.body_text END, \
+         body_text_complete = MAX(emails.body_text_complete, excluded.body_text_complete) \
+         WHERE (emails.notification_id IS NULL AND excluded.notification_id IS NOT NULL) \
+         OR (emails.body_text_complete = 0 AND excluded.body_text_complete = 1)",
         params![
             email.email_id,
             email.mailbox_id,
@@ -692,14 +785,15 @@ fn insert_email_on(
             email.reply_address,
             generation,
             email.notification_id,
+            email.body_text_complete,
         ],
     )?;
     Ok(changed > 0)
 }
 
-/// The notification ids of the emails about to be deleted. `which_emails` is a
-/// condition on `emails` with one parameter, `?1`. An email a search found
-/// has none.
+/// The notification ids of the emails about to be deleted, noted as still to
+/// be removed in the same transaction. `which_emails` is a condition on
+/// `emails` with one parameter, `?1`. An email a search found has none.
 fn notifications_of_emails(
     connection: &rusqlite::Connection,
     which_emails: &str,
@@ -709,9 +803,16 @@ fn notifications_of_emails(
         "SELECT notification_id FROM emails \
          WHERE ({which_emails}) AND notification_id IS NOT NULL"
     ))?;
-    statement
+    let ids: Vec<String> = statement
         .query_map([parameter], |row| row.get(0))?
-        .collect()
+        .collect::<rusqlite::Result<_>>()?;
+    let mut pending = connection.prepare(
+        "INSERT OR IGNORE INTO email_notification_removals (notification_id) VALUES (?1)",
+    )?;
+    for id in &ids {
+        pending.execute([id])?;
+    }
+    Ok(ids)
 }
 
 fn read_stored_mailbox(row: &Row<'_>) -> rusqlite::Result<StoredMailbox> {

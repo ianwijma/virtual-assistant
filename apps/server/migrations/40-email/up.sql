@@ -61,6 +61,9 @@ CREATE TABLE emails (
     sent_at INTEGER,
     -- Only the plain text is kept.
     body_text TEXT NOT NULL,
+    -- 0: the text could not be fetched, and `body_text` says so. A later
+    -- fetch that has the text puts it in, under the same email id.
+    body_text_complete INTEGER NOT NULL DEFAULT 1 CHECK (body_text_complete IN (0, 1)),
     attachment_count INTEGER NOT NULL,
     -- When the server noticed it, or a search found it, in milliseconds since
     -- 1970. The kept period counts from here.
@@ -77,6 +80,25 @@ CREATE TABLE emails (
 
 CREATE INDEX emails_received_at ON emails (received_at);
 CREATE INDEX emails_notification ON emails (notification_id);
+
+-- New emails whose text the mail server did not give, for a while: a time
+-- limit or an error. The watch does not keep such an email and tries it again
+-- at its next look, up to a limit; then it keeps it without its text.
+CREATE TABLE email_text_fetch_failures (
+    mailbox_id TEXT NOT NULL REFERENCES email_mailboxes (mailbox_id) ON DELETE CASCADE,
+    uid_validity INTEGER NOT NULL,
+    imap_uid INTEGER NOT NULL,
+    -- How many looks could not fetch the text.
+    failed_tries INTEGER NOT NULL,
+    PRIMARY KEY (mailbox_id, uid_validity, imap_uid)
+);
+
+-- The notifications of deleted emails that are still to be removed from the
+-- devices. Written in the transaction that deletes the emails, so a restart
+-- cannot leave one behind; the row goes once the removal is done.
+CREATE TABLE email_notification_removals (
+    notification_id TEXT PRIMARY KEY
+);
 
 -- The tool results in a conversation that hold an email. A conversation that
 -- holds one is marked: it asks before it sends a message, spends money or

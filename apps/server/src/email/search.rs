@@ -177,12 +177,14 @@ impl Search {
         if let Some(from) = &self.from {
             add("FROM", from)?;
         }
+        // By the date it was sent, as the kept emails are searched; not by
+        // when the mail server got it.
         let mut dates = Vec::new();
         if let Some(since) = self.since {
-            dates.push(format!("SINCE {}", imap_date(since)));
+            dates.push(format!("SENTSINCE {}", imap_date(since)));
         }
         if let Some(before) = self.before {
-            dates.push(format!("BEFORE {}", imap_date(before)));
+            dates.push(format!("SENTBEFORE {}", imap_date(before)));
         }
         for date in dates {
             let line = lines.last_mut()?;
@@ -224,19 +226,24 @@ impl EmailService {
             KEPT_MOST,
         )?;
         if !kept.is_empty() {
-            let emails: Vec<Value> = kept
-                .into_iter()
-                .map(|email| {
-                    json!({
-                        "email_id": email.email_id,
-                        "from": email.from_display,
-                        "from_address": email.from_address,
-                        "subject": email.subject,
-                        "sent_at": email.sent_at,
-                        "attachment_count": email.attachment_count,
-                    })
-                })
-                .collect();
+            let mut emails = Vec::new();
+            for email in kept {
+                // Access is checked again as the result is put together.
+                if !self
+                    .store
+                    .mailbox_open_to(person, &email.mailbox_id, email.generation)?
+                {
+                    continue;
+                }
+                emails.push(json!({
+                    "email_id": email.email_id,
+                    "from": email.from_display,
+                    "from_address": email.from_address,
+                    "subject": email.subject,
+                    "sent_at": email.sent_at,
+                    "attachment_count": email.attachment_count,
+                }));
+            }
             return Ok(json!({ "found_in": "kept emails", "emails": emails }));
         }
         let Some(criteria) = search.imap_criteria() else {
@@ -247,7 +254,8 @@ impl EmailService {
                          is not searched for words with control characters.",
             }));
         };
-        let mut emails = Vec::new();
+        // What each mailbox gave, with the generation it was searched at.
+        let mut by_mailbox: Vec<(String, i64, Vec<Value>)> = Vec::new();
         let mut not_reached = 0;
         for stored in self.store.mailboxes()? {
             let (mailbox, generation) = (stored.settings, stored.generation);
@@ -288,6 +296,7 @@ impl EmailService {
                     continue;
                 }
             };
+            let mut emails = Vec::new();
             for email in found {
                 // Kept for the mailbox's kept period, with no notification.
                 // When the mailbox was replaced meanwhile, nothing is kept or
@@ -309,6 +318,19 @@ impl EmailService {
                     "text_cut": text_cut,
                     "attachment_count": email.attachment_count,
                 }));
+            }
+            by_mailbox.push((mailbox.mailbox_id, generation, emails));
+        }
+        // A later mailbox's search can take a while: access to each mailbox
+        // is checked again as the result is put together. A mailbox that was
+        // replaced, or is no longer open to the person, gives nothing.
+        let mut emails = Vec::new();
+        for (mailbox_id, generation, found) in by_mailbox {
+            if self
+                .store
+                .mailbox_open_to(person, &mailbox_id, generation)?
+            {
+                emails.extend(found);
             }
         }
         Ok(json!({

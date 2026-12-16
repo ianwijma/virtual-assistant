@@ -55,6 +55,20 @@ const TEXT_LIMIT: usize = 262_144;
 /// The text of an email whose text could not be fetched.
 const UNREADABLE_TEXT: &str = "The text of this email could not be read.";
 
+/// How many looks may fail to fetch the text of a new email before it is kept
+/// without it, so one email never holds back the ones after it for long.
+const TEXT_FETCH_TRIES: u32 = 3;
+
+/// How the fetch of the text of an email went.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TextFetch {
+    Complete,
+    /// The mail server answered without the text: trying again will not help.
+    Missing,
+    /// A time limit or an error: a later try may work.
+    Failed,
+}
+
 /// What one look at an inbox found.
 struct Inbox {
     uid_validity: Option<u32>,
@@ -69,8 +83,8 @@ struct Fetched {
     raw: Vec<u8>,
     /// The number of attachments, from the structure the mail server gave.
     attachment_count: Option<u32>,
-    /// The text could not be fetched: only the header is there.
-    text_missing: bool,
+    /// How the fetch of the text went. Unless complete, only the header is there.
+    text: TextFetch,
 }
 
 /// An email as the watch keeps it.
@@ -111,10 +125,22 @@ impl EmailService {
             .vault
             .get(&app_password_name(mailbox_id, generation))
             .ok_or_else(|| PortError::new(PortErrorKind::Refused, "the mailbox has no password"))?;
+        let replaced = || PortError::new(PortErrorKind::Refused, "the mailbox was replaced");
         // Each email is kept, and the place in the inbox moved past it, as soon
         // as it is fetched: a later email that times out loses none before it.
-        let mut keep = |fetched: Fetched, uid_validity: Option<u32>| -> Result<(), PortError> {
+        // An email whose text failed for a while is not kept, and the place
+        // stays before it, until it failed `TEXT_FETCH_TRIES` looks.
+        let mut keep = |fetched: Fetched, uid_validity: Option<u32>| -> Result<bool, PortError> {
             let uid = fetched.uid;
+            if fetched.text == TextFetch::Failed {
+                let tries = self
+                    .store
+                    .add_text_fetch_failure(mailbox_id, generation, uid_validity.unwrap_or(0), uid)?
+                    .ok_or_else(replaced)?;
+                if tries < TEXT_FETCH_TRIES {
+                    return Ok(false);
+                }
+            }
             self.keep_email(&mailbox, generation, uid_validity.unwrap_or(0), fetched)?;
             let moved = self.store.set_cursor(
                 mailbox_id,
@@ -124,14 +150,7 @@ impl EmailService {
                     uid_validity,
                 },
             )?;
-            if moved {
-                Ok(())
-            } else {
-                Err(PortError::new(
-                    PortErrorKind::Refused,
-                    "the mailbox was replaced",
-                ))
-            }
+            if moved { Ok(true) } else { Err(replaced()) }
         };
         let inbox = read_inbox(&mailbox, &password, cursor, &mut keep).await?;
 
@@ -153,16 +172,19 @@ impl EmailService {
     /// notifications with them. Returns how many.
     pub fn remove_expired(&self) -> Result<usize, PortError> {
         let notifications = self.store.remove_expired(self.clock.now())?;
-        self.remove_notifications(&notifications);
+        self.remove_notifications()?;
         Ok(notifications.len())
     }
 
-    /// Delete the notifications of emails that were deleted, on every device.
-    pub(super) fn remove_notifications(&self, notification_ids: &[String]) {
-        for id in notification_ids {
+    /// Delete, on every device, the notifications of emails that were deleted
+    /// and are still noted to remove: also those a restart or an error left.
+    pub(super) fn remove_notifications(&self) -> Result<(), PortError> {
+        for id in self.store.pending_notification_removals()? {
             self.notifications
                 .remove_notification(&NotificationId(id.clone()));
+            self.store.notification_removed(&id)?;
         }
+        Ok(())
     }
 
     /// Look at every mailbox, and forget old emails, every `every`. Errors are
@@ -364,7 +386,7 @@ async fn read_inbox<K>(
     keep: &mut K,
 ) -> Result<Inbox, PortError>
 where
-    K: FnMut(Fetched, Option<u32>) -> Result<(), PortError> + Send,
+    K: FnMut(Fetched, Option<u32>) -> Result<bool, PortError> + Send,
 {
     let mut session = sign_in(mailbox, password).await?;
     let selected = within(session.select("INBOX"))
@@ -395,8 +417,9 @@ where
 
 /// Fetch one email: its header, and the first part of its text, one fetch each
 /// with a time limit of its own. `Ok(None)` when the inbox does not have it.
-/// A text that cannot be fetched gives the email with its header only, and
-/// `false` for "go on": the connection is not trusted after it.
+/// A text that cannot be fetched gives the email with its header only. A text
+/// that failed (a time limit or an error) also gives `false` for "go on": the
+/// connection is not trusted after it.
 async fn fetch_email<T>(
     session: &mut Session<T>,
     uid: u32,
@@ -438,24 +461,30 @@ where
     })
     .await
     .and_then(|fetched| fetched.map_err(|_| unavailable(SERVER_ERROR)));
-    let text = text.ok().and_then(|fetched| {
-        fetched
-            .iter()
-            .find(|fetch| fetch.uid == Some(uid))
-            .and_then(|fetch| fetch.text().map(<[u8]>::to_vec))
-    });
-    let text_missing = text.is_none();
-    if let Some(text) = text {
-        raw.extend_from_slice(&text);
-    }
+    // No answer for the email (a time limit, an error, or a `NO`, which the
+    // IMAP client gives as an empty answer) may pass; an answer without the
+    // text will not.
+    let text = match text
+        .ok()
+        .and_then(|fetched| fetched.into_iter().find(|fetch| fetch.uid == Some(uid)))
+    {
+        None => TextFetch::Failed,
+        Some(fetch) => match fetch.text() {
+            Some(text) => {
+                raw.extend_from_slice(text);
+                TextFetch::Complete
+            }
+            None => TextFetch::Missing,
+        },
+    };
     Ok(Some((
         Fetched {
             uid,
             raw,
             attachment_count,
-            text_missing,
+            text,
         },
-        !text_missing,
+        text != TextFetch::Failed,
     )))
 }
 
@@ -480,8 +509,9 @@ fn count_attachments(structure: &BodyStructure<'_>) -> u32 {
 /// has given out), at most one batch, each fetched on its own and given to
 /// `keep` at once. Returns the highest number that is dealt with: kept, or
 /// gone from the inbox. The numbers are dealt with in order, so the place in
-/// the inbox never jumps over an email that is still there. A fetch that fails
-/// ends the look: the next one starts at that email.
+/// the inbox never jumps over an email that is still there. A fetch that fails,
+/// or an email `keep` does not keep yet, ends the look: the next one starts at
+/// that email.
 async fn catch_up<T, K>(
     session: &mut Session<T>,
     last: u32,
@@ -490,7 +520,7 @@ async fn catch_up<T, K>(
 ) -> Result<u32, PortError>
 where
     T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
-    K: FnMut(Fetched) -> Result<(), PortError> + Send,
+    K: FnMut(Fetched) -> Result<bool, PortError> + Send,
 {
     if last >= upper {
         return Ok(last);
@@ -514,10 +544,17 @@ where
     for uid in asked {
         match fetch_email(session, uid).await {
             Ok(Some((fetched, go_on))) => {
-                if let Err(error) = keep(fetched) {
-                    // Stop here: the next look starts again at this email.
-                    tracing::warn!("cannot keep a new email: {error:?}");
-                    return Ok(dealt_with);
+                match keep(fetched) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        // Its text failed: the next look tries it again.
+                        return Ok(dealt_with);
+                    }
+                    Err(error) => {
+                        // Stop here: the next look starts again at this email.
+                        tracing::warn!("cannot keep a new email: {error:?}");
+                        return Ok(dealt_with);
+                    }
                 }
                 dealt_with = uid;
                 if !go_on {
@@ -571,7 +608,8 @@ fn email_to_keep(
     if let Some(count) = fetched.attachment_count {
         parsed.attachment_count = count;
     }
-    if fetched.text_missing {
+    let body_text_complete = fetched.text == TextFetch::Complete;
+    if !body_text_complete {
         parsed.body_text = UNREADABLE_TEXT.to_owned();
     }
     Some(NewEmail {
@@ -588,6 +626,7 @@ fn email_to_keep(
         subject: parsed.subject,
         sent_at: parsed.sent_at,
         body_text: parsed.body_text,
+        body_text_complete,
         attachment_count: parsed.attachment_count,
         received_at,
     })
@@ -606,7 +645,8 @@ pub(super) struct ImapCriteria {
 /// they are kept, with no notification. The criteria were made safe by the
 /// caller. Like the watch, it reads with `BODY.PEEK`, so no read flag
 /// changes; and it moves nothing in the table. A server that refuses a search
-/// in UTF-8 gives nothing found.
+/// in UTF-8 gives nothing found. An email whose text failed for a while is
+/// left out, so it is not kept without its text.
 pub(super) async fn search_inbox(
     mailbox: &MailboxSettings,
     password: &str,
@@ -637,6 +677,9 @@ pub(super) async fn search_inbox(
         let Ok(Some((fetched, go_on))) = fetch_email(&mut session, uid).await else {
             break;
         };
+        if fetched.text == TextFetch::Failed {
+            break;
+        }
         found.extend(email_to_keep(
             &mailbox.mailbox_id,
             uid_validity,

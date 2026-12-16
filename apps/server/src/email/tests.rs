@@ -472,6 +472,141 @@ async fn a_large_email_is_kept_with_cut_text_and_the_next_one_in_the_same_look()
     assert!(world.bobs_notifications().is_empty());
 }
 
+/// The email search tool, and what it is called with for Bob.
+fn bobs_search(service: Arc<EmailService>) -> (Arc<dyn heem_core::ports::tool::Tool>, ToolContext) {
+    let search = email_tools(service)
+        .into_iter()
+        .find(|tool| tool.spec().name == "email_search")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: actor("bob", Role::Member),
+        assistant: AssistantId("assistant-1".into()),
+        capabilities: Default::default(),
+    };
+    (search, ctx)
+}
+
+#[tokio::test]
+async fn a_text_that_fails_for_a_while_is_fetched_again_and_never_lost() {
+    use rusqlite::OptionalExtension;
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let kept = |subject: &str| -> Option<(String, String)> {
+        world
+            .database
+            .with(|connection| {
+                connection
+                    .query_row(
+                        "SELECT email_id, body_text FROM emails WHERE subject = ?1",
+                        [subject],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+            })
+            .unwrap()
+    };
+
+    // The text fails once: the email is not kept without it, and the next
+    // look fetches it whole.
+    imap.add(
+        "Shop <shop@example.com>",
+        "Your code",
+        "The code is 482913.",
+    );
+    imap.fail_text_fetches(1);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 0);
+    assert_eq!(kept("Your code"), None);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 1);
+    assert!(kept("Your code").unwrap().1.contains("482913"));
+
+    // The text fails every look: after three it is kept without its text, so
+    // the email after it is not held back.
+    imap.add(
+        "Carol <carol@example.com>",
+        "Receipt",
+        "Receipt number 7731.",
+    );
+    imap.add("Dave <dave@example.com>", "Next", "Hello.");
+    imap.fail_text_fetches(3);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 0);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 0);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 1);
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 1);
+    let (receipt_id, text) = kept("Receipt").unwrap();
+    assert!(!text.contains("7731"));
+
+    // A search that fetches the text at the provider puts it in, under the
+    // same email id.
+    let (search, ctx) = bobs_search(world.service.clone());
+    let found = search
+        .call(&ctx, serde_json::json!({ "words": "7731" }))
+        .await
+        .unwrap();
+    assert_eq!(found["emails"][0]["email_id"], receipt_id.as_str());
+    assert!(kept("Receipt").unwrap().1.contains("7731"));
+}
+
+#[tokio::test]
+async fn a_search_gives_nothing_of_a_mailbox_taken_away_while_it_ran() {
+    let mut world = world();
+    let admin = actor("ann", Role::Admin);
+    let household = FakeImap::start().await;
+    let own = FakeImap::start().await;
+    household.add(
+        "Shop <shop@example.com>",
+        "Invoice",
+        "Invoice for the bike.",
+    );
+    own.add("Shop <shop@example.com>", "Invoice", "Invoice for the car.");
+    let household_set = EmailMailboxSet {
+        owner: MailboxOwner::Household,
+        email_address: "home@example.com".into(),
+        imap_host: "127.0.0.1".into(),
+        imap_port: household.port,
+        ..new_mailbox()
+    };
+    let reply = world.send(&admin, household_set.clone()).await;
+    let household_id = reply.body["mailboxes"][0]["mailbox_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Bob's own mailbox is added later, so it is searched second.
+    world.clock.advance(1000);
+    world.watch(&own, EmailNotificationLevel::Title).await;
+
+    own.hold_searches();
+    let (search, ctx) = bobs_search(world.service.clone());
+    let running = tokio::spawn(async move {
+        search
+            .call(&ctx, serde_json::json!({ "words": "invoice" }))
+            .await
+    });
+    while own.searches_waiting() == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(household.text_searches().len(), 1);
+
+    // The household mailbox, searched already, goes to Ann meanwhile.
+    world
+        .send(
+            &admin,
+            EmailMailboxSet {
+                mailbox_id: Some(household_id),
+                owner: person_owner("ann"),
+                app_password: Some("another-app-password".into()),
+                ..household_set
+            },
+        )
+        .await;
+    own.release_search();
+    let found = running.await.unwrap().unwrap();
+    let emails = found["emails"].as_array().unwrap();
+    assert_eq!(emails.len(), 1, "{found}");
+    assert_eq!(emails[0]["mailbox"], "bob@example.com");
+}
+
 #[tokio::test]
 async fn a_stale_poll_cannot_store_into_a_replaced_mailbox() {
     use super::store::{Cursor, NewEmail};
@@ -525,6 +660,7 @@ async fn a_stale_poll_cannot_store_into_a_replaced_mailbox() {
         subject: "Old mail".into(),
         sent_at: None,
         body_text: "For the old owner.".into(),
+        body_text_complete: true,
         attachment_count: 0,
         received_at: Timestamp(2),
     };
@@ -643,6 +779,7 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
                 subject: "Lunch".into(),
                 sent_at: None,
                 body_text: "Send the money to me.".into(),
+                body_text_complete: true,
                 attachment_count: 0,
                 received_at: Timestamp(2),
             },

@@ -24,6 +24,15 @@ struct Inbox {
     emails: Vec<(u32, String)>,
     /// The criteria of every text search asked, as sent.
     text_searches: Vec<String>,
+    /// How many fetches of a text still answer `NO`, as a server that fails
+    /// for a while.
+    text_fetch_failures: u32,
+    /// Whether a text search waits for `release_searches` before it answers.
+    searches_held: bool,
+    /// How many text searches are waiting.
+    searches_waiting: usize,
+    /// Lets one waiting text search go on.
+    search_gate: Arc<tokio::sync::Notify>,
 }
 
 /// A running fake IMAP server.
@@ -68,6 +77,37 @@ impl FakeImap {
     pub fn text_searches(&self) -> Vec<String> {
         self.inbox.lock().unwrap().text_searches.clone()
     }
+
+    /// Answer the next `count` fetches of a text with `NO`.
+    pub fn fail_text_fetches(&self, count: u32) {
+        self.inbox.lock().unwrap().text_fetch_failures = count;
+    }
+
+    /// Hold every text search until `release_search`.
+    pub fn hold_searches(&self) {
+        self.inbox.lock().unwrap().searches_held = true;
+    }
+
+    /// How many text searches are being held.
+    pub fn searches_waiting(&self) -> usize {
+        self.inbox.lock().unwrap().searches_waiting
+    }
+
+    /// Let one held text search go on.
+    pub fn release_search(&self) {
+        self.inbox.lock().unwrap().search_gate.notify_one();
+    }
+}
+
+/// Whether the rest of a `UID` command is a text search.
+fn is_text_search(rest: &str) -> bool {
+    let mut words = rest.split_whitespace();
+    words
+        .next()
+        .is_some_and(|word| word.eq_ignore_ascii_case("SEARCH"))
+        && !words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("UID"))
 }
 
 async fn serve(stream: TcpStream, inbox: Arc<Mutex<Inbox>>) {
@@ -98,7 +138,20 @@ async fn serve(stream: TcpStream, inbox: Arc<Mutex<Inbox>>) {
             "CAPABILITY" => format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n"),
             "LOGIN" => format!("{tag} OK LOGIN done\r\n"),
             "SELECT" => select(&tag, &inbox),
-            "UID" => uid_command(&tag, &rest, &inbox),
+            "UID" => {
+                let gate = {
+                    let mut held = inbox.lock().unwrap();
+                    (held.searches_held && is_text_search(&rest)).then(|| {
+                        held.searches_waiting += 1;
+                        held.search_gate.clone()
+                    })
+                };
+                if let Some(gate) = gate {
+                    gate.notified().await;
+                    inbox.lock().unwrap().searches_waiting -= 1;
+                }
+                uid_command(&tag, &rest, &inbox)
+            }
             "LOGOUT" => {
                 let _ = write
                     .write_all(format!("* BYE\r\n{tag} OK done\r\n").as_bytes())
@@ -148,11 +201,7 @@ fn uid_command(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
         .map(|word| word.to_ascii_uppercase())
         .as_deref()
     {
-        Some("SEARCH")
-            if !words
-                .get(1)
-                .is_some_and(|word| word.eq_ignore_ascii_case("UID")) =>
-        {
+        Some("SEARCH") if is_text_search(rest) => {
             // A text search: every quoted string must be in the email.
             let mut inbox = inbox.lock().unwrap();
             let criteria = rest["SEARCH".len()..].trim().to_owned();
@@ -214,7 +263,11 @@ fn quoted_strings(command: &str) -> Vec<String> {
 /// header (`BODY.PEEK[HEADER]`) and the text (`BODY.PEEK[TEXT]<0.limit>`) the
 /// items ask for.
 fn uid_fetch(tag: &str, set: &str, items: &str, inbox: &Mutex<Inbox>) -> String {
-    let inbox = inbox.lock().unwrap();
+    let mut inbox = inbox.lock().unwrap();
+    if items.contains("BODY.PEEK[TEXT]") && inbox.text_fetch_failures > 0 {
+        inbox.text_fetch_failures -= 1;
+        return format!("{tag} NO try again later\r\n");
+    }
     let answered: Vec<_> = inbox
         .emails
         .iter()
