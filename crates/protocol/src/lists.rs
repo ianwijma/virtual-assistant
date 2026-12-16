@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{ChangeId, ListId, PersonId, Timestamp};
+use crate::ids::{ChangeId, ListId, LogId, PersonId, Timestamp};
 
 /// A list was made.
 pub const LIST_CREATED: &str = "list.created";
@@ -23,6 +23,11 @@ pub const LIST_RENAMED: &str = "list.renamed";
 pub const LIST_DELETED: &str = "list.deleted";
 /// An item was removed from a list.
 pub const LIST_ITEM_REMOVED: &str = "list.item_removed";
+
+/// A list left the log it was in, for another log (made private, or shared again).
+pub const LIST_MOVED_OUT: &str = "list.moved_out";
+/// A list arrived in this log from another, with its items.
+pub const LIST_MOVED_IN: &str = "list.moved_in";
 
 /// The prefix of every list event kind.
 pub const LIST_EVENT_PREFIX: &str = "list.";
@@ -126,6 +131,52 @@ pub struct ListItemRemoved {
     pub based_on_change: Option<ChangeId>,
 }
 
+/// Payload of `list.moved_out`, written to the log the list is in now. A device
+/// pushes it; the server then writes `list.moved_in` to `to_log`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListMovedOut {
+    /// The list that moves. It keeps its id.
+    pub list_id: ListId,
+    /// The log it goes to: the household's, or the log of the person who makes it private.
+    pub to_log: LogId,
+}
+
+/// One item of a list that moved, as `list.moved_in` carries it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MovedListItem {
+    /// The item's id.
+    pub item_id: String,
+    /// The text.
+    pub item_text: String,
+    /// The item is ticked.
+    pub ticked: bool,
+    /// Who added it, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub added_by: Option<PersonId>,
+    /// When it was added.
+    pub added_at: Timestamp,
+}
+
+/// Payload of `list.moved_in`, written by the server to the log the list moved to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListMovedIn {
+    /// The list. The id it had before.
+    pub list_id: ListId,
+    /// Its name.
+    pub list_name: String,
+    /// `checklist` or `note`.
+    pub list_kind: String,
+    /// Who made the list, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub created_by: Option<PersonId>,
+    /// When the list was made.
+    pub created_at: Timestamp,
+    /// Its items, in order.
+    pub items: Vec<MovedListItem>,
+}
+
 /// Admin to server: read every list of the household and of every person, with
 /// its items. Private lists are included.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -166,6 +217,11 @@ pub struct HouseholdList {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub owner: Option<PersonId>,
+    /// The person signed in may make this list private: it is a household list they
+    /// made, and not the household's first "Shopping" list. Only a device's own
+    /// copy fills it; the admin read leaves it false.
+    #[serde(default)]
+    pub may_make_private: bool,
     /// The lines, in the order they were added.
     pub lines: Vec<HouseholdListLine>,
 }
@@ -193,6 +249,7 @@ mod tests {
                 list_name: "Shopping".into(),
                 list_kind: "checklist".into(),
                 owner: Some(PersonId("p1".into())),
+                may_make_private: false,
                 lines: vec![HouseholdListLine {
                     item_id: "i1".into(),
                     item_text: "milk".into(),

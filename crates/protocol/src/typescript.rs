@@ -335,6 +335,9 @@ pub fn protocol_ts() -> String {
     o.plain::<lists::ListRenamed>();
     o.plain::<lists::ListDeleted>();
     o.plain::<lists::ListItemRemoved>();
+    o.plain::<lists::ListMovedOut>();
+    o.plain::<lists::MovedListItem>();
+    o.plain::<lists::ListMovedIn>();
     o.message::<lists::HouseholdListsRead>();
     o.plain::<lists::HouseholdListLine>();
     o.plain::<lists::HouseholdList>();
@@ -445,6 +448,8 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListItemAdd>();
     o.message::<device_copy::DeviceListItemChange>();
     o.message::<device_copy::DeviceListItemRemove>();
+    o.message::<device_copy::DeviceListMakePrivate>();
+    o.message::<device_copy::DeviceListShare>();
     o.message::<device_copy::DeviceListSaved>();
     o.message::<device_copy::DeviceTimerSet>();
     o.message::<device_copy::DeviceTimerPause>();

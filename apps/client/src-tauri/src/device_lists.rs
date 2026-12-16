@@ -158,6 +158,7 @@ pub fn read(store: &DeviceStore) -> Result<DeviceLists, PortError> {
             list_name: list.list_name,
             list_kind: list.list_kind,
             owner: list.owner_person_id,
+            may_make_private: false,
             lines,
         });
     }
