@@ -294,9 +294,15 @@ every kind and source (decision 1647).
   with its delivery id, so a late receipt from the old connection still
   clears it and the send order is kept.
 - **At most 128 unconfirmed deliveries per device,** half the 256 a
-  device remembers. Beyond that the oldest is no longer sent again; it
-  stays in the list. So every delivery the server may send again is
-  still remembered on the device, and a long catch-up never alerts twice.
+  device remembers. A further delivery waits in the device's queue, in
+  order, and goes out as the device confirms: a long catch-up is sent in
+  parts. Nothing leaves the unconfirmed except by a receipt, a newer
+  delivery of the same notification, settling or deleting it, or a
+  revoked device, so a socket that drops in the middle of a catch-up
+  loses nothing. Every delivery the server may send again is still
+  remembered on the device, and a catch-up never alerts twice. While
+  something waits in a device's queue, a change, a removal or a request
+  to that device waits behind it, so the order is kept.
 - **A device alerts once per delivery id, also after a restart.** The
   desktop app keeps the delivery ids that made a card in the page's own
   storage, and the phone keeps the ones it posted in its app storage,
@@ -311,7 +317,8 @@ every kind and source (decision 1647).
 - **What can never be sent again is dropped:** the unconfirmed and held
   deliveries of a settled notification, and everything that waits for a
   device that is revoked. A later change of a notification no longer goes
-  to a revoked device.
+  to a revoked device, also not when it is the device the notification
+  was forwarded from; a request to a revoked source is not sent.
 - The routing rules are unchanged: confirming only decides whether a
   delivery that was already routed is sent again.
 - Changes and removals (`notifications.changed`, `notifications.removed`)

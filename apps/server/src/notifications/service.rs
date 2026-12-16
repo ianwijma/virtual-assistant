@@ -118,9 +118,17 @@ impl NotificationService {
         if let Some(decoded) = envelope.decode::<NotificationsReceived>() {
             match decoded {
                 Ok(message) => {
+                    let now = self.clock.now();
+                    let at = self.calendar.local_time(now);
+                    let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
-                    if hub.confirm(&actor.device, &message.delivery_ids) {
+                    let (changed, out) = hub.confirm(&actor.device, &message.delivery_ids, now, at);
+                    if changed {
+                        // What waited for room goes out now.
+                        let sends = self.envelopes(out);
                         self.save(&hub);
+                        drop(hub);
+                        self.send_envelopes(sends);
                     }
                 }
                 Err(error) => tracing::warn!("bad notifications.received: {error}"),
