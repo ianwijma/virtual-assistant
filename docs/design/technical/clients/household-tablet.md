@@ -129,8 +129,9 @@ Mute, Chat, End and the field to type. See
 - **The column is empty until something is said,** with one quiet line.
 - **A question to approve that is not answered** stays in Notifications,
   under what needs attention, when its sheet closes with the conversation.
-  A personal approval asked in the conversation counts silently as No
-  once the conversation stops. An admin approval is never asked on a
+  An approval asked in the conversation runs out once the conversation
+  stops: a personal one counts silently as No, a household one is marked
+  as expired. An admin approval is never asked on a
   household device. See [approvals](../server/approvals.md).
 - **Closing ends the memory.** There is no two-minute memory after a
   close. Guests share one memory while a conversation is open. See

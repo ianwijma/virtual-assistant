@@ -103,8 +103,8 @@ A setting is kept at one or more of three scopes:
   that does not exist, a schedule with no window or a window with no
   weekday, a repeated weekday and start minute in one schedule, and a
   repeated entry in a list.
-- **Not saved yet:** the four pinned areas, a person's memory time for
-  one device and history retention have their tables, but no save.
+- **Not saved yet:** the four pinned areas and history retention have
+  their tables, but no save.
 
 ## The settings
 
@@ -121,7 +121,7 @@ stored, at which scope and what it starts as.
 | See-through launcher | Device, on the desktop | Off | Only for a desktop that cannot blur what is behind the launcher |
 | Sounds of a conversation | Device | Off | Such as the tone when an assistant starts to listen |
 | Other sounds | Device | On | Such as a notification. An alarm or a timer that a person set always rings, whatever this is set to. See [timers](timers.md) |
-| Vibration | Device, on a phone | Off in a conversation | |
+| Vibration | Device, on a phone | Off | |
 | Reduced motion | Device | Off | A setting only. A device is not measured. The client also follows the device's own setting, and that is read on the device, not stored |
 | Chat text size | Device | Medium | Small, medium or large |
 | Line of text on the call | Device | Off | Switched on from the call screen and kept on the device |

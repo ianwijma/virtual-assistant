@@ -84,9 +84,8 @@ is one call in the background.
 
 ### Keeping a long conversation short
 
-An assistant remembers a conversation for two minutes by default, at
-most an hour, and a person can continue an old conversation from its
-kept text, see [assistants](../voice/assistants.md). Summarising a long
+An assistant remembers a conversation while it is open, and a person can
+continue an old conversation from its kept text, see [assistants](../voice/assistants.md). Summarising a long
 conversation comes after the first release (decision 761). In the first
 release, when the kept text of a conversation no longer fits the model's
 window, the newest turns that fit are sent word for word and the oldest

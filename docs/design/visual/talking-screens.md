@@ -39,8 +39,8 @@ drawn on their pages (2 December 2026).
 - **A personal wide screen shows the same stage as the household
   tablet,** in the compact density. See
   [the stage column page](components/composed/stage-column.html).
-- **The stage starts at 600 wide.** The call, with its folded form, is
-  only for a screen below 600.
+- **The stage starts at 600 wide.** The call screen is only for a screen
+  below 600. A call folds at every width.
 - **On a personal screen of medium or wide width the side bar is not
   shown during a call or on the stage.** A button at the top left of the
   stage shows the side bar, which slides in from the side over the stage,
@@ -98,12 +98,10 @@ drawn on their pages (2 December 2026).
   conversation that has not been touched for a month, or for a time that
   can be set, is archived first and deleted later. Only an admin
   switches it on, and it holds for the whole household.
-- **Continuing an old conversation starts again from its kept text.** How
-  the assistant's short memory of a conversation works does not change:
-  2 minutes at first, at most an hour.
+- **Continuing an old conversation starts again from its kept text.**
 - **A new conversation starts with the "New conversation" button,** or by
-  itself when the person speaks or types after the earlier one is no
-  longer remembered.
+  itself when the person speaks or types after the earlier one has
+  stopped.
 - **The hint in the chat bar's field is "Message" and the assistant's
   name,** for example "Message Juno", on every screen that has the bar.
 - **Picking another assistant from the menu on the name shows that
@@ -113,3 +111,6 @@ drawn on their pages (2 December 2026).
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
+- Where does the folded call sit on a wide screen while the person is in
+  another area, and how does it look there (decision 1629)? Only the
+  phone's folded call is drawn. It needs a preview.
