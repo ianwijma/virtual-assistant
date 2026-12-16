@@ -17,7 +17,7 @@ export const unreachableWords = "Cannot reach home right now";
 
 /**
  * How long a touch waits for the server's answer, in milliseconds. The server
- * gives the AI at most 10 seconds to find a code.
+ * only looks up the code it kept when the email arrived.
  */
 const answerWaitMs = 20_000;
 

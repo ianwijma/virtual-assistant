@@ -41,10 +41,10 @@ impl DeviceSender for NoDevices {
     fn send(&self, _device: &DeviceId, _envelope: Envelope) {}
 }
 
-/// An AI with fixed answers. The code check can be changed between looks.
+/// An AI with fixed answers.
 struct FakeAi {
     summary: Option<String>,
-    login_code: std::sync::Mutex<CodeCheck>,
+    login_code: CodeCheck,
 }
 
 #[async_trait]
@@ -54,7 +54,7 @@ impl EmailAi for FakeAi {
     }
 
     async fn find_login_code(&self, _email_text: &str) -> CodeCheck {
-        self.login_code.lock().unwrap().clone()
+        self.login_code.clone()
     }
 }
 
@@ -318,7 +318,7 @@ async fn a_least_notification_only_says_there_is_a_new_email() {
 async fn a_summary_notification_carries_the_summary_of_the_ai() {
     let ai = FakeAi {
         summary: Some("Carol suggests lunch at noon.".into()),
-        login_code: std::sync::Mutex::new(CodeCheck::NoCode),
+        login_code: CodeCheck::NoCode,
     };
     let notification =
         notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
@@ -329,7 +329,7 @@ async fn a_summary_notification_carries_the_summary_of_the_ai() {
 async fn a_summary_that_repeats_the_login_code_is_not_shown() {
     let ai = FakeAi {
         summary: Some("Your Shop code is 4827 1934.".into()),
-        login_code: std::sync::Mutex::new(CodeCheck::Found("48271934".into())),
+        login_code: CodeCheck::Found("48271934".into()),
     };
     let notification =
         notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
@@ -338,14 +338,14 @@ async fn a_summary_that_repeats_the_login_code_is_not_shown() {
 }
 
 #[tokio::test]
-async fn a_code_check_that_did_not_finish_shows_no_code_and_is_done_again_later() {
+async fn a_code_check_that_did_not_finish_shows_no_code_and_no_button() {
     // A German email: the pattern finds nothing, and the AI's check times out
     // while its summary repeats the code.
     let ai = Arc::new(FakeAi {
-        summary: Some("482913 ist zum Anmelden erforderlich.".into()),
-        login_code: std::sync::Mutex::new(CodeCheck::Unknown),
+        summary: Some("482 913 ist zum Anmelden erforderlich.".into()),
+        login_code: CodeCheck::Unknown,
     });
-    let mut world = world_with(ai.clone());
+    let mut world = world_with(ai);
     let imap = FakeImap::start().await;
     let mailbox_id = world.watch(&imap, EmailNotificationLevel::Summary).await;
     world.service.check_mailbox(&mailbox_id).await.unwrap();
@@ -358,13 +358,6 @@ async fn a_code_check_that_did_not_finish_shows_no_code_and_is_done_again_later(
     let notification = world.bobs_notifications()[0].clone();
     assert_eq!(notification.body, "An email with a login code");
     assert!(!notification.has_login_code);
-
-    // A later look finds the code: Copy code is added, no second notification.
-    *ai.login_code.lock().unwrap() = CodeCheck::Found("482913".into());
-    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 0);
-    let notifications = world.bobs_notifications();
-    assert_eq!(notifications.len(), 1);
-    assert!(notifications[0].has_login_code);
 }
 
 #[tokio::test]

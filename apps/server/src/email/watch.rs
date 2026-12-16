@@ -25,7 +25,7 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
-use super::login_code::shows_code;
+use super::login_code::may_show;
 use super::masked::Masked;
 use super::store::{Cursor, EmailStore, NewEmail, UnnotifiedEmail};
 use super::{CodeCheck, EmailService, app_password_name, is_plain_port};
@@ -247,8 +247,6 @@ impl EmailService {
         };
         let (mailbox, generation) = (stored.settings, stored.generation);
         let pending = self.store.unnotified_emails(mailbox_id)?;
-        // Taken before this look posts, so a check that fails now waits for a later look.
-        let to_recheck = self.store.emails_to_recheck(mailbox_id)?;
         let owner = match &mailbox.owner {
             MailboxOwner::Person { person_id } => NotificationOwner::Person {
                 person: person_id.clone(),
@@ -268,7 +266,7 @@ impl EmailService {
                 );
                 let body = match text {
                     // Checked last, on the very text that is shown.
-                    NotificationText::Summary(summary) if shows_code(&summary, &check) => {
+                    NotificationText::Summary(summary) if !may_show(&summary, &check) => {
                         SUMMARY_WITH_CODE.to_owned()
                     }
                     NotificationText::Summary(body) | NotificationText::Plain(body) => body,
@@ -292,45 +290,19 @@ impl EmailService {
                 &title,
                 &body,
                 check.code().is_some(),
+                // The code is kept with the email, so Copy code only looks it up.
                 |transaction| {
-                    EmailStore::set_email_notified(transaction, &email.email_id, self.clock.now())
+                    EmailStore::set_email_notified(
+                        transaction,
+                        &email.email_id,
+                        self.clock.now(),
+                        check.code(),
+                    )
                 },
             )?;
-            if check == CodeCheck::Unknown {
-                self.store.code_check_failed(&email.email_id)?;
-            }
             posted += 1;
         }
-        drop(prepared);
-        self.recheck_codes(to_recheck).await?;
         Ok(posted)
-    }
-
-    /// Check again the emails whose check for a login code did not finish
-    /// when their notification went out, at an earlier look. A code found adds
-    /// Copy code to the notification, without a second alert. After
-    /// `CODE_CHECK_TRIES` checks that did not finish, the email is left
-    /// without it.
-    async fn recheck_codes(&self, emails: Vec<UnnotifiedEmail>) -> Result<(), PortError> {
-        let checks = emails.iter().map(|email| async move {
-            (email, self.code_in(&email.subject, &email.body_text).await)
-        });
-        for (email, check) in futures::future::join_all(checks).await {
-            match check {
-                CodeCheck::Found(_) => {
-                    self.notifications
-                        .mark_login_code(&NotificationId(email.notification_id.clone()))?;
-                    self.store.code_check_done(&email.email_id)?;
-                }
-                CodeCheck::NoCode => self.store.code_check_done(&email.email_id)?,
-                CodeCheck::Unknown => {
-                    if self.store.code_check_failed(&email.email_id)? >= CODE_CHECK_TRIES {
-                        self.store.code_check_done(&email.email_id)?;
-                    }
-                }
-            }
-        }
-        Ok(())
     }
 
     /// The title and the text of the notification, by the mailbox's level. A
@@ -381,8 +353,9 @@ impl EmailService {
 
     /// The login code, when the notification offers Copy code: the email holds
     /// one, and the row shows buttons at all. A household mailbox's row says
-    /// only "New email", and so does the least level: neither has buttons. The
-    /// code is only held to keep it out of the summary; it is never stored.
+    /// only "New email", and so does the least level: neither has buttons.
+    /// Checked once, when the email arrives: a check that does not finish
+    /// gives no button.
     async fn code_for_row(&self, mailbox: &MailboxSettings, email: &UnnotifiedEmail) -> CodeCheck {
         let with_buttons = matches!(mailbox.owner, MailboxOwner::Person { .. })
             && mailbox.notification_level != EmailNotificationLevel::Least;
@@ -408,11 +381,6 @@ enum NotificationText {
 /// The text in place of a summary that holds a login code: the code is
 /// copied with the button, never shown in the notification.
 const SUMMARY_WITH_CODE: &str = "An email with a login code";
-
-/// How many checks for a login code may not finish before an email is left
-/// without Copy code: the first, when the notification goes out, and the
-/// later looks'.
-const CODE_CHECK_TRIES: u32 = 3;
 
 /// Run one step with the mail server within its time limit.
 async fn within<F: Future>(step: F) -> Result<F::Output, PortError> {

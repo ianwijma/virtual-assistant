@@ -25,7 +25,7 @@ use heem_protocol::email::{
 use rusqlite::{OptionalExtension, params};
 use tokio::sync::Semaphore;
 
-use super::login_code::as_typed;
+use super::login_code::{as_typed, stands_in};
 use super::{CodeCheck, EmailAi, EmailService};
 use crate::admin::permit::admin_only;
 use crate::conversation::AiProviders;
@@ -34,13 +34,9 @@ use crate::db::Database;
 /// The use of the row that holds the household's model.
 const HOUSEHOLD: &str = "household";
 
-/// How long the model may take for one answer.
+/// How long the model may take for one answer. Past it a login code check
+/// did not finish: the email gets no Copy code.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// How long the model may take to find a login code. Past it the check is
-/// unknown: a slow model never holds a touch of Copy code for long, and a
-/// later look asks again.
-const CODE_ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The most characters of an answer that are read. A longer answer is cut off
 /// and dropped.
@@ -74,16 +70,15 @@ pub struct BackgroundModels {
     slots: Semaphore,
 }
 
-/// How many questions the model for background work answers at once. A local
-/// model often answers one at a time.
-const MODEL_SLOTS: usize = 2;
+/// How many questions the model for background work answers at once.
+const MODEL_SLOTS: usize = 8;
 
 /// The answer of the model, or why there is none.
 enum Asked {
     Answer(String),
     /// No model is set: the email falls back as if the AI said nothing.
     NoModel,
-    /// A time limit or an error: asking again later may work.
+    /// A time limit or an error.
     Failed,
 }
 
@@ -152,9 +147,14 @@ impl BackgroundModels {
             && self.providers.is_supported(&model.provider_name)
     }
 
-    /// Ask the household's model, with the email as data, within `budget`
-    /// from the moment it has a slot.
-    async fn ask(&self, instructions: &str, email_text: &str, budget: Duration) -> Asked {
+    /// Ask the household's model, with the email as data, within
+    /// `ANSWER_TIMEOUT` from the moment it has a slot. The model is read once
+    /// the slot is there, so a question that waited never goes to a model the
+    /// admin cleared or changed meanwhile.
+    async fn ask(&self, instructions: &str, email_text: &str) -> Asked {
+        let Ok(_slot) = self.slots.acquire().await else {
+            return Asked::Failed;
+        };
         let model = match self.household() {
             Ok(Some(model)) => model,
             Ok(None) => return Asked::NoModel,
@@ -181,10 +181,7 @@ impl BackgroundModels {
             ],
             tools: Vec::new(),
         };
-        let Ok(_slot) = self.slots.acquire().await else {
-            return Asked::Failed;
-        };
-        let answer = tokio::time::timeout(budget, async {
+        let answer = tokio::time::timeout(ANSWER_TIMEOUT, async {
             let mut stream = provider.stream(request).await.ok()?;
             let mut answer = String::new();
             while let Some(event) = stream.next().await {
@@ -220,20 +217,14 @@ impl BackgroundModels {
 #[async_trait]
 impl EmailAi for BackgroundModels {
     async fn summarise(&self, email_text: &str) -> Option<String> {
-        match self
-            .ask(SUMMARY_INSTRUCTIONS, email_text, ANSWER_TIMEOUT)
-            .await
-        {
+        match self.ask(SUMMARY_INSTRUCTIONS, email_text).await {
             Asked::Answer(summary) => Some(summary.chars().take(LONGEST_SUMMARY).collect()),
             Asked::NoModel | Asked::Failed => None,
         }
     }
 
     async fn find_login_code(&self, email_text: &str) -> CodeCheck {
-        let code = match self
-            .ask(LOGIN_CODE_INSTRUCTIONS, email_text, CODE_ANSWER_TIMEOUT)
-            .await
-        {
+        let code = match self.ask(LOGIN_CODE_INSTRUCTIONS, email_text).await {
             Asked::Answer(code) => code,
             Asked::NoModel => return CodeCheck::NoCode,
             Asked::Failed => return CodeCheck::Unknown,
@@ -242,17 +233,21 @@ impl EmailAi for BackgroundModels {
     }
 }
 
-/// The code in the model's answer, as a person types it: only a short code
-/// that stands in the email as written, also in groups ("492 781"), never
-/// words the model made up.
+/// The code in the model's answer, as a person types it: 4 to 12 letters and
+/// digits, at least one a digit, that stand in the email as one whole word,
+/// in groups ("492 781") or not. Any other answer, "NONE" or "no code" in
+/// whatever words, is no code.
 fn code_in_answer(answer: &str, email_text: &str) -> Option<String> {
-    let looks_like_a_code = (4..=12).contains(&answer.chars().count())
-        && answer
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ' ')
-        && !answer.eq_ignore_ascii_case("none");
+    let answer = answer.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+    if !answer
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ' ')
+    {
+        return None;
+    }
     let code = as_typed(answer);
-    (looks_like_a_code && !code.is_empty() && email_text.contains(answer)).then_some(code)
+    let shaped = (4..=12).contains(&code.len()) && code.chars().any(|c| c.is_ascii_digit());
+    (shaped && stands_in(&code, email_text)).then_some(code)
 }
 
 impl EmailService {
@@ -310,5 +305,19 @@ impl EmailService {
             ),
         }
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::code_in_answer;
+
+    #[test]
+    fn only_a_code_that_stands_in_the_email_is_taken() {
+        let email = "NO CODE REQUIRED. Your code is 492 781, or 4927-8163.";
+        assert_eq!(code_in_answer("NO CODE", email), None);
+        assert_eq!(code_in_answer("NONE", email), None);
+        assert_eq!(code_in_answer("492 781", email), Some("492781".into()));
+        assert_eq!(code_in_answer("4927", email), None);
     }
 }

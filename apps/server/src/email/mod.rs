@@ -56,7 +56,8 @@ pub enum CodeCheck {
     Found(String),
     /// No code: also when no AI is there to ask.
     NoCode,
-    /// The AI did not answer in time, or failed: a later look may ask again.
+    /// The AI did not answer in time, or failed: no Copy code, and the summary
+    /// is hidden when in doubt. Never asked again.
     Unknown,
 }
 
@@ -197,7 +198,7 @@ impl EmailService {
                     return Ok(true);
                 };
                 let login_code = match &actor.person {
-                    Some(person) => self.login_code(person, &message.notification_id).await,
+                    Some(person) => self.login_code(person, &message.notification_id),
                     None => None,
                 };
                 self.reply(

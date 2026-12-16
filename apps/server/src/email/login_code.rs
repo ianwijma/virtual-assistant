@@ -165,24 +165,35 @@ fn code_words(text: &str, most_runs: usize) -> Vec<(String, bool)> {
     words
 }
 
-/// Whether a text a notification shows holds a login code: one the pattern
-/// finds, the email's own code in any grouping, or, when the check is
-/// unknown, any word that looks like a code.
-pub(super) fn shows_code(text: &str, check: &CodeCheck) -> bool {
-    let squeezed = |text: &str| -> String {
-        text.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_uppercase())
-            .collect()
-    };
-    find_login_code("", text).is_some()
-        || match check {
-            CodeCheck::Found(code) => squeezed(text).contains(&squeezed(code)),
-            CodeCheck::Unknown => code_words(text, usize::MAX)
-                .iter()
-                .any(|(word, _)| looks_like_code(word)),
-            CodeCheck::NoCode => false,
+/// Whether a notification may show a text: the summary, or the subject in its
+/// place. It may not when it could hold a login code: a code-like word, in
+/// groups or not, while the email has a code or its check did not finish;
+/// for an email without a code, such a word after code wording.
+pub(super) fn may_show(text: &str, check: &CodeCheck) -> bool {
+    // The groups joined, and each group on its own.
+    let code_like = code_words(text, usize::MAX)
+        .iter()
+        .any(|(word, _)| looks_like_code(word))
+        || text
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(looks_like_code);
+    // The email's own code, also in lower case or in another grouping.
+    let squeezed: String = text.chars().filter(char::is_ascii_alphanumeric).collect();
+    if let CodeCheck::Found(code) = check
+        && squeezed
+            .to_ascii_uppercase()
+            .contains(&code.to_ascii_uppercase())
+    {
+        return false;
+    }
+    let doubt = match check {
+        CodeCheck::Found(_) | CodeCheck::Unknown => true,
+        CodeCheck::NoCode => {
+            let lower = text.to_ascii_lowercase();
+            CODE_PHRASES.iter().any(|phrase| lower.contains(phrase))
         }
+    };
+    !(doubt && code_like)
 }
 
 /// Whether two runs are groups of one code: 2 to 4 digits or capitals on both
@@ -204,6 +215,15 @@ fn joins(between: &str, left: &str, right: &str) -> bool {
 /// A code as a person types it: without the hyphens and spaces of its groups.
 pub(super) fn as_typed(code: &str) -> String {
     code.chars().filter(|c| *c != '-' && *c != ' ').collect()
+}
+
+/// Whether a code, as a person types it, stands in a text as a whole word,
+/// in its groups or not: never as part of a longer word, half of its groups
+/// or a phrase.
+pub(super) fn stands_in(code: &str, text: &str) -> bool {
+    code_words(text, usize::MAX)
+        .iter()
+        .any(|(word, _)| word == code)
 }
 
 /// A word that only joins a phrase to its code: "code is 123456", "code - 123456".
@@ -243,26 +263,16 @@ impl EmailService {
         }
     }
 
-    /// The login code in the email a notification was posted for. Only the
-    /// person who may open the email gets it. The pattern goes first; the AI
-    /// is asked when the pattern finds nothing clear.
-    pub async fn login_code(
+    /// The login code in the email a notification was posted for, as found
+    /// when the email arrived. Only the person who may open the email gets it.
+    /// A lookup only: no AI is asked.
+    pub fn login_code(
         &self,
         person: &PersonId,
         notification_id: &NotificationId,
     ) -> Option<String> {
-        let email = self.email_of_notification(person, notification_id)?;
-        let code = self
-            .code_in(&email.subject, &email.body_text)
-            .await
-            .code()?
-            .to_owned();
-        // The AI may take a while: the email, or the person's access to it,
-        // may be gone by then, and then no code is given.
-        let still_there = self
-            .email_of_notification(person, notification_id)
-            .is_some_and(|now| now.email_id == email.email_id);
-        still_there.then_some(code)
+        self.email_of_notification(person, notification_id)?
+            .login_code
     }
 
     /// The login code in an email's subject and text: the pattern first, then
@@ -278,7 +288,7 @@ impl EmailService {
 
 #[cfg(test)]
 mod tests {
-    use super::find_login_code;
+    use super::{CodeCheck, find_login_code, may_show};
 
     #[test]
     fn a_code_in_groups_is_found_whole() {
@@ -299,5 +309,11 @@ mod tests {
         assert_eq!(code("Your code is 492 781."), None);
         assert_eq!(code("Sort code: 12-34-56"), None);
         assert_eq!(code("Order 5521, date code: 26-12-16"), None);
+
+        // The summary, or the subject in its place, is hidden all the same.
+        assert!(!may_show("Your code is 492 781", &CodeCheck::NoCode));
+        assert!(!may_show("Anmeldung 482 913", &CodeCheck::Unknown));
+        assert!(may_show("Lunch at noon on Friday", &CodeCheck::Unknown));
+        assert!(may_show("Order 55210 shipped", &CodeCheck::NoCode));
     }
 }

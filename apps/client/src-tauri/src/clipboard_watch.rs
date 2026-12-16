@@ -223,7 +223,21 @@ enum SystemCopy {
     Secret,
 }
 
-/// What is on the system clipboard now: a file, else text and html, else an image.
+/// What a read of one kind found: `Some(None)` when the clipboard holds none
+/// of that kind, `None` when it could not be read, for instance while another
+/// program holds the clipboard.
+#[cfg(desktop)]
+fn found<T>(read: Result<T, arboard::Error>) -> Option<Option<T>> {
+    match read {
+        Ok(found) => Some(Some(found)),
+        Err(arboard::Error::ClipboardOccupied | arboard::Error::Unknown { .. }) => None,
+        Err(_) => Some(None),
+    }
+}
+
+/// What is on the system clipboard now: a file, else text and html, else an
+/// image. `None` when it cannot be read: the watcher then records nothing for
+/// this change, and the app's secrets stay marked.
 #[cfg(desktop)]
 fn read_system() -> Option<SystemCopy> {
     let mut guard = lock(&SYSTEM_CLIPBOARD);
@@ -231,23 +245,20 @@ fn read_system() -> Option<SystemCopy> {
         *guard = arboard::Clipboard::new().ok();
     }
     let clipboard = guard.as_mut()?;
-    if let Some(file) = clipboard
-        .get()
-        .file_list()
-        .ok()
+    if let Some(file) = found(clipboard.get().file_list())?
         .and_then(|files| files.into_iter().find(|file| file.is_file()))
     {
         lock(&SECRET_TEXTS).read(None);
         return Some(SystemCopy::File(file));
     }
-    let text = clipboard.get_text().ok().filter(|text| !text.is_empty());
+    let text = found(clipboard.get_text())?.filter(|text| !text.is_empty());
     if lock(&SECRET_TEXTS).read(text.as_deref()) {
         return Some(SystemCopy::Secret);
     }
-    let html = clipboard.get().html().ok().filter(|html| !html.is_empty());
+    let html = found(clipboard.get().html())?.filter(|html| !html.is_empty());
     if text.is_none()
         && html.is_none()
-        && let Ok(image) = clipboard.get_image()
+        && let Some(image) = found(clipboard.get_image())?
     {
         return Some(SystemCopy::Image {
             width: image.width,

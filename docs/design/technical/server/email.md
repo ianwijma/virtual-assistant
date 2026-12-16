@@ -51,21 +51,31 @@ reader, and it does not mirror a mailbox.
   - **When it is known that an email holds a code:** when the email
     arrives, for a person's own mailbox at the title or summary level.
     The pattern goes first, then the household model for background work
-    when the pattern finds nothing clear. The model is given at most 10
-    seconds, counted from when its turn comes. The checks and summaries of
-    all the new emails of a look run at the same time, and each
-    notification goes out as soon as its own are done, so a slow model
-    holds no notification back behind another. A check that did not
-    finish is done again at later looks (see the open questions); a code
-    found then adds Copy code to the notification without a second
-    alert. The code itself is asked for when the button is touched; an
-    email that is gone by the time the model answers gives no code.
+    when the pattern finds nothing clear. **There is one check, never
+    repeated:** a model that does not answer within its time limit (30
+    seconds, counted from when its turn comes) means no Copy code. The
+    checks and summaries of all the new emails of a look run at the same
+    time, and each notification goes out as soon as its own are done, so
+    a slow model holds no notification back behind another.
+  - **The code is kept with the email.** The code found is stored with
+    the kept email (table `email_login_codes`), in the same save that
+    notes the notification as posted. It goes when the email goes, and is
+    never logged. A touch of the button only looks it up: no AI is asked,
+    so background work can never make it wait.
+  - **The model's answer is checked.** It counts only when the code,
+    letters and digits joined, stands in the email as one whole word (in
+    its groups or not) and holds at least one digit. Any other answer,
+    "NONE" or "no code" in whatever words, is no code.
   - **A summary never shows the code.** Right before the notification is
     made, the very text it shows at the summary level (the AI's summary,
-    or the subject in its place) is checked: for any code the pattern
-    finds in it, and for the email's own code in any grouping. A text
-    that holds one becomes "An email with a login code". The model is also
-    told never to repeat a code.
+    or the subject in its place) goes through one check. When the email
+    has a code, or its check did not finish, any word that looks like a
+    code (4 to 8 digits, or 6 to 8 capitals and digits), with its groups
+    joined or each group on its own, hides the text; so does the email's
+    own code in any grouping. When the email has no code, such a word
+    hides it only with code wording in the text. A hidden text becomes
+    "An email with a login code". The model is also told never to repeat
+    a code.
   - **The pattern takes a code in groups only after explicit code
     wording,** such as "verification code" or "login code". After a bare
     "code:" or "code is" the groups may be a date, a sort code or a phone
@@ -217,6 +227,10 @@ reader, and it does not mirror a mailbox.
 - **The email text is given to the model as data in the prompt,** with no
   tools, and with limits on time and on the length of the answer. A login
   code the model gives is used only when it appears in the email.
+- **It answers eight questions at a time** (a reading, see the open
+  questions). The others wait for a turn. The model set is read when the
+  turn comes, so after the admin clears or changes it no waiting email
+  goes to the old one.
 - The server part is built in New-email notifications: the stored
   setting, the admin messages to set, clear and read it, and its use for
   summaries and login codes. The control on an admin page comes later,
@@ -287,3 +301,6 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
+- Reading: the household model for background work answers eight
+  questions at a time (the owner: "more than two"). The others wait, and
+  their time limit starts when their turn comes.

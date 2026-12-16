@@ -612,19 +612,6 @@ impl NotificationService {
         saved
     }
 
-    /// Mark a new email's notification as holding a login code, found after
-    /// it was posted. The devices that have it change it silently.
-    pub fn mark_login_code(&self, id: &NotificationId) -> Result<(), PortError> {
-        let _order = self.send_order.lock().unwrap();
-        let mut hub = self.hub.lock().unwrap();
-        let out = hub.mark_login_code(id);
-        let sends = self.envelopes(out);
-        self.save_checked(&hub)?;
-        drop(hub);
-        self.send_envelopes(sends);
-        Ok(())
-    }
-
     /// The ids of the notifications that `wanted` picks, in any section.
     pub fn ids_where(&self, wanted: impl Fn(&Notification) -> bool) -> Vec<NotificationId> {
         self.hub
