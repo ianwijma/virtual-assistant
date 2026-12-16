@@ -9,6 +9,7 @@ import {
 } from "@heem/assets/icons";
 import { type KeyboardEvent, useState } from "react";
 import { Card, LargeCard } from "../composed/frames/card/Card";
+import { Avatar } from "../core/avatar/Avatar";
 import { Button } from "../core/button/Button";
 import { Checkbox } from "../core/checkbox/Checkbox";
 import { Field } from "../core/field/Field";
@@ -259,11 +260,22 @@ export function ReminderCardView({
   );
 }
 
+/** The person who added a line, shown as an avatar at its end. */
+export type ChecklistItemPerson = {
+  name: string;
+  /** The class of their accent, such as `accent-tide`. */
+  accentClass?: string;
+  /** The address of their photo, when they have one. */
+  photo?: string;
+};
+
 export type ChecklistItem = {
   /** The id the actions name. Without one, the line cannot be changed. */
   item_id?: string;
   text: string;
   done?: boolean;
+  /** Who added the line, when known. */
+  added_by?: ChecklistItemPerson;
 };
 
 export type ChecklistViewProps = {
@@ -315,7 +327,7 @@ function ChecklistLine({
     if (save && id && text && text !== item.text) onEditItem?.(id, text);
   };
   return (
-    <div className={lineClasses} {...hold.props}>
+    <div className={lineClasses} data-item-id={id} {...hold.props}>
       <Checkbox
         aria-label={item.text}
         checked={done}
@@ -355,26 +367,67 @@ function ChecklistLine({
           {item.text}
         </button>
       )}
+      {item.added_by ? (
+        <Avatar
+          size={24}
+          name={item.added_by.name}
+          photo={item.added_by.photo}
+          className={cx("flex-none", item.added_by.accentClass)}
+        >
+          {item.added_by.name.trim().charAt(0).toUpperCase()}
+        </Avatar>
+      ) : null}
     </div>
   );
 }
 
-// The "Add an item" line: type, and Enter adds it.
+// The "Add an item" line: a plain row with a plus. A touch turns it into a
+// field in place. Enter adds the line and keeps the field for the next one;
+// Esc, or leaving the field empty, puts the plain row back.
 function AddItemLine({ onAddItem }: { onAddItem: (text: string) => void }) {
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const finish = (save: boolean) => {
+    const text = draft.trim();
+    if (save && text) onAddItem(text);
+    setDraft("");
+    setAdding(false);
+  };
+  if (!adding) {
+    return (
+      <button
+        type="button"
+        className={cx(
+          lineClasses,
+          "type-body w-full cursor-pointer gap-3 border-0 bg-transparent text-left text-text hover:bg-control-hover",
+        )}
+        onClick={() => setAdding(true)}
+      >
+        <span className="flex size-6 flex-none items-center justify-center">
+          <Icon icon={Plus} />
+        </span>
+        Add an item
+      </button>
+    );
+  }
   return (
-    <div className={lineClasses}>
+    <div className={cx(lineClasses, "gap-3")}>
+      <span className="flex size-6 flex-none items-center justify-center">
+        <Icon icon={Plus} />
+      </span>
       <Field
         size="small"
         className="min-w-[0] flex-1"
         aria-label="Add an item"
-        placeholder="Add an item"
-        icon={<Icon icon={Plus} />}
+        autoFocus
         value={draft}
         onValueChange={setDraft}
+        onBlur={() => finish(true)}
         onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === "Escape") finish(false);
+          if (event.key !== "Enter") return;
           const text = draft.trim();
-          if (event.key !== "Enter" || !text) return;
+          if (!text) return;
           onAddItem(text);
           setDraft("");
         }}
@@ -465,9 +518,17 @@ export function NoteView({ title, text, changed, open }: NoteViewProps) {
   if (open) {
     return (
       <Glass className="flex flex-col gap-2 rounded-lg p-4">
-        <p className="type-body m-[0] whitespace-pre-wrap text-text">
-          {text || <span className="text-text-3">Nothing written yet.</span>}
-        </p>
+        {text ? (
+          <div className="flex flex-col gap-3">
+            {text.split("\n").map((paragraph, index) => (
+              <p key={index} className="type-body m-[0] text-text">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="type-body m-[0] text-text-3">Nothing written yet.</p>
+        )}
         {changed ? (
           <span className="type-label text-text-2">{changed}</span>
         ) : null}

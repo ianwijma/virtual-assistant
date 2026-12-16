@@ -612,7 +612,7 @@ test("the lists screen draws from the lists of the device copy", async () => {
   await waitFor(() =>
     expect(screen.getAllByText("Groceries").length).toBeGreaterThan(0),
   );
-  expect(screen.getByText("1 left of 1")).toBeTruthy();
+  expect(screen.getByText("1 item")).toBeTruthy();
   // Household lists are grouped under their label.
   expect(screen.getByText("Household")).toBeTruthy();
   // The note's own row, and the long list's line that names it.
@@ -874,7 +874,7 @@ test("the list layout draws a checklist, ticks name the line, and a note draws i
   );
   await waitFor(() => expect(screen.getByText("Milk")).toBeTruthy());
   expect(screen.getByText("Bread")).toBeTruthy();
-  expect(screen.getByPlaceholderText("Add an item")).toBeTruthy();
+  expect(screen.getByText("Add an item")).toBeTruthy();
   screen.getByLabelText("Milk").click();
   await waitFor(() =>
     expect(onAction).toHaveBeenCalledWith("list.item_toggle", {
