@@ -1,16 +1,23 @@
 import {
   Alarm,
+  Bell,
   ListChecks,
   Lock,
   PencilSimple,
+  Plus,
   Timer,
 } from "@heem/assets/icons";
+import { type KeyboardEvent, useState } from "react";
 import { Card, LargeCard } from "../composed/frames/card/Card";
 import { Button } from "../core/button/Button";
 import { Checkbox } from "../core/checkbox/Checkbox";
+import { Field } from "../core/field/Field";
 import { Icon } from "../core/icon/Icon";
-import { RowEnd } from "../core/row/Row";
+import { List, RowEnd, RowTime } from "../core/row/Row";
+import { cx } from "../core/shared/hooks";
+import { Glass } from "../core/surface/Surface";
 import { Toggle } from "../core/toggle/Toggle";
+import { useHold } from "./hold";
 
 // The views below are plain: they take resolved values. The catalog binds
 // them to the A2UI data model (see `catalog.tsx`).
@@ -41,6 +48,8 @@ function RingingButtons({ onStop, onSnooze }: RingingButtonsProps) {
  * message for these yet, so a button without its handler is drawn off.
  */
 export type TimerControlsProps = {
+  /** A touch on the row: opens the timer as a sheet. */
+  onOpen?: () => void;
   onPause?: () => void;
   onResume?: () => void;
   onAddTime?: () => void;
@@ -86,6 +95,7 @@ export function TimerCardView({
   open,
   onStop,
   onSnooze,
+  onOpen,
   onPause,
   onResume,
   onAddTime,
@@ -138,6 +148,7 @@ export function TimerCardView({
       leading={<Icon icon={Timer} />}
       title={label || "Timer"}
       description={secondLine(state, place, endsAtText)}
+      onClick={onOpen}
       end={
         <RowEnd>
           {ringing ? (
@@ -158,6 +169,8 @@ export function TimerCardView({
 }
 
 export type AlarmCardViewProps = RingingButtonsProps & {
+  /** A touch on the row: opens the alarm as a sheet. */
+  onOpen?: () => void;
   label: string;
   /** When it rings, such as "07:30". */
   timeText: string;
@@ -179,6 +192,7 @@ export function AlarmCardView({
   ringing,
   onStop,
   onSnooze,
+  onOpen,
 }: AlarmCardViewProps) {
   const line = ringing
     ? secondLine("ringing", place)
@@ -189,6 +203,7 @@ export function AlarmCardView({
       title={label || "Alarm"}
       description={line}
       dimmed={!enabled && !ringing}
+      onClick={onOpen}
       end={
         <RowEnd>
           {ringing ? (
@@ -202,7 +217,54 @@ export function AlarmCardView({
   );
 }
 
-export type ChecklistItem = { text: string; done?: boolean };
+/** A reminder in its row: the bell, what to do, the day, and the time at the end. */
+export type ReminderCardViewProps = RingingButtonsProps & {
+  label: string;
+  /** The day, such as "Today" or "Tomorrow", and how it repeats. */
+  whenText?: string;
+  /** The time it rings, such as "20:00". */
+  timeText?: string;
+  state: TimerStateWord;
+  /** A touch on the row: opens the reminder as a sheet. */
+  onOpen?: () => void;
+};
+
+export function ReminderCardView({
+  label,
+  whenText,
+  timeText,
+  state,
+  onStop,
+  onSnooze,
+  onOpen,
+}: ReminderCardViewProps) {
+  const ringing = state === "ringing";
+  return (
+    <Card
+      leading={<Icon icon={Bell} />}
+      title={label || "Reminder"}
+      description={ringing ? "Ringing" : state === "done" ? "Done" : whenText}
+      dimmed={state === "done"}
+      onClick={onOpen}
+      end={
+        <RowEnd>
+          {ringing ? (
+            <RingingButtons onStop={onStop} onSnooze={onSnooze} />
+          ) : timeText ? (
+            <RowTime>{timeText}</RowTime>
+          ) : null}
+        </RowEnd>
+      }
+    />
+  );
+}
+
+export type ChecklistItem = {
+  /** The id the actions name. Without one, the line cannot be changed. */
+  item_id?: string;
+  text: string;
+  done?: boolean;
+};
 
 export type ChecklistViewProps = {
   title: string;
@@ -214,7 +276,112 @@ export type ChecklistViewProps = {
   items?: readonly ChecklistItem[];
   /** The opened form: the items, open ones first and ticked ones after them. */
   open?: boolean;
+  /** The opened form without its head: only the lines, for a screen that has its own top bar. */
+  bare?: boolean;
+  /** A tick or an untick. Without it the ticks are read only. */
+  onToggle?: (itemId: string) => void;
+  /** The words of a line were changed in place. */
+  onEditItem?: (itemId: string, text: string) => void;
+  /** A new line was typed at the end: shows the "Add an item" line. */
+  onAddItem?: (text: string) => void;
+  /** A hold on a line. */
+  onHoldItem?: (itemId: string) => void;
 };
+
+type ChecklistLineProps = {
+  item: ChecklistItem;
+  onToggle?: (itemId: string) => void;
+  onEditItem?: (itemId: string, text: string) => void;
+  onHoldItem?: (itemId: string) => void;
+};
+
+const lineClasses = "flex items-center gap-1 px-pad min-h-(--s-8)";
+
+// One line: the tick, and the words. A touch on the words edits them in place.
+function ChecklistLine({
+  item,
+  onToggle,
+  onEditItem,
+  onHoldItem,
+}: ChecklistLineProps) {
+  const id = item.item_id;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(item.text);
+  const hold = useHold(id && onHoldItem ? () => onHoldItem(id) : undefined);
+  const done = Boolean(item.done);
+  const finish = (save: boolean) => {
+    setEditing(false);
+    const text = draft.trim();
+    if (save && id && text && text !== item.text) onEditItem?.(id, text);
+  };
+  return (
+    <div className={lineClasses} {...hold.props}>
+      <Checkbox
+        aria-label={item.text}
+        checked={done}
+        {...(id && onToggle
+          ? { onChange: () => onToggle(id) }
+          : { readOnly: true, onChange: () => {} })}
+      />
+      {editing ? (
+        <Field
+          size="small"
+          className="min-w-[0] flex-1"
+          aria-label="Item text"
+          autoFocus
+          value={draft}
+          onValueChange={setDraft}
+          onBlur={() => finish(true)}
+          onKeyDown={(event: KeyboardEvent) => {
+            if (event.key === "Enter") finish(true);
+            if (event.key === "Escape") finish(false);
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          disabled={!id || !onEditItem}
+          className={cx(
+            "type-body min-h-control min-w-[0] flex-1 cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap",
+            "disabled:cursor-default",
+            done ? "text-text-3 line-through" : "text-text",
+          )}
+          onClick={() => {
+            if (hold.wasHeld()) return;
+            setDraft(item.text);
+            setEditing(true);
+          }}
+        >
+          {item.text}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// The "Add an item" line: type, and Enter adds it.
+function AddItemLine({ onAddItem }: { onAddItem: (text: string) => void }) {
+  const [draft, setDraft] = useState("");
+  return (
+    <div className={lineClasses}>
+      <Field
+        size="small"
+        className="min-w-[0] flex-1"
+        aria-label="Add an item"
+        placeholder="Add an item"
+        icon={<Icon icon={Plus} />}
+        value={draft}
+        onValueChange={setDraft}
+        onKeyDown={(event: KeyboardEvent) => {
+          const text = draft.trim();
+          if (event.key !== "Enter" || !text) return;
+          onAddItem(text);
+          setDraft("");
+        }}
+      />
+    </div>
+  );
+}
 
 /** A checklist: its row, or opened with its items. */
 export function ChecklistView({
@@ -224,12 +391,38 @@ export function ChecklistView({
   isPrivate,
   items = [],
   open,
+  bare,
+  onToggle,
+  onEditItem,
+  onAddItem,
+  onHoldItem,
 }: ChecklistViewProps) {
-  if (open) {
+  if (open || bare) {
     const ordered = [
       ...items.filter((item) => !item.done),
       ...items.filter((item) => item.done),
     ];
+    const lines = (
+      <>
+        {ordered.map((item, index) => (
+          <ChecklistLine
+            key={item.item_id ?? index}
+            item={item}
+            onToggle={onToggle}
+            onEditItem={onEditItem}
+            onHoldItem={onHoldItem}
+          />
+        ))}
+        {onAddItem ? <AddItemLine onAddItem={onAddItem} /> : null}
+      </>
+    );
+    if (bare) {
+      return (
+        <Glass className="overflow-hidden rounded-lg">
+          <List kind="plain">{lines}</List>
+        </Glass>
+      );
+    }
     return (
       <LargeCard
         plain
@@ -237,18 +430,7 @@ export function ChecklistView({
         title={title}
         time={changed}
       >
-        <div className="flex flex-col">
-          {ordered.map((item, index) => (
-            <Checkbox
-              key={index}
-              className="min-h-(--s-8)!"
-              checked={Boolean(item.done)}
-              readOnly
-            >
-              {item.text}
-            </Checkbox>
-          ))}
-        </div>
+        <div className="flex flex-col">{lines}</div>
       </LargeCard>
     );
   }
@@ -274,10 +456,24 @@ export type NoteViewProps = {
   text?: string;
   /** Who changed it and when, such as "Sam, 2 h ago". */
   changed?: string;
+  /** The opened form: the whole text on glass, with who changed it under it. */
+  open?: boolean;
 };
 
-/** A note in its compact row: the pen, the title, who changed it and when. */
-export function NoteView({ title, text, changed }: NoteViewProps) {
+/** A note: its compact row (the pen, the title, who changed it and when), or opened. */
+export function NoteView({ title, text, changed, open }: NoteViewProps) {
+  if (open) {
+    return (
+      <Glass className="flex flex-col gap-2 rounded-lg p-4">
+        <p className="type-body m-[0] whitespace-pre-wrap text-text">
+          {text || <span className="text-text-3">Nothing written yet.</span>}
+        </p>
+        {changed ? (
+          <span className="type-label text-text-2">{changed}</span>
+        ) : null}
+      </Glass>
+    );
+  }
   return (
     <Card
       leading={<Icon icon={PencilSimple} />}

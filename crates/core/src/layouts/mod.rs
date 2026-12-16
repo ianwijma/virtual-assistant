@@ -39,9 +39,10 @@ impl From<LayoutUpdate> for ScreenLayout {
 }
 
 /// The layouts bundled in the app, one file for each screen.
-const BUNDLED: [&str; 2] = [
+const BUNDLED: [&str; 3] = [
     include_str!("../../../../packages/screens/layouts/timers.json"),
     include_str!("../../../../packages/screens/layouts/lists.json"),
+    include_str!("../../../../packages/screens/layouts/list.json"),
 ];
 
 /// The bundled layouts. A bundled file that does not parse is a build error
@@ -297,7 +298,7 @@ mod tests {
     #[test]
     fn layout_without_a_root_is_not_kept() {
         let layouts = Layouts::in_memory();
-        let mut rootless = update("timers", 2, 1);
+        let mut rootless = update("timers", 3, 1);
         rootless.a2ui_layout = serde_json::json!([
             {"version": "1.0", "createSurface": {"surfaceId": "s"}},
             {"version": "1.0", "updateComponents": {
@@ -306,7 +307,7 @@ mod tests {
             }}
         ]);
         assert!(!layouts.on_update(rootless));
-        let mut only_created = update("timers", 2, 1);
+        let mut only_created = update("timers", 3, 1);
         only_created.a2ui_layout =
             serde_json::json!([{"version": "1.0", "createSurface": {"surfaceId": "s"}}]);
         assert!(!layouts.on_update(only_created));
@@ -316,7 +317,7 @@ mod tests {
     fn layout_with_an_undefined_child_is_not_kept() {
         let layouts = Layouts::in_memory();
         let with = |component: serde_json::Value| {
-            let mut update = update("timers", 2, 1);
+            let mut update = update("timers", 3, 1);
             update.a2ui_layout = serde_json::json!([
                 {"version": "1.0", "createSurface": {"surfaceId": "s"}},
                 {"version": "1.0", "updateComponents": {
@@ -340,7 +341,7 @@ mod tests {
     #[test]
     fn child_defined_in_create_surface_counts() {
         let layouts = Layouts::in_memory();
-        let mut kept = update("timers", 2, 1);
+        let mut kept = update("timers", 3, 1);
         kept.a2ui_layout = serde_json::json!([
             {"version": "1.0", "createSurface": {"surfaceId": "s", "components": [
                 {"id": "root", "component": "Column", "children": ["title"]},
@@ -359,14 +360,14 @@ mod tests {
         let layouts = Layouts::in_memory();
         for (version, components) in [
             (
-                2,
+                3,
                 serde_json::json!([
                     {"id": "root", "component": "Column", "children": ["title"]},
                     {"id": "title", "component": "Text", "text": "Hi"}
                 ]),
             ),
             (
-                3,
+                4,
                 serde_json::json!([{"id": "root", "component": "Text", "text": "Hi"}]),
             ),
         ] {
@@ -381,7 +382,7 @@ mod tests {
     #[test]
     fn message_with_a_sibling_key_is_not_kept() {
         let layouts = Layouts::in_memory();
-        let mut sneaky = update("timers", 2, 1);
+        let mut sneaky = update("timers", 3, 1);
         sneaky.a2ui_layout = serde_json::json!([
             {"version": "1.0", "createSurface": {"surfaceId": "s"}},
             {"version": "1.0", "updateComponents": {
@@ -406,48 +407,48 @@ mod tests {
             serde_json::json!([{"version": "2.0", "createSurface": {}}]),
             serde_json::json!([{"version": "1.0", "createSurface": {}, "updateDataModel": {}}]),
         ] {
-            let mut wrong = update("timers", 2, 1);
+            let mut wrong = update("timers", 3, 1);
             wrong.a2ui_layout = bad;
             assert!(!layouts.on_update(wrong));
         }
-        assert_eq!(layouts.current("timers").unwrap().layout_version, 1);
+        assert_eq!(layouts.current("timers").unwrap().layout_version, 2);
     }
 
     #[test]
     fn bundled_layouts_parse() {
         let screens: Vec<_> = bundled().into_iter().map(|l| l.screen).collect();
-        assert_eq!(screens, ["timers", "lists"]);
+        assert_eq!(screens, ["timers", "lists", "list"]);
     }
 
     #[test]
     fn newer_layout_replaces_bundled() {
         let layouts = Layouts::in_memory();
-        assert_eq!(layouts.current("timers").unwrap().layout_version, 1);
-        assert!(layouts.on_update(update("timers", 2, 1)));
+        assert_eq!(layouts.current("timers").unwrap().layout_version, 2);
+        assert!(layouts.on_update(update("timers", 3, 1)));
         let current = layouts.current("timers").unwrap();
-        assert_eq!(current.layout_version, 2);
+        assert_eq!(current.layout_version, 3);
         assert_eq!(current.a2ui_layout, valid_layout());
         let held = layouts.held_message();
         assert_eq!(held.a2ui_catalog, Some(1));
         let timers = held.layouts.iter().find(|l| l.screen == "timers").unwrap();
-        assert_eq!(timers.layout_version, 2);
+        assert_eq!(timers.layout_version, 3);
     }
 
     #[test]
     fn older_or_equal_layout_is_ignored() {
         let layouts = Layouts::in_memory();
-        assert!(!layouts.on_update(update("timers", 1, 1)));
-        assert!(layouts.on_update(update("timers", 3, 1)));
         assert!(!layouts.on_update(update("timers", 2, 1)));
+        assert!(layouts.on_update(update("timers", 4, 1)));
         assert!(!layouts.on_update(update("timers", 3, 1)));
-        assert_eq!(layouts.current("timers").unwrap().layout_version, 3);
+        assert!(!layouts.on_update(update("timers", 4, 1)));
+        assert_eq!(layouts.current("timers").unwrap().layout_version, 4);
     }
 
     #[test]
     fn layout_needing_a_newer_catalog_is_ignored() {
         let layouts = Layouts::in_memory();
-        assert!(!layouts.on_update(update("timers", 2, A2UI_CATALOG + 1)));
-        assert_eq!(layouts.current("timers").unwrap().layout_version, 1);
+        assert!(!layouts.on_update(update("timers", 3, A2UI_CATALOG + 1)));
+        assert_eq!(layouts.current("timers").unwrap().layout_version, 2);
     }
 
     #[test]

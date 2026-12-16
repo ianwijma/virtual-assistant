@@ -275,7 +275,12 @@ export function A2uiScreen({
           basicCatalog,
           heemCatalog,
         ] as unknown as Catalog<ReactCatalogComponent>[],
-        (action) => actionRef.current?.(action.name, action.context),
+        // A view may add values it knows (the touched line) as extensions.
+        (action) =>
+          actionRef.current?.(action.name, {
+            ...action.context,
+            ...action.metadata?.extensions,
+          }),
       );
       processor.processMessages([
         ...layout,

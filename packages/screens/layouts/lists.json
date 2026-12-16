@@ -1,6 +1,6 @@
 {
   "screen": "lists",
-  "layout_version": 1,
+  "layout_version": 2,
   "min_a2ui_catalog": 1,
   "a2ui_layout": [
     {
@@ -19,33 +19,43 @@
             "id": "root",
             "component": "Column",
             "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "children": ["household", "private", "longTitle", "longList"]
+            "children": ["household", "private", "emptyLine", "newList"]
           },
           {
             "id": "household",
             "component": "ListGroup",
             "heading": "Household",
             "rows": { "@path": "/lists/household" },
-            "people": { "@path": "/people" }
+            "people": { "@path": "/people" },
+            "onOpen": { "event": { "name": "list.open", "context": {} } },
+            "onHold": { "event": { "name": "list.hold", "context": {} } }
           },
           {
             "id": "private",
             "component": "ListGroup",
             "heading": "Private",
-            "rows": { "@path": "/lists/private" }
+            "rows": { "@path": "/lists/private" },
+            "onOpen": { "event": { "name": "list.open", "context": {} } },
+            "onHold": { "event": { "name": "list.hold", "context": {} } }
           },
           {
-            "id": "longTitle",
+            "id": "emptyLine",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": { "componentId": "emptyText", "path": "/empty_line" }
+          },
+          {
+            "id": "emptyText",
             "component": "Text",
             "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "variant": "caption",
-            "text": "A long list"
+            "variant": "body",
+            "text": { "@path": "text" }
           },
           {
-            "id": "longList",
-            "component": "VeryLongList",
-            "rows": { "@path": "/lists/long_rows" },
-            "height": 240
+            "id": "newList",
+            "component": "NewRow",
+            "label": "New list",
+            "onPress": { "event": { "name": "list.new", "context": {} } }
           }
         ]
       }

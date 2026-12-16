@@ -1,8 +1,10 @@
-import { ListChecks, Lock, PencilSimple } from "@heem/assets/icons";
+import { ListChecks, Lock, PencilSimple, Plus } from "@heem/assets/icons";
 import { Avatar, AvatarStack } from "../core/avatar/Avatar";
+import { Button } from "../core/button/Button";
 import { Icon } from "../core/icon/Icon";
 import { List, Row, RowEnd } from "../core/row/Row";
 import { Glass } from "../core/surface/Surface";
+import { useHold } from "./hold";
 
 /** A person of the household, as an avatar. */
 export type ListGroupPerson = {
@@ -15,6 +17,8 @@ export type ListGroupPerson = {
 
 /** One list or note in a group. */
 export type ListGroupRow = {
+  /** The id the actions name. */
+  list_id?: string;
   /** `checklist` or `note`. */
   kind: string;
   title: string;
@@ -34,6 +38,10 @@ export type ListGroupViewProps = {
   rows: readonly ListGroupRow[];
   /** Shown at the end of a shared row. Private rows show a lock instead. */
   people?: readonly ListGroupPerson[];
+  /** A touch on a row: opens that list. */
+  onOpen?: (listId: string) => void;
+  /** A hold on a row: its menu. */
+  onHold?: (listId: string) => void;
 };
 
 const shownPeople = 3;
@@ -51,6 +59,8 @@ export function ListGroupView({
   heading,
   rows,
   people = [],
+  onOpen,
+  onHold,
 }: ListGroupViewProps) {
   if (rows.length === 0) return null;
   return (
@@ -61,42 +71,91 @@ export function ListGroupView({
       <Glass className="overflow-hidden rounded-lg">
         <List kind="plain">
           {rows.map((row, index) => (
-            <Row
-              key={index}
-              leading={
-                <Icon icon={row.kind === "note" ? PencilSimple : ListChecks} />
-              }
-              title={row.title}
-              description={
-                row.kind === "note" ? row.changed || row.text : row.summary
-              }
-              end={
-                row.is_private ? (
-                  <RowEnd>
-                    <Icon icon={Lock} small label="Private" />
-                  </RowEnd>
-                ) : people.length > 0 ? (
-                  <RowEnd>
-                    <AvatarStack>
-                      {people.slice(0, shownPeople).map((person) => (
-                        <Avatar
-                          key={person.name}
-                          size={24}
-                          name={person.name}
-                          photo={person.photo}
-                          className={person.accentClass}
-                        >
-                          {initialOf(person.name)}
-                        </Avatar>
-                      ))}
-                    </AvatarStack>
-                  </RowEnd>
-                ) : undefined
-              }
+            <ListGroupLine
+              key={row.list_id ?? index}
+              row={row}
+              people={people}
+              onOpen={onOpen}
+              onHold={onHold}
             />
           ))}
         </List>
       </Glass>
     </section>
+  );
+}
+
+function ListGroupLine({
+  row,
+  people,
+  onOpen,
+  onHold,
+}: {
+  row: ListGroupRow;
+  people: readonly ListGroupPerson[];
+  onOpen?: (listId: string) => void;
+  onHold?: (listId: string) => void;
+}) {
+  const id = row.list_id;
+  const hold = useHold(id && onHold ? () => onHold(id) : undefined);
+  return (
+    <div {...hold.props}>
+      <Row
+        leading={
+          <Icon icon={row.kind === "note" ? PencilSimple : ListChecks} />
+        }
+        title={row.title}
+        description={
+          row.kind === "note" ? row.changed || row.text : row.summary
+        }
+        onClick={
+          id && onOpen
+            ? () => {
+                if (!hold.wasHeld()) onOpen(id);
+              }
+            : undefined
+        }
+        end={
+          row.is_private ? (
+            <RowEnd>
+              <Icon icon={Lock} small label="Private" />
+            </RowEnd>
+          ) : people.length > 0 ? (
+            <RowEnd>
+              <AvatarStack>
+                {people.slice(0, shownPeople).map((person) => (
+                  <Avatar
+                    key={person.name}
+                    size={24}
+                    name={person.name}
+                    photo={person.photo}
+                    className={person.accentClass}
+                  >
+                    {initialOf(person.name)}
+                  </Avatar>
+                ))}
+              </AvatarStack>
+            </RowEnd>
+          ) : undefined
+        }
+      />
+    </div>
+  );
+}
+
+export type NewRowViewProps = {
+  /** The words, such as "New list". */
+  label: string;
+  /** Without it the row is not drawn: the action is off. */
+  onPress?: () => void;
+};
+
+/** The "+ New list" row under the groups. */
+export function NewRowView({ label, onPress }: NewRowViewProps) {
+  if (!onPress) return null;
+  return (
+    <Button block icon={<Icon icon={Plus} />} onClick={onPress}>
+      {label}
+    </Button>
   );
 }

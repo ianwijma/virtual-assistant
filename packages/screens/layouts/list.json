@@ -1,0 +1,79 @@
+{
+  "screen": "list",
+  "layout_version": 1,
+  "min_a2ui_catalog": 1,
+  "a2ui_layout": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "list",
+        "catalogId": "heem.local:catalog/1"
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "list",
+        "components": [
+          {
+            "id": "root",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": ["checklists", "notes"]
+          },
+          {
+            "id": "checklists",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": { "componentId": "checklist", "path": "/checklists" }
+          },
+          {
+            "id": "checklist",
+            "component": "Checklist",
+            "title": { "@path": "title" },
+            "bare": true,
+            "items": { "@path": "items" },
+            "onToggle": {
+              "event": {
+                "name": "list.item_toggle",
+                "context": { "list_id": { "@path": "list_id" } }
+              }
+            },
+            "onEditItem": {
+              "event": {
+                "name": "list.item_edit",
+                "context": { "list_id": { "@path": "list_id" } }
+              }
+            },
+            "onAddItem": {
+              "event": {
+                "name": "list.item_add",
+                "context": { "list_id": { "@path": "list_id" } }
+              }
+            },
+            "onHoldItem": {
+              "event": {
+                "name": "list.item_hold",
+                "context": { "list_id": { "@path": "list_id" } }
+              }
+            }
+          },
+          {
+            "id": "notes",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": { "componentId": "note", "path": "/notes" }
+          },
+          {
+            "id": "note",
+            "component": "Note",
+            "title": { "@path": "title" },
+            "text": { "@path": "text" },
+            "changed": { "@path": "changed" },
+            "open": true
+          }
+        ]
+      }
+    }
+  ]
+}
