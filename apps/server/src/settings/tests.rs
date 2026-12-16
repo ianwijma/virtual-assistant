@@ -102,6 +102,9 @@ fn sample_setting(setting: &SettingDefinition, scope: SettingScope) -> Value {
                 .collect(),
         ),
         SettingShape::List { value_type, .. } => json!([sample(value_type)]),
+        SettingShape::PinnedAreas => {
+            json!([{"pin_position": 1, "pinned_kind": "list", "pinned_key": "l1"}])
+        }
         SettingShape::RoutingRules => json!([{
             "rule_id": "r1", "owner": {"type": "household"}, "what": {"source": {"source_name": "mail"}},
             "when": {"schedule": schedule}, "targets": [{"device": "a"}], "arrival": "sound"
