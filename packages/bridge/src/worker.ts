@@ -93,7 +93,7 @@ const NOTIFICATION_TYPES: readonly string[] = [
  * The delivery id of a delivery, change or removal of a notification, for
  * its receipt. A browser keeps no copy of the notifications: once the page
  * has the message it has taken it in, so it confirms at once, and the server
- * does not keep it for this device (decision 1650).
+ * does not keep it for this device (decision 1718).
  */
 function notificationDeliveryId(text: string): DeliveryId | undefined {
   if (!NOTIFICATION_TYPES.some((type) => text.includes(type))) return undefined;

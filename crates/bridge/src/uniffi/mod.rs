@@ -778,7 +778,7 @@ impl Hub {
             self.note_stored(&changed.delivery_id.0);
             let notification = changed.notification;
             // Settled, here or on another device: its system notification
-            // comes down, as for a removal (decision 1651).
+            // comes down, as for a removal (decision 1719).
             let call = if notification.section == Section::Settled {
                 NotificationCall::Remove {
                     notification_id: notification.notification_id.0,
@@ -1187,7 +1187,7 @@ mod tests {
                 .to_json()
                 .unwrap(),
         );
-        // Settled on another device: taken down as a removal (decision 1651).
+        // Settled on another device: taken down as a removal (decision 1719).
         let Some(Ok(delivered)) = Envelope::from_json(&delivered_text("n2"))
             .unwrap()
             .decode::<NotificationDelivered>()
