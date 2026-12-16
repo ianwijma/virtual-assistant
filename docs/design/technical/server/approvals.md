@@ -147,7 +147,7 @@ Status: draft.
   settings. The gateway reads it, and the server then makes the approval
   an admin matter.
 - **An approval for a tool without a read-back of its own shows label and
-  value rows, never raw JSON** (decisions 1647 and 1648). This is design
+  value rows, never raw JSON** (decisions 1730 and 1731). This is design
   A, "Label and value rows", of the
   [approval view](../../visual/components.md#approval-view). A tool with
   a read-back, such as an email reply, keeps its own text.
@@ -254,7 +254,7 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Reading (to confirm, question 34 in the list): the hidden characters
+- Reading (to confirm, question 4 in the list): the hidden characters
   are left out of the text that is drawn or spoken, the warning line is
   one per row and also comes for a name, and an ordinary joiner is a zero
   width joiner or non-joiner between two parts of an emoji or two letters

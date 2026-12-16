@@ -100,13 +100,28 @@ Copy code in the desktop app (a reading):
    The others wait, and their time limit starts when their turn comes.
    (from the owner's answer of 16 December 2026) [email]
 
+The approval view (a reading):
+
+4. Reading: "the text looks normal" (decision 1732) means the hidden
+   characters are left out of the text that is drawn or spoken, so a
+   direction override cannot turn the text around; the tool still gets
+   the call as approved. The warning line is one per row, under all its
+   values, and also comes when the row's name holds a hidden character.
+   An ordinary joiner is a zero width joiner or non-joiner between two
+   parts of an emoji, or between two letters of Arabic, Persian, Syriac
+   or an Indic script; it stays and gives no warning. Next to a digit
+   (also an Arabic-Indic one), a space or anything else it gives the
+   warning. In the plain lines a row of more than one line ends with the
+   line "(End)".
+   (from New-email notifications, approval view, review round 2) [approvals]
+
 ## 1. Now
 
 ## 2. Next
 
 ### Summoning
 
-4. For the Summoning / Voice loop thread: build how a wake-word or typed
+5. For the Summoning / Voice loop thread: build how a wake-word or typed
    conversation goes on and ends (decisions 1498 to 1504). The code still
    closes them after 30 seconds and still has the winding-down state, the
    close-time setting and the two-minute memory. Button calls
@@ -117,7 +132,7 @@ Copy code in the desktop app (a reading):
 
 ### Clients
 
-5. The Timers admin page is not designed. A page built on a reading
+6. The Timers admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household alarms and running timers are shown, nothing is written.
    Changing alarms waits for the approved design. That design
@@ -127,7 +142,7 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [timers] [admin panel]
-6. The Lists admin page is not designed. A page built on a reading
+7. The Lists admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household lists only (private lists are not shown), nothing is
    written. Renaming a list or removing an entry waits for the approved
@@ -137,7 +152,7 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [lists]
-7. The Email admin page is not designed. A page built on a reading
+8. The Email admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: the household's sending
    mail account, read-only, and how long new emails of the household's
    accounts are kept: 1 day, 1 week (the default), 1 month or 3 months.
@@ -146,16 +161,11 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [email]
-8. The household model for background work (decision 1710) has no
+9. The household model for background work (decision 1710) has no
    control on an admin page yet. The server keeps it and has the admin
    messages to set, clear and read it. This is design work for a design
    thread the owner starts.
    [email] [admin panel]
-9. When a tool that needs an approval has no read-back of its own, what
-   does the approval show?
-   Feedback (owner, 2026-12-16): not raw JSON, but a nice view of what
-   will be done. Designs are being made.
-   [approvals]
 10. The Clipboard admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: household defaults only.
    The history limit is forever (the default), 1 month or 1 year. The size

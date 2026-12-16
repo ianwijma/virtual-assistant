@@ -451,7 +451,7 @@ rules above hold for all of them. Each is drawn on its page in
 Drawn on [the approval view page](components/composed/approval-view.html).
 
 - **An approval for a tool without a read-back of its own shows label and
-  value rows** (decisions 1647 and 1648). This is "A" of the approval
+  value rows** (decisions 1730 and 1731). This is "A" of the approval
   view board, chosen on 16 December 2026. See
   [approvals](../technical/server/approvals.md).
 - **A head line says who asks,** "Juno asks" after the sparkle, in the
