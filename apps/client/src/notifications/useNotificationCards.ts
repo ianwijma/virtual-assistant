@@ -48,6 +48,12 @@ export function useNotificationCards(
       }),
       // Saved on the server: never sent again, so no longer kept.
       feed.onConfirmed(({ delivery_ids }) => shown.forget(delivery_ids)),
+      // A confirmation lost with the connection never comes by itself: the
+      // receipts of what is still kept go again, and the server answers them.
+      feed.onConnected(() => {
+        const unconfirmed = shown.unconfirmed();
+        if (unconfirmed.length > 0) feed.sendReceived(unconfirmed);
+      }),
     ];
     return () => {
       for (const stop of stops) stop();

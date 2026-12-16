@@ -351,7 +351,11 @@ every kind and source (decision 1717).
 - **A device alerts once per delivery id, also after a restart.** The
   desktop app keeps the delivery ids that made a card in the page's own
   storage, and the phone keeps the ones it posted in its app storage,
-  each the latest 256; one sent again moves to the newest. A delivery
+  each until the server says the receipt is saved
+  (`notifications.confirmed`). Each time the device connects it sends
+  the receipts of the ones it still keeps again, and the server answers
+  them, also for a delivery it no longer has, so a confirmation lost
+  with a connection never keeps an id on the device for good. A delivery
   already there opens no new card and does not sound: the desktop app's
   lists take its latest state, and the phone only confirms it once more.
   The phone also counts a system notification of that delivery still in

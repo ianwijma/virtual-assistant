@@ -24,6 +24,7 @@ test("a delivery shown before a restart opens no second card; a new ring does", 
   expect(
     JSON.parse(kept.get("heem.notifications.shown-deliveries") ?? "[]"),
   ).not.toContain("d1");
-  // The page's own replay of a forgotten delivery still opens no card.
-  expect(restarted.firstTime("d1")).toBe(false);
+  // Confirmed: nothing of it is kept, and its receipt is not sent again.
+  expect(restarted.unconfirmed()).not.toContain("d1");
+  expect(restarted.unconfirmed()).toContain("d2");
 });

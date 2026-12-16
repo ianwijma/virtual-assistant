@@ -14,6 +14,11 @@ export type ShownDeliveries = {
    * again: they are forgotten.
    */
   forget(deliveryIds: readonly DeliveryId[]): void;
+  /**
+   * The deliveries shown whose confirmation has not come. Their receipts are
+   * sent again when the device connects, so a lost confirmation comes again.
+   */
+  unconfirmed(): readonly DeliveryId[];
 };
 
 /**
@@ -25,14 +30,13 @@ export type ShownDeliveries = {
  *
  * A delivery is kept until the server says its receipt is saved
  * (`notifications.confirmed`), however long that takes: there is no fixed
- * number. Forgotten, it still counts as shown while the page runs, for the
- * messages the page itself hands out again.
+ * number. Then it is dropped: the server never sends it again, and the
+ * notification hub hands out a confirmed delivery again only as a change.
  */
 export function createShownDeliveries(
   storage: Pick<Storage, "getItem" | "setItem"> | undefined = pageStorage(),
 ): ShownDeliveries {
   let shown = read(storage);
-  const confirmed = new Set<DeliveryId>();
   const write = () => {
     try {
       storage?.setItem(STORAGE_KEY, JSON.stringify(shown));
@@ -42,17 +46,19 @@ export function createShownDeliveries(
   };
   return {
     firstTime(deliveryId) {
-      if (confirmed.has(deliveryId) || shown.includes(deliveryId)) return false;
+      if (shown.includes(deliveryId)) return false;
       shown = [...shown, deliveryId];
       write();
       return true;
     },
     forget(deliveryIds) {
-      for (const id of deliveryIds) confirmed.add(id);
       const kept = shown.filter((id) => !deliveryIds.includes(id));
       if (kept.length === shown.length) return;
       shown = kept;
       write();
+    },
+    unconfirmed() {
+      return shown;
     },
   };
 }

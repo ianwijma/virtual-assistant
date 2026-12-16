@@ -16,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceNotificationShown
+import uniffi.heem_bridge.voiceReceiptsAgain
 
 // Registers the one voice listener, so notifications arrive whether or not the
 // microphone service runs (the two permissions are independent). Speech and
@@ -77,6 +78,13 @@ object VoiceNotifications {
 
     override fun connectionChanged(connected: Boolean) {
       VoiceService.connectionChanged(connected)
+      if (!connected) return
+      // A confirmation lost with the connection never comes by itself: the
+      // receipts of what is still kept go again, and the server answers them.
+      mainHandler.post {
+        val shown = shownDeliveries(application)
+        if (shown.isNotEmpty()) voiceReceiptsAgain(shown)
+      }
     }
 
     override fun showNotification(

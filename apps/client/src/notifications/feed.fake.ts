@@ -52,6 +52,8 @@ export function fakeNotificationFeed(): FakeNotificationFeed {
     onRemoved: removed.add,
     // The fake keeps no receipts.
     onConfirmed: () => () => {},
+    onConnected: () => () => {},
+    sendReceived: () => {},
     deliver(notification, arrival = "silent", deliveryId) {
       fakeDeliveries += 1;
       const delivery_id = deliveryId ?? `fake-delivery-${fakeDeliveries}`;

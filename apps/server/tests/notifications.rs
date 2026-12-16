@@ -813,13 +813,22 @@ async fn a_delivery_lost_with_the_connection_arrives_once_after_a_restart() {
     // Once the receipt is saved the server says so: only then does the device
     // forget the delivery it showed.
     let (confirmed, _) = admin.expect::<NotificationsConfirmed>().await;
-    assert_eq!(confirmed.delivery_ids, vec![again.delivery_id]);
+    assert_eq!(confirmed.delivery_ids, vec![again.delivery_id.clone()]);
     drop(admin);
 
     // Confirmed: the next connection gets nothing.
     let mut admin = TestClient::connect(&server).await;
     admin.hello(Some(&admin_granted.credential)).await;
     assert_nothing_delivered(&mut admin).await;
+    // The confirmation was lost: the device sends its receipt again when it
+    // connects, and the server answers it, though it no longer has the delivery.
+    admin
+        .send(&NotificationsReceived {
+            delivery_ids: vec![again.delivery_id.clone()],
+        })
+        .await;
+    let (confirmed, _) = admin.expect::<NotificationsConfirmed>().await;
+    assert_eq!(confirmed.delivery_ids, vec![again.delivery_id]);
     server.shutdown().await;
 }
 

@@ -805,6 +805,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_playback_report(
     ): Int
+    external fun uniffi_heem_bridge_checksum_func_voice_receipts_again(
+    ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_speech_reset(
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_speech_written(
@@ -878,6 +880,8 @@ internal object UniffiLib {
     external fun uniffi_heem_bridge_fn_func_voice_notification_shown(`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_playback_report(`samplesPlayed`: Long,`outputDelayMs`: Int,`playbackStopped`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_bridge_fn_func_voice_receipts_again(`deliveryIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_speech_reset(`trackGeneration`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -1014,6 +1018,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_playback_report() and 0xFFFF) != 25609) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_receipts_again() and 0xFFFF) != 13326) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_speech_reset() and 0xFFFF) != 55398) {
@@ -2108,6 +2115,21 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         FfiConverterULong.lower(`samplesPlayed`),
         FfiConverterUInt.lower(`outputDelayMs`),
         FfiConverterBoolean.lower(`playbackStopped`),_status)
+}
+    
+    
+
+        /**
+         * A connection is ready: send the receipts of these deliveries again, the
+         * ones shown whose confirmation (`notifications.confirmed`) never came. Must
+         * not block.
+         */ fun `voiceReceiptsAgain`(`deliveryIds`: List<kotlin.String>)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_func_voice_receipts_again(
+    
+        
+        FfiConverterSequenceString.lower(`deliveryIds`),_status)
 }
     
     

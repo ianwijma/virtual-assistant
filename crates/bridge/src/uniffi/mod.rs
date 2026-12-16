@@ -576,6 +576,18 @@ impl Hub {
         }
     }
 
+    /// Send the receipts of deliveries shown before again: Kotlin calls it
+    /// once a connection is ready, for the ones it keeps without a
+    /// confirmation. The server answers each, also one it no longer has, so
+    /// a confirmation lost with a connection comes again.
+    fn receipts_again(&self, delivery_ids: Vec<String>) {
+        if let Some(attached) = lock(&self.attached).as_ref() {
+            for delivery_id in delivery_ids {
+                attached.outbox.push_receipt(DeliveryId(delivery_id));
+            }
+        }
+    }
+
     fn unlisten(&self) {
         lock(&self.listening).listener = None;
     }
@@ -930,6 +942,14 @@ pub fn voice_unlisten() {
 #[uniffi::export]
 pub fn voice_notification_shown(delivery_id: String) {
     hub().notification_shown(delivery_id);
+}
+
+/// A connection is ready: send the receipts of these deliveries again, the
+/// ones shown whose confirmation (`notifications.confirmed`) never came. Must
+/// not block.
+#[uniffi::export]
+pub fn voice_receipts_again(delivery_ids: Vec<String>) {
+    hub().receipts_again(delivery_ids);
 }
 
 /// One 20 ms microphone frame (640 bytes), the track generation the head

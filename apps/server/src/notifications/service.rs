@@ -129,7 +129,10 @@ impl NotificationService {
                     // Saved also when nothing changed: an earlier save may have
                     // failed. Only a saved receipt is answered, and the device
                     // forgets a shown delivery only then: until it is saved,
-                    // a restart may send it again.
+                    // a restart may send it again. A receipt for a delivery
+                    // the server no longer has is answered too: the device
+                    // sends its receipts again when it connects, so a lost
+                    // confirmation does not keep a shown id there for ever.
                     match self.save_checked(&hub) {
                         Ok(()) => {
                             let id = self.message_ids.lock().unwrap().next();
