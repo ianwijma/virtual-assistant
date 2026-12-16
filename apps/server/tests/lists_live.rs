@@ -690,6 +690,11 @@ async fn a_list_is_sent_to_the_persons_other_device_and_a_private_list_is_not_se
     a.set_mail_account(&sink).await;
     let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
     let person_a = granted_a.person.clone().expect("a person");
+    server
+        .state
+        .identity
+        .set_person_name(&person_a, "Ada")
+        .unwrap();
     a.invite_person("member@example.org", Role::Member).await;
     let mut b = TestClient::connect(&server).await;
     b.hello(None).await;
@@ -746,8 +751,8 @@ async fn a_list_is_sent_to_the_persons_other_device_and_a_private_list_is_not_se
     let (delivered, _) = a2.expect::<NotificationDelivered>().await;
     let notice = delivered.notification;
     assert_eq!(notice.title, "Gifts");
-    assert!(
-        notice.body.contains("admin@example.org laptop"),
+    assert_eq!(
+        notice.body, "Sent by Ada from admin@example.org laptop",
         "{notice:?}"
     );
     assert_eq!(
