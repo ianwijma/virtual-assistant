@@ -65,7 +65,7 @@ impl ListService {
     }
 
     /// The list, when this actor may see it.
-    fn visible(&self, actor: &Actor, list: &ListId) -> Result<ListSummary, PortError> {
+    pub fn visible(&self, actor: &Actor, list: &ListId) -> Result<ListSummary, PortError> {
         let summary = self
             .store
             .list(list)?
