@@ -504,6 +504,86 @@ async fn a_list_is_made_private_and_shared_again_and_every_device_sees_it_once()
 }
 
 #[tokio::test]
+async fn a_list_made_private_renamed_and_added_to_offline_lands_in_one_push() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let id = |text: &str| ChangeId(text.to_string());
+
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
+    let private_log = LogId::Person(granted_a.person.clone().expect("a person"));
+    let household = LogId::Household;
+    let list = ListId("gifts".to_string());
+    let made = vec![
+        create_list_change(
+            id("a-create"),
+            household.clone(),
+            &list,
+            "Gifts",
+            ListKind::Checklist,
+        ),
+        add_item_change(id("a-add-1"), household.clone(), &list, "i1", "book"),
+    ];
+    let result: PushResult = a.ask(&Push { changes: made }).await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+
+    // The maker's second device follows both logs.
+    let mut a2 = TestClient::connect(&server).await;
+    a2.hello(None).await;
+    a2.sign_in_personal(&sink, "admin@example.org").await;
+    a2.send(&Follow {
+        from: vec![
+            LogPosition {
+                log: household.clone(),
+                after: Seq(0),
+            },
+            LogPosition {
+                log: private_log.clone(),
+                after: Seq(0),
+            },
+        ],
+    })
+    .await;
+
+    // Offline: make it private, then rename it (in the log it is in now, naming the
+    // move) and add an item, in one push.
+    let changes = vec![
+        move_out_list_change(
+            id("a-private"),
+            household.clone(),
+            &list,
+            private_log.clone(),
+        ),
+        rename_list_change(
+            id("a-rename"),
+            private_log.clone(),
+            &list,
+            "Secret gifts",
+            Version(0),
+            Some(id("a-private")),
+        ),
+        add_item_change(id("a-add-2"), private_log.clone(), &list, "i2", "scarf"),
+    ];
+    let result: PushResult = a.ask(&Push { changes }).await;
+    assert_eq!(result.accepted.len(), 3, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+
+    let seen = log_events_until(&mut a2, |all| {
+        has_event(all, &private_log, "list.renamed")
+            && has_event(all, &private_log, "list.item_added")
+    })
+    .await;
+    let view = view_of_log(&seen, &private_log);
+    let secret = view.list_named("Secret gifts").expect("renamed list");
+    assert_eq!(secret.items.len(), 2);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_list_made_edited_and_emptied_offline_lands_in_one_push() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

@@ -272,8 +272,10 @@ impl SqliteListStore {
                     })?
                     .collect::<rusqlite::Result<_>>()?
             };
+            // The arrival carries the move's change id, so an edit the device made
+            // right after the move, naming the move, finds the arrival as its base.
             let arrived = NewEvent {
-                change: None,
+                change: event.change.clone(),
                 kind: LIST_MOVED_IN.to_string(),
                 record_key: Some(list_key(&moved.list_id)),
                 based_on: None,
