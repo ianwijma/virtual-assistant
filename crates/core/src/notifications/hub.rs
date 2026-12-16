@@ -43,7 +43,7 @@ use super::records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
     UnconfirmedMessage, UnconfirmedRecord,
 };
-use super::routing::{RoutingRule, people_handed_to, route};
+use super::routing::{RoutingRule, only_for_owner, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
 
 /// One message for one device.
@@ -1162,11 +1162,21 @@ impl NotificationHub {
     /// The copy of a notification a device may see, and whether it is the
     /// owner-only copy. A household device only learns who a personal
     /// notification is for, and not at all that a personal approval exists.
+    /// A device of another person gets nothing of a personal approval or
+    /// question: not when it is delivered, changed or sent again.
     fn copy_for(
         &self,
         notification: &Notification,
         device: &DeviceId,
     ) -> Option<(Notification, bool)> {
+        if let Some(owner) = only_for_owner(notification)
+            && self
+                .directory
+                .person_of_device(device)
+                .is_some_and(|person| &person != owner)
+        {
+            return None;
+        }
         let mut notification = notification.clone();
         let personal = matches!(notification.owner, NotificationOwner::Person { .. });
         let owner_only = personal && self.directory.is_household_device(device);
@@ -1803,6 +1813,7 @@ mod tests {
         sams.owner = sam;
         sams.targets = vec![
             RuleTarget::Device(device("tablet")),
+            RuleTarget::Device(device("sam-laptop")),
             RuleTarget::Person(person("ian")),
         ];
         hub.set_rules(vec![to_sam, sams]);
@@ -1819,6 +1830,20 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, vec![(device("tablet"), Arrival::Spoken)]);
+        let waiting_for_sam =
+            |hub: &NotificationHub| hub.queues.get(&device("sam-laptop")).map_or(0, Vec::len);
+        assert_eq!(waiting_for_sam(&hub), 1);
+
+        // An approval only Ian may answer is never handed to Sam, and it is
+        // never on the tablet: with none of Ian's own devices left, it goes
+        // to his phone.
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.needs_answer = true;
+        let (_, out) = hub.post(approval, Timestamp(2), at(Weekday::Monday, 12));
+        let devices: Vec<&DeviceId> = out.iter().map(|o| &o.device).collect();
+        assert_eq!(devices, vec![&device("ian-phone")]);
+        assert_eq!(waiting_for_sam(&hub), 1);
     }
 
     #[test]

@@ -191,6 +191,10 @@ approvals and questions from an assistant. How it looks is in
   fallback applies. Only the owner acts on such a notification. A
   person who got it through another person's rule can open it and mark
   their own copy seen, and nothing more: no reply, snooze or delete.
+  Reading: a personal approval or question is never handed on, and never
+  goes to another person's device; when the rules leave none of the
+  owner's own devices, it goes to the owner's phone. See
+  [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
   household item that no rule matches goes to the phone of every admin,
