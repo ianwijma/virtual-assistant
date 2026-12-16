@@ -257,8 +257,7 @@ no shipped program constructs a fake, against
   screen; the Linux glue (tray, global shortcut on Wayland, the GNOME
   extension, the blur crate, notifications from Linux applications).
 - **Cards an assistant composes:** A2UI checking and compiling, the rest
-  of the catalogue, input sent back. It waits for the owner's answers
-  to the two open questions on the catalogue and on entered input.
+  of the catalogue, input sent back.
 - **Admin panel:** the features pages whose backend is built in this
   stage: wallpapers, backups, email and clipboard.
 - **Media:** the research is done (12 December 2026; see

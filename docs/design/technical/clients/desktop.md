@@ -375,8 +375,9 @@ waiting.
 | Clipboard | Captured locally, stored on the server, indexed locally |
 | Notifications, settings | On the server, cached locally |
 
-With the server down, it keeps working from its cache, read-only for
-server data.
+With the server down, it keeps working from its cache. Lists and timers
+work in full and sync later, see
+[A2UI](../a2ui.md). Other server data is read-only.
 
 ## The UI
 

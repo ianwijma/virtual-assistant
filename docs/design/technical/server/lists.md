@@ -65,9 +65,10 @@ Status: draft. Only the outline is decided.
   private "Shopping" next to the household "Shopping" that the speaker
   can both see. The assistant asks which one is meant.
 - **An admin's read of the household's lists** is the message
-  `lists.household_read`, answered with `lists.household`. When the
-  reply holds another person's lists, the read writes one access-log
-  entry for that person (decision 1376). See
+  `lists.household_read`, answered with `lists.household`. The reply
+  holds names and counts only (decision 1673). When it counts another
+  person's private lists, the read writes one access-log entry for that
+  person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
 - **On a feature page an admin sees names and counts only:** for each
   person how many lists and entries they have, without a title, and for
@@ -84,7 +85,7 @@ Status: draft. Only the outline is decided.
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is
   written. Renaming a list or removing an entry waits for the approved
-  design.
+  design. The page shows names and counts only (decision 1673).
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design

@@ -132,9 +132,11 @@ Status: draft. Only the outline is decided.
 - **A hand edit of the length of a paused timer leaves it paused with the
   new length.** It starts counting when it is resumed.
 - **An admin's read of the household's timers** is the message
-  `timers.household_read`, answered with `timers.household`. When the
-  reply holds another person's private reminder, the read writes one
-  access-log entry for that person (decision 1376). See
+  `timers.household_read`, answered with `timers.household`. The reply
+  holds names and counts only, never what a person's timer or reminder
+  says (decision 1673). When it counts another person's private
+  reminders, the read writes one access-log entry for that person
+  (decision 1376). See
   [the admin panel](../clients/web-admin.md).
 - **An offline ring is settled by `timer.rang_on_device`** and the
   `settled_at` of the server's ring of that occurrence.
@@ -212,7 +214,8 @@ Status: draft. Only the outline is decided.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design.
+  Changing alarms waits for the approved design. The page shows names and
+  counts only (decision 1673).
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design

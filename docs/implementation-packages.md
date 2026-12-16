@@ -747,7 +747,7 @@ A building thread. The backend that the lists and timers screens and the four ca
 - The real timers built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
-- An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features. A read that returns another person's private reminders or private lists writes an access-log entry for each such person.
+- An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features. It returns names and counts only (decision 1673). A read that counts another person's private reminders or private lists writes an access-log entry for each such person.
 - Pause, resume, "+1 minute", restart and editing a timer by hand (label, where it rings, length, time and weekdays), as protocol messages, in the server, the core and the device.
 
 - A message that reads lists from the device's synced copy, for lists in the launcher (decision 1574), in a small pull request of its own.
@@ -1762,7 +1762,7 @@ Design: [email](design/technical/server/email.md), [approvals](design/technical/
 
 A building thread.
 
-- Galleries and upload; the picture is kept as uploaded (the reading in [wallpapers](design/technical/server/wallpapers.md#open-questions)).
+- Galleries and upload; the picture is kept as uploaded (decision 1687, [wallpapers](design/technical/server/wallpapers.md)).
 - Assigning a wallpaper to a device or all household devices.
 - Each picture records the person who added it. A member may add pictures where the gallery allows it and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1537).
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the pictures are files in the data folder.
@@ -1857,7 +1857,7 @@ A building thread.
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
-Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
+Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards.
 
 Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
@@ -2124,7 +2124,7 @@ A building thread (decision 1624).
 - The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
 - Vibration on the phone, off in a conversation unless switched on.
 - The switches for sounds and vibration, per device, in the settings of the desktop app and the phone app; the setting keys are added in a small pull request in the settings module.
-- How a ringing timer reaches the person is not part of this package; it is an open question for the lists and timers screens.
+- How a ringing timer reaches the person on the desktop is not part of this package: it is a system notification with the alarm sound (decision 1662, issue 473).
 
 Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vibration in the Kotlin package of `apps/client/src-tauri/gen/android`.
 

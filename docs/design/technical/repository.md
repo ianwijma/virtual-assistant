@@ -366,7 +366,8 @@ Speed to a first working product comes before thorough testing.
 - **Each pull request is reviewed by Sol** before the owner sees it,
   and the findings are fixed: two or three rounds, and fewer when a
   round finds nothing major. What is still open after that is filed as
-  an issue on GitHub. The owner then reviews and merges it.
+  an issue on GitHub. The owner then reviews and merges it, or the
+  thread merges it when the owner says so.
 
 ## Test machines
 
