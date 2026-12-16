@@ -170,6 +170,12 @@ fn insert_notification(
             params![n.notification_id.0, until.0],
         )?;
     }
+    if n.has_login_code {
+        transaction.execute(
+            "INSERT INTO notification_login_code_marks (notification_id) VALUES (?1)",
+            [&n.notification_id.0],
+        )?;
+    }
     if let Some(ring) = &n.timer_ring {
         transaction.execute(
             "INSERT INTO notification_timer_rings (notification_id, timer_id, due_at) \
@@ -248,6 +254,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             forwarded_from,
             waiting_for_source,
             timer_ring: timer_ring_of(connection, &id)?,
+            has_login_code: has_login_code(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -297,6 +304,18 @@ fn snoozed_until_of(connection: &Connection, id: &str) -> rusqlite::Result<Optio
         )
         .optional()?;
     Ok(until.map(Timestamp))
+}
+
+/// Whether a new email's notification is marked as holding a login code.
+fn has_login_code(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    connection
+        .query_row(
+            "SELECT 1 FROM notification_login_code_marks WHERE notification_id = ?1",
+            [id],
+            |_| Ok(()),
+        )
+        .optional()
+        .map(|found| found.is_some())
 }
 
 /// The timer occurrence a notification rings for, if it is a ring.

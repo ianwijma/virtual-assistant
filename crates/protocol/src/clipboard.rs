@@ -292,6 +292,38 @@ impl Message for ClipboardDevicePasted {
     const TYPE: &'static str = "clipboard.device_pasted";
 }
 
+/// Page to the device's own side: put a secret text, such as the login code of
+/// an email, on the system clipboard. It is marked as a password manager marks
+/// its copy, and it enters no clipboard history: not this app's, on the device
+/// or the server, and not the desktop's. The text is never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ClipboardDeviceWriteSecret {
+    /// The text.
+    pub plain_text: String,
+}
+
+impl std::fmt::Debug for ClipboardDeviceWriteSecret {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ClipboardDeviceWriteSecret")
+            .finish_non_exhaustive()
+    }
+}
+
+impl Message for ClipboardDeviceWriteSecret {
+    const TYPE: &'static str = "clipboard.device_write_secret";
+}
+
+/// The device's own side to the page: the secret is on the system clipboard.
+/// Answers `clipboard.device_write_secret`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ClipboardDeviceSecretWritten {}
+
+impl Message for ClipboardDeviceSecretWritten {
+    const TYPE: &'static str = "clipboard.device_secret_written";
+}
+
 /// Page to the device's own side: pin or unpin an item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ClipboardDevicePin {

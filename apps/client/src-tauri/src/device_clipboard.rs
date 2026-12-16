@@ -17,8 +17,9 @@ use heem_protocol::clipboard::{
     ClipboardCopied, ClipboardDeleted, ClipboardDeviceActionDone, ClipboardDeviceDelete,
     ClipboardDeviceHistoryRead, ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted,
     ClipboardDevicePin, ClipboardDevicePreview, ClipboardDevicePreviewRead, ClipboardDeviceSave,
-    ClipboardDeviceSaved, ClipboardDeviceSend, ClipboardHistoryLimit, ClipboardItemId,
-    ClipboardItemSummary, ClipboardPinned, ClipboardSent,
+    ClipboardDeviceSaved, ClipboardDeviceSecretWritten, ClipboardDeviceSend,
+    ClipboardDeviceWriteSecret, ClipboardHistoryLimit, ClipboardItemId, ClipboardItemSummary,
+    ClipboardPinned, ClipboardSent,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
 use heem_protocol::sync::Change;
@@ -152,6 +153,10 @@ impl SystemClipboard for ArboardClipboard {
 
     fn write_files(&self, paths: &[std::path::PathBuf]) -> Result<(), PortError> {
         crate::clipboard_watch::write_files_to_system(paths).map_err(PortError::other)
+    }
+
+    fn write_secret(&self, plain_text: &str) -> Result<(), PortError> {
+        crate::clipboard_watch::write_secret_to_system(plain_text).map_err(PortError::other)
     }
 }
 
@@ -659,7 +664,7 @@ async fn paste_item<C: SystemClipboard + Sync>(
 }
 
 /// `answer` with the system clipboard it writes to.
-async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
+pub(crate) async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
     store: &DeviceStore,
     sync: &SyncClient,
     connection: &ConnectionSource,
@@ -678,6 +683,11 @@ async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
     if let Some(Ok(request)) = message.decode::<ClipboardDevicePaste>() {
         let pasted = paste_item(store, connection, system_clipboard, &request).await;
         return Some(pasted.map(|pasted| DeviceCopyReply::of(&pasted)));
+    }
+    if let Some(Ok(request)) = message.decode::<ClipboardDeviceWriteSecret>() {
+        // The write marks it for the watcher, which never takes it as a copy.
+        let written = system_clipboard.write_secret(&request.plain_text);
+        return Some(written.map(|()| DeviceCopyReply::of(&ClipboardDeviceSecretWritten {})));
     }
     act(store, connection, opener, downloads, message).await
 }

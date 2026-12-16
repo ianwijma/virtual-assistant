@@ -928,7 +928,13 @@ waiting_for_source: boolean,
  * The timer occurrence it rings for, when it is a ring. The timer card
  * acts on the matching notification with `notifications.acted`.
  */
-timer_ring?: TimerRingRef, };
+timer_ring?: TimerRingRef, 
+/**
+ * The notification of a new email whose email holds a login code. The code
+ * itself is asked with `email.login_code.get`. Never set on the copy a
+ * household device gets, nor for a household mailbox.
+ */
+has_login_code?: boolean, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -2549,6 +2555,14 @@ export type ClipboardDevicePasted = {
  */
 clipboard_item_id: ClipboardItemId, };
 
+export type ClipboardDeviceWriteSecret = { 
+/**
+ * The text.
+ */
+plain_text: string, };
+
+export type ClipboardDeviceSecretWritten = Record<string, never>;
+
 export type ClipboardContent = { 
 /**
  * The media type of the bytes, such as `image/png`.
@@ -4080,6 +4094,8 @@ export type Messages = {
   "clipboard.device_history": ClipboardDeviceHistory,
   "clipboard.device_paste": ClipboardDevicePaste,
   "clipboard.device_pasted": ClipboardDevicePasted,
+  "clipboard.device_write_secret": ClipboardDeviceWriteSecret,
+  "clipboard.device_secret_written": ClipboardDeviceSecretWritten,
   "clipboard.device_pin": ClipboardDevicePin,
   "clipboard.device_delete": ClipboardDeviceDelete,
   "clipboard.device_send": ClipboardDeviceSend,

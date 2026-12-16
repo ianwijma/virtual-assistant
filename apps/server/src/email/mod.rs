@@ -40,14 +40,35 @@ pub use read::EmailMarks;
 pub use reply::email_tools;
 pub use store::EmailStore;
 
-/// What the email service asks of the AI. Both answers are best effort: `None`
-/// when the AI cannot answer.
+/// What the email service asks of the AI. Both answers are best effort.
 #[async_trait]
 pub trait EmailAi: Send + Sync {
-    /// A short summary of an email's text.
+    /// A short summary of an email's text. `None` when the AI cannot answer.
     async fn summarise(&self, email_text: &str) -> Option<String>;
-    /// The login code in an email's text, when there is one.
-    async fn find_login_code(&self, email_text: &str) -> Option<String>;
+    /// The login code in an email's text.
+    async fn find_login_code(&self, email_text: &str) -> CodeCheck;
+}
+
+/// What a check for the login code of an email found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CodeCheck {
+    /// The code, as a person types it.
+    Found(String),
+    /// No code: also when no AI is there to ask.
+    NoCode,
+    /// The AI did not answer in time, or failed: no Copy code, and the summary
+    /// is hidden when in doubt. Never asked again.
+    Unknown,
+}
+
+impl CodeCheck {
+    /// The code, when one was found.
+    pub fn code(&self) -> Option<&str> {
+        match self {
+            Self::Found(code) => Some(code),
+            Self::NoCode | Self::Unknown => None,
+        }
+    }
 }
 
 /// An AI that never answers. For a server with no provider to ask.
@@ -59,8 +80,8 @@ impl EmailAi for NoEmailAi {
         None
     }
 
-    async fn find_login_code(&self, _email_text: &str) -> Option<String> {
-        None
+    async fn find_login_code(&self, _email_text: &str) -> CodeCheck {
+        CodeCheck::NoCode
     }
 }
 
@@ -177,7 +198,7 @@ impl EmailService {
                     return Ok(true);
                 };
                 let login_code = match &actor.person {
-                    Some(person) => self.login_code(person, &message.notification_id).await,
+                    Some(person) => self.login_code(person, &message.notification_id),
                     None => None,
                 };
                 self.reply(

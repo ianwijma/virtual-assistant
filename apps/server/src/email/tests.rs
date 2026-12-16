@@ -27,7 +27,7 @@ use heem_modules::{AssistantModules, Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::AssistantId;
 
 use super::testing::{FakeImap, FakeSmtp};
-use super::{EmailAi, EmailService, NoEmailAi, app_password_name, email_tools};
+use super::{CodeCheck, EmailAi, EmailService, NoEmailAi, app_password_name, email_tools};
 use crate::connection::{Command, Registry};
 use crate::db::Database;
 use crate::notifications::{DeviceSender, NotificationService};
@@ -44,7 +44,7 @@ impl DeviceSender for NoDevices {
 /// An AI with fixed answers.
 struct FakeAi {
     summary: Option<String>,
-    login_code: Option<String>,
+    login_code: CodeCheck,
 }
 
 #[async_trait]
@@ -53,7 +53,7 @@ impl EmailAi for FakeAi {
         self.summary.clone()
     }
 
-    async fn find_login_code(&self, _email_text: &str) -> Option<String> {
+    async fn find_login_code(&self, _email_text: &str) -> CodeCheck {
         self.login_code.clone()
     }
 }
@@ -318,11 +318,46 @@ async fn a_least_notification_only_says_there_is_a_new_email() {
 async fn a_summary_notification_carries_the_summary_of_the_ai() {
     let ai = FakeAi {
         summary: Some("Carol suggests lunch at noon.".into()),
-        login_code: None,
+        login_code: CodeCheck::NoCode,
     };
     let notification =
         notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
     assert_eq!(notification.body, "Carol suggests lunch at noon.");
+}
+
+#[tokio::test]
+async fn a_summary_that_repeats_the_login_code_is_not_shown() {
+    let ai = FakeAi {
+        summary: Some("Your Shop code is 4827 1934.".into()),
+        login_code: CodeCheck::Found("48271934".into()),
+    };
+    let notification =
+        notification_of_new_email(EmailNotificationLevel::Summary, Arc::new(ai)).await;
+    assert!(notification.has_login_code);
+    assert_eq!(notification.body, "An email with a login code");
+}
+
+#[tokio::test]
+async fn a_code_check_that_did_not_finish_shows_no_code_and_no_button() {
+    // A German email: the pattern finds nothing, and the AI's check times out
+    // while its summary repeats the code.
+    let ai = Arc::new(FakeAi {
+        summary: Some("482 913 ist zum Anmelden erforderlich.".into()),
+        login_code: CodeCheck::Unknown,
+    });
+    let mut world = world_with(ai);
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Summary).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add(
+        "Shop <shop@example.com>",
+        "Anmeldung",
+        "Ihr Anmeldecode lautet 482913.",
+    );
+    assert_eq!(world.service.check_mailbox(&mailbox_id).await.unwrap(), 1);
+    let notification = world.bobs_notifications()[0].clone();
+    assert_eq!(notification.body, "An email with a login code");
+    assert!(!notification.has_login_code);
 }
 
 #[tokio::test]
@@ -412,33 +447,38 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
         "Your verification code is 482913. It expires soon.",
     );
     world.service.check_mailbox(&mailbox_id).await.unwrap();
-    let notification_id = world.bobs_notifications()[0].notification_id.clone();
+    // The notification says that there is a code, and not the code.
+    let notification = world.bobs_notifications()[0].clone();
+    assert!(notification.has_login_code);
+    assert!(
+        !serde_json::to_string(&notification)
+            .unwrap()
+            .contains("482913")
+    );
+    let notification_id = notification.notification_id;
 
     let ask = EmailLoginCodeGet { notification_id };
     let own = world.send(&actor("bob", Role::Member), ask.clone()).await;
     assert_eq!(own.kind, "email.login_code");
     assert_eq!(own.body["login_code"], "482913");
-    let other = world.send(&actor("ann", Role::Admin), ask).await;
+    let other = world.send(&actor("ann", Role::Admin), ask.clone()).await;
     assert_eq!(other.body["login_code"], serde_json::Value::Null);
 
-    // The device copies the code it was given: the write is local, and the
-    // server's clipboard history does not get it.
-    let code = own.body["login_code"].as_str().unwrap();
-    let clipboard = heem_core::clipboard::memory::MemorySystemClipboard::default();
-    heem_core::clipboard::device::SystemClipboard::write(&clipboard, code, None).unwrap();
-    assert_eq!(clipboard.written(), Some(("482913".to_owned(), None)));
-    let history_rows: i64 = world
+    // The code is saved before the notification goes out. A retry after a
+    // crash in between reuses it, even when a new check would not find it.
+    world
         .database
         .with(|connection| {
-            connection.query_row(
-                "SELECT (SELECT COUNT(*) FROM clipboard_items) \
-                 + (SELECT COUNT(*) FROM clipboard_item_contents)",
+            connection.execute(
+                "UPDATE emails SET notified_at = NULL, body_text = 'Hello'",
                 [],
-                |row| row.get(0),
             )
         })
         .unwrap();
-    assert_eq!(history_rows, 0);
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    assert!(world.bobs_notifications()[0].has_login_code);
+    let own = world.send(&actor("bob", Role::Member), ask).await;
+    assert_eq!(own.body["login_code"], "482913");
 
     // A number in the subject does not beat the code in the text.
     imap.add(
@@ -1194,8 +1234,9 @@ async fn the_household_model_summarises_only_once_the_admin_sets_it() {
             .iter()
             .any(|notification| notification.body == "Carol suggests lunch at noon.")
     );
+    // The summary, then the login code the pattern did not find.
     let asked = provider.requests();
-    assert_eq!(asked.len(), 1);
+    assert_eq!(asked.len(), 2);
     assert_eq!(asked[0].model, "small");
     assert!(asked[0].tools.is_empty());
     assert!(asked[0].messages[1].text.contains("Noon on Friday?"));

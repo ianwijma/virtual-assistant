@@ -167,13 +167,23 @@ impl Message for EmailLoginCodeGet {
 }
 
 /// Server to device: the login code, or none when the email has none or is not
-/// the person's.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// the person's. Its debug form leaves the code out, so it is never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EmailLoginCode {
     /// The notification of the new email.
     pub notification_id: NotificationId,
     /// The login code in the email.
     pub login_code: Option<String>,
+}
+
+impl std::fmt::Debug for EmailLoginCode {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EmailLoginCode")
+            .field("notification_id", &self.notification_id)
+            .field("has_login_code", &self.login_code.is_some())
+            .finish()
+    }
 }
 
 impl Message for EmailLoginCode {

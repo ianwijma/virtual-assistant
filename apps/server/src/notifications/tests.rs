@@ -523,7 +523,15 @@ fn a_failed_repost_of_an_email_keeps_the_saved_notification() {
     let Setup { service, .. } = setup();
     let id = NotificationId("email-1".to_owned());
     let post = |mark: rusqlite::Result<()>| {
-        service.post_email(id.clone(), ian_owner(), "email", "New email", "", |_| mark)
+        service.post_email(
+            id.clone(),
+            ian_owner(),
+            "email",
+            "New email",
+            "",
+            false,
+            |_| mark,
+        )
     };
     post(Ok(())).unwrap();
     // The note with the email fails: the save is undone as a whole, and the

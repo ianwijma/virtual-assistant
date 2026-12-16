@@ -24,6 +24,7 @@ import {
   announcePinnedAreas,
   requestPinnedAreas,
 } from "../launcher/launcherHost";
+import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import {
   acknowledgeAction,
@@ -94,6 +95,7 @@ export function DesktopScreens({
   const assistantId = session.assistantId ?? "";
   const assistantName = session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
+  const copyCode = useCopyCode(bridge, session.signedIn);
   const conversation = useConversation(bridge, assistantId);
   const timerEntries = useTimerEntries(bridge);
   // The id of the `call.start` the server has not yet accepted or refused.
@@ -266,6 +268,8 @@ export function DesktopScreens({
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
+          rowButtons={copyCode.rowButtons}
+          notice={copyCode.notice}
         />
       ) : openKey === "timeline" ? (
         <TimelineScreen entries={entries} widthClass={widthClass} now={now} />

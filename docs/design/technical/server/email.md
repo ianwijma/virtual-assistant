@@ -41,6 +41,88 @@ reader, and it does not mirror a mailbox.
   draws the composed cards. It asks the server for the code of the
   notification (`email.login_code.get`) and writes it to the device's
   clipboard. The code never enters the clipboard history on the server.
+  How it is built:
+  - The notification says only that the email holds a code
+    (`has_login_code`), never the code. The server sets it for a
+    person's own mailbox, and keeps it in the table
+    `notification_login_code_marks`. A household mailbox's "New email"
+    row never has it, and the copy a household device gets has it
+    cleared, so a shared device shows no button.
+  - **When it is known that an email holds a code:** when the email
+    arrives, for a person's own mailbox at the title or summary level.
+    The pattern goes first, then the household model for background work
+    when the pattern finds nothing clear. **There is one check, never
+    repeated:** a model that does not answer within its time limit (30
+    seconds, counted from when its turn comes) means no Copy code. The
+    model takes the emails one by one, in order, never two at the same
+    time. Each notification goes out as soon as its own checks are done,
+    so an email that needs no model does not wait for those that do. The
+    mailboxes are looked at side by side, so a mailbox whose emails need
+    no model is not held back by another mailbox's model work.
+  - **The code is kept with the email.** The code found is stored with
+    the kept email (table `email_login_codes`) before the notification
+    that offers it is sent, so the first touch finds it. A retry of a
+    notification that was not noted as posted uses the saved code and
+    asks no model again. It goes when the email goes, and is never
+    logged. A touch of the button only looks it up: no AI is asked, so
+    background work can never make it wait.
+  - **The shape of a code that can be copied,** for the pattern and for
+    the model alike: letters and digits joined, 4 to 10 characters, and
+    either all digits or at least as many digits as letters. So 482913,
+    G-482913 and 7KX2P9 are codes, and a marketing word such as SAVE-20
+    is not. The summary check below is apart from this.
+  - **The model's answer is checked.** It counts only when it has the
+    shape of a code and stands in the email as one whole word (in its
+    groups or not). Any other answer, "NONE" or "no code" in whatever
+    words, is no code.
+  - **A summary never shows the code.** Right before the notification is
+    made, the very text it shows at the summary level (the AI's summary,
+    or the subject in its place) goes through one check. When the email
+    has a code, or its check did not finish, any word that looks like a
+    code (4 to 8 digits, or 6 to 8 capitals and digits), with its groups
+    joined or each group on its own, hides the text; so does the email's
+    own code in any grouping. When the email has no code, such a word
+    hides it only with code wording in the text. A hidden text becomes
+    "An email with a login code". The model is also told never to repeat
+    a code.
+  - **The pattern takes a code in groups only after explicit code
+    wording,** such as "verification code" or "login code". After a bare
+    "code:" or "code is" the groups may be a date, a sort code or a phone
+    number, so the pattern gives no code and the AI decides.
+  - **Where it shows:** on the email's row in the Overview, as the email
+    card draws it. The card at the top right keeps no buttons (decision
+    601), so it gets no Copy code.
+  - **After a touch** the button shows a tick before the word "Copied"
+    for 1.6 seconds, as long as the copy button of a field shows its
+    tick, then "Copy code" again. A connection that drops, or an answer
+    that does not come within 20 seconds, ends the wait with the app's
+    own words "Cannot reach home right now". A row that goes away while
+    the server answers puts nothing on the clipboard.
+  - **When the code is gone,** for example after the kept period, a red
+    banner above the Overview says for 4 seconds "The code is gone: the
+    email is no longer kept.", as the clipboard launcher tells a failed
+    action. A copy that fails on the device says "Could not put it on the
+    clipboard.", the launcher's own words.
+  - The device writes the code with `clipboard.device_write_secret`. It
+    is marked as a password manager marks its copy
+    (`x-kde-passwordManagerHint`), so the desktop's clipboard managers
+    skip it. This app's own watcher never keeps it: the write notes the
+    text under the same lock as the clipboard, and each read of the
+    watcher says whether the text it read is one the app wrote. Several
+    codes copied in a row all stay out; once the watcher reads other text
+    the notes are let go, so a person's own copy counts as usual. A
+    write that fails leaves the notes as they were. The code enters no
+    history on the device or the server, and is never logged.
+  - **A code written in groups,** such as "4927-8163" or "492 781", is
+    copied as digits only, as a person types it into a code field. Groups
+    that make no code together give no code from the pattern, never half
+    of one.
+  - **At the title level the row shows the subject as it is,** also when
+    the subject holds the code, because the person chose that level.
+  - Built now: the small primary Copy code on the email's row in the
+    Overview. The rest of the email card (Reply, the sheet, Summarise,
+    Ask a question, Open in mail) and the card an assistant composes
+    are drawn by Cards an assistant composes, which uses this button.
 - **The kept period is set per mailbox,** 1 week by default, so a person
   can change it for their own account. The admin page can set the same
   value on all household mailboxes.
@@ -67,11 +149,11 @@ reader, and it does not mirror a mailbox.
   the email is not kept yet, the watch's place stays before it, and the
   next look tries it again. After three failed looks it is kept without
   its text, so a short outage costs no text and one email holds the
-  emails after it back for at most two looks. An answer without any text is a lasting
-  failure: the email is kept at once without its text. An email kept
-  without its text gets the text, under the same email id, when a later
-  fetch has it, for example a search at the mail provider. A search does
-  not keep an email whose text failed for a while.
+  emails after it back for at most two looks. An answer without any text
+  is a lasting failure: the email is kept at once without its text. An
+  email kept without its text gets the text, under the same email id,
+  when a later fetch has it, for example a search at the mail provider. A
+  search does not keep an email whose text failed for a while.
 - **A household mailbox is the household's.** Every person of the
   household may read its emails, copy a code from them and reply to them,
   on their own devices. Its notifications go to the household, routed by
@@ -154,6 +236,12 @@ reader, and it does not mirror a mailbox.
 - **The email text is given to the model as data in the prompt,** with no
   tools, and with limits on time and on the length of the answer. A login
   code the model gives is used only when it appears in the email.
+- **It handles the emails one by one, never at the same time**
+  (decision 1735). The others wait for their turn, in order, and their
+  time limit starts when it comes. An email that needs no model does not
+  wait for those that do. The model set is read when the turn comes, so
+  after the admin clears or changes it no waiting email goes to the old
+  one.
 - The server part is built in New-email notifications: the stored
   setting, the admin messages to set, clear and read it, and its use for
   summaries and login codes. The control on an admin page comes later,

@@ -56,6 +56,12 @@ pub trait SystemClipboard {
     fn write_image(&self, png_bytes: &[u8]) -> Result<(), PortError>;
     /// Put a list of files on the clipboard, as a file manager does when it copies them.
     fn write_files(&self, paths: &[PathBuf]) -> Result<(), PortError>;
+    /// Put a secret text, such as a login code, on the clipboard, marked as a
+    /// password manager marks its copy so no clipboard history keeps it. A
+    /// clipboard that has no such mark, as in tests, writes the plain text.
+    fn write_secret(&self, plain_text: &str) -> Result<(), PortError> {
+        self.write(plain_text, None)
+    }
 }
 
 /// Apply one event of the person's log. Events that are not clipboard events, or
