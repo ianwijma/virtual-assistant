@@ -69,20 +69,43 @@ reader, and it does not mirror a mailbox.
 ### The assistant's email tools
 
 - **`email_read`** reads one kept email into the turn: the one named by
-  its id, or the person's newest when no id is given. It gives from, to,
-  subject, date, text and the number of attachments.
+  its id, or the person's newest when no id is given. The newest is the
+  newest by the email's own date, so an old email a search kept does not
+  become the newest. It gives from, to, subject, date, text and the
+  number of attachments.
 - **`email_search`** searches the person's own mailboxes and the
   household's, so an assistant can answer questions about a person's
   email. It takes query words, and optionally a sender and a date range.
   It searches the kept emails first. Only when nothing is found there does
-  it search the inbox at the mail provider, over IMAP. A kept email it
-  finds comes with its id, so `email_read` reads it whole. An email found
-  at the provider comes with its text in the search result and is not
-  kept (a suggested answer, see the open questions). The search at the
-  provider never changes a read flag, never moves the place the watch has
-  reached, and sends the query words only as quoted IMAP strings. It has
-  limits on time, on the number of emails and on the size of each text.
-- **`email_reply`** replies to one kept email, named by its id. The
+  it search the inbox at the mail provider, over IMAP. Every email it
+  finds comes with its id, so `email_read` reads it whole and
+  `email_reply` can answer it.
+- **The search at the mail provider** looks in the inbox only, as the
+  watch does. It brings back at most the five newest emails that match,
+  each text cut at 8,000 characters in the result, and takes at most 30
+  seconds per mailbox. It never changes a read flag and never moves the
+  place the watch has reached. Query words in plain ASCII go as quoted
+  IMAP strings. Words with other letters, such as é or ü, go in UTF-8:
+  as literals with `CHARSET UTF-8`, and, when the server refuses that and
+  offers `UTF8=ACCEPT`, again after enabling it. A server that refuses
+  both gives the normal outcome "nothing found at the provider", not an
+  error. A word with a control character is not sent at all, so the
+  search is never made wider than asked.
+- **An email the search finds at the mail provider is kept,** for its
+  mailbox's kept period, and is from then on a kept email like any other.
+  The kept period counts from the moment it was found, not from the
+  email's own date (a reading, see "To confirm" in the open questions).
+  It is kept the same way as an email the watch notices: Reply-To,
+  addresses, subject and the number of attachments alike. It makes no
+  notification, now or later, and it does not move the place the watch
+  has reached. An email that is already kept is not kept twice. When the
+  mailbox is replaced while the search runs, nothing is kept and that
+  mailbox's emails are left out of the result.
+- **When the watch later notices an email a search kept,** it is not kept
+  twice: it gets its notification then, as a new email (a suggested
+  answer, see the open questions).
+- **`email_reply`** replies to one kept email, named by its id, also one
+  a search kept. The
   approval reads back the address, subject and text for that email, and
   the same email is used when the reply is sent, so an email that arrives
   while the approval waits cannot change where the reply goes. A reply
@@ -181,20 +204,10 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
-- Is an email that `email_search` finds at the mail provider kept?
-  Suggested answer: no. Its text goes into the turn as the search result
-  only, and stays in the conversation like any email an assistant read;
-  it is not stored with the kept emails and makes no notification.
-- May an assistant reply to an email that `email_search` found at the
-  mail provider?
-  Suggested answer: not in the first release. A reply names a kept email
-  by its id; for an older email the person replies from their own mail
-  application.
-- What does the search at the mail provider look in, and how much does
-  it bring back?
-  Suggested answer: the inbox only, as the watch does; at most the five
-  newest emails that match, each text cut at 8,000 characters, and at
-  most 30 seconds per mailbox. A search with letters outside plain ASCII
-  is not sent to the provider at all, because the IMAP client sends only
-  quoted strings, which hold ASCII, and leaving a word out would make the
-  search wider than asked.
+- Reading: the kept period of an email that `email_search` found at the
+  mail provider counts from the moment it was found, not from the
+  email's own date; otherwise an older email would be removed at once.
+- When the watch later notices an email that a search already kept (it
+  arrived after the watch's last look), does it get a notification?
+  Suggested answer: yes. It is a new email in the inbox, so it gets its
+  notification as any new email does; it is not kept twice.

@@ -198,37 +198,16 @@ impl EmailService {
         uid_validity: u32,
         fetched: Fetched,
     ) -> Result<(), PortError> {
-        let uid = fetched.uid;
-        let Some(mut parsed) = parse_email(&fetched.raw) else {
-            tracing::warn!("cannot read email {uid} of mailbox {}", mailbox.mailbox_id);
-            return Ok(());
-        };
-        if let Some(count) = fetched.attachment_count {
-            parsed.attachment_count = count;
+        let email = email_to_keep(
+            &mailbox.mailbox_id,
+            uid_validity,
+            fetched,
+            Some(new_id()),
+            self.clock.now(),
+        );
+        if let Some(email) = email {
+            self.store.insert_email(&email, generation)?;
         }
-        if fetched.text_missing {
-            parsed.body_text = UNREADABLE_TEXT.to_owned();
-        }
-        self.store.insert_email(
-            &NewEmail {
-                email_id: new_id(),
-                notification_id: new_id(),
-                mailbox_id: mailbox.mailbox_id.clone(),
-                imap_uid: uid,
-                uid_validity,
-                message_id_header: parsed.message_id_header,
-                from_address: parsed.from_address,
-                from_display: parsed.from_display,
-                reply_address: parsed.reply_address,
-                to_addresses: parsed.to_addresses,
-                subject: parsed.subject,
-                sent_at: parsed.sent_at,
-                body_text: parsed.body_text,
-                attachment_count: parsed.attachment_count,
-                received_at: self.clock.now(),
-            },
-            generation,
-        )?;
         Ok(())
     }
 
@@ -574,35 +553,82 @@ where
     Ok(dealt_with)
 }
 
-/// An email found in the inbox by a search. It is not kept.
-pub(super) struct FoundEmail {
-    pub from_address: String,
-    pub to_addresses: String,
-    pub subject: String,
-    pub sent_at: Option<Timestamp>,
-    pub body_text: String,
-    pub attachment_count: u32,
+/// An email as it is kept, from what was fetched: the one way both the watch
+/// and a search make it, so the Reply-To, the addresses, the subject and the
+/// attachment count come out the same. `None` when the email cannot be read.
+fn email_to_keep(
+    mailbox_id: &str,
+    uid_validity: u32,
+    fetched: Fetched,
+    notification_id: Option<String>,
+    received_at: Timestamp,
+) -> Option<NewEmail> {
+    let uid = fetched.uid;
+    let Some(mut parsed) = parse_email(&fetched.raw) else {
+        tracing::warn!("cannot read email {uid} of mailbox {mailbox_id}");
+        return None;
+    };
+    if let Some(count) = fetched.attachment_count {
+        parsed.attachment_count = count;
+    }
+    if fetched.text_missing {
+        parsed.body_text = UNREADABLE_TEXT.to_owned();
+    }
+    Some(NewEmail {
+        email_id: new_id(),
+        notification_id,
+        mailbox_id: mailbox_id.to_owned(),
+        imap_uid: uid,
+        uid_validity,
+        message_id_header: parsed.message_id_header,
+        from_address: parsed.from_address,
+        from_display: parsed.from_display,
+        reply_address: parsed.reply_address,
+        to_addresses: parsed.to_addresses,
+        subject: parsed.subject,
+        sent_at: parsed.sent_at,
+        body_text: parsed.body_text,
+        attachment_count: parsed.attachment_count,
+        received_at,
+    })
 }
 
-/// Search the inbox of a mailbox and fetch the `most` newest emails found.
-/// `criteria` is an IMAP search that the caller made safe: only quoted
-/// strings and fixed words. Like the watch, it reads with `BODY.PEEK`, so no
-/// read flag changes; and it moves nothing in the table.
+/// What a search at the mail provider sends: each line but the last ends with
+/// a literal's length, and the next line starts with the literal. One line
+/// alone is a search in plain ASCII, with quoted strings only.
+pub(super) struct ImapCriteria {
+    pub lines: Vec<String>,
+    /// Whether the criteria hold UTF-8, sent as literals.
+    pub utf8: bool,
+}
+
+/// Search the inbox of a mailbox and fetch the `most` newest emails found, as
+/// they are kept, with no notification. The criteria were made safe by the
+/// caller. Like the watch, it reads with `BODY.PEEK`, so no read flag
+/// changes; and it moves nothing in the table. A server that refuses a search
+/// in UTF-8 gives nothing found.
 pub(super) async fn search_inbox(
     mailbox: &MailboxSettings,
     password: &str,
-    criteria: &str,
+    criteria: &ImapCriteria,
     most: usize,
-) -> Result<Vec<FoundEmail>, PortError> {
+    found_at: Timestamp,
+) -> Result<Vec<NewEmail>, PortError> {
     let mut session = sign_in(mailbox, password).await?;
-    within(session.select("INBOX"))
+    let selected = within(session.select("INBOX"))
         .await?
         .map_err(|_| unavailable(SERVER_ERROR))?;
-    let mut uids: Vec<u32> = within(session.uid_search(criteria))
-        .await?
-        .map_err(|_| unavailable(SERVER_ERROR))?
-        .into_iter()
-        .collect();
+    let uid_validity = selected.uid_validity.unwrap_or(0);
+    let uids = if criteria.utf8 {
+        search_in_utf8(&mut session, &criteria.lines).await?
+    } else {
+        within(session.uid_search(criteria.lines.concat()))
+            .await?
+            .map_err(|_| unavailable(SERVER_ERROR))?
+            .into_iter()
+            .collect()
+    };
+    let mut uids = uids;
     // The newest first.
     uids.sort_unstable_by(|a, b| b.cmp(a));
     uids.truncate(most);
@@ -611,28 +637,87 @@ pub(super) async fn search_inbox(
         let Ok(Some((fetched, go_on))) = fetch_email(&mut session, uid).await else {
             break;
         };
-        if let Some(mut parsed) = parse_email(&fetched.raw) {
-            if let Some(count) = fetched.attachment_count {
-                parsed.attachment_count = count;
-            }
-            if fetched.text_missing {
-                parsed.body_text = UNREADABLE_TEXT.to_owned();
-            }
-            found.push(FoundEmail {
-                from_address: parsed.from_address,
-                to_addresses: parsed.to_addresses,
-                subject: parsed.subject,
-                sent_at: parsed.sent_at,
-                body_text: parsed.body_text,
-                attachment_count: parsed.attachment_count,
-            });
-        }
+        found.extend(email_to_keep(
+            &mailbox.mailbox_id,
+            uid_validity,
+            fetched,
+            None,
+            found_at,
+        ));
         if !go_on {
             break;
         }
     }
     sign_out(session);
     Ok(found)
+}
+
+/// A search with UTF-8 strings: `CHARSET UTF-8` with the strings as literals.
+/// When the server refuses that and accepts UTF-8 (`UTF8=ACCEPT`), it is
+/// enabled and the search sent again without the charset. A server that
+/// refuses both gives nothing found.
+async fn search_in_utf8(
+    session: &mut ImapSession,
+    lines: &[String],
+) -> Result<Vec<u32>, PortError> {
+    if let Some(found) = search_with_literals(session, "CHARSET UTF-8 ", lines).await? {
+        return Ok(found);
+    }
+    let capabilities = within(session.capabilities())
+        .await?
+        .map_err(|_| unavailable(SERVER_ERROR))?;
+    if !capabilities.has_str("UTF8=ACCEPT") {
+        return Ok(Vec::new());
+    }
+    let enabled = within(session.run_command_and_check_ok("ENABLE UTF8=ACCEPT")).await?;
+    if enabled.is_err() {
+        return Ok(Vec::new());
+    }
+    Ok(search_with_literals(session, "", lines)
+        .await?
+        .unwrap_or_default())
+}
+
+/// Send `UID SEARCH` with literals, line by line, waiting for the server's go
+/// ahead before each literal. `None` when the server refused the search.
+async fn search_with_literals(
+    session: &mut ImapSession,
+    prefix: &str,
+    lines: &[String],
+) -> Result<Option<Vec<u32>>, PortError> {
+    use async_imap::imap_proto::{MailboxDatum, Response, Status};
+
+    let Some((first, rest)) = lines.split_first() else {
+        return Ok(Some(Vec::new()));
+    };
+    let tag = within(session.run_command(format!("UID SEARCH {prefix}{first}")))
+        .await?
+        .map_err(|_| unavailable(SERVER_ERROR))?;
+    let mut rest = rest.iter();
+    let mut found = Vec::new();
+    loop {
+        let response = within(session.read_response())
+            .await?
+            .map_err(|_| unavailable(SERVER_ERROR))?
+            .ok_or_else(|| unavailable(SERVER_ERROR))?;
+        match response.parsed() {
+            Response::Continue { .. } => {
+                let Some(line) = rest.next() else {
+                    return Err(unavailable(SERVER_ERROR));
+                };
+                within(session.run_command_untagged(line))
+                    .await?
+                    .map_err(|_| unavailable(SERVER_ERROR))?;
+            }
+            Response::MailboxData(MailboxDatum::Search(uids)) => found.extend(uids),
+            Response::Done {
+                tag: done, status, ..
+            } if done.0 == tag.0 => {
+                return Ok((*status == Status::Ok).then_some(found));
+            }
+            _ => {}
+        }
+    }
 }
 
 fn parse_email(raw: &[u8]) -> Option<ParsedEmail> {

@@ -513,7 +513,7 @@ async fn a_stale_poll_cannot_store_into_a_replaced_mailbox() {
     // A poll that read the old mailbox stores nothing and moves no cursor.
     let email = NewEmail {
         email_id: "email-1".into(),
-        notification_id: "notification-1".into(),
+        notification_id: Some("notification-1".into()),
         mailbox_id: mailbox_id.clone(),
         imap_uid: 5,
         uid_validity: 7,
@@ -631,7 +631,7 @@ fn marked_turn(script: Vec<Vec<heem_core::ports::ai::AiEvent>>) -> MarkedTurn {
         .insert_email(
             &super::store::NewEmail {
                 email_id: "email-1".into(),
-                notification_id: "notification-1".into(),
+                notification_id: Some("notification-1".into()),
                 mailbox_id: "mailbox-1".into(),
                 imap_uid: 1,
                 uid_validity: 1,
@@ -853,6 +853,7 @@ async fn a_search_finds_kept_emails_first_and_asks_the_mail_server_only_when_non
         "Your invoice",
         "Invoice 2026-17 for the \"bike\".",
     );
+    imap.add("Anne <anne@example.com>", "Friday", "Un café à dix heures?");
     let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
     world.service.check_mailbox(&mailbox_id).await.unwrap();
     imap.add("Carol <carol@example.com>", "Lunch tomorrow", "Noon?");
@@ -906,12 +907,21 @@ async fn a_search_finds_kept_emails_first_and_asks_the_mail_server_only_when_non
         imap.text_searches(),
         vec!["TEXT \"invoice\" TEXT \"\\\"bike\"".to_string()]
     );
-    // Nothing was kept, and the watch's place in the inbox did not move.
-    let kept_count: i64 = world
-        .database
-        .with(|connection| connection.query_row("SELECT COUNT(*) FROM emails", [], |r| r.get(0)))
-        .unwrap();
-    assert_eq!(kept_count, 1);
+    // The found email is kept, once, with no notification, and the watch's
+    // place in the inbox did not move.
+    let found_id = at_provider["emails"][0]["email_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let count_emails = || -> i64 {
+        world
+            .database
+            .with(|connection| {
+                connection.query_row("SELECT COUNT(*) FROM emails", [], |r| r.get(0))
+            })
+            .unwrap()
+    };
+    assert_eq!(count_emails(), 2);
     let cursor_after = world
         .service
         .store
@@ -920,6 +930,43 @@ async fn a_search_finds_kept_emails_first_and_asks_the_mail_server_only_when_non
         .unwrap()
         .cursor;
     assert_eq!(cursor_before, cursor_after);
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    assert_eq!(world.bobs_notifications().len(), 1, "only Carol's email");
+    assert_eq!(count_emails(), 2);
+
+    // It is read by its id; the newest email is still the newest by date.
+    let read = tools
+        .iter()
+        .find(|tool| tool.spec().name == "email_read")
+        .unwrap();
+    let invoice = read
+        .call(&ctx, serde_json::json!({ "email_id": found_id }))
+        .await
+        .unwrap();
+    assert_eq!(invoice["subject"], "Your invoice");
+    let newest = read.call(&ctx, serde_json::json!({})).await.unwrap();
+    assert_eq!(newest["subject"], "Lunch tomorrow");
+
+    // A second search finds it among the kept emails.
+    let again = search
+        .call(&ctx, serde_json::json!({ "words": "invoice" }))
+        .await
+        .unwrap();
+    assert_eq!(again["found_in"], "kept emails");
+    assert_eq!(again["emails"][0]["email_id"], found_id.as_str());
+
+    // A word with é goes to the mail server in UTF-8, as a literal.
+    let accented = search
+        .call(&ctx, serde_json::json!({ "words": "café" }))
+        .await
+        .unwrap();
+    assert_eq!(accented["found_in"], "the mailbox at the mail provider");
+    assert_eq!(accented["emails"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        imap.text_searches().last().unwrap(),
+        "CHARSET UTF-8 TEXT \"café\""
+    );
+    assert_eq!(count_emails(), 3);
 }
 
 #[tokio::test]
@@ -976,9 +1023,13 @@ async fn the_household_model_summarises_only_once_the_admin_sets_it() {
         "Noon on Friday?",
     );
     world.service.check_mailbox(&mailbox_id).await.unwrap();
-    assert_eq!(
-        world.bobs_notifications()[0].body,
-        "Carol suggests lunch at noon."
+    // Both notifications have the same time on the test clock: their order is
+    // not fixed.
+    assert!(
+        world
+            .bobs_notifications()
+            .iter()
+            .any(|notification| notification.body == "Carol suggests lunch at noon.")
     );
     let asked = provider.requests();
     assert_eq!(asked.len(), 1);

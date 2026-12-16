@@ -1,4 +1,5 @@
-//! The email tables: the watched mailboxes. `emails` is written by the watch.
+//! The email tables: the watched mailboxes. `emails` is written by the watch,
+//! and by a search that finds an email at the mail provider.
 
 use heem_core::ports::PortError;
 use heem_protocol::email::{
@@ -35,11 +36,12 @@ pub struct StoredMailbox {
     pub cursor: Cursor,
 }
 
-/// A new email, as it is kept.
+/// A new email, as it is kept: noticed by the watch, or found by a search.
 pub struct NewEmail {
     pub email_id: String,
-    /// The id of the notification that will be posted for it.
-    pub notification_id: String,
+    /// The id of the notification that will be posted for it. `None`: found
+    /// by a search, and never notified.
+    pub notification_id: Option<String>,
     pub mailbox_id: String,
     pub imap_uid: u32,
     pub uid_validity: u32,
@@ -293,47 +295,49 @@ impl EmailStore {
 
     /// Keep a new email, when its mailbox still has the generation the watch
     /// read. Returns false when its number was already kept, or the mailbox
-    /// was replaced: nothing was stored.
+    /// was replaced: nothing was stored. When a search kept the email first,
+    /// the watch gives it its notification.
     pub fn insert_email(&self, email: &NewEmail, generation: i64) -> Result<bool, PortError> {
+        self.db
+            .with(|connection| insert_email_on(connection, email, generation))
+    }
+
+    /// Keep an email a search found, when its mailbox still has the generation
+    /// the search read. It gets no notification. Returns the id of the kept
+    /// email: this one, or the one kept before with the same number. `None`
+    /// when the mailbox was replaced: nothing was stored.
+    pub fn keep_found_email(
+        &self,
+        email: &NewEmail,
+        generation: i64,
+    ) -> Result<Option<String>, PortError> {
         self.db.with(|connection| {
-            // One statement: the generation is checked and the email stored
-            // under the same lock of the database.
-            let inserted = connection.execute(
-                "INSERT OR IGNORE INTO emails (email_id, mailbox_id, imap_uid, uid_validity, \
-                 message_id_header, from_address, from_display, reply_address, to_addresses, \
-                 subject, sent_at, body_text, attachment_count, received_at, notification_id) \
-                 SELECT ?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11, ?16 \
-                 WHERE EXISTS (SELECT 1 FROM email_mailboxes \
-                               WHERE mailbox_id = ?2 AND generation = ?15)",
-                params![
-                    email.email_id,
-                    email.mailbox_id,
-                    email.imap_uid,
-                    email.message_id_header,
-                    email.from_address,
-                    email.to_addresses,
-                    email.subject,
-                    email.sent_at.map(|at| at.0),
-                    email.body_text,
-                    email.attachment_count,
-                    email.received_at.0,
-                    email.uid_validity,
-                    email.from_display,
-                    email.reply_address,
-                    generation,
-                    email.notification_id,
-                ],
-            )?;
-            Ok(inserted > 0)
+            insert_email_on(connection, email, generation)?;
+            connection
+                .query_row(
+                    "SELECT e.email_id FROM emails e \
+                     JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
+                     WHERE e.mailbox_id = ?1 AND e.uid_validity = ?2 AND e.imap_uid = ?3 \
+                     AND m.generation = ?4",
+                    params![
+                        email.mailbox_id,
+                        email.uid_validity,
+                        email.imap_uid,
+                        generation
+                    ],
+                    |row| row.get(0),
+                )
+                .optional()
         })
     }
 
-    /// The emails of a mailbox whose notification was not saved yet, oldest first.
+    /// The emails of a mailbox whose notification was not saved yet, oldest
+    /// first. An email a search found has no notification and is not here.
     pub fn unnotified_emails(&self, mailbox_id: &str) -> Result<Vec<UnnotifiedEmail>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
                 "SELECT email_id, notification_id, from_display, subject, body_text FROM emails \
-                 WHERE mailbox_id = ?1 AND notified_at IS NULL \
+                 WHERE mailbox_id = ?1 AND notification_id IS NOT NULL AND notified_at IS NULL \
                  ORDER BY received_at, imap_uid",
             )?;
             statement
@@ -426,8 +430,9 @@ impl EmailStore {
     }
 
     /// An email of a person's mailboxes to read: the one with this id, or the
-    /// newest when no id is given. `None` when there is none, or when the email
-    /// is in someone else's mailbox.
+    /// newest by its own date when no id is given, so an old email a search
+    /// kept is not taken for the newest. `None` when there is none, or when
+    /// the email is in someone else's mailbox.
     pub fn email_to_read(
         &self,
         person: &PersonId,
@@ -441,7 +446,8 @@ impl EmailStore {
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                      WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL) \
                      AND (?2 IS NULL OR e.email_id = ?2) \
-                     ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT 1",
+                     ORDER BY COALESCE(e.sent_at, e.received_at) DESC, e.received_at DESC, \
+                     e.imap_uid DESC LIMIT 1",
                     params![person.0, email_id],
                     |row| {
                         Ok(EmailToRead {
@@ -505,7 +511,8 @@ impl EmailStore {
             ));
         }
         sql.push_str(&format!(
-            " ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT {most}"
+            " ORDER BY COALESCE(e.sent_at, e.received_at) DESC, e.received_at DESC, \
+             e.imap_uid DESC LIMIT {most}"
         ));
         self.db.with(|connection| {
             let mut statement = connection.prepare(&sql)?;
@@ -648,15 +655,59 @@ impl EmailStore {
     }
 }
 
+/// Keep an email, when its mailbox still has `generation`. One statement: the
+/// generation is checked and the email stored under the same lock of the
+/// database. An email with the same number is kept once: when the one kept
+/// has no notification (a search found it) and this one has (the watch
+/// noticed it), it gets this notification. Returns whether a row changed.
+fn insert_email_on(
+    connection: &rusqlite::Connection,
+    email: &NewEmail,
+    generation: i64,
+) -> rusqlite::Result<bool> {
+    let changed = connection.execute(
+        "INSERT INTO emails (email_id, mailbox_id, imap_uid, uid_validity, \
+         message_id_header, from_address, from_display, reply_address, to_addresses, \
+         subject, sent_at, body_text, attachment_count, received_at, notification_id) \
+         SELECT ?1, ?2, ?3, ?12, ?4, ?5, ?13, ?14, ?6, ?7, ?8, ?9, ?10, ?11, ?16 \
+         WHERE EXISTS (SELECT 1 FROM email_mailboxes \
+                       WHERE mailbox_id = ?2 AND generation = ?15) \
+         ON CONFLICT (mailbox_id, uid_validity, imap_uid) DO UPDATE SET \
+         notification_id = excluded.notification_id \
+         WHERE emails.notification_id IS NULL AND excluded.notification_id IS NOT NULL",
+        params![
+            email.email_id,
+            email.mailbox_id,
+            email.imap_uid,
+            email.message_id_header,
+            email.from_address,
+            email.to_addresses,
+            email.subject,
+            email.sent_at.map(|at| at.0),
+            email.body_text,
+            email.attachment_count,
+            email.received_at.0,
+            email.uid_validity,
+            email.from_display,
+            email.reply_address,
+            generation,
+            email.notification_id,
+        ],
+    )?;
+    Ok(changed > 0)
+}
+
 /// The notification ids of the emails about to be deleted. `which_emails` is a
-/// condition on `emails` with one parameter, `?1`.
+/// condition on `emails` with one parameter, `?1`. An email a search found
+/// has none.
 fn notifications_of_emails(
     connection: &rusqlite::Connection,
     which_emails: &str,
     parameter: impl rusqlite::ToSql,
 ) -> rusqlite::Result<Vec<String>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT notification_id FROM emails WHERE {which_emails}"
+        "SELECT notification_id FROM emails \
+         WHERE ({which_emails}) AND notification_id IS NOT NULL"
     ))?;
     statement
         .query_map([parameter], |row| row.get(0))?

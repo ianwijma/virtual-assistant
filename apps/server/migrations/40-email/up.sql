@@ -1,4 +1,5 @@
--- Email: the mailboxes the server watches, and the new emails it noticed.
+-- Email: the mailboxes the server watches, and the emails it keeps: the new
+-- ones it noticed, and the ones a search found at the mail provider.
 -- The app password is not here. It is in the vault.
 
 CREATE TABLE email_mailboxes (
@@ -61,11 +62,13 @@ CREATE TABLE emails (
     -- Only the plain text is kept.
     body_text TEXT NOT NULL,
     attachment_count INTEGER NOT NULL,
-    -- When the server noticed it, in milliseconds since 1970.
+    -- When the server noticed it, or a search found it, in milliseconds since
+    -- 1970. The kept period counts from here.
     received_at INTEGER NOT NULL,
-    -- The id of the notification for it, made when the email is kept. Posting
-    -- it again with this id changes nothing.
-    notification_id TEXT NOT NULL,
+    -- The id of the notification for it, made when the watch keeps the email.
+    -- Posting it again with this id changes nothing. Null: a search found the
+    -- email at the mail provider, and it is never notified.
+    notification_id TEXT,
     -- When that notification was saved, in milliseconds since 1970. Null until
     -- it is: the watch posts it again on its next look.
     notified_at INTEGER,

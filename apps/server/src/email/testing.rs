@@ -49,13 +49,15 @@ impl FakeImap {
         Self { port, inbox }
     }
 
-    /// Put an email in the inbox. Returns its number.
+    /// Put an email in the inbox. Returns its number. Each email is sent a
+    /// day after the one before it.
     pub fn add(&self, from: &str, subject: &str, body: &str) -> u32 {
         let mut inbox = self.inbox.lock().unwrap();
         let uid = inbox.emails.last().map_or(1, |(uid, _)| uid + 1);
+        let day = uid.min(28);
         let text = format!(
             "From: {from}\r\nTo: bob@example.com\r\nSubject: {subject}\r\n\
-             Message-ID: <{uid}@example.com>\r\nDate: Mon, 14 Dec 2026 10:00:00 +0000\r\n\
+             Message-ID: <{uid}@example.com>\r\nDate: {day} Dec 2026 10:00:00 +0000\r\n\
              \r\n{body}\r\n"
         );
         inbox.emails.push((uid, text));
@@ -74,7 +76,20 @@ async fn serve(stream: TcpStream, inbox: Arc<Mutex<Inbox>>) {
     if write.write_all(b"* OK fake imap ready\r\n").await.is_err() {
         return;
     }
-    while let Ok(Some(line)) = lines.next_line().await {
+    while let Ok(Some(mut line)) = lines.next_line().await {
+        // A line that ends with a literal's length: say go ahead, and take
+        // the literal from the next line as a quoted string.
+        while let Some(length) = literal_length(&line) {
+            if write.write_all(b"+ go ahead\r\n").await.is_err() {
+                return;
+            }
+            let Ok(Some(next)) = lines.next_line().await else {
+                return;
+            };
+            let (literal, rest) = next.split_at(length.min(next.len()));
+            let start = line.rfind('{').unwrap_or(line.len());
+            line = format!("{}\"{literal}\"{rest}", &line[..start]);
+        }
         let mut words = line.splitn(3, ' ');
         let tag = words.next().unwrap_or_default().to_owned();
         let command = words.next().unwrap_or_default().to_ascii_uppercase();
@@ -96,6 +111,12 @@ async fn serve(stream: TcpStream, inbox: Arc<Mutex<Inbox>>) {
             return;
         }
     }
+}
+
+/// The length of the literal a line ends with, as in `TEXT {6}`.
+fn literal_length(line: &str) -> Option<usize> {
+    let open = line.rfind('{')?;
+    line[open + 1..].strip_suffix('}')?.parse().ok()
 }
 
 fn select(tag: &str, inbox: &Mutex<Inbox>) -> String {
