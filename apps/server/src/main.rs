@@ -3,6 +3,9 @@
 use std::path::PathBuf;
 
 use heem_server::{ServerConfig, start};
+use tracing_subscriber::filter::{LevelFilter, Targets};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 /// The data folder when none is given.
 const DEFAULT_DATA_DIR: &str = "/var/lib/heem";
@@ -50,7 +53,16 @@ fn read_config(
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt().init();
+    // The IMAP client traces the raw lines it sends and reads, a sign-in and
+    // whole emails included: those lines are never written, at any level.
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .with(
+            Targets::new()
+                .with_default(LevelFilter::INFO)
+                .with_target("async_imap", LevelFilter::OFF),
+        )
+        .init();
     let config = match read_config(
         std::env::args().skip(1),
         std::env::var("HEEM_DATA_DIR").ok(),
