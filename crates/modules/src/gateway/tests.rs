@@ -180,7 +180,8 @@ fn a_tool_that_needs_an_approval_waits_for_it() {
         outcome,
         ToolOutcome::NeedsApproval {
             kind: ApprovalKind::Personal,
-            touches_admin_matters: true
+            touches_admin_matters: true,
+            arguments: call.args.clone(),
         }
     );
     assert_eq!(outcome.for_model(), json!({ "approval": "asked" }));

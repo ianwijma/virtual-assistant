@@ -581,6 +581,7 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
             tool_name: "test.water_plants".to_string(),
             arguments: json!({ "plant": "fern" }),
             tool_description: Some("Water the plants.".to_string()),
+            asking_assistant_name: "Heem".to_string(),
         })
     );
     // The tool has no read-back: the text has the values as plain lines, no JSON.
@@ -631,6 +632,7 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
                 tool_name: "test.water_plants".to_string(),
                 arguments: json!({ "plant": "fern" }),
                 tool_description: Some("Water the plants.".to_string()),
+                asking_assistant_name: "Heem".to_string(),
             }),
         },
         settlement: Settlement::Approved,

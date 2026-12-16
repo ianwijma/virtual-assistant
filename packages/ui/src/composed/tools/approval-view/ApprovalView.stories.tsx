@@ -81,7 +81,8 @@ export const LongText: Story = {
 
 /**
  * Values that could mislead: an empty value, the word "Empty" as text, a
- * hidden character, and two names that read the same.
+ * text with a hidden character and its warning line, and two names that
+ * read the same.
  */
 export const MisleadingValues: Story = {
   render: () => (

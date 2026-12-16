@@ -539,13 +539,19 @@ impl Conversations {
                     ToolOutcome::NeedsApproval {
                         kind,
                         touches_admin_matters,
+                        arguments,
                     } => {
+                        // The approval shows, and runs, the checked arguments.
+                        let call = ToolCall {
+                            args: arguments.clone(),
+                            ..running_call.call.clone()
+                        };
                         let asked = self
                             .ask_approval(
                                 from,
                                 assistant,
                                 conversation,
-                                &running_call.call,
+                                &call,
                                 *kind,
                                 *touches_admin_matters,
                             )
@@ -648,6 +654,7 @@ impl Conversations {
                 tool_name: call.name.clone(),
                 arguments: call.args.clone(),
                 tool_description,
+                asking_assistant_name: assistant.name.clone(),
             }),
         };
         asker

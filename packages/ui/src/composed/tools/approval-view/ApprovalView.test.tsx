@@ -38,7 +38,7 @@ describe("ApprovalView", () => {
     expect(html).not.toContain("{");
   });
 
-  it("draws an empty value unlike the text Empty, and shows hidden characters", () => {
+  it("draws an empty value unlike the text Empty, and warns of hidden characters", () => {
     const html = renderToStaticMarkup(
       <ApprovalView
         assistantName="Juno"
@@ -55,11 +55,21 @@ describe("ApprovalView", () => {
             label_is_exact_name: false,
             values: [text("Empty"), text("pay​roll")],
           },
+          {
+            label: "Body",
+            label_is_exact_name: false,
+            values: [text("می‌روم 👩‍💻")],
+          },
         ]}
       />,
     );
     expect(html.match(/data-placeholder/g)).toHaveLength(1);
-    expect(html).toContain(">U+200B<");
+    // The text looks normal, with one warning line under it.
+    expect(html).toContain(">payroll<");
     expect(html).not.toContain("​");
+    expect(html.match(/data-hidden-characters/g)).toHaveLength(1);
+    expect(html).toContain("This text holds hidden characters.");
+    // Ordinary joiners stay, without a warning.
+    expect(html).toContain("می‌روم 👩‍💻");
   });
 });

@@ -6,6 +6,11 @@
 -- from tool_arguments_json, so they are not kept here.
 ALTER TABLE approval_waiting_tool_calls ADD COLUMN tool_description TEXT;
 
+-- The name of the assistant that asked, as it was when it asked: the head
+-- line "Juno asks" stays the same when the item is posted after a restart,
+-- or the assistant is renamed. SQLite needs the default to add the column.
+ALTER TABLE approval_waiting_tool_calls ADD COLUMN asking_assistant_name TEXT NOT NULL DEFAULT '';
+
 -- The view an approval item shows, kept with the item so it survives a restart.
 CREATE TABLE notification_approval_views (
     notification_id TEXT PRIMARY KEY REFERENCES notifications (notification_id) ON DELETE CASCADE,

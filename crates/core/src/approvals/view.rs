@@ -5,8 +5,9 @@
 //!
 //! Nothing may make two different calls look the same. A word for a value
 //! without text ("Empty", "Not given") is marked as such, apart from a text
-//! that reads the same; invisible and direction-changing characters are made
-//! visible; and two names that read the same show their exact names.
+//! that reads the same; a text with invisible or direction-changing
+//! characters gets a warning line; and two names that read the same show
+//! their exact names.
 
 use std::collections::HashMap;
 
@@ -16,6 +17,13 @@ use heem_protocol::notifications::{
 use serde_json::Value;
 
 use super::request::WaitingToolCall;
+
+/// The line under a value whose text, or whose row's name, holds hidden
+/// characters. The text itself is shown without them.
+pub const HIDDEN_CHARACTERS_WARNING: &str = "This text holds hidden characters.";
+
+/// The head line's name when the asking assistant's name is not known.
+const UNKNOWN_ASSISTANT: &str = "The assistant";
 
 /// Joins the names of a nested value, as in "Address · City".
 const NAME_JOIN: &str = " · ";
@@ -29,9 +37,14 @@ const YES: &str = "Yes";
 const NO: &str = "No";
 const PLACEHOLDER_WORDS: [&str; 6] = [NOT_GIVEN, EMPTY, ONLY_SPACES, NONE, YES, NO];
 
-/// The view of a waiting call, when its tool has no read-back of its own.
-pub fn approval_view(call: &WaitingToolCall, assistant_name: &str) -> Option<ApprovalView> {
+/// The view of a waiting call, when its tool has no read-back of its own,
+/// under the name the assistant had when it asked.
+pub fn approval_view(call: &WaitingToolCall) -> Option<ApprovalView> {
     let description = call.tool_description.as_ref()?;
+    let assistant_name = match call.asking_assistant_name.trim() {
+        "" => UNKNOWN_ASSISTANT,
+        name => name,
+    };
     Some(ApprovalView {
         assistant_name: assistant_name.to_owned(),
         tool_name: call.tool_name.clone(),
@@ -47,14 +60,17 @@ pub fn approval_view(call: &WaitingToolCall, assistant_name: &str) -> Option<App
 /// a list that holds objects or lists gives rows numbered from 1, as in
 /// "Items 2 · Name". When two labels would read the same, apart from case and
 /// invisible characters, those rows show their exact names, as in
-/// "person" and "Person".
+/// "person" and "Person". An exact name is the path of names: a name with
+/// anything but letters, digits, `_` and `-` is in quotes, a nested name
+/// follows a dot and a place in a list is in brackets, as in
+/// `address.city`, `"address.city"` and `items[2]`.
 pub fn approval_rows(arguments: &Value) -> Vec<ApprovalViewRow> {
     let mut found = Vec::new();
     match arguments {
         Value::Null => {}
         Value::Object(values) => {
             for (name, value) in values {
-                push_rows(&mut found, readable_label(name), name.clone(), value);
+                push_rows(&mut found, readable_label(name), exact_name(name), value);
             }
         }
         other => push_rows(&mut found, "Value".to_owned(), "value".to_owned(), other),
@@ -80,24 +96,58 @@ pub fn approval_rows(arguments: &Value) -> Vec<ApprovalViewRow> {
 /// where the view is not drawn.
 ///
 /// A placeholder word is in brackets, "Query: (Empty)", and a text that could
-/// be taken for one, or that starts or ends with a space, is in quotes:
-/// `Query: "Empty"`. Hidden characters are named, as in "⟨U+200B⟩". The
-/// second line of a value, and every further value of a list, starts with two
-/// spaces, so no text in a value can pass for a row of its own.
+/// be taken for one, or that starts or ends with a space, says so in words:
+/// `Query: the text "Empty"`. Hidden characters are left out, and the row
+/// ends with the line "This text holds hidden characters.". The second line
+/// of a value, and every further value of a list, starts with two spaces, so
+/// no text in a value can pass for a row of its own.
 pub fn plain_lines(rows: &[ApprovalViewRow]) -> String {
     rows.iter()
         .map(|row| {
-            let values = row
+            let mut values = row
                 .values
                 .iter()
                 .map(plain_value_text)
                 .collect::<Vec<_>>()
-                .join("\n")
-                .replace('\n', "\n  ");
-            format!("{}: {values}", visible_text(&row.label, true))
+                .join("\n");
+            if row_holds_hidden_characters(row) {
+                values = format!("{values}\n{HIDDEN_CHARACTERS_WARNING}");
+            }
+            let values = values.replace('\n', "\n  ");
+            format!("{}: {values}", shown_text(&row.label, true))
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Whether the row's name or one of its text values holds hidden characters.
+pub fn row_holds_hidden_characters(row: &ApprovalViewRow) -> bool {
+    holds_hidden_characters(&row.label, true)
+        || row.values.iter().any(|value| {
+            value.value_kind == ApprovalValueKind::Text
+                && holds_hidden_characters(&value.value_text, false)
+        })
+}
+
+/// Whether the text holds a character that [`is_hidden_character`] names,
+/// apart from an ordinary joiner.
+pub fn holds_hidden_characters(text: &str, in_name: bool) -> bool {
+    shown_text(text, in_name).len() != text.len()
+}
+
+/// The text without its hidden characters. An ordinary joiner stays: a zero
+/// width joiner or non-joiner between two emoji, or between two letters of a
+/// script that needs it, such as Arabic, Persian or the Indic scripts.
+pub fn shown_text(text: &str, in_name: bool) -> String {
+    let characters: Vec<char> = text.chars().collect();
+    characters
+        .iter()
+        .enumerate()
+        .filter(|(index, character)| {
+            !is_hidden_character(**character, in_name) || is_ordinary_joiner(&characters, *index)
+        })
+        .map(|(_, character)| *character)
+        .collect()
 }
 
 /// An argument's name as words: "send_at" and "sendAt" become "Send at".
@@ -131,8 +181,8 @@ pub fn readable_label(name: &str) -> String {
 }
 
 /// Whether a character is invisible or changes the direction of the text
-/// around it. Such a character is shown by its code, as in "U+200B". A line
-/// break is one too in a name, but a value keeps its line breaks.
+/// around it. Such a character is left out of the text and gives the warning
+/// line. A line break is one too in a name, but a value keeps its line breaks.
 pub fn is_hidden_character(character: char, in_name: bool) -> bool {
     if character == '\n' {
         return in_name;
@@ -159,6 +209,49 @@ pub fn is_hidden_character(character: char, in_name: bool) -> bool {
         )
 }
 
+/// Whether the character at `index` is a zero width joiner or non-joiner
+/// between two characters that join: emoji, or letters of a joining script.
+fn is_ordinary_joiner(characters: &[char], index: usize) -> bool {
+    let joins = |character: Option<&char>| {
+        character.is_some_and(|character| {
+            matches!(
+                u32::from(*character),
+                // Arabic, Persian, Syriac and their forms.
+                0x0600..=0x074F
+                    | 0x0750..=0x077F
+                    | 0x08A0..=0x08FF
+                    | 0xFB50..=0xFDFF
+                    | 0xFE70..=0xFEFC
+                    // The Indic scripts, Devanagari to Sinhala.
+                    | 0x0900..=0x0DFF
+                    // Emoji, their symbols and the emoji presentation selector.
+                    | 0x2600..=0x27BF
+                    | 0xFE0F
+                    | 0x1F000..=0x1FAFF
+            )
+        })
+    };
+    matches!(characters[index], '\u{200C}' | '\u{200D}')
+        && index > 0
+        && joins(characters.get(index - 1))
+        && joins(characters.get(index + 1))
+}
+
+/// An argument's exact name as a part of a path: in quotes when it holds
+/// anything but letters, digits, `_` and `-`, so a dot in a name never reads
+/// as a nested name.
+fn exact_name(name: &str) -> String {
+    let plain = !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_alphanumeric() || matches!(character, '_' | '-'));
+    if plain {
+        name.to_owned()
+    } else {
+        Value::String(name.to_owned()).to_string()
+    }
+}
+
 /// A row before the labels are checked for names that read the same.
 struct FoundRow {
     readable: String,
@@ -173,7 +266,7 @@ fn push_rows(rows: &mut Vec<FoundRow>, readable: String, exact: String, value: &
                 push_rows(
                     rows,
                     format!("{readable}{NAME_JOIN}{}", readable_label(name)),
-                    format!("{exact}.{name}"),
+                    format!("{exact}.{}", exact_name(name)),
                     inner,
                 );
             }
@@ -246,35 +339,22 @@ fn plain_value_text(value: &ApprovalViewValue) -> String {
     match value.value_kind {
         ApprovalValueKind::Placeholder => format!("({})", value.value_text),
         ApprovalValueKind::Text => {
-            let text = &value.value_text;
-            let trimmed = text.trim();
+            let shown = shown_text(&value.value_text, false);
+            let trimmed = shown.trim();
             let mistakable = PLACEHOLDER_WORDS
                 .iter()
                 .any(|word| word.eq_ignore_ascii_case(trimmed))
-                || trimmed != text
-                || text.starts_with(['(', '"'])
-                || text.contains('⟨');
-            let visible = visible_text(text, false);
+                || trimmed != shown
+                || shown.is_empty()
+                || shown.starts_with(['(', '"'])
+                || shown.starts_with("the text ");
             if mistakable {
-                format!("\"{}\"", visible.replace('"', "\\\""))
+                format!("the text \"{}\"", shown.replace('"', "\\\""))
             } else {
-                visible
+                shown
             }
         }
     }
-}
-
-/// The text with every hidden character named, as in "⟨U+200B⟩".
-fn visible_text(text: &str, in_name: bool) -> String {
-    let mut visible = String::with_capacity(text.len());
-    for character in text.chars() {
-        if is_hidden_character(character, in_name) {
-            visible.push_str(&format!("⟨U+{:04X}⟩", u32::from(character)));
-        } else {
-            visible.push(character);
-        }
-    }
-    visible
 }
 
 #[cfg(test)]
@@ -341,10 +421,28 @@ mod tests {
         let word = approval_rows(&json!({ "query": "Empty" }));
         assert_ne!(empty, word);
         assert_eq!(plain_lines(&empty), "Query: (Empty)");
-        assert_eq!(plain_lines(&word), "Query: \"Empty\"");
-        // A zero-width space and a direction override are named.
+        assert_eq!(plain_lines(&word), "Query: the text \"Empty\"");
+        // A zero-width space and a direction override give a warning line.
         let hidden = approval_rows(&json!({ "query": "pay\u{200B}roll\u{202E}" }));
-        assert_eq!(plain_lines(&hidden), "Query: pay⟨U+200B⟩roll⟨U+202E⟩");
+        assert_eq!(
+            plain_lines(&hidden),
+            format!("Query: payroll\n  {HIDDEN_CHARACTERS_WARNING}")
+        );
+        // Ordinary joiners in Persian and in an emoji give none.
+        let joined = approval_rows(&json!({ "body": "می\u{200C}روم 👩\u{200D}💻" }));
+        assert_eq!(plain_lines(&joined), "Body: می\u{200C}روم 👩\u{200D}💻");
+        // A nested name and a name that reads the same show different exact names.
+        let paths = approval_rows(&json!({
+            "address": { "city": "Utrecht" },
+            "address · city": "Delft",
+        }));
+        assert_eq!(
+            paths
+                .iter()
+                .map(|row| row.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["address.city", "\"address · city\""]
+        );
         // Two names that read the same show their exact names.
         let names = approval_rows(&json!({ "person": "Alex", "Person": "Sam" }));
         assert_eq!(

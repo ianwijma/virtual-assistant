@@ -63,7 +63,8 @@ pub struct SqliteApprovalStore {
 const SELECT_APPROVALS: &str = "SELECT a.approval_id, a.approval_kind, a.approval_form, \
      a.for_person_id, a.asked_by_assistant_id, a.origin, a.conversation_id, \
      a.asked_on_device_id, a.prompt_text, a.asked_at, a.answer_needed_by, \
-     w.call_id, w.tool_name, w.tool_arguments_json, w.tool_description \
+     w.call_id, w.tool_name, w.tool_arguments_json, w.tool_description, \
+     w.asking_assistant_name \
      FROM approvals a \
      LEFT JOIN approval_waiting_tool_calls w ON w.approval_id = a.approval_id \
      LEFT JOIN approval_settlements s ON s.approval_id = a.approval_id";
@@ -117,14 +118,16 @@ impl SqliteApprovalStore {
             if let Some(call) = &request.waiting_tool_call {
                 transaction.execute(
                     "INSERT INTO approval_waiting_tool_calls \
-                     (approval_id, call_id, tool_name, tool_arguments_json, tool_description) \
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                     (approval_id, call_id, tool_name, tool_arguments_json, tool_description, \
+                     asking_assistant_name) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         approval_id,
                         call.call_id,
                         call.tool_name,
                         call.arguments.to_string(),
                         call.tool_description,
+                        call.asking_assistant_name,
                     ],
                 )?;
             }
@@ -446,6 +449,7 @@ fn read_approval(row: &Row<'_>) -> rusqlite::Result<StoredApproval> {
                 rusqlite::Error::FromSqlConversionFailure(13, Type::Text, Box::new(error))
             })?,
             tool_description: row.get(14)?,
+            asking_assistant_name: row.get(15)?,
         }),
         _ => None,
     };

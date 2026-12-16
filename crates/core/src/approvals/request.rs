@@ -30,6 +30,9 @@ pub struct WaitingToolCall {
     /// What the tool does, the heading of the approval's view. `None` when
     /// the tool reads the call back itself: then the prompt text says it all.
     pub tool_description: Option<String>,
+    /// The name of the assistant that asked, as it was when it asked. Empty
+    /// when it is not known: the view then says "The assistant asks".
+    pub asking_assistant_name: String,
 }
 
 /// A request for an approval, or a question, from an assistant.

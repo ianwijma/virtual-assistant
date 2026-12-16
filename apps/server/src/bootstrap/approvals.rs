@@ -24,7 +24,6 @@ use crate::approvals::reminders::{
     APPROVAL_REMINDER_AFTER_ANSWERS_SETTING, APPROVAL_REMINDER_ON_SILENCE_SETTING,
     ReminderCounterStore, reminder_sentence,
 };
-use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::conversation::{ApprovalAsker, ReminderHook, ReplySink, TurnOrigin};
 use crate::db::Database;
@@ -38,23 +37,15 @@ pub struct NotificationApprovalItems {
     db: Database,
     notifications: Arc<NotificationService>,
     identity: Identity,
-    assistants: Arc<AssistantStore>,
 }
 
 impl NotificationApprovalItems {
-    /// Items over the notification service. The identity tells who the admins
-    /// are; the assistants give the name of the one that asks.
-    pub fn new(
-        db: Database,
-        notifications: Arc<NotificationService>,
-        identity: Identity,
-        assistants: Arc<AssistantStore>,
-    ) -> Self {
+    /// Items over the notification service. The identity tells who the admins are.
+    pub fn new(db: Database, notifications: Arc<NotificationService>, identity: Identity) -> Self {
         Self {
             db,
             notifications,
             identity,
-            assistants,
         }
     }
 
@@ -108,18 +99,9 @@ impl ApprovalItems for NotificationApprovalItems {
             ApprovalForm::Approval => NotificationKind::Approval,
             ApprovalForm::Question => NotificationKind::Question,
         };
-        // A tool without a read-back of its own: the rows of its call.
-        let view = match &request.waiting_tool_call {
-            Some(call) if call.tool_description.is_some() => {
-                let assistant_name = self
-                    .assistants
-                    .get(&request.asked_by_assistant)?
-                    .map(|assistant| assistant.name)
-                    .unwrap_or_default();
-                approval_view(call, &assistant_name)
-            }
-            _ => None,
-        };
+        // A tool without a read-back of its own: the rows of its call, under
+        // the name the assistant had when it asked.
+        let view = request.waiting_tool_call.as_ref().and_then(approval_view);
         if request.kind == ApprovalKind::Admin {
             // An admin matter goes to every admin, following the routing, and
             // never to a household device. The first answer settles all of them.

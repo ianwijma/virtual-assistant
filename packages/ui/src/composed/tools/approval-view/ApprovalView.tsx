@@ -1,4 +1,4 @@
-import { Sparkle } from "@heem/assets/icons";
+import { Sparkle, Warning } from "@heem/assets/icons";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../core/button/Button";
 import { cx } from "../../../core/shared/hooks";
@@ -42,8 +42,9 @@ export type ApprovalViewProps = {
  * after four lines with "Show more". Design A, "Label and value rows".
  *
  * Two calls that differ never look the same: a placeholder word is muted and
- * slanted, an invisible or direction-changing character shows as its code,
- * and each value keeps its own direction.
+ * slanted, a text with invisible or direction-changing characters is shown
+ * without them and gets the line "This text holds hidden characters." under
+ * its value, and each value keeps its own direction.
  */
 export function ApprovalView({
   assistantName,
@@ -59,7 +60,7 @@ export function ApprovalView({
       <div className="flex flex-col gap-1">
         <div className="type-body-strong flex items-center gap-2 text-text [&>svg]:size-icon-sm!">
           <Sparkle aria-hidden />
-          <span>{assistantName} asks</span>
+          <span>{assistantName.trim() || "The assistant"} asks</span>
         </div>
         <h2 className="type-heading m-0 text-text">{description}</h2>
       </div>
@@ -82,11 +83,12 @@ export function ApprovalView({
                     : "uppercase tracking-[0.04em]!",
                 )}
               >
-                <bdi>
-                  <VisibleText text={row.label} inName />
-                </bdi>
+                <bdi>{shownText(row.label, true)}</bdi>
               </dt>
-              <ApprovalValues values={row.values} />
+              <ApprovalValues
+                values={row.values}
+                holdsHidden={rowHoldsHiddenCharacters(row)}
+              />
             </div>
           ))}
         </dl>
@@ -107,8 +109,17 @@ export function ApprovalView({
   );
 }
 
-/** The values of a row, one per line, cut after four lines with "Show more". */
-function ApprovalValues({ values }: { values: readonly ApprovalValue[] }) {
+/**
+ * The values of a row, one per line, cut after four lines with "Show more",
+ * and the warning line when the row holds hidden characters.
+ */
+function ApprovalValues({
+  values,
+  holdsHidden,
+}: {
+  values: readonly ApprovalValue[];
+  holdsHidden: boolean;
+}) {
   const text = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
@@ -138,9 +149,7 @@ function ApprovalValues({ values }: { values: readonly ApprovalValue[] }) {
                 {value.value_text}
               </span>
             ) : (
-              <bdi>
-                <VisibleText text={value.value_text} />
-              </bdi>
+              <bdi>{shownText(value.value_text, false)}</bdi>
             )}
           </Fragment>
         ))}
@@ -154,52 +163,73 @@ function ApprovalValues({ values }: { values: readonly ApprovalValue[] }) {
           {open ? "Show less" : "Show more"}
         </button>
       ) : null}
+      {holdsHidden ? (
+        <p
+          data-hidden-characters
+          className="m-0 flex items-start gap-2 type-label text-text [font-weight:600]!"
+        >
+          <Warning
+            aria-hidden
+            className="mt-[1px] size-icon-sm flex-none text-warning"
+          />
+          <span>This text holds hidden characters.</span>
+        </p>
+      ) : null}
     </dd>
   );
 }
 
-/**
- * Text with every invisible or direction-changing character shown as a small
- * mark with its code, "U+200B". The same characters as the server's
- * `is_hidden_character`. A value keeps its line breaks; a name does not.
- */
-function VisibleText({
-  text,
-  inName = false,
-}: {
-  text: string;
-  inName?: boolean;
-}) {
-  const parts: (string | number)[] = [];
-  let plain = "";
-  for (const character of text) {
-    const code = character.codePointAt(0) ?? 0;
-    if (isHiddenCharacter(code, inName)) {
-      if (plain) parts.push(plain);
-      plain = "";
-      parts.push(code);
-    } else {
-      plain += character;
-    }
-  }
-  if (plain) parts.push(plain);
+/** Whether the row's name or one of its text values holds hidden characters. */
+function rowHoldsHiddenCharacters(row: ApprovalValueRow): boolean {
   return (
-    <>
-      {parts.map((part, index) =>
-        typeof part === "string" ? (
-          part
-        ) : (
-          <span
-            // The parts of one text never change order.
-            key={index}
-            data-hidden-character
-            className="type-caption mx-[1px] inline-block rounded-sm border border-line border-solid px-1 align-middle font-code! text-text-2 not-italic"
-          >
-            {`U+${part.toString(16).toUpperCase().padStart(4, "0")}`}
-          </span>
-        ),
-      )}
-    </>
+    shownText(row.label, true) !== row.label ||
+    row.values.some(
+      (value) =>
+        value.value_kind === "text" &&
+        shownText(value.value_text, false) !== value.value_text,
+    )
+  );
+}
+
+/**
+ * The text without its invisible or direction-changing characters: the same
+ * characters as the server's `is_hidden_character`. An ordinary joiner stays,
+ * between two emoji or two letters of a script that needs it. A value keeps
+ * its line breaks; a name does not.
+ */
+function shownText(text: string, inName: boolean): string {
+  const codes = Array.from(text, (character) => character.codePointAt(0) ?? 0);
+  return codes
+    .filter(
+      (code, index) =>
+        !isHiddenCharacter(code, inName) || isOrdinaryJoiner(codes, index),
+    )
+    .map((code) => String.fromCodePoint(code))
+    .join("");
+}
+
+/** Letters of the joining scripts, and emoji, as the server's list. */
+const JOINING_RANGES: readonly (readonly [number, number])[] = [
+  [0x0600, 0x074f],
+  [0x0750, 0x077f],
+  [0x08a0, 0x08ff],
+  [0xfb50, 0xfdff],
+  [0xfe70, 0xfefc],
+  [0x0900, 0x0dff],
+  [0x2600, 0x27bf],
+  [0xfe0f, 0xfe0f],
+  [0x1f000, 0x1faff],
+];
+
+function isOrdinaryJoiner(codes: readonly number[], index: number): boolean {
+  const joins = (code: number | undefined) =>
+    code !== undefined &&
+    JOINING_RANGES.some(([first, last]) => code >= first && code <= last);
+  return (
+    (codes[index] === 0x200c || codes[index] === 0x200d) &&
+    index > 0 &&
+    joins(codes[index - 1]) &&
+    joins(codes[index + 1])
   );
 }
 

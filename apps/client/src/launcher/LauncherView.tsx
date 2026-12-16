@@ -698,7 +698,10 @@ export function LauncherView({
           />
         ) : reading ? (
           <>
-            <div className="type-heading text-text">{reading.title}</div>
+            {/* An approval's title holds its rows as plain lines: keep the layout. */}
+            <div className="type-heading whitespace-pre-wrap text-text">
+              {reading.title}
+            </div>
             <div className="type-caption mt-1 text-text-2">
               {reading.source_name}
             </div>

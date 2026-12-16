@@ -98,6 +98,13 @@ impl TableDirectory {
             None
         })
     }
+
+    /// The one row a name finds, or none when it finds none or more than one:
+    /// a name that two share never picks one of them.
+    fn only_string(&self, sql: &str, parameter: &str) -> Option<String> {
+        let mut found = self.strings(sql, Some(parameter));
+        (found.len() == 1).then(|| found.remove(0))
+    }
 }
 
 impl Directory for TableDirectory {
@@ -158,7 +165,7 @@ impl Directory for TableDirectory {
     }
 
     fn find_person(&self, name_or_id: &str) -> Option<PersonId> {
-        self.one_string(
+        self.only_string(
             "SELECT person_id FROM people \
              WHERE (lower(person_id) = lower(?1) OR email = lower(?1)) AND removed_at IS NULL",
             name_or_id,
@@ -167,7 +174,7 @@ impl Directory for TableDirectory {
     }
 
     fn find_device(&self, name_or_id: &str) -> Option<DeviceId> {
-        self.one_string(
+        self.only_string(
             "SELECT device_id FROM devices \
              WHERE (lower(device_id) = lower(?1) OR lower(device_name) = lower(?1)) \
              AND revoked_at IS NULL",
