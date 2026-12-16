@@ -9,8 +9,9 @@ mod caller;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use heem_core::approvals::ApprovalKind;
 use heem_core::ports::ai::ToolCall;
-use heem_core::ports::permission::{Action, Decision, Owner, PermissionCheck};
+use heem_core::ports::permission::{Action, Decision, Owner, PermissionCheck, Risk};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 
 pub use caller::{AssistantModules, Caller, ToolOutcome};
@@ -79,6 +80,37 @@ impl Gateway {
         self.run(caller, call, true).await
     }
 
+    /// What the approval prompt reads back of a call: the tool's final text, if it has one.
+    pub fn approval_read_back(&self, caller: &Caller, call: &ToolCall) -> Option<String> {
+        let ctx = ToolContext {
+            actor: caller.actor.clone(),
+            assistant: caller.assistant.clone(),
+            capabilities: caller.capabilities.clone(),
+        };
+        self.tools
+            .get(&call.name)?
+            .approval_read_back(&ctx, &call.args)
+    }
+
+    /// Whether the named tool's result holds text from outside the house.
+    pub fn result_comes_from_outside(&self, name: &str) -> bool {
+        self.tools
+            .get(name)
+            .is_some_and(|tool| tool.result_comes_from_outside())
+    }
+
+    /// Whether a mark on the turn changes how the named tool is called: it
+    /// sends a message, spends money or touches security. A turn holds such a
+    /// call until it knows whether the calls of the same batch read outside text.
+    pub fn mark_matters(&self, name: &str) -> bool {
+        self.tools.get(name).is_some_and(|tool| {
+            matches!(
+                tool.spec().risk,
+                Risk::Message | Risk::Money | Risk::Security
+            )
+        })
+    }
+
     async fn run(&self, caller: &Caller, call: &ToolCall, approved: bool) -> ToolOutcome {
         let Some(tool) = self.tools.get(&call.name) else {
             return ToolOutcome::Failed {
@@ -90,7 +122,18 @@ impl Gateway {
             return ToolOutcome::Refused { reason };
         }
         // Check 6: the approval.
-        if let (Some(kind), false) = (spec.approval, approved) {
+        // A marked turn asks before it sends a message, spends money or touches
+        // security, and the person who asked must answer: Admin stays Admin,
+        // anything else becomes Personal.
+        let marked_and_risky = caller.turn_read_outside
+            && matches!(spec.risk, Risk::Message | Risk::Money | Risk::Security);
+        if !approved && (spec.approval.is_some() || marked_and_risky) {
+            let kind = match spec.approval {
+                Some(ApprovalKind::Admin) => ApprovalKind::Admin,
+                _ if marked_and_risky => ApprovalKind::Personal,
+                Some(kind) => kind,
+                None => ApprovalKind::Personal,
+            };
             return ToolOutcome::NeedsApproval {
                 kind,
                 touches_admin_matters: spec.touches_admin_matters,

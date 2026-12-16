@@ -40,6 +40,8 @@ pub struct Caller {
     pub guest_assistant: bool,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// The turn has read text from outside the house, so it is marked.
+    pub turn_read_outside: bool,
 }
 
 /// What came of a tool call.
