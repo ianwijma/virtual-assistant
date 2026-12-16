@@ -97,6 +97,20 @@ impl SqliteListStore {
             {
                 event.based_on = Some(added_at);
             }
+            // The same for the other edits: a `Version(0)` edit that names the device's
+            // own latest change to the record stands while that change is still the latest.
+            if event.change.is_some()
+                && event.based_on == Some(Version(0))
+                && matches!(
+                    event.kind.as_str(),
+                    LIST_KIND_CHANGED | LIST_RENAMED | LIST_DELETED | LIST_ITEM_REMOVED
+                )
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(named) = based_on_change_of(&event)
+                && let Some(latest) = unchanged_since_change(&transaction, log, record_key, &named)?
+            {
+                event.based_on = Some(latest);
+            }
             // A resend is answered by the event log as a duplicate, before any of this.
             if !is_resend(&transaction, log, &event)? {
                 if event.change.is_some()
@@ -266,6 +280,56 @@ fn unchanged_since_add(
         (Some(current), Some(added)) if current == added => Some(Version(added as u64)),
         _ => None,
     })
+}
+
+/// The change id a list or item edit names as the device's own latest change to the record.
+fn based_on_change_of(event: &NewEvent) -> Option<ChangeId> {
+    let data = event.data.clone();
+    match event.kind.as_str() {
+        LIST_KIND_CHANGED => {
+            serde_json::from_value::<ListKindChanged>(data)
+                .ok()?
+                .based_on_change
+        }
+        LIST_RENAMED => {
+            serde_json::from_value::<ListRenamed>(data)
+                .ok()?
+                .based_on_change
+        }
+        LIST_DELETED => {
+            serde_json::from_value::<ListDeleted>(data)
+                .ok()?
+                .based_on_change
+        }
+        LIST_ITEM_REMOVED => {
+            serde_json::from_value::<ListItemRemoved>(data)
+                .ok()?
+                .based_on_change
+        }
+        _ => None,
+    }
+}
+
+/// The version a record has right after the event that came with the change id `named`,
+/// when nothing changed it since: that event's position, if it is also the record's
+/// current version.
+fn unchanged_since_change(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    record_key: &str,
+    named: &ChangeId,
+) -> rusqlite::Result<Option<Version>> {
+    let current = current_version(transaction, log, record_key)?.0 as i64;
+    let found: Option<i64> = transaction
+        .query_row(
+            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND change_id = ?3",
+            params![log_key(log), record_key, named.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found
+        .filter(|seq| *seq == current)
+        .map(|seq| Version(seq as u64)))
 }
 
 /// The row the tables hold now for a list or item record key, as the refusal's current

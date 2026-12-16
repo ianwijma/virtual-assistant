@@ -12,6 +12,7 @@ pub use events::{
 };
 pub use port::ListEditor;
 pub use view::{
-    ListView, ViewItem, ViewList, add_item_change, change_item_change, create_list_change,
-    delete_list_change, list_record_key, remove_item_change, rename_list_change,
+    ListView, ViewItem, ViewList, add_item_change, change_item_change, change_list_kind_change,
+    create_list_change, delete_list_change, list_record_key, remove_item_change,
+    rename_list_change,
 };

@@ -232,6 +232,7 @@ impl ListEditor for ListService {
             payload(ListKindChanged {
                 list_id: list.clone(),
                 list_kind: kind_name(kind).to_string(),
+                based_on_change: None,
             }),
         )?;
         self.visible(actor, list)

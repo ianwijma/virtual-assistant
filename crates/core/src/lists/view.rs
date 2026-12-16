@@ -275,17 +275,22 @@ pub fn create_list_change(
 }
 
 /// The change a device queues to rename a list. `based_on` is the version of the list
-/// the device saw.
+/// the device saw. A device that edits a list it has not seen from the server (its own
+/// pending create or edit) passes `Version(0)` and the change id of its last change to
+/// the list as `based_on_change`, as for [`change_item_change`]. Same for the three
+/// builders below.
 pub fn rename_list_change(
     change: ChangeId,
     log: LogId,
     list: &ListId,
     name: &str,
     based_on: Version,
+    based_on_change: Option<ChangeId>,
 ) -> Change {
     let payload = ListRenamed {
         list_id: list.clone(),
         list_name: name.to_string(),
+        based_on_change,
     };
     Change {
         change,
@@ -297,6 +302,30 @@ pub fn rename_list_change(
     }
 }
 
+/// The change a device queues to turn a list into a checklist or a note.
+pub fn change_list_kind_change(
+    change: ChangeId,
+    log: LogId,
+    list: &ListId,
+    kind: ListKind,
+    based_on: Version,
+    based_on_change: Option<ChangeId>,
+) -> Change {
+    let payload = ListKindChanged {
+        list_id: list.clone(),
+        list_kind: kind_name(kind).to_string(),
+        based_on_change,
+    };
+    Change {
+        change,
+        log,
+        record_key: Some(list_key(list)),
+        based_on: Some(based_on),
+        kind: LIST_KIND_CHANGED.to_string(),
+        data: serde_json::to_value(payload).unwrap_or_default(),
+    }
+}
+
 /// The change a device queues to delete a list with its items. `based_on` is the
 /// version of the list the device saw.
 pub fn delete_list_change(
@@ -304,9 +333,11 @@ pub fn delete_list_change(
     log: LogId,
     list: &ListId,
     based_on: Version,
+    based_on_change: Option<ChangeId>,
 ) -> Change {
     let payload = ListDeleted {
         list_id: list.clone(),
+        based_on_change,
     };
     Change {
         change,
@@ -326,10 +357,12 @@ pub fn remove_item_change(
     list: &ListId,
     item_id: &str,
     based_on: Version,
+    based_on_change: Option<ChangeId>,
 ) -> Change {
     let payload = ListItemRemoved {
         list_id: list.clone(),
         item_id: item_id.to_string(),
+        based_on_change,
     };
     Change {
         change,

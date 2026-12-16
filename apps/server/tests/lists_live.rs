@@ -10,12 +10,12 @@ use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::fakes::ScriptedAiProvider;
 use heem_core::lists::{
-    ListView, add_item_change, change_item_change, delete_list_change, remove_item_change,
-    rename_list_change,
+    ListView, add_item_change, change_item_change, change_list_kind_change, create_list_change,
+    delete_list_change, remove_item_change, rename_list_change,
 };
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
-use heem_core::ports::lists::Lists;
-use heem_protocol::ids::{ChangeId, ListId, LogId, Seq};
+use heem_core::ports::lists::{ListKind, Lists};
+use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Version};
 use heem_protocol::people::Role;
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{Events, Follow, LogEvent, LogPosition, Push, PushResult};
@@ -229,6 +229,7 @@ async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_cli
         &list,
         "Groceries",
         list_version,
+        None,
     );
     assert!(push_stored(&mut a, renamed).await);
     seen.extend(events_until(&mut b, "list.renamed").await);
@@ -248,6 +249,7 @@ async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_cli
         &list,
         "Food",
         created_version,
+        None,
     );
     assert!(!push_stored(&mut a, stale).await);
 
@@ -258,6 +260,7 @@ async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_cli
         &list,
         "i1",
         item_version,
+        None,
     );
     assert!(push_stored(&mut a, removed).await);
     seen.extend(events_until(&mut b, "list.item_removed").await);
@@ -275,6 +278,7 @@ async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_cli
         LogId::Household,
         &list,
         list_version,
+        None,
     );
     assert!(push_stored(&mut a, deleted).await);
     seen.extend(events_until(&mut b, "list.deleted").await);
@@ -297,6 +301,96 @@ async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_cli
         "late",
     );
     assert!(!push_stored(&mut a, late).await);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_list_made_edited_and_emptied_offline_lands_in_one_push() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
+    a.invite_person("member@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.sign_in_personal(&sink, "member@example.org").await;
+    b.send(&follow_from(0)).await;
+    let mut seen = events_until(&mut b, "list.created").await;
+
+    // One offline push: make a list, add two items, remove one, rename the list, make it
+    // a note. Each edit names the device's own latest change to the record.
+    let list = ListId("offline-list".to_string());
+    let id = |text: &str| ChangeId(text.to_string());
+    let changes = vec![
+        create_list_change(
+            id("o-create"),
+            LogId::Household,
+            &list,
+            "Trip",
+            ListKind::Checklist,
+        ),
+        add_item_change(id("o-add-1"), LogId::Household, &list, "i1", "tent"),
+        add_item_change(id("o-add-2"), LogId::Household, &list, "i2", "stove"),
+        remove_item_change(
+            id("o-remove"),
+            LogId::Household,
+            &list,
+            "i1",
+            Version(0),
+            Some(id("o-add-1")),
+        ),
+        rename_list_change(
+            id("o-rename"),
+            LogId::Household,
+            &list,
+            "Camping",
+            Version(0),
+            Some(id("o-create")),
+        ),
+        change_list_kind_change(
+            id("o-kind"),
+            LogId::Household,
+            &list,
+            ListKind::Note,
+            Version(0),
+            Some(id("o-rename")),
+        ),
+    ];
+    let result: PushResult = a.ask(&Push { changes }).await;
+    assert_eq!(result.accepted.len(), 6, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+
+    seen.extend(events_until(&mut b, "list.kind_changed").await);
+    let view = ListView::from_events(seen);
+    let camping = view.list_named("Camping").expect("renamed list");
+    assert_eq!(camping.kind, ListKind::Note);
+    assert_eq!(camping.items.len(), 1);
+    assert_eq!(camping.items[0].text, "stove");
+
+    let actor = server
+        .state
+        .identity
+        .actor(&granted_a.device, granted_a.person.as_ref())
+        .unwrap();
+    let on_server = server.state.lists.items(&actor, &list).await.unwrap();
+    assert_eq!(on_server.len(), 1);
+    assert_eq!(on_server[0].text, "stove");
+
+    // An edit that names an older change than the latest is refused.
+    let stale = rename_list_change(
+        id("o-rename-stale"),
+        LogId::Household,
+        &list,
+        "Nope",
+        Version(0),
+        Some(id("o-create")),
+    );
+    assert!(!push_stored(&mut a, stale).await);
 
     server.shutdown().await;
 }

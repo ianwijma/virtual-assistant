@@ -2349,7 +2349,13 @@ list_id: ListId,
 /**
  * `checklist` or `note`.
  */
-list_kind: string, };
+list_kind: string, 
+/**
+ * For an edit of a list the device made itself and has not yet seen from the
+ * server: the change id of its last change to the list. The server accepts such
+ * an edit (based on `Version(0)`) only when that change is the latest on the list.
+ */
+based_on_change?: ChangeId, };
 
 export type ListRenamed = { 
 /**
@@ -2359,13 +2365,21 @@ list_id: ListId,
 /**
  * Its new name.
  */
-list_name: string, };
+list_name: string, 
+/**
+ * As for `list.kind_changed`.
+ */
+based_on_change?: ChangeId, };
 
 export type ListDeleted = { 
 /**
  * The list that is deleted.
  */
-list_id: ListId, };
+list_id: ListId, 
+/**
+ * As for `list.kind_changed`.
+ */
+based_on_change?: ChangeId, };
 
 export type ListItemRemoved = { 
 /**
@@ -2375,7 +2389,13 @@ list_id: ListId,
 /**
  * The item that is removed.
  */
-item_id: string, };
+item_id: string, 
+/**
+ * For a remove of an item the device added itself and has not yet seen from the
+ * server: the change id of its last change to the item. The server accepts it
+ * (based on `Version(0)`) only when that change is the latest on the item.
+ */
+based_on_change?: ChangeId, };
 
 export type HouseholdListsRead = Record<string, never>;
 

@@ -79,6 +79,12 @@ pub struct ListKindChanged {
     pub list_id: ListId,
     /// `checklist` or `note`.
     pub list_kind: String,
+    /// For an edit of a list the device made itself and has not yet seen from the
+    /// server: the change id of its last change to the list. The server accepts such
+    /// an edit (based on `Version(0)`) only when that change is the latest on the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_change: Option<ChangeId>,
 }
 
 /// Payload of `list.renamed`.
@@ -88,6 +94,10 @@ pub struct ListRenamed {
     pub list_id: ListId,
     /// Its new name.
     pub list_name: String,
+    /// As for `list.kind_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_change: Option<ChangeId>,
 }
 
 /// Payload of `list.deleted`.
@@ -95,6 +105,10 @@ pub struct ListRenamed {
 pub struct ListDeleted {
     /// The list that is deleted.
     pub list_id: ListId,
+    /// As for `list.kind_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_change: Option<ChangeId>,
 }
 
 /// Payload of `list.item_removed`.
@@ -104,6 +118,12 @@ pub struct ListItemRemoved {
     pub list_id: ListId,
     /// The item that is removed.
     pub item_id: String,
+    /// For a remove of an item the device added itself and has not yet seen from the
+    /// server: the change id of its last change to the item. The server accepts it
+    /// (based on `Version(0)`) only when that change is the latest on the item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_change: Option<ChangeId>,
 }
 
 /// Admin to server: read every list of the household and of every person, with
