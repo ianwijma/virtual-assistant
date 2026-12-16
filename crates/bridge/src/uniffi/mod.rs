@@ -408,15 +408,17 @@ struct Listening {
 struct Hub {
     listening: Mutex<Listening>,
     attached: Mutex<Option<Attached>>,
-    /// Deliveries the device store could not write, newest last: the phone
-    /// may alert for them, but does not confirm them, so the server sends
-    /// them again until the app's own list holds them.
-    unstored: Mutex<VecDeque<String>>,
+    /// Deliveries the device store wrote and the phone has not confirmed yet,
+    /// newest last. Only these are confirmed: one the store could not write
+    /// may alert, but the server sends it again until the app's own list
+    /// holds it.
+    stored: Mutex<VecDeque<String>>,
 }
 
-/// The most unstored deliveries remembered, as many as a device remembers
-/// having shown.
-const MAX_UNSTORED: usize = 256;
+/// The most written deliveries waiting for their receipt. One pushed out is
+/// not confirmed: the server sends it again, and it is written and confirmed
+/// then.
+const MAX_STORED_UNCONFIRMED: usize = 256;
 
 fn samples_of(pcm: &[u8]) -> Option<AudioFrame> {
     if pcm.len() != FRAME_BYTES {
@@ -454,11 +456,15 @@ impl Hub {
     /// Tell the server a notification was shown: Kotlin calls it once the
     /// system notification is posted. Sent on the live session; when there is
     /// none, the server sends it again at the next one. A delivery the app's
-    /// own list does not hold is not confirmed: the server sends it again, and
+    /// own list did not write is not confirmed: the server sends it again, and
     /// the store takes it then.
     fn notification_shown(&self, delivery_id: String) {
-        if lock(&self.unstored).contains(&delivery_id) {
-            return;
+        {
+            let mut stored = lock(&self.stored);
+            let Some(at) = stored.iter().position(|id| id == &delivery_id) else {
+                return;
+            };
+            stored.remove(at);
         }
         if let Some(attached) = lock(&self.attached).as_ref() {
             attached.outbox.push_receipt(DeliveryId(delivery_id));
@@ -618,6 +624,18 @@ impl Hub {
         }
     }
 
+    /// The app's own list wrote this message: it may be confirmed.
+    fn note_stored(&self, delivery_id: &str) {
+        let mut stored = lock(&self.stored);
+        if stored.iter().any(|id| id == delivery_id) {
+            return;
+        }
+        if stored.len() >= MAX_STORED_UNCONFIRMED {
+            stored.pop_front();
+        }
+        stored.push_back(delivery_id.to_owned());
+    }
+
     fn server_text(&self, text: &str, stored: bool) {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
@@ -625,15 +643,8 @@ impl Hub {
         if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
             // Shown all the same, so the alert is not late; only the receipt
             // waits for the store.
-            {
-                let mut unstored = lock(&self.unstored);
-                unstored.retain(|id| id != &delivered.delivery_id.0);
-                if !stored {
-                    if unstored.len() >= MAX_UNSTORED {
-                        unstored.pop_front();
-                    }
-                    unstored.push_back(delivered.delivery_id.0.clone());
-                }
+            if stored {
+                self.note_stored(&delivered.delivery_id.0);
             }
             let arrival = match delivered.arrival {
                 Arrival::Silent => "silent",
@@ -990,6 +1001,16 @@ mod tests {
         let ids: Vec<String> = shown.try_iter().map(|(id, ..)| id).collect();
         assert_eq!(ids.len(), MAX_HELD_NOTIFICATIONS);
         assert_eq!(ids[0], "n5");
+
+        // Only a delivery the app's list wrote may be confirmed, however many
+        // come after one it could not write.
+        hub.server_text(&delivered_text("unwritten"), false);
+        for number in 0..(MAX_STORED_UNCONFIRMED + 5) {
+            hub.server_text(&delivered_text(&format!("w{number}")), true);
+        }
+        let stored = lock(&hub.stored);
+        assert!(!stored.contains(&"d-unwritten".to_owned()));
+        assert_eq!(stored.len(), MAX_STORED_UNCONFIRMED);
     }
 
     #[test]
