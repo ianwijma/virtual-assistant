@@ -98,14 +98,15 @@ impl SqliteNotificationStore {
                 };
                 transaction.execute(
                     "INSERT INTO notification_unconfirmed_deliveries \
-                     (delivery_id, notification_id, device_id, message_type, arrival) \
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                     (delivery_id, notification_id, device_id, message_type, arrival, \
+                     live_tries) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         unconfirmed.delivery_id.0,
                         unconfirmed.notification_id.0,
                         unconfirmed.device.0,
                         message_type,
-                        arrival
+                        arrival,
+                        unconfirmed.live_tries
                     ],
                 )?;
             }
@@ -382,7 +383,7 @@ fn load_held(connection: &Connection) -> rusqlite::Result<Vec<DeliveryRecord>> {
 
 fn load_unconfirmed(connection: &Connection) -> rusqlite::Result<Vec<UnconfirmedRecord>> {
     let mut statement = connection.prepare(
-        "SELECT delivery_id, notification_id, device_id, message_type, arrival \
+        "SELECT delivery_id, notification_id, device_id, message_type, arrival, live_tries \
          FROM notification_unconfirmed_deliveries ORDER BY rowid",
     )?;
     let mut unconfirmed = Vec::new();
@@ -407,6 +408,7 @@ fn load_unconfirmed(connection: &Connection) -> rusqlite::Result<Vec<Unconfirmed
             notification_id: NotificationId(row.get(1)?),
             device: DeviceId(row.get(2)?),
             message,
+            live_tries: row.get(5)?,
         });
     }
     Ok(unconfirmed)

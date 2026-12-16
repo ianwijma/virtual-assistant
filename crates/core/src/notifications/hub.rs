@@ -207,12 +207,9 @@ struct Unconfirmed {
     /// is connected: sent again once they end. Not kept across a restart: on
     /// connect every unconfirmed message is looked at again.
     waiting: bool,
-    /// How often it was sent again on a live connection because no receipt
-    /// came (the device may have failed to store it), and when it is sent
-    /// again next: none when it was not sent while this server runs. Not
-    /// kept across a restart: on connect every unconfirmed message is sent
-    /// again.
-    retries: u32,
+    /// When it is sent again on a live connection because no receipt came
+    /// (the device may have failed to store it): none when it was not sent
+    /// while this server runs. How often that happened is kept in `sent`.
     retry_at: Option<Timestamp>,
 }
 
@@ -221,9 +218,14 @@ impl Unconfirmed {
         Self {
             sent,
             waiting: false,
-            retries: 0,
             retry_at: None,
         }
+    }
+
+    /// Whether it takes one of its device's places: one sent again too often
+    /// on a live connection no longer does, so it never holds others back.
+    fn takes_a_place(&self) -> bool {
+        self.sent.live_tries < TRIES_HOLDING_A_PLACE
     }
 
     fn is_delivery(&self) -> bool {
@@ -281,10 +283,11 @@ pub struct NotificationHub {
     latest_now: Timestamp,
 }
 
-/// The most deliveries sent to one device and not yet confirmed: half the 256
-/// a device remembers having shown. What comes after waits in the device's
-/// queue, and is sent as the device confirms. An urgent ring is not held back
-/// by it: the device's 256 leave room for those.
+/// The most messages sent to one device and not yet confirmed that take a
+/// place. What comes after waits in the device's queue, and is sent as the
+/// device confirms: a long catch-up goes in parts. An urgent ring is not held
+/// back by it. A device remembers a shown delivery until the server says its
+/// receipt is saved, so no number here can make it alert twice.
 const MAX_UNCONFIRMED_PER_DEVICE: usize = 128;
 
 /// How long a message sent on a live connection waits for its receipt before
@@ -294,10 +297,11 @@ const RETRY_FIRST_MS: i64 = 60_000;
 const RETRY_LONGEST_MS: i64 = 60 * 60_000;
 
 /// How often an unconfirmed message is sent again on a live connection before
-/// it is let go, so one a device can never confirm does not hold a place for
-/// good: after about two hours. Sending it again on a new connection does not
-/// count, so a socket that keeps dropping loses nothing.
-const MAX_RETRIES: u32 = 6;
+/// it no longer takes a place, after about two hours: one a device cannot
+/// confirm never holds others back. It is never let go: it is still sent
+/// again every hour and on every new connection. Sending it again on a new
+/// connection does not count.
+const TRIES_HOLDING_A_PLACE: u32 = 6;
 
 /// The morning time of a person who has not set one: 08:00.
 pub const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
@@ -798,19 +802,16 @@ impl NotificationHub {
         }
         // Sent on a live connection and not confirmed in time, for example
         // because the device could not store it: sent again with its delivery
-        // id, urgent rings first, each in the order first sent. One sent too
-        // often is let go, so it never holds a place for good.
-        self.unconfirmed.retain(|unconfirmed| {
-            unconfirmed.retries < MAX_RETRIES
-                || unconfirmed.retry_at.is_none_or(|retry_at| retry_at > now)
-        });
+        // id, urgent rings first, each in the order first sent. It is never
+        // let go: one sent too often no longer takes a place, so it never
+        // holds others back.
         let mut due = Vec::new();
         for unconfirmed in &mut self.unconfirmed {
             let is_due = !unconfirmed.waiting
                 && unconfirmed.retry_at.is_some_and(|retry_at| retry_at <= now)
                 && self.connected.contains(&unconfirmed.sent.device);
             if is_due {
-                unconfirmed.retries += 1;
+                unconfirmed.sent.live_tries = unconfirmed.sent.live_tries.saturating_add(1);
                 due.push(unconfirmed.sent.clone());
             }
         }
@@ -818,7 +819,7 @@ impl NotificationHub {
             self.resend(sent, now, at, &mut out);
         }
         // Room may have come free without a receipt, for example when a
-        // notification was settled or a message was let go.
+        // notification was settled or a message stopped taking a place.
         let waiting: Vec<DeviceId> = self
             .queues
             .keys()
@@ -995,7 +996,7 @@ impl NotificationHub {
     fn has_room(&self, device: &DeviceId) -> bool {
         self.unconfirmed
             .iter()
-            .filter(|unconfirmed| &unconfirmed.sent.device == device)
+            .filter(|unconfirmed| &unconfirmed.sent.device == device && unconfirmed.takes_a_place())
             .count()
             < MAX_UNCONFIRMED_PER_DEVICE
     }
@@ -1294,9 +1295,9 @@ impl NotificationHub {
                 message: UnconfirmedMessage::Delivered {
                     arrival: delivery.arrival,
                 },
+                live_tries: 0,
             },
             waiting,
-            retries: 0,
             retry_at: None,
         });
     }
@@ -1312,7 +1313,7 @@ impl NotificationHub {
             .find(|unconfirmed| &unconfirmed.sent.delivery_id == delivery_id)
         {
             let wait = RETRY_FIRST_MS
-                .saturating_mul(1_i64 << kept.retries.min(16))
+                .saturating_mul(1_i64 << kept.sent.live_tries.min(16))
                 .min(RETRY_LONGEST_MS);
             kept.retry_at = Some(Timestamp(now.0.saturating_add(wait)));
         }
@@ -1324,22 +1325,20 @@ impl NotificationHub {
     /// state counts: a delivery is built from the state at sending and
     /// replaces an older delivery and a change; a change replaces an older
     /// change but not a delivery, which may still have to alert; a removal
-    /// replaces all of them. Nothing else leaves but a receipt, settling, a
-    /// revoked device and a message let go after [`MAX_RETRIES`]: a device
-    /// never has more than [`MAX_UNCONFIRMED_PER_DEVICE`] and its urgent
-    /// rings, because a new message waits in the queue until there is room.
-    /// So every delivery the server may send again is still remembered on the
-    /// device, and a long catch-up never alerts twice.
-    fn keep_unconfirmed(&mut self, new: Unconfirmed) {
+    /// replaces all of them. Nothing else leaves but a receipt, settling and
+    /// a revoked device: nothing is ever let go. A new message waits in the
+    /// queue until there is room among the [`MAX_UNCONFIRMED_PER_DEVICE`]
+    /// places, so a long catch-up goes in parts.
+    fn keep_unconfirmed(&mut self, mut new: Unconfirmed) {
         if let Some(kept) = self
             .unconfirmed
             .iter_mut()
             .find(|unconfirmed| unconfirmed.sent.delivery_id == new.sent.delivery_id)
         {
-            // It keeps its count of tries, so one that never comes through is
-            // let go in time.
+            // It keeps its count of tries, so one that never comes through
+            // stops taking a place in time.
+            new.sent.live_tries = kept.sent.live_tries;
             *kept = Unconfirmed {
-                retries: kept.retries,
                 retry_at: kept.retry_at,
                 ..new
             };
@@ -1476,6 +1475,7 @@ impl NotificationHub {
                 device: device.clone(),
                 delivery_id: delivery_id.clone(),
                 message: UnconfirmedMessage::Changed,
+                live_tries: 0,
             }));
             self.note_sent(&delivery_id);
             out.push(Outgoing {
@@ -1542,6 +1542,7 @@ impl NotificationHub {
                 device: device.clone(),
                 delivery_id: delivery_id.clone(),
                 message: UnconfirmedMessage::Removed,
+                live_tries: 0,
             }));
             self.note_sent(&delivery_id);
             out.push(Outgoing {
@@ -2023,12 +2024,24 @@ mod tests {
         let again = sent(&hub.tick(Timestamp(3 + RETRY_FIRST_MS), monday));
         assert_eq!(again[..1], rang[..]);
         assert_eq!(again[1..], part[..]);
+
+        // Still no receipt: sent again each time, at most an hour apart, and
+        // never let go. After six tries the part no longer takes the phone's
+        // places, so the rest goes out too.
+        let mut now = 3 + RETRY_FIRST_MS;
+        let mut again = Vec::new();
+        for _ in 1..TRIES_HOLDING_A_PLACE {
+            now += RETRY_LONGEST_MS;
+            again = sent(&hub.tick(Timestamp(now), monday));
+            assert_eq!(again[1..=part.len()], part[..]);
+        }
+        assert_eq!(again.len(), 1 + count + 1);
         hub.device_disconnected(&phone);
 
-        // On the next connection the same part comes again, after the ring;
-        // the rest follows as the phone confirms.
-        let mut out = hub.device_connected(&phone, Timestamp(4 + RETRY_FIRST_MS), monday);
-        assert_eq!(sent(&out)[1..], part[..]);
+        // On the next connection all of it comes again, after the ring, and
+        // is confirmed.
+        let mut out = hub.device_connected(&phone, Timestamp(now + 1), monday);
+        assert_eq!(sent(&out)[1..=part.len()], part[..]);
         posted.insert(ring);
         let mut arrived = BTreeSet::new();
         let mut removed = false;

@@ -16,5 +16,9 @@ CREATE TABLE notification_unconfirmed_deliveries (
     -- How a new notification was sent: silent, sound or spoken. Empty for a
     -- change or a removal.
     arrival TEXT CHECK (arrival IN ('silent', 'sound', 'spoken')),
+    -- How often it was sent again on a live connection without a receipt.
+    -- After six tries it no longer takes one of the device's 128 places; it
+    -- is still sent again, every hour and on every connection.
+    live_tries INTEGER NOT NULL DEFAULT 0 CHECK (live_tries >= 0),
     CHECK ((message_type = 'delivered') = (arrival IS NOT NULL))
 );

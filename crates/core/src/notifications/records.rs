@@ -73,6 +73,9 @@ pub struct UnconfirmedRecord {
     pub delivery_id: DeliveryId,
     /// What was sent.
     pub message: UnconfirmedMessage,
+    /// How often it was sent again on a live connection without a receipt.
+    /// After a few tries it no longer takes one of its device's places.
+    pub live_tries: u32,
 }
 
 /// What was sent and waits for a confirmation. Sent again, it is built from
