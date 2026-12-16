@@ -70,6 +70,8 @@ impl Admin {
                     TimerState::Done => WireState::Done,
                 },
                 remaining_ms: timer.remaining_ms,
+                rang_due_at: None,
+                snoozed_until: None,
             })
             .collect();
         self.reply(actor, envelope.id, &HouseholdTimers { timers });

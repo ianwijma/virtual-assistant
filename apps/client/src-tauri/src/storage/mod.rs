@@ -496,6 +496,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "outbox_changes",
         "timer_repeat_days",
         "timer_snoozes",
+        "timer_device_rings",
         "timers",
         "timer_applied_positions",
         "signed_in_device",

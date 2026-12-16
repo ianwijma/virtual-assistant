@@ -196,9 +196,12 @@ impl DesktopTimers {
                 // A snoozed occurrence rings again, once. The server knows the
                 // snooze already, so nothing goes to the outbox.
                 if let Some(snooze) = timer.snoozed
-                    && self
-                        .store
-                        .end_snooze(&timer.timer_id, snooze.snoozed_until, &generation)?
+                    && self.store.end_snooze(
+                        &timer.timer_id,
+                        snooze.snoozed_until,
+                        now,
+                        &generation,
+                    )?
                 {
                     self.sink.ring(Ringing {
                         timer_id: timer.timer_id.0,

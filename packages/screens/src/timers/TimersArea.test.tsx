@@ -31,9 +31,11 @@ const pasta = {
     ring_on: "d1",
     duration_ms: 600_000,
     repeat_days: [],
-    next_due_at: dueAt,
+    // A repeat has already moved on: the occurrence that rang is another time.
+    next_due_at: dueAt + 86_400_000,
   },
   state: "ringing",
+  rang_due_at: dueAt,
 };
 
 test("Snooze on a ringing timer sends the timer's id and the occurrence's time", async () => {

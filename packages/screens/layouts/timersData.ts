@@ -113,17 +113,36 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
   } else if (timer.minute_of_day !== undefined) {
     timeText = minuteOfDayText(timer.minute_of_day);
   }
+  let repeat = repeatText(timer.repeat_days);
+  let state: string = entry.state;
+  // A snoozed ring says so in its second line, and is not ringing until it returns.
+  const snoozed =
+    entry.snoozed_until !== undefined &&
+    entry.state !== "ringing" &&
+    entry.state !== "paused" &&
+    timer.kind !== "reminder";
+  if (snoozed && entry.snoozed_until !== undefined) {
+    const snoozedText = `Snoozed until ${clockText(entry.snoozed_until)}`;
+    if (timer.kind === "timer") {
+      state = "running";
+      timeText = "00:00";
+      endsAtText = snoozedText;
+    } else {
+      repeat = snoozedText;
+    }
+  }
   return {
     timer_id: timer.timer_id,
     label: timer.label,
     time_text: timeText,
     ends_at_text: endsAtText,
-    repeat_text: repeatText(timer.repeat_days),
+    repeat_text: repeat,
     when_text: whenText,
     place: "",
-    state: entry.state,
+    state,
     // An alarm with no next ring is off.
-    enabled: timer.next_due_at !== undefined || entry.state === "ringing",
+    enabled:
+      snoozed || timer.next_due_at !== undefined || entry.state === "ringing",
   };
 }
 

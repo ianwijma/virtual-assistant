@@ -177,7 +177,8 @@ export function TimersArea({
       return;
     }
     // This device rings from its own copy: the occurrence is the time it was due.
-    const dueAt = entry.timer.next_due_at;
+    // The occurrence that rang here, which a repeat has already moved past.
+    const dueAt = entry.rang_due_at;
     if (entry.state !== "ringing" || dueAt === undefined) return;
     write(
       action === "stop" ? "device_copy.timer_stop" : "device_copy.timer_snooze",
