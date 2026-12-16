@@ -591,14 +591,22 @@ async function main() {
   // BEFORE_SHOTS=1: the app is a build of origin/develop, where both areas are
   // still the Placeholder. Only the two "before" pictures are taken.
   if (process.env.BEFORE_SHOTS === "1") {
-    await clause("before: the Lists area is the Placeholder", "before-lists", async () => {
-      await openLists();
-      await sleep(1500);
-    });
-    await clause("before: the Timers area is the Placeholder", "before-timers", async () => {
-      await openTimers();
-      await sleep(1500);
-    });
+    await clause(
+      "before: the Lists area is the Placeholder",
+      "before-lists",
+      async () => {
+        await openLists();
+        await sleep(1500);
+      },
+    );
+    await clause(
+      "before: the Timers area is the Placeholder",
+      "before-timers",
+      async () => {
+        await openTimers();
+        await sleep(1500);
+      },
+    );
     return;
   }
 
@@ -634,97 +642,120 @@ async function main() {
   );
 
   // ---- 2. A new list from a sheet in the app
-  await clause("a new list from the sheet reaches the server", "new-list", async () => {
-    await openLists();
-    await click("New list");
-    await typeInto("Name", "Weekend");
-    await sleep(300);
-    await extraShot("a-sheet");
-    await click("Create");
-    await waitFor(
-      "the list on the server",
-      async () => serverListId("Weekend") !== "",
-      60,
-    );
-    const rows = dbAll(
-      "select list_id, list_name, list_kind, owner_person_id, created_by_person_id from lists where list_name = 'Weekend'",
-    );
-    writeFileSync(join(EVIDENCE, "db-weekend.txt"), JSON.stringify(rows, null, 2));
-    await waitText("Weekend", 15);
-    return `server row ${JSON.stringify(rows[0])}`;
-  });
+  await clause(
+    "a new list from the sheet reaches the server",
+    "new-list",
+    async () => {
+      await openLists();
+      await click("New list");
+      await typeInto("Name", "Weekend");
+      await sleep(300);
+      await extraShot("a-sheet");
+      await click("Create");
+      await waitFor(
+        "the list on the server",
+        async () => serverListId("Weekend") !== "",
+        60,
+      );
+      const rows = dbAll(
+        "select list_id, list_name, list_kind, owner_person_id, created_by_person_id from lists where list_name = 'Weekend'",
+      );
+      writeFileSync(
+        join(EVIDENCE, "db-weekend.txt"),
+        JSON.stringify(rows, null, 2),
+      );
+      await waitText("Weekend", 15);
+      return `server row ${JSON.stringify(rows[0])}`;
+    },
+  );
 
   // ---- 3. An alarm: rings, Snooze, rings again at its time, Stop
   const alarmLabel = "Proof alarm";
   let alarmId = "";
   let ringsAfterFirst = 0;
-  await clause("an alarm set from the sheet rings on the card", "alarm-ringing", async () => {
-    await openTimers();
-    await newFromMenu("Alarm");
-    const now = new Date();
-    const target = new Date(now.getTime() + (now.getSeconds() > 20 ? 120_000 : 60_000));
-    const time = clockOf(target);
-    await setField("Time", time);
-    await setField("Name", alarmLabel);
-    await sleep(300);
-    await extraShot("a-sheet");
-    await click("Save");
-    await waitFor(
-      "the alarm on the server",
-      async () => dbCount("select count(*) from timers where label = ?", alarmLabel) === 1,
-      60,
-    );
-    const server = dbAll(
-      "select timer_id, timer_kind, timer_state, minute_of_day, next_due_at from timers where label = ?",
-      alarmLabel,
-    )[0];
-    alarmId = String(server?.timer_id);
-    writeFileSync(join(EVIDENCE, "db-alarm-set.txt"), JSON.stringify(server));
-    // The second device watches while the alarm rings, snoozes and stops.
-    startWatch("second-device-watch-alarm.txt", 1500);
-    const stop = await waitFor(
-      "the alarm ringing on its card",
-      () => cardButton(alarmLabel, "Stop"),
-      180,
-    );
-    void stop;
-    const ringAt = Date.now();
-    await sleep(500);
-    return `set for ${time}, rang ${new Date(ringAt).toISOString()}, server ${JSON.stringify(server)}`;
-  });
+  await clause(
+    "an alarm set from the sheet rings on the card",
+    "alarm-ringing",
+    async () => {
+      await openTimers();
+      await newFromMenu("Alarm");
+      const now = new Date();
+      const target = new Date(
+        now.getTime() + (now.getSeconds() > 20 ? 120_000 : 60_000),
+      );
+      const time = clockOf(target);
+      await setField("Time", time);
+      await setField("Name", alarmLabel);
+      await sleep(300);
+      await extraShot("a-sheet");
+      await click("Save");
+      await waitFor(
+        "the alarm on the server",
+        async () =>
+          dbCount("select count(*) from timers where label = ?", alarmLabel) ===
+          1,
+        60,
+      );
+      const server = dbAll(
+        "select timer_id, timer_kind, timer_state, minute_of_day, next_due_at from timers where label = ?",
+        alarmLabel,
+      )[0];
+      alarmId = String(server?.timer_id);
+      writeFileSync(join(EVIDENCE, "db-alarm-set.txt"), JSON.stringify(server));
+      // The second device watches while the alarm rings, snoozes and stops.
+      startWatch("second-device-watch-alarm.txt", 1500);
+      const stop = await waitFor(
+        "the alarm ringing on its card",
+        () => cardButton(alarmLabel, "Stop"),
+        180,
+      );
+      void stop;
+      const ringAt = Date.now();
+      await sleep(500);
+      return `set for ${time}, rang ${new Date(ringAt).toISOString()}, server ${JSON.stringify(server)}`;
+    },
+  );
 
   let snoozedUntilText = "";
-  await clause("Snooze on the card: the card says snoozed", "alarm-snoozed", async () => {
-    const snooze = await waitFor("Snooze", () => cardButton(alarmLabel, "Snooze"));
-    await wd("POST", session(`/element/${snooze}/click`), {});
-    await waitText("Snoozed until", 30);
-    snoozedUntilText =
-      (await bodyText()).match(/Snoozed until (\d{1,2}[:.]\d{2})/)?.[0] ?? "";
-    await sleep(3000);
-    ringsAfterFirst = dbCount(
-      "select count(*) from notification_timer_rings where timer_id = ?",
-      alarmId,
-    );
-    writeFileSync(
-      join(EVIDENCE, "db-alarm-snoozed.txt"),
-      JSON.stringify(
-        {
-          timer: dbAll("select * from timers where timer_id = ?", alarmId),
-          ring_notifications: dbAll(
-            "select n.notification_id, n.section, r.due_at from notifications n join notification_timer_rings r on r.notification_id = n.notification_id where r.timer_id = ?",
-            alarmId,
-          ),
-          snoozes: dbAll("select * from notification_snoozes"),
-        },
-        null,
-        2,
-      ),
-    );
-    return `${snoozedUntilText}; ring notifications on the server: ${ringsAfterFirst}`;
-  });
+  await clause(
+    "Snooze on the card: the card says snoozed",
+    "alarm-snoozed",
+    async () => {
+      const snooze = await waitFor("Snooze", () =>
+        cardButton(alarmLabel, "Snooze"),
+      );
+      await wd("POST", session(`/element/${snooze}/click`), {});
+      await waitText("Snoozed until", 30);
+      snoozedUntilText =
+        (await bodyText()).match(/Snoozed until (\d{1,2}[:.]\d{2})/)?.[0] ?? "";
+      await sleep(3000);
+      ringsAfterFirst = dbCount(
+        "select count(*) from notification_timer_rings where timer_id = ?",
+        alarmId,
+      );
+      writeFileSync(
+        join(EVIDENCE, "db-alarm-snoozed.txt"),
+        JSON.stringify(
+          {
+            timer: dbAll("select * from timers where timer_id = ?", alarmId),
+            ring_notifications: dbAll(
+              "select n.notification_id, n.section, r.due_at from notifications n join notification_timer_rings r on r.notification_id = n.notification_id where r.timer_id = ?",
+              alarmId,
+            ),
+            snoozes: dbAll("select * from notification_snoozes"),
+          },
+          null,
+          2,
+        ),
+      );
+      return `${snoozedUntilText}; ring notifications on the server: ${ringsAfterFirst}`;
+    },
+  );
 
   if (FAST) {
-    clauses.push("the alarm rings again after its real ten minutes: skipped (FAST=1)");
+    clauses.push(
+      "the alarm rings again after its real ten minutes: skipped (FAST=1)",
+    );
   } else {
     await clause(
       "the snoozed alarm rings again at its real time (ten minutes)",
@@ -741,62 +772,78 @@ async function main() {
     );
   }
   if (!FAST) {
-    await clause("Stop: the server timer is done, the phone got no second ring", "alarm-stopped", async () => {
-      const stop = await waitFor("Stop", () => cardButton(alarmLabel, "Stop"));
-      await wd("POST", session(`/element/${stop}/click`), {});
-      await waitFor(
-        "the timer done on the server",
-        async () =>
-          String(
-            dbAll("select timer_state from timers where timer_id = ?", alarmId)[0]
-              ?.timer_state,
-          ) === "done",
-        60,
-      );
-      await sleep(3000);
-      const ringsNow = dbCount(
-        "select count(*) from notification_timer_rings where timer_id = ?",
-        alarmId,
-      );
-      const notes = readFileSync(
-        join(EVIDENCE, "second-device-watch-alarm.txt"),
-        "utf8",
-      );
-      const kinds = dbAll(
-        "select seq, kind, at from events where record_key = ? order by seq",
-        `timer:${alarmId}`,
-      );
-      writeFileSync(
-        join(EVIDENCE, "db-alarm-stopped.txt"),
-        JSON.stringify(
-          {
-            event_log_of_the_alarm: kinds,
-            timer: dbAll("select * from timers where timer_id = ?", alarmId),
-            ring_notifications: dbAll(
-              "select n.notification_id, n.section, r.due_at from notifications n join notification_timer_rings r on r.notification_id = n.notification_id where r.timer_id = ?",
-              alarmId,
-            ),
-          },
-          null,
-          2,
-        ),
-      );
-      const kindList = kinds.map((one) => String(one.kind));
-      for (const wanted of ["timer.rang_on_device", "timer.snoozed_on_device", "timer.stopped"])
-        if (!kindList.includes(wanted))
-          throw new Error(`the server's log of the alarm has no ${wanted}: ${kindList.join(", ")}`);
-      if (ringsNow > ringsAfterFirst)
-        throw new Error(
-          `a ring notification came after the snooze (${ringsAfterFirst} then ${ringsNow})`,
+    await clause(
+      "Stop: the server timer is done, the phone got no second ring",
+      "alarm-stopped",
+      async () => {
+        const stop = await waitFor("Stop", () =>
+          cardButton(alarmLabel, "Stop"),
         );
-      const notified = notes
-        .split("\n")
-        .filter((line) => line.startsWith("[second-device] notification "));
-      const ofTheAlarm = notified.filter((line) => line.includes(alarmId));
-      if (ofTheAlarm.length > 0)
-        throw new Error(`the second device was sent ${ofTheAlarm.length} notification(s) of the alarm`);
-      return `server ring notifications ${ringsAfterFirst} then ${ringsNow}; the watching second device was sent ${ofTheAlarm.length} notification(s) of the alarm (${notified.length} other)`;
-    });
+        await wd("POST", session(`/element/${stop}/click`), {});
+        await waitFor(
+          "the timer done on the server",
+          async () =>
+            String(
+              dbAll(
+                "select timer_state from timers where timer_id = ?",
+                alarmId,
+              )[0]?.timer_state,
+            ) === "done",
+          60,
+        );
+        await sleep(3000);
+        const ringsNow = dbCount(
+          "select count(*) from notification_timer_rings where timer_id = ?",
+          alarmId,
+        );
+        const notes = readFileSync(
+          join(EVIDENCE, "second-device-watch-alarm.txt"),
+          "utf8",
+        );
+        const kinds = dbAll(
+          "select seq, kind, at from events where record_key = ? order by seq",
+          `timer:${alarmId}`,
+        );
+        writeFileSync(
+          join(EVIDENCE, "db-alarm-stopped.txt"),
+          JSON.stringify(
+            {
+              event_log_of_the_alarm: kinds,
+              timer: dbAll("select * from timers where timer_id = ?", alarmId),
+              ring_notifications: dbAll(
+                "select n.notification_id, n.section, r.due_at from notifications n join notification_timer_rings r on r.notification_id = n.notification_id where r.timer_id = ?",
+                alarmId,
+              ),
+            },
+            null,
+            2,
+          ),
+        );
+        const kindList = kinds.map((one) => String(one.kind));
+        for (const wanted of [
+          "timer.rang_on_device",
+          "timer.snoozed_on_device",
+          "timer.stopped",
+        ])
+          if (!kindList.includes(wanted))
+            throw new Error(
+              `the server's log of the alarm has no ${wanted}: ${kindList.join(", ")}`,
+            );
+        if (ringsNow > ringsAfterFirst)
+          throw new Error(
+            `a ring notification came after the snooze (${ringsAfterFirst} then ${ringsNow})`,
+          );
+        const notified = notes
+          .split("\n")
+          .filter((line) => line.startsWith("[second-device] notification "));
+        const ofTheAlarm = notified.filter((line) => line.includes(alarmId));
+        if (ofTheAlarm.length > 0)
+          throw new Error(
+            `the second device was sent ${ofTheAlarm.length} notification(s) of the alarm`,
+          );
+        return `server ring notifications ${ringsAfterFirst} then ${ringsNow}; the watching second device was sent ${ofTheAlarm.length} notification(s) of the alarm (${notified.length} other)`;
+      },
+    );
   }
 
   // ---- 4. Cut off: one list edit and one timer firing
@@ -813,11 +860,14 @@ async function main() {
       await click("Start");
       await waitFor(
         "the 20 second timer on the server",
-        async () => dbCount("select count(*) from timers where label = 'Proof 20s'") === 1,
+        async () =>
+          dbCount("select count(*) from timers where label = 'Proof 20s'") ===
+          1,
         30,
       );
       cutTimerId = String(
-        dbAll("select timer_id from timers where label = 'Proof 20s'")[0]?.timer_id,
+        dbAll("select timer_id from timers where label = 'Proof 20s'")[0]
+          ?.timer_id,
       );
       stopWatchers();
       await stopServer();
@@ -827,10 +877,12 @@ async function main() {
         (await itemTicked("Milk")) === null ? null : "yes",
       );
       void box;
-      await run(
-        "document.querySelector('input[aria-label=\"Milk\"]').click()",
+      await run("document.querySelector('input[aria-label=\"Milk\"]').click()");
+      await waitFor(
+        "Milk ticked",
+        async () => (await itemTicked("Milk")) === true,
+        10,
       );
-      await waitFor("Milk ticked", async () => (await itemTicked("Milk")) === true, 10);
       await click("Add an item");
       const add = await field("Add an item");
       await wd("POST", session(`/element/${add}/value`), { text: "Eggs" });
@@ -898,13 +950,19 @@ async function main() {
         // Give a duplicate time to show: the outbox is resent, the server rings.
         if (synced && now - startedAt > reconnectSeconds * 1000 + 30_000) break;
         if (now - startedAt > 180_000)
-          throw new Error("Eggs and the tick did not reach the server in 180 s");
+          throw new Error(
+            "Eggs and the tick did not reach the server in 180 s",
+          );
         await sleep(500);
       }
-      writeFileSync(join(EVIDENCE, "stop-buttons-timeline.txt"), timeline.join("\n"));
+      writeFileSync(
+        join(EVIDENCE, "stop-buttons-timeline.txt"),
+        timeline.join("\n"),
+      );
       const lists = await secondLists("second-device-read.txt");
       const shopping = lists.find((one) => one.list_id === shoppingId);
-      const eggs = shopping?.lines.filter((line) => line.item_text === "Eggs") ?? [];
+      const eggs =
+        shopping?.lines.filter((line) => line.item_text === "Eggs") ?? [];
       const milk = shopping?.lines.find((line) => line.item_text === "Milk");
       const rings = dbAll(
         "select n.notification_id, n.section, r.due_at from notifications n join notification_timer_rings r on r.notification_id = n.notification_id where r.timer_id = ?",
@@ -930,9 +988,12 @@ async function main() {
       await extraShot("a-timers-after");
       if (eggs.length !== 1)
         throw new Error(`the second device reads Eggs ${eggs.length} times`);
-      if (!milk?.ticked) throw new Error("Milk is not ticked on the second device");
+      if (!milk?.ticked)
+        throw new Error("Milk is not ticked on the second device");
       if (rings.length > 0)
-        throw new Error(`${rings.length} ring notification(s) of the 20 s timer reached people`);
+        throw new Error(
+          `${rings.length} ring notification(s) of the 20 s timer reached people`,
+        );
       const watched = readFileSync(
         join(EVIDENCE, "second-device-watch-reconnect.txt"),
         "utf8",
@@ -941,10 +1002,16 @@ async function main() {
         .filter((line) => line.startsWith("[second-device] notification "));
       const ringsOfIt = watched.filter((line) => line.includes(cutTimerId));
       if (ringsOfIt.length > 0)
-        throw new Error(`the second device was sent ${ringsOfIt.length} notification(s) of the 20 s timer`);
+        throw new Error(
+          `the second device was sent ${ringsOfIt.length} notification(s) of the 20 s timer`,
+        );
       if (peak > 1 || episodes > 1)
         throw new Error(
           `the app showed ${episodes} ring episode(s), at most ${peak} Stop button(s) at once`,
+        );
+      if (endedAfterSeconds !== undefined || before !== 1)
+        throw new Error(
+          `the offline-rung card did not stay ringing after the reconnect (left ringing after ${endedAfterSeconds}s, ${before} Stop button(s) at the end)`,
         );
       await openLists();
       await openList("Shopping");
@@ -952,23 +1019,40 @@ async function main() {
     },
   );
   // The 20 second timer is stopped, so the later pictures are quiet.
-  await openTimers();
-  const quietStop = await cardButton("Proof 20s", "Stop");
-  if (quietStop) await wd("POST", session(`/element/${quietStop}/click`), {});
-  await sleep(2000);
+  await clause(
+    "the offline-rung card still rings, and Stop ends it",
+    "stop-after-reconnect",
+    async () => {
+      await openTimers();
+      const quietStop = await waitFor("Stop on the 20 s card", () =>
+        cardButton("Proof 20s", "Stop"),
+      );
+      await wd("POST", session(`/element/${quietStop}/click`), {});
+      await waitFor(
+        "the card no longer ringing",
+        async () => !(await cardButton("Proof 20s", "Stop")),
+        10,
+      );
+      await sleep(1500);
+    },
+  );
 
   // ---- 6. Dark theme pair
-  await clause("the lists and the timers area in the dark theme", "dark-lists", async () => {
-    await setTheme("dark");
-    await openList("Shopping");
-    await sleep(800);
-    await extraShot("a-dark-lists");
-    await openTimers();
-    await sleep(800);
-    await extraShot("b-dark-timers");
-    await setTheme("light");
-    await sleep(500);
-  });
+  await clause(
+    "the lists and the timers area in the dark theme",
+    "dark-lists",
+    async () => {
+      await setTheme("dark");
+      await openList("Shopping");
+      await sleep(800);
+      await extraShot("a-dark-lists");
+      await openTimers();
+      await sleep(800);
+      await extraShot("b-dark-timers");
+      await setTheme("light");
+      await sleep(500);
+    },
+  );
 
   // ---- 7. A newer layout sent by the server replaces the bundled one
   await clause(
@@ -976,10 +1060,16 @@ async function main() {
     "layout-v3",
     async () => {
       await stopServer();
-      const fixture = join(REPO, "packages/screens/layouts/fixtures/timers-v3.json");
+      const fixture = join(
+        REPO,
+        "packages/screens/layouts/fixtures/timers-v3.json",
+      );
       const database = new Database(DB);
       const columns = database.query("pragma table_info(screen_layouts)").all();
-      writeFileSync(join(EVIDENCE, "db-screen-layouts-columns.txt"), JSON.stringify(columns));
+      writeFileSync(
+        join(EVIDENCE, "db-screen-layouts-columns.txt"),
+        JSON.stringify(columns),
+      );
       const layout = JSON.parse(readFileSync(fixture, "utf8")) as {
         screen: string;
         layout_version: number;
@@ -1001,7 +1091,10 @@ async function main() {
         .query("select screen, layout_version from screen_layouts")
         .all();
       database.close();
-      writeFileSync(join(EVIDENCE, "db-screen-layouts.txt"), JSON.stringify(stored));
+      writeFileSync(
+        join(EVIDENCE, "db-screen-layouts.txt"),
+        JSON.stringify(stored),
+      );
       await startServer();
       // The app reconnects, asks for newer layouts, and the area draws the new one.
       await waitFor(
@@ -1018,50 +1111,68 @@ async function main() {
   );
 
   // ---- 8. Pin list, and still pinned after the app restarts
-  await clause("Pin list puts Shopping on the bar and it opens that list", "pinned", async () => {
-    await openList("Shopping");
-    await click("List menu");
-    await click("Pin list");
-    await sleep(600);
-    await extraShot("a-choosing-slot");
-    // The bar goes into its change mode: a touch on slot 4 puts the list there.
-    await click("Slot 4, Chat");
-    await sleep(800);
-    await waitFor("Shopping on the bar", () => first(clickableXpath("Shopping")));
-    await extraShot("b-on-the-bar");
-    // The bar's entry opens that list.
-    await openTimers();
-    await click("Shopping");
-    await waitFor(
-      "the list open from the bar",
-      () =>
-        run<boolean>(
-          `return [...document.querySelectorAll("h1")].some(
+  await clause(
+    "Pin list puts Shopping on the bar and it opens that list",
+    "pinned",
+    async () => {
+      await openList("Shopping");
+      await click("List menu");
+      await click("Pin list");
+      await sleep(600);
+      await extraShot("a-choosing-slot");
+      // The bar goes into its change mode: a touch on slot 4 puts the list there.
+      await click("Slot 4, Chat");
+      await sleep(800);
+      await waitFor("Shopping on the bar", () =>
+        first(clickableXpath("Shopping")),
+      );
+      await extraShot("b-on-the-bar");
+      // The bar's entry opens that list.
+      await openTimers();
+      await click("Shopping");
+      await waitFor(
+        "the list open from the bar",
+        () =>
+          run<boolean>(
+            `return [...document.querySelectorAll("h1")].some(
              (h) => h.textContent.trim() === "Shopping" && h.getBoundingClientRect().height > 0)`,
-        ),
-      15,
-    );
-    await waitText("Milk", 15);
-    const saved = dbAll("select * from device_pinned_areas");
-    writeFileSync(join(EVIDENCE, "db-pinned-areas.txt"), JSON.stringify(saved, null, 2));
-    if (!JSON.stringify(saved).includes(shoppingId))
-      throw new Error(`the server holds no pinned slot for ${shoppingId}: ${JSON.stringify(saved)}`);
-    return `server device_pinned_areas ${JSON.stringify(saved)}`;
-  });
+          ),
+        15,
+      );
+      await waitText("Milk", 15);
+      const saved = dbAll("select * from device_pinned_areas");
+      writeFileSync(
+        join(EVIDENCE, "db-pinned-areas.txt"),
+        JSON.stringify(saved, null, 2),
+      );
+      if (!JSON.stringify(saved).includes(shoppingId))
+        throw new Error(
+          `the server holds no pinned slot for ${shoppingId}: ${JSON.stringify(saved)}`,
+        );
+      return `server device_pinned_areas ${JSON.stringify(saved)}`;
+    },
+  );
 
-  await clause("the app restarted: Shopping is still pinned", "pinned-after-restart", async () => {
-    await wd("DELETE", session(""));
-    sessionId = "";
-    await sleep(3000);
-    await startSession();
-    await setTheme("light");
-    await waitText(`Talk to ${ASSISTANT}`, 90);
-    try {
-      await waitFor("Shopping still on the bar", () => first(clickableXpath("Shopping")), 60);
-    } catch (error) {
-      // Evidence for the report: what the core hands the page when it reads the setting.
-      await run(
-        `window.__bridgeSeen = [];
+  await clause(
+    "the app restarted: Shopping is still pinned",
+    "pinned-after-restart",
+    async () => {
+      await wd("DELETE", session(""));
+      sessionId = "";
+      await sleep(3000);
+      await startSession();
+      await setTheme("light");
+      await waitText(`Talk to ${ASSISTANT}`, 90);
+      try {
+        await waitFor(
+          "Shopping still on the bar",
+          () => first(clickableXpath("Shopping")),
+          60,
+        );
+      } catch (error) {
+        // Evidence for the report: what the core hands the page when it reads the setting.
+        await run(
+          `window.__bridgeSeen = [];
          const I = window.__TAURI_INTERNALS__;
          const handler = I.transformCallback((event) => {
            try { window.__bridgeSeen.push(JSON.parse(String(event.payload))); } catch {}
@@ -1069,45 +1180,65 @@ async function main() {
          I.invoke("plugin:event|listen", { event: "heem-bridge:message", target: { kind: "Any" }, handler }).then(() => {
            I.invoke("bridge_send", { message: JSON.stringify({ type: "device_copy.settings_read", id: 99999, body: {} }) });
          });`,
-      ).catch(() => {});
-      await sleep(3000);
-      const seen = await run<unknown[]>("return window.__bridgeSeen || []").catch(() => []);
-      writeFileSync(
-        join(EVIDENCE, "probe-settings-read-after-restart.json"),
-        JSON.stringify(seen, null, 2),
-      );
-      throw error;
-    }
-    await click("Shopping");
-    await waitText("Milk", 20);
-  });
+        ).catch(() => {});
+        await sleep(3000);
+        const seen = await run<unknown[]>(
+          "return window.__bridgeSeen || []",
+        ).catch(() => []);
+        writeFileSync(
+          join(EVIDENCE, "probe-settings-read-after-restart.json"),
+          JSON.stringify(seen, null, 2),
+        );
+        throw error;
+      }
+      await click("Shopping");
+      await waitText("Milk", 20);
+    },
+  );
 
   // ---- 9. Make private
-  await clause("Make private moves Weekend to the person's log", "private", async () => {
-    await openList("Weekend");
-    await click("List menu");
-    await click("Make private");
-    await waitFor(
-      "the list owned on the server",
-      async () =>
-        dbCount(
-          "select count(*) from lists where list_name = 'Weekend' and owner_person_id = ?",
-          ADMIN_PERSON,
-        ) === 1,
-      60,
-    );
-    const moves = dbAll("select * from list_moves");
-    writeFileSync(join(EVIDENCE, "db-list-moves.txt"), JSON.stringify(moves, null, 2));
-    // What a second client of the household sees: the list leaves the household log.
-    const weekendId = serverListId("Weekend");
-    const watched = await secondDevice("second-device-after-private.txt", "watch", "8");
-    const left = watched
-      .split("\n")
-      .some((line) => line.includes('"list.moved_out"') && line.includes(weekendId));
-    if (!left) throw new Error("the household log holds no list.moved_out for Weekend");
-    await sleep(500);
-    return `list_moves ${JSON.stringify(moves)}; household log has list.moved_out for ${weekendId} (no second person was set up: the check is the server rows and the household log)`;
-  });
+  await clause(
+    "Make private moves Weekend to the person's log",
+    "private",
+    async () => {
+      await openList("Weekend");
+      await click("List menu");
+      await click("Make private");
+      await waitFor(
+        "the list owned on the server",
+        async () =>
+          dbCount(
+            "select count(*) from lists where list_name = 'Weekend' and owner_person_id = ?",
+            ADMIN_PERSON,
+          ) === 1,
+        60,
+      );
+      const moves = dbAll("select * from list_moves");
+      writeFileSync(
+        join(EVIDENCE, "db-list-moves.txt"),
+        JSON.stringify(moves, null, 2),
+      );
+      // What a second client of the household sees: the list leaves the household log.
+      const weekendId = serverListId("Weekend");
+      const watched = await secondDevice(
+        "second-device-after-private.txt",
+        "watch",
+        "8",
+      );
+      const left = watched
+        .split("\n")
+        .some(
+          (line) =>
+            line.includes('"list.moved_out"') && line.includes(weekendId),
+        );
+      if (!left)
+        throw new Error(
+          "the household log holds no list.moved_out for Weekend",
+        );
+      await sleep(500);
+      return `list_moves ${JSON.stringify(moves)}; household log has list.moved_out for ${weekendId} (no second person was set up: the check is the server rows and the household log)`;
+    },
+  );
 
   void deviceId;
   void copyFileSync;
