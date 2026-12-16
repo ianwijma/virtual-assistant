@@ -12,16 +12,37 @@ use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
     TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged,
     TimerExtended, TimerPaused, TimerRang, TimerRangOnDevice, TimerRestarted, TimerResumed,
-    TimerRingPlace, TimerSet, TimerStopped,
+    TimerRingPlace, TimerSet, TimerSnoozedOnDevice, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
 use crate::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 
-use super::events::{core_weekday, timer_from_set};
-use super::model::{Timer, TimerId, TimerKind, TimerState};
-use super::schedule::next_repeat;
-use super::sync::{rang_on_device_change, stop_timer_change};
+use super::book::TimerError;
+use super::events::{
+    core_weekday, timer_changed_payload, timer_extended_payload, timer_from_set,
+    timer_paused_payload, timer_restarted_payload, timer_resumed_payload, timer_set_payload,
+};
+use super::model::{NewTimer, Timer, TimerEdit, TimerId, TimerKind, TimerState};
+use super::schedule::{first_due, next_repeat};
+use super::sync::{
+    cancel_timer_change, change_timer_change, extend_timer_change, pause_timer_change,
+    rang_on_device_change, restart_timer_change, resume_timer_change, set_timer_change,
+    snoozed_on_device_change, stop_timer_change,
+};
+
+/// How long a snooze on the device lasts, in milliseconds: 10 minutes.
+pub const SNOOZE_MS: i64 = 10 * 60_000;
+
+/// A snooze the device keeps: the occurrence that was snoozed, and when it
+/// rings again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceSnooze {
+    /// The occurrence that was snoozed: the time it was due.
+    pub due_at: Timestamp,
+    /// When it rings again.
+    pub snoozed_until: Timestamp,
+}
 
 /// One timer, alarm or reminder as the device holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +76,12 @@ pub struct DeviceTimer {
     /// The occurrence this device last rang, or saw rung or stopped, by the
     /// moment it was due.
     pub last_rang_due_at: Option<Timestamp>,
+    /// True when the timer is done because a device rang it and nobody
+    /// stopped it. Only then does a done timer take "+1 minute" or "Restart".
+    /// The server's own stop that follows a device's ring does not clear it.
+    pub finished_by_device_ring: bool,
+    /// The snooze of the occurrence this device rang, if it is snoozed.
+    pub snoozed: Option<DeviceSnooze>,
     /// The version of the record: the position of the last event about it.
     pub version: Version,
 }
@@ -62,6 +89,8 @@ pub struct DeviceTimer {
 impl DeviceTimer {
     fn from_timer(timer: Timer, started_at: Option<Timestamp>, version: Version) -> Self {
         Self {
+            finished_by_device_ring: timer.finished_by_device_ring,
+            snoozed: None,
             timer_id: timer.id,
             timer_kind: timer.kind,
             label: timer.label,
@@ -100,25 +129,94 @@ impl DeviceTimer {
         if self.next_due_at != Some(due_at) {
             return;
         }
+        // A new occurrence ends the snooze of an earlier one.
+        self.snoozed = None;
         match (self.repeat_days.is_empty(), self.minute_of_day) {
             (false, Some(minute)) => {
                 self.timer_state = TimerState::Running;
                 self.next_due_at = Some(next_repeat(minute, &self.repeat_days, due_at, cal));
+                self.finished_by_device_ring = false;
             }
             _ => {
                 self.timer_state = TimerState::Done;
                 self.next_due_at = None;
+                self.finished_by_device_ring = true;
             }
         }
+    }
+
+    /// The timer as the rules of the server's timer model see it.
+    fn to_timer(&self) -> Timer {
+        Timer {
+            id: self.timer_id.clone(),
+            kind: self.timer_kind,
+            label: self.label.clone(),
+            set_by: self.set_by_person_id.clone(),
+            set_on: self.set_on_device_id.clone(),
+            ring_on: self.ring_on_device_id.clone(),
+            duration_ms: self.duration_ms,
+            minute_of_day: self.minute_of_day,
+            repeat_days: self.repeat_days.clone(),
+            state: self.timer_state,
+            next_due_at: self.next_due_at,
+            remaining_ms: self.remaining_ms,
+            finished_by_device_ring: self.finished_by_device_ring,
+            created_at: self.started_at.unwrap_or(Timestamp(0)),
+        }
+    }
+
+    /// Take over what a rule changed in the timer. A change of the due time, the
+    /// time left or the state ends a snooze.
+    fn take_edit(&mut self, timer: Timer) {
+        if self.next_due_at != timer.next_due_at
+            || self.remaining_ms != timer.remaining_ms
+            || self.timer_state != timer.state
+        {
+            self.snoozed = None;
+        }
+        self.label = timer.label;
+        self.ring_on_device_id = timer.ring_on;
+        self.duration_ms = timer.duration_ms;
+        self.minute_of_day = timer.minute_of_day;
+        self.repeat_days = timer.repeat_days;
+        self.timer_state = timer.state;
+        self.next_due_at = timer.next_due_at;
+        self.remaining_ms = timer.remaining_ms;
+        self.finished_by_device_ring = timer.finished_by_device_ring;
+    }
+
+    /// Whether this device must ring the occurrence due now, for the first time.
+    fn due_to_ring(&self, device: &DeviceId, now: Timestamp) -> bool {
+        self.timer_kind != TimerKind::Reminder
+            && !matches!(self.timer_state, TimerState::Done | TimerState::Paused)
+            && self.rings_on() == device
+            && self.next_due_at.is_some_and(|due| due <= now)
+            && self.last_rang_due_at != self.next_due_at
+    }
+
+    /// Whether this device must ring a snoozed occurrence again now.
+    fn snooze_returns(&self, device: &DeviceId, now: Timestamp) -> bool {
+        self.timer_kind != TimerKind::Reminder
+            && self.timer_state != TimerState::Paused
+            && self.rings_on() == device
+            && self
+                .snoozed
+                .is_some_and(|snooze| snooze.snoozed_until <= now)
     }
 }
 
 impl DeviceTimer {
     /// The timer counts down to `due`.
     fn run_until(&mut self, due: Timestamp) {
+        // The server's echo of this device's own change finds the due time
+        // already set and leaves a newer snooze alone.
+        if self.next_due_at != Some(due) || self.timer_state != TimerState::Running {
+            self.snoozed = None;
+        }
         self.timer_state = TimerState::Running;
         self.next_due_at = Some(due);
         self.remaining_ms = None;
+        self.finished_by_device_ring = false;
     }
 
     /// Take a hand edit in. The next due time and the time left are the ones
@@ -155,6 +253,10 @@ impl DeviceTimer {
                     // A stale edit may carry an occurrence this device already
                     // rang: it does not bring that deadline back.
                     if self.last_rang_due_at.is_none_or(|last| due > last) {
+                        if self.next_due_at != Some(due) {
+                            // A new due time ends the snooze of the one before.
+                            self.snoozed = None;
+                        }
                         self.next_due_at = Some(due);
                     }
                 } else if repeat_cleared {
@@ -177,6 +279,8 @@ impl DeviceTimer {
                 {
                     self.next_due_at = Some(due);
                     self.timer_state = TimerState::Running;
+                    self.finished_by_device_ring = false;
+                    self.snoozed = None;
                 }
             }
         }
@@ -211,11 +315,17 @@ impl DeviceTimer {
             return;
         }
         self.next_due_at = next_due_at;
-        self.timer_state = if next_due_at.is_some() {
-            TimerState::Running
+        if next_due_at.is_some() {
+            self.timer_state = TimerState::Running;
+            self.finished_by_device_ring = false;
         } else {
-            TimerState::Done
-        };
+            // A timer already done keeps what it was: the server's own stop
+            // after a device's ring is not a person's stop.
+            if self.timer_state != TimerState::Done {
+                self.finished_by_device_ring = true;
+            }
+            self.timer_state = TimerState::Done;
+        }
     }
 }
 
@@ -236,6 +346,39 @@ pub struct LocalStop {
     pub timer_after: DeviceTimer,
     /// The `timer.stopped` change for the outbox.
     pub change: Change,
+}
+
+/// A local change that is worked out but not yet written: a new timer, an
+/// edit, or a snooze.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalEdit {
+    /// The timer as it must be saved after the change.
+    pub timer_after: DeviceTimer,
+    /// The change for the outbox.
+    pub change: Change,
+}
+
+/// A local cancel that is worked out but not yet written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalCancel {
+    /// The timer to remove from the device's copy.
+    pub timer_id: TimerId,
+    /// The `timer.cancelled` change for the outbox.
+    pub change: Change,
+}
+
+/// A timer a person makes by hand on this device.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewLocalTimer {
+    /// The new timer's id, a UUID made by the device.
+    pub timer_id: TimerId,
+    /// The person at the device, when someone was recognised.
+    pub set_by: Option<PersonId>,
+    /// What to set.
+    pub new: NewTimer,
+    /// When a one-off reminder is due, on a day the person chose. None: the
+    /// next time of day.
+    pub due_at: Option<Timestamp>,
 }
 
 /// Where a device keeps its timers. The device fills it from its own tables.
@@ -324,6 +467,9 @@ impl DeviceTimers {
                     return Ok(());
                 };
                 self.fold(&paused.timer_id.0, version, |timer| {
+                    if timer.timer_state != TimerState::Paused {
+                        timer.snoozed = None;
+                    }
                     timer.timer_state = TimerState::Paused;
                     timer.next_due_at = None;
                     timer.remaining_ms = Some(paused.remaining_ms);
@@ -387,20 +533,264 @@ impl DeviceTimers {
         self.store.save_timer(&timer)
     }
 
-    /// The timers this device must ring now, and has not rung yet.
+    /// The timers this device must ring now: those due that it has not rung
+    /// yet, and those whose snooze has ended. A snoozed timer is returned once:
+    /// [`Self::plan_snooze_return`] ends the snooze.
     pub fn due(&self, now: Timestamp) -> Result<Vec<DeviceTimer>, PortError> {
         Ok(self
             .store
             .load_timers()?
             .into_iter()
             .filter(|timer| {
-                timer.timer_kind != TimerKind::Reminder
-                    && !matches!(timer.timer_state, TimerState::Done | TimerState::Paused)
-                    && timer.rings_on() == &self.device
-                    && timer.next_due_at.is_some_and(|due| due <= now)
-                    && timer.last_rang_due_at != timer.next_due_at
+                timer.due_to_ring(&self.device, now) || timer.snooze_returns(&self.device, now)
             })
             .collect())
+    }
+
+    /// Work out what ringing a snoozed occurrence again does, and write nothing.
+    /// The snooze ends, so it rings once. The occurrence stays the one the
+    /// device rang (`last_rang_due_at`), so a stop still works. No change goes
+    /// to the server: it knows the snooze.
+    pub fn plan_snooze_return(
+        &self,
+        timer_id: &TimerId,
+        now: Timestamp,
+    ) -> Result<DeviceTimer, PortError> {
+        let mut timer = self.held(timer_id)?;
+        if !timer.snooze_returns(&self.device, now) {
+            return Err(PortError::refused("that timer is not snoozed until now"));
+        }
+        timer.snoozed = None;
+        Ok(timer)
+    }
+
+    /// Work out a snooze of the occurrence due at `due_at`, which this device
+    /// rang, and write nothing. It rings again after [`SNOOZE_MS`]. The change
+    /// is a fact, like a ring, and is based on no version. A later snooze of the
+    /// same occurrence replaces this one.
+    pub fn plan_local_snooze(
+        &self,
+        timer_id: &TimerId,
+        due_at: Timestamp,
+        now: Timestamp,
+        change: ChangeId,
+    ) -> Result<LocalEdit, PortError> {
+        let mut timer = self.held(timer_id)?;
+        if timer.timer_kind == TimerKind::Reminder
+            || timer.timer_state == TimerState::Paused
+            || timer.last_rang_due_at != Some(due_at)
+            || timer.rings_on() != &self.device
+        {
+            return Err(PortError::refused("that occurrence is not ringing here"));
+        }
+        let snoozed_until = Timestamp(now.0.saturating_add(SNOOZE_MS));
+        timer.snoozed = Some(DeviceSnooze {
+            due_at,
+            snoozed_until,
+        });
+        let snoozed = TimerSnoozedOnDevice {
+            timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
+            due_at,
+            device: self.device.clone(),
+            snoozed_until,
+        };
+        Ok(LocalEdit {
+            change: snoozed_on_device_change(change, LogId::Household, &snoozed),
+            timer_after: timer,
+        })
+    }
+
+    /// Work out a new timer, alarm or reminder made by hand on this device, and
+    /// write nothing. The change is based on no version. The due time is
+    /// worked out here, so the server's echo changes nothing.
+    pub fn plan_local_set(
+        &self,
+        request: &NewLocalTimer,
+        now: Timestamp,
+        change: ChangeId,
+        cal: &dyn LocalCalendar,
+    ) -> Result<LocalEdit, PortError> {
+        if self.find(&request.timer_id)?.is_some() {
+            return Err(PortError::refused("that timer is already on this device"));
+        }
+        let refuse = |error: TimerError| PortError::refused(error.to_string());
+        let new = &request.new;
+        let next_due_at = match request.due_at.filter(|_| new.kind != TimerKind::Timer) {
+            Some(due) => due,
+            None => first_due(new, now, cal).map_err(refuse)?,
+        };
+        let ring_on = (new.kind != TimerKind::Reminder)
+            .then(|| new.ring_on.clone().unwrap_or_else(|| self.device.clone()));
+        let draft = Timer {
+            id: request.timer_id.clone(),
+            kind: new.kind,
+            label: new.label.clone(),
+            set_by: request.set_by.clone(),
+            set_on: self.device.clone(),
+            ring_on,
+            duration_ms: new.duration_ms,
+            minute_of_day: new.minute_of_day,
+            repeat_days: new.repeat_days.clone(),
+            state: TimerState::Running,
+            next_due_at: Some(next_due_at),
+            remaining_ms: None,
+            finished_by_device_ring: false,
+            created_at: now,
+        };
+        let set = timer_set_payload(&draft);
+        // The server reads the payload the same way, so the device holds what it
+        // will accept.
+        let timer = timer_from_set(&set, now, cal).map_err(refuse)?;
+        let log = timer.log();
+        let timer_after = DeviceTimer::from_timer(timer, set.started_at, Version(0));
+        Ok(LocalEdit {
+            change: set_timer_change(change, log, &set),
+            timer_after,
+        })
+    }
+
+    /// Work out pausing a running timer, and write nothing.
+    pub fn plan_local_pause(
+        &self,
+        timer_id: &TimerId,
+        now: Timestamp,
+        change: ChangeId,
+    ) -> Result<LocalEdit, PortError> {
+        let (timer_after, timer) = self.edited(timer_id, |timer| timer.pause(None, now))?;
+        let paused = timer_paused_payload(&timer)
+            .ok_or_else(|| PortError::refused("that timer is not paused"))?;
+        Ok(LocalEdit {
+            change: pause_timer_change(change, timer.log(), timer_after.version, &paused),
+            timer_after,
+        })
+    }
+
+    /// Work out resuming a paused timer, and write nothing.
+    pub fn plan_local_resume(
+        &self,
+        timer_id: &TimerId,
+        now: Timestamp,
+        change: ChangeId,
+    ) -> Result<LocalEdit, PortError> {
+        let (timer_after, timer) = self.edited(timer_id, |timer| timer.resume(None, now))?;
+        let resumed = timer_resumed_payload(&timer)
+            .ok_or_else(|| PortError::refused("that timer is not running"))?;
+        Ok(LocalEdit {
+            change: resume_timer_change(change, timer.log(), timer_after.version, &resumed),
+            timer_after,
+        })
+    }
+
+    /// Work out giving a timer `added_ms` more time, and write nothing. A
+    /// running timer is due that much later, a paused one has that much more
+    /// left, and a finished one that nobody stopped runs again for that long.
+    pub fn plan_local_extend(
+        &self,
+        timer_id: &TimerId,
+        added_ms: u64,
+        now: Timestamp,
+        change: ChangeId,
+    ) -> Result<LocalEdit, PortError> {
+        let later = |from: Timestamp| {
+            i64::try_from(added_ms)
+                .ok()
+                .and_then(|ms| from.0.checked_add(ms))
+                .map(Timestamp)
+                .ok_or_else(|| TimerError::Invalid("that time is too far away".into()))
+        };
+        let (timer_after, timer) = self.edited(timer_id, |timer| match timer.state {
+            TimerState::Paused => {
+                let left = timer.remaining_ms.unwrap_or(0).saturating_add(added_ms);
+                timer.extend(None, Some(left), now)
+            }
+            TimerState::Running => {
+                let due = later(timer.next_due_at.unwrap_or(now))?;
+                timer.extend(Some(due), None, now)
+            }
+            TimerState::Ringing | TimerState::Done => timer.extend(Some(later(now)?), None, now),
+        })?;
+        Ok(LocalEdit {
+            change: extend_timer_change(
+                change,
+                timer.log(),
+                timer_after.version,
+                &timer_extended_payload(&timer, added_ms),
+            ),
+            timer_after,
+        })
+    }
+
+    /// Work out starting a timer again at its full length, and write nothing.
+    pub fn plan_local_restart(
+        &self,
+        timer_id: &TimerId,
+        now: Timestamp,
+        change: ChangeId,
+    ) -> Result<LocalEdit, PortError> {
+        let (timer_after, timer) = self.edited(timer_id, |timer| timer.restart(None, now))?;
+        let restarted = timer_restarted_payload(&timer)
+            .ok_or_else(|| PortError::refused("that timer is not running"))?;
+        Ok(LocalEdit {
+            change: restart_timer_change(change, timer.log(), timer_after.version, &restarted),
+            timer_after,
+        })
+    }
+
+    /// Work out editing a timer by hand, and write nothing. The due time and the
+    /// time left are worked out here and carried in the change.
+    pub fn plan_local_change(
+        &self,
+        timer_id: &TimerId,
+        edit: &TimerEdit,
+        now: Timestamp,
+        change: ChangeId,
+        cal: &dyn LocalCalendar,
+    ) -> Result<LocalEdit, PortError> {
+        let (timer_after, timer) =
+            self.edited(timer_id, |timer| timer.edit(edit, None, None, now, cal))?;
+        Ok(LocalEdit {
+            change: change_timer_change(
+                change,
+                timer.log(),
+                timer_after.version,
+                &timer_changed_payload(&timer, edit),
+            ),
+            timer_after,
+        })
+    }
+
+    /// Work out cancelling a timer, and write nothing. The caller removes the
+    /// timer from the device's copy and queues the change.
+    pub fn plan_local_cancel(
+        &self,
+        timer_id: &TimerId,
+        change: ChangeId,
+    ) -> Result<LocalCancel, PortError> {
+        let timer = self.held(timer_id)?;
+        Ok(LocalCancel {
+            change: cancel_timer_change(change, timer.to_timer().log(), timer_id, timer.version),
+            timer_id: timer_id.clone(),
+        })
+    }
+
+    /// A timer this device holds, or `NotFound`.
+    fn held(&self, timer_id: &TimerId) -> Result<DeviceTimer, PortError> {
+        self.find(timer_id)?
+            .ok_or_else(|| PortError::not_found("that timer is not on this device"))
+    }
+
+    /// The timer as it is after `edit`, for the device's row and for the
+    /// payload. A refusal of the rules leaves nothing changed.
+    fn edited(
+        &self,
+        timer_id: &TimerId,
+        edit: impl FnOnce(&mut Timer) -> Result<(), TimerError>,
+    ) -> Result<(DeviceTimer, Timer), PortError> {
+        let mut held = self.held(timer_id)?;
+        let mut timer = held.to_timer();
+        edit(&mut timer).map_err(|error| PortError::refused(error.to_string()))?;
+        held.take_edit(timer.clone());
+        Ok((held, timer))
     }
 
     /// Work out what ringing this timer does, and write nothing. The result
@@ -497,6 +887,10 @@ impl DeviceTimers {
         } else {
             TimerState::Done
         };
+        // A stopped timer is no longer one nobody stopped, and it does not
+        // ring again.
+        timer.finished_by_device_ring = false;
+        timer.snoozed = None;
         let stopped = TimerStopped {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
             due_at,
@@ -552,7 +946,7 @@ impl DeviceTimers {
 #[cfg(test)]
 mod tests {
     use heem_protocol::ids::Seq;
-    use heem_protocol::timers::TimerKind as WireKind;
+    use heem_protocol::timers::{TIMER_SNOOZED_ON_DEVICE, TimerKind as WireKind};
 
     use super::*;
     use crate::fakes::MemoryDeviceTimerStore;
@@ -930,6 +1324,93 @@ mod tests {
         );
         assert!(refused.is_err());
         assert_eq!(timers.due(Timestamp(70_000)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_snoozed_timer_rings_again_once_and_a_stop_still_works() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        timers
+            .rang_locally(
+                &id,
+                Timestamp(60_000),
+                Timestamp(60_010),
+                ChangeId("c1".into()),
+                &CAL,
+            )
+            .unwrap();
+        let snooze = timers
+            .plan_local_snooze(
+                &id,
+                Timestamp(60_000),
+                Timestamp(61_000),
+                ChangeId("s1".into()),
+            )
+            .unwrap();
+        assert_eq!(snooze.change.kind, TIMER_SNOOZED_ON_DEVICE);
+        assert_eq!(snooze.change.based_on, None);
+        store.save_timer(&snooze.timer_after).unwrap();
+
+        let back = Timestamp(61_000 + SNOOZE_MS);
+        assert!(timers.due(Timestamp(back.0 - 1)).unwrap().is_empty());
+        assert_eq!(timers.due(back).unwrap().len(), 1);
+
+        let again = timers.plan_snooze_return(&id, back).unwrap();
+        store.save_timer(&again).unwrap();
+        assert!(timers.due(Timestamp(back.0 + 60_000)).unwrap().is_empty());
+        assert!(timers.plan_snooze_return(&id, back).is_err());
+
+        // The occurrence is still the one this device rang, so Stop works.
+        let stop = timers
+            .plan_local_stop(&id, Timestamp(60_000), ChangeId("x1".into()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(stop.timer_after.timer_state, TimerState::Done);
+        assert_eq!(stop.timer_after.snoozed, None);
+    }
+
+    #[test]
+    fn a_timer_set_paused_and_extended_on_the_device_carries_absolute_times() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let request = NewLocalTimer {
+            timer_id: id.clone(),
+            set_by: None,
+            new: NewTimer {
+                kind: TimerKind::Timer,
+                label: "eggs".into(),
+                duration_ms: Some(60_000),
+                minute_of_day: None,
+                repeat_days: Vec::new(),
+                ring_on: None,
+            },
+            due_at: None,
+        };
+        let set = timers
+            .plan_local_set(&request, Timestamp(0), ChangeId("c1".into()), &CAL)
+            .unwrap();
+        assert_eq!(set.change.kind, TIMER_SET);
+        assert_eq!(set.change.based_on, None);
+        assert_eq!(set.timer_after.next_due_at, Some(Timestamp(60_000)));
+        store.save_timer(&set.timer_after).unwrap();
+
+        let pause = timers
+            .plan_local_pause(&id, Timestamp(10_000), ChangeId("c2".into()))
+            .unwrap();
+        assert_eq!(pause.change.kind, TIMER_PAUSED);
+        assert_eq!(pause.change.based_on, Some(Version(0)));
+        assert_eq!(pause.timer_after.remaining_ms, Some(50_000));
+        store.save_timer(&pause.timer_after).unwrap();
+
+        let extend = timers
+            .plan_local_extend(&id, 60_000, Timestamp(11_000), ChangeId("c3".into()))
+            .unwrap();
+        assert_eq!(extend.timer_after.remaining_ms, Some(110_000));
+        let data: TimerExtended = serde_json::from_value(extend.change.data).unwrap();
+        assert_eq!(data.remaining_ms, Some(110_000));
     }
 
     #[test]

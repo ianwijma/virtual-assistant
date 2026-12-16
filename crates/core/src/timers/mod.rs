@@ -16,7 +16,10 @@ pub mod schedule;
 pub mod sync;
 
 pub use book::{Acknowledged, DeviceRang, TimerBook, TimerError};
-pub use device::{DeviceTimer, DeviceTimerStore, DeviceTimers, LocalRing, LocalStop};
+pub use device::{
+    DeviceSnooze, DeviceTimer, DeviceTimerStore, DeviceTimers, LocalCancel, LocalEdit, LocalRing,
+    LocalStop, NewLocalTimer, SNOOZE_MS,
+};
 pub use events::{
     timer_changed_payload, timer_edit_from_changed, timer_extended_payload, timer_from_set,
     timer_key, timer_paused_payload, timer_restarted_payload, timer_resumed_payload,

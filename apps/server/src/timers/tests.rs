@@ -737,8 +737,10 @@ fn a_stale_cancel_is_refused_and_the_timer_stays() {
     cancel.kind = "timer.cancelled".to_owned();
     cancel.based_on = Some(Version(0));
     cancel.data = json!({ "timer_id": ID1 });
+    // Another device than the one that set it: its change after the set is not
+    // its own chain, so it is stale.
     assert!(is_refused(
-        &block_on(log.append(&LogId::Household, cancel)).unwrap()
+        &block_on(log.append_as("hall", &LogId::Household, cancel)).unwrap()
     ));
     let rows: i64 =
         s.db.with(|c| c.query_row("SELECT COUNT(*) FROM timers", [], |row| row.get(0)))
@@ -822,6 +824,8 @@ impl RingSettler for RecordingSettler {
     }
 
     fn snooze_siblings(&self, _ring: &NotificationId) {}
+
+    fn snooze(&self, _notification: &NotificationId, _until: Timestamp) {}
 
     fn open_rings(&self) -> Vec<NotificationId> {
         Vec::new()

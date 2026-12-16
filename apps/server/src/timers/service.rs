@@ -24,8 +24,9 @@ use heem_protocol::notifications::{
 };
 use heem_protocol::timers::{
     self as wire, TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
-    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled,
-    TimerRang, TimerRangOnDevice, TimerSet, TimerStopped,
+    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE,
+    TIMER_STOPPED, TimerCancelled, TimerRang, TimerRangOnDevice, TimerSet, TimerSnoozedOnDevice,
+    TimerStopped,
 };
 use serde::Serialize;
 
@@ -54,6 +55,19 @@ type Events = Vec<(LogId, NewEvent)>;
 
 /// One occurrence of a timer: the timer and the time it was due.
 type Occurrence = (TimerId, Timestamp);
+
+/// How a device's change is based on the record it changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Based {
+    /// On the record as it is, or on one that the device's own earlier changes
+    /// moved on from: its due times and time left stand.
+    OnCurrent,
+    /// On a record that the device's own ring report moved on from: its due
+    /// times and time left are from before that ring.
+    BeforeOwnRing,
+    /// On a record that something else changed since.
+    Stale,
+}
 
 /// An occurrence whose ring notifications are being sent, and what happened
 /// to it meanwhile.
@@ -202,9 +216,21 @@ impl TimerService {
         changed: TimerBook,
         events: &Events,
     ) -> Result<Vec<Appended>, PortError> {
+        self.commit_from(None, live, changed, events)
+    }
+
+    /// [`Self::commit`] for events a device pushed: the log remembers which
+    /// device pushed them.
+    fn commit_from(
+        &self,
+        pushed_by: Option<&DeviceId>,
+        live: &mut TimerBook,
+        changed: TimerBook,
+        events: &Events,
+    ) -> Result<Vec<Appended>, PortError> {
         let appended = self
             .store
-            .save(&changed.export(), events)
+            .save(&changed.export(), events, pushed_by)
             .inspect_err(|error| {
                 tracing::error!("cannot save the timers: {error}");
             })?;
@@ -335,6 +361,8 @@ impl TimerService {
         let mut events = vec![];
         // What a ring being sent for this timer learns when the change is stored.
         let mut mark = None;
+        // The rings to snooze, and until when, once a device's snooze is stored.
+        let mut snooze: Option<(Vec<NotificationId>, Timestamp)> = None;
         match event.kind.as_str() {
             TIMER_SET => {
                 let Ok(set) = serde_json::from_value::<TimerSet>(event.data.clone()) else {
@@ -404,7 +432,9 @@ impl TimerService {
                 }
                 // The change must be based on exactly the version the record has now,
                 // or on the one before the sender's own ring report.
-                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
+                if self.based_on_current(log, &record_key, device, &mut event, state.version)?
+                    == Based::Stale
+                {
                     return Ok(Appended::Refused {
                         current: serde_json::to_value(timer_set_payload(&timer)).ok(),
                         version: state.version,
@@ -537,6 +567,8 @@ impl TimerService {
                 // device's report landed first. Any other newer change refuses it.
                 // A version beyond the timer's own is stale: a guess ahead of
                 // the history cannot be checked against it.
+                // The device's own earlier changes (its set, edits and snoozes) are
+                // not newer changes either.
                 let based_on = event.based_on.unwrap_or(Version(0));
                 if based_on > state.version
                     || (state.version > based_on
@@ -545,7 +577,11 @@ impl TimerService {
                             &record_key,
                             based_on,
                             pushed.due_at,
-                        )?)
+                        )?
+                        && self
+                            .store
+                            .only_own_changes_since(log, &record_key, based_on, device)?
+                            .is_none())
                 {
                     return Ok(Appended::Refused {
                         current: serde_json::to_value(timer_set_payload(timer)).ok(),
@@ -573,11 +609,6 @@ impl TimerService {
                 let Some(mut edit) = Edit::parse(&event.kind, &event.data) else {
                     return Ok(invalid());
                 };
-                // Based on an older version: the device's due time and time
-                // left are from before its own ring, and must not come back.
-                let outdated = event
-                    .based_on
-                    .is_some_and(|based_on| based_on < state.version);
                 let id = edit.timer_id();
                 if record_key != timer_key(&id) {
                     return Ok(invalid());
@@ -600,12 +631,18 @@ impl TimerService {
                 }
                 // The change must be based on exactly the version the record has now,
                 // or on the one before the sender's own ring report.
-                if !self.based_on_current(log, &record_key, device, &mut event, state.version)? {
+                let based =
+                    self.based_on_current(log, &record_key, device, &mut event, state.version)?;
+                if based == Based::Stale {
                     return Ok(Appended::Refused {
                         current: serde_json::to_value(timer_set_payload(&timer)).ok(),
                         version: state.version,
                     });
                 }
+                // Based on a record that the device's own ring moved on from: its
+                // due time and time left are from before that ring, and must not
+                // come back. Behind only its own edits, they stand.
+                let outdated = based == Based::BeforeOwnRing;
                 if let Edit::Changed(wire::TimerChanged {
                     ring_on: Some(wire::TimerRingPlace::Device { device_id }),
                     ..
@@ -646,9 +683,48 @@ impl TimerService {
                 event.data = effective;
                 events.push((log.clone(), event));
             }
+            TIMER_SNOOZED_ON_DEVICE => {
+                let Ok(snoozed) =
+                    serde_json::from_value::<TimerSnoozedOnDevice>(event.data.clone())
+                else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(snoozed.timer_id.0.clone());
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).filter(|timer| timer.log() == *log) else {
+                    return Ok(invalid());
+                };
+                // Like a ring: only a timer or alarm, snoozed on the device it
+                // rings on, by that device, for an occurrence the server knows.
+                let ring_device = timer
+                    .ring_on
+                    .clone()
+                    .unwrap_or_else(|| timer.set_on.clone());
+                if timer.kind == TimerKind::Reminder
+                    || snoozed.device != *device
+                    || snoozed.device != ring_device
+                    || !self.copies.holds_own_copy(&snoozed.device)
+                    || snoozed.snoozed_until <= snoozed.due_at
+                    || !(book.knows_reported_occurrence(&id, snoozed.due_at)
+                        || book.device_ring_known(&id, snoozed.due_at, &snoozed.device))
+                {
+                    return Ok(invalid());
+                }
+                // A snooze is a fact, not an edit of a version.
+                event.based_on = None;
+                // The rings of the occurrence that are still open snooze to the
+                // same time once the snooze is stored.
+                snooze = Some((
+                    book.open_occurrence_rings(&id, snoozed.due_at),
+                    snoozed.snoozed_until,
+                ));
+                events.push((log.clone(), event));
+            }
             _ => return Ok(invalid()),
         }
-        let appended = self.commit(&mut live, book, &events)?;
+        let appended = self.commit_from(Some(device), &mut live, book, &events)?;
         let answer = appended.into_iter().next().unwrap_or_else(invalid);
         let stored = matches!(answer, Appended::Stored(_));
         if let (true, Some(mark)) = (stored, &mark) {
@@ -657,13 +733,33 @@ impl TimerService {
         drop(live);
         if stored {
             self.settle(&settle);
+            if let Some((rings, until)) = &snooze {
+                self.snooze_rings(rings, *until);
+            }
         }
         Ok(answer)
     }
 
+    /// Snooze the notifications of rings a device snoozed itself, to the time it
+    /// rings again. A ring that is settled, or already snoozed to that time, is
+    /// left alone.
+    fn snooze_rings(&self, notifications: &[NotificationId], until: Timestamp) {
+        if let Some(settler) = &self.settler {
+            for notification in notifications {
+                if settler.is_open(notification)
+                    && settler.snoozed_until(notification) != Some(until)
+                {
+                    settler.snooze(notification, until);
+                }
+            }
+        }
+    }
+
     /// Whether a change is based on the record as it stands: its version now, or
-    /// the version before the sender's own ring report and the stop that
-    /// followed it, which the sender could not have seen.
+    /// an older one that only misses the sender's own changes: its set and
+    /// edits, its ring report and the stop that followed it, which the sender
+    /// could not have seen. The answer says how the change is based: on the
+    /// record as it is, or on one that the sender's own ring has moved on since.
     fn based_on_current(
         &self,
         log: &LogId,
@@ -671,19 +767,24 @@ impl TimerService {
         device: &DeviceId,
         event: &mut NewEvent,
         version: Version,
-    ) -> Result<bool, PortError> {
-        let current = match event.based_on {
-            Some(based_on) if based_on == version => true,
-            Some(based_on) if based_on < version => self
+    ) -> Result<Based, PortError> {
+        let based = match event.based_on {
+            Some(based_on) if based_on == version => Based::OnCurrent,
+            Some(based_on) if based_on < version => match self
                 .store
-                .only_own_ring_since(log, record_key, based_on, device)?,
-            _ => false,
+                .only_own_changes_since(log, record_key, based_on, device)?
+            {
+                Some(true) => Based::BeforeOwnRing,
+                Some(false) => Based::OnCurrent,
+                None => Based::Stale,
+            },
+            _ => Based::Stale,
         };
         // The log takes the change on the version it is at now.
-        if current {
+        if based != Based::Stale {
             event.based_on = Some(version);
         }
-        Ok(current)
+        Ok(based)
     }
 
     /// Tell a ring being sent what a stored change did to its occurrence.
