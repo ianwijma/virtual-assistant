@@ -64,14 +64,15 @@ pub struct BackgroundModels {
     db: Database,
     providers: AiProviders,
     clock: Arc<dyn Clock>,
-    /// The questions the model works on at once. The others wait for a slot,
-    /// and their time limit starts only when they have one, so a burst of new
-    /// emails never makes a question run out of time while it waits.
+    /// The model answers one question at a time, never two at once. The others
+    /// wait for their turn, in the order they asked, and their time limit
+    /// starts only when it comes, so a burst of new emails never makes a
+    /// question run out of time while it waits.
     slots: Semaphore,
 }
 
 /// How many questions the model for background work answers at once.
-const MODEL_SLOTS: usize = 8;
+const MODEL_SLOTS: usize = 1;
 
 /// The answer of the model, or why there is none.
 enum Asked {

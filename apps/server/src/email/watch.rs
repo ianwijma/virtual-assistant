@@ -259,9 +259,10 @@ impl EmailService {
             },
             MailboxOwner::Household => NotificationOwner::Household,
         };
-        // The texts and the code checks of all the emails are made at the same
-        // time, and each notification goes out as soon as its own are done, so
-        // a slow model holds no email back behind another.
+        // The texts and the code checks of all the emails are started at
+        // once, and each notification goes out as soon as its own are done.
+        // The model takes the emails one by one, in order; an email that
+        // needs no model does not wait for those that do.
         let mailbox = &mailbox;
         let mut prepared: FuturesUnordered<_> = pending
             .into_iter()

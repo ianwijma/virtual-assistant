@@ -54,11 +54,11 @@ reader, and it does not mirror a mailbox.
     when the pattern finds nothing clear. **There is one check, never
     repeated:** a model that does not answer within its time limit (30
     seconds, counted from when its turn comes) means no Copy code. The
-    checks and summaries of all the new emails of a look run at the same
-    time, and each notification goes out as soon as its own are done, so
-    a slow model holds no notification back behind another. The mailboxes
-    are looked at side by side, so the model work of one mailbox's emails
-    never holds another mailbox's look back.
+    model takes the emails one by one, in order, never two at the same
+    time. Each notification goes out as soon as its own checks are done,
+    so an email that needs no model does not wait for those that do. The
+    mailboxes are looked at side by side, so a mailbox whose emails need
+    no model is not held back by another mailbox's model work.
   - **The code is kept with the email.** The code found is stored with
     the kept email (table `email_login_codes`) before the notification
     that offers it is sent, so the first touch finds it. A retry of a
@@ -236,10 +236,12 @@ reader, and it does not mirror a mailbox.
 - **The email text is given to the model as data in the prompt,** with no
   tools, and with limits on time and on the length of the answer. A login
   code the model gives is used only when it appears in the email.
-- **It answers eight questions at a time** (a reading, see the open
-  questions). The others wait for a turn. The model set is read when the
-  turn comes, so after the admin clears or changes it no waiting email
-  goes to the old one.
+- **It handles the emails one by one, never at the same time**
+  (decision 1735). The others wait for their turn, in order, and their
+  time limit starts when it comes. An email that needs no model does not
+  wait for those that do. The model set is read when the turn comes, so
+  after the admin clears or changes it no waiting email goes to the old
+  one.
 - The server part is built in New-email notifications: the stored
   setting, the admin messages to set, clear and read it, and its use for
   summaries and login codes. The control on an admin page comes later,
@@ -310,6 +312,3 @@ requires Modern Authentication (OAuth2) for IMAP.
 - The household model for background work has no control on an admin
   page yet. The server keeps it and has the admin messages to set, clear
   and read it. This is design work for a design thread the owner starts.
-- Reading: the household model for background work answers eight
-  questions at a time (the owner: "more than two"). The others wait, and
-  their time limit starts when their turn comes.
