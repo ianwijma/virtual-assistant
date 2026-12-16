@@ -22,7 +22,8 @@ use heem_echo::EchoCanceller;
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::notifications::{
-    Arrival, DeliveryId, NotificationDelivered, NotificationsReceived,
+    Arrival, DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
+    NotificationsConfirmed, NotificationsReceived, Section,
 };
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use tokio::sync::Notify;
@@ -113,14 +114,118 @@ pub trait VoiceListener: Send + Sync {
         body: String,
         arrival: String,
     );
+
+    /// A notification changed. Update its system notification, if it is
+    /// still posted, without alerting; one not posted is not posted now.
+    /// Then call [`voice_notification_shown`] with `delivery_id`. The server
+    /// sends a change again, with the latest state, until it is confirmed.
+    fn change_notification(
+        &self,
+        notification_id: String,
+        delivery_id: String,
+        title: String,
+        body: String,
+    );
+
+    /// A notification was deleted. Take its system notification down, if
+    /// there is one, then call [`voice_notification_shown`] with
+    /// `delivery_id`. The server sends it again until it is confirmed.
+    fn remove_notification(&self, notification_id: String, delivery_id: String);
+
+    /// The server saved the receipts of these deliveries, changes and
+    /// removals, and never sends them again: forget them as shown. Keep a
+    /// shown delivery until then, however long, so one sent again never
+    /// alerts twice.
+    fn deliveries_confirmed(&self, delivery_ids: Vec<String>);
 }
 
 /// Sends one item through the handle of the session it was queued in. False
 /// when it was not sent.
 type Sink = Arc<dyn Fn(SessionSender, Outgoing) -> BoxFuture<'static, bool> + Send + Sync>;
 
-/// A notification to show: id, delivery id, title, body and arrival.
-type HeldNotification = (String, String, String, String, String);
+/// A delivery, change or removal of a notification for the listener, or the
+/// receipts the server saved.
+#[derive(Clone, Debug, PartialEq)]
+enum NotificationCall {
+    Confirmed {
+        delivery_ids: Vec<String>,
+    },
+    Show {
+        notification_id: String,
+        delivery_id: String,
+        title: String,
+        body: String,
+        arrival: String,
+    },
+    Change {
+        notification_id: String,
+        delivery_id: String,
+        title: String,
+        body: String,
+    },
+    Remove {
+        notification_id: String,
+        delivery_id: String,
+    },
+}
+
+impl NotificationCall {
+    fn notification_id(&self) -> &str {
+        match self {
+            NotificationCall::Confirmed { .. } => "",
+            NotificationCall::Show {
+                notification_id, ..
+            }
+            | NotificationCall::Change {
+                notification_id, ..
+            }
+            | NotificationCall::Remove {
+                notification_id, ..
+            } => notification_id,
+        }
+    }
+
+    /// Whether this call makes an older held one of the same notification
+    /// needless. As on the server: a delivery replaces a delivery and a
+    /// change, a change replaces a change, a removal replaces everything.
+    /// Saved receipts are about no one notification: they never replace and
+    /// are never replaced.
+    fn replaces(&self, older: &NotificationCall) -> bool {
+        older.notification_id() == self.notification_id()
+            && !matches!(older, NotificationCall::Confirmed { .. })
+            && match self {
+                NotificationCall::Confirmed { .. } => false,
+                NotificationCall::Show { .. } => !matches!(older, NotificationCall::Remove { .. }),
+                NotificationCall::Change { .. } => matches!(older, NotificationCall::Change { .. }),
+                NotificationCall::Remove { .. } => true,
+            }
+    }
+
+    fn call(self, listener: &dyn VoiceListener) {
+        match self {
+            NotificationCall::Confirmed { delivery_ids } => {
+                listener.deliveries_confirmed(delivery_ids);
+            }
+            NotificationCall::Show {
+                notification_id,
+                delivery_id,
+                title,
+                body,
+                arrival,
+            } => listener.show_notification(notification_id, delivery_id, title, body, arrival),
+            NotificationCall::Change {
+                notification_id,
+                delivery_id,
+                title,
+                body,
+            } => listener.change_notification(notification_id, delivery_id, title, body),
+            NotificationCall::Remove {
+                notification_id,
+                delivery_id,
+            } => listener.remove_notification(notification_id, delivery_id),
+        }
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -394,7 +499,7 @@ struct Attached {
 #[derive(Default)]
 struct Listening {
     listener: Option<Arc<dyn VoiceListener>>,
-    held: VecDeque<HeldNotification>,
+    held: VecDeque<NotificationCall>,
     /// Whether a connection to the server is ready, whether or not the
     /// voice is attached.
     connected: bool,
@@ -448,8 +553,8 @@ impl Hub {
             std::mem::take(&mut listening.held)
         };
         self.tell_connection();
-        for (id, delivery_id, title, body, arrival) in held {
-            listener.show_notification(id, delivery_id, title, body, arrival);
+        for call in held {
+            call.call(listener.as_ref());
         }
     }
 
@@ -468,6 +573,25 @@ impl Hub {
         }
         if let Some(attached) = lock(&self.attached).as_ref() {
             attached.outbox.push_receipt(DeliveryId(delivery_id));
+        }
+    }
+
+    /// Whether the app's own list wrote this delivery and it waits for its
+    /// receipt.
+    fn delivery_written(&self, delivery_id: &str) -> bool {
+        lock(&self.stored).iter().any(|id| id == delivery_id)
+    }
+
+    /// Send the receipts of deliveries shown before again: Kotlin calls it
+    /// once a connection is ready, for the ones it keeps without a
+    /// confirmation, and only those the app's own list wrote. The server
+    /// answers each, also one it no longer has, so a confirmation lost with a
+    /// connection comes again.
+    fn receipts_again(&self, delivery_ids: Vec<String>) {
+        if let Some(attached) = lock(&self.attached).as_ref() {
+            for delivery_id in delivery_ids {
+                attached.outbox.push_receipt(DeliveryId(delivery_id));
+            }
         }
     }
 
@@ -636,6 +760,29 @@ impl Hub {
         stored.push_back(delivery_id.to_owned());
     }
 
+    /// Give a notification call to the listener, with no lock held. Held until
+    /// the listener registers, so the server's message is not lost: a newer
+    /// call replaces the held ones it makes needless.
+    fn notification_call(&self, call: NotificationCall) {
+        let listener = {
+            let mut listening = lock(&self.listening);
+            match listening.listener.clone() {
+                Some(listener) => Some(listener),
+                None => {
+                    listening.held.retain(|older| !call.replaces(older));
+                    if listening.held.len() >= MAX_HELD_NOTIFICATIONS {
+                        listening.held.pop_front();
+                    }
+                    listening.held.push_back(call.clone());
+                    None
+                }
+            }
+        };
+        if let Some(listener) = listener {
+            call.call(listener.as_ref());
+        }
+    }
+
     fn server_text(&self, text: &str, stored: bool) {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
@@ -652,34 +799,52 @@ impl Hub {
                 Arrival::Spoken => "spoken",
             };
             let notification = delivered.notification;
-            let shown = (
-                notification.notification_id.0,
-                delivered.delivery_id.0,
-                notification.title,
-                notification.body,
-                arrival.to_owned(),
-            );
-            let listener = {
-                let mut listening = lock(&self.listening);
-                match listening.listener.clone() {
-                    Some(listener) => Some(listener),
-                    None => {
-                        // Held until the listener registers, so the server's
-                        // delivery is not lost. A newer delivery of the same
-                        // notification replaces the one held.
-                        listening.held.retain(|(id, ..)| id != &shown.0);
-                        if listening.held.len() >= MAX_HELD_NOTIFICATIONS {
-                            listening.held.pop_front();
-                        }
-                        listening.held.push_back(shown.clone());
-                        None
-                    }
+            self.notification_call(NotificationCall::Show {
+                notification_id: notification.notification_id.0,
+                delivery_id: delivered.delivery_id.0,
+                title: notification.title,
+                body: notification.body,
+                arrival: arrival.to_owned(),
+            });
+        } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
+            // A change or a removal the app's list could not take is not
+            // passed on: unconfirmed, the server sends it again.
+            if !stored {
+                return;
+            }
+            self.note_stored(&changed.delivery_id.0);
+            let notification = changed.notification;
+            // Settled, here or on another device: its system notification
+            // comes down, as for a removal (decision 1719).
+            let call = if notification.section == Section::Settled {
+                NotificationCall::Remove {
+                    notification_id: notification.notification_id.0,
+                    delivery_id: changed.delivery_id.0,
+                }
+            } else {
+                NotificationCall::Change {
+                    notification_id: notification.notification_id.0,
+                    delivery_id: changed.delivery_id.0,
+                    title: notification.title,
+                    body: notification.body,
                 }
             };
-            if let Some(listener) = listener {
-                let (id, delivery_id, title, body, arrival) = shown;
-                listener.show_notification(id, delivery_id, title, body, arrival);
+            self.notification_call(call);
+        } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
+            if !stored {
+                return;
             }
+            self.note_stored(&removed.delivery_id.0);
+            self.notification_call(NotificationCall::Remove {
+                notification_id: removed.notification_id.0,
+                delivery_id: removed.delivery_id.0,
+            });
+        } else if let Some(Ok(confirmed)) = envelope.decode::<NotificationsConfirmed>() {
+            // In order after the deliveries before it, so one sent again just
+            // before is still known as shown when it arrives.
+            self.notification_call(NotificationCall::Confirmed {
+                delivery_ids: confirmed.delivery_ids.into_iter().map(|id| id.0).collect(),
+            });
         } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
             let name = match state.state {
                 DeviceState::Idle => "idle",
@@ -738,12 +903,13 @@ pub fn session_started(sender: SessionSender) {
     hub().session_started(sender);
 }
 
-/// Act on the text of a message from the server: a `notifications.delivered`
-/// is shown through the listener (held until there is one); Kotlin confirms
-/// it with [`voice_notification_shown`]. `stored` says that the app's own
-/// list holds it: one it does not hold is shown but not confirmed. A
-/// `voice.state` goes to it as a speech state change. Other messages are
-/// ignored. Must not block.
+/// Act on the text of a message from the server: a `notifications.delivered`,
+/// `notifications.changed` or `notifications.removed` goes to the listener
+/// (held until there is one); Kotlin confirms each with
+/// [`voice_notification_shown`]. `stored` says that the app's own list holds
+/// it: a delivery it does not hold is shown but not confirmed. A `voice.state`
+/// goes to it as a speech state change. Other messages are ignored. Must not
+/// block.
 pub fn server_text(text: &str, stored: bool) {
     hub().server_text(text, stored);
 }
@@ -776,12 +942,30 @@ pub fn voice_unlisten() {
     hub().unlisten();
 }
 
-/// The system notification of this delivery is posted, now or before: the
-/// server counts the delivery as done (`notifications.received`). Call it only
-/// after the post succeeded. Must not block.
+/// The system notification of this delivery is posted, now or before, or
+/// this change or removal is applied: the server counts it as done
+/// (`notifications.received`). Call it only after the post succeeded. Must not
+/// block.
 #[uniffi::export]
 pub fn voice_notification_shown(delivery_id: String) {
     hub().notification_shown(delivery_id);
+}
+
+/// Whether the app's own list wrote this delivery, so it may be confirmed.
+/// Kotlin keeps the ones it was told yes for, and sends only their receipts
+/// again ([`voice_receipts_again`]): one not written stays unconfirmed, and
+/// the server sends it again until the list holds it. Must not block.
+#[uniffi::export]
+pub fn voice_delivery_written(delivery_id: String) -> bool {
+    hub().delivery_written(&delivery_id)
+}
+
+/// A connection is ready: send the receipts of these deliveries again, the
+/// ones shown whose confirmation (`notifications.confirmed`) never came. Must
+/// not block.
+#[uniffi::export]
+pub fn voice_receipts_again(delivery_ids: Vec<String>) {
+    hub().receipts_again(delivery_ids);
 }
 
 /// One 20 ms microphone frame (640 bytes), the track generation the head
@@ -834,7 +1018,7 @@ mod tests {
     use super::*;
 
     struct FakeListener {
-        shown: mpsc::Sender<HeldNotification>,
+        shown: mpsc::Sender<NotificationCall>,
         played: mpsc::Sender<Vec<u8>>,
         states: mpsc::Sender<String>,
         connections: Mutex<Vec<bool>>,
@@ -859,21 +1043,59 @@ mod tests {
 
         fn show_notification(
             &self,
-            id: String,
+            notification_id: String,
             delivery_id: String,
             title: String,
             body: String,
             arrival: String,
         ) {
             self.shown
-                .send((id, delivery_id, title, body, arrival))
+                .send(NotificationCall::Show {
+                    notification_id,
+                    delivery_id,
+                    title,
+                    body,
+                    arrival,
+                })
+                .unwrap();
+        }
+
+        fn change_notification(
+            &self,
+            notification_id: String,
+            delivery_id: String,
+            title: String,
+            body: String,
+        ) {
+            self.shown
+                .send(NotificationCall::Change {
+                    notification_id,
+                    delivery_id,
+                    title,
+                    body,
+                })
+                .unwrap();
+        }
+
+        fn remove_notification(&self, notification_id: String, delivery_id: String) {
+            self.shown
+                .send(NotificationCall::Remove {
+                    notification_id,
+                    delivery_id,
+                })
+                .unwrap();
+        }
+
+        fn deliveries_confirmed(&self, delivery_ids: Vec<String>) {
+            self.shown
+                .send(NotificationCall::Confirmed { delivery_ids })
                 .unwrap();
         }
     }
 
     fn fake_listener() -> (
         Arc<FakeListener>,
-        mpsc::Receiver<HeldNotification>,
+        mpsc::Receiver<NotificationCall>,
         mpsc::Receiver<Vec<u8>>,
         mpsc::Receiver<String>,
     ) {
@@ -952,13 +1174,13 @@ mod tests {
         hub.listen(listener.clone());
         assert_eq!(
             shown.try_recv().unwrap(),
-            (
-                "n1".into(),
-                "d-n1".into(),
-                "Title".into(),
-                "Body".into(),
-                "sound".into()
-            )
+            NotificationCall::Show {
+                notification_id: "n1".into(),
+                delivery_id: "d-n1".into(),
+                title: "Title".into(),
+                body: "Body".into(),
+                arrival: "sound".into(),
+            }
         );
         assert!(shown.try_recv().is_err());
 
@@ -998,7 +1220,10 @@ mod tests {
         }
         let (listener, shown, _, _) = fake_listener();
         hub.listen(listener);
-        let ids: Vec<String> = shown.try_iter().map(|(id, ..)| id).collect();
+        let ids: Vec<String> = shown
+            .try_iter()
+            .map(|call| call.notification_id().to_owned())
+            .collect();
         assert_eq!(ids.len(), MAX_HELD_NOTIFICATIONS);
         assert_eq!(ids[0], "n5");
 
@@ -1008,9 +1233,81 @@ mod tests {
         for number in 0..(MAX_STORED_UNCONFIRMED + 5) {
             hub.server_text(&delivered_text(&format!("w{number}")), true);
         }
+        // Kotlin asks before it keeps a delivery for the receipts sent again:
+        // one not written is never among them.
+        assert!(!hub.delivery_written("d-unwritten"));
+        assert!(hub.delivery_written(&format!("d-w{}", MAX_STORED_UNCONFIRMED + 4)));
         let stored = lock(&hub.stored);
         assert!(!stored.contains(&"d-unwritten".to_owned()));
         assert_eq!(stored.len(), MAX_STORED_UNCONFIRMED);
+    }
+
+    #[test]
+    fn a_held_removal_replaces_the_held_delivery_of_its_notification() {
+        let hub = Hub::default();
+        hub.server_text(&delivered_text("n1"), true);
+        hub.server_text(&delivered_text("n2"), true);
+        let removed = NotificationRemoved {
+            notification_id: NotificationId("n1".into()),
+            delivery_id: DeliveryId("r-n1".into()),
+        };
+        hub.server_text(
+            &Envelope::new(MessageId(2), &removed)
+                .unwrap()
+                .to_json()
+                .unwrap(),
+            true,
+        );
+        // Settled on another device: taken down as a removal (decision 1719).
+        let Some(Ok(delivered)) = Envelope::from_json(&delivered_text("n2"))
+            .unwrap()
+            .decode::<NotificationDelivered>()
+        else {
+            panic!("no delivery");
+        };
+        let mut notification = delivered.notification;
+        notification.section = Section::Settled;
+        let settled = NotificationChanged {
+            notification,
+            delivery_id: DeliveryId("c-n2".into()),
+        };
+        hub.server_text(
+            &Envelope::new(MessageId(3), &settled)
+                .unwrap()
+                .to_json()
+                .unwrap(),
+            true,
+        );
+        // Saved receipts are held in their place and replace nothing.
+        let confirmed = NotificationsConfirmed {
+            delivery_ids: vec![DeliveryId("d-n1".into())],
+        };
+        hub.server_text(
+            &Envelope::new(MessageId(4), &confirmed)
+                .unwrap()
+                .to_json()
+                .unwrap(),
+            true,
+        );
+        let (listener, shown, _, _) = fake_listener();
+        hub.listen(listener);
+        let calls: Vec<NotificationCall> = shown.try_iter().collect();
+        assert_eq!(
+            calls,
+            vec![
+                NotificationCall::Remove {
+                    notification_id: "n1".into(),
+                    delivery_id: "r-n1".into(),
+                },
+                NotificationCall::Remove {
+                    notification_id: "n2".into(),
+                    delivery_id: "c-n2".into(),
+                },
+                NotificationCall::Confirmed {
+                    delivery_ids: vec!["d-n1".into()],
+                },
+            ]
+        );
     }
 
     #[test]

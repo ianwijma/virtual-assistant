@@ -135,11 +135,13 @@ test("the messages add, replace and remove", () => {
   expect(ids(list)).toEqual(["a"]);
   list = applyNotificationMessage(list, "notifications.changed", {
     notification: { ...first, title: "two" },
+    delivery_id: "d2",
   });
   expect(list).toHaveLength(1);
   expect(list[0]?.title).toBe("two");
   list = applyNotificationMessage(list, "notifications.removed", {
     notification_id: "a",
+    delivery_id: "d3",
   });
   expect(list).toEqual([]);
 });

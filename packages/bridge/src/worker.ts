@@ -1,4 +1,5 @@
 import { type Bridge, createBridge } from "./bridge";
+import type { DeliveryId, Envelope } from "./types/protocol";
 
 const TAB_KEY = "heem.tab";
 
@@ -28,12 +29,20 @@ function writeTab(text: string) {
 export function createWorkerBridge(worker: Worker): Bridge {
   let onMessage: ((event: MessageEvent) => void) | undefined;
   let onBroken: ((event: Event) => void) | undefined;
-  return createBridge({
+  // Messages arrive only after `createBridge` returned, so `bridge` is set.
+  const bridge: Bridge = createBridge({
     start(receive, fail, rejected) {
       onMessage = (event) => {
         const data: unknown = event.data;
-        if (typeof data === "string") receive(data);
-        else if (
+        if (typeof data === "string") {
+          receive(data);
+          const deliveryId = notificationDeliveryId(data);
+          if (deliveryId !== undefined) {
+            bridge.send("notifications.received", {
+              delivery_ids: [deliveryId],
+            });
+          }
+        } else if (
           typeof data === "object" &&
           data !== null &&
           typeof (data as { tabStorage?: unknown }).tabStorage === "string"
@@ -71,4 +80,29 @@ export function createWorkerBridge(worker: Worker): Bridge {
       worker.terminate();
     },
   });
+  return bridge;
+}
+
+const NOTIFICATION_TYPES: readonly string[] = [
+  "notifications.delivered",
+  "notifications.changed",
+  "notifications.removed",
+];
+
+/**
+ * The delivery id of a delivery, change or removal of a notification, for
+ * its receipt. A browser keeps no copy of the notifications: once the page
+ * has the message it has taken it in, so it confirms at once, and the server
+ * does not keep it for this device (decision 1718).
+ */
+function notificationDeliveryId(text: string): DeliveryId | undefined {
+  if (!NOTIFICATION_TYPES.some((type) => text.includes(type))) return undefined;
+  try {
+    const envelope = JSON.parse(text) as Envelope;
+    if (!NOTIFICATION_TYPES.includes(envelope.type)) return undefined;
+    const deliveryId = (envelope.body as { delivery_id?: unknown }).delivery_id;
+    return typeof deliveryId === "string" ? deliveryId : undefined;
+  } catch {
+    return undefined;
+  }
 }

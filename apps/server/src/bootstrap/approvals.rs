@@ -158,8 +158,9 @@ impl ApprovalItems for NotificationApprovalItems {
             Settlement::Expired => ("Expired", false),
             Settlement::CountedAsNo => ("Counted as no", false),
         };
+        // The owed step stays until every item's settled state is stored.
         for id in &ids {
-            self.notifications.settle_item(id, text, remove);
+            self.notifications.settle_item(id, text, remove)?;
         }
         Ok(())
     }

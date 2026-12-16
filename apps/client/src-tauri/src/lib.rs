@@ -441,8 +441,9 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     let mut core = core.with_device_copy(copy.clone());
     core = core.with_server_message_observer(move |text| {
         figure_queue.push(text);
-        // A delivery the device store could not take is still shown, but the
-        // phone does not confirm it, so the server sends it again.
+        // What the device store could not take is not confirmed by the phone,
+        // so the server sends it again: a delivery is still shown, a change
+        // or a removal is not passed on.
         let stored = copy_text.on_server_text(text);
         if let Some(voice_text) = &voice_text {
             voice_text(text, stored);

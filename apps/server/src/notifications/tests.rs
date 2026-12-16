@@ -213,7 +213,13 @@ fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
 
     clock.advance(HOUR_MS as u64);
     service.tick();
-    let changed = inboxes.take_of::<NotificationChanged>("ian-desktop");
+    // The fake desktop confirms nothing: what it did not confirm an hour ago
+    // comes again too.
+    let changed: Vec<NotificationChanged> = inboxes
+        .take_of::<NotificationChanged>("ian-desktop")
+        .into_iter()
+        .filter(|changed| changed.notification.notification_id == id)
+        .collect();
     assert_eq!(changed.len(), 1);
     assert_eq!(changed[0].notification.section, Section::NeedsAttention);
     assert!(

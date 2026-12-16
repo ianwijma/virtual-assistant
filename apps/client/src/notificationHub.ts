@@ -11,6 +11,7 @@ const TYPES = [
   "notifications.delivered",
   "notifications.changed",
   "notifications.removed",
+  "notifications.confirmed",
 ] as const;
 type NotificationType = (typeof TYPES)[number];
 
@@ -33,9 +34,32 @@ export function createNotificationHub(bridge: Bridge): NotificationHub {
   for (const type of TYPES)
     bridge.on(type, (body, envelope) => {
       const message = { type, body, envelope };
+      if (type === "notifications.confirmed") {
+        // Handled by the readers there are, then dropped: the server never
+        // sends these deliveries again, so a reader that joins later needs
+        // no confirmation. Their deliveries are handed out again only as a
+        // change, so no reader takes one for new.
+        for (const reader of [...readers]) reader(message);
+        settle(body as Messages["notifications.confirmed"]);
+        return;
+      }
       held.push(message);
       for (const reader of [...readers]) reader(message);
     });
+
+  function settle({ delivery_ids }: Messages["notifications.confirmed"]) {
+    held.forEach((message, at) => {
+      if (message.type !== "notifications.delivered") return;
+      const { notification, delivery_id } =
+        message.body as Messages["notifications.delivered"];
+      if (!delivery_ids.includes(delivery_id)) return;
+      const changed: Messages["notifications.changed"] = {
+        notification,
+        delivery_id,
+      };
+      held[at] = { ...message, type: "notifications.changed", body: changed };
+    });
+  }
 
   function join<T extends NotificationType>(
     type: T,
@@ -57,6 +81,18 @@ export function createNotificationHub(bridge: Bridge): NotificationHub {
       onDelivered: (handler) => join("notifications.delivered", handler),
       onChanged: (handler) => join("notifications.changed", handler),
       onRemoved: (handler) => join("notifications.removed", handler),
+      onConfirmed: (handler) => join("notifications.confirmed", handler),
+      onConnected: (handler) => bridge.on("session.welcome", () => handler()),
+      sendReceived: (deliveryIds) => {
+        // In the app the native side sends the receipts again, only of what
+        // the device's own list wrote: one it could not write stays
+        // unconfirmed, so the server sends it again and the list takes it.
+        // The page shows deliveries the list may lack, so it sends none.
+        if ("__TAURI_INTERNALS__" in globalThis) return;
+        bridge.send("notifications.received", {
+          delivery_ids: [...deliveryIds],
+        });
+      },
     },
     bridge: {
       ...bridge,

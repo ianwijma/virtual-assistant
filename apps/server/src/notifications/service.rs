@@ -12,7 +12,8 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
-    NotificationId, NotificationKind, NotificationOwner, NotificationsReceived, Section,
+    NotificationId, NotificationKind, NotificationOwner, NotificationsConfirmed,
+    NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -122,14 +123,35 @@ impl NotificationService {
                     let at = self.calendar.local_time(now);
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
-                    let (changed, out) = hub.confirm(&actor.device, &message.delivery_ids, now, at);
-                    if changed {
-                        // What waited for room goes out now.
-                        let sends = self.envelopes(out);
-                        self.save(&hub);
-                        drop(hub);
-                        self.send_envelopes(sends);
+                    // What waited for room goes out now.
+                    let (_, out) = hub.confirm(&actor.device, &message.delivery_ids, now, at);
+                    let mut sends = self.envelopes(out);
+                    // Saved also when nothing changed: an earlier save may have
+                    // failed. Only a saved receipt is answered, and the device
+                    // forgets a shown delivery only then: until it is saved,
+                    // a restart may send it again. A receipt for a delivery
+                    // the server no longer has is answered too: the device
+                    // sends its receipts again when it connects, so a lost
+                    // confirmation does not keep a shown id there for ever.
+                    match self.save_checked(&hub) {
+                        Ok(()) => {
+                            let id = self.message_ids.lock().unwrap().next();
+                            let confirmed = NotificationsConfirmed {
+                                delivery_ids: message.delivery_ids,
+                            };
+                            match wrap(id, &confirmed) {
+                                Ok(envelope) => sends.push((actor.device.clone(), envelope)),
+                                Err(error) => {
+                                    tracing::error!(
+                                        "cannot build notifications.confirmed: {error}"
+                                    );
+                                }
+                            }
+                        }
+                        Err(error) => tracing::error!("cannot save the notifications: {error}"),
                     }
+                    drop(hub);
+                    self.send_envelopes(sends);
                 }
                 Err(error) => tracing::warn!("bad notifications.received: {error}"),
             }
@@ -514,16 +536,23 @@ impl NotificationService {
     }
 
     /// Move an item to settled with `outcome_text` as its answer, or delete it
-    /// when `remove` is set. An item that is gone or already settled is left alone.
-    pub fn settle_item(&self, id: &NotificationId, outcome_text: &str, remove: bool) {
+    /// when `remove` is set. An item that is gone or already settled is left
+    /// alone. Returns the error of the save, so the caller keeps its owed
+    /// step until the settled state is stored; a retry saves again.
+    pub fn settle_item(
+        &self,
+        id: &NotificationId,
+        outcome_text: &str,
+        remove: bool,
+    ) -> Result<(), PortError> {
         let now = self.clock.now();
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let Some(item) = hub.notification(id) else {
-            return;
+            return self.save_checked(&hub);
         };
         if item.section == Section::Settled {
-            return;
+            return self.save_checked(&hub);
         }
         // The owner may always act on their own item.
         let owner = match &item.owner {
@@ -547,24 +576,33 @@ impl NotificationService {
         ) {
             Ok(out) => {
                 let sends = self.envelopes(out);
-                self.save(&hub);
+                let saved = self.save_checked(&hub);
                 drop(hub);
+                // Sent also when the save failed: the devices may show the
+                // settled state, and the retry stores it.
                 self.send_envelopes(sends);
+                saved
             }
-            Err(error) => tracing::warn!("cannot settle an approval item: {error}"),
+            Err(error) => {
+                tracing::warn!("cannot settle an approval item: {error}");
+                Ok(())
+            }
         }
     }
 
     /// Delete a notification, whatever its section and owner, and tell the
-    /// devices. One that is already gone is left alone.
-    pub fn remove_notification(&self, id: &NotificationId) {
+    /// devices. One that is already gone is left alone. Returns the error of
+    /// the save, so the caller keeps its owed removal until it is stored; a
+    /// retry saves again.
+    pub fn remove_notification(&self, id: &NotificationId) -> Result<(), PortError> {
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let out = hub.remove_notification(id);
         let sends = self.envelopes(out);
-        self.save(&hub);
+        let saved = self.save_checked(&hub);
         drop(hub);
         self.send_envelopes(sends);
+        saved
     }
 
     /// The ids of the notifications that `wanted` picks, in any section.

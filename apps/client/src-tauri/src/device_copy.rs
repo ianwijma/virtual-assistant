@@ -66,7 +66,7 @@ use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, 
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
     DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
-    NotificationsReceived,
+    NotificationsConfirmed, NotificationsReceived,
 };
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
@@ -286,9 +286,10 @@ impl DeviceCopy {
     /// the household's people are kept. (Push results and saved events come
     /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
     ///
-    /// Returns false only for a delivery the device store could not write: on
-    /// Android the phone may alert for it, but does not confirm it, so the
-    /// server sends it again until the app's own list holds it.
+    /// Returns false only for a delivery, a change or a removal of a
+    /// notification that could not be written: the phone then does not
+    /// confirm it either, so the server sends it again. A delivery still
+    /// alerts on the phone.
     pub fn on_server_text(&self, text: &str) -> bool {
         if let Ok(envelope) = Envelope::from_json(text)
             && envelope.kind.starts_with("notifications.")
@@ -321,6 +322,7 @@ impl DeviceCopy {
         // The layouts are told on every welcome, also before a sign-in.
         if envelope.is::<Welcome>() {
             self.send_layouts_held();
+            self.send_receipts_again();
         }
         if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
             // An answer after the sign-in was forgotten is not kept.
@@ -361,8 +363,9 @@ impl DeviceCopy {
 
     /// Keep a delivered, changed or removed notification of the server in the
     /// device store. Any other message is ignored. Returns false for a
-    /// delivery that was not written: on Android the phone then does not
-    /// confirm it. Its alert is not held back: the alert matters more than
+    /// message that was not written: on Android the phone then does not
+    /// confirm it, so the device store never misses what the server has let
+    /// go. A delivery's alert is not held back: the alert matters more than
     /// the copy, and the copy comes with the resend.
     fn keep_notification(&self, text: &str) -> bool {
         let Ok(envelope) = Envelope::from_json(text) else {
@@ -387,31 +390,68 @@ impl DeviceCopy {
                 self.confirm_received(delivered.delivery_id);
             }
             written
+        } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
+            // Changes and removals are confirmed the same way: unconfirmed,
+            // the server sends the latest state again at the next connection.
+            let kept = self
+                .store
+                .keep_delivered_notification(&changed.notification);
+            let written = matches!(kept, Ok(true));
+            if written && cfg!(not(target_os = "android")) {
+                self.confirm_received(changed.delivery_id);
+            }
+            written
+        } else if let Some(Ok(confirmed)) = envelope.decode::<NotificationsConfirmed>() {
+            // Saved on the server: these receipts are not sent again.
+            if let Err(error) = self
+                .store
+                .forget_confirmed_receipts(&confirmed.delivery_ids)
+            {
+                eprintln!("heem: confirmed receipts were not forgotten: {error}");
+            }
+            true
+        } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
+            let written = self
+                .store
+                .remove_delivered_notification(&removed.notification_id)
+                .is_ok();
+            if written && cfg!(not(target_os = "android")) {
+                self.confirm_received(removed.delivery_id);
+            }
+            written
         } else {
-            let _ = if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
-                self.store
-                    .keep_delivered_notification(&changed.notification)
-                    .map(drop)
-            } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
-                self.store
-                    .remove_delivered_notification(&removed.notification_id)
-            } else {
-                Ok(())
-            };
             true
         }
     }
 
-    /// Tell the server the device took a delivered notification in.
+    /// Tell the server the device took a delivery, change or removal in. Kept
+    /// until the confirmation comes, so a confirmation lost with a connection
+    /// comes again: only what the store wrote is kept, so a receipt sent again
+    /// never confirms what the store lacks.
     fn confirm_received(&self, delivery_id: DeliveryId) {
+        if let Err(error) = self.store.keep_unconfirmed_receipt(&delivery_id) {
+            eprintln!("heem: a receipt was not kept until its confirmation: {error}");
+        }
+        self.send_receipts(vec![delivery_id]);
+    }
+
+    /// A new connection: the receipts whose confirmation never came go again,
+    /// and the server answers each.
+    fn send_receipts_again(&self) {
+        match self.store.unconfirmed_receipts() {
+            Ok(delivery_ids) if !delivery_ids.is_empty() => self.send_receipts(delivery_ids),
+            Ok(_) => {}
+            Err(error) => eprintln!("heem: the unconfirmed receipts were not read: {error}"),
+        }
+    }
+
+    fn send_receipts(&self, delivery_ids: Vec<DeliveryId>) {
         let Some(sender) = lock(&self.session).clone() else {
             return;
         };
         tauri::async_runtime::spawn(async move {
             sender
-                .send_message(&NotificationsReceived {
-                    delivery_ids: vec![delivery_id],
-                })
+                .send_message(&NotificationsReceived { delivery_ids })
                 .await;
         });
     }
@@ -1620,7 +1660,7 @@ mod tests {
             Arrival, Notification, NotificationId, NotificationKind, NotificationOwner, Section,
         };
 
-        let (copy, _store, _dir) = offline_copy();
+        let (copy, store, _dir) = offline_copy();
         let notification = |id: &str, title: &str| Notification {
             notification_id: NotificationId(id.to_owned()),
             owner: NotificationOwner::Household,
@@ -1646,15 +1686,17 @@ mod tests {
         }));
         copy.on_server_text(&text_of(&NotificationChanged {
             notification: notification("n1", "changed"),
+            delivery_id: DeliveryId("d2".to_owned()),
         }));
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n2", "gone"),
-            delivery_id: DeliveryId("d2".to_owned()),
+            delivery_id: DeliveryId("d3".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));
         copy.on_server_text(&text_of(&NotificationRemoved {
             notification_id: NotificationId("n2".to_owned()),
+            delivery_id: DeliveryId("d4".to_owned()),
         }));
         let read = Envelope::new(MessageId(1), &DeviceNotificationsRead {}).unwrap();
         let reply = copy.answer(&read).await.unwrap();
@@ -1662,6 +1704,23 @@ mod tests {
         let answered: DeviceNotifications = serde_json::from_value(reply.body).unwrap();
         assert_eq!(answered.notifications.len(), 1);
         assert_eq!(answered.notifications[0].title, "changed");
+
+        // Each written one waits for its confirmation, and its receipt goes
+        // again on a new connection until the confirmation comes.
+        let ids = |names: &[&str]| -> Vec<DeliveryId> {
+            names
+                .iter()
+                .map(|name| DeliveryId((*name).to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            store.unconfirmed_receipts().unwrap(),
+            ids(&["d1", "d2", "d3", "d4"])
+        );
+        copy.on_server_text(&text_of(&NotificationsConfirmed {
+            delivery_ids: ids(&["d1", "d3"]),
+        }));
+        assert_eq!(store.unconfirmed_receipts().unwrap(), ids(&["d2", "d4"]));
     }
 
     #[tokio::test]
@@ -1696,6 +1755,8 @@ mod tests {
             owner_only: false,
         }));
         assert!(store.delivered_notifications().unwrap().is_empty());
+        // Not written, so its receipt never goes again: the server sends it.
+        assert!(store.unconfirmed_receipts().unwrap().is_empty());
     }
 
     #[tokio::test]

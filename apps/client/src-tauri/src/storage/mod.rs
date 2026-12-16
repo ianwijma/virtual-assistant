@@ -11,6 +11,7 @@ mod person_photos;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
+mod unconfirmed_receipts;
 
 #[cfg(test)]
 mod tests;
@@ -490,6 +491,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "saved_log_events",
         "device_setting_values",
         "delivered_notifications",
+        "unconfirmed_receipts",
         "log_read_positions",
         "outbox_changes",
         "timer_repeat_days",

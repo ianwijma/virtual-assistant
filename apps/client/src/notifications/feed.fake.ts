@@ -50,16 +50,28 @@ export function fakeNotificationFeed(): FakeNotificationFeed {
     onDelivered: delivered.add,
     onChanged: changed.add,
     onRemoved: removed.add,
+    // The fake keeps no receipts.
+    onConfirmed: () => () => {},
+    onConnected: () => () => {},
+    sendReceived: () => {},
     deliver(notification, arrival = "silent", deliveryId) {
       fakeDeliveries += 1;
       const delivery_id = deliveryId ?? `fake-delivery-${fakeDeliveries}`;
       delivered.send({ notification, delivery_id, arrival, owner_only: false });
     },
     change(notification) {
-      changed.send({ notification });
+      fakeDeliveries += 1;
+      changed.send({
+        notification,
+        delivery_id: `fake-delivery-${fakeDeliveries}`,
+      });
     },
     remove(id) {
-      removed.send({ notification_id: id });
+      fakeDeliveries += 1;
+      removed.send({
+        notification_id: id,
+        delivery_id: `fake-delivery-${fakeDeliveries}`,
+      });
     },
   };
 }

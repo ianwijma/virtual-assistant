@@ -15,9 +15,10 @@ pub struct HubRecords {
     pub notifications: Vec<NotificationRecord>,
     /// Deliveries that wait for quiet hours or a snooze to end.
     pub held: Vec<DeliveryRecord>,
-    /// Deliveries that were sent and that their device has not confirmed yet,
-    /// the first sent first. They are sent again when the device connects.
-    pub unconfirmed: Vec<DeliveryRecord>,
+    /// Deliveries, changes and removals that were sent and that their device
+    /// has not confirmed yet, the first sent first. They are sent again when
+    /// the device connects.
+    pub unconfirmed: Vec<UnconfirmedRecord>,
     /// What waits for devices that are offline, in the order it was queued.
     pub queued: Vec<QueuedRecord>,
     /// The latest time the hub was told.
@@ -59,6 +60,37 @@ pub struct DeliveryRecord {
     /// The delivery, once it was sent: sent again, it keeps this. None for
     /// one never sent, which is every held one.
     pub delivery_id: Option<DeliveryId>,
+}
+
+/// A message that was sent to a device and that the device has not confirmed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnconfirmedRecord {
+    /// The notification.
+    pub notification_id: NotificationId,
+    /// The device.
+    pub device: DeviceId,
+    /// The id the device confirms it by. Sent again, the message keeps it.
+    pub delivery_id: DeliveryId,
+    /// What was sent.
+    pub message: UnconfirmedMessage,
+    /// How often it was sent again on a live connection without a receipt.
+    /// After a few tries it no longer takes one of its device's places.
+    pub live_tries: u32,
+}
+
+/// What was sent and waits for a confirmation. Sent again, it is built from
+/// the notification as it is then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnconfirmedMessage {
+    /// A new notification, which may alert.
+    Delivered {
+        /// How it arrives.
+        arrival: Arrival,
+    },
+    /// A notification changed. A change never alerts.
+    Changed,
+    /// A notification was deleted.
+    Removed,
 }
 
 /// One message that waits for an offline device.
