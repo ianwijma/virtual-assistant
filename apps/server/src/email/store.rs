@@ -109,6 +109,38 @@ pub struct EmailToRead {
     pub attachment_count: u32,
 }
 
+/// What a search of the kept emails asks for.
+pub struct KeptSearch<'a> {
+    /// Each word must be found.
+    pub words: &'a [String],
+    /// Part of the sender's name or address.
+    pub from: Option<&'a str>,
+    /// Sent at or after.
+    pub since: Option<Timestamp>,
+    /// Sent before.
+    pub before: Option<Timestamp>,
+}
+
+/// A kept email a search found. `email_read` reads its text.
+pub struct KeptMatch {
+    pub email_id: String,
+    pub from_display: String,
+    pub from_address: String,
+    pub subject: String,
+    pub sent_at: Option<i64>,
+    pub attachment_count: u32,
+}
+
+/// A `LIKE` pattern that finds `text` anywhere, with `%`, `_` and `\` taken
+/// as they are.
+fn like_pattern(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
 const MAILBOX_COLUMNS: &str = "mailbox_id, owner_person_id, email_address, imap_host, imap_port, \
     imap_security, smtp_host, smtp_port, smtp_security, login_name, notification_level, \
     kept_for_days, generation, last_seen_uid, uid_validity";
@@ -424,6 +456,71 @@ impl EmailStore {
                     },
                 )
                 .optional()
+        })
+    }
+
+    /// The kept emails of a person's mailboxes, and the household's, that hold
+    /// every word (in the subject, the sender or the text), from the sender
+    /// when one is given, and sent in the range. The newest first, at most `most`.
+    pub fn search_kept(
+        &self,
+        person: &PersonId,
+        search: &KeptSearch<'_>,
+        most: usize,
+    ) -> Result<Vec<KeptMatch>, PortError> {
+        let mut sql = String::from(
+            "SELECT e.email_id, e.from_display, e.from_address, e.subject, e.sent_at, \
+             e.attachment_count \
+             FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
+             WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL)",
+        );
+        let mut values: Vec<rusqlite::types::Value> = vec![person.0.clone().into()];
+        for word in search.words {
+            values.push(like_pattern(word).into());
+            let at = values.len();
+            sql.push_str(&format!(
+                " AND (e.subject LIKE ?{at} ESCAPE '\\' OR e.from_display LIKE ?{at} ESCAPE '\\' \
+                 OR e.from_address LIKE ?{at} ESCAPE '\\' OR e.body_text LIKE ?{at} ESCAPE '\\')"
+            ));
+        }
+        if let Some(from) = search.from {
+            values.push(like_pattern(from).into());
+            let at = values.len();
+            sql.push_str(&format!(
+                " AND (e.from_display LIKE ?{at} ESCAPE '\\' OR e.from_address LIKE ?{at} ESCAPE '\\')"
+            ));
+        }
+        if let Some(since) = search.since {
+            values.push(since.0.into());
+            sql.push_str(&format!(
+                " AND COALESCE(e.sent_at, e.received_at) >= ?{}",
+                values.len()
+            ));
+        }
+        if let Some(before) = search.before {
+            values.push(before.0.into());
+            sql.push_str(&format!(
+                " AND COALESCE(e.sent_at, e.received_at) < ?{}",
+                values.len()
+            ));
+        }
+        sql.push_str(&format!(
+            " ORDER BY e.received_at DESC, e.imap_uid DESC LIMIT {most}"
+        ));
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(&sql)?;
+            statement
+                .query_map(rusqlite::params_from_iter(values), |row| {
+                    Ok(KeptMatch {
+                        email_id: row.get(0)?,
+                        from_display: row.get(1)?,
+                        from_address: row.get(2)?,
+                        subject: row.get(3)?,
+                        sent_at: row.get(4)?,
+                        attachment_count: row.get(5)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 

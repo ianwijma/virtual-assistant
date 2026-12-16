@@ -326,6 +326,56 @@ async fn within<F: Future>(step: F) -> Result<F::Output, PortError> {
         .map_err(|_| unavailable("the mail server took too long"))
 }
 
+/// The connection to a mail server, plain (the fake servers of the tests) or
+/// encrypted, behind one type.
+pub(super) trait ImapStream: AsyncRead + AsyncWrite + Unpin + Debug + Send {}
+
+impl<T: AsyncRead + AsyncWrite + Unpin + Debug + Send> ImapStream for T {}
+
+/// A signed-in session with a mailbox's server.
+pub(super) type ImapSession = Session<Box<dyn ImapStream>>;
+
+/// Connect to a mailbox's server and sign in. The errors of the mail server
+/// are not passed on: their text comes from outside, and may echo what was sent.
+pub(super) async fn sign_in(
+    mailbox: &MailboxSettings,
+    password: &str,
+) -> Result<ImapSession, PortError> {
+    // The IMAP client only ever sees the placeholder: see `Masked`.
+    let placeholder = format!("heem-password-{}", new_id());
+    let address = (mailbox.imap_host.as_str(), mailbox.imap_port);
+    let tcp = within(TcpStream::connect(address))
+        .await?
+        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+    let stream: Box<dyn ImapStream> = if is_plain_port(mailbox.imap_port) {
+        Box::new(Masked::new(tcp, &placeholder, password))
+    } else {
+        let ImapSecurity::Tls = mailbox.imap_security;
+        let name = ServerName::try_from(mailbox.imap_host.clone())
+            .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+        let tls = within(TlsConnector::from(tls_config()).connect(name, tcp))
+            .await?
+            .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+        Box::new(Masked::new(tls, &placeholder, password))
+    };
+    let mut client = Client::new(stream);
+    // The server's greeting.
+    within(client.read_response())
+        .await?
+        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
+    within(client.login(&mailbox.login_name, &placeholder))
+        .await?
+        .map_err(|_| unavailable(LOGIN_REFUSED))
+}
+
+/// Sign out apart from the work: its result is not needed, so a server that
+/// does not answer cannot hold the work up.
+pub(super) fn sign_out(mut session: ImapSession) {
+    tokio::spawn(async move {
+        let _ = timeout(LOGOUT_TIMEOUT, session.logout()).await;
+    });
+}
+
 /// Connect to a mailbox, read what is new in its inbox and sign out. Each new
 /// email is given to `keep` as soon as it is fetched.
 async fn read_inbox<K>(
@@ -337,59 +387,7 @@ async fn read_inbox<K>(
 where
     K: FnMut(Fetched, Option<u32>) -> Result<(), PortError> + Send,
 {
-    // The IMAP client only ever sees the placeholder: see `Masked`.
-    let placeholder = format!("heem-password-{}", new_id());
-    let address = (mailbox.imap_host.as_str(), mailbox.imap_port);
-    let tcp = within(TcpStream::connect(address))
-        .await?
-        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
-    if is_plain_port(mailbox.imap_port) {
-        let stream = Masked::new(tcp, &placeholder, password);
-        return read_inbox_over(
-            Client::new(stream),
-            &mailbox.login_name,
-            &placeholder,
-            cursor,
-            keep,
-        )
-        .await;
-    }
-    let ImapSecurity::Tls = mailbox.imap_security;
-    let name = ServerName::try_from(mailbox.imap_host.clone())
-        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
-    let tls = within(TlsConnector::from(tls_config()).connect(name, tcp))
-        .await?
-        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
-    let stream = Masked::new(tls, &placeholder, password);
-    read_inbox_over(
-        Client::new(stream),
-        &mailbox.login_name,
-        &placeholder,
-        cursor,
-        keep,
-    )
-    .await
-}
-
-async fn read_inbox_over<T, K>(
-    mut client: Client<T>,
-    login_name: &str,
-    password: &str,
-    cursor: Cursor,
-    keep: &mut K,
-) -> Result<Inbox, PortError>
-where
-    T: AsyncRead + AsyncWrite + Unpin + Debug + Send + 'static,
-    K: FnMut(Fetched, Option<u32>) -> Result<(), PortError> + Send,
-{
-    // The server's greeting. The errors of the mail server are not passed on:
-    // their text comes from outside, and may echo what was sent.
-    within(client.read_response())
-        .await?
-        .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
-    let mut session = within(client.login(login_name, password))
-        .await?
-        .map_err(|_| unavailable(LOGIN_REFUSED))?;
+    let mut session = sign_in(mailbox, password).await?;
     let selected = within(session.select("INBOX"))
         .await?
         .map_err(|_| unavailable(SERVER_ERROR))?;
@@ -409,9 +407,7 @@ where
     };
     // Signing out is politeness: it runs apart, so a server that does not
     // answer cannot take the emails of this look with it.
-    tokio::spawn(async move {
-        let _ = timeout(LOGOUT_TIMEOUT, session.logout()).await;
-    });
+    sign_out(session);
     Ok(Inbox {
         uid_validity,
         highest_uid,
@@ -576,6 +572,67 @@ where
         dealt_with = upper;
     }
     Ok(dealt_with)
+}
+
+/// An email found in the inbox by a search. It is not kept.
+pub(super) struct FoundEmail {
+    pub from_address: String,
+    pub to_addresses: String,
+    pub subject: String,
+    pub sent_at: Option<Timestamp>,
+    pub body_text: String,
+    pub attachment_count: u32,
+}
+
+/// Search the inbox of a mailbox and fetch the `most` newest emails found.
+/// `criteria` is an IMAP search that the caller made safe: only quoted
+/// strings and fixed words. Like the watch, it reads with `BODY.PEEK`, so no
+/// read flag changes; and it moves nothing in the table.
+pub(super) async fn search_inbox(
+    mailbox: &MailboxSettings,
+    password: &str,
+    criteria: &str,
+    most: usize,
+) -> Result<Vec<FoundEmail>, PortError> {
+    let mut session = sign_in(mailbox, password).await?;
+    within(session.select("INBOX"))
+        .await?
+        .map_err(|_| unavailable(SERVER_ERROR))?;
+    let mut uids: Vec<u32> = within(session.uid_search(criteria))
+        .await?
+        .map_err(|_| unavailable(SERVER_ERROR))?
+        .into_iter()
+        .collect();
+    // The newest first.
+    uids.sort_unstable_by(|a, b| b.cmp(a));
+    uids.truncate(most);
+    let mut found = Vec::new();
+    for uid in uids {
+        let Ok(Some((fetched, go_on))) = fetch_email(&mut session, uid).await else {
+            break;
+        };
+        if let Some(mut parsed) = parse_email(&fetched.raw) {
+            if let Some(count) = fetched.attachment_count {
+                parsed.attachment_count = count;
+            }
+            if fetched.text_missing {
+                parsed.body_text = UNREADABLE_TEXT.to_owned();
+            }
+            found.push(FoundEmail {
+                from_address: parsed.from_address,
+                to_addresses: parsed.to_addresses,
+                subject: parsed.subject,
+                sent_at: parsed.sent_at,
+                body_text: parsed.body_text,
+                attachment_count: parsed.attachment_count,
+            });
+        }
+        if !go_on {
+            break;
+        }
+    }
+    sign_out(session);
+    Ok(found)
 }
 
 fn parse_email(raw: &[u8]) -> Option<ParsedEmail> {

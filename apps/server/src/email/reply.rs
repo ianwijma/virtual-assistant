@@ -26,6 +26,9 @@ pub fn email_tools(service: Arc<EmailService>) -> Vec<Arc<dyn Tool>> {
         Arc::new(super::read::ReadTool {
             service: service.clone(),
         }),
+        Arc::new(super::search::SearchTool {
+            service: service.clone(),
+        }),
         Arc::new(ReplyTool { service }),
     ]
 }

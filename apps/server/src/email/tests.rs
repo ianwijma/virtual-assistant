@@ -17,6 +17,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use heem_core::fakes::FakePermissionCheck;
 use heem_core::ports::ai::ToolCall;
+use heem_core::ports::tool::ToolContext;
 use heem_modules::{AssistantModules, Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::AssistantId;
 
@@ -831,4 +832,83 @@ async fn an_unmarked_turn_sends_a_message_without_asking() {
 
     assert_eq!(turn.sender.calls().len(), 1);
     assert!(turn.asker.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_search_finds_kept_emails_first_and_asks_the_mail_server_only_when_none_is_kept() {
+    let mut world = world();
+    let imap = FakeImap::start().await;
+    // In the inbox before the watch: never kept.
+    imap.add(
+        "Shop <shop@example.com>",
+        "Your invoice",
+        "Invoice 2026-17 for the \"bike\".",
+    );
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Title).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    imap.add("Carol <carol@example.com>", "Lunch tomorrow", "Noon?");
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    let cursor_before = world
+        .service
+        .store
+        .mailbox(&mailbox_id)
+        .unwrap()
+        .unwrap()
+        .cursor;
+
+    let tools = email_tools(world.service.clone());
+    let search = tools
+        .iter()
+        .find(|tool| tool.spec().name == "email_search")
+        .unwrap();
+    assert!(search.result_comes_from_outside());
+    let ctx = ToolContext {
+        actor: actor("bob", Role::Member),
+        assistant: AssistantId("assistant-1".into()),
+        capabilities: Default::default(),
+    };
+
+    let kept = search
+        .call(&ctx, serde_json::json!({ "words": "lunch" }))
+        .await
+        .unwrap();
+    assert_eq!(kept["found_in"], "kept emails");
+    assert_eq!(kept["emails"][0]["subject"], "Lunch tomorrow");
+    assert!(kept["emails"][0]["email_id"].is_string());
+    assert!(
+        imap.text_searches().is_empty(),
+        "nothing goes to the mail server"
+    );
+
+    let at_provider = search
+        .call(&ctx, serde_json::json!({ "words": "invoice \"bike" }))
+        .await
+        .unwrap();
+    assert_eq!(at_provider["found_in"], "the mailbox at the mail provider");
+    assert_eq!(at_provider["emails"][0]["subject"], "Your invoice");
+    assert!(
+        at_provider["emails"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Invoice 2026-17")
+    );
+    // The words go only as quoted strings.
+    assert_eq!(
+        imap.text_searches(),
+        vec!["TEXT \"invoice\" TEXT \"\\\"bike\"".to_string()]
+    );
+    // Nothing was kept, and the watch's place in the inbox did not move.
+    let kept_count: i64 = world
+        .database
+        .with(|connection| connection.query_row("SELECT COUNT(*) FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    assert_eq!(kept_count, 1);
+    let cursor_after = world
+        .service
+        .store
+        .mailbox(&mailbox_id)
+        .unwrap()
+        .unwrap()
+        .cursor;
+    assert_eq!(cursor_before, cursor_after);
 }

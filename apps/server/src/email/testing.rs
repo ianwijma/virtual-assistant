@@ -22,6 +22,8 @@ pub fn is_plain_port(port: u16) -> bool {
 struct Inbox {
     /// The emails, by number, in order.
     emails: Vec<(u32, String)>,
+    /// The criteria of every text search asked, as sent.
+    text_searches: Vec<String>,
 }
 
 /// A running fake IMAP server.
@@ -58,6 +60,11 @@ impl FakeImap {
         );
         inbox.emails.push((uid, text));
         uid
+    }
+
+    /// The criteria of every text search asked so far, as sent.
+    pub fn text_searches(&self) -> Vec<String> {
+        self.inbox.lock().unwrap().text_searches.clone()
     }
 }
 
@@ -120,6 +127,27 @@ fn uid_command(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
         .map(|word| word.to_ascii_uppercase())
         .as_deref()
     {
+        Some("SEARCH")
+            if !words
+                .get(1)
+                .is_some_and(|word| word.eq_ignore_ascii_case("UID")) =>
+        {
+            // A text search: every quoted string must be in the email.
+            let mut inbox = inbox.lock().unwrap();
+            let criteria = rest["SEARCH".len()..].trim().to_owned();
+            let quoted = quoted_strings(&criteria);
+            let found: Vec<String> = inbox
+                .emails
+                .iter()
+                .filter(|(_, text)| {
+                    let text = text.to_ascii_lowercase();
+                    quoted.iter().all(|word| text.contains(word.as_str()))
+                })
+                .map(|(uid, _)| uid.to_string())
+                .collect();
+            inbox.text_searches.push(criteria);
+            format!("* SEARCH {}\r\n{tag} OK done\r\n", found.join(" "))
+        }
         Some("SEARCH") => {
             let inbox = inbox.lock().unwrap();
             let set = words.get(2).copied().unwrap_or_default();
@@ -138,6 +166,27 @@ fn uid_command(tag: &str, rest: &str, inbox: &Mutex<Inbox>) -> String {
             inbox,
         ),
     }
+}
+
+/// The quoted strings of a command, unescaped and in lower case.
+fn quoted_strings(command: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut word = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => word.extend(chars.next()),
+                '"' => break,
+                c => word.push(c),
+            }
+        }
+        found.push(word.to_ascii_lowercase());
+    }
+    found
 }
 
 /// `UID FETCH <set> <items>`: the emails whose number is in the set, with the

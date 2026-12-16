@@ -9,6 +9,7 @@ mod login_code;
 mod masked;
 mod read;
 mod reply;
+mod search;
 mod store;
 #[cfg(test)]
 mod testing;

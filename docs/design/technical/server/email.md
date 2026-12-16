@@ -194,7 +194,7 @@ requires Modern Authentication (OAuth2) for IMAP.
   it bring back?
   Suggested answer: the inbox only, as the watch does; at most the five
   newest emails that match, each text cut at 8,000 characters, and at
-  most 30 seconds per mailbox. A query word with letters outside plain
-  ASCII is not sent to the provider, because the IMAP client sends only
-  quoted strings, which hold ASCII; when no word is left, the provider is
-  not searched.
+  most 30 seconds per mailbox. A search with letters outside plain ASCII
+  is not sent to the provider at all, because the IMAP client sends only
+  quoted strings, which hold ASCII, and leaving a word out would make the
+  search wider than asked.
