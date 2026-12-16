@@ -225,11 +225,14 @@ enum SystemCopy {
 
 /// What a read of one kind found: `Some(None)` when the clipboard holds none
 /// of that kind, `None` when it could not be read, for instance while another
-/// program holds the clipboard.
+/// program holds the clipboard. `unknown_is_missing`: the read gives `Unknown`
+/// when the kind is simply not there, as arboard 3.7's HTML read on Windows
+/// does; there a busy clipboard is still a failure.
 #[cfg(desktop)]
-fn found<T>(read: Result<T, arboard::Error>) -> Option<Option<T>> {
+fn found<T>(read: Result<T, arboard::Error>, unknown_is_missing: bool) -> Option<Option<T>> {
     match read {
         Ok(found) => Some(Some(found)),
+        Err(arboard::Error::Unknown { .. }) if unknown_is_missing => Some(None),
         Err(arboard::Error::ClipboardOccupied | arboard::Error::Unknown { .. }) => None,
         Err(_) => Some(None),
     }
@@ -245,20 +248,23 @@ fn read_system() -> Option<SystemCopy> {
         *guard = arboard::Clipboard::new().ok();
     }
     let clipboard = guard.as_mut()?;
-    if let Some(file) = found(clipboard.get().file_list())?
+    if let Some(file) = found(clipboard.get().file_list(), false)?
         .and_then(|files| files.into_iter().find(|file| file.is_file()))
     {
         lock(&SECRET_TEXTS).read(None);
         return Some(SystemCopy::File(file));
     }
-    let text = found(clipboard.get_text())?.filter(|text| !text.is_empty());
+    let text = found(clipboard.get_text(), false)?.filter(|text| !text.is_empty());
     if lock(&SECRET_TEXTS).read(text.as_deref()) {
         return Some(SystemCopy::Secret);
     }
-    let html = found(clipboard.get().html())?.filter(|html| !html.is_empty());
+    // On Linux and macOS a missing kind is `ContentNotAvailable`; on Windows
+    // a clipboard without HTML gives `Unknown`, so a plain-text copy counts.
+    let html =
+        found(clipboard.get().html(), cfg!(target_os = "windows"))?.filter(|html| !html.is_empty());
     if text.is_none()
         && html.is_none()
-        && let Some(image) = found(clipboard.get_image())?
+        && let Some(image) = found(clipboard.get_image(), false)?
     {
         return Some(SystemCopy::Image {
             width: image.width,
@@ -661,6 +667,25 @@ mod tests {
         // Once other text was read, the person's own copy of a code counts again.
         assert!(!secrets.read(Some("a note")));
         assert!(!secrets.read(Some("482913")));
+
+        // A plain-text copy on Windows: the HTML read's `Unknown` is no HTML,
+        // so the text is recorded. A busy clipboard still records nothing, so
+        // the marks stay.
+        let unknown = || {
+            Err::<String, _>(arboard::Error::Unknown {
+                description: "failed to read clipboard string".to_owned(),
+            })
+        };
+        assert_eq!(found(unknown(), true), Some(None));
+        assert_eq!(found(unknown(), false), None);
+        assert_eq!(
+            found(Err::<String, _>(arboard::Error::ClipboardOccupied), true),
+            None
+        );
+        assert_eq!(
+            found(Err::<String, _>(arboard::Error::ContentNotAvailable), false),
+            Some(None)
+        );
     }
 
     #[test]

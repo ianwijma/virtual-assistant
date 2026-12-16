@@ -461,8 +461,24 @@ async fn only_the_owner_gets_the_login_code_of_an_email() {
     let own = world.send(&actor("bob", Role::Member), ask.clone()).await;
     assert_eq!(own.kind, "email.login_code");
     assert_eq!(own.body["login_code"], "482913");
-    let other = world.send(&actor("ann", Role::Admin), ask).await;
+    let other = world.send(&actor("ann", Role::Admin), ask.clone()).await;
     assert_eq!(other.body["login_code"], serde_json::Value::Null);
+
+    // The code is saved before the notification goes out. A retry after a
+    // crash in between reuses it, even when a new check would not find it.
+    world
+        .database
+        .with(|connection| {
+            connection.execute(
+                "UPDATE emails SET notified_at = NULL, body_text = 'Hello'",
+                [],
+            )
+        })
+        .unwrap();
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    assert!(world.bobs_notifications()[0].has_login_code);
+    let own = world.send(&actor("bob", Role::Member), ask).await;
+    assert_eq!(own.body["login_code"], "482913");
 
     // A number in the subject does not beat the code in the text.
     imap.add(

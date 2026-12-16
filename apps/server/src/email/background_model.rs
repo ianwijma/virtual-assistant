@@ -25,7 +25,7 @@ use heem_protocol::email::{
 use rusqlite::{OptionalExtension, params};
 use tokio::sync::Semaphore;
 
-use super::login_code::{as_typed, stands_in};
+use super::login_code::{as_typed, has_code_shape, stands_in};
 use super::{CodeCheck, EmailAi, EmailService};
 use crate::admin::permit::admin_only;
 use crate::conversation::AiProviders;
@@ -233,10 +233,10 @@ impl EmailAi for BackgroundModels {
     }
 }
 
-/// The code in the model's answer, as a person types it: 4 to 12 letters and
-/// digits, at least one a digit, that stand in the email as one whole word,
-/// in groups ("492 781") or not. Any other answer, "NONE" or "no code" in
-/// whatever words, is no code.
+/// The code in the model's answer, as a person types it: the shape of a login
+/// code (`has_code_shape`), standing in the email as one whole word, in groups
+/// ("492 781") or not. Any other answer, "NONE", "no code" in whatever words or
+/// a marketing word such as "SAVE-20", is no code.
 fn code_in_answer(answer: &str, email_text: &str) -> Option<String> {
     let answer = answer.trim_matches(|c: char| !c.is_ascii_alphanumeric());
     if !answer
@@ -246,8 +246,7 @@ fn code_in_answer(answer: &str, email_text: &str) -> Option<String> {
         return None;
     }
     let code = as_typed(answer);
-    let shaped = (4..=12).contains(&code.len()) && code.chars().any(|c| c.is_ascii_digit());
-    (shaped && stands_in(&code, email_text)).then_some(code)
+    (has_code_shape(&code) && stands_in(&code, email_text)).then_some(code)
 }
 
 impl EmailService {
@@ -319,5 +318,11 @@ mod tests {
         assert_eq!(code_in_answer("NONE", email), None);
         assert_eq!(code_in_answer("492 781", email), Some("492781".into()));
         assert_eq!(code_in_answer("4927", email), None);
+
+        let email = "Use SAVE-20 for 20% off. Codes: 482913, G-482913 or 7KX2P9.";
+        assert_eq!(code_in_answer("SAVE-20", email), None);
+        assert_eq!(code_in_answer("482913", email), Some("482913".into()));
+        assert_eq!(code_in_answer("G-482913", email), Some("G482913".into()));
+        assert_eq!(code_in_answer("7KX2P9", email), Some("7KX2P9".into()));
     }
 }

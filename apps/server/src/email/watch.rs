@@ -197,14 +197,20 @@ impl EmailService {
         loop {
             match self.store.mailboxes() {
                 Ok(mailboxes) => {
-                    for stored in mailboxes {
-                        let mailbox_id = stored.settings.mailbox_id;
-                        // Also posts the notifications that are still to post,
-                        // whatever the mail server answered.
-                        if let Err(error) = self.check_mailbox(&mailbox_id).await {
-                            tracing::warn!("cannot check mailbox {mailbox_id}: {error:?}");
+                    // The mailboxes are looked at side by side, so the model
+                    // work of one mailbox's emails never holds another back.
+                    let checks = mailboxes.into_iter().map(|stored| {
+                        let watch = &self;
+                        async move {
+                            let mailbox_id = stored.settings.mailbox_id;
+                            // Also posts the notifications that are still to
+                            // post, whatever the mail server answered.
+                            if let Err(error) = watch.check_mailbox(&mailbox_id).await {
+                                tracing::warn!("cannot check mailbox {mailbox_id}: {error:?}");
+                            }
                         }
-                    }
+                    });
+                    futures::future::join_all(checks).await;
                 }
                 Err(error) => tracing::warn!("cannot list the mailboxes: {error:?}"),
             }
@@ -283,6 +289,13 @@ impl EmailService {
             if !self.store.generation_is_current(mailbox_id, generation)? {
                 return Ok(posted);
             }
+            // The code is kept with the email before the notification that
+            // offers it goes out, so Copy code only looks it up.
+            if let Some(code) = check.code()
+                && email.saved_login_code.as_deref() != Some(code)
+            {
+                self.store.set_login_code(&email.email_id, code)?;
+            }
             self.notifications.post_email(
                 NotificationId(email.notification_id.clone()),
                 owner.clone(),
@@ -290,14 +303,8 @@ impl EmailService {
                 &title,
                 &body,
                 check.code().is_some(),
-                // The code is kept with the email, so Copy code only looks it up.
                 |transaction| {
-                    EmailStore::set_email_notified(
-                        transaction,
-                        &email.email_id,
-                        self.clock.now(),
-                        check.code(),
-                    )
+                    EmailStore::set_email_notified(transaction, &email.email_id, self.clock.now())
                 },
             )?;
             posted += 1;
@@ -361,6 +368,10 @@ impl EmailService {
             && mailbox.notification_level != EmailNotificationLevel::Least;
         if !with_buttons {
             return CodeCheck::NoCode;
+        }
+        // A code saved by an earlier try is the one its notification offers.
+        if let Some(code) = &email.saved_login_code {
+            return CodeCheck::Found(code.clone());
         }
         self.code_in(&email.subject, &email.body_text).await
     }

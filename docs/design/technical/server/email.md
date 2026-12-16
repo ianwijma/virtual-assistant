@@ -56,16 +56,25 @@ reader, and it does not mirror a mailbox.
     seconds, counted from when its turn comes) means no Copy code. The
     checks and summaries of all the new emails of a look run at the same
     time, and each notification goes out as soon as its own are done, so
-    a slow model holds no notification back behind another.
+    a slow model holds no notification back behind another. The mailboxes
+    are looked at side by side, so the model work of one mailbox's emails
+    never holds another mailbox's look back.
   - **The code is kept with the email.** The code found is stored with
-    the kept email (table `email_login_codes`), in the same save that
-    notes the notification as posted. It goes when the email goes, and is
-    never logged. A touch of the button only looks it up: no AI is asked,
-    so background work can never make it wait.
-  - **The model's answer is checked.** It counts only when the code,
-    letters and digits joined, stands in the email as one whole word (in
-    its groups or not) and holds at least one digit. Any other answer,
-    "NONE" or "no code" in whatever words, is no code.
+    the kept email (table `email_login_codes`) before the notification
+    that offers it is sent, so the first touch finds it. A retry of a
+    notification that was not noted as posted uses the saved code and
+    asks no model again. It goes when the email goes, and is never
+    logged. A touch of the button only looks it up: no AI is asked, so
+    background work can never make it wait.
+  - **The shape of a code that can be copied,** for the pattern and for
+    the model alike: letters and digits joined, 4 to 10 characters, and
+    either all digits or at least as many digits as letters. So 482913,
+    G-482913 and 7KX2P9 are codes, and a marketing word such as SAVE-20
+    is not. The summary check below is apart from this.
+  - **The model's answer is checked.** It counts only when it has the
+    shape of a code and stands in the email as one whole word (in its
+    groups or not). Any other answer, "NONE" or "no code" in whatever
+    words, is no code.
   - **A summary never shows the code.** Right before the notification is
     made, the very text it shows at the summary level (the AI's summary,
     or the subject in its place) goes through one check. When the email

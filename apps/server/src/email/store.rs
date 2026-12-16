@@ -66,6 +66,8 @@ pub struct UnnotifiedEmail {
     pub from_display: String,
     pub subject: String,
     pub body_text: String,
+    /// The login code saved by an earlier try to post the notification.
+    pub saved_login_code: Option<String>,
 }
 
 /// The email a notification was posted for, with whose mailbox it came to.
@@ -418,9 +420,12 @@ impl EmailStore {
     pub fn unnotified_emails(&self, mailbox_id: &str) -> Result<Vec<UnnotifiedEmail>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
-                "SELECT email_id, notification_id, from_display, subject, body_text FROM emails \
-                 WHERE mailbox_id = ?1 AND notification_id IS NOT NULL AND notified_at IS NULL \
-                 ORDER BY received_at, imap_uid",
+                "SELECT e.email_id, e.notification_id, e.from_display, e.subject, e.body_text, \
+                 c.login_code FROM emails e \
+                 LEFT JOIN email_login_codes c ON c.email_id = e.email_id \
+                 WHERE e.mailbox_id = ?1 AND e.notification_id IS NOT NULL \
+                 AND e.notified_at IS NULL \
+                 ORDER BY e.received_at, e.imap_uid",
             )?;
             statement
                 .query_map([mailbox_id], |row| {
@@ -430,32 +435,38 @@ impl EmailStore {
                         from_display: row.get(2)?,
                         subject: row.get(3)?,
                         body_text: row.get(4)?,
+                        saved_login_code: row.get(5)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
     }
 
-    /// Note that the notification of an email was saved, with the login code
-    /// found in it when it arrived, in the transaction that saves the
-    /// notification. The code goes when the email goes.
+    /// Keep the login code found in an email, before the notification that
+    /// offers it is sent, so Copy code finds it from the first tap and a retry
+    /// reuses it. The code goes when the email goes.
+    pub fn set_login_code(&self, email_id: &str, login_code: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "INSERT OR REPLACE INTO email_login_codes (email_id, login_code) \
+                 VALUES (?1, ?2)",
+                params![email_id, login_code],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Note that the notification of an email was saved, in the transaction
+    /// that saves the notification.
     pub fn set_email_notified(
         transaction: &rusqlite::Transaction<'_>,
         email_id: &str,
         at: Timestamp,
-        login_code: Option<&str>,
     ) -> rusqlite::Result<()> {
         transaction.execute(
             "UPDATE emails SET notified_at = ?1 WHERE email_id = ?2",
             params![at.0, email_id],
         )?;
-        if let Some(login_code) = login_code {
-            transaction.execute(
-                "INSERT OR REPLACE INTO email_login_codes (email_id, login_code) \
-                 VALUES (?1, ?2)",
-                params![email_id, login_code],
-            )?;
-        }
         Ok(())
     }
 

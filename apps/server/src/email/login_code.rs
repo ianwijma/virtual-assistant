@@ -90,8 +90,9 @@ fn candidates(text: &str) -> Vec<String> {
             // as "verification code": after a bare "code:" it may be a date or
             // a sort code, and is left to the AI.
             let explicit = !GENERIC_PHRASES.contains(&phrase);
-            let counts =
-                |(word, grouped): &(String, bool)| looks_like_code(word) && (explicit || !grouped);
+            let counts = |(word, grouped): &(String, bool)| {
+                looks_like_code(word) && has_code_shape(word) && (explicit || !grouped)
+            };
             // The digits count only when the phrase labels them directly:
             // any word between that is not a joining word ("order", "date",
             // "number", ...) says they are something else.
@@ -223,7 +224,21 @@ pub(super) fn as_typed(code: &str) -> String {
 pub(super) fn stands_in(code: &str, text: &str) -> bool {
     code_words(text, usize::MAX)
         .iter()
-        .any(|(word, _)| word == code)
+        .any(|(word, _)| as_typed(word) == code)
+}
+
+/// Whether a code, as a person types it, has the shape of a login code that
+/// may be copied: 4 to 10 letters and digits, and either all digits or at
+/// least as many digits as letters. So `482913`, `G482913` and `7KX2P9` are
+/// codes, and a marketing word such as `SAVE20` is not. The summary is hidden
+/// apart from this, by `may_show`.
+pub(super) fn has_code_shape(code: &str) -> bool {
+    let digits = code.chars().filter(char::is_ascii_digit).count();
+    let letters = code.chars().filter(char::is_ascii_alphabetic).count();
+    (4..=10).contains(&code.len())
+        && digits + letters == code.len()
+        && digits > 0
+        && digits >= letters
 }
 
 /// A word that only joins a phrase to its code: "code is 123456", "code - 123456".
@@ -302,6 +317,12 @@ mod tests {
             Some("492781".into())
         );
         assert_eq!(code("Security code: ABC-123"), Some("ABC123".into()));
+        // A marketing word has fewer digits than letters: no code to copy.
+        assert_eq!(code("Your verification code: SAVE-20"), None);
+        assert_eq!(
+            code("Your verification code: 7KX2P9"),
+            Some("7KX2P9".into())
+        );
         // Groups that make no code are never half taken.
         assert_eq!(code("Your code is 12345-6789."), None);
         // After a bare "code", groups may be a date, a sort code or a phone
