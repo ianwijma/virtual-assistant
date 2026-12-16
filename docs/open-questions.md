@@ -70,35 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-Devices confirm what they received (two readings with suggested
-answers):
-
-1. Reading: "a device ignores an id it already has" (decision 1717)
-   means a delivery id the server makes for each real delivery, not the
-   notification id: a resend stays quiet, while a new ring of the same
-   notification (a snooze that ends) alerts again. A device keeps the
-   latest 256 delivery ids it showed, across restarts.
-   And: when an unconfirmed delivery is followed by a new ring of the same
-   notification before the device reconnects, does the device get both?
-   Suggested answer: no, the newer delivery replaces the older one, so
-   the device gets only the newer, once.
-   (from Sol review round 1 of pull request 465) [notifications]
-2. Reading: when the person switched the phone's notifications off (the
-   app's, or the channel's, or no permission to post), the phone confirms
-   a delivery as received but not shown, so it is not sent again at every
-   connection. It stays in the app's list; switched on again later, the
-   phone does not alert for it. A change or a removal is confirmed the
-   same way.
-   Suggested answer: keep it so. The person chose not to be alerted, and
-   the list still holds the notification.
-   (from Sol review round 2 of pull request 465) [notifications]
-
-Copy code in the desktop app (a reading):
-
-3. Reading: the household model for background work answers eight
-   questions at a time. The owner answered "more than two; build eight".
-   The others wait, and their time limit starts when their turn comes.
-   (from the owner's answer of 16 December 2026) [email]
+None at the moment.
 
 ## 1. Now
 
@@ -106,7 +78,7 @@ Copy code in the desktop app (a reading):
 
 ### Summoning
 
-4. For the Summoning / Voice loop thread: build how a wake-word or typed
+1. For the Summoning / Voice loop thread: build how a wake-word or typed
    conversation goes on and ends (decisions 1498 to 1504). The code still
    closes them after 30 seconds and still has the winding-down state, the
    close-time setting and the two-minute memory. Button calls
@@ -117,7 +89,7 @@ Copy code in the desktop app (a reading):
 
 ### Clients
 
-5. The Timers admin page is not designed. A page built on a reading
+2. The Timers admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household alarms and running timers are shown, nothing is written.
    Changing alarms waits for the approved design. That design
@@ -127,7 +99,7 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [timers] [admin panel]
-6. The Lists admin page is not designed. A page built on a reading
+3. The Lists admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household lists only (private lists are not shown), nothing is
    written. Renaming a list or removing an entry waits for the approved
@@ -137,7 +109,7 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [lists]
-7. The Email admin page is not designed. A page built on a reading
+4. The Email admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: the household's sending
    mail account, read-only, and how long new emails of the household's
    accounts are kept: 1 day, 1 week (the default), 1 month or 3 months.
@@ -146,17 +118,12 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [email]
-8. The household model for background work (decision 1710) has no
+5. The household model for background work (decision 1710) has no
    control on an admin page yet. The server keeps it and has the admin
    messages to set, clear and read it. This is design work for a design
    thread the owner starts.
    [email] [admin panel]
-9. When a tool that needs an approval has no read-back of its own, what
-   does the approval show?
-   Feedback (owner, 2026-12-16): not raw JSON, but a nice view of what
-   will be done. Designs are being made.
-   [approvals]
-10. The Clipboard admin page is not designed. A page built on a reading
+6. The Clipboard admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: household defaults only.
    The history limit is forever (the default), 1 month or 1 year. The size
    limit is 50 MB. No one's history is shown.
@@ -165,7 +132,7 @@ Copy code in the desktop app (a reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [clipboard]
-11. Which component is the assistant's card on top of the Overview? The
+7. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
@@ -180,11 +147,11 @@ Copy code in the desktop app (a reading):
 
 ### Data and settings
 
-12. Sealed data and a password manager, after the first release: data
+8. Sealed data and a password manager, after the first release: data
     only a person's own devices can read, with a recovery sheet and a
     recovery copy. The earlier answers on this are decisions 122 to 139.
     [vault]
-13. Where does an archived conversation show, and how long after it is
+9. Where does an archived conversation show, and how long after it is
     archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -192,48 +159,48 @@ Copy code in the desktop app (a reading):
 
 ### Voice and the character
 
-14. Which default strictness replaces the interim one after a test in a
+10. Which default strictness replaces the interim one after a test in a
     real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-15. Which default wake word sensitivity replaces the interim one after a
+11. Which default wake word sensitivity replaces the interim one after a
     test in a real room? Until then it is 0.8. Set during the build, after
     that test. [wake word]
-16. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
+12. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
     to the silence timings of each assistant (250 ms and 600 ms, set per
     assistant)? [admin panel], [assistants]
 
 ### The harness and memory
 
-17. After the first release: may an assistant search a person's past
+13. After the first release: may an assistant search a person's past
     conversations, and is a short summary of each kept for that? The text
     itself is kept already. [harness memory]
-18. After the first release: does "remember this for me" go to memory
+14. After the first release: does "remember this for me" go to memory
     instead of a list entry, and are the entries kept that way before then
     moved into memory? [harness memory]
-19. Is there a memory of the household, who may add to it, and may guests
+15. Is there a memory of the household, who may add to it, and may guests
     hear it? [harness memory]
-20. Does an assistant say when it uses something it remembered, such as
+16. Does an assistant say when it uses something it remembered, such as
     "you told me last week"? Is there a switch to turn memory off for a
     person? [harness memory]
-21. After the first release: may a household install outside tool
+17. After the first release: may a household install outside tool
     servers at all, and is it enough that only an admin may? [harness
     tools]
-22. May a person have an answer remembered ("always allow this"), and for
+18. May a person have an answer remembered ("always allow this"), and for
     which risks? [harness tools]
-23. After the first release: may a household add skills, and who may: an
+19. After the first release: may a household add skills, and who may: an
     admin only, or a person for their own assistant? [harness skills]
-24. Skills with scripts: are they wanted at all, given that they need a
+20. Skills with scripts: are they wanted at all, given that they need a
     closed place to run and an admin's approval for each? [harness
     skills]
-25. After the first release: is a fast model put in front of a slow one,
+21. After the first release: is a fast model put in front of a slow one,
     so that a subscription can be used for speech without waiting for it?
     This would change decision 80, since an assistant would use two
     providers. [harness voice]
-26. Is there a limit to what one person, or one piece of background work,
+22. Is there a limit to what one person, or one piece of background work,
     may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
 
-27. Which of the three container routes brings Spotify to the media
+23. Which of the three container routes brings Spotify to the media
     player after the first release: Soloist, the desktop client, or
     go-librespot? The user adds the client; Heem ships only its own
     side. See [media sources](design/technical/media-sources.md#spotify).
@@ -241,16 +208,16 @@ Copy code in the desktop app (a reading):
 
 ### Described screens, tokens and the repository
 
-28. Where the translations live, when a second language is added. English
+24. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-29. Which web address does the project use? heem.com, heem.app, heem.nl
+25. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-30. How does the core wait, for a time-out or the next ping, without a
+26. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -285,7 +252,7 @@ product, not a complete study.
 
 ### Data and settings
 
-31. Whether audio on the same connection is fast enough, or needs a
+27. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -298,7 +265,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-32. Which small model finds the wake word in a stream, after the first
+28. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -309,28 +276,28 @@ product, not a complete study.
 
 ### The harness
 
-33. How a local model on a small box fares with our own loop, and whether
+29. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-34. Which share of what a household says the fast path can handle. Home
+30. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-35. How fast a small box reads the kept memories at the start of a
+31. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-36. Can a model repair a screen well enough from one mistake per round,
+32. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-37. Does `@a2ui/react` draw a surface whose components come from two
+33. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-38. Do passkeys work with the server's own certificate? They need a secure
+34. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. The owner does not want this
     worked out now. [repository]
-39. What does the renderer cost in time against plain React? This is
+35. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -346,7 +313,7 @@ detail.
 
 ### The glass
 
-40. Can the launcher find out how bright the windows behind it are? This
+36. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -360,7 +327,7 @@ detail.
 
 ### Motion and sound
 
-41. How does a sheet close: which duration and which easing? The approved
+37. How does a sheet close: which duration and which easing? The approved
     sheet page says it shrinks back into what opened it, and with reduced
     motion only fades, but gives no duration or easing for closing. The
     motion page lists Slow (420 ms) for a sheet and says sheets end with
@@ -372,7 +339,7 @@ detail.
 
 ### Tokens and components
 
-42. Should a bar over text be more solid where glass cannot be blurred?
+38. Should a bar over text be more solid where glass cannot be blurred?
     Drawn: the usual flat glass, through which the settings under the bar
     show faintly. Note: the tab bar page says without blur the bar is
     "flat, almost solid glass", but its style sets a solid ground. Built
@@ -385,7 +352,7 @@ detail.
 
 ### The clients
 
-43. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

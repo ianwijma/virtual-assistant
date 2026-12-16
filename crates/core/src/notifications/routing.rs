@@ -1,7 +1,7 @@
 //! Which devices a notification goes to.
 
 use heem_protocol::ids::{DeviceId, PersonId};
-use heem_protocol::notifications::{Arrival, Notification, NotificationOwner};
+use heem_protocol::notifications::{Arrival, Notification, NotificationKind, NotificationOwner};
 use serde::{Deserialize, Serialize};
 
 use super::directory::Directory;
@@ -78,6 +78,20 @@ impl RoutingRule {
     }
 }
 
+/// The person who alone may answer a notification, when it is a personal
+/// approval or question: it never reaches another person, whatever the rules
+/// say, so its values never reach someone who may not answer it.
+pub fn only_for_owner(notification: &Notification) -> Option<&PersonId> {
+    let answer = matches!(
+        notification.kind,
+        NotificationKind::Approval | NotificationKind::Question
+    );
+    match &notification.owner {
+        NotificationOwner::Person { person } if answer => Some(person),
+        _ => None,
+    }
+}
+
 fn add(routes: &mut Vec<(DeviceId, Arrival)>, device: &DeviceId, arrival: Arrival) {
     if !routes.iter().any(|(known, _)| known == device) {
         routes.push((device.clone(), arrival));
@@ -122,12 +136,16 @@ fn route_to_person(
         .collect()
 }
 
-/// The people, other than the owner, that the matching rules hand a notification to.
+/// The people, other than the owner, that the matching rules hand a
+/// notification to. A personal approval or question is handed to nobody.
 pub fn people_handed_to(
     notification: &Notification,
     rules: &[RoutingRule],
     at: LocalTime,
 ) -> Vec<PersonId> {
+    if only_for_owner(notification).is_some() {
+        return Vec::new();
+    }
     let owner = match &notification.owner {
         NotificationOwner::Person { person } => Some(person),
         NotificationOwner::Household => None,
@@ -152,7 +170,38 @@ pub fn people_handed_to(
 /// arrival. When no rule matches, a personal notification goes to the owner's
 /// phone with a sound, or nowhere (history only) when there is no phone, and a
 /// household notification goes to the phone of every admin.
+///
+/// A personal approval or question never goes to a device of another person.
+/// When the rules leave none of its owner's own devices, it goes to the
+/// owner's phone, as the fallback.
 pub fn route(
+    notification: &Notification,
+    rules: &[RoutingRule],
+    directory: &dyn Directory,
+    at: LocalTime,
+) -> Vec<(DeviceId, Arrival)> {
+    let routes = route_by_rules(notification, rules, directory, at);
+    let Some(owner) = only_for_owner(notification) else {
+        return routes;
+    };
+    let mut routes: Vec<(DeviceId, Arrival)> = routes
+        .into_iter()
+        .filter(|(device, _)| {
+            directory
+                .person_of_device(device)
+                .is_none_or(|person| &person == owner)
+        })
+        .collect();
+    let reaches_owner = routes
+        .iter()
+        .any(|(device, _)| directory.person_of_device(device).as_ref() == Some(owner));
+    if !reaches_owner && let Some(phone) = directory.phone_of(owner) {
+        add(&mut routes, &phone, Arrival::Sound);
+    }
+    routes
+}
+
+fn route_by_rules(
     notification: &Notification,
     rules: &[RoutingRule],
     directory: &dyn Directory,

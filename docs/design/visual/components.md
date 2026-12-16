@@ -3,7 +3,7 @@
 The shared components and how they behave. Part of
 [the visual design](README.md).
 
-Status: the core components, the 37 composed components and the four
+Status: the core components, the 38 composed components and the four
 cards of the A2UI catalog (email, note, feedback preview and media
 player), with their small points, are approved by the owner. They are
 drawn in
@@ -228,7 +228,7 @@ drawn in
 
 ## The composed components
 
-What is decided about each of the 37 composed components and the four
+What is decided about each of the 38 composed components and the four
 cards of the A2UI catalog. The general
 rules above hold for all of them. Each is drawn on its page in
 [the component library](components/README.md).
@@ -445,6 +445,40 @@ rules above hold for all of them. Each is drawn on its page in
   dimmed.**
 - **A notification card is 340 wide and 72 high,** 68 when compact, 8
   apart. The edges of the deck are 12 apart.
+
+### Approval view
+
+Drawn on [the approval view page](components/composed/approval-view.html).
+
+- **An approval for a tool without a read-back of its own shows label and
+  value rows** (decisions 1730 and 1731). This is "A" of the approval
+  view board, chosen on 16 December 2026. See
+  [approvals](../technical/server/approvals.md).
+- **A head line says who asks,** "Juno asks" after the sparkle, in the
+  strong body type, as in the approved picture. Also in the desktop
+  launcher, under its own head.
+- **The tool's description is the heading.** Under it the values sit on
+  one plain block, the ground of a control with a hairline, one row each
+  with a rule between the rows.
+- **Each row has the value's name as a small label above it,** in capitals
+  in the quiet colour, and the value in the body type. Every value has the
+  same weight. When two names would read the same, the label is the
+  exact name as written, in the code type, not in capitals.
+- **A placeholder word** ("Empty", "Not given", "Yes") is in the quiet
+  colour and slanted, unlike a text value.
+- **A text with hidden characters looks normal.** One line under the
+  row's values says "This text holds hidden characters.", with the
+  warning mark in the warning colour and the words in the label type, as
+  the colour wheel's warning. Ordinary joiners in emoji and in scripts
+  that need them give no warning. See
+  [approvals](../technical/server/approvals.md).
+- **A long value is cut after four lines,** with "Show more" under it in
+  the accent.
+- **The tool's technical name is small under the block,** in the code
+  type, then Approve (primary) and Deny side by side, each half the width.
+- **An approval whose tool reads the call back itself keeps its own
+  look.** In the desktop launcher the view fills the read view of the
+  approval.
 
 ### Notification list
 

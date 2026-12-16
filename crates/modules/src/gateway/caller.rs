@@ -65,6 +65,9 @@ pub enum ToolOutcome {
         kind: ApprovalKind,
         /// Whether the tool touches admin matters, as its spec says.
         touches_admin_matters: bool,
+        /// The arguments as the tool will use them, defaults written in: what
+        /// the approval shows.
+        arguments: serde_json::Value,
     },
 }
 

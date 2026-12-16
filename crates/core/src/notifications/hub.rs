@@ -32,10 +32,10 @@ use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction, NotificationChanged,
-    NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
-    NotificationOwner, NotificationRemoved, Section, SourceActionRequested, SourceRequest,
-    TimerRingRef,
+    ApprovalView, Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction,
+    NotificationChanged, NotificationDelivered, NotificationForwarded, NotificationId,
+    NotificationKind, NotificationOwner, NotificationRemoved, Section, SourceActionRequested,
+    SourceRequest, TimerRingRef,
 };
 
 use super::directory::Directory;
@@ -43,7 +43,7 @@ use super::records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
     UnconfirmedMessage, UnconfirmedRecord,
 };
-use super::routing::{RoutingRule, people_handed_to, route};
+use super::routing::{RoutingRule, only_for_owner, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
 
 /// One message for one device.
@@ -151,6 +151,8 @@ pub struct NewNotification {
     pub timer_ring: Option<TimerRingRef>,
     /// A new email's notification whose email holds a login code.
     pub has_login_code: bool,
+    /// The view of the call an approval waits for, when its tool has no read-back.
+    pub approval_view: Option<ApprovalView>,
 }
 
 struct Stored {
@@ -160,6 +162,19 @@ struct Stored {
     reached_people: BTreeSet<PersonId>,
     /// Who replied and when.
     answer: Option<AnswerRecord>,
+}
+
+/// Where the directory places a device: whose it is, and whether it is the
+/// household's. Neither means the directory could not say.
+struct Placement {
+    person: Option<PersonId>,
+    household: bool,
+}
+
+impl Placement {
+    fn unknown(&self) -> bool {
+        self.person.is_none() && !self.household
+    }
 }
 
 /// A notification that is to reach a device, once it may.
@@ -644,6 +659,7 @@ impl NotificationHub {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         };
         self.post(new, now, at)
     }
@@ -1117,6 +1133,7 @@ impl NotificationHub {
             waiting_for_source: false,
             timer_ring: new.timer_ring,
             has_login_code: new.has_login_code,
+            approval_view: new.approval_view,
         };
         self.notifications.insert(
             id.clone(),
@@ -1158,14 +1175,44 @@ impl NotificationHub {
     /// The copy of a notification a device may see, and whether it is the
     /// owner-only copy. A household device only learns who a personal
     /// notification is for, and not at all that a personal approval exists.
+    /// A device of another person gets nothing of a personal approval or
+    /// question: not when it is delivered, changed or sent again.
     fn copy_for(
         &self,
         notification: &Notification,
         device: &DeviceId,
     ) -> Option<(Notification, bool)> {
+        self.copy_for_placed(notification, &self.place(device))
+    }
+
+    /// Where the directory places a device, looked up once: a routing uses
+    /// this one answer throughout, so a lookup that fails and then works
+    /// cannot both hold a delivery back and keep it from waiting.
+    fn place(&self, device: &DeviceId) -> Placement {
+        Placement {
+            person: self.directory.person_of_device(device),
+            household: self.directory.is_household_device(device),
+        }
+    }
+
+    /// [`Self::copy_for`], for a device already placed.
+    fn copy_for_placed(
+        &self,
+        notification: &Notification,
+        placement: &Placement,
+    ) -> Option<(Notification, bool)> {
+        // Fails closed: a device the directory cannot place gets nothing.
+        if let Some(owner) = only_for_owner(notification) {
+            match &placement.person {
+                Some(person) if person == owner => {}
+                Some(_) => return None,
+                None if !placement.household => return None,
+                None => {}
+            }
+        }
         let mut notification = notification.clone();
         let personal = matches!(notification.owner, NotificationOwner::Person { .. });
-        let owner_only = personal && self.directory.is_household_device(device);
+        let owner_only = personal && placement.household;
         if owner_only {
             if notification.kind == NotificationKind::Approval {
                 return None;
@@ -1180,6 +1227,7 @@ impl NotificationHub {
             notification.forwarded_from = None;
             notification.timer_ring = None;
             notification.has_login_code = false;
+            notification.approval_view = None;
             notification.seen_by.clear();
         }
         Some((notification, owner_only))
@@ -1199,15 +1247,32 @@ impl NotificationHub {
         at: LocalTime,
         out: &mut Vec<Outgoing>,
     ) {
-        let sendable = self
+        // One lookup decides it: the delivery is sent, waits or is dropped
+        // by the same answer, and the message is built from it too.
+        let placement = self.place(&delivery.device);
+        let open = self
             .notifications
             .get(&delivery.notification_id)
-            .is_some_and(|stored| {
-                stored.notification.section != Section::Settled
-                    && self
-                        .copy_for(&stored.notification, &delivery.device)
-                        .is_some()
-            });
+            .filter(|stored| stored.notification.section != Section::Settled);
+        let sendable = open.is_some_and(|stored| {
+            self.copy_for_placed(&stored.notification, &placement)
+                .is_some()
+        });
+        // The directory could not say whose the device is, for a personal
+        // approval or question, as when it cannot be read. Nothing of it goes
+        // there, and its delivery waits, so it still reaches its owner once
+        // the lookup works again.
+        let unknown = open.is_some_and(|stored| only_for_owner(&stored.notification).is_some())
+            && placement.unknown();
+        if unknown {
+            // Not sent, and not lost: tried again on the next tick.
+            if delivery.delivery_id.is_some() {
+                self.keep_delivery_unconfirmed(&delivery, true);
+            } else {
+                self.held.push(delivery);
+            }
+            return;
+        }
         if !sendable {
             if let Some(delivery_id) = &delivery.delivery_id {
                 self.unconfirmed
@@ -1259,7 +1324,7 @@ impl NotificationHub {
                 delivery.delivery_id = Some(DeliveryId((self.next_id)()));
             }
             self.keep_delivery_unconfirmed(&delivery, false);
-            if let Some(message) = self.delivered_message(&delivery) {
+            if let Some(message) = self.delivered_message(&delivery, &placement) {
                 if let Some(delivery_id) = &delivery.delivery_id {
                     self.note_sent(delivery_id);
                 }
@@ -1401,9 +1466,13 @@ impl NotificationHub {
         resent.unwrap_or_else(|| DeliveryId((self.next_id)()))
     }
 
-    fn delivered_message(&self, delivery: &Delivery) -> Option<OutgoingMessage> {
+    fn delivered_message(
+        &self,
+        delivery: &Delivery,
+        placement: &Placement,
+    ) -> Option<OutgoingMessage> {
         let stored = self.notifications.get(&delivery.notification_id)?;
-        let (notification, owner_only) = self.copy_for(&stored.notification, &delivery.device)?;
+        let (notification, owner_only) = self.copy_for_placed(&stored.notification, placement)?;
         Some(OutgoingMessage::Delivered(NotificationDelivered {
             notification,
             delivery_id: delivery.delivery_id.clone()?,
@@ -1680,6 +1749,7 @@ mod tests {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         }
     }
 
@@ -1797,6 +1867,7 @@ mod tests {
         sams.owner = sam;
         sams.targets = vec![
             RuleTarget::Device(device("tablet")),
+            RuleTarget::Device(device("sam-laptop")),
             RuleTarget::Person(person("ian")),
         ];
         hub.set_rules(vec![to_sam, sams]);
@@ -1813,6 +1884,110 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, vec![(device("tablet"), Arrival::Spoken)]);
+        let waiting_for_sam =
+            |hub: &NotificationHub| hub.queues.get(&device("sam-laptop")).map_or(0, Vec::len);
+        assert_eq!(waiting_for_sam(&hub), 1);
+
+        // An approval only Ian may answer is never handed to Sam, and it is
+        // never on the tablet: with none of Ian's own devices left, it goes
+        // to his phone.
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.needs_answer = true;
+        let (_, out) = hub.post(approval, Timestamp(2), at(Weekday::Monday, 12));
+        let devices: Vec<&DeviceId> = out.iter().map(|o| &o.device).collect();
+        assert_eq!(devices, vec![&device("ian-phone")]);
+        assert_eq!(waiting_for_sam(&hub), 1);
+    }
+
+    /// A directory whose device lookups fail while `failing` is set, as when
+    /// it cannot be read, and also the next `failing_lookups` ones.
+    struct FlakyDirectory {
+        inner: MemoryDirectory,
+        failing: std::sync::atomic::AtomicBool,
+        failing_lookups: std::sync::atomic::AtomicUsize,
+    }
+
+    impl FlakyDirectory {
+        fn failing(&self) -> bool {
+            use std::sync::atomic::Ordering::SeqCst;
+            let counted = self
+                .failing_lookups
+                .try_update(SeqCst, SeqCst, |left| left.checked_sub(1))
+                .is_ok();
+            counted || self.failing.load(SeqCst)
+        }
+    }
+
+    impl Directory for FlakyDirectory {
+        fn person_of_device(&self, device: &DeviceId) -> Option<PersonId> {
+            (!self.failing())
+                .then(|| self.inner.person_of_device(device))
+                .flatten()
+        }
+        fn is_household_device(&self, device: &DeviceId) -> bool {
+            !self.failing() && self.inner.is_household_device(device)
+        }
+        fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
+            self.inner.phone_of(person)
+        }
+        fn admins(&self) -> Vec<PersonId> {
+            self.inner.admins()
+        }
+        fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
+            self.inner.devices_of(person)
+        }
+        fn people(&self) -> Vec<PersonId> {
+            self.inner.people()
+        }
+        fn find_person(&self, name_or_id: &str) -> Option<PersonId> {
+            self.inner.find_person(name_or_id)
+        }
+        fn find_device(&self, name_or_id: &str) -> Option<DeviceId> {
+            self.inner.find_device(name_or_id)
+        }
+    }
+
+    #[test]
+    fn an_approval_waits_while_its_device_cannot_be_looked_up() {
+        let directory = Arc::new(FlakyDirectory {
+            inner: MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_device(
+                    device("ian-phone"),
+                    "Ian's phone",
+                    Some(person("ian")),
+                    true,
+                ),
+            failing: std::sync::atomic::AtomicBool::new(true),
+            failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let mut hub = NotificationHub::new(directory.clone(), Box::new(|| "n1".to_owned()));
+        let monday = at(Weekday::Monday, 12);
+        hub.device_connected(&device("ian-phone"), Timestamp(0), monday);
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        approval.needs_answer = true;
+
+        // Whose the phone is cannot be read: nothing of the approval goes out.
+        let (_, out) = hub.post(approval, Timestamp(1), monday);
+        assert!(out.is_empty());
+        assert!(hub.tick(Timestamp(2), monday).is_empty());
+
+        // The lookup fails once more, then works a moment later: one answer
+        // decides the routing, so the approval waits again and is not dropped.
+        directory
+            .failing
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        directory
+            .failing_lookups
+            .store(2, std::sync::atomic::Ordering::SeqCst);
+        assert!(hub.tick(Timestamp(3), monday).is_empty());
+
+        // Once it can, the approval reaches its owner.
+        let out = hub.tick(Timestamp(4), monday);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].device, device("ian-phone"));
     }
 
     #[test]

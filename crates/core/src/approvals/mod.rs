@@ -7,6 +7,7 @@ pub mod kinds;
 pub mod port;
 pub mod reminders;
 pub mod request;
+pub mod view;
 
 #[cfg(test)]
 mod tests;
@@ -21,3 +22,4 @@ pub use reminders::{
     REMIND_EVERY_ANSWERS, ReminderOptions, ReminderTracker,
 };
 pub use request::{ApprovalOrigin, ApprovalRequest, SettledApproval, WaitingToolCall};
+pub use view::{approval_rows, approval_view, plain_lines};

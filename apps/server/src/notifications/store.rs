@@ -7,8 +7,8 @@ use heem_core::notifications::{
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, DeliveryId, ForwardOrigin, Notification, NotificationId, NotificationOwner,
-    SourceActionRequested, TimerRingRef,
+    ApprovalView, ApprovalViewRow, ApprovalViewValue, Arrival, DeliveryId, ForwardOrigin,
+    Notification, NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -183,6 +183,44 @@ fn insert_notification(
             params![n.notification_id.0, ring.timer_id.0, ring.due_at.0],
         )?;
     }
+    if let Some(view) = &n.approval_view {
+        transaction.execute(
+            "INSERT INTO notification_approval_views (notification_id, assistant_name, \
+             tool_name, tool_description) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                n.notification_id.0,
+                view.assistant_name,
+                view.tool_name,
+                view.tool_description
+            ],
+        )?;
+        for (row_position, row) in view.rows.iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO notification_approval_view_rows (notification_id, row_position, \
+                 row_label, label_is_exact_name) VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    n.notification_id.0,
+                    row_position as i64,
+                    row.label,
+                    row.label_is_exact_name
+                ],
+            )?;
+            for (value_position, value) in row.values.iter().enumerate() {
+                transaction.execute(
+                    "INSERT INTO notification_approval_view_values (notification_id, \
+                     row_position, value_position, value_kind, value_text) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        n.notification_id.0,
+                        row_position as i64,
+                        value_position as i64,
+                        enum_text(&value.value_kind),
+                        value.value_text
+                    ],
+                )?;
+            }
+        }
+    }
     if let Some(origin) = origin {
         transaction.execute(
             "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
@@ -255,6 +293,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             waiting_for_source,
             timer_ring: timer_ring_of(connection, &id)?,
             has_login_code: has_login_code(connection, &id)?,
+            approval_view: approval_view_of(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -332,6 +371,60 @@ fn timer_ring_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<T
             },
         )
         .optional()
+}
+
+/// The view of the call an approval item waits for, if it has one.
+fn approval_view_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<ApprovalView>> {
+    let Some((assistant_name, tool_name, tool_description)) = connection
+        .query_row(
+            "SELECT assistant_name, tool_name, tool_description \
+             FROM notification_approval_views WHERE notification_id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let mut values_of_rows: Vec<Vec<ApprovalViewValue>> = Vec::new();
+    let mut statement = connection.prepare(
+        "SELECT row_position, value_kind, value_text FROM notification_approval_view_values \
+         WHERE notification_id = ?1 ORDER BY row_position, value_position",
+    )?;
+    let mut found = statement.query([id])?;
+    while let Some(row) = found.next()? {
+        let row_position = row.get::<_, i64>(0)? as usize;
+        if values_of_rows.len() <= row_position {
+            values_of_rows.resize_with(row_position + 1, Vec::new);
+        }
+        values_of_rows[row_position].push(ApprovalViewValue {
+            value_kind: parse_enum(&row.get::<_, String>(1)?, 1)?,
+            value_text: row.get(2)?,
+        });
+    }
+    let mut statement = connection.prepare(
+        "SELECT row_position, row_label, label_is_exact_name \
+         FROM notification_approval_view_rows WHERE notification_id = ?1 ORDER BY row_position",
+    )?;
+    let rows = statement
+        .query_map([id], |row| {
+            let row_position = row.get::<_, i64>(0)? as usize;
+            Ok(ApprovalViewRow {
+                label: row.get(1)?,
+                label_is_exact_name: row.get(2)?,
+                values: values_of_rows
+                    .get(row_position)
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Some(ApprovalView {
+        assistant_name,
+        tool_name,
+        tool_description,
+        rows,
+    }))
 }
 
 /// Where a notification was forwarded from, and whether an action for that

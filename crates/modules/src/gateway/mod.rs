@@ -4,6 +4,7 @@
 //! (check 2), the module (check 3) and the role and risk permission (check 4).
 //! The others (approvals, audit log, time limit, result cutting) come later.
 
+mod arguments;
 mod caller;
 
 use std::collections::BTreeMap;
@@ -14,6 +15,7 @@ use heem_core::ports::ai::ToolCall;
 use heem_core::ports::permission::{Action, Decision, Owner, PermissionCheck, Risk};
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 
+use arguments::checked_arguments;
 pub use caller::{AssistantModules, Caller, ToolOutcome};
 
 /// The gateway: the registered tools and the checks in front of them.
@@ -92,6 +94,11 @@ impl Gateway {
             .approval_read_back(&ctx, &call.args)
     }
 
+    /// What the named tool does, as its spec says.
+    pub fn description(&self, name: &str) -> Option<String> {
+        self.tools.get(name).map(|tool| tool.spec().description)
+    }
+
     /// Whether the named tool's result holds text from outside the house.
     pub fn result_comes_from_outside(&self, name: &str) -> bool {
         self.tools
@@ -121,6 +128,11 @@ impl Gateway {
         if let Err(reason) = self.check(caller, &spec).await {
             return ToolOutcome::Refused { reason };
         }
+        // Check 1: the arguments. Before the approval, so it shows what runs.
+        let arguments = match checked_arguments(&spec.parameters, &call.args) {
+            Ok(arguments) => arguments,
+            Err(reason) => return ToolOutcome::Failed { reason },
+        };
         // Check 6: the approval.
         // A marked turn asks before it sends a message, spends money or touches
         // security, and the person who asked must answer: Admin stays Admin,
@@ -137,6 +149,7 @@ impl Gateway {
             return ToolOutcome::NeedsApproval {
                 kind,
                 touches_admin_matters: spec.touches_admin_matters,
+                arguments,
             };
         }
         // The time limit (7) comes later.
@@ -146,7 +159,7 @@ impl Gateway {
             capabilities: caller.capabilities.clone(),
         };
         // Later checks go after the call: result cutting (8), audit log (9).
-        match tool.call(&ctx, call.args.clone()).await {
+        match tool.call(&ctx, arguments).await {
             Ok(value) => ToolOutcome::Done(value),
             Err(error) => ToolOutcome::Failed {
                 reason: error.message,

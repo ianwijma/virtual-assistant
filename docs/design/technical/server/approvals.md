@@ -36,6 +36,17 @@ Status: draft.
   conversation with them. Otherwise they answer it only from their own
   devices.
 
+  A personal approval or question, also an admin's copy of an admin
+  matter, never reaches someone who may not answer it (decision 1740). A
+  routing rule that hands it to another person, or names another
+  person's device, does not apply to it: it is not forwarded at all, not
+  even as "an approval waits". When the rules leave none of the person's
+  own devices, it goes to their phone, as the fallback. When the server
+  cannot tell whose a device is, for example because the device list
+  cannot be read, nothing of it goes to that device: the delivery waits
+  and is tried again, so it still reaches its owner once the lookup
+  works.
+
   A household tablet's Overview shows only the household approvals, which
   anyone in the household may answer. A personal approval is not shown
   there, not even by name, although a household device may say who other
@@ -146,6 +157,101 @@ Status: draft.
   next to "needs an approval": devices, people, roles or server
   settings. The gateway reads it, and the server then makes the approval
   an admin matter.
+- **An approval for a tool without a read-back of its own shows label and
+  value rows, never raw JSON** (decisions 1730 and 1731). This is design
+  A, "Label and value rows", of the
+  [approval view](../../visual/components.md#approval-view). A tool with
+  a read-back, such as an email reply, keeps its own text.
+  - **The approval carries the view as separate fields.** The item in
+    Notifications has `approval_view`: the name of the assistant that
+    asks (`assistant_name`), the tool's technical name (`tool_name`), its
+    description (`tool_description`) and a list of `rows`. Each row has
+    a `label`, `label_is_exact_name` and its `values`; each value has a
+    `value_kind`, `text` or `placeholder`, and its `value_text`. A
+    device draws it; it does not read JSON.
+  - **The view starts with who asks,** "Juno asks", above the heading,
+    as in the approved picture. **The heading is the tool's
+    description** as the tool gives it.
+  - **The rows come from the arguments,** one per value, in the order
+    the model gave them. The label is the argument's name made readable:
+    "send_at" and "sendAt" become "Send at". A nested value gives one
+    row per inner value, the names joined with " · " ("Address · City").
+    A list of plain values is one row with one value per item, a line
+    each. A list that holds objects or lists gives numbered rows
+    ("Items 2 · Name"). Nothing is left out.
+  - **A value without text is a placeholder word,** marked as such: a
+    missing value is "Not given", an empty text "Empty", a text of only
+    spaces "Only spaces", an empty list "None", true and false "Yes" and
+    "No". A device draws a placeholder unlike a text value, so the text
+    "Empty" is never taken for an empty value.
+  - **Hidden characters give a warning line.** When a value or a name
+    holds an invisible or direction-changing character, such as a
+    zero-width space or a right-to-left override, the text looks normal
+    and one line under the row's values says "This text holds hidden
+    characters." The hidden characters are left out of the text that is
+    drawn or spoken, and the line is one per row (decision 1736). An
+    ordinary joiner gives no warning and stays: a zero width
+    joiner or non-joiner between two parts of an emoji, as in 👩‍💻, or
+    between two letters (or a letter and a virama) of Arabic, Persian,
+    Syriac or an Indic script, as in "می‌روم". Next to anything else,
+    such as a digit (also an Arabic-Indic one), a space or a letter of
+    another kind, it is hidden and gives the warning: one warning too
+    many beats one too few, so "Tablet ١‌٢" never passes for "Tablet
+    ١٢". Each value and label keeps its own text direction, so one
+    cannot turn the text around it.
+  - **Two names that read the same show their exact names.** When two
+    labels would read the same, apart from case and hidden characters,
+    as "person" and "Person", both rows show the exact name, case kept,
+    and `label_is_exact_name` is set. A device draws an exact name as
+    written, in the code type, not in capitals. The exact name of a
+    nested value is its path: a nested name after a dot, a place in a
+    list in brackets, and a name with anything but letters, digits, `_`
+    and `-` in quotes, so `address.city` (nested) and `"address · city"`
+    never read the same. A hidden character in an exact name is written
+    out, as `"tag\u{200B}"`, and the row gets the warning line.
+  - **"Show more" turns into "Show less"** once a long value is open.
+  - **The text has the same values as plain lines.** The item's title,
+    which is spoken or shown where the view is not drawn, says "Juno
+    asks to use notifications.send:" and then one line per row, such as
+    "To: Sam". No JSON goes into it. A placeholder word is in brackets,
+    "Query: (Empty)". A text that could be taken for one, or that starts
+    or ends with a space, says so in words: `Query: the text "Empty"`.
+    A row with hidden characters ends with the line "This text holds
+    hidden characters." The second line of a value, and each further
+    value of a list, starts with two spaces, so no line in a value can
+    pass for a row of its own. A row of more than one line ends with the
+    line "(End)" (decision 1736), and a text with a line that
+    starts with a bracket is said in words, so it cannot pass for that
+    end.
+  - **In the desktop launcher** the view fills the read view, under the
+    launcher's own head. Where a device shows the plain lines instead,
+    it keeps their line breaks and spaces.
+  - **What is approved is what runs.** Before a call asks, the gateway
+    checks its arguments against the tool's parameters: an unknown name,
+    a value of the wrong type or out of range is refused, and the model
+    reads why. A left-out argument with a default gets the default
+    written in, so the approval shows "Limit: 10" and the tool runs with
+    10. The approval keeps these checked arguments, and they are what
+    runs. A whole number such as `10.0` counts as the integer 10, and a
+    text that differs from an allowed value only in case, as "Mon",
+    gets the allowed spelling; a refused value names the allowed ones.
+    An object with named parameters is closed unless
+    `additionalProperties` opens it, and a parameter whose type allows
+    null keeps an explicit null. A person or device name that two share
+    finds neither, so the send fails instead of picking one, and the
+    model is told to ask which one is meant. A device id wins over a
+    device name.
+  - **The description is kept with the waiting tool call** in
+    `approval_waiting_tool_calls.tool_description`; the rows are made
+    again from the kept arguments. The item keeps its view in
+    `notification_approval_views`, `notification_approval_view_rows` and
+    `notification_approval_view_values`, so it survives a restart. The
+    assistant's name is the one it had when it asked, kept in
+    `approval_waiting_tool_calls.asking_assistant_name`, so an item
+    posted after a restart has the same head line. When no name is
+    known the head line says "The assistant asks".
+  - **A household device never gets the view of a personal item,** in
+    the same way as it never learns of a personal approval.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
@@ -159,7 +265,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- When a tool that needs an approval has no read-back of its own, what
-  does the approval show?
-  Feedback (owner, 2026-12-16): not raw JSON, but a nice view of what
-  will be done. Designs are being made.
+None at the moment.

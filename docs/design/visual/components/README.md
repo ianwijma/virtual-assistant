@@ -5,7 +5,7 @@ Part of [the visual design](../README.md). The rules the components
 follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films, and
-all 37 composed components (the folded call counts as its own, drawn on
+all 38 composed components (the folded call counts as its own, drawn on
 the Call controls page) and the four cards of the A2UI catalog that had no
 design (email, note, feedback preview and media player), which the owner
 chose from previews. The five mockups are drawn from both levels, and
@@ -87,6 +87,7 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Settings group](composed/settings-group.html) | Settings | A section of setting lines under a heading, on a plain surface. | Approved |
 | [Quiet states](composed/quiet-states.html) | States | The one pattern for waiting, nothing in it and home cannot be reached, built from the approved wait line, banner, count chip and empty sentence. | Approved |
 | [Notification card](composed/notification-card.html) | Notifications | The card that appears at the top right of a screen 600 wide and up, and the stack of them: a header line and one line of text, no buttons. | Approved |
+| [Approval view](composed/approval-view.html) | Notifications | What an approval shows for a tool without a read-back of its own: the tool's description as the heading, one row per value with its name as a small label, long text cut after four lines with Show more, the tool's technical name, then Approve and Deny. | Approved |
 | [Notification list](composed/notification-list.html) | Notifications | The hub "Notifications", with three sections: Needs attention, Being worked on and Settled. Every item is a card. | Approved |
 | [Danger section](composed/danger-section.html) | Settings | The end of a settings page, "Dangerous actions": quiet danger-coloured rows that grow in place into a section asking for the action's word to be typed. | Approved |
 | [Chat bar](composed/chat-bar.html) | Talking | The message field with its send button, in a floating glass pill at the foot of a chat. | Approved |

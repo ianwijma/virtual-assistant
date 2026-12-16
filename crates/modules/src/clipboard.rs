@@ -54,7 +54,10 @@ impl Tool for ClipboardSearchTool {
                     },
                     "limit": {
                         "type": "integer",
-                        "description": "The most items to return. Default 10, at most 50."
+                        "description": "The most items to return. Default 10, at most 50.",
+                        "default": DEFAULT_LIMIT,
+                        "minimum": 1,
+                        "maximum": MAX_LIMIT
                     }
                 },
                 "required": ["query"]
@@ -185,9 +188,37 @@ mod tests {
             outcome,
             ToolOutcome::NeedsApproval {
                 kind: ApprovalKind::Personal,
-                touches_admin_matters: false
+                touches_admin_matters: false,
+                arguments: json!({ "query": "wifi", "limit": 3 }),
             }
         );
+        // What is approved is what runs: a limit as text, out of range or an
+        // unknown argument is refused before it asks, and a missing limit is
+        // written in, so the approval shows it.
+        for args in [
+            json!({ "query": "wifi", "limit": "1" }),
+            json!({ "query": "wifi", "limit": 51 }),
+            json!({ "query": "wifi", "Limit": 1 }),
+        ] {
+            let refused = block_on(gateway.call(
+                &caller,
+                &ToolCall {
+                    args,
+                    ..call.clone()
+                },
+            ));
+            assert!(matches!(refused, ToolOutcome::Failed { .. }), "{refused:?}");
+        }
+        let defaulted = ToolCall {
+            args: json!({ "query": "wifi" }),
+            ..call.clone()
+        };
+        let ToolOutcome::NeedsApproval { arguments, .. } =
+            block_on(gateway.call(&caller, &defaulted))
+        else {
+            panic!("asks");
+        };
+        assert_eq!(arguments, json!({ "query": "wifi", "limit": 10 }));
         assert!(port.calls.lock().unwrap().is_empty());
 
         let outcome = block_on(gateway.call_approved(&caller, &call));

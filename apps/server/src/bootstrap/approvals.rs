@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use heem_core::approvals::{
     ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest, ApprovalTurns,
-    SettledApproval, Settlement,
+    SettledApproval, Settlement, approval_view,
 };
 use heem_core::approvals::{ReminderOptions, ReminderTracker};
 use heem_core::ports::PortError;
@@ -99,6 +99,9 @@ impl ApprovalItems for NotificationApprovalItems {
             ApprovalForm::Approval => NotificationKind::Approval,
             ApprovalForm::Question => NotificationKind::Question,
         };
+        // A tool without a read-back of its own: the rows of its call, under
+        // the name the assistant had when it asked.
+        let view = request.waiting_tool_call.as_ref().and_then(approval_view);
         if request.kind == ApprovalKind::Admin {
             // An admin matter goes to every admin, following the routing, and
             // never to a household device. The first answer settles all of them.
@@ -120,9 +123,13 @@ impl ApprovalItems for NotificationApprovalItems {
                 if served.contains(&owner) {
                     continue;
                 }
-                let id =
-                    self.notifications
-                        .post_answer_item(owner, kind, &request.prompt_text, None);
+                let id = self.notifications.post_answer_item(
+                    owner,
+                    kind,
+                    &request.prompt_text,
+                    None,
+                    view.clone(),
+                );
                 self.link(approval_id, &id)?;
             }
             return Ok(());
@@ -138,9 +145,9 @@ impl ApprovalItems for NotificationApprovalItems {
             ApprovalOrigin::Conversation { device, .. } => Some(device.clone()),
             ApprovalOrigin::Background => None,
         };
-        let id = self
-            .notifications
-            .post_answer_item(owner, kind, &request.prompt_text, device);
+        let id =
+            self.notifications
+                .post_answer_item(owner, kind, &request.prompt_text, device, view);
         self.link(approval_id, &id)
     }
 

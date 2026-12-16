@@ -93,6 +93,55 @@ pub struct TimerRingRef {
     pub due_at: Timestamp,
 }
 
+/// What a value of an approval's row is: the call's own text, or a word that
+/// stands for a value without text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalValueKind {
+    /// Text from the call, exactly as the tool receives it. Invisible and
+    /// direction-changing characters in it are made visible where it is shown.
+    Text,
+    /// A word for a missing, empty or yes/no value: "Not given", "Empty",
+    /// "Only spaces", "None", "Yes" or "No". Drawn unlike a text value, so a
+    /// text that reads "Empty" is never taken for an empty one.
+    Placeholder,
+}
+
+/// One value in a row of an approval's view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ApprovalViewValue {
+    /// Whether it is the call's text or a placeholder word.
+    pub value_kind: ApprovalValueKind,
+    /// The text, or the placeholder word.
+    pub value_text: String,
+}
+
+/// One value of a tool call that waits for an approval: the argument's name
+/// and its values.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ApprovalViewRow {
+    /// The argument's name, made readable, such as "To" or "Items 2 · Name".
+    /// When two names would read the same, both show their exact names.
+    pub label: String,
+    /// Whether the label is the exact name, case kept, shown as written.
+    pub label_is_exact_name: bool,
+    /// The values: one, or one per item of a list of plain values.
+    pub values: Vec<ApprovalViewValue>,
+}
+
+/// What an approval shows for a tool that has no read-back of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ApprovalView {
+    /// The name of the assistant that asks, for the head line "Juno asks".
+    pub assistant_name: String,
+    /// The tool's technical name, such as `notifications.send`.
+    pub tool_name: String,
+    /// What the tool does, shown as the heading.
+    pub tool_description: String,
+    /// One row per value of the call, in the order the model gave them.
+    pub rows: Vec<ApprovalViewRow>,
+}
+
 /// One notification.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Notification {
@@ -141,6 +190,11 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub has_login_code: bool,
+    /// The view of the call an approval waits for, when its tool has no
+    /// read-back of its own. Without it the title says what is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub approval_view: Option<ApprovalView>,
 }
 
 /// What a person does with a notification.
