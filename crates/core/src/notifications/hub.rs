@@ -388,10 +388,10 @@ impl NotificationHub {
     }
 
     /// Post a notification with an id the caller chose, and deliver it to the
-    /// devices the rules name. When a notification with that id exists, it is
-    /// not posted again but delivered again, with the same id, to the devices it
-    /// was delivered or routed to: a retry after a crash may have lost the first
-    /// delivery, and a client replaces a notification it already has.
+    /// devices the rules name. When a notification with that id exists, the
+    /// post was saved before and nothing happens: what it sent waits for its
+    /// receipts, and is sent again from the kept records, with the same
+    /// delivery id. A new delivery id would make a device alert twice.
     pub fn post_with_id(
         &mut self,
         id: NotificationId,
@@ -399,41 +399,8 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        if let Some(stored) = self.notifications.get(&id) {
-            let notification = stored.notification.clone();
-            let mut devices: BTreeMap<DeviceId, Arrival> = stored
-                .delivered_to
-                .iter()
-                .map(|device| (device.clone(), Arrival::Sound))
-                .collect();
-            for (device, arrival) in route(&notification, &self.rules, self.directory.as_ref(), at)
-            {
-                devices.insert(device, arrival);
-            }
-            let mut out = Vec::new();
-            for (device, arrival) in devices {
-                // A delivery that is still waiting is not made twice.
-                let waiting = self
-                    .held
-                    .iter()
-                    .any(|held| held.notification_id == id && held.device == device)
-                    || self.queues.get(&device).is_some_and(|queue| {
-                        queue.iter().any(|queued| {
-                            matches!(queued, Queued::Delivered { .. })
-                                && queued.notification_id() == &id
-                        })
-                    });
-                if waiting {
-                    continue;
-                }
-                self.deliver(
-                    Delivery::new(id.clone(), device, arrival),
-                    now,
-                    at,
-                    &mut out,
-                );
-            }
-            return (id, out);
+        if self.notifications.contains_key(&id) {
+            return (id, Vec::new());
         }
         self.post_in(Some(id), new, Section::NeedsAttention, now, at)
     }
@@ -1406,7 +1373,7 @@ mod tests {
     }
 
     #[test]
-    fn posting_an_id_again_delivers_it_again_and_a_withdrawn_one_posts_fresh() {
+    fn posting_an_id_again_sends_nothing_and_a_withdrawn_one_posts_fresh() {
         let mut hub = hub();
         let monday = at(Weekday::Monday, 12);
         let id = NotificationId("email-1".to_owned());
@@ -1419,15 +1386,10 @@ mod tests {
             )
             .1
         };
-        // The first delivery may have been lost: the retry sends it again.
+        // Saved once, a retry sends nothing new: the kept delivery waits for
+        // its receipt, so the device never gets a second delivery id.
         assert_eq!(post(&mut hub).len(), 1);
-        let again = post(&mut hub);
-        assert_eq!(again.len(), 1);
-        assert_eq!(again[0].device, device("ian-phone"));
-        let OutgoingMessage::Delivered(delivered) = &again[0].message else {
-            panic!("not a delivery");
-        };
-        assert_eq!(delivered.notification.notification_id, id);
+        assert!(post(&mut hub).is_empty());
 
         // A notification that could not be saved is taken back, and posts fresh.
         hub.withdraw(&id);

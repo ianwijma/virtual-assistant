@@ -408,7 +408,15 @@ struct Listening {
 struct Hub {
     listening: Mutex<Listening>,
     attached: Mutex<Option<Attached>>,
+    /// Deliveries the device store could not write, newest last: the phone
+    /// may alert for them, but does not confirm them, so the server sends
+    /// them again until the app's own list holds them.
+    unstored: Mutex<VecDeque<String>>,
 }
+
+/// The most unstored deliveries remembered, as many as a device remembers
+/// having shown.
+const MAX_UNSTORED: usize = 256;
 
 fn samples_of(pcm: &[u8]) -> Option<AudioFrame> {
     if pcm.len() != FRAME_BYTES {
@@ -445,8 +453,13 @@ impl Hub {
 
     /// Tell the server a notification was shown: Kotlin calls it once the
     /// system notification is posted. Sent on the live session; when there is
-    /// none, the server sends it again at the next one.
+    /// none, the server sends it again at the next one. A delivery the app's
+    /// own list does not hold is not confirmed: the server sends it again, and
+    /// the store takes it then.
     fn notification_shown(&self, delivery_id: String) {
+        if lock(&self.unstored).contains(&delivery_id) {
+            return;
+        }
         if let Some(attached) = lock(&self.attached).as_ref() {
             attached.outbox.push_receipt(DeliveryId(delivery_id));
         }
@@ -605,11 +618,23 @@ impl Hub {
         }
     }
 
-    fn server_text(&self, text: &str) {
+    fn server_text(&self, text: &str, stored: bool) {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
         if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            // Shown all the same, so the alert is not late; only the receipt
+            // waits for the store.
+            {
+                let mut unstored = lock(&self.unstored);
+                unstored.retain(|id| id != &delivered.delivery_id.0);
+                if !stored {
+                    if unstored.len() >= MAX_UNSTORED {
+                        unstored.pop_front();
+                    }
+                    unstored.push_back(delivered.delivery_id.0.clone());
+                }
+            }
             let arrival = match delivered.arrival {
                 Arrival::Silent => "silent",
                 Arrival::Sound => "sound",
@@ -704,10 +729,12 @@ pub fn session_started(sender: SessionSender) {
 
 /// Act on the text of a message from the server: a `notifications.delivered`
 /// is shown through the listener (held until there is one); Kotlin confirms
-/// it with [`voice_notification_shown`]. A `voice.state` goes to it as a
-/// speech state change. Other messages are ignored. Must not block.
-pub fn server_text(text: &str) {
-    hub().server_text(text);
+/// it with [`voice_notification_shown`]. `stored` says that the app's own
+/// list holds it: one it does not hold is shown but not confirmed. A
+/// `voice.state` goes to it as a speech state change. Other messages are
+/// ignored. Must not block.
+pub fn server_text(text: &str, stored: bool) {
+    hub().server_text(text, stored);
 }
 
 /// Act on a binary message from the server: a 640-byte speech frame is
@@ -909,7 +936,7 @@ mod tests {
     #[test]
     fn a_notification_before_the_listener_is_held_and_unlisten_stops_callbacks() {
         let hub = Hub::default();
-        hub.server_text(&delivered_text("n1"));
+        hub.server_text(&delivered_text("n1"), true);
         let (listener, shown, played, states) = fake_listener();
         hub.listen(listener.clone());
         assert_eq!(
@@ -936,7 +963,7 @@ mod tests {
         .unwrap()
         .to_json()
         .unwrap();
-        hub.server_text(&state);
+        hub.server_text(&state, true);
         hub.server_binary(&[1_u8; FRAME_BYTES]);
         hub.server_binary(&[1_u8; 3]);
         assert_eq!(states.try_recv().unwrap(), "speaking");
@@ -945,10 +972,10 @@ mod tests {
 
         hub.unlisten();
         hub.server_binary(&[1_u8; FRAME_BYTES]);
-        hub.server_text(&state);
+        hub.server_text(&state, true);
         assert!(played.try_recv().is_err());
         assert!(states.try_recv().is_err());
-        hub.server_text(&delivered_text("n2"));
+        hub.server_text(&delivered_text("n2"), true);
         assert!(shown.try_recv().is_err());
     }
 
@@ -956,7 +983,7 @@ mod tests {
     fn held_notifications_are_bounded() {
         let hub = Hub::default();
         for number in 0..(MAX_HELD_NOTIFICATIONS + 5) {
-            hub.server_text(&delivered_text(&format!("n{number}")));
+            hub.server_text(&delivered_text(&format!("n{number}")), true);
         }
         let (listener, shown, _, _) = fake_listener();
         hub.listen(listener);

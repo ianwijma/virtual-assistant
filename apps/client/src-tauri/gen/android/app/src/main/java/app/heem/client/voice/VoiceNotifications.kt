@@ -90,7 +90,9 @@ object VoiceNotifications {
         val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
         if (!posted && !notify(application, notificationId, deliveryId, title, body, arrival)) {
           // The person switched notifications or this channel off: received,
-          // not shown. It stays in the app's list and is not sent again.
+          // not shown. It stays in the app's list and is not sent again. The
+          // bridge sends no receipt for one the app's list could not take:
+          // the server sends it again, and the list takes it then.
           Log.i(TAG, "notifications are off: a delivery is confirmed without an alert")
           voiceNotificationShown(deliveryId)
           return@post

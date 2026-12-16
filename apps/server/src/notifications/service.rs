@@ -431,8 +431,8 @@ impl NotificationService {
     }
 
     /// Post the notification of a new email, with an id that was made before.
-    /// Posting an id again delivers it again, with the same id: a retry after
-    /// a crash may have lost the first delivery. When the save fails, the
+    /// Posting a saved id again sends nothing: what the first post sent waits
+    /// for its receipts in the saved records. When the save fails, the
     /// notification is withdrawn and nothing is sent: the retry posts it fresh.
     /// `mark_posted` notes the post with the email, in the same transaction as
     /// the notification: a post is never stored without its note, so one the

@@ -650,13 +650,13 @@ impl Desk {
         let text = taps.text.take().expect("the app taps the text");
         taps.text = Some(Box::new({
             let states = states.clone();
-            move |text_in| {
+            move |text_in, stored| {
                 if let Ok(envelope) = Envelope::from_json(text_in)
                     && let Some(Ok(state)) = envelope.decode::<VoiceState>()
                 {
                     states.lock().unwrap().push(state.state);
                 }
-                text(text_in);
+                text(text_in, stored);
             }
         }));
         let binary = taps.binary.take().expect("the app taps the binary");

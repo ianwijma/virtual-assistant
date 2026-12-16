@@ -268,8 +268,11 @@ every kind and source (decision 1717).
 - **The device confirms by delivery id** with `notifications.received`
   once it has durably taken the notification in. The desktop app confirms
   once the notification is written to the device store. The phone
-  confirms once the system notification is posted and remembered. The
-  desktop app's copy on the phone does not confirm.
+  confirms once the system notification is posted and remembered, and
+  only when the app's own list holds it too. A delivery the app's list
+  could not take still alerts at once, but is not confirmed: the server
+  sends it again and the list takes it then. The desktop app's copy on
+  the phone does not confirm.
 - **Reading: a phone with notifications switched off confirms without an
   alert.** When the person switched the app's notifications off, or the
   channel of the notification, or did not give the permission to post,
