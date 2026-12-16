@@ -377,7 +377,9 @@ waiting.
 
 With the server down, it keeps working from its cache. Lists and timers
 work in full and sync later, see
-[A2UI](../a2ui.md). Other server data is read-only.
+[A2UI](../a2ui.md). A changed setting waits and is sent later, see
+[data and sync](../server/data-and-sync.md). Other server data is
+read-only.
 
 ## The UI
 

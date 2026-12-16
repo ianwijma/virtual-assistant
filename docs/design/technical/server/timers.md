@@ -214,8 +214,8 @@ Status: draft. Only the outline is decided.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design. The page shows names and
-  counts only (decision 1673).
+  Changing alarms waits for the approved design. That design
+  shows names and counts only (decision 1673), unlike the placeholder.
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design

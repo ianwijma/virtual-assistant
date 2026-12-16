@@ -85,7 +85,7 @@ Status: draft. Only the outline is decided.
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is
   written. Renaming a list or removing an entry waits for the approved
-  design. The page shows names and counts only (decision 1673).
+  design. That design shows names and counts only (decision 1673).
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
