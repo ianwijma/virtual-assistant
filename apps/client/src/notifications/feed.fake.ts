@@ -1,4 +1,5 @@
 import type {
+  DeliveryId,
   Notification,
   NotificationChanged,
   NotificationDelivered,
@@ -8,10 +9,14 @@ import type {
 import type { NotificationFeed } from "./feed";
 
 export type FakeNotificationFeed = NotificationFeed & {
-  /** Delivers a notification to every listener, as the server would. */
+  /**
+   * Delivers a notification to every listener, as the server would. Each
+   * call is a new delivery, unless `deliveryId` repeats one (a resend).
+   */
   deliver(
     notification: Notification,
     arrival?: NotificationDelivered["arrival"],
+    deliveryId?: DeliveryId,
   ): void;
   /** Tells every listener the notification is now different. */
   change(notification: Notification): void;
@@ -34,6 +39,8 @@ function listeners<T>() {
   };
 }
 
+let fakeDeliveries = 0;
+
 /** A feed for the mock and the tests. Dev only. */
 export function fakeNotificationFeed(): FakeNotificationFeed {
   const delivered = listeners<NotificationDelivered>();
@@ -43,8 +50,10 @@ export function fakeNotificationFeed(): FakeNotificationFeed {
     onDelivered: delivered.add,
     onChanged: changed.add,
     onRemoved: removed.add,
-    deliver(notification, arrival = "silent") {
-      delivered.send({ notification, arrival, owner_only: false });
+    deliver(notification, arrival = "silent", deliveryId) {
+      fakeDeliveries += 1;
+      const delivery_id = deliveryId ?? `fake-delivery-${fakeDeliveries}`;
+      delivered.send({ notification, delivery_id, arrival, owner_only: false });
     },
     change(notification) {
       changed.send({ notification });

@@ -829,6 +829,8 @@ export type Delete = Record<string, never>;
 
 export type NotificationId = string;
 
+export type DeliveryId = string;
+
 export type NotificationOwner = { "type": "person", 
 /**
  * The person.
@@ -954,6 +956,10 @@ export type NotificationDelivered = {
  */
 notification: Notification, 
 /**
+ * This delivery to this device. Kept when it is sent again.
+ */
+delivery_id: DeliveryId, 
+/**
  * How it reaches this device.
  */
 arrival: Arrival, 
@@ -961,6 +967,12 @@ arrival: Arrival,
  * When set, title and body are empty: a household device may only say who it is for.
  */
 owner_only: boolean, };
+
+export type NotificationsReceived = { 
+/**
+ * The deliveries taken in.
+ */
+delivery_ids: Array<DeliveryId>, };
 
 export type NotificationChanged = { 
 /**
@@ -3949,6 +3961,7 @@ export type Messages = {
   "enrolment.refused": EnrolmentRefused,
   "enrolment.delete": Delete,
   "notifications.delivered": NotificationDelivered,
+  "notifications.received": NotificationsReceived,
   "notifications.changed": NotificationChanged,
   "notifications.removed": NotificationRemoved,
   "notifications.forwarded": NotificationForwarded,

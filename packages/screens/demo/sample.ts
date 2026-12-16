@@ -90,7 +90,12 @@ const notificationSteps: Step[] = sampleNotifications.map((entry, index) => ({
   envelope: {
     type: "notifications.delivered",
     id: index + 1,
-    body: { notification: entry, arrival: "silent", owner_only: false },
+    body: {
+      notification: entry,
+      delivery_id: `sample-delivery-${index + 1}`,
+      arrival: "silent",
+      owner_only: false,
+    },
   },
 }));
 

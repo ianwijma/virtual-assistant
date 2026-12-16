@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { createCardShelf } from "./cardShelf";
 import type { NotificationFeed } from "./feed";
 import { createNotificationHistory } from "./history";
+import { createShownDeliveries } from "./shownDeliveries";
 
 export type NotificationCards = {
   /** The cards at the top right, the newest first. */
@@ -21,10 +22,19 @@ export function useNotificationCards(
 ): NotificationCards {
   const [shelf] = useState(createCardShelf);
   const [history] = useState(createNotificationHistory);
+  const [shown] = useState(() => createShownDeliveries());
 
   useEffect(() => {
     const stops = [
-      feed.onDelivered(({ notification }) => {
+      feed.onDelivered(({ notification, delivery_id }) => {
+        // The server sends a delivery again until the device confirms it: a
+        // delivery already shown, also before a restart, is no new card,
+        // only its latest state.
+        if (!shown.firstTime(delivery_id)) {
+          history.update(notification);
+          shelf.update(notification);
+          return;
+        }
         history.add(notification);
         shelf.add(notification);
       }),
@@ -41,7 +51,7 @@ export function useNotificationCards(
       for (const stop of stops) stop();
       shelf.dispose();
     };
-  }, [feed, shelf, history]);
+  }, [feed, shelf, history, shown]);
 
   const cards = useSyncExternalStore(shelf.subscribe, shelf.cards);
   const kept = useSyncExternalStore(history.subscribe, history.all);

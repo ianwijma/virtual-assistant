@@ -12,7 +12,7 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
-    NotificationId, NotificationKind, NotificationOwner, Section,
+    NotificationId, NotificationKind, NotificationOwner, NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -115,6 +115,26 @@ impl NotificationService {
     ///
     /// A refused action is logged and answered with `permission.denied`.
     pub fn handle(&self, actor: &Actor, envelope: &Envelope) -> bool {
+        if let Some(decoded) = envelope.decode::<NotificationsReceived>() {
+            match decoded {
+                Ok(message) => {
+                    let now = self.clock.now();
+                    let at = self.calendar.local_time(now);
+                    let _order = self.send_order.lock().unwrap();
+                    let mut hub = self.hub.lock().unwrap();
+                    let (changed, out) = hub.confirm(&actor.device, &message.delivery_ids, now, at);
+                    if changed {
+                        // What waited for room goes out now.
+                        let sends = self.envelopes(out);
+                        self.save(&hub);
+                        drop(hub);
+                        self.send_envelopes(sends);
+                    }
+                }
+                Err(error) => tracing::warn!("bad notifications.received: {error}"),
+            }
+            return true;
+        }
         if let Some(decoded) = envelope.decode::<NotificationForwarded>() {
             match decoded {
                 Ok(message) => {
@@ -253,6 +273,14 @@ impl NotificationService {
         self.save(&hub);
         drop(hub);
         self.send_envelopes(sends);
+    }
+
+    /// A device was revoked for good: drop what waits for it, so nothing is
+    /// kept for a device that can never connect again.
+    pub fn device_revoked(&self, device: &DeviceId) {
+        let mut hub = self.hub.lock().unwrap();
+        hub.forget_device(device);
+        self.save(&hub);
     }
 
     /// A device disconnected. Called under the registry lock: takes only the
@@ -403,8 +431,8 @@ impl NotificationService {
     }
 
     /// Post the notification of a new email, with an id that was made before.
-    /// Posting an id again delivers it again, with the same id: a retry after
-    /// a crash may have lost the first delivery. When the save fails, the
+    /// Posting a saved id again sends nothing: what the first post sent waits
+    /// for its receipts in the saved records. When the save fails, the
     /// notification is withdrawn and nothing is sent: the retry posts it fresh.
     /// `mark_posted` notes the post with the email, in the same transaction as
     /// the notification: a post is never stored without its note, so one the

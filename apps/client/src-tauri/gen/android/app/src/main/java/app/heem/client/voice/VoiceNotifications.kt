@@ -5,13 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceListen
+import uniffi.heem_bridge.voiceNotificationShown
 
 // Registers the one voice listener, so notifications arrive whether or not the
 // microphone service runs (the two permissions are independent). Speech and
@@ -22,6 +25,11 @@ object VoiceNotifications {
   private const val CHANNEL_NOTIFICATIONS = "notifications"
   private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
   private const val ARRIVAL_SILENT = "silent"
+  private const val PREFERENCES = "notifications"
+  private const val KEY_SHOWN = "shown_deliveries"
+  private const val MAX_SHOWN = 256
+  private const val EXTRA_DELIVERY_ID = "app.heem.client.delivery_id"
+  private const val TAG = "HeemNotifications"
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -70,36 +78,93 @@ object VoiceNotifications {
 
     override fun showNotification(
       notificationId: String,
+      deliveryId: String,
       title: String,
       body: String,
       arrival: String,
     ) {
-      mainHandler.post { notify(application, notificationId, title, body, arrival) }
+      mainHandler.post {
+        // The server sends a delivery again until it is confirmed: one posted
+        // before, also before a restart or still in the shade, is only
+        // confirmed again.
+        val posted = wasShown(application, deliveryId) || isPosted(application, deliveryId)
+        if (!posted && !notify(application, notificationId, deliveryId, title, body, arrival)) {
+          // The person switched notifications or this channel off: received,
+          // not shown. It stays in the app's list and is not sent again. The
+          // bridge sends no receipt for one the app's list could not take:
+          // the server sends it again, and the list takes it then.
+          Log.i(TAG, "notifications are off: a delivery is confirmed without an alert")
+          voiceNotificationShown(deliveryId)
+          return@post
+        }
+        // Written before the receipt is sent, so a restart never shows it
+        // twice. Not written, the server sends it again and the shade has it.
+        if (rememberShown(application, deliveryId)) {
+          voiceNotificationShown(deliveryId)
+        }
+      }
     }
   }
 
+  // The deliveries posted, newest last, kept across restarts.
+  private fun shownDeliveries(context: Context): List<String> =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .getString(KEY_SHOWN, "")!!
+      .split('\n')
+      .filter { it.isNotEmpty() }
+
+  private fun wasShown(context: Context, deliveryId: String) =
+    deliveryId in shownDeliveries(context)
+
+  // Moves the delivery to the newest, so one the server may still send again
+  // stays remembered. Returns whether it was written.
+  private fun rememberShown(context: Context, deliveryId: String): Boolean {
+    val shown = (shownDeliveries(context) - deliveryId + deliveryId).takeLast(MAX_SHOWN)
+    return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .edit()
+      .putString(KEY_SHOWN, shown.joinToString("\n"))
+      .commit()
+  }
+
+  // Whether the system notification of this delivery is still in the shade:
+  // posted just before the app stopped, before it was remembered.
+  private fun isPosted(context: Context, deliveryId: String) =
+    context.getSystemService(NotificationManager::class.java)
+      .activeNotifications
+      .any { it.notification.extras.getString(EXTRA_DELIVERY_ID) == deliveryId }
+
   // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
   // audibly. Who speaks a spoken one is decision 1519: the phone only shows it.
+  // Returns whether it was posted: not when the person switched notifications,
+  // or this channel, off.
   private fun notify(
     context: Context,
     notificationId: String,
+    deliveryId: String,
     title: String,
     body: String,
     arrival: String,
-  ) {
-    if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-      PackageManager.PERMISSION_GRANTED
-    ) {
-      return
-    }
+  ): Boolean {
     val channel = if (arrival == ARRIVAL_SILENT) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS
+    val manager = NotificationManagerCompat.from(context)
+    val channelOff =
+      manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE
+    if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+      PackageManager.PERMISSION_GRANTED ||
+      !manager.areNotificationsEnabled() ||
+      channelOff
+    ) {
+      return false
+    }
     val notification = NotificationCompat.Builder(context, channel)
       .setSmallIcon(android.R.drawable.ic_dialog_info)
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setAutoCancel(true)
+      .addExtras(Bundle().apply { putString(EXTRA_DELIVERY_ID, deliveryId) })
       .build()
-    NotificationManagerCompat.from(context).notify(notificationId.hashCode(), notification)
+    manager.notify(notificationId.hashCode(), notification)
+    return true
   }
 }

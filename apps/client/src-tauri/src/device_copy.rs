@@ -65,7 +65,8 @@ use heem_protocol::device_copy::{
 use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
-    NotificationChanged, NotificationDelivered, NotificationRemoved,
+    DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
+    NotificationsReceived,
 };
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
@@ -284,13 +285,22 @@ impl DeviceCopy {
     /// Look at a message from the server: a sign-in sets the own person, and
     /// the household's people are kept. (Push results and saved events come
     /// through [`DeviceCopyHost::sync_handled`], once sync has handled them.)
-    pub fn on_server_text(&self, text: &str) {
+    ///
+    /// Returns false only for a delivery the device store could not write: on
+    /// Android the phone may alert for it, but does not confirm it, so the
+    /// server sends it again until the app's own list holds it.
+    pub fn on_server_text(&self, text: &str) -> bool {
         if let Ok(envelope) = Envelope::from_json(text)
             && envelope.kind.starts_with("notifications.")
         {
-            self.keep_notification(text);
-            return;
+            return self.keep_notification(text);
         }
+        self.on_other_text(text);
+        true
+    }
+
+    /// A message from the server that is not about a notification.
+    fn on_other_text(&self, text: &str) {
         let wanted = ["session.welcome", "signin.granted"]
             .iter()
             .chain(&[HouseholdPeople::TYPE, LayoutUpdate::TYPE])
@@ -350,27 +360,60 @@ impl DeviceCopy {
     }
 
     /// Keep a delivered, changed or removed notification of the server in the
-    /// device store. Any other message is ignored.
-    fn keep_notification(&self, text: &str) {
+    /// device store. Any other message is ignored. Returns false for a
+    /// delivery that was not written: on Android the phone then does not
+    /// confirm it. Its alert is not held back: the alert matters more than
+    /// the copy, and the copy comes with the resend.
+    fn keep_notification(&self, text: &str) -> bool {
         let Ok(envelope) = Envelope::from_json(text) else {
-            return;
+            return true;
         };
         // A late message after the sign-in was forgotten is not kept: the
         // store checks the sign-in in the same statement as the write.
         // The page still gets the live message; a failed write only means the
         // copy lacks it until the next change.
-        let _ = if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
-            self.store
-                .keep_delivered_notification(&delivered.notification)
-        } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
-            self.store
-                .keep_delivered_notification(&changed.notification)
-        } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
-            self.store
-                .remove_delivered_notification(&removed.notification_id)
+        if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            // Written: the server may count the delivery as done. Not written
+            // (an error, or the sign-in was forgotten), it stays unconfirmed
+            // and comes again, on this connection or the next; the store
+            // keeps it once. On Android the voice bridge confirms instead,
+            // once the system notification is posted, or the person switched
+            // notifications off, and only when it was written.
+            let kept = self
+                .store
+                .keep_delivered_notification(&delivered.notification);
+            let written = matches!(kept, Ok(true));
+            if written && cfg!(not(target_os = "android")) {
+                self.confirm_received(delivered.delivery_id);
+            }
+            written
         } else {
-            Ok(())
+            let _ = if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
+                self.store
+                    .keep_delivered_notification(&changed.notification)
+                    .map(drop)
+            } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
+                self.store
+                    .remove_delivered_notification(&removed.notification_id)
+            } else {
+                Ok(())
+            };
+            true
+        }
+    }
+
+    /// Tell the server the device took a delivered notification in.
+    fn confirm_received(&self, delivery_id: DeliveryId) {
+        let Some(sender) = lock(&self.session).clone() else {
+            return;
         };
+        tauri::async_runtime::spawn(async move {
+            sender
+                .send_message(&NotificationsReceived {
+                    delivery_ids: vec![delivery_id],
+                })
+                .await;
+        });
     }
 
     /// Whether the device holds a sign-in.
@@ -1597,6 +1640,7 @@ mod tests {
         };
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n1", "first"),
+            delivery_id: DeliveryId("d1".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));
@@ -1605,6 +1649,7 @@ mod tests {
         }));
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n2", "gone"),
+            delivery_id: DeliveryId("d2".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));
@@ -1646,6 +1691,7 @@ mod tests {
                 waiting_for_source: false,
                 timer_ring: None,
             },
+            delivery_id: DeliveryId("d-late".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));

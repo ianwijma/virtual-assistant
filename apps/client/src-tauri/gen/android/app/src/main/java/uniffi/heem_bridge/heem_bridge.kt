@@ -721,7 +721,7 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod3 : com.sun.jna.Cal
     fun callback(`uniffiHandle`: Long,`connected`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod4 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "playSpeechFrame", "speechStateChanged", "voiceSessionEnded", "connectionChanged", "showNotification")
 internal open class UniffiVTableCallbackInterfaceVoiceListener(
@@ -783,6 +783,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_microphone_frame(
     ): Int
+    external fun uniffi_heem_bridge_checksum_func_voice_notification_shown(
+    ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_playback_report(
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_speech_reset(
@@ -837,11 +839,13 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_connection_changed(`ptr`: Long,`connected`: Byte,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_bridge_fn_method_voicelistener_show_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_heem_bridge_fn_method_voicelistener_show_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_listen(`listener`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_microphone_frame(`pcm`: RustBuffer.ByValue,`trackGeneration`: Long,`playbackHeadSamples`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_bridge_fn_func_voice_notification_shown(`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_playback_report(`samplesPlayed`: Long,`outputDelayMs`: Int,`playbackStopped`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -976,6 +980,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_func_voice_microphone_frame() and 0xFFFF) != 60050) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_notification_shown() and 0xFFFF) != 11989) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_playback_report() and 0xFFFF) != 25609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1000,7 +1007,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_connection_changed() and 0xFFFF) != 52305) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 36485) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_show_notification() and 0xFFFF) != 60178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1475,8 +1482,13 @@ public interface VoiceListener {
     
     /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
+     *
+     * The server sends a delivery again, with the same `delivery_id`, until
+     * the device confirms it: alert once per `delivery_id`, also after a
+     * restart. Once the system notification is posted (or was posted for
+     * this `delivery_id` before), call [`voice_notification_shown`].
      */
-    fun `showNotification`(`notificationId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
+    fun `showNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
     
     companion object
 }
@@ -1672,7 +1684,12 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
     
     /**
      * Show a notification. `arrival` is `silent`, `sound` or `spoken`.
-     */override fun `showNotification`(`notificationId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
+     *
+     * The server sends a delivery again, with the same `delivery_id`, until
+     * the device confirms it: alert once per `delivery_id`, also after a
+     * restart. Once the system notification is posted (or was posted for
+     * this `delivery_id` before), call [`voice_notification_shown`].
+     */override fun `showNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `title`: kotlin.String, `body`: kotlin.String, `arrival`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -1680,6 +1697,7 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
         it,
         
         FfiConverterString.lower(`notificationId`),
+        FfiConverterString.lower(`deliveryId`),
         FfiConverterString.lower(`title`),
         FfiConverterString.lower(`body`),
         FfiConverterString.lower(`arrival`),_status)
@@ -1754,11 +1772,12 @@ internal object uniffiCallbackInterfaceVoiceListener {
         }
     }
     internal object `showNotification`: UniffiCallbackInterfaceVoiceListenerMethod4 {
-        override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`arrival`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`showNotification`(
                     FfiConverterString.lift(`notificationId`),
+                    FfiConverterString.lift(`deliveryId`),
                     FfiConverterString.lift(`title`),
                     FfiConverterString.lift(`body`),
                     FfiConverterString.lift(`arrival`),
@@ -1865,6 +1884,21 @@ public object FfiConverterTypeVoiceListener: FfiConverter<VoiceListener, Long> {
         FfiConverterByteArray.lower(`pcm`),
         FfiConverterULong.lower(`trackGeneration`),
         FfiConverterULong.lower(`playbackHeadSamples`),_status)
+}
+    
+    
+
+        /**
+         * The system notification of this delivery is posted, now or before: the
+         * server counts the delivery as done (`notifications.received`). Call it only
+         * after the post succeeded. Must not block.
+         */ fun `voiceNotificationShown`(`deliveryId`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_func_voice_notification_shown(
+    
+        
+        FfiConverterString.lower(`deliveryId`),_status)
 }
     
     

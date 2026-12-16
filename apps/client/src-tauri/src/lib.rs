@@ -264,7 +264,9 @@ struct VoiceTaps {
     capabilities: Option<Capabilities>,
 }
 
-type TextTap = Box<dyn Fn(&str) + Send + Sync>;
+/// The text of a message, and whether the device store holds it (false only
+/// for a delivery it could not write).
+type TextTap = Box<dyn Fn(&str, bool) + Send + Sync>;
 type BinaryTap = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 type SessionTap = Box<dyn Fn(SessionEvent) + Send + Sync>;
 
@@ -339,7 +341,9 @@ fn voice_taps(
     let text_inbox = inbox.clone();
     let session_inbox = inbox.clone();
     let taps = VoiceTaps {
-        text: Some(Box::new(move |text| text_inbox.on_server_text(text))),
+        text: Some(Box::new(move |text, _stored| {
+            text_inbox.on_server_text(text)
+        })),
         binary: Some(Box::new(move |bytes| inbox.on_server_binary(bytes))),
         session: Some(Box::new(move |event| session_inbox.on_session_event(event))),
         capabilities: Some(Capabilities {
@@ -437,9 +441,11 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     let mut core = core.with_device_copy(copy.clone());
     core = core.with_server_message_observer(move |text| {
         figure_queue.push(text);
-        copy_text.on_server_text(text);
+        // A delivery the device store could not take is still shown, but the
+        // phone does not confirm it, so the server sends it again.
+        let stored = copy_text.on_server_text(text);
         if let Some(voice_text) = &voice_text {
-            voice_text(text);
+            voice_text(text, stored);
         }
     });
     if let Some(binary) = voice.binary {
