@@ -494,6 +494,7 @@ impl NotificationService {
             timer_ring: None,
             has_login_code,
             approval_view: None,
+            list_ref: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
