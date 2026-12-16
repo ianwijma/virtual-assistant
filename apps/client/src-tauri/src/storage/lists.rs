@@ -1,10 +1,11 @@
 //! The lists of the device store: one table for the lists and one for their lines.
 use heem_core::ports::PortError;
 use heem_protocol::ids::{ListId, PersonId, Timestamp, Version};
+use heem_protocol::sync::Change;
 use rusqlite::params;
 use std::sync::atomic::Ordering;
 
-use super::{DeviceStore, from_sql_integer, port_error, to_sql_integer};
+use super::{DeviceStore, from_sql_integer, insert_outbox_change, port_error, to_sql_integer};
 
 /// A list as the device keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,6 +124,38 @@ impl DeviceStore {
         deleted_lists: &[ListId],
         removed_items: &[(ListId, String)],
     ) -> Result<bool, PortError> {
+        self.write_lists(generation, lists, deleted_lists, removed_items, None)
+    }
+
+    /// A write the device makes itself: the same rows as
+    /// [`Self::write_lists_if_current`], and the `change` for the server in the
+    /// outbox, in one transaction. So the page sees the change at once, also
+    /// with no connection, and a restart before the relay sends it loses nothing.
+    pub fn write_lists_locally(
+        &self,
+        generation: u64,
+        lists: &[(StoredList, Vec<StoredListItem>)],
+        deleted_lists: &[ListId],
+        removed_items: &[(ListId, String)],
+        change: &Change,
+    ) -> Result<bool, PortError> {
+        self.write_lists(
+            generation,
+            lists,
+            deleted_lists,
+            removed_items,
+            Some(change),
+        )
+    }
+
+    fn write_lists(
+        &self,
+        generation: u64,
+        lists: &[(StoredList, Vec<StoredListItem>)],
+        deleted_lists: &[ListId],
+        removed_items: &[(ListId, String)],
+        change: Option<&Change>,
+    ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         // Resets bump the generation while holding this lock, so the check and
         // the writes cannot interleave with one.
@@ -149,6 +182,9 @@ impl DeviceStore {
             for item in items {
                 upsert_list_item_row(&transaction, &list.list_id, item)?;
             }
+        }
+        if let Some(change) = change {
+            insert_outbox_change(&transaction, change)?;
         }
         transaction.commit().map_err(port_error)?;
         Ok(true)
