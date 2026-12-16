@@ -254,6 +254,34 @@ to personal devices.
   project wakes the phone. See
   [the phone and tablet app](../clients/mobile.md#ios-and-macos).
 
+## Devices confirm what they received
+
+A socket can close right after the server sent a notification, so a sent
+delivery is not yet a done one. This holds for every notification, of
+every kind and source (decision 1644).
+
+- **The device confirms by id** with `notifications.received` once it has
+  taken the notification in. The desktop app confirms once the
+  notification is kept in the device store, the phone once it is shown.
+- **The server counts a delivery as done only then.** Until it is
+  confirmed, the delivery is unconfirmed: kept in a table, so it is still
+  there after a restart.
+- **Each time the device connects, what it did not confirm is sent
+  again,** with the same id, before what was queued while it was offline.
+  It is built from the notification as it is then: one that was settled
+  or deleted meanwhile is not sent, and quiet hours and snoozes hold it
+  as they hold any delivery.
+- **A device ignores an id it already has.** The desktop app's store and
+  lists replace it in place, with no new card. The phone does not show it
+  again; it only confirms it once more. The phone confirms over its voice
+  service's connection; while that service is not attached it cannot
+  confirm, and the notification comes again at the next connection, shown
+  once.
+- The routing rules are unchanged: confirming only decides whether a
+  delivery that was already routed is sent again.
+- Changes and removals (`notifications.changed`, `notifications.removed`)
+  are not confirmed. See the open questions.
+
 ## When the server is down
 
 - Local notifications still appear on the desktop and queue for upload.
@@ -273,6 +301,9 @@ row, and never changes the `notifications` table.
 - **`notification_snoozes`** holds the snoozes.
 - **`notification_forwarded_sources`** holds the source of a forwarded
   notification.
+- **`notification_unconfirmed_deliveries`** holds the deliveries sent
+  and not yet confirmed by their device, with the arrival they were sent
+  with.
 - The code handles one reply and one snooze per notification for now.
 - **The running server hooks up the notifications service** in a small
   backend package of its own, "Notifications wired in the server": one
@@ -288,4 +319,11 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- Are changes and removals of a notification confirmed too? Only
+  deliveries are confirmed now. A change or removal lost with the socket
+  stays lost until the next change of that notification, so a device can
+  keep showing one that was settled or deleted.
+  Suggested answer: yes, with the same message and table: the server
+  keeps the last change or the removal per device until it is confirmed,
+  and sends it again on connect. Built in a later step, not in New-email
+  notifications.
