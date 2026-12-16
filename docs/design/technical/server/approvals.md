@@ -36,13 +36,16 @@ Status: draft.
   conversation with them. Otherwise they answer it only from their own
   devices.
 
-  Reading: a personal approval or question, also an admin's copy of an
-  admin matter, never reaches someone who may not answer it. A routing
-  rule that hands it to another person, or names another person's
-  device, does not apply to it: it is not forwarded at all, not even as
-  "an approval waits". When the rules leave none of the person's own
-  devices, it goes to their phone, as the fallback. See the open
-  questions.
+  A personal approval or question, also an admin's copy of an admin
+  matter, never reaches someone who may not answer it (decision 1740). A
+  routing rule that hands it to another person, or names another
+  person's device, does not apply to it: it is not forwarded at all, not
+  even as "an approval waits". When the rules leave none of the person's
+  own devices, it goes to their phone, as the fallback. When the server
+  cannot tell whose a device is, for example because the device list
+  cannot be read, nothing of it goes to that device: the delivery waits
+  and is tried again, so it still reaches its owner once the lookup
+  works.
 
   A household tablet's Overview shows only the household approvals, which
   anyone in the household may answer. A personal approval is not shown
@@ -262,9 +265,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Reading (to confirm, question 4 in the list): an approval's values
-  never reach someone who may not answer it. A personal approval or
-  question, also an admin's copy of an admin matter, is not forwarded to
-  another person by a routing rule, not even as "an approval waits"; when
-  no own device is left, it goes to the person's phone. Suggested answer:
-  keep it so (from the final review of the notification pull requests).
+None at the moment.
