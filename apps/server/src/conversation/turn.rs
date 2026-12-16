@@ -8,7 +8,7 @@ use std::panic::AssertUnwindSafe;
 use futures::{FutureExt, StreamExt};
 use heem_core::approvals::{
     ApprovalForm, ApprovalKind, ApprovalOrigin, ApprovalRequest, SettledApproval, Settlement,
-    WaitingToolCall,
+    WaitingToolCall, approval_rows, plain_lines,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
@@ -619,11 +619,17 @@ impl Conversations {
         };
         let mut prompt_text = format!("{} asks to use {}", assistant.name, call.name);
         let caller = caller_for(from, assistant);
+        let mut tool_description = None;
         if let Some(read_back) = self.gateway.approval_read_back(&caller, call) {
             prompt_text = format!("{prompt_text}:\n{read_back}");
-        } else if !call.args.is_null() {
-            // No read-back: show the arguments, so the destination and text are visible.
-            prompt_text = format!("{prompt_text}:\n{}", call.args);
+        } else {
+            // No read-back: the item shows the tool's description and one row
+            // per value. The text has the same values as plain lines, never JSON.
+            let rows = approval_rows(&call.args);
+            if !rows.is_empty() {
+                prompt_text = format!("{prompt_text}:\n{}", plain_lines(&rows));
+            }
+            tool_description = Some(self.gateway.description(&call.name).unwrap_or_default());
         }
         let request = ApprovalRequest {
             kind,
@@ -641,6 +647,7 @@ impl Conversations {
                 call_id: call.id.clone(),
                 tool_name: call.name.clone(),
                 arguments: call.args.clone(),
+                tool_description,
             }),
         };
         asker

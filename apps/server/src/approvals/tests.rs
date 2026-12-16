@@ -217,6 +217,7 @@ fn request(kind: ApprovalKind) -> ApprovalRequest {
             call_id: "call-1".to_string(),
             tool_name: "lists.clear".to_string(),
             arguments: json!({"list": "shopping"}),
+            tool_description: Some("Clear a list.".to_string()),
         }),
     }
 }

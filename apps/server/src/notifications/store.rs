@@ -7,8 +7,8 @@ use heem_core::notifications::{
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, DeliveryId, ForwardOrigin, Notification, NotificationId, NotificationOwner,
-    SourceActionRequested, TimerRingRef,
+    ApprovalView, ApprovalViewRow, Arrival, DeliveryId, ForwardOrigin, Notification,
+    NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -183,6 +183,20 @@ fn insert_notification(
             params![n.notification_id.0, ring.timer_id.0, ring.due_at.0],
         )?;
     }
+    if let Some(view) = &n.approval_view {
+        transaction.execute(
+            "INSERT INTO notification_approval_views (notification_id, tool_name, \
+             tool_description) VALUES (?1, ?2, ?3)",
+            params![n.notification_id.0, view.tool_name, view.tool_description],
+        )?;
+        for (position, row) in view.rows.iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO notification_approval_view_rows (notification_id, row_position, \
+                 row_label, row_value) VALUES (?1, ?2, ?3, ?4)",
+                params![n.notification_id.0, position as i64, row.label, row.value],
+            )?;
+        }
+    }
     if let Some(origin) = origin {
         transaction.execute(
             "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
@@ -255,6 +269,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             waiting_for_source,
             timer_ring: timer_ring_of(connection, &id)?,
             has_login_code: has_login_code(connection, &id)?,
+            approval_view: approval_view_of(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -332,6 +347,38 @@ fn timer_ring_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<T
             },
         )
         .optional()
+}
+
+/// The view of the call an approval item waits for, if it has one.
+fn approval_view_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<ApprovalView>> {
+    let Some((tool_name, tool_description)) = connection
+        .query_row(
+            "SELECT tool_name, tool_description FROM notification_approval_views \
+             WHERE notification_id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let mut statement = connection.prepare(
+        "SELECT row_label, row_value FROM notification_approval_view_rows \
+         WHERE notification_id = ?1 ORDER BY row_position",
+    )?;
+    let rows = statement
+        .query_map([id], |row| {
+            Ok(ApprovalViewRow {
+                label: row.get(0)?,
+                value: row.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Some(ApprovalView {
+        tool_name,
+        tool_description,
+        rows,
+    }))
 }
 
 /// Where a notification was forwarded from, and whether an action for that

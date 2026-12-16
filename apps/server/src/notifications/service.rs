@@ -11,9 +11,9 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
-    NotificationId, NotificationKind, NotificationOwner, NotificationsConfirmed,
-    NotificationsReceived, Section,
+    ApprovalView, Arrival, Notification, NotificationActed, NotificationAction,
+    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
+    NotificationsConfirmed, NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -357,6 +357,7 @@ impl NotificationService {
             arrival_override: Some(Arrival::Silent),
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -406,6 +407,7 @@ impl NotificationService {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -444,6 +446,7 @@ impl NotificationService {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -487,6 +490,7 @@ impl NotificationService {
             arrival_override: None,
             timer_ring: None,
             has_login_code,
+            approval_view: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -508,13 +512,15 @@ impl NotificationService {
     }
 
     /// Post an item that needs an answer (an approval or a question). With a
-    /// `device` it goes to that device only, without the rules.
+    /// `device` it goes to that device only, without the rules. An approval
+    /// whose tool has no read-back of its own carries `approval_view`.
     pub fn post_answer_item(
         &self,
         owner: NotificationOwner,
         kind: NotificationKind,
         title: &str,
         device: Option<DeviceId>,
+        approval_view: Option<ApprovalView>,
     ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
@@ -529,6 +535,7 @@ impl NotificationService {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -691,6 +698,7 @@ impl NotificationService {
             arrival_override: request.announcement.then_some(Arrival::Spoken),
             timer_ring: request.timer_ring.clone(),
             has_login_code: false,
+            approval_view: None,
         }
     }
 }

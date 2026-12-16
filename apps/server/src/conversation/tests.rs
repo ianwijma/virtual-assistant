@@ -580,7 +580,13 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
             call_id: "call-1".to_string(),
             tool_name: "test.water_plants".to_string(),
             arguments: json!({ "plant": "fern" }),
+            tool_description: Some("Water the plants.".to_string()),
         })
+    );
+    // The tool has no read-back: the text has the values as plain lines, no JSON.
+    assert_eq!(
+        asked[0].prompt_text,
+        "Heem asks to use test.water_plants:\nPlant: fern"
     );
     // One request with the tools, one without, and no third.
     let requests = setup.ai.requests();
@@ -624,6 +630,7 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
                 call_id: "call-1".to_string(),
                 tool_name: "test.water_plants".to_string(),
                 arguments: json!({ "plant": "fern" }),
+                tool_description: Some("Water the plants.".to_string()),
             }),
         },
         settlement: Settlement::Approved,

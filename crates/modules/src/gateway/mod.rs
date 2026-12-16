@@ -92,6 +92,11 @@ impl Gateway {
             .approval_read_back(&ctx, &call.args)
     }
 
+    /// What the named tool does, as its spec says.
+    pub fn description(&self, name: &str) -> Option<String> {
+        self.tools.get(name).map(|tool| tool.spec().description)
+    }
+
     /// Whether the named tool's result holds text from outside the house.
     pub fn result_comes_from_outside(&self, name: &str) -> bool {
         self.tools

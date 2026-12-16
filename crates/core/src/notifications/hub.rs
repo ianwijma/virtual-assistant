@@ -32,7 +32,8 @@ use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction, NotificationChanged,
+    ApprovalView, Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction,
+    NotificationChanged,
     NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
     NotificationOwner, NotificationRemoved, Section, SourceActionRequested, SourceRequest,
     TimerRingRef,
@@ -151,6 +152,8 @@ pub struct NewNotification {
     pub timer_ring: Option<TimerRingRef>,
     /// A new email's notification whose email holds a login code.
     pub has_login_code: bool,
+    /// The view of the call an approval waits for, when its tool has no read-back.
+    pub approval_view: Option<ApprovalView>,
 }
 
 struct Stored {
@@ -644,6 +647,7 @@ impl NotificationHub {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         };
         self.post(new, now, at)
     }
@@ -1117,6 +1121,7 @@ impl NotificationHub {
             waiting_for_source: false,
             timer_ring: new.timer_ring,
             has_login_code: new.has_login_code,
+            approval_view: new.approval_view,
         };
         self.notifications.insert(
             id.clone(),
@@ -1180,6 +1185,7 @@ impl NotificationHub {
             notification.forwarded_from = None;
             notification.timer_ring = None;
             notification.has_login_code = false;
+            notification.approval_view = None;
             notification.seen_by.clear();
         }
         Some((notification, owner_only))
@@ -1680,6 +1686,7 @@ mod tests {
             arrival_override: None,
             timer_ring: None,
             has_login_code: false,
+            approval_view: None,
         }
     }
 

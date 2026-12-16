@@ -27,6 +27,9 @@ pub struct WaitingToolCall {
     pub tool_name: String,
     /// The arguments the model gave.
     pub arguments: serde_json::Value,
+    /// What the tool does, the heading of the approval's view. `None` when
+    /// the tool reads the call back itself: then the prompt text says it all.
+    pub tool_description: Option<String>,
 }
 
 /// A request for an approval, or a question, from an assistant.

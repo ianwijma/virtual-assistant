@@ -93,6 +93,27 @@ pub struct TimerRingRef {
     pub due_at: Timestamp,
 }
 
+/// One value of a tool call that waits for an approval: the argument's name,
+/// made readable, and its value as plain text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ApprovalViewRow {
+    /// The argument's name, made readable, such as "To" or "Items 2 · Name".
+    pub label: String,
+    /// The value as plain text. A list of plain values has one per line.
+    pub value: String,
+}
+
+/// What an approval shows for a tool that has no read-back of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ApprovalView {
+    /// The tool's technical name, such as `notifications.send`.
+    pub tool_name: String,
+    /// What the tool does, shown as the heading.
+    pub tool_description: String,
+    /// One row per value of the call, in the order the model gave them.
+    pub rows: Vec<ApprovalViewRow>,
+}
+
 /// One notification.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Notification {
@@ -141,6 +162,11 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub has_login_code: bool,
+    /// The view of the call an approval waits for, when its tool has no
+    /// read-back of its own. Without it the title says what is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub approval_view: Option<ApprovalView>,
 }
 
 /// What a person does with a notification.

@@ -867,6 +867,30 @@ application: string,
  */
 source_key: string, };
 
+export type ApprovalViewRow = { 
+/**
+ * The argument's name, made readable, such as "To" or "Items 2 · Name".
+ */
+label: string, 
+/**
+ * The value as plain text. A list of plain values has one per line.
+ */
+value: string, };
+
+export type ApprovalView = { 
+/**
+ * The tool's technical name, such as `notifications.send`.
+ */
+tool_name: string, 
+/**
+ * What the tool does, shown as the heading.
+ */
+tool_description: string, 
+/**
+ * One row per value of the call, in the order the model gave them.
+ */
+rows: Array<ApprovalViewRow>, };
+
 export type Notification = { 
 /**
  * The id of the notification.
@@ -934,7 +958,12 @@ timer_ring?: TimerRingRef,
  * itself is asked with `email.login_code.get`. Never set on the copy a
  * household device gets, nor for a household mailbox.
  */
-has_login_code?: boolean, };
+has_login_code?: boolean, 
+/**
+ * The view of the call an approval waits for, when its tool has no
+ * read-back of its own. Without it the title says what is asked.
+ */
+approval_view?: ApprovalView, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**

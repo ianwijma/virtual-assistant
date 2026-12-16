@@ -632,6 +632,7 @@ mod tests {
                 waiting_for_source: false,
                 timer_ring: None,
                 has_login_code: false,
+                approval_view: None,
             }],
         });
         round_trip(DeviceNotifications {
