@@ -84,6 +84,11 @@ export function createNotificationHub(bridge: Bridge): NotificationHub {
       onConfirmed: (handler) => join("notifications.confirmed", handler),
       onConnected: (handler) => bridge.on("session.welcome", () => handler()),
       sendReceived: (deliveryIds) => {
+        // In the app the native side sends the receipts again, only of what
+        // the device's own list wrote: one it could not write stays
+        // unconfirmed, so the server sends it again and the list takes it.
+        // The page shows deliveries the list may lack, so it sends none.
+        if ("__TAURI_INTERNALS__" in globalThis) return;
         bridge.send("notifications.received", {
           delivery_ids: [...deliveryIds],
         });

@@ -50,6 +50,7 @@ export function useNotificationCards(
       feed.onConfirmed(({ delivery_ids }) => shown.forget(delivery_ids)),
       // A confirmation lost with the connection never comes by itself: the
       // receipts of what is still kept go again, and the server answers them.
+      // In the app the native side does this instead (see the hub's feed).
       feed.onConnected(() => {
         const unconfirmed = shown.unconfirmed();
         if (unconfirmed.length > 0) feed.sendReceived(unconfirmed);

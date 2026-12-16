@@ -576,10 +576,17 @@ impl Hub {
         }
     }
 
+    /// Whether the app's own list wrote this delivery and it waits for its
+    /// receipt.
+    fn delivery_written(&self, delivery_id: &str) -> bool {
+        lock(&self.stored).iter().any(|id| id == delivery_id)
+    }
+
     /// Send the receipts of deliveries shown before again: Kotlin calls it
     /// once a connection is ready, for the ones it keeps without a
-    /// confirmation. The server answers each, also one it no longer has, so
-    /// a confirmation lost with a connection comes again.
+    /// confirmation, and only those the app's own list wrote. The server
+    /// answers each, also one it no longer has, so a confirmation lost with a
+    /// connection comes again.
     fn receipts_again(&self, delivery_ids: Vec<String>) {
         if let Some(attached) = lock(&self.attached).as_ref() {
             for delivery_id in delivery_ids {
@@ -944,6 +951,15 @@ pub fn voice_notification_shown(delivery_id: String) {
     hub().notification_shown(delivery_id);
 }
 
+/// Whether the app's own list wrote this delivery, so it may be confirmed.
+/// Kotlin keeps the ones it was told yes for, and sends only their receipts
+/// again ([`voice_receipts_again`]): one not written stays unconfirmed, and
+/// the server sends it again until the list holds it. Must not block.
+#[uniffi::export]
+pub fn voice_delivery_written(delivery_id: String) -> bool {
+    hub().delivery_written(&delivery_id)
+}
+
 /// A connection is ready: send the receipts of these deliveries again, the
 /// ones shown whose confirmation (`notifications.confirmed`) never came. Must
 /// not block.
@@ -1217,6 +1233,10 @@ mod tests {
         for number in 0..(MAX_STORED_UNCONFIRMED + 5) {
             hub.server_text(&delivered_text(&format!("w{number}")), true);
         }
+        // Kotlin asks before it keeps a delivery for the receipts sent again:
+        // one not written is never among them.
+        assert!(!hub.delivery_written("d-unwritten"));
+        assert!(hub.delivery_written(&format!("d-w{}", MAX_STORED_UNCONFIRMED + 4)));
         let stored = lock(&hub.stored);
         assert!(!stored.contains(&"d-unwritten".to_owned()));
         assert_eq!(stored.len(), MAX_STORED_UNCONFIRMED);

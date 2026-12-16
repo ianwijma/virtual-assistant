@@ -14,6 +14,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import uniffi.heem_bridge.VoiceListener
+import uniffi.heem_bridge.voiceDeliveryWritten
 import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceNotificationShown
 import uniffi.heem_bridge.voiceReceiptsAgain
@@ -29,6 +30,7 @@ object VoiceNotifications {
   private const val ARRIVAL_SILENT = "silent"
   private const val PREFERENCES = "notifications"
   private const val KEY_SHOWN = "shown_deliveries"
+  private const val KEY_WRITTEN = "written_deliveries"
   private const val EXTRA_DELIVERY_ID = "app.heem.client.delivery_id"
   // The system notification of a notification is known by its tag, the full
   // notification id, and this one number.
@@ -81,9 +83,11 @@ object VoiceNotifications {
       if (!connected) return
       // A confirmation lost with the connection never comes by itself: the
       // receipts of what is still kept go again, and the server answers them.
+      // Only of what the app's own list wrote: one shown but not written stays
+      // unconfirmed, so the server sends it again and the list takes it then.
       mainHandler.post {
-        val shown = shownDeliveries(application)
-        if (shown.isNotEmpty()) voiceReceiptsAgain(shown)
+        val written = deliveries(application, KEY_WRITTEN)
+        if (written.isNotEmpty()) voiceReceiptsAgain(written)
       }
     }
 
@@ -110,8 +114,8 @@ object VoiceNotifications {
         }
         // Written before the receipt is sent, so a restart never shows it
         // twice. Not written, the server sends it again and the shade has it.
-        if (rememberShown(application, deliveryId)) {
-          voiceNotificationShown(deliveryId)
+        if (remember(application, KEY_SHOWN, deliveryId)) {
+          confirmWritten(application, deliveryId)
         }
       }
     }
@@ -152,8 +156,20 @@ object VoiceNotifications {
     // The server saved these receipts and never sends them again: they are
     // forgotten. On the main thread, after the posts that came before.
     override fun deliveriesConfirmed(deliveryIds: List<String>) {
-      mainHandler.post { forgetShown(application, deliveryIds) }
+      mainHandler.post {
+        forget(application, KEY_SHOWN, deliveryIds)
+        forget(application, KEY_WRITTEN, deliveryIds)
+      }
     }
+  }
+
+  // A shown delivery is confirmed only when the app's own list wrote it, and
+  // it is kept as written first, so a receipt sent again after a restart is
+  // always of one the list holds. Not written, it stays unconfirmed: the server
+  // sends it again, the list takes it then, and it does not alert twice.
+  private fun confirmWritten(context: Context, deliveryId: String) {
+    if (!voiceDeliveryWritten(deliveryId)) return
+    if (remember(context, KEY_WRITTEN, deliveryId)) voiceNotificationShown(deliveryId)
   }
 
   // The system notification still posted for a notification, or null when
@@ -164,35 +180,37 @@ object VoiceNotifications {
       .activeNotifications
       .firstOrNull { it.tag == notificationId && it.id == SYSTEM_NOTIFICATION_ID }
 
-  // The deliveries posted, newest last, kept across restarts.
-  private fun shownDeliveries(context: Context): List<String> =
+  // Kept across restarts, newest last: under KEY_SHOWN the deliveries posted,
+  // under KEY_WRITTEN those of them the app's own list wrote, whose receipts
+  // may go again.
+  private fun deliveries(context: Context, key: String): List<String> =
     context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-      .getString(KEY_SHOWN, "")!!
+      .getString(key, "")!!
       .split('\n')
       .filter { it.isNotEmpty() }
 
   private fun wasShown(context: Context, deliveryId: String) =
-    deliveryId in shownDeliveries(context)
+    deliveryId in deliveries(context, KEY_SHOWN)
 
   // Kept until the server says the receipt is saved, however many come
   // after it, so one the server may still send again never alerts twice.
   // Returns whether it was written.
-  private fun rememberShown(context: Context, deliveryId: String): Boolean {
-    val shown = shownDeliveries(context)
-    if (deliveryId in shown) return true
-    return writeShown(context, shown + deliveryId)
+  private fun remember(context: Context, key: String, deliveryId: String): Boolean {
+    val kept = deliveries(context, key)
+    if (deliveryId in kept) return true
+    return write(context, key, kept + deliveryId)
   }
 
-  private fun forgetShown(context: Context, deliveryIds: List<String>) {
-    val shown = shownDeliveries(context)
-    val kept = shown - deliveryIds.toSet()
-    if (kept.size != shown.size) writeShown(context, kept)
+  private fun forget(context: Context, key: String, deliveryIds: List<String>) {
+    val kept = deliveries(context, key)
+    val left = kept - deliveryIds.toSet()
+    if (left.size != kept.size) write(context, key, left)
   }
 
-  private fun writeShown(context: Context, shown: List<String>): Boolean =
+  private fun write(context: Context, key: String, deliveryIds: List<String>): Boolean =
     context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
       .edit()
-      .putString(KEY_SHOWN, shown.joinToString("\n"))
+      .putString(key, deliveryIds.joinToString("\n"))
       .commit()
 
   // Whether the system notification of this delivery is still in the shade:

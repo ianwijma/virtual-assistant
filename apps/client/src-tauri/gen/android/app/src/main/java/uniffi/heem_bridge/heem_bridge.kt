@@ -797,6 +797,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_bridge_checksum_func_voice_delivery_written(
+    ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_listen(
     ): Int
     external fun uniffi_heem_bridge_checksum_func_voice_microphone_frame(
@@ -873,6 +875,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_deliveries_confirmed(`ptr`: Long,`deliveryIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_bridge_fn_func_voice_delivery_written(`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_heem_bridge_fn_func_voice_listen(`listener`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_func_voice_microphone_frame(`pcm`: RustBuffer.ByValue,`trackGeneration`: Long,`playbackHeadSamples`: Long,uniffi_out_err: Pointer, 
@@ -1008,6 +1012,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_heem_bridge_checksum_func_voice_delivery_written() and 0xFFFF) != 45012) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_bridge_checksum_func_voice_listen() and 0xFFFF) != 58928) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2054,6 +2061,23 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         }
     }
 }
+        /**
+         * Whether the app's own list wrote this delivery, so it may be confirmed.
+         * Kotlin keeps the ones it was told yes for, and sends only their receipts
+         * again ([`voice_receipts_again`]): one not written stays unconfirmed, and
+         * the server sends it again until the list holds it. Must not block.
+         */ fun `voiceDeliveryWritten`(`deliveryId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_bridge_fn_func_voice_delivery_written(
+    
+        
+        FfiConverterString.lower(`deliveryId`),_status)
+}
+    )
+    }
+    
+
         /**
          * Register the listener that plays speech and shows notifications. It
          * replaces an earlier one, and gets the notifications that arrived while
