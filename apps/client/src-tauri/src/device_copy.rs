@@ -1045,6 +1045,17 @@ impl DeviceCopyHost for DeviceCopy {
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         self.keep_waiting_person();
         if let Some(Ok(result)) = message.decode::<PushResult>() {
+            // A timer cancelled here that the server refused comes back.
+            let refused_ids: Vec<ChangeId> = result
+                .refused
+                .iter()
+                .map(|refusal| refusal.change.clone())
+                .collect();
+            match self.store.restore_refused_cancels(&refused_ids) {
+                Ok(true) => self.timers_notice.fire(),
+                Ok(false) => {}
+                Err(error) => eprintln!("heem: could not restore a refused cancel: {error:?}"),
+            }
             self.settle(result, refused);
         } else if let Some(Ok(saved)) = message.decode::<Events>() {
             if saved
@@ -2828,5 +2839,112 @@ mod tests {
         let again: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
         assert_eq!(again.timers[0].remaining_ms, Some(left + 60_000));
         server.shutdown().await;
+    }
+
+    /// Proof: a timer cancelled while cut off, which another device edited in
+    /// the meantime, is refused by the server. The cancelling device gets the
+    /// timer back, with the other device's edit.
+    #[tokio::test]
+    async fn a_cancel_the_server_refuses_brings_the_timer_back_with_the_other_edit() {
+        use heem_core::timers::device::DeviceTimers as CoreTimers;
+        use heem_core::timers::{TimerId, TimerKind as CoreKind, TimerState as CoreState};
+        use heem_protocol::ids::Timestamp;
+        use heem_protocol::timers::{TIMER_PAUSED, TimerPaused};
+
+        let (copy, store, _dir) = offline_copy();
+        let device = DeviceId("d1".into());
+        store.keep_signed_in_device(&device, 1).unwrap();
+        let fired = Arc::new(AtomicUsize::new(0));
+        copy.timers_notice().set({
+            let fired = fired.clone();
+            move || {
+                fired.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let id = TimerId("t1".into());
+        store
+            .save_timer(&DeviceTimer {
+                timer_id: id.clone(),
+                timer_kind: CoreKind::Timer,
+                label: "stew".into(),
+                set_by_person_id: None,
+                set_on_device_id: device.clone(),
+                ring_on_device_id: None,
+                duration_ms: Some(3_600_000),
+                minute_of_day: None,
+                repeat_days: vec![],
+                started_at: Some(Timestamp(0)),
+                next_due_at: Some(Timestamp(3_600_000)),
+                remaining_ms: None,
+                timer_state: CoreState::Running,
+                last_rang_due_at: None,
+                finished_by_device_ring: false,
+                snoozed: None,
+                version: Version(2),
+            })
+            .unwrap();
+
+        // Cut off: the device cancels the timer. It is gone from the page.
+        let generation = store.signed_in_generation().unwrap().unwrap();
+        let before = store.load_timers().unwrap().remove(0);
+        let plan = CoreTimers::new(store.clone(), device.clone())
+            .plan_local_cancel(&id, ChangeId("cancel-1".into()))
+            .unwrap();
+        assert!(
+            store
+                .cancel_locally(&before, &plan.change, &generation)
+                .unwrap()
+        );
+        assert!(store.load_timers().unwrap().is_empty());
+
+        // Another device paused the timer meanwhile: the server's event still
+        // folds into the timer the cancel hides.
+        let paused = LogEvent {
+            seq: Seq(3),
+            kind: TIMER_PAUSED.into(),
+            record_key: Some("timer:t1".into()),
+            by: None,
+            at: Timestamp(0),
+            data: serde_json::to_value(TimerPaused {
+                timer_id: heem_protocol::ids::TimerId("t1".into()),
+                remaining_ms: 1_000_000,
+            })
+            .unwrap(),
+        };
+        let events = Events {
+            log: LogId::Household,
+            events: vec![paused],
+        };
+        SyncClient::new(store.sync_stores())
+            .on_events(events)
+            .await
+            .unwrap();
+        DesktopTimers::new(store.clone(), Arc::new(Silent))
+            .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
+            .await
+            .unwrap();
+        assert!(store.load_timers().unwrap().is_empty());
+
+        // The server refused the cancel: the timer is back, as the server has it.
+        let refusal = RefusedChange {
+            change: plan.change.change.clone(),
+            current: json!({}),
+            version: Version(3),
+            reason: None,
+        };
+        let result = PushResult {
+            accepted: vec![],
+            refused: vec![refusal.clone()],
+        };
+        copy.sync_handled(
+            &Envelope::new(MessageId(2), &result).unwrap(),
+            &[(plan.change, refusal)],
+        )
+        .await;
+        let back = store.load_timers().unwrap();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].timer_state, CoreState::Paused);
+        assert_eq!(back[0].remaining_ms, Some(1_000_000));
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
     }
 }
