@@ -23,8 +23,10 @@ use heem_protocol::email::{
     BackgroundModelState,
 };
 use rusqlite::{OptionalExtension, params};
+use tokio::sync::Semaphore;
 
-use super::{EmailAi, EmailService};
+use super::login_code::as_typed;
+use super::{CodeCheck, EmailAi, EmailService};
 use crate::admin::permit::admin_only;
 use crate::conversation::AiProviders;
 use crate::db::Database;
@@ -34,6 +36,11 @@ const HOUSEHOLD: &str = "household";
 
 /// How long the model may take for one answer.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long the model may take to find a login code. Past it the check is
+/// unknown: a slow model never holds a touch of Copy code for long, and a
+/// later look asks again.
+const CODE_ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The most characters of an answer that are read. A longer answer is cut off
 /// and dropped.
@@ -61,6 +68,23 @@ pub struct BackgroundModels {
     db: Database,
     providers: AiProviders,
     clock: Arc<dyn Clock>,
+    /// The questions the model works on at once. The others wait for a slot,
+    /// and their time limit starts only when they have one, so a burst of new
+    /// emails never makes a question run out of time while it waits.
+    slots: Semaphore,
+}
+
+/// How many questions the model for background work answers at once. A local
+/// model often answers one at a time.
+const MODEL_SLOTS: usize = 2;
+
+/// The answer of the model, or why there is none.
+enum Asked {
+    Answer(String),
+    /// No model is set: the email falls back as if the AI said nothing.
+    NoModel,
+    /// A time limit or an error: asking again later may work.
+    Failed,
 }
 
 impl BackgroundModels {
@@ -71,6 +95,7 @@ impl BackgroundModels {
             db,
             providers,
             clock,
+            slots: Semaphore::new(MODEL_SLOTS),
         }
     }
 
@@ -127,17 +152,20 @@ impl BackgroundModels {
             && self.providers.is_supported(&model.provider_name)
     }
 
-    /// Ask the household's model, with the email as data. `None` when no model
-    /// is set, or on any failure.
-    async fn ask(&self, instructions: &str, email_text: &str) -> Option<String> {
+    /// Ask the household's model, with the email as data, within `budget`
+    /// from the moment it has a slot.
+    async fn ask(&self, instructions: &str, email_text: &str, budget: Duration) -> Asked {
         let model = match self.household() {
-            Ok(model) => model?,
+            Ok(Some(model)) => model,
+            Ok(None) => return Asked::NoModel,
             Err(error) => {
                 tracing::warn!("cannot read the background model: {error:?}");
-                return None;
+                return Asked::Failed;
             }
         };
-        let provider = self.providers.get(&model.provider_name)?;
+        let Some(provider) = self.providers.get(&model.provider_name) else {
+            return Asked::NoModel;
+        };
         let email: String = email_text.chars().take(LONGEST_EMAIL).collect();
         let message = |role, text: String| ChatMessage {
             role,
@@ -153,7 +181,10 @@ impl BackgroundModels {
             ],
             tools: Vec::new(),
         };
-        let answer = tokio::time::timeout(ANSWER_TIMEOUT, async {
+        let Ok(_slot) = self.slots.acquire().await else {
+            return Asked::Failed;
+        };
+        let answer = tokio::time::timeout(budget, async {
             let mut stream = provider.stream(request).await.ok()?;
             let mut answer = String::new();
             while let Some(event) = stream.next().await {
@@ -178,27 +209,50 @@ impl BackgroundModels {
         })
         .await
         .ok()
-        .flatten()?;
-        let answer = answer.trim().to_owned();
-        (!answer.is_empty()).then_some(answer)
+        .flatten();
+        match answer.map(|answer| answer.trim().to_owned()) {
+            Some(answer) if !answer.is_empty() => Asked::Answer(answer),
+            _ => Asked::Failed,
+        }
     }
 }
 
 #[async_trait]
 impl EmailAi for BackgroundModels {
     async fn summarise(&self, email_text: &str) -> Option<String> {
-        let summary = self.ask(SUMMARY_INSTRUCTIONS, email_text).await?;
-        Some(summary.chars().take(LONGEST_SUMMARY).collect())
+        match self
+            .ask(SUMMARY_INSTRUCTIONS, email_text, ANSWER_TIMEOUT)
+            .await
+        {
+            Asked::Answer(summary) => Some(summary.chars().take(LONGEST_SUMMARY).collect()),
+            Asked::NoModel | Asked::Failed => None,
+        }
     }
 
-    async fn find_login_code(&self, email_text: &str) -> Option<String> {
-        let code = self.ask(LOGIN_CODE_INSTRUCTIONS, email_text).await?;
-        // Only a short code that is in the email: never words the model made up.
-        let looks_like_a_code = (4..=12).contains(&code.chars().count())
-            && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            && !code.eq_ignore_ascii_case("none");
-        (looks_like_a_code && email_text.contains(&code)).then_some(code)
+    async fn find_login_code(&self, email_text: &str) -> CodeCheck {
+        let code = match self
+            .ask(LOGIN_CODE_INSTRUCTIONS, email_text, CODE_ANSWER_TIMEOUT)
+            .await
+        {
+            Asked::Answer(code) => code,
+            Asked::NoModel => return CodeCheck::NoCode,
+            Asked::Failed => return CodeCheck::Unknown,
+        };
+        code_in_answer(&code, email_text).map_or(CodeCheck::NoCode, CodeCheck::Found)
     }
+}
+
+/// The code in the model's answer, as a person types it: only a short code
+/// that stands in the email as written, also in groups ("492 781"), never
+/// words the model made up.
+fn code_in_answer(answer: &str, email_text: &str) -> Option<String> {
+    let looks_like_a_code = (4..=12).contains(&answer.chars().count())
+        && answer
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ' ')
+        && !answer.eq_ignore_ascii_case("none");
+    let code = as_typed(answer);
+    (looks_like_a_code && !code.is_empty() && email_text.contains(answer)).then_some(code)
 }
 
 impl EmailService {

@@ -17,8 +17,8 @@ use heem_protocol::clipboard::{
     ClipboardCopied, ClipboardDeleted, ClipboardDeviceActionDone, ClipboardDeviceDelete,
     ClipboardDeviceHistoryRead, ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted,
     ClipboardDevicePin, ClipboardDevicePreview, ClipboardDevicePreviewRead, ClipboardDeviceSave,
-    ClipboardDeviceSaved, ClipboardDeviceSend, ClipboardHistoryLimit, ClipboardItemId,
-    ClipboardDeviceSecretWritten, ClipboardDeviceWriteSecret, ClipboardItemSummary,
+    ClipboardDeviceSaved, ClipboardDeviceSecretWritten, ClipboardDeviceSend,
+    ClipboardDeviceWriteSecret, ClipboardHistoryLimit, ClipboardItemId, ClipboardItemSummary,
     ClipboardPinned, ClipboardSent,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
@@ -685,8 +685,7 @@ pub(crate) async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
         return Some(pasted.map(|pasted| DeviceCopyReply::of(&pasted)));
     }
     if let Some(Ok(request)) = message.decode::<ClipboardDeviceWriteSecret>() {
-        // The watcher is told first, so it never takes it as a copy.
-        crate::clipboard_watch::mark_secret(&request.plain_text);
+        // The write marks it for the watcher, which never takes it as a copy.
         let written = system_clipboard.write_secret(&request.plain_text);
         return Some(written.map(|()| DeviceCopyReply::of(&ClipboardDeviceSecretWritten {})));
     }

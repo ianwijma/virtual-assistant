@@ -1,12 +1,10 @@
 //! Finding the login code in the text of an email.
 
-use std::time::Duration;
-
 use heem_protocol::ids::PersonId;
 use heem_protocol::notifications::NotificationId;
 
-use super::EmailService;
 use super::store::EmailOfNotification;
+use super::{CodeCheck, EmailService};
 
 /// Phrases that say the number after them is a login code.
 const CODE_PHRASES: [&str; 10] = [
@@ -26,7 +24,10 @@ const CODE_PHRASES: [&str; 10] = [
 const GENERIC_PHRASES: [&str; 2] = ["code is", "code:"];
 
 /// A word before "code" that says it is not a login code.
-const CODE_QUALIFIERS: [&str; 15] = [
+const CODE_QUALIFIERS: [&str; 18] = [
+    "sort",
+    "date",
+    "phone",
     "order",
     "invoice",
     "booking",
@@ -51,10 +52,6 @@ fn has_qualifier_before(before: &str) -> bool {
         .rfind(|word| !word.is_empty())
         .is_some_and(|word| CODE_QUALIFIERS.contains(&word))
 }
-
-/// How long the AI may take to find a code. Past it there is no code, so a
-/// slow model never holds a notification or a touch of Copy code for long.
-const AI_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many words after a phrase a code may stand.
 const REACH: usize = 5;
@@ -89,14 +86,21 @@ fn candidates(text: &str) -> Vec<String> {
                 continue;
             }
             let after = &text[at + phrase.len()..];
+            // A code in groups counts only after explicit code wording, such
+            // as "verification code": after a bare "code:" it may be a date or
+            // a sort code, and is left to the AI.
+            let explicit = !GENERIC_PHRASES.contains(&phrase);
+            let counts =
+                |(word, grouped): &(String, bool)| looks_like_code(word) && (explicit || !grouped);
             // The digits count only when the phrase labels them directly:
             // any word between that is not a joining word ("order", "date",
             // "number", ...) says they are something else.
-            let code = code_words(after)
+            let code = code_words(after, REACH * 4)
                 .into_iter()
                 .take(REACH)
-                .take_while(|word| looks_like_code(word) || is_joining_word(word))
-                .find(|word| looks_like_code(word));
+                .take_while(|word| counts(word) || is_joining_word(&word.0))
+                .find(counts)
+                .map(|(word, _)| word);
             if let Some(code) = code {
                 found.push((at, code));
             }
@@ -114,9 +118,10 @@ fn candidates(text: &str) -> Vec<String> {
 
 /// The words of a text, as runs of letters and digits. A code written in groups,
 /// "4927-8163" or "492 781", is one word without its hyphen or space, as a
-/// person types it. Groups that make no code together stay one word, so half a
-/// code is never taken.
-fn code_words(text: &str) -> Vec<String> {
+/// person types it, and is marked as grouped. Groups that make no code
+/// together stay one word, so half a code is never taken. At most `most_runs`
+/// runs are read.
+fn code_words(text: &str, most_runs: usize) -> Vec<(String, bool)> {
     // Each run, with the text between it and the next run.
     let mut runs: Vec<(&str, &str)> = Vec::new();
     let mut rest = text;
@@ -130,7 +135,7 @@ fn code_words(text: &str) -> Vec<String> {
             .unwrap_or(rest.len());
         runs.push((&rest[..end], ""));
         rest = &rest[end..];
-        if runs.len() > REACH * 4 {
+        if runs.len() > most_runs {
             break;
         }
     }
@@ -138,10 +143,12 @@ fn code_words(text: &str) -> Vec<String> {
     let mut index = 0;
     while index < runs.len() {
         let mut word = runs[index].0.to_owned();
+        let mut grouped = false;
         while index + 1 < runs.len() {
             let (between, left, right) = (runs[index].1, runs[index].0, runs[index + 1].0);
             if joins(between, left, right) {
                 word.push_str(right);
+                grouped = true;
             } else if between == "-" {
                 // Hyphenated, but not in code groups: kept with its hyphen, so
                 // it is no code at all rather than half of one.
@@ -152,10 +159,30 @@ fn code_words(text: &str) -> Vec<String> {
             }
             index += 1;
         }
-        words.push(word);
+        words.push((word, grouped));
         index += 1;
     }
     words
+}
+
+/// Whether a text a notification shows holds a login code: one the pattern
+/// finds, the email's own code in any grouping, or, when the check is
+/// unknown, any word that looks like a code.
+pub(super) fn shows_code(text: &str, check: &CodeCheck) -> bool {
+    let squeezed = |text: &str| -> String {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_uppercase())
+            .collect()
+    };
+    find_login_code("", text).is_some()
+        || match check {
+            CodeCheck::Found(code) => squeezed(text).contains(&squeezed(code)),
+            CodeCheck::Unknown => code_words(text, usize::MAX)
+                .iter()
+                .any(|(word, _)| looks_like_code(word)),
+            CodeCheck::NoCode => false,
+        }
 }
 
 /// Whether two runs are groups of one code: 2 to 4 digits or capitals on both
@@ -181,7 +208,7 @@ pub(super) fn as_typed(code: &str) -> String {
 
 /// A word that only joins a phrase to its code: "code is 123456", "code - 123456".
 fn is_joining_word(word: &str) -> bool {
-    ["is", "are", "your", "the", "here", "this"]
+    ["is", "are", "your", "the", "here", "this", "code"]
         .iter()
         .any(|joining| word.eq_ignore_ascii_case(joining))
 }
@@ -225,7 +252,11 @@ impl EmailService {
         notification_id: &NotificationId,
     ) -> Option<String> {
         let email = self.email_of_notification(person, notification_id)?;
-        let code = self.code_in(&email.subject, &email.body_text).await?;
+        let code = self
+            .code_in(&email.subject, &email.body_text)
+            .await
+            .code()?
+            .to_owned();
         // The AI may take a while: the email, or the person's access to it,
         // may be gone by then, and then no code is given.
         let still_there = self
@@ -236,17 +267,12 @@ impl EmailService {
 
     /// The login code in an email's subject and text: the pattern first, then
     /// the AI when the pattern finds nothing clear.
-    pub(super) async fn code_in(&self, subject: &str, body_text: &str) -> Option<String> {
+    pub(super) async fn code_in(&self, subject: &str, body_text: &str) -> CodeCheck {
         if let Some(code) = find_login_code(subject, body_text) {
-            return Some(code);
+            return CodeCheck::Found(code);
         }
         let text = format!("{subject}\n{body_text}");
-        tokio::time::timeout(AI_CHECK_TIMEOUT, self.ai.find_login_code(&text))
-            .await
-            .ok()
-            .flatten()
-            .map(|code| as_typed(code.trim()))
-            .filter(|code| !code.is_empty())
+        self.ai.find_login_code(&text).await
     }
 }
 
@@ -262,11 +288,16 @@ mod tests {
             Some("49278163".into())
         );
         assert_eq!(
-            code("Your code is 492 781, valid 10 minutes."),
+            code("Your login code is 492 781, valid 10 minutes."),
             Some("492781".into())
         );
         assert_eq!(code("Security code: ABC-123"), Some("ABC123".into()));
         // Groups that make no code are never half taken.
         assert_eq!(code("Your code is 12345-6789."), None);
+        // After a bare "code", groups may be a date, a sort code or a phone
+        // number: no code from the pattern, the AI decides.
+        assert_eq!(code("Your code is 492 781."), None);
+        assert_eq!(code("Sort code: 12-34-56"), None);
+        assert_eq!(code("Order 5521, date code: 26-12-16"), None);
     }
 }

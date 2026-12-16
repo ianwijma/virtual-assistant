@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use async_imap::imap_proto::BodyStructure;
 use async_imap::{Client, Session};
-use futures::TryStreamExt;
+use futures::stream::FuturesUnordered;
+use futures::{StreamExt, TryStreamExt};
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::email::{EmailNotificationLevel, ImapSecurity, MailboxOwner, MailboxSettings};
 use heem_protocol::ids::{PersonId, Timestamp};
@@ -24,10 +25,10 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
-use super::login_code::{as_typed, find_login_code};
+use super::login_code::shows_code;
 use super::masked::Masked;
 use super::store::{Cursor, EmailStore, NewEmail, UnnotifiedEmail};
-use super::{EmailService, app_password_name, is_plain_port};
+use super::{CodeCheck, EmailService, app_password_name, is_plain_port};
 use crate::identity::secrets::new_id;
 
 /// What a failed look says. Fixed words: nothing the mail server wrote.
@@ -246,6 +247,8 @@ impl EmailService {
         };
         let (mailbox, generation) = (stored.settings, stored.generation);
         let pending = self.store.unnotified_emails(mailbox_id)?;
+        // Taken before this look posts, so a check that fails now waits for a later look.
+        let to_recheck = self.store.emails_to_recheck(mailbox_id)?;
         let owner = match &mailbox.owner {
             MailboxOwner::Person { person_id } => NotificationOwner::Person {
                 person: person_id.clone(),
@@ -253,33 +256,34 @@ impl EmailService {
             MailboxOwner::Household => NotificationOwner::Household,
         };
         // The texts and the code checks of all the emails are made at the same
-        // time, each within its own time limit, so a slow model holds no email
-        // back behind another.
+        // time, and each notification goes out as soon as its own are done, so
+        // a slow model holds no email back behind another.
         let mailbox = &mailbox;
-        let prepared = futures::future::join_all(pending.into_iter().map(|email| async move {
-            let ((title, text), code) = tokio::join!(
-                self.notification_text(mailbox, &email),
-                self.code_for_row(mailbox, &email)
-            );
-            let body = match text {
-                NotificationText::Summary(summary)
-                    if summary_holds_code(&summary, code.as_deref()) =>
-                {
-                    SUMMARY_WITH_CODE.to_owned()
-                }
-                NotificationText::Summary(body) | NotificationText::Plain(body) => body,
-            };
-            (email, title, body, code.is_some())
-        }))
-        .await;
+        let mut prepared: FuturesUnordered<_> = pending
+            .into_iter()
+            .map(|email| async move {
+                let ((title, text), check) = tokio::join!(
+                    self.notification_text(mailbox, &email),
+                    self.code_for_row(mailbox, &email)
+                );
+                let body = match text {
+                    // Checked last, on the very text that is shown.
+                    NotificationText::Summary(summary) if shows_code(&summary, &check) => {
+                        SUMMARY_WITH_CODE.to_owned()
+                    }
+                    NotificationText::Summary(body) | NotificationText::Plain(body) => body,
+                };
+                (email, title, body, check)
+            })
+            .collect();
         let mut posted = 0;
-        for (email, title, body, has_login_code) in prepared {
+        while let Some((email, title, body, check)) = prepared.next().await {
             // The mailbox may have been replaced while the text was made. A
             // replacement waits until the notification is handed over.
             let lock = self.mailbox_lock(mailbox_id);
             let _publishing = lock.read().await;
             if !self.store.generation_is_current(mailbox_id, generation)? {
-                break;
+                return Ok(posted);
             }
             self.notifications.post_email(
                 NotificationId(email.notification_id.clone()),
@@ -287,14 +291,46 @@ impl EmailService {
                 EMAIL_SOURCE,
                 &title,
                 &body,
-                has_login_code,
+                check.code().is_some(),
                 |transaction| {
                     EmailStore::set_email_notified(transaction, &email.email_id, self.clock.now())
                 },
             )?;
+            if check == CodeCheck::Unknown {
+                self.store.code_check_failed(&email.email_id)?;
+            }
             posted += 1;
         }
+        drop(prepared);
+        self.recheck_codes(to_recheck).await?;
         Ok(posted)
+    }
+
+    /// Check again the emails whose check for a login code did not finish
+    /// when their notification went out, at an earlier look. A code found adds
+    /// Copy code to the notification, without a second alert. After
+    /// `CODE_CHECK_TRIES` checks that did not finish, the email is left
+    /// without it.
+    async fn recheck_codes(&self, emails: Vec<UnnotifiedEmail>) -> Result<(), PortError> {
+        let checks = emails.iter().map(|email| async move {
+            (email, self.code_in(&email.subject, &email.body_text).await)
+        });
+        for (email, check) in futures::future::join_all(checks).await {
+            match check {
+                CodeCheck::Found(_) => {
+                    self.notifications
+                        .mark_login_code(&NotificationId(email.notification_id.clone()))?;
+                    self.store.code_check_done(&email.email_id)?;
+                }
+                CodeCheck::NoCode => self.store.code_check_done(&email.email_id)?,
+                CodeCheck::Unknown => {
+                    if self.store.code_check_failed(&email.email_id)? >= CODE_CHECK_TRIES {
+                        self.store.code_check_done(&email.email_id)?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The title and the text of the notification, by the mailbox's level. A
@@ -334,12 +370,10 @@ impl EmailService {
                     .await
                     .map(|summary| summary.trim().to_owned())
                     .filter(|summary| !summary.is_empty());
+                // Without a summary the subject stands in, checked like one.
                 (
                     email.from_display.clone(),
-                    summary.map_or_else(
-                        || NotificationText::Plain(email.subject.clone()),
-                        NotificationText::Summary,
-                    ),
+                    NotificationText::Summary(summary.unwrap_or_else(|| email.subject.clone())),
                 )
             }
         }
@@ -349,15 +383,11 @@ impl EmailService {
     /// one, and the row shows buttons at all. A household mailbox's row says
     /// only "New email", and so does the least level: neither has buttons. The
     /// code is only held to keep it out of the summary; it is never stored.
-    async fn code_for_row(
-        &self,
-        mailbox: &MailboxSettings,
-        email: &UnnotifiedEmail,
-    ) -> Option<String> {
+    async fn code_for_row(&self, mailbox: &MailboxSettings, email: &UnnotifiedEmail) -> CodeCheck {
         let with_buttons = matches!(mailbox.owner, MailboxOwner::Person { .. })
             && mailbox.notification_level != EmailNotificationLevel::Least;
         if !with_buttons {
-            return None;
+            return CodeCheck::NoCode;
         }
         self.code_in(&email.subject, &email.body_text).await
     }
@@ -367,22 +397,22 @@ impl EmailService {
     }
 }
 
-/// The text of a notification: the AI's summary, or a text the server made.
+/// The text of a notification: the summary level's text (the AI's summary, or
+/// the subject in its place), which is checked for a code, or the text of a
+/// lower level, shown as it is.
 enum NotificationText {
     Summary(String),
     Plain(String),
 }
 
-/// The text in place of a summary that repeats the login code: the code is
+/// The text in place of a summary that holds a login code: the code is
 /// copied with the button, never shown in the notification.
 const SUMMARY_WITH_CODE: &str = "An email with a login code";
 
-/// Whether a summary holds a login code: the email's own code, or one the
-/// pattern finds in it.
-fn summary_holds_code(summary: &str, code: Option<&str>) -> bool {
-    find_login_code("", summary).is_some()
-        || code.is_some_and(|code| as_typed(summary).contains(code))
-}
+/// How many checks for a login code may not finish before an email is left
+/// without Copy code: the first, when the notification goes out, and the
+/// later looks'.
+const CODE_CHECK_TRIES: u32 = 3;
 
 /// Run one step with the mail server within its time limit.
 async fn within<F: Future>(step: F) -> Result<F::Output, PortError> {

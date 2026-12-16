@@ -533,6 +533,21 @@ impl NotificationHub {
         out
     }
 
+    /// Mark a new email's notification as holding a login code, found after it
+    /// was posted. The devices get the change silently: no second alert.
+    pub fn mark_login_code(&mut self, id: &NotificationId) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        let Some(stored) = self.notifications.get_mut(id) else {
+            return out;
+        };
+        if stored.notification.has_login_code {
+            return out;
+        }
+        stored.notification.has_login_code = true;
+        self.notify_changed(id, &mut out);
+        out
+    }
+
     /// Post a notification straight into `section`, and deliver it to the
     /// devices the rules name. The delivered copy already carries the section.
     pub fn post_in_section(

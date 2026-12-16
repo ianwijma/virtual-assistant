@@ -52,10 +52,24 @@ reader, and it does not mirror a mailbox.
     arrives, for a person's own mailbox at the title or summary level.
     The pattern goes first, then the household model for background work
     when the pattern finds nothing clear. The model is given at most 10
-    seconds, and the checks of all the new emails of a look run at the
-    same time, so a slow model holds no notification back behind
-    another. The code itself is asked for when the button is touched;
-    an email that is gone by the time the model answers gives no code.
+    seconds, counted from when its turn comes. The checks and summaries of
+    all the new emails of a look run at the same time, and each
+    notification goes out as soon as its own are done, so a slow model
+    holds no notification back behind another. A check that did not
+    finish is done again at later looks (see the open questions); a code
+    found then adds Copy code to the notification without a second
+    alert. The code itself is asked for when the button is touched; an
+    email that is gone by the time the model answers gives no code.
+  - **A summary never shows the code.** Right before the notification is
+    made, the very text it shows at the summary level (the AI's summary,
+    or the subject in its place) is checked: for any code the pattern
+    finds in it, and for the email's own code in any grouping. A text
+    that holds one becomes "An email with a login code". The model is also
+    told never to repeat a code.
+  - **The pattern takes a code in groups only after explicit code
+    wording,** such as "verification code" or "login code". After a bare
+    "code:" or "code is" the groups may be a date, a sort code or a phone
+    number, so the pattern gives no code and the AI decides.
   - **Where it shows:** on the email's row in the Overview, as the email
     card draws it. The card at the top right keeps no buttons (decision
     601), so it gets no Copy code.
@@ -65,20 +79,27 @@ reader, and it does not mirror a mailbox.
     that does not come within 20 seconds, ends the wait with the app's
     own words "Cannot reach home right now". A row that goes away while
     the server answers puts nothing on the clipboard.
+  - **When the code is gone,** for example after the kept period, a red
+    banner above the Overview says for 4 seconds "The code is gone: the
+    email is no longer kept.", as the clipboard launcher tells a failed
+    action. A copy that fails on the device says "Could not put it on the
+    clipboard.", the launcher's own words.
   - The device writes the code with `clipboard.device_write_secret`. It
     is marked as a password manager marks its copy
     (`x-kde-passwordManagerHint`), so the desktop's clipboard managers
-    skip it. This app's own watcher is told before the write and never
-    keeps that text, even when it reads the clipboard in between: it
-    enters no history on the device or the server. The code is never
-    logged.
-  - Reading: a code written in groups, such as "4927-8163" or "492 781",
-    is copied whole without the hyphen or space, as a person types it
-    into a code field. Groups that make no code together give no code
-    from the pattern, never half of one.
-  - Reading: at the title level the row shows the subject, also when the
-    subject holds the code, because the person chose that level. How the
-    code is kept out of the AI summary is an open question below.
+    skip it. This app's own watcher never keeps it: the write notes the
+    text under the same lock as the clipboard, and each read of the
+    watcher says whether the text it read is one the app wrote. Several
+    codes copied in a row all stay out; once the watcher reads other text
+    the notes are let go, so a person's own copy counts as usual. A
+    write that fails leaves the notes as they were. The code enters no
+    history on the device or the server, and is never logged.
+  - **A code written in groups,** such as "4927-8163" or "492 781", is
+    copied as digits only, as a person types it into a code field. Groups
+    that make no code together give no code from the pattern, never half
+    of one.
+  - **At the title level the row shows the subject as it is,** also when
+    the subject holds the code, because the person chose that level.
   - Built now: the small primary Copy code on the email's row in the
     Overview. The rest of the email card (Reply, the sheet, Summarise,
     Ask a question, Open in mail) and the card an assistant composes

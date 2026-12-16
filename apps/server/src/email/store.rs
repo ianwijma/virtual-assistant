@@ -434,6 +434,55 @@ impl EmailStore {
         })
     }
 
+    /// The notified emails of a mailbox whose check for a login code is to be
+    /// done again, oldest first.
+    pub fn emails_to_recheck(&self, mailbox_id: &str) -> Result<Vec<UnnotifiedEmail>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT emails.email_id, notification_id, from_display, subject, body_text \
+                 FROM emails JOIN email_login_code_rechecks USING (email_id) \
+                 WHERE mailbox_id = ?1 AND notification_id IS NOT NULL \
+                 ORDER BY received_at, imap_uid",
+            )?;
+            statement
+                .query_map([mailbox_id], |row| {
+                    Ok(UnnotifiedEmail {
+                        email_id: row.get(0)?,
+                        notification_id: row.get(1)?,
+                        from_display: row.get(2)?,
+                        subject: row.get(3)?,
+                        body_text: row.get(4)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
+    /// Note that a check for an email's login code did not finish. Returns how
+    /// many have not.
+    pub fn code_check_failed(&self, email_id: &str) -> Result<u32, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "INSERT INTO email_login_code_rechecks (email_id, failed_checks) VALUES (?1, 1) \
+                 ON CONFLICT (email_id) DO UPDATE SET failed_checks = failed_checks + 1 \
+                 RETURNING failed_checks",
+                [email_id],
+                |row| row.get(0),
+            )
+        })
+    }
+
+    /// Stop checking an email for its login code again.
+    pub fn code_check_done(&self, email_id: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM email_login_code_rechecks WHERE email_id = ?1",
+                [email_id],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Note that the notification of an email was saved, in the transaction
     /// that saves the notification.
     pub fn set_email_notified(
