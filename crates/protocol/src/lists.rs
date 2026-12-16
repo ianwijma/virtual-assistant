@@ -6,8 +6,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::clipboard::ClipboardSendTarget;
 use crate::envelope::Message;
-use crate::ids::{ChangeId, ListId, LogId, PersonId, Timestamp};
+use crate::ids::{ChangeId, DeviceId, ListId, LogId, PersonId, Timestamp};
 
 /// A list was made.
 pub const LIST_CREATED: &str = "list.created";
@@ -237,9 +238,58 @@ impl Message for HouseholdLists {
     const TYPE: &'static str = "lists.household";
 }
 
+/// Page to server: read the devices a list can be sent to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListsSendTargetsRead {
+    /// The list.
+    pub list_id: ListId,
+}
+
+impl Message for ListsSendTargetsRead {
+    const TYPE: &'static str = "lists.send_targets_read";
+}
+
+/// Server to page: the devices a list can be sent to. Answers
+/// `lists.send_targets_read`. The asking person's other devices, and the
+/// household's when the list is not private.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListsSendTargets {
+    /// The devices.
+    pub devices: Vec<ClipboardSendTarget>,
+}
+
+impl Message for ListsSendTargets {
+    const TYPE: &'static str = "lists.send_targets";
+}
+
+/// Page to server: send a list to a device. The device gets a notification that
+/// names the list and the sending device, and opens the list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListsSend {
+    /// The list.
+    pub list_id: ListId,
+    /// The device it is sent to.
+    pub device_id: DeviceId,
+}
+
+impl Message for ListsSend {
+    const TYPE: &'static str = "lists.send";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn send_messages_round_trip() {
+        let send = ListsSend {
+            list_id: ListId("l1".into()),
+            device_id: DeviceId("d1".into()),
+        };
+        let json = serde_json::to_string(&send).unwrap();
+        assert_eq!(json, r#"{"list_id":"l1","device_id":"d1"}"#);
+        assert_eq!(serde_json::from_str::<ListsSend>(&json).unwrap(), send);
+    }
 
     #[test]
     fn household_lists_round_trip() {

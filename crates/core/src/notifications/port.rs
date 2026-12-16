@@ -1,6 +1,6 @@
 //! The interface tools use to send a notification.
 
-use heem_protocol::notifications::{NotificationId, NotificationKind, TimerRingRef};
+use heem_protocol::notifications::{ListRef, NotificationId, NotificationKind, TimerRingRef};
 
 use crate::ports::permission::Actor;
 use crate::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
@@ -29,6 +29,8 @@ pub struct SendRequest {
     pub kind: NotificationKind,
     /// The timer occurrence it rings for, when it is a ring.
     pub timer_ring: Option<TimerRingRef>,
+    /// The list it opens, when a list is sent to a device.
+    pub list_ref: Option<ListRef>,
 }
 
 /// Sends notifications for tools. The server fills it in.

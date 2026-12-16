@@ -955,6 +955,7 @@ impl TimerService {
                         timer_id: wire_id(&timer.id),
                         due_at,
                     }),
+                    list_ref: None,
                 };
                 match self.notifications.send(&actor, request).await {
                     Ok(notification_id) => rings.push(RingRecord {
