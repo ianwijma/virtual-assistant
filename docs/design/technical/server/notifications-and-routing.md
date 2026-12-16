@@ -292,12 +292,13 @@ every kind and source (decision 1717).
   another device or on the phone itself, is handled on the phone as a
   removal: its system notification comes down, and the change is
   confirmed.
-- **Reading: a phone with notifications switched off confirms without an
-  alert.** When the person switched the app's notifications off, or the
-  channel of the notification, or did not give the permission to post,
-  the phone confirms the delivery as received but not shown. It is not
-  sent again; it stays in the app's list. A change or a removal is
-  confirmed the same way. See the open questions.
+- **A phone with notifications switched off confirms without an alert**
+  (decision 1734). When the person switched the app's notifications off,
+  or the channel of the notification, or did not give the permission to
+  post, the phone confirms the delivery as received but not shown, once
+  the app's own list holds it. It is not sent again; it stays in the
+  app's list, and switched on again later, the phone does not alert for
+  it. A change or a removal is confirmed the same way.
 - **The server counts a delivery as done only then.** Until it is
   confirmed, the delivery is unconfirmed: kept in a table, so it is still
   there after a restart. A receipt clears only the delivery with that
@@ -309,7 +310,7 @@ every kind and source (decision 1717).
   a queue or for quiet hours; once sent, it also replaces an unconfirmed
   change, because it carries the state of the moment. An older one sent
   again never replaces a newer one, so the device gets only the newest,
-  once. A newer change replaces an older change, but not a delivery: the
+  once: only the newest ring is sent again (decision 1733). A newer change replaces an older change, but not a delivery: the
   delivery may still have to alert. A removal replaces whatever of that
   notification the device has not confirmed, also a delivery that waits
   for quiet hours, so a device that never got the notification never
@@ -420,32 +421,20 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Reading: "a device ignores an id it already has" (decision 1717) means
-  the delivery id, not the notification id: a resend stays quiet, while a
-  new ring of the same notification (a snooze that ends) alerts again. A
-  device keeps the latest 256 delivery ids it showed, across restarts.
-- Is an unconfirmed delivery sent again when the first one is lost but
-  the same notification is delivered anew before the device reconnects
-  (a new ring)? Now the newer delivery replaces the older one: the device
-  gets only the newer, once.
-  Suggested answer: yes, keep it so: only the latest delivery of a
-  notification matters to a device.
-- Reading: when the person switched the phone's notifications off (the
-  app's, or the channel's, or no permission to post), the phone confirms a
-  delivery as received but not shown, so it is not sent again at every
-  connection. It stays in the app's list; switched on again later, the
-  phone does not alert for it. A change or a removal is confirmed the
-  same way.
-  Suggested answer: keep it so. The person chose not to be alerted, and
-  the list still holds the notification.
-- Reading: a message a device does not confirm on a live connection is
-  sent again there a minute after it was sent, then each time after
-  twice as long, at most an hour apart (from the final review of the
-  notification pull requests). Suggested answer: keep these times.
-- Reading: after six such tries, about two hours, the message is let go,
-  so one a device can never confirm does not hold one of its 128 places
-  for good; the device then never gets it. A try on a new connection does
-  not count. Suggested answer: keep it so.
-- Reading: an urgent ring, which goes first and past the limit of 128, is
-  the ring of a timer or an alarm and a reminder of the server; an
-  approval or a spoken announcement is not. Suggested answer: keep it so.
+- Reading (to confirm, question 1 in the list): a message a device does
+  not confirm on a live connection is sent again there a minute after it
+  was sent, then each time after twice as long, at most an hour apart
+  (from the final review of the notification pull requests). Suggested
+  answer: keep these times.
+- Reading (to confirm, question 2 in the list): after six such tries,
+  about two hours, the message is let go, so one a device can never
+  confirm does not hold one of its 128 places for good; the device then
+  never gets it. A try on a new connection does not count. Suggested
+  answer: keep it so.
+- Reading (to confirm, question 3 in the list): an urgent ring, which
+  goes first and past the limit of 128, is the ring of a timer or an
+  alarm and a reminder of the server; an approval or a spoken
+  announcement is not. Suggested answer: keep it so.
+- Reading (to confirm, question 4 in the list): a personal approval or
+  question is never handed on by a routing rule; see
+  [approvals](approvals.md).

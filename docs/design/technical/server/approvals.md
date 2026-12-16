@@ -185,9 +185,9 @@ Status: draft.
     holds an invisible or direction-changing character, such as a
     zero-width space or a right-to-left override, the text looks normal
     and one line under the row's values says "This text holds hidden
-    characters." Reading (to confirm): the hidden characters are left
-    out of the text that is drawn or spoken, and the line is one per
-    row. An ordinary joiner gives no warning and stays: a zero width
+    characters." The hidden characters are left out of the text that is
+    drawn or spoken, and the line is one per row (decision 1736). An
+    ordinary joiner gives no warning and stays: a zero width
     joiner or non-joiner between two parts of an emoji, as in 👩‍💻, or
     between two letters (or a letter and a virama) of Arabic, Persian,
     Syriac or an Indic script, as in "می‌روم". Next to anything else,
@@ -216,8 +216,8 @@ Status: draft.
     A row with hidden characters ends with the line "This text holds
     hidden characters." The second line of a value, and each further
     value of a list, starts with two spaces, so no line in a value can
-    pass for a row of its own. Reading (to confirm): a row of more than
-    one line ends with the line "(End)", and a text with a line that
+    pass for a row of its own. A row of more than one line ends with the
+    line "(End)" (decision 1736), and a text with a line that
     starts with a bracket is said in words, so it cannot pass for that
     end.
   - **In the desktop launcher** the view fills the read view, under the
@@ -262,17 +262,9 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Reading (to confirm): an approval's values never reach someone who may
-  not answer it. A personal approval or question, also an admin's copy
-  of an admin matter, is not forwarded to another person by a routing
-  rule, not even as "an approval waits"; when no own device is left, it
-  goes to the person's phone. Suggested answer: keep it so (from the
-  final review of the notification pull requests).
-
-- Reading (to confirm, question 4 in the list): the hidden characters
-  are left out of the text that is drawn or spoken, the warning line is
-  one per row and also comes for a name, and an ordinary joiner is a zero
-  width joiner or non-joiner between two parts of an emoji or two letters
-  of Arabic, Persian, Syriac or an Indic script; next to a digit, a space
-  or anything else it gives the warning. In the plain lines a row of more
-  than one line ends with the line "(End)".
+- Reading (to confirm, question 4 in the list): an approval's values
+  never reach someone who may not answer it. A personal approval or
+  question, also an admin's copy of an admin matter, is not forwarded to
+  another person by a routing rule, not even as "an approval waits"; when
+  no own device is left, it goes to the person's phone. Suggested answer:
+  keep it so (from the final review of the notification pull requests).

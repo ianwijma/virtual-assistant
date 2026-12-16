@@ -70,50 +70,39 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-Devices confirm what they received (two readings with suggested
+Devices confirm what they received (three readings with suggested
 answers):
 
-1. Reading: "a device ignores an id it already has" (decision 1717)
-   means a delivery id the server makes for each real delivery, not the
-   notification id: a resend stays quiet, while a new ring of the same
-   notification (a snooze that ends) alerts again. A device keeps the
-   latest 256 delivery ids it showed, across restarts.
-   And: when an unconfirmed delivery is followed by a new ring of the same
-   notification before the device reconnects, does the device get both?
-   Suggested answer: no, the newer delivery replaces the older one, so
-   the device gets only the newer, once.
-   (from Sol review round 1 of pull request 465) [notifications]
-2. Reading: when the person switched the phone's notifications off (the
-   app's, or the channel's, or no permission to post), the phone confirms
-   a delivery as received but not shown, so it is not sent again at every
-   connection. It stays in the app's list; switched on again later, the
-   phone does not alert for it. A change or a removal is confirmed the
-   same way.
-   Suggested answer: keep it so. The person chose not to be alerted, and
-   the list still holds the notification.
-   (from Sol review round 2 of pull request 465) [notifications]
+1. Reading: a message a device does not confirm on a live connection,
+   for example because it could not store it, is sent again there with
+   the same delivery id, in the order first sent: a minute after it was
+   sent, then each time after twice as long, at most an hour apart.
+   Suggested answer: keep these times.
+   (from the final review of the notification pull requests) [notifications]
+2. Reading: after six such tries, about two hours, the message is let
+   go, so one a device can never confirm does not hold one of its 128
+   places for good; that device then never gets it. Sending it again on
+   a new connection does not count as a try, so a socket that keeps
+   dropping loses nothing.
+   Suggested answer: keep it so.
+   (from the final review of the notification pull requests) [notifications]
+3. Reading: an urgent ring, which goes before older ordinary deliveries
+   and past the limit of 128, is the ring of a timer or an alarm and a
+   reminder of the server, with its change and removal. An approval or a
+   spoken announcement is not.
+   Suggested answer: keep it so.
+   (from the final review of the notification pull requests) [notifications]
 
-Copy code in the desktop app (a reading):
+Approvals that are routed (a reading):
 
-3. Reading: the household model for background work answers eight
-   questions at a time. The owner answered "more than two; build eight".
-   The others wait, and their time limit starts when their turn comes.
-   (from the owner's answer of 16 December 2026) [email]
-
-The approval view (a reading):
-
-4. Reading: "the text looks normal" (decision 1732) means the hidden
-   characters are left out of the text that is drawn or spoken, so a
-   direction override cannot turn the text around; the tool still gets
-   the call as approved. The warning line is one per row, under all its
-   values, and also comes when the row's name holds a hidden character.
-   An ordinary joiner is a zero width joiner or non-joiner between two
-   parts of an emoji, or between two letters of Arabic, Persian, Syriac
-   or an Indic script; it stays and gives no warning. Next to a digit
-   (also an Arabic-Indic one), a space or anything else it gives the
-   warning. In the plain lines a row of more than one line ends with the
-   line "(End)".
-   (from New-email notifications, approval view, review round 2) [approvals]
+4. Reading: an approval's values never reach someone who may not answer
+   it. A personal approval or question, also an admin's copy of an admin
+   matter, is not forwarded by a routing rule to another person or to
+   another person's device, not even as "an approval waits". When the
+   rules leave none of the person's own devices, it goes to their phone.
+   The design said nothing on it, so the more private choice is built.
+   Suggested answer: keep it so.
+   (from the final review of the notification pull requests) [approvals] [notifications]
 
 ## 1. Now
 
