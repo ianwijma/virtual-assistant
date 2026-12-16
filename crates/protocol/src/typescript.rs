@@ -397,6 +397,11 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailDetails>();
     o.message::<email::EmailGet>();
     o.message::<email::EmailEmail>();
+    o.plain::<email::BackgroundModel>();
+    o.message::<email::BackgroundModelGet>();
+    o.message::<email::BackgroundModelSet>();
+    o.message::<email::BackgroundModelClear>();
+    o.message::<email::BackgroundModelState>();
     // Device copy.
     o.message::<device_copy::DeviceIdentityRead>();
     o.message::<device_copy::DeviceIdentity>();

@@ -224,3 +224,56 @@ pub struct EmailEmail {
 impl Message for EmailEmail {
     const TYPE: &'static str = "email.email";
 }
+
+/// The household's model for background work: the summaries of new emails,
+/// and the login codes the simple pattern does not find. It is here while email
+/// is its only user.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundModel {
+    /// The AI provider, as an assistant names it: `openrouter` or `ollama`.
+    pub provider_name: String,
+    /// The model of that provider.
+    pub model_name: String,
+}
+
+/// Admin to server: the household's model for background work.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct BackgroundModelGet {}
+
+impl Message for BackgroundModelGet {
+    const TYPE: &'static str = "background_model.get";
+}
+
+/// Admin to server: set the household's model for background work. The reply
+/// is `background_model`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundModelSet {
+    /// The model to use.
+    pub model: BackgroundModel,
+}
+
+impl Message for BackgroundModelSet {
+    const TYPE: &'static str = "background_model.set";
+}
+
+/// Admin to server: use no model for background work, so no email text goes to
+/// an AI. The reply is `background_model`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct BackgroundModelClear {}
+
+impl Message for BackgroundModelClear {
+    const TYPE: &'static str = "background_model.clear";
+}
+
+/// Server to admin: the household's model for background work.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundModelState {
+    /// The model. None: none is set, and no email text goes to an AI.
+    pub model: Option<BackgroundModel>,
+}
+
+impl Message for BackgroundModelState {
+    const TYPE: &'static str = "background_model";
+}

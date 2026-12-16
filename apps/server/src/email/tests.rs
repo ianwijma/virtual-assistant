@@ -16,8 +16,13 @@ use heem_protocol::{Envelope, Message, MessageId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use heem_core::fakes::FakePermissionCheck;
-use heem_core::ports::ai::ToolCall;
+use heem_core::fakes::ScriptedAiProvider;
+use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::tool::ToolContext;
+use heem_protocol::email::{BackgroundModel, BackgroundModelSet};
+
+use super::BackgroundModels;
+use crate::conversation::AiProviders;
 use heem_modules::{AssistantModules, Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::AssistantId;
 
@@ -59,6 +64,8 @@ struct World {
     notifications: Arc<NotificationService>,
     vault: Vault,
     replies: UnboundedReceiver<Command>,
+    registry: Arc<Registry>,
+    clock: Arc<FakeClock>,
     _dir: tempfile::TempDir,
 }
 
@@ -105,9 +112,9 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
     );
     let service = Arc::new(EmailService::new(
         database.clone(),
-        clock,
+        clock.clone(),
         vault.clone(),
-        registry,
+        registry.clone(),
         notifications.clone(),
         ai,
     ));
@@ -117,6 +124,8 @@ fn world_with(ai: Arc<dyn EmailAi>) -> World {
         notifications,
         vault,
         replies,
+        registry,
+        clock,
         _dir: dir,
     }
 }
@@ -911,4 +920,69 @@ async fn a_search_finds_kept_emails_first_and_asks_the_mail_server_only_when_non
         .unwrap()
         .cursor;
     assert_eq!(cursor_before, cursor_after);
+}
+
+#[tokio::test]
+async fn the_household_model_summarises_only_once_the_admin_sets_it() {
+    let mut world = world();
+    let provider = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("Carol suggests lunch at noon.".into()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    let providers = AiProviders::new(world.vault.clone());
+    providers.insert("fake", provider.clone());
+    let models = Arc::new(BackgroundModels::new(
+        world.database.clone(),
+        providers,
+        world.clock.clone(),
+    ));
+    world.service = Arc::new(EmailService::with_background_models(
+        world.database.clone(),
+        world.clock.clone(),
+        world.vault.clone(),
+        world.registry.clone(),
+        world.notifications.clone(),
+        models,
+    ));
+    let imap = FakeImap::start().await;
+    let mailbox_id = world.watch(&imap, EmailNotificationLevel::Summary).await;
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+
+    // No model set: the subject, and no email text goes to an AI.
+    imap.add("Carol <carol@example.com>", "Lunch tomorrow", "Noon?");
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    assert_eq!(world.bobs_notifications()[0].body, "Lunch tomorrow");
+    assert!(provider.requests().is_empty());
+
+    let set = world
+        .send(
+            &actor("ann", Role::Admin),
+            BackgroundModelSet {
+                model: BackgroundModel {
+                    provider_name: "fake".into(),
+                    model_name: "small".into(),
+                },
+            },
+        )
+        .await;
+    assert_eq!(set.kind, "background_model");
+    assert_eq!(set.body["model"]["model_name"], "small");
+
+    imap.add(
+        "Carol <carol@example.com>",
+        "Lunch again",
+        "Noon on Friday?",
+    );
+    world.service.check_mailbox(&mailbox_id).await.unwrap();
+    assert_eq!(
+        world.bobs_notifications()[0].body,
+        "Carol suggests lunch at noon."
+    );
+    let asked = provider.requests();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].model, "small");
+    assert!(asked[0].tools.is_empty());
+    assert!(asked[0].messages[1].text.contains("Noon on Friday?"));
 }

@@ -3114,6 +3114,32 @@ notification_id: NotificationId,
  */
 email: EmailDetails | null, };
 
+export type BackgroundModel = { 
+/**
+ * The AI provider, as an assistant names it: `openrouter` or `ollama`.
+ */
+provider_name: string, 
+/**
+ * The model of that provider.
+ */
+model_name: string, };
+
+export type BackgroundModelGet = Record<string, never>;
+
+export type BackgroundModelSet = { 
+/**
+ * The model to use.
+ */
+model: BackgroundModel, };
+
+export type BackgroundModelClear = Record<string, never>;
+
+export type BackgroundModelState = { 
+/**
+ * The model. None: none is set, and no email text goes to an AI.
+ */
+model: BackgroundModel | null, };
+
 export type DeviceIdentityRead = Record<string, never>;
 
 export type DeviceIdentity = { 
@@ -4054,6 +4080,10 @@ export type Messages = {
   "email.login_code": EmailLoginCode,
   "email.get": EmailGet,
   "email.email": EmailEmail,
+  "background_model.get": BackgroundModelGet,
+  "background_model.set": BackgroundModelSet,
+  "background_model.clear": BackgroundModelClear,
+  "background_model": BackgroundModelState,
   "device_copy.identity_read": DeviceIdentityRead,
   "device_copy.identity": DeviceIdentity,
   "device_copy.settings_read": DeviceSettingsRead,

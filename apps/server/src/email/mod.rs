@@ -5,6 +5,7 @@
 //! own.
 
 mod admin;
+mod background_model;
 mod login_code;
 mod masked;
 mod read;
@@ -18,7 +19,7 @@ mod tests;
 mod watch;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use heem_core::ports::PortError;
@@ -34,6 +35,7 @@ use crate::connection::Registry;
 use crate::db::Database;
 use crate::notifications::NotificationService;
 use crate::vault::Vault;
+pub use background_model::BackgroundModels;
 pub use read::EmailMarks;
 pub use reply::email_tools;
 pub use store::EmailStore;
@@ -97,6 +99,8 @@ pub struct EmailService {
     /// first read; publishing a notification and sending a reply hold the read
     /// side from the generation check to the hand-off.
     mailbox_locks: Mutex<HashMap<String, Arc<RwLock<()>>>>,
+    /// The household's model for background work, for the admin's messages.
+    background_models: OnceLock<Arc<BackgroundModels>>,
 }
 
 impl EmailService {
@@ -118,7 +122,30 @@ impl EmailService {
             ai,
             ids: Mutex::new(MessageIds::new()),
             mailbox_locks: Mutex::new(HashMap::new()),
+            background_models: OnceLock::new(),
         }
+    }
+
+    /// A service whose AI is the household's model for background work, and
+    /// which answers the admin's messages about that model.
+    pub fn with_background_models(
+        database: Database,
+        clock: Arc<dyn Clock>,
+        vault: Vault,
+        registry: Arc<Registry>,
+        notifications: Arc<NotificationService>,
+        models: Arc<BackgroundModels>,
+    ) -> Self {
+        let service = Self::new(
+            database,
+            clock,
+            vault,
+            registry,
+            notifications,
+            models.clone(),
+        );
+        let _ = service.background_models.set(models);
+        service
     }
 
     /// The lock of a mailbox, made on first use.
@@ -141,6 +168,9 @@ impl EmailService {
         match envelope.kind.as_str() {
             "email.mailboxes.list" | "email.mailbox.set" | "email.mailbox.remove" => {
                 self.handle_mailboxes(actor, envelope).await
+            }
+            "background_model.get" | "background_model.set" | "background_model.clear" => {
+                self.handle_background_model(actor, envelope).await
             }
             "email.login_code.get" => {
                 let Some(message) = self.decode::<EmailLoginCodeGet>(envelope) else {
