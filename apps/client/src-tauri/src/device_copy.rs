@@ -2612,22 +2612,14 @@ mod tests {
                 .identity
                 .actor(&one.id, Some(&one.person))
                 .unwrap();
-            let mut items = Vec::new();
             for _ in 0..100 {
-                items = server
-                    .state
-                    .lists
-                    .items(&actor, &created.list_id)
-                    .await
-                    .unwrap_or_default();
                 // The outbox is empty once the server settled every change.
                 if OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            // Read again: the server settled everything before the outbox emptied.
-            items = server
+            let items = server
                 .state
                 .lists
                 .items(&actor, &created.list_id)
