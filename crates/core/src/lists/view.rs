@@ -5,8 +5,9 @@ use heem_protocol::sync::{Change, LogEvent};
 
 use super::events::{
     LIST_CREATED, LIST_DELETED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_ITEM_REMOVED,
-    LIST_KIND_CHANGED, LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded, ListItemChanged,
-    ListItemRemoved, ListKindChanged, ListRenamed, item_key, kind_name, list_key, parse_kind,
+    LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT, LIST_RENAMED, ListCreated, ListDeleted,
+    ListItemAdded, ListItemChanged, ListItemRemoved, ListKindChanged, ListMovedIn, ListMovedOut,
+    ListRenamed, item_key, kind_name, list_key, parse_kind,
 };
 use crate::ports::lists::ListKind;
 
@@ -38,6 +39,11 @@ pub struct ViewList {
     pub kind: ListKind,
     /// The version of the list: the position of the last event about it.
     pub version: Version,
+    /// When the list arrived in this log by `list.moved_in`. `None` for a list made
+    /// here. Of two logs that both hold a list, the later arrival is where it is now.
+    pub moved_in_at: Option<Timestamp>,
+    /// Who made the list, when known.
+    pub created_by: Option<PersonId>,
     /// The items, in the order they were added.
     pub items: Vec<ViewItem>,
 }
@@ -77,8 +83,46 @@ impl ListView {
                     name: created.list_name,
                     kind,
                     version,
+                    moved_in_at: None,
+                    created_by: event.by.clone(),
                     items: Vec::new(),
                 });
+            }
+            LIST_MOVED_IN => {
+                let Ok(moved) = serde_json::from_value::<ListMovedIn>(event.data.clone()) else {
+                    return;
+                };
+                let Some(kind) = parse_kind(&moved.list_kind) else {
+                    return;
+                };
+                // The list as it arrives replaces any older copy of it in this log.
+                self.lists.retain(|list| list.id != moved.list_id);
+                self.lists.push(ViewList {
+                    id: moved.list_id,
+                    name: moved.list_name,
+                    kind,
+                    version,
+                    moved_in_at: Some(event.at),
+                    created_by: moved.created_by,
+                    items: moved
+                        .items
+                        .into_iter()
+                        .map(|item| ViewItem {
+                            id: item.item_id,
+                            text: item.item_text,
+                            ticked: item.ticked,
+                            version,
+                            added_by: item.added_by,
+                            added_at: item.added_at,
+                        })
+                        .collect(),
+                });
+            }
+            LIST_MOVED_OUT => {
+                let Ok(moved) = serde_json::from_value::<ListMovedOut>(event.data.clone()) else {
+                    return;
+                };
+                self.lists.retain(|list| list.id != moved.list_id);
             }
             LIST_ITEM_ADDED => {
                 let Ok(added) = serde_json::from_value::<ListItemAdded>(event.data.clone()) else {
@@ -161,6 +205,22 @@ impl ListView {
             }
             _ => {}
         }
+    }
+
+    /// Take a list out of the view, as a move to another log does.
+    pub fn take_list(&mut self, list: &ListId) -> Option<ViewList> {
+        let at = self
+            .lists
+            .iter()
+            .position(|candidate| &candidate.id == list)?;
+        Some(self.lists.remove(at))
+    }
+
+    /// Put a list into the view, in place of one with the same id, as a move from
+    /// another log does.
+    pub fn put_list(&mut self, list: ViewList) {
+        self.lists.retain(|candidate| candidate.id != list.id);
+        self.lists.push(list);
     }
 
     /// Every list, in the order they were made.
@@ -374,6 +434,24 @@ pub fn remove_item_change(
     }
 }
 
+/// The change a device queues to move a list out of the log it is in, to `to_log`. The
+/// server writes the list into `to_log` with its items. It is not a versioned edit:
+/// the server checks who may move the list.
+pub fn move_out_list_change(change: ChangeId, log: LogId, list: &ListId, to_log: LogId) -> Change {
+    let payload = ListMovedOut {
+        list_id: list.clone(),
+        to_log,
+    };
+    Change {
+        change,
+        log,
+        record_key: Some(list_key(list)),
+        based_on: None,
+        kind: LIST_MOVED_OUT.to_string(),
+        data: serde_json::to_value(payload).unwrap_or_default(),
+    }
+}
+
 /// The record key of a list, for a device that wants to change the list itself.
 pub fn list_record_key(list: &ListId) -> String {
     list_key(list)
@@ -421,6 +499,34 @@ mod tests {
         let item = view.item(&list.id, "i1").unwrap();
         assert!(item.ticked);
         assert_eq!(item.version, Version(3));
+    }
+
+    #[test]
+    fn a_list_moves_out_of_one_view_and_in_to_another_with_its_items() {
+        let moved_in = event(
+            1,
+            LIST_MOVED_IN,
+            json!({
+                "list_id": "l1", "list_name": "Gifts", "list_kind": "checklist",
+                "created_by": "p1", "created_at": 5,
+                "items": [{"item_id": "i1", "item_text": "book", "ticked": true,
+                           "added_by": "p1", "added_at": 6}],
+            }),
+        );
+        let view = ListView::from_events([moved_in.clone(), moved_in]);
+        let list = view.list_named("gifts").unwrap();
+        assert_eq!(view.lists().len(), 1);
+        assert_eq!(list.moved_in_at, Some(Timestamp(1)));
+        assert_eq!(list.created_by, Some(PersonId("p1".into())));
+        assert!(view.item(&list.id, "i1").unwrap().ticked);
+
+        let mut view = view;
+        view.apply(&event(
+            2,
+            LIST_MOVED_OUT,
+            json!({"list_id": "l1", "to_log": "household"}),
+        ));
+        assert!(view.lists().is_empty());
     }
 
     #[test]

@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use heem_core::lists::{
-    LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED, ListCreated, ListEditor,
-    ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name, list_key,
+    FIRST_SHOPPING_LIST, LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
+    ListCreated, ListEditor, ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name,
+    list_key,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, NewEvent};
@@ -43,7 +44,7 @@ impl ListService {
     /// Make the household checklist `Shopping` when it is not there yet. It is a normal
     /// `list.created` event, so every device sees it.
     pub fn create_household_shopping(&self) -> Result<(), PortError> {
-        let list = ListId("list-shopping".to_string());
+        let list = ListId(FIRST_SHOPPING_LIST.to_string());
         if self.store.list(&list)?.is_some() {
             return Ok(());
         }

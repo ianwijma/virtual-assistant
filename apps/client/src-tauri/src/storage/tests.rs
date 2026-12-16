@@ -117,6 +117,7 @@ fn forgetting_the_sign_in_removes_saved_lists() {
         .upsert_list(&StoredList {
             list_id: list.clone(),
             owner_person_id: Some(person()),
+            created_by_person_id: None,
             list_name: "Private".to_string(),
             list_kind: "checklist".to_string(),
             list_version: Version(1),
@@ -424,6 +425,7 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
             .upsert_list(&StoredList {
                 list_id: list.clone(),
                 owner_person_id: None,
+                created_by_person_id: None,
                 list_name: "Shopping".to_string(),
                 list_kind: "checklist".to_string(),
                 list_version: Version(1),
@@ -471,6 +473,7 @@ fn a_removed_line_and_a_deleted_list_leave_the_tables() {
     let stored = StoredList {
         list_id: list.clone(),
         owner_person_id: None,
+        created_by_person_id: None,
         list_name: "Shopping".to_string(),
         list_kind: "checklist".to_string(),
         list_version: Version(1),
@@ -514,6 +517,7 @@ fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
         StoredList {
             list_id: ListId("private".to_string()),
             owner_person_id: Some(person()),
+            created_by_person_id: None,
             list_name: "Secret".to_string(),
             list_kind: "note".to_string(),
             list_version: Version(1),

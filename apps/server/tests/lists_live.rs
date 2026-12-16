@@ -11,7 +11,7 @@ use common::{SmtpSink, start_server};
 use heem_core::fakes::ScriptedAiProvider;
 use heem_core::lists::{
     ListView, add_item_change, change_item_change, change_list_kind_change, create_list_change,
-    delete_list_change, remove_item_change, rename_list_change,
+    delete_list_change, move_out_list_change, remove_item_change, rename_list_change,
 };
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::lists::{ListKind, Lists};
@@ -301,6 +301,204 @@ async fn a_device_renames_a_list_removes_an_item_and_deletes_it_and_a_second_cli
         "late",
     );
     assert!(!push_stored(&mut a, late).await);
+
+    server.shutdown().await;
+}
+
+/// Read `sync.events` pages, of any log, until `done` says the events so far are enough.
+async fn log_events_until(
+    client: &mut TestClient,
+    done: impl Fn(&[(LogId, LogEvent)]) -> bool,
+) -> Vec<(LogId, LogEvent)> {
+    let mut all = Vec::new();
+    loop {
+        let (page, _) = client.expect::<Events>().await;
+        let log = page.log;
+        all.extend(page.events.into_iter().map(|event| (log.clone(), event)));
+        if done(&all) {
+            return all;
+        }
+    }
+}
+
+/// The lists of one log, folded from the events of that log.
+fn view_of_log(events: &[(LogId, LogEvent)], log: &LogId) -> ListView {
+    ListView::from_events(
+        events
+            .iter()
+            .filter(|(of, _)| of == log)
+            .map(|(_, event)| event.clone()),
+    )
+}
+
+fn has_event(events: &[(LogId, LogEvent)], log: &LogId, kind: &str) -> bool {
+    events
+        .iter()
+        .any(|(of, event)| of == log && event.kind == kind)
+}
+
+#[tokio::test]
+async fn a_list_is_made_private_and_shared_again_and_every_device_sees_it_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let id = |text: &str| ChangeId(text.to_string());
+
+    // Person a on two devices, person b on one.
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
+    let person_a = granted_a.person.clone().expect("a person");
+    a.invite_person("member@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    let granted_b = b.sign_in_personal(&sink, "member@example.org").await;
+    let mut a2 = TestClient::connect(&server).await;
+    a2.hello(None).await;
+    a2.sign_in_personal(&sink, "admin@example.org").await;
+    let household = LogId::Household;
+    let private_log = LogId::Person(person_a.clone());
+    a2.send(&Follow {
+        from: vec![
+            LogPosition {
+                log: household.clone(),
+                after: Seq(0),
+            },
+            LogPosition {
+                log: private_log.clone(),
+                after: Seq(0),
+            },
+        ],
+    })
+    .await;
+    b.send(&follow_from(0)).await;
+    let mut seen_by_b = events_until(&mut b, "list.created").await;
+
+    // Person a makes a household list with two items.
+    let list = ListId("gifts".to_string());
+    let made = vec![
+        create_list_change(
+            id("a-create"),
+            household.clone(),
+            &list,
+            "Gifts",
+            ListKind::Checklist,
+        ),
+        add_item_change(id("a-add-1"), household.clone(), &list, "i1", "book"),
+        add_item_change(id("a-add-2"), household.clone(), &list, "i2", "scarf"),
+    ];
+    let result: PushResult = a.ask(&Push { changes: made }).await;
+    assert_eq!(result.accepted.len(), 3, "{result:?}");
+
+    // Person b may not make it private: it is not theirs.
+    let others = move_out_list_change(
+        id("b-private"),
+        household.clone(),
+        &list,
+        LogId::Person(granted_b.person.clone().unwrap()),
+    );
+    assert!(!push_stored(&mut b, others).await);
+
+    // Person a makes it private.
+    let private = move_out_list_change(
+        id("a-private"),
+        household.clone(),
+        &list,
+        private_log.clone(),
+    );
+    assert!(push_stored(&mut a, private).await);
+
+    // Person b's device gets it removed, and never sees the person log.
+    seen_by_b.extend(events_until(&mut b, "list.moved_out").await);
+    assert!(
+        ListView::from_events(seen_by_b.clone())
+            .list_named("Gifts")
+            .is_none()
+    );
+    let actor_b = server
+        .state
+        .identity
+        .actor(&granted_b.device, granted_b.person.as_ref())
+        .unwrap();
+    assert!(
+        !server
+            .state
+            .lists
+            .lists(&actor_b)
+            .await
+            .unwrap()
+            .iter()
+            .any(|summary| summary.id == list)
+    );
+    // A change by b to the list that is not theirs to see is refused.
+    let late_b = add_item_change(id("b-late"), household.clone(), &list, "i9", "sock");
+    assert!(!push_stored(&mut b, late_b).await);
+
+    // Person a's other device was offline: its item goes to the old log, and is kept
+    // in the log the list is in now.
+    let mut seen_by_a2 = log_events_until(&mut a2, |all| {
+        has_event(all, &private_log, "list.moved_in")
+            && has_event(all, &household, "list.moved_out")
+    })
+    .await;
+    let late_a = add_item_change(id("a2-late"), household.clone(), &list, "i3", "card");
+    assert!(push_stored(&mut a2, late_a).await);
+    seen_by_a2.extend(
+        log_events_until(&mut a2, |all| {
+            has_event(all, &private_log, "list.item_added")
+        })
+        .await,
+    );
+    assert!(
+        view_of_log(&seen_by_a2, &household)
+            .list_named("Gifts")
+            .is_none()
+    );
+    let in_private = view_of_log(&seen_by_a2, &private_log);
+    let gifts = in_private.list_named("Gifts").expect("the private list");
+    assert_eq!(in_private.lists().len(), 1);
+    let texts: Vec<&str> = gifts.items.iter().map(|item| item.text.as_str()).collect();
+    assert_eq!(texts, ["book", "scarf", "card"]);
+    let actor_a = server
+        .state
+        .identity
+        .actor(&granted_a.device, granted_a.person.as_ref())
+        .unwrap();
+    assert_eq!(
+        server
+            .state
+            .lists
+            .items(&actor_a, &list)
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+
+    // Share it with the household again: b gets it with every item.
+    let share = move_out_list_change(id("a-share"), private_log.clone(), &list, household.clone());
+    assert!(push_stored(&mut a, share).await);
+    seen_by_b.extend(events_until(&mut b, "list.moved_in").await);
+    let shared = ListView::from_events(seen_by_b);
+    assert_eq!(
+        shared
+            .list_named("Gifts")
+            .expect("shared again")
+            .items
+            .len(),
+        3
+    );
+    assert!(
+        server
+            .state
+            .lists
+            .lists(&actor_b)
+            .await
+            .unwrap()
+            .iter()
+            .any(|summary| summary.id == list)
+    );
 
     server.shutdown().await;
 }

@@ -961,7 +961,8 @@ impl DeviceCopyHost for DeviceCopy {
         if message.is::<DeviceListsRead>() {
             // Events saved by an earlier run are folded in before the read.
             let folded = device_lists::fold_saved(&self.store, &self.sync).await;
-            return match folded.and_then(|_| device_lists::read(&self.store)) {
+            let person = self.person_now();
+            return match folded.and_then(|_| device_lists::read(&self.store, person.as_ref())) {
                 Ok(lists) => DeviceCopyReply::of(&lists),
                 Err(error) => read_failed(&error),
             };
