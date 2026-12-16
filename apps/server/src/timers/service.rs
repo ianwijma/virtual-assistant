@@ -1189,7 +1189,11 @@ impl Timers for TimerService {
     async fn set(&self, actor: &Actor, mut new: NewTimer) -> Result<Timer, PortError> {
         if let Some(name) = new.ring_on.take() {
             let device = self.directory.find_device(&name.0).ok_or_else(|| {
-                PortError::not_found(format!("there is no device called {}", name.0))
+                PortError::not_found(format!(
+                    "there is no single device called {}: \
+                     ask the person which device is meant, or use its id",
+                    name.0
+                ))
             })?;
             new.ring_on = Some(device);
         }

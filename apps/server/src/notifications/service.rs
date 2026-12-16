@@ -719,7 +719,10 @@ impl NotificationSender for NotificationService {
         match &request.target {
             SendTarget::Person(name) => {
                 let person = self.directory.find_person(name).ok_or_else(|| {
-                    PortError::not_found(format!("there is nobody called {name}"))
+                    PortError::not_found(format!(
+                        "there is no single person called {name}: \
+                         ask the person who is meant, or use their id"
+                    ))
                 })?;
                 let new = self.new_notification(NotificationOwner::Person { person }, &request);
                 let _order = self.send_order.lock().unwrap();
@@ -733,7 +736,10 @@ impl NotificationSender for NotificationService {
             }
             SendTarget::Device(name) => {
                 let device = self.directory.find_device(name).ok_or_else(|| {
-                    PortError::not_found(format!("there is no device called {name}"))
+                    PortError::not_found(format!(
+                        "there is no single device called {name}: \
+                         ask the person which device is meant, or use its id"
+                    ))
                 })?;
                 let owner = match self.directory.person_of_device(&device) {
                     Some(person) => NotificationOwner::Person { person },

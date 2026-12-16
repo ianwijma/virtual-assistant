@@ -180,9 +180,13 @@ Status: draft.
     characters." Reading (to confirm): the hidden characters are left
     out of the text that is drawn or spoken, and the line is one per
     row. An ordinary joiner gives no warning and stays: a zero width
-    joiner or non-joiner between two emoji, as in 👩‍💻, or between two
-    letters of Arabic, Persian, Syriac or an Indic script, as in
-    "می‌روم". Each value and label keeps its own text direction, so one
+    joiner or non-joiner between two parts of an emoji, as in 👩‍💻, or
+    between two letters (or a letter and a virama) of Arabic, Persian,
+    Syriac or an Indic script, as in "می‌روم". Next to anything else,
+    such as a digit (also an Arabic-Indic one), a space or a letter of
+    another kind, it is hidden and gives the warning: one warning too
+    many beats one too few, so "Tablet ١‌٢" never passes for "Tablet
+    ١٢". Each value and label keeps its own text direction, so one
     cannot turn the text around it.
   - **Two names that read the same show their exact names.** When two
     labels would read the same, apart from case and hidden characters,
@@ -192,7 +196,8 @@ Status: draft.
     nested value is its path: a nested name after a dot, a place in a
     list in brackets, and a name with anything but letters, digits, `_`
     and `-` in quotes, so `address.city` (nested) and `"address · city"`
-    never read the same.
+    never read the same. A hidden character in an exact name is written
+    out, as `"tag\u{200B}"`, and the row gets the warning line.
   - **"Show more" turns into "Show less"** once a long value is open.
   - **The text has the same values as plain lines.** The item's title,
     which is spoken or shown where the view is not drawn, says "Juno
@@ -203,7 +208,10 @@ Status: draft.
     A row with hidden characters ends with the line "This text holds
     hidden characters." The second line of a value, and each further
     value of a list, starts with two spaces, so no line in a value can
-    pass for a row of its own.
+    pass for a row of its own. Reading (to confirm): a row of more than
+    one line ends with the line "(End)", and a text with a line that
+    starts with a bracket is said in words, so it cannot pass for that
+    end.
   - **In the desktop launcher** the view fills the read view, under the
     launcher's own head. Where a device shows the plain lines instead,
     it keeps their line breaks and spaces.
@@ -213,8 +221,15 @@ Status: draft.
     reads why. A left-out argument with a default gets the default
     written in, so the approval shows "Limit: 10" and the tool runs with
     10. The approval keeps these checked arguments, and they are what
-    runs. A person or device name that two share finds neither, so the
-    send fails instead of picking one.
+    runs. A whole number such as `10.0` counts as the integer 10, and a
+    text that differs from an allowed value only in case, as "Mon",
+    gets the allowed spelling; a refused value names the allowed ones.
+    An object with named parameters is closed unless
+    `additionalProperties` opens it, and a parameter whose type allows
+    null keeps an explicit null. A person or device name that two share
+    finds neither, so the send fails instead of picking one, and the
+    model is told to ask which one is meant. A device id wins over a
+    device name.
   - **The description is kept with the waiting tool call** in
     `approval_waiting_tool_calls.tool_description`; the rows are made
     again from the kept arguments. The item keeps its view in
@@ -242,5 +257,7 @@ kept and answered, whatever asks it.
 - Reading (to confirm, question 34 in the list): the hidden characters
   are left out of the text that is drawn or spoken, the warning line is
   one per row and also comes for a name, and an ordinary joiner is a zero
-  width joiner or non-joiner between two emoji or two letters of Arabic,
-  Persian, Syriac or an Indic script.
+  width joiner or non-joiner between two parts of an emoji or two letters
+  of Arabic, Persian, Syriac or an Indic script; next to a digit, a space
+  or anything else it gives the warning. In the plain lines a row of more
+  than one line ends with the line "(End)".

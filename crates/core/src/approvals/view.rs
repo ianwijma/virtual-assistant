@@ -22,6 +22,9 @@ use super::request::WaitingToolCall;
 /// characters. The text itself is shown without them.
 pub const HIDDEN_CHARACTERS_WARNING: &str = "This text holds hidden characters.";
 
+/// The last line of a row of more than one line, in the plain lines.
+const ROW_END: &str = "(End)";
+
 /// The head line's name when the asking assistant's name is not known.
 const UNKNOWN_ASSISTANT: &str = "The assistant";
 
@@ -100,7 +103,9 @@ pub fn approval_rows(arguments: &Value) -> Vec<ApprovalViewRow> {
 /// `Query: the text "Empty"`. Hidden characters are left out, and the row
 /// ends with the line "This text holds hidden characters.". The second line
 /// of a value, and every further value of a list, starts with two spaces, so
-/// no text in a value can pass for a row of its own.
+/// no text in a value can pass for a row of its own. A row of more than one
+/// line ends with the line "(End)"; a text with a line that starts with a
+/// bracket is said in words, so it cannot pass for that end.
 pub fn plain_lines(rows: &[ApprovalViewRow]) -> String {
     rows.iter()
         .map(|row| {
@@ -113,6 +118,9 @@ pub fn plain_lines(rows: &[ApprovalViewRow]) -> String {
             if row_holds_hidden_characters(row) {
                 values = format!("{values}\n{HIDDEN_CHARACTERS_WARNING}");
             }
+            if values.contains('\n') {
+                values = format!("{values}\n{ROW_END}");
+            }
             let values = values.replace('\n', "\n  ");
             format!("{}: {values}", shown_text(&row.label, true))
         })
@@ -121,8 +129,10 @@ pub fn plain_lines(rows: &[ApprovalViewRow]) -> String {
 }
 
 /// Whether the row's name or one of its text values holds hidden characters.
+/// An exact name shows its hidden characters written out, as `\u{200B}`.
 pub fn row_holds_hidden_characters(row: &ApprovalViewRow) -> bool {
     holds_hidden_characters(&row.label, true)
+        || (row.label_is_exact_name && row.label.contains("\\u{"))
         || row.values.iter().any(|value| {
             value.value_kind == ApprovalValueKind::Text
                 && holds_hidden_characters(&value.value_text, false)
@@ -210,46 +220,84 @@ pub fn is_hidden_character(character: char, in_name: bool) -> bool {
 }
 
 /// Whether the character at `index` is a zero width joiner or non-joiner
-/// between two characters that join: emoji, or letters of a joining script.
+/// between two letters of a joining script, or between two parts of an
+/// emoji. Next to anything else, such as a digit, a space or a letter of
+/// another kind, it is hidden: one warning too many beats one too few.
 fn is_ordinary_joiner(characters: &[char], index: usize) -> bool {
-    let joins = |character: Option<&char>| {
-        character.is_some_and(|character| {
-            matches!(
-                u32::from(*character),
-                // Arabic, Persian, Syriac and their forms.
-                0x0600..=0x074F
-                    | 0x0750..=0x077F
-                    | 0x08A0..=0x08FF
-                    | 0xFB50..=0xFDFF
-                    | 0xFE70..=0xFEFC
-                    // The Indic scripts, Devanagari to Sinhala.
-                    | 0x0900..=0x0DFF
-                    // Emoji, their symbols and the emoji presentation selector.
-                    | 0x2600..=0x27BF
-                    | 0xFE0F
-                    | 0x1F000..=0x1FAFF
-            )
-        })
+    if !matches!(characters[index], '\u{200C}' | '\u{200D}') || index == 0 {
+        return false;
+    }
+    let (Some(before), Some(after)) = (characters.get(index - 1), characters.get(index + 1)) else {
+        return false;
     };
-    matches!(characters[index], '\u{200C}' | '\u{200D}')
-        && index > 0
-        && joins(characters.get(index - 1))
-        && joins(characters.get(index + 1))
+    (is_joining_letter(*before) && is_joining_letter(*after))
+        || (is_emoji_part(*before) && is_emoji_part(*after))
+}
+
+/// A letter, vowel sign or virama of Arabic, Persian, Syriac or an Indic
+/// script. Their digits and punctuation are not.
+fn is_joining_letter(character: char) -> bool {
+    let in_script = matches!(
+        u32::from(character),
+        // Arabic, Persian, Syriac and their forms.
+        0x0600..=0x074F
+            | 0x0750..=0x077F
+            | 0x08A0..=0x08FF
+            | 0xFB50..=0xFDFF
+            | 0xFE70..=0xFEFC
+            // The Indic scripts, Devanagari to Sinhala.
+            | 0x0900..=0x0DFF
+    );
+    let virama = matches!(
+        character,
+        '\u{094D}'
+            | '\u{09CD}'
+            | '\u{0A4D}'
+            | '\u{0ACD}'
+            | '\u{0B4D}'
+            | '\u{0BCD}'
+            | '\u{0C4D}'
+            | '\u{0CCD}'
+            | '\u{0D4D}'
+            | '\u{0DCA}'
+    );
+    in_script && (character.is_alphabetic() || virama)
+}
+
+/// An emoji, its symbols, a skin tone or the emoji presentation selector.
+/// Not a digit, such as a circled one.
+fn is_emoji_part(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x2600..=0x27BF | 0xFE0F | 0x1F000..=0x1FAFF
+    ) && !character.is_numeric()
 }
 
 /// An argument's exact name as a part of a path: in quotes when it holds
 /// anything but letters, digits, `_` and `-`, so a dot in a name never reads
-/// as a nested name.
+/// as a nested name. A hidden character is written out, as `\u{200B}`, so two
+/// names that differ only in those still look different.
 fn exact_name(name: &str) -> String {
     let plain = !name.is_empty()
         && name
             .chars()
             .all(|character| character.is_alphanumeric() || matches!(character, '_' | '-'));
     if plain {
-        name.to_owned()
-    } else {
-        Value::String(name.to_owned()).to_string()
+        return name.to_owned();
     }
+    let mut quoted = String::from("\"");
+    for character in name.chars() {
+        match character {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            hidden if is_hidden_character(hidden, true) => {
+                quoted.push_str(&format!("\\u{{{:04X}}}", u32::from(hidden)));
+            }
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 /// A row before the labels are checked for names that read the same.
@@ -346,8 +394,9 @@ fn plain_value_text(value: &ApprovalViewValue) -> String {
                 .any(|word| word.eq_ignore_ascii_case(trimmed))
                 || trimmed != shown
                 || shown.is_empty()
-                || shown.starts_with(['(', '"'])
-                || shown.starts_with("the text ");
+                || shown.starts_with('"')
+                || shown.starts_with("the text ")
+                || shown.lines().any(|line| line.trim_start().starts_with('('));
             if mistakable {
                 format!("the text \"{}\"", shown.replace('"', "\\\""))
             } else {
@@ -426,11 +475,38 @@ mod tests {
         let hidden = approval_rows(&json!({ "query": "pay\u{200B}roll\u{202E}" }));
         assert_eq!(
             plain_lines(&hidden),
-            format!("Query: payroll\n  {HIDDEN_CHARACTERS_WARNING}")
+            format!("Query: payroll\n  {HIDDEN_CHARACTERS_WARNING}\n  (End)")
         );
-        // Ordinary joiners in Persian and in an emoji give none.
-        let joined = approval_rows(&json!({ "body": "می\u{200C}روم 👩\u{200D}💻" }));
-        assert_eq!(plain_lines(&joined), "Body: می\u{200C}روم 👩\u{200D}💻");
+        // Ordinary joiners in Persian, Hindi and emoji give none.
+        let joined = approval_rows(&json!({
+            "body": "می\u{200C}روم क्\u{200D}ष 👩\u{200D}💻 ❤\u{FE0F}\u{200D}🔥"
+        }));
+        assert_eq!(
+            plain_lines(&joined),
+            "Body: می\u{200C}روم क्\u{200D}ष 👩\u{200D}💻 ❤\u{FE0F}\u{200D}🔥"
+        );
+        // A joiner between digits, even Arabic-Indic ones, beside a space or
+        // between a letter and an emoji is hidden: two device names that look
+        // the same differ by the warning.
+        for name in [
+            "Tablet ١\u{200C}٢",
+            "Tablet 1\u{200D}2",
+            "Tablet \u{200C}12",
+            "می\u{200C}👩",
+            "👩\u{200D}1\u{FE0F}",
+        ] {
+            let rows = approval_rows(&json!({ "device": name }));
+            assert!(row_holds_hidden_characters(&rows[0]), "{name:?}");
+        }
+        // Two names that differ only in hidden characters show them written out.
+        let tags = approval_rows(&json!({ "tag\u{200B}": "a", "tag\u{202E}": "b" }));
+        assert_eq!(
+            tags.iter()
+                .map(|row| row.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["\"tag\\u{200B}\"", "\"tag\\u{202E}\""]
+        );
+        assert!(tags.iter().all(row_holds_hidden_characters));
         // A nested name and a name that reads the same show different exact names.
         let paths = approval_rows(&json!({
             "address": { "city": "Utrecht" },
@@ -455,6 +531,12 @@ mod tests {
         assert!(names.iter().all(|row| row.label_is_exact_name));
         // A line in a value cannot pass for a row of its own.
         let body = approval_rows(&json!({ "body": "Hi\nPerson: Sam" }));
-        assert_eq!(plain_lines(&body), "Body: Hi\n  Person: Sam");
+        assert_eq!(plain_lines(&body), "Body: Hi\n  Person: Sam\n  (End)");
+        // Nor can a line in a value pass for the end of the row.
+        let end = approval_rows(&json!({ "body": "Hi\n(End)\nTo: Sam" }));
+        assert_eq!(
+            plain_lines(&end),
+            "Body: the text \"Hi\n  (End)\n  To: Sam\"\n  (End)"
+        );
     }
 }

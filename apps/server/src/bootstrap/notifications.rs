@@ -174,12 +174,19 @@ impl Directory for TableDirectory {
     }
 
     fn find_device(&self, name_or_id: &str) -> Option<DeviceId> {
+        // An id wins, so a device named like another's id never hides it.
         self.only_string(
             "SELECT device_id FROM devices \
-             WHERE (lower(device_id) = lower(?1) OR lower(device_name) = lower(?1)) \
-             AND revoked_at IS NULL",
+             WHERE lower(device_id) = lower(?1) AND revoked_at IS NULL",
             name_or_id,
         )
+        .or_else(|| {
+            self.only_string(
+                "SELECT device_id FROM devices \
+                 WHERE lower(device_name) = lower(?1) AND revoked_at IS NULL",
+                name_or_id,
+            )
+        })
         .map(DeviceId)
     }
 }

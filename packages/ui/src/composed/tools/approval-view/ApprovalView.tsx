@@ -179,10 +179,14 @@ function ApprovalValues({
   );
 }
 
-/** Whether the row's name or one of its text values holds hidden characters. */
+/**
+ * Whether the row's name or one of its text values holds hidden characters.
+ * An exact name shows its hidden characters written out, as `\u{200B}`.
+ */
 function rowHoldsHiddenCharacters(row: ApprovalValueRow): boolean {
   return (
     shownText(row.label, true) !== row.label ||
+    (row.label_is_exact_name && row.label.includes("\\u{")) ||
     row.values.some(
       (value) =>
         value.value_kind === "text" &&
@@ -208,28 +212,62 @@ function shownText(text: string, inName: boolean): string {
     .join("");
 }
 
-/** Letters of the joining scripts, and emoji, as the server's list. */
-const JOINING_RANGES: readonly (readonly [number, number])[] = [
+/** Arabic, Persian, Syriac and the Indic scripts, as the server's list. */
+const JOINING_SCRIPT_RANGES: readonly (readonly [number, number])[] = [
   [0x0600, 0x074f],
   [0x0750, 0x077f],
   [0x08a0, 0x08ff],
   [0xfb50, 0xfdff],
   [0xfe70, 0xfefc],
   [0x0900, 0x0dff],
+];
+
+/** Emoji, their symbols, skin tones and the emoji presentation selector. */
+const EMOJI_RANGES: readonly (readonly [number, number])[] = [
   [0x2600, 0x27bf],
   [0xfe0f, 0xfe0f],
   [0x1f000, 0x1faff],
 ];
 
-function isOrdinaryJoiner(codes: readonly number[], index: number): boolean {
-  const joins = (code: number | undefined) =>
-    code !== undefined &&
-    JOINING_RANGES.some(([first, last]) => code >= first && code <= last);
+/** The viramas of the Indic scripts, Devanagari to Sinhala. */
+const VIRAMAS = new Set([
+  0x094d, 0x09cd, 0x0a4d, 0x0acd, 0x0b4d, 0x0bcd, 0x0c4d, 0x0ccd, 0x0d4d,
+  0x0dca,
+]);
+
+const inRanges = (
+  code: number,
+  ranges: readonly (readonly [number, number])[],
+) => ranges.some(([first, last]) => code >= first && code <= last);
+
+/** A letter, vowel sign or virama of a joining script; not a digit. */
+function isJoiningLetter(code: number): boolean {
   return (
-    (codes[index] === 0x200c || codes[index] === 0x200d) &&
-    index > 0 &&
-    joins(codes[index - 1]) &&
-    joins(codes[index + 1])
+    inRanges(code, JOINING_SCRIPT_RANGES) &&
+    (/\p{Alphabetic}/u.test(String.fromCodePoint(code)) || VIRAMAS.has(code))
+  );
+}
+
+/** A part of an emoji; not a digit, such as a circled one. */
+function isEmojiPart(code: number): boolean {
+  return (
+    inRanges(code, EMOJI_RANGES) && !/\p{N}/u.test(String.fromCodePoint(code))
+  );
+}
+
+/**
+ * A joiner or non-joiner between two letters of a joining script, or two
+ * parts of an emoji, as the server's `is_ordinary_joiner`. Next to anything
+ * else it is hidden: one warning too many beats one too few.
+ */
+function isOrdinaryJoiner(codes: readonly number[], index: number): boolean {
+  const before = codes[index - 1];
+  const after = codes[index + 1];
+  if (codes[index] !== 0x200c && codes[index] !== 0x200d) return false;
+  if (before === undefined || after === undefined) return false;
+  return (
+    (isJoiningLetter(before) && isJoiningLetter(after)) ||
+    (isEmojiPart(before) && isEmojiPart(after))
   );
 }
 

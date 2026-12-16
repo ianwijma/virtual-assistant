@@ -72,4 +72,24 @@ describe("ApprovalView", () => {
     // Ordinary joiners stay, without a warning.
     expect(html).toContain("می‌روم 👩‍💻");
   });
+
+  it("warns of a joiner between digits or beside a space", () => {
+    for (const name of ["Tablet ١‌٢", "Tablet 1‍2", "Tablet ‌12", "می‌👩"]) {
+      const html = renderToStaticMarkup(
+        <ApprovalView
+          assistantName="Juno"
+          description="Send a notification."
+          toolName="notifications.send"
+          rows={[
+            {
+              label: "Device",
+              label_is_exact_name: false,
+              values: [text(name)],
+            },
+          ]}
+        />,
+      );
+      expect(html.match(/data-hidden-characters/g)).toHaveLength(1);
+    }
+  });
 });
