@@ -12,13 +12,14 @@ impl DeviceStore {
     /// Keep a delivered or changed notification, replacing the one held. Only
     /// while a sign-in is kept: the check and the write are one statement under
     /// one lock, so a sign-out cannot fall between them. Without a sign-in
-    /// nothing is written.
+    /// nothing is written. Returns whether it was written.
     pub fn keep_delivered_notification(
         &self,
         notification: &Notification,
-    ) -> Result<(), PortError> {
+    ) -> Result<bool, PortError> {
         let notification_json = serde_json::to_string(notification).map_err(json_error)?;
-        self.lock()?
+        let written = self
+            .lock()?
             .execute(
                 "INSERT INTO delivered_notifications \
                  (notification_id, arrived_at_ms, notification_json) \
@@ -33,7 +34,7 @@ impl DeviceStore {
                 ],
             )
             .map_err(port_error)?;
-        Ok(())
+        Ok(written > 0)
     }
 
     /// Drop a notification the server removed.

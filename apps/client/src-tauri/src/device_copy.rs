@@ -361,20 +361,22 @@ impl DeviceCopy {
         // The page still gets the live message; a failed write only means the
         // copy lacks it until the next change.
         let _ = if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
-            // Kept: the server may count the delivery as done. Unconfirmed, it
-            // comes again at the next connection, and the store keeps it once.
+            // Written: the server may count the delivery as done. Not written
+            // (an error, or the sign-in was forgotten), it stays unconfirmed
+            // and comes again at the next connection; the store keeps it once.
             // On Android the voice bridge confirms instead, once the system
             // notification is posted.
             let kept = self
                 .store
                 .keep_delivered_notification(&delivered.notification);
-            if kept.is_ok() && cfg!(not(target_os = "android")) {
+            if matches!(kept, Ok(true)) && cfg!(not(target_os = "android")) {
                 self.confirm_received(delivered.delivery_id);
             }
-            kept
+            kept.map(drop)
         } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
             self.store
                 .keep_delivered_notification(&changed.notification)
+                .map(drop)
         } else if let Some(Ok(removed)) = envelope.decode::<NotificationRemoved>() {
             self.store
                 .remove_delivered_notification(&removed.notification_id)
@@ -1621,6 +1623,7 @@ mod tests {
         };
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n1", "first"),
+            delivery_id: DeliveryId("d1".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));
@@ -1629,6 +1632,7 @@ mod tests {
         }));
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n2", "gone"),
+            delivery_id: DeliveryId("d2".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));
@@ -1670,6 +1674,7 @@ mod tests {
                 waiting_for_source: false,
                 timer_ring: None,
             },
+            delivery_id: DeliveryId("d-late".to_owned()),
             arrival: Arrival::Silent,
             owner_only: false,
         }));

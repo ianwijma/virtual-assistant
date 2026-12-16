@@ -76,13 +76,12 @@ impl SqliteNotificationStore {
             for held in &records.held {
                 transaction.execute(
                     "INSERT INTO notification_deliveries \
-                     (notification_id, device_id, delivery_state, arrival, delivery_id) \
-                     VALUES (?1, ?2, 'held', ?3, ?4)",
+                     (notification_id, device_id, delivery_state, arrival) \
+                     VALUES (?1, ?2, 'held', ?3)",
                     params![
                         held.notification_id.0,
                         held.device.0,
-                        enum_text(&held.arrival),
-                        held.delivery_id.as_ref().map(|id| &id.0)
+                        enum_text(&held.arrival)
                     ],
                 )?;
             }
@@ -356,7 +355,7 @@ fn devices_of(connection: &Connection, id: &str) -> rusqlite::Result<Vec<DeviceI
 
 fn load_held(connection: &Connection) -> rusqlite::Result<Vec<DeliveryRecord>> {
     let mut statement = connection.prepare(
-        "SELECT notification_id, device_id, arrival, delivery_id FROM notification_deliveries \
+        "SELECT notification_id, device_id, arrival FROM notification_deliveries \
          WHERE delivery_state = 'held' ORDER BY rowid",
     )?;
     let mut held = Vec::new();
@@ -366,7 +365,8 @@ fn load_held(connection: &Connection) -> rusqlite::Result<Vec<DeliveryRecord>> {
             notification_id: NotificationId(row.get(0)?),
             device: DeviceId(row.get(1)?),
             arrival: parse_enum(&row.get::<_, String>(2)?, 2)?,
-            delivery_id: row.get::<_, Option<String>>(3)?.map(DeliveryId),
+            // A held delivery was never sent: it has no delivery id yet.
+            delivery_id: None,
         });
     }
     Ok(held)

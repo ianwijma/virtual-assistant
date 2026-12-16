@@ -27,14 +27,18 @@ export function createShownDeliveries(
   let shown = read(storage);
   return {
     firstTime(deliveryId) {
-      if (shown.includes(deliveryId)) return false;
-      shown = [...shown, deliveryId].slice(-MAX_SHOWN_DELIVERIES);
+      const first = !shown.includes(deliveryId);
+      // A delivery sent again moves to the newest, so it stays remembered
+      // while the server may still send it.
+      shown = [...shown.filter((id) => id !== deliveryId), deliveryId].slice(
+        -MAX_SHOWN_DELIVERIES,
+      );
       try {
         storage?.setItem(STORAGE_KEY, JSON.stringify(shown));
       } catch {
         // Full or refused: remembered until the app closes.
       }
-      return true;
+      return first;
     },
   };
 }

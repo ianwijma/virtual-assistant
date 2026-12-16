@@ -151,6 +151,10 @@ struct Delivery {
     arrival: Arrival,
     /// Set once it was sent: a resend keeps it, so the device knows it.
     delivery_id: Option<DeliveryId>,
+    /// A sent delivery that quiet hours or a snooze hold back while its device
+    /// is connected: sent again once they end. Not kept across a restart: on
+    /// connect every unconfirmed delivery is looked at again.
+    waiting: bool,
 }
 
 impl Delivery {
@@ -160,6 +164,7 @@ impl Delivery {
             device,
             arrival,
             delivery_id: None,
+            waiting: false,
         }
     }
 
@@ -169,7 +174,13 @@ impl Delivery {
             device: record.device,
             arrival: record.arrival,
             delivery_id: record.delivery_id,
+            waiting: false,
         }
+    }
+
+    /// Whether it delivers the same notification to the same device.
+    fn same_target(&self, other: &Delivery) -> bool {
+        self.device == other.device && self.notification_id == other.notification_id
     }
 
     fn record(&self) -> DeliveryRecord {
@@ -212,9 +223,11 @@ pub struct NotificationHub {
     notifications: BTreeMap<NotificationId, Stored>,
     connected: BTreeSet<DeviceId>,
     queues: BTreeMap<DeviceId, Vec<Queued>>,
+    /// Deliveries never sent that wait for quiet hours or a snooze to end.
     held: Vec<Delivery>,
     /// Deliveries sent and not yet confirmed by their device, the first sent
-    /// first. Each has its delivery id.
+    /// first, at most one per notification and device. Each has its delivery
+    /// id. One that quiet hours or a snooze hold back stays here, in its place.
     unconfirmed: Vec<Delivery>,
     rules: Vec<RoutingRule>,
     person_quiet: BTreeMap<PersonId, WeeklySchedule>,
@@ -222,6 +235,10 @@ pub struct NotificationHub {
     morning_minutes: BTreeMap<PersonId, u16>,
     latest_now: Timestamp,
 }
+
+/// The most deliveries kept unconfirmed for one device: half the 256 a device
+/// remembers having shown.
+const MAX_UNCONFIRMED_PER_DEVICE: usize = 128;
 
 /// The morning time of a person who has not set one: 08:00.
 pub const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
@@ -437,26 +454,28 @@ impl NotificationHub {
     /// notification is not. A resend that waits for quiet hours to end counts
     /// too. Returns whether anything changed, so the caller saves only then.
     pub fn confirm(&mut self, device: &DeviceId, ids: &[DeliveryId]) -> bool {
-        let confirmed = |delivery: &Delivery| {
-            &delivery.device == device
-                && delivery
+        let before = self.unconfirmed.len();
+        self.unconfirmed.retain(|delivery| {
+            &delivery.device != device
+                || !delivery
                     .delivery_id
                     .as_ref()
                     .is_some_and(|delivery_id| ids.contains(delivery_id))
-        };
-        let before = self.unconfirmed.len() + self.held.len();
-        self.unconfirmed.retain(|delivery| !confirmed(delivery));
-        self.held.retain(|delivery| !confirmed(delivery));
-        before != self.unconfirmed.len() + self.held.len()
+        });
+        before != self.unconfirmed.len()
     }
 
-    /// A device was revoked for good: nothing waits for it any more.
+    /// A device was revoked for good: nothing waits for it any more, and a
+    /// later change of a notification it had no longer queues for it.
     pub fn forget_device(&mut self, device: &DeviceId) {
         self.connected.remove(device);
         self.queues.remove(device);
         self.held.retain(|delivery| &delivery.device != device);
         self.unconfirmed
             .retain(|delivery| &delivery.device != device);
+        for stored in self.notifications.values_mut() {
+            stored.delivered_to.remove(device);
+        }
     }
 
     /// Delete a notification whatever its section, and tell the devices it
@@ -721,6 +740,17 @@ impl NotificationHub {
                 self.deliver(delivery, now, at, &mut out);
             }
         }
+        // Sent before and held back on a connected device: sent again first,
+        // in the order they were first sent, then what was never sent.
+        let waiting: Vec<Delivery> = self
+            .unconfirmed
+            .iter()
+            .filter(|delivery| delivery.waiting && self.connected.contains(&delivery.device))
+            .cloned()
+            .collect();
+        for delivery in waiting {
+            self.deliver(delivery, now, at, &mut out);
+        }
         for delivery in std::mem::take(&mut self.held) {
             self.deliver(delivery, now, at, &mut out);
         }
@@ -743,12 +773,14 @@ impl NotificationHub {
         let mut out = Vec::new();
         // Sent before, perhaps lost with the old socket. Sent again as it is
         // now: one that was settled or deleted meanwhile is dropped. Each
-        // keeps its delivery id, also when it waits for quiet hours to end.
-        let (resend, others): (Vec<Delivery>, Vec<Delivery>) =
-            std::mem::take(&mut self.unconfirmed)
-                .into_iter()
-                .partition(|delivery| &delivery.device == device);
-        self.unconfirmed = others;
+        // keeps its delivery id and its place, also when it waits for quiet
+        // hours to end.
+        let resend: Vec<Delivery> = self
+            .unconfirmed
+            .iter()
+            .filter(|delivery| &delivery.device == device)
+            .cloned()
+            .collect();
         for delivery in resend {
             self.deliver(delivery, now, at, &mut out);
         }
@@ -897,10 +929,11 @@ impl NotificationHub {
         if let Some(stored) = self.notifications.get_mut(id) {
             change(&mut stored.notification);
             // A settled one is never sent again: no delivery of it waits for
-            // a confirmation.
+            // a confirmation or for quiet hours to end.
             if stored.notification.section == Section::Settled {
                 self.unconfirmed
                     .retain(|unconfirmed| &unconfirmed.notification_id != id);
+                self.held.retain(|held| &held.notification_id != id);
             }
         }
     }
@@ -948,7 +981,9 @@ impl NotificationHub {
     ///
     /// The message is built from the notification as it is now. A delivery for
     /// a notification that is gone or settled is dropped, one for a snoozed
-    /// notification or in quiet hours is held.
+    /// notification or in quiet hours is held. A new delivery replaces an
+    /// older unconfirmed one of the same notification to the same device: the
+    /// newest ring wins, and the device gets only that one.
     fn deliver(
         &mut self,
         mut delivery: Delivery,
@@ -956,31 +991,53 @@ impl NotificationHub {
         at: LocalTime,
         out: &mut Vec<Outgoing>,
     ) {
+        let sendable = self
+            .notifications
+            .get(&delivery.notification_id)
+            .is_some_and(|stored| {
+                stored.notification.section != Section::Settled
+                    && self
+                        .copy_for(&stored.notification, &delivery.device)
+                        .is_some()
+            });
+        if !sendable {
+            if let Some(delivery_id) = &delivery.delivery_id {
+                self.unconfirmed
+                    .retain(|unconfirmed| unconfirmed.delivery_id.as_ref() != Some(delivery_id));
+            }
+            return;
+        }
+        if delivery.delivery_id.is_none() {
+            self.unconfirmed
+                .retain(|unconfirmed| !unconfirmed.same_target(&delivery));
+        }
         let Some(stored) = self.notifications.get(&delivery.notification_id) else {
             return;
         };
         let notification = &stored.notification;
-        if notification.section == Section::Settled
-            || self.copy_for(notification, &delivery.device).is_none()
-        {
-            return;
-        }
         let snoozed = notification.snoozed_until.is_some_and(|until| until > now);
         // A timer or alarm always rings, quiet hours or not (design: server/timers.md).
         let quiet =
             notification.kind != NotificationKind::Timer && self.hold_back(&delivery.device, at);
         if snoozed || quiet {
-            self.held.push(delivery);
+            if delivery.delivery_id.is_some() {
+                // Sent before: it waits among the unconfirmed, in its place,
+                // with its delivery id.
+                delivery.waiting = true;
+                self.keep_unconfirmed(delivery);
+            } else {
+                self.held.push(delivery);
+            }
             return;
         }
+        delivery.waiting = false;
         if self.connected.contains(&delivery.device) {
             // Only a delivery that is really sent counts as delivered.
             if let Some(stored) = self.notifications.get_mut(&delivery.notification_id) {
                 stored.delivered_to.insert(delivery.device.clone());
             }
-            // A first send gets its delivery id; a resend keeps it. A newer
-            // delivery of the same notification replaces an older unconfirmed
-            // one. Done only once the device confirms it.
+            // A first send gets its delivery id; a resend keeps it. Done only
+            // once the device confirms it.
             if delivery.delivery_id.is_none() {
                 delivery.delivery_id = Some(DeliveryId((self.next_id)()));
             }
@@ -1006,14 +1063,39 @@ impl NotificationHub {
         }
     }
 
-    /// Keep a sent delivery until it is confirmed. It replaces an older
-    /// unconfirmed delivery of the same notification to the same device.
+    /// Keep a sent delivery until it is confirmed. A resend keeps its place in
+    /// the send order; a new delivery goes last and replaces an older one of
+    /// the same notification to the same device.
     fn keep_unconfirmed(&mut self, delivery: Delivery) {
-        self.unconfirmed.retain(|unconfirmed| {
-            unconfirmed.device != delivery.device
-                || unconfirmed.notification_id != delivery.notification_id
-        });
+        if let Some(kept) = self
+            .unconfirmed
+            .iter_mut()
+            .find(|unconfirmed| unconfirmed.delivery_id == delivery.delivery_id)
+        {
+            *kept = delivery;
+            return;
+        }
+        self.unconfirmed
+            .retain(|unconfirmed| !unconfirmed.same_target(&delivery));
+        // A device remembers the latest 256 deliveries it showed. Keeping at
+        // most half that many unconfirmed per device means a resend is always
+        // still remembered there, so a long replay never alerts twice. The
+        // oldest beyond that is no longer sent again; it stays in the list.
+        let device = delivery.device.clone();
         self.unconfirmed.push(delivery);
+        let mut over = self
+            .unconfirmed
+            .iter()
+            .filter(|unconfirmed| unconfirmed.device == device)
+            .count()
+            .saturating_sub(MAX_UNCONFIRMED_PER_DEVICE);
+        self.unconfirmed.retain(|unconfirmed| {
+            if over > 0 && unconfirmed.device == device {
+                over -= 1;
+                return false;
+            }
+            true
+        });
     }
 
     fn delivered_message(&self, delivery: &Delivery) -> Option<OutgoingMessage> {
@@ -1513,6 +1595,68 @@ mod tests {
             hub.device_connected(&phone, Timestamp(1001), monday)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn an_old_ring_held_by_a_snooze_never_replaces_the_new_ring() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let phone = device("ian-phone");
+        let delivery_ids = |out: &[Outgoing]| -> Vec<DeliveryId> {
+            out.iter()
+                .filter_map(|o| match &o.message {
+                    OutgoingMessage::Delivered(delivered) if o.device == phone => {
+                        Some(delivered.delivery_id.clone())
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut ring = new_notification(ian(), "alarm");
+        ring.kind = NotificationKind::Timer;
+        let (id, out) = hub.post(ring, Timestamp(1), monday);
+        let first = delivery_ids(&out);
+        hub.act(
+            &phone,
+            Some(&person("ian")),
+            &id,
+            NotificationAction::Snooze {
+                until: Some(Timestamp(1000)),
+            },
+            Timestamp(2),
+            &calendar(),
+        )
+        .unwrap();
+        // The receipt was lost; the phone comes back during the snooze, so the
+        // first ring waits for the snooze to end.
+        hub.device_disconnected(&phone);
+        assert!(delivery_ids(&hub.device_connected(&phone, Timestamp(3), monday)).is_empty());
+
+        // The snooze ends: only the new ring is sent, and only it is kept.
+        let second = delivery_ids(&hub.tick(Timestamp(1000), monday));
+        assert_eq!(second.len(), 1);
+        assert_ne!(second, first);
+        hub.device_disconnected(&phone);
+        let again = delivery_ids(&hub.device_connected(&phone, Timestamp(1001), monday));
+        assert_eq!(again, second);
+
+        // Offline through the end of the next snooze: on connect, only the newest.
+        hub.act(
+            &phone,
+            Some(&person("ian")),
+            &id,
+            NotificationAction::Snooze {
+                until: Some(Timestamp(2000)),
+            },
+            Timestamp(1002),
+            &calendar(),
+        )
+        .unwrap();
+        hub.device_disconnected(&phone);
+        hub.tick(Timestamp(2000), monday);
+        let third = delivery_ids(&hub.device_connected(&phone, Timestamp(2001), monday));
+        assert_eq!(third.len(), 1);
+        assert_ne!(third, second);
     }
 
     #[test]

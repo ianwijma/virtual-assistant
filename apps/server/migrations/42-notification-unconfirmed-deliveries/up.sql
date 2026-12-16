@@ -1,6 +1,7 @@
 -- Deliveries the server sent and the device has not confirmed yet. Each is
 -- sent again when its device connects, in the order it was first sent, until
--- the device confirms it.
+-- the device confirms it. One that waits for quiet hours or a snooze to end
+-- stays here, with its delivery id.
 
 CREATE TABLE notification_unconfirmed_deliveries (
     notification_id TEXT NOT NULL REFERENCES notifications (notification_id) ON DELETE CASCADE,
@@ -12,7 +13,3 @@ CREATE TABLE notification_unconfirmed_deliveries (
     delivery_id TEXT NOT NULL,
     PRIMARY KEY (notification_id, device_id)
 );
-
--- A held delivery that was sent before (a resend that waits for quiet hours to
--- end) keeps its delivery id. Empty for one never sent.
-ALTER TABLE notification_deliveries ADD COLUMN delivery_id TEXT;

@@ -57,7 +57,7 @@ pub struct DeliveryRecord {
     /// How it is to arrive.
     pub arrival: Arrival,
     /// The delivery, once it was sent: sent again, it keeps this. None for
-    /// one never sent.
+    /// one never sent, which is every held one.
     pub delivery_id: Option<DeliveryId>,
 }
 
