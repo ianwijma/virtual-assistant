@@ -318,6 +318,21 @@ every kind and source (decision 1717).
   delivery as they hold any. Held that way it stays among the
   unconfirmed, in its place and with its delivery id, so a late receipt
   from the old connection still clears it and the send order is kept.
+- **Reading: what is not confirmed on a live connection is sent again
+  there too,** so a device that could not store it, such as a desktop
+  whose disk was full, gets it again without reconnecting. It is sent
+  again with the same delivery id, in the order first sent, a minute
+  after it was sent, then each time after twice as long, at most an
+  hour apart. After six such tries, about two hours, it is let go, so a
+  message a device can never confirm never holds a place for good.
+  Sending it again on a new connection does not count as a try. See the
+  open questions.
+- **An urgent ring goes first.** The ring of a timer or an alarm, and a
+  reminder of the server, goes before older ordinary deliveries: at once
+  on a live connection, also past a full queue, and first when the
+  device connects. The limit below does not hold it back; the 256 a
+  device remembers leave room for it. Its change or removal, such as an
+  alarm stopped on another device, follows it the same way.
 - **A change never alerts,** also when it is sent again. The phone
   updates a system notification that is still posted, on the silent
   channel, and posts none that is not.
@@ -326,7 +341,8 @@ every kind and source (decision 1717).
   further message waits in the device's queue, in order, and goes out as
   the device confirms: a long catch-up is sent in parts. Nothing leaves
   the unconfirmed except by a receipt, a newer state of the same
-  notification, settling it (its deliveries only) or a revoked device, so
+  notification, settling it (its deliveries only), a revoked device or
+  the last try on a live connection, so
   a socket that drops in the middle of a catch-up loses nothing, also no
   removal. Every delivery the server may send again is still remembered
   on the device, and a catch-up never alerts twice. While something
@@ -414,3 +430,14 @@ row, and never changes the `notifications` table.
   same way.
   Suggested answer: keep it so. The person chose not to be alerted, and
   the list still holds the notification.
+- Reading: a message a device does not confirm on a live connection is
+  sent again there a minute after it was sent, then each time after
+  twice as long, at most an hour apart (from the final review of the
+  notification pull requests). Suggested answer: keep these times.
+- Reading: after six such tries, about two hours, the message is let go,
+  so one a device can never confirm does not hold one of its 128 places
+  for good; the device then never gets it. A try on a new connection does
+  not count. Suggested answer: keep it so.
+- Reading: an urgent ring, which goes first and past the limit of 128, is
+  the ring of a timer or an alarm and a reminder of the server; an
+  approval or a spoken announcement is not. Suggested answer: keep it so.

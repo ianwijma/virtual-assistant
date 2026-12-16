@@ -514,16 +514,23 @@ impl NotificationService {
     }
 
     /// Move an item to settled with `outcome_text` as its answer, or delete it
-    /// when `remove` is set. An item that is gone or already settled is left alone.
-    pub fn settle_item(&self, id: &NotificationId, outcome_text: &str, remove: bool) {
+    /// when `remove` is set. An item that is gone or already settled is left
+    /// alone. Returns the error of the save, so the caller keeps its owed
+    /// step until the settled state is stored; a retry saves again.
+    pub fn settle_item(
+        &self,
+        id: &NotificationId,
+        outcome_text: &str,
+        remove: bool,
+    ) -> Result<(), PortError> {
         let now = self.clock.now();
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let Some(item) = hub.notification(id) else {
-            return;
+            return self.save_checked(&hub);
         };
         if item.section == Section::Settled {
-            return;
+            return self.save_checked(&hub);
         }
         // The owner may always act on their own item.
         let owner = match &item.owner {
@@ -547,24 +554,33 @@ impl NotificationService {
         ) {
             Ok(out) => {
                 let sends = self.envelopes(out);
-                self.save(&hub);
+                let saved = self.save_checked(&hub);
                 drop(hub);
+                // Sent also when the save failed: the devices may show the
+                // settled state, and the retry stores it.
                 self.send_envelopes(sends);
+                saved
             }
-            Err(error) => tracing::warn!("cannot settle an approval item: {error}"),
+            Err(error) => {
+                tracing::warn!("cannot settle an approval item: {error}");
+                Ok(())
+            }
         }
     }
 
     /// Delete a notification, whatever its section and owner, and tell the
-    /// devices. One that is already gone is left alone.
-    pub fn remove_notification(&self, id: &NotificationId) {
+    /// devices. One that is already gone is left alone. Returns the error of
+    /// the save, so the caller keeps its owed removal until it is stored; a
+    /// retry saves again.
+    pub fn remove_notification(&self, id: &NotificationId) -> Result<(), PortError> {
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let out = hub.remove_notification(id);
         let sends = self.envelopes(out);
-        self.save(&hub);
+        let saved = self.save_checked(&hub);
         drop(hub);
         self.send_envelopes(sends);
+        saved
     }
 
     /// The ids of the notifications that `wanted` picks, in any section.

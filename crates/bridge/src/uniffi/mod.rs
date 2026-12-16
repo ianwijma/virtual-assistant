@@ -1175,8 +1175,8 @@ mod tests {
     #[test]
     fn a_held_removal_replaces_the_held_delivery_of_its_notification() {
         let hub = Hub::default();
-        hub.server_text(&delivered_text("n1"));
-        hub.server_text(&delivered_text("n2"));
+        hub.server_text(&delivered_text("n1"), true);
+        hub.server_text(&delivered_text("n2"), true);
         let removed = NotificationRemoved {
             notification_id: NotificationId("n1".into()),
             delivery_id: DeliveryId("r-n1".into()),
@@ -1186,6 +1186,7 @@ mod tests {
                 .unwrap()
                 .to_json()
                 .unwrap(),
+            true,
         );
         // Settled on another device: taken down as a removal (decision 1719).
         let Some(Ok(delivered)) = Envelope::from_json(&delivered_text("n2"))
@@ -1205,6 +1206,7 @@ mod tests {
                 .unwrap()
                 .to_json()
                 .unwrap(),
+            true,
         );
         let (listener, shown, _, _) = fake_listener();
         hub.listen(listener);

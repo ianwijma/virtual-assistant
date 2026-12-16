@@ -852,7 +852,7 @@ async fn a_removal_lost_with_the_connection_arrives_after_a_restart() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
 
     // It is removed, then the connection drops before the device confirms.
-    server.state.notifications.remove_notification(&id);
+    server.state.notifications.remove_notification(&id).unwrap();
     let (removed, _) = admin.expect::<NotificationRemoved>().await;
     assert_eq!(removed.notification_id, id);
     drop(admin);

@@ -119,6 +119,15 @@ pub fn is_running_timer_item(notification: &Notification) -> bool {
 /// The source name of the item of a running timer.
 pub const RUNNING_TIMER_ITEM_SOURCE: &str = "timers";
 
+/// Whether a notification is an urgent ring: the ring of a timer or an alarm,
+/// or a reminder of the server. It goes before ordinary deliveries, and the
+/// limit of unconfirmed messages per device does not hold it back.
+fn is_urgent_ring(notification: &Notification) -> bool {
+    is_timer_ring(notification)
+        || (notification.kind == NotificationKind::Reminder
+            && notification.forwarded_from.is_none())
+}
+
 /// A notification that is about to be posted.
 #[derive(Clone, Debug)]
 pub struct NewNotification {
@@ -198,6 +207,13 @@ struct Unconfirmed {
     /// is connected: sent again once they end. Not kept across a restart: on
     /// connect every unconfirmed message is looked at again.
     waiting: bool,
+    /// How often it was sent again on a live connection because no receipt
+    /// came (the device may have failed to store it), and when it is sent
+    /// again next: none when it was not sent while this server runs. Not
+    /// kept across a restart: on connect every unconfirmed message is sent
+    /// again.
+    retries: u32,
+    retry_at: Option<Timestamp>,
 }
 
 impl Unconfirmed {
@@ -205,6 +221,8 @@ impl Unconfirmed {
         Self {
             sent,
             waiting: false,
+            retries: 0,
+            retry_at: None,
         }
     }
 
@@ -265,8 +283,21 @@ pub struct NotificationHub {
 
 /// The most deliveries sent to one device and not yet confirmed: half the 256
 /// a device remembers having shown. What comes after waits in the device's
-/// queue, and is sent as the device confirms.
+/// queue, and is sent as the device confirms. An urgent ring is not held back
+/// by it: the device's 256 leave room for those.
 const MAX_UNCONFIRMED_PER_DEVICE: usize = 128;
+
+/// How long a message sent on a live connection waits for its receipt before
+/// it is sent again: one minute, twice as long after each send, at most an
+/// hour.
+const RETRY_FIRST_MS: i64 = 60_000;
+const RETRY_LONGEST_MS: i64 = 60 * 60_000;
+
+/// How often an unconfirmed message is sent again on a live connection before
+/// it is let go, so one a device can never confirm does not hold a place for
+/// good: after about two hours. Sending it again on a new connection does not
+/// count, so a socket that keeps dropping loses nothing.
+const MAX_RETRIES: u32 = 6;
 
 /// The morning time of a person who has not set one: 08:00.
 pub const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
@@ -765,8 +796,29 @@ impl NotificationHub {
         for delivery in std::mem::take(&mut self.held) {
             self.deliver(delivery, now, at, &mut out);
         }
+        // Sent on a live connection and not confirmed in time, for example
+        // because the device could not store it: sent again with its delivery
+        // id, urgent rings first, each in the order first sent. One sent too
+        // often is let go, so it never holds a place for good.
+        self.unconfirmed.retain(|unconfirmed| {
+            unconfirmed.retries < MAX_RETRIES
+                || unconfirmed.retry_at.is_none_or(|retry_at| retry_at > now)
+        });
+        let mut due = Vec::new();
+        for unconfirmed in &mut self.unconfirmed {
+            let is_due = !unconfirmed.waiting
+                && unconfirmed.retry_at.is_some_and(|retry_at| retry_at <= now)
+                && self.connected.contains(&unconfirmed.sent.device);
+            if is_due {
+                unconfirmed.retries += 1;
+                due.push(unconfirmed.sent.clone());
+            }
+        }
+        for sent in self.urgent_first(due) {
+            self.resend(sent, now, at, &mut out);
+        }
         // Room may have come free without a receipt, for example when a
-        // notification was settled.
+        // notification was settled or a message was let go.
         let waiting: Vec<DeviceId> = self
             .queues
             .keys()
@@ -779,10 +831,10 @@ impl NotificationHub {
         out
     }
 
-    /// A device connected. Returns what was waiting for it: first the
-    /// deliveries it did not confirm, then its queue, as far as there is room
-    /// among the unconfirmed. The rest of the queue is sent as the device
-    /// confirms.
+    /// A device connected. Returns what was waiting for it: first the urgent
+    /// rings, then the deliveries it did not confirm, then its queue, as far
+    /// as there is room among the unconfirmed. The rest of the queue is sent
+    /// as the device confirms.
     ///
     /// A queued delivery that may not be sent yet (quiet hours, a snooze) goes
     /// back to being held.
@@ -805,16 +857,81 @@ impl NotificationHub {
             .filter(|unconfirmed| &unconfirmed.sent.device == device)
             .map(|unconfirmed| unconfirmed.sent.clone())
             .collect();
-        for sent in resend {
+        // An urgent ring goes before older ordinary deliveries, also one that
+        // waited in the queue.
+        let (urgent, ordinary): (Vec<_>, Vec<_>) = resend
+            .into_iter()
+            .partition(|sent| self.rings(&sent.notification_id));
+        for sent in urgent {
+            self.resend(sent, now, at, &mut out);
+        }
+        self.send_urgent_queued(device, now, at, &mut out);
+        for sent in ordinary {
             self.resend(sent, now, at, &mut out);
         }
         self.send_queue(device, now, at, &mut out);
         out
     }
 
+    /// Whether a notification is an urgent ring.
+    fn rings(&self, id: &NotificationId) -> bool {
+        self.notifications
+            .get(id)
+            .is_some_and(|stored| is_urgent_ring(&stored.notification))
+    }
+
+    /// Messages in their order, the urgent rings first.
+    fn urgent_first(&self, sent: Vec<UnconfirmedRecord>) -> Vec<UnconfirmedRecord> {
+        let (mut urgent, ordinary): (Vec<_>, Vec<_>) = sent
+            .into_iter()
+            .partition(|sent| self.rings(&sent.notification_id));
+        urgent.extend(ordinary);
+        urgent
+    }
+
+    /// Send the urgent rings, and their changes, that wait in a connected
+    /// device's queue, before the rest and whatever the room: the limit of
+    /// unconfirmed messages does not hold them back. The rest keeps its order.
+    fn send_urgent_queued(
+        &mut self,
+        device: &DeviceId,
+        now: Timestamp,
+        at: LocalTime,
+        out: &mut Vec<Outgoing>,
+    ) {
+        if !self.connected.contains(device) {
+            return;
+        }
+        let Some(queue) = self.queues.remove(device) else {
+            return;
+        };
+        let (urgent, rest): (Vec<Queued>, Vec<Queued>) = queue.into_iter().partition(|queued| {
+            matches!(queued, Queued::Delivered { .. } | Queued::Changed(_))
+                && self.rings(queued.notification_id())
+        });
+        if !rest.is_empty() {
+            self.queues.insert(device.clone(), rest);
+        }
+        for queued in urgent {
+            match queued {
+                Queued::Delivered {
+                    notification_id,
+                    arrival,
+                } => self.deliver(
+                    Delivery::new(notification_id, device.clone(), arrival),
+                    now,
+                    at,
+                    out,
+                ),
+                Queued::Changed(id) => self.emit_changed(&id, device, None, out),
+                Queued::Removed(_) | Queued::SourceAction(_) => {}
+            }
+        }
+    }
+
     /// Send what waits in a connected device's queue, in order, as long as
     /// there is room among its unconfirmed deliveries. What is left stays in
-    /// the queue, in its place, for the next receipt.
+    /// the queue, in its place, for the next receipt. Urgent rings go first.
     fn send_queue(
         &mut self,
         device: &DeviceId,
@@ -825,6 +942,7 @@ impl NotificationHub {
         if !self.connected.contains(device) {
             return;
         }
+        self.send_urgent_queued(device, now, at, out);
         // Taken out, so that what is sent now goes out and is not queued
         // behind itself.
         let mut queue = self.queues.remove(device).unwrap_or_default().into_iter();
@@ -851,7 +969,7 @@ impl NotificationHub {
                     out,
                 ),
                 Queued::Changed(id) => self.emit_changed(&id, device, None, out),
-                Queued::Removed(id) => self.emit_removed(&id, device, None, out),
+                Queued::Removed(id) => self.emit_removed(&id, device, None, false, out),
                 Queued::SourceAction(action) => {
                     sent_to_source.push(action.notification_id.clone());
                     out.push(Outgoing {
@@ -889,10 +1007,11 @@ impl NotificationHub {
     }
 
     /// Whether a message goes out to a device now. A resend has its place
-    /// among the unconfirmed already. A new message goes out only when
-    /// nothing waits before it and there is room; else it waits in the queue.
-    fn goes_out(&self, device: &DeviceId, resend: bool) -> bool {
-        if resend {
+    /// among the unconfirmed already, and an urgent ring goes before the rest
+    /// whatever the room. A new message goes out only when nothing waits
+    /// before it and there is room; else it waits in the queue.
+    fn goes_out(&self, device: &DeviceId, resend: bool, urgent: bool) -> bool {
+        if resend || urgent {
             self.connected.contains(device)
         } else {
             self.sends_now(device) && self.has_room(device)
@@ -1114,10 +1233,19 @@ impl NotificationHub {
             }
             return;
         }
-        if self.goes_out(&delivery.device, delivery.delivery_id.is_some()) {
+        let urgent = is_urgent_ring(notification);
+        if self.goes_out(&delivery.device, delivery.delivery_id.is_some(), urgent) {
             // Only a delivery that is really sent counts as delivered.
             if let Some(stored) = self.notifications.get_mut(&delivery.notification_id) {
                 stored.delivered_to.insert(delivery.device.clone());
+            }
+            // An urgent ring that passes the queue carries the latest state:
+            // what of it waits there is needless.
+            if urgent && let Some(queue) = self.queues.get_mut(&delivery.device) {
+                queue.retain(|queued| {
+                    !(matches!(queued, Queued::Delivered { .. } | Queued::Changed(_))
+                        && queued.notification_id() == &delivery.notification_id)
+                });
             }
             // A first send gets its delivery id; a resend keeps it. Done only
             // once the device confirms it.
@@ -1126,6 +1254,9 @@ impl NotificationHub {
             }
             self.keep_delivery_unconfirmed(&delivery, false);
             if let Some(message) = self.delivered_message(&delivery) {
+                if let Some(delivery_id) = &delivery.delivery_id {
+                    self.note_sent(delivery_id);
+                }
                 out.push(Outgoing {
                     device: delivery.device,
                     message,
@@ -1165,7 +1296,26 @@ impl NotificationHub {
                 },
             },
             waiting,
+            retries: 0,
+            retry_at: None,
         });
+    }
+
+    /// A kept message was sent to its device. With no receipt it is sent
+    /// again on the live connection, after a minute, then each time after
+    /// twice as long, at most an hour.
+    fn note_sent(&mut self, delivery_id: &DeliveryId) {
+        let now = self.latest_now;
+        if let Some(kept) = self
+            .unconfirmed
+            .iter_mut()
+            .find(|unconfirmed| &unconfirmed.sent.delivery_id == delivery_id)
+        {
+            let wait = RETRY_FIRST_MS
+                .saturating_mul(1_i64 << kept.retries.min(16))
+                .min(RETRY_LONGEST_MS);
+            kept.retry_at = Some(Timestamp(now.0.saturating_add(wait)));
+        }
     }
 
     /// Keep a sent message until it is confirmed. A resend keeps its place in
@@ -1174,19 +1324,25 @@ impl NotificationHub {
     /// state counts: a delivery is built from the state at sending and
     /// replaces an older delivery and a change; a change replaces an older
     /// change but not a delivery, which may still have to alert; a removal
-    /// replaces all of them. Nothing else leaves but a receipt, settling and
-    /// a revoked device: a device never has more than
-    /// [`MAX_UNCONFIRMED_PER_DEVICE`], because a new message waits in the
-    /// queue until there is room. So every delivery the server may send again
-    /// is still remembered on the device, and a long catch-up never alerts
-    /// twice.
+    /// replaces all of them. Nothing else leaves but a receipt, settling, a
+    /// revoked device and a message let go after [`MAX_RETRIES`]: a device
+    /// never has more than [`MAX_UNCONFIRMED_PER_DEVICE`] and its urgent
+    /// rings, because a new message waits in the queue until there is room.
+    /// So every delivery the server may send again is still remembered on the
+    /// device, and a long catch-up never alerts twice.
     fn keep_unconfirmed(&mut self, new: Unconfirmed) {
         if let Some(kept) = self
             .unconfirmed
             .iter_mut()
             .find(|unconfirmed| unconfirmed.sent.delivery_id == new.sent.delivery_id)
         {
-            *kept = new;
+            // It keeps its count of tries, so one that never comes through is
+            // let go in time.
+            *kept = Unconfirmed {
+                retries: kept.retries,
+                retry_at: kept.retry_at,
+                ..new
+            };
             return;
         }
         self.unconfirmed.retain(|older| {
@@ -1231,7 +1387,7 @@ impl NotificationHub {
             }
             UnconfirmedMessage::Removed => {
                 let (id, device) = (sent.notification_id, sent.device);
-                self.emit_removed(&id, &device, Some(sent.delivery_id), out);
+                self.emit_removed(&id, &device, Some(sent.delivery_id), false, out);
             }
         }
     }
@@ -1305,7 +1461,15 @@ impl NotificationHub {
             }
             return;
         };
-        if self.goes_out(device, resent.is_some()) {
+        // The change of an urgent ring, such as an alarm stopped on another
+        // device, follows its ring past the queue.
+        let urgent = is_urgent_ring(&notification);
+        if self.goes_out(device, resent.is_some(), urgent) {
+            if urgent && let Some(queue) = self.queues.get_mut(device) {
+                queue.retain(|queued| {
+                    !(matches!(queued, Queued::Changed(_)) && queued.notification_id() == id)
+                });
+            }
             let delivery_id = self.delivery_id_for(resent);
             self.keep_unconfirmed(Unconfirmed::new(UnconfirmedRecord {
                 notification_id: id.clone(),
@@ -1313,6 +1477,7 @@ impl NotificationHub {
                 delivery_id: delivery_id.clone(),
                 message: UnconfirmedMessage::Changed,
             }));
+            self.note_sent(&delivery_id);
             out.push(Outgoing {
                 device: device.clone(),
                 message: OutgoingMessage::Changed(NotificationChanged {
@@ -1338,6 +1503,7 @@ impl NotificationHub {
             return;
         };
         let targets = self.change_targets(stored);
+        let urgent = is_urgent_ring(&stored.notification);
         self.notifications.remove(id);
         self.held.retain(|held| &held.notification_id != id);
         // A removal replaces whatever of it a device has not confirmed, also a
@@ -1346,22 +1512,30 @@ impl NotificationHub {
         self.unconfirmed
             .retain(|unconfirmed| &unconfirmed.sent.notification_id != id);
         for device in targets {
-            self.emit_removed(id, &device, None, out);
+            self.emit_removed(id, &device, None, urgent, out);
         }
     }
 
     /// Removed for one device, kept until the device confirms it. `resent` is
     /// the delivery id of a removal sent before. Queued when the device is
     /// offline, or cannot take it yet, in place of what of the notification
-    /// waits for it.
+    /// waits for it. The removal of an urgent ring (`urgent`) follows its
+    /// ring past the queue.
     fn emit_removed(
         &mut self,
         id: &NotificationId,
         device: &DeviceId,
         resent: Option<DeliveryId>,
+        urgent: bool,
         out: &mut Vec<Outgoing>,
     ) {
-        if self.goes_out(device, resent.is_some()) {
+        if self.goes_out(device, resent.is_some(), urgent) {
+            if let Some(queue) = self.queues.get_mut(device) {
+                queue.retain(|queued| {
+                    !(matches!(queued, Queued::Delivered { .. } | Queued::Changed(_))
+                        && queued.notification_id() == id)
+                });
+            }
             let delivery_id = self.delivery_id_for(resent);
             self.keep_unconfirmed(Unconfirmed::new(UnconfirmedRecord {
                 notification_id: id.clone(),
@@ -1369,6 +1543,7 @@ impl NotificationHub {
                 delivery_id: delivery_id.clone(),
                 message: UnconfirmedMessage::Removed,
             }));
+            self.note_sent(&delivery_id);
             out.push(Outgoing {
                 device: device.clone(),
                 message: OutgoingMessage::Removed(NotificationRemoved {
@@ -1795,7 +1970,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_catch_up_sent_in_parts_loses_nothing_when_the_socket_drops() {
+    fn a_long_catch_up_sent_in_parts_loses_nothing_and_lets_a_ring_go_first() {
         let mut hub = hub();
         let monday = at(Weekday::Monday, 12);
         let phone = device("ian-phone");
@@ -1806,7 +1981,7 @@ mod tests {
         // Offline: more deliveries than may be unconfirmed at once, and a removal.
         hub.device_disconnected(&phone);
         let count = MAX_UNCONFIRMED_PER_DEVICE + 5;
-        let posted: BTreeSet<NotificationId> = (0..count)
+        let mut posted: BTreeSet<NotificationId> = (0..count)
             .map(|_| {
                 hub.post(new_notification(ian(), "email"), Timestamp(2), monday)
                     .0
@@ -1834,12 +2009,27 @@ mod tests {
         // The first part is sent, and the socket drops before any receipt.
         let part = sent(&hub.device_connected(&phone, Timestamp(3), monday));
         assert_eq!(part.len(), MAX_UNCONFIRMED_PER_DEVICE);
+
+        // An alarm rings at once, past the full window and the queue.
+        let mut alarm = new_notification(ian(), "alarm");
+        alarm.kind = NotificationKind::Timer;
+        let (ring, out) = hub.post(alarm, Timestamp(3), monday);
+        let rang = sent(&out);
+        assert_eq!(rang.len(), 1);
+        assert_eq!(rang[0].0, ring);
+
+        // No receipt on the live connection (the phone could not store
+        // them): sent again a minute later, the ring first, with the same ids.
+        let again = sent(&hub.tick(Timestamp(3 + RETRY_FIRST_MS), monday));
+        assert_eq!(again[..1], rang[..]);
+        assert_eq!(again[1..], part[..]);
         hub.device_disconnected(&phone);
 
-        // On the next connection the same part comes again; the rest follows
-        // as the phone confirms.
-        let mut out = hub.device_connected(&phone, Timestamp(4), monday);
-        assert_eq!(sent(&out), part);
+        // On the next connection the same part comes again, after the ring;
+        // the rest follows as the phone confirms.
+        let mut out = hub.device_connected(&phone, Timestamp(4 + RETRY_FIRST_MS), monday);
+        assert_eq!(sent(&out)[1..], part[..]);
+        posted.insert(ring);
         let mut arrived = BTreeSet::new();
         let mut removed = false;
         while !out.is_empty() {

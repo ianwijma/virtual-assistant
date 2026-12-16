@@ -180,8 +180,10 @@ impl EmailService {
     /// and are still noted to remove: also those a restart or an error left.
     pub(super) fn remove_notifications(&self) -> Result<(), PortError> {
         for id in self.store.pending_notification_removals()? {
+            // Noted as done only once the removal is stored with the
+            // notifications: a failed save leaves it noted for the next pass.
             self.notifications
-                .remove_notification(&NotificationId(id.clone()));
+                .remove_notification(&NotificationId(id.clone()))?;
             self.store.notification_removed(&id)?;
         }
         Ok(())
