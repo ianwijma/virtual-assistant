@@ -3,7 +3,7 @@
 The shared components and how they behave. Part of
 [the visual design](README.md).
 
-Status: the core components, the 37 composed components and the four
+Status: the core components, the 38 composed components and the four
 cards of the A2UI catalog (email, note, feedback preview and media
 player), with their small points, are approved by the owner. They are
 drawn in
@@ -228,7 +228,7 @@ drawn in
 
 ## The composed components
 
-What is decided about each of the 37 composed components and the four
+What is decided about each of the 38 composed components and the four
 cards of the A2UI catalog. The general
 rules above hold for all of them. Each is drawn on its page in
 [the component library](components/README.md).
@@ -445,6 +445,28 @@ rules above hold for all of them. Each is drawn on its page in
   dimmed.**
 - **A notification card is 340 wide and 72 high,** 68 when compact, 8
   apart. The edges of the deck are 12 apart.
+
+### Approval view
+
+Drawn on [the approval view page](components/composed/approval-view.html).
+
+- **An approval for a tool without a read-back of its own shows label and
+  value rows** (decision 1644). This is "A" of the approval view board,
+  chosen on 16 December 2026. See
+  [approvals](../technical/server/approvals.md).
+- **The tool's description is the heading.** Under it the values sit on
+  one plain block, the ground of a control with a hairline, one row each
+  with a rule between the rows.
+- **Each row has the value's name as a small label above it,** in capitals
+  in the quiet colour, and the value in the body type. Every value has the
+  same weight.
+- **A long value is cut after four lines,** with "Show more" under it in
+  the accent.
+- **The tool's technical name is small under the block,** in the code
+  type, then Approve (primary) and Deny side by side, each half the width.
+- **An approval whose tool reads the call back itself keeps its own
+  look.** In the desktop launcher the view fills the read view of the
+  approval.
 
 ### Notification list
 

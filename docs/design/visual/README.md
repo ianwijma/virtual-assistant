@@ -4,7 +4,7 @@ How the system looks and feels. The vision and principles are in
 [the overarching design](../README.md).
 
 Status: agreed for the first release, apart from the character, which
-has a thread of its own. The core components, the 37 composed
+has a thread of its own. The core components, the 38 composed
 components and the four cards of the A2UI catalog are approved. The mockups of each client are drawn from them
 and agreed. The screens (level 3 of the component library) have begun with the lists and timers areas. The Overview, the Timeline, and the assistant, call, stage and chat screens are approved; the other screens are still to come.
 
@@ -189,7 +189,7 @@ everywhere is written in the file of its subject, such as
    written as [tokens](tokens.md). The first values are agreed.
 3. **Components:** every shared element drawn on a page of its own, in
    [the component library](components/README.md). The core components,
-   the 37 composed components and the four cards of the A2UI catalog are
+   the 38 composed components and the four cards of the A2UI catalog are
    approved. See
    [components](components.md). The third level, the screens, has begun with the lists and timers areas.
 4. **Low-fidelity mockups** of each client. They show layout and content,

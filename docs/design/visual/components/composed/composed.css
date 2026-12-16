@@ -50,6 +50,9 @@
 @import url("feedback-preview.css");
 @import url("media-player.css");
 
+/* Approvals */
+@import url("approval-view.css");
+
 /* Admin */
 @import url("request-timeline.css");
 @import url("audit-log.css");

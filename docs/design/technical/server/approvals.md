@@ -146,6 +146,31 @@ Status: draft.
   next to "needs an approval": devices, people, roles or server
   settings. The gateway reads it, and the server then makes the approval
   an admin matter.
+- **An approval for a tool without a read-back of its own shows label and
+  value rows, never raw JSON** (decision 1644). This is design A, "Label
+  and value rows", of the
+  [approval view](../../visual/components.md#approval-view). A tool with
+  a read-back, such as an email reply, keeps its own text.
+  - **The approval carries the view as separate fields.** The item in
+    Notifications has `approval_view`: the tool's technical name
+    (`tool_name`), its description (`tool_description`) and a list of
+    `rows`, each a `label` and a `value`. A device draws it; it does
+    not read JSON.
+  - **The rows come from the arguments,** one per value, in the order
+    the model gave them. The label is the argument's name made readable.
+    Nested values and lists stay readable and complete: nothing is left
+    out.
+  - **The text has the same values as plain lines.** The item's title,
+    which is spoken or shown where the view is not drawn, says "Juno
+    asks to use notifications.send:" and then one line per row, such as
+    "To: Sam". No JSON goes into it.
+  - **The description is kept with the waiting tool call** in
+    `approval_waiting_tool_calls.tool_description`; the rows are made
+    again from the kept arguments. The item keeps its view in
+    `notification_approval_views` and `notification_approval_view_rows`,
+    so it survives a restart.
+  - **A household device never gets the view of a personal item,** in
+    the same way as it never learns of a personal approval.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
@@ -159,7 +184,17 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- When a tool that needs an approval has no read-back of its own, what
-  does the approval show?
-  Feedback (owner, 2026-12-16): not raw JSON, but a nice view of what
-  will be done. Designs are being made.
+- How does an approval without a read-back of its own show the values
+  of the call, and what is its heading?
+  Suggested answer: the heading is the tool's description as the tool
+  gives it. Each argument is a row, its name made readable ("send_at"
+  becomes "Send at"). A nested value gives one row per inner value, the
+  names joined with " · " ("Address · City"); a list of plain values is
+  one row with a value per line; a list that holds objects gives
+  numbered rows ("Items 2 · Name"). A missing value reads "Not given",
+  an empty text "Empty", an empty list "None", true and false "Yes" and
+  "No". "Show more" turns into "Show less" once open. The text that is
+  spoken or shown elsewhere has the same rows as plain lines, "To: Sam".
+  In the desktop launcher the view fills the read view, under the
+  launcher's own head, without the card head "Juno asks" of the
+  approved picture.

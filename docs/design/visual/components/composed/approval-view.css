@@ -1,0 +1,23 @@
+/*
+  Approval view: what an approval shows for a tool without a read-back of its own. See approval-view.html.
+  Design A, "Label and value rows" (decision 1644).
+  Parts:  .apv (the view: a column, s-3 apart)
+          .apv-h (the heading: the tool's description, in the heading type)
+          .apv-rows (the values on one plain block: the control ground with a hairline)
+          .apv-row (one value: .apv-cap, the name in capitals in the quiet colour, above .apv-v, the value in the body type)
+          .apv-v.is-cut (cut after four lines)  .apv-more (the "Show more" words in the accent, under a cut value)
+          .apv-tool (the tool's technical name, small, in the code type)
+          .apv-act (Approve and Deny side by side, each half the width: .btn.btn-primary and .btn)
+  Every value has the same weight.
+*/
+.apv { display: flex; flex-direction: column; gap: var(--s-3); }
+.apv-h { font: var(--type-heading); color: var(--text); margin: 0; }
+.apv-rows { background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
+.apv-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); }
+.apv-row + .apv-row { border-top: 1px solid var(--line); }
+.apv-cap { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.apv-v { font: var(--type-body); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.apv-v.is-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.apv-more { font: var(--type-label); font-weight: 600; color: var(--accent); }
+.apv-tool { font: var(--type-caption); font-family: var(--font-mono); font-weight: 600; color: var(--text-2); }
+.apv-act { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
