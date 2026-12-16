@@ -1745,6 +1745,9 @@ A building thread.
 - Three levels of notification and copying a code.
 - A reply sent over SMTP only after it is read back and approved.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
+- The assistant's tools `email_read` and `email_search`: search the kept emails first, and the inbox at the mail provider only when nothing is found there (decision 1631).
+- The household model for background work, server part: its own table, the admin messages to set, clear and read it, and its use for email summaries and login codes. Until it is set, no email text goes to an AI (decision 1643). The admin page control comes later, after a design.
+- A real Copy code button in the desktop app, which asks the server for the code of a new-email notification and writes it to the device's clipboard (decision 1641). It is built after the server part, by another worker of this package.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
 - The thread supplies the admin messages of its page and does not touch `apps/web-admin/src/pages/features`: Admin pages: features of milestone 3 replaces the page's fake with them.
 
@@ -1850,7 +1853,7 @@ Design: [desktop](design/technical/clients/desktop.md), [notifications-and-routi
 A building thread.
 
 - Checking and compiling A2UI while the model writes.
-- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player.
+- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player. The email card's Copy code button is built in New-email notifications (decision 1641); this package uses it.
 - Sending what a person enters back to the assistant.
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
 - The media player's front end, playing what Media sources serves (decision 1207). For a YouTube item the card holds YouTube's own embedded player, kept visible and not covered or restyled (decision 1524).

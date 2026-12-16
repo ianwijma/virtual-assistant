@@ -36,10 +36,85 @@ reader, and it does not mirror a mailbox.
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
 - For anything else, a person opens their own email application.
-- **A turn that has read an email is marked.** From then on a tool that
-  sends a message, spends money or touches security needs an approval in
-  that turn. This is added with this feature in milestone 3. See
+- **The Copy code button is real, in the desktop app.** It is built in
+  the package New-email notifications, not left to the package that
+  draws the composed cards. It asks the server for the code of the
+  notification (`email.login_code.get`) and writes it to the device's
+  clipboard. The code never enters the clipboard history on the server.
+- **The kept period is set per mailbox,** 1 week by default, so a person
+  can change it for their own account. The admin page can set the same
+  value on all household mailboxes.
+- **A mailbox that is first connected announces nothing that is already
+  in it.** The first check only notes where the mailbox stands; only
+  emails that arrive after it are announced. The same holds when the
+  server finds that the mailbox's numbering was reset (its UIDVALIDITY).
+- **Only encrypted connections:** IMAP over TLS, and SMTP over TLS or
+  STARTTLS. A plain connection is not offered, because the app password
+  would travel unencrypted.
+- **A change of a mailbox's owner, address, IMAP server or login name
+  makes it another mailbox.** Its kept emails are deleted, the inbox is
+  read again from where it stands, and a new app password is required. A
+  change of level, kept period, ports or sending server keeps everything.
+- **When an email is no longer kept,** at the end of its kept period or
+  when its mailbox is removed or replaced, its notification is removed
+  with it. The text an assistant read into a conversation stays there
+  after the kept period, and so does an assistant's answer that quoted
+  it: both are part of the conversation.
+- **A household mailbox is the household's.** Every person of the
+  household may read its emails, copy a code from them and reply to them,
+  on their own devices. Its notifications go to the household, routed by
+  the household source rules. A reply still needs the personal approval
+  of the person who sends it.
+
+### The assistant's email tools
+
+- **`email_read`** reads one kept email into the turn: the one named by
+  its id, or the person's newest when no id is given. It gives from, to,
+  subject, date, text and the number of attachments.
+- **`email_search`** searches the person's own mailboxes and the
+  household's, so an assistant can answer questions about a person's
+  email. It takes query words, and optionally a sender and a date range.
+  It searches the kept emails first. Only when nothing is found there does
+  it search the inbox at the mail provider, over IMAP. A kept email it
+  finds comes with its id, so `email_read` reads it whole. An email found
+  at the provider comes with its text in the search result and is not
+  kept (a suggested answer, see the open questions). The search at the
+  provider never changes a read flag, never moves the place the watch has
+  reached, and sends the query words only as quoted IMAP strings. It has
+  limits on time, on the number of emails and on the size of each text.
+- **`email_reply`** replies to one kept email, named by its id. The
+  approval reads back the address, subject and text for that email, and
+  the same email is used when the reply is sent, so an email that arrives
+  while the approval waits cannot change where the reply goes. A reply
+  goes to the email's Reply-To address when it has one, otherwise to its
+  From address, and the approval shows that address.
+- **A turn that has read an email is marked,** by `email_read` and by
+  `email_search` alike. From then on a tool that sends a message, spends
+  money or touches security needs a personal approval by the person of
+  the turn. A tool that asks an admin approval of its own keeps it; a
+  household approval, or none, becomes a personal one. The mark is
+  stored with the conversation entry that holds the email's text, in the
+  same save, and every later turn whose context still holds that entry is
+  marked too. This is added with this feature in milestone 3. See
   [harness tools](../harness/tools.md#safety-in-a-home).
+
+### The household model for background work
+
+- **The admin sets one household model for background work:** a provider
+  and a model, checked like an assistant's model. It writes the summary of
+  a new email and finds a login code when the simple pattern finds none.
+  It is kept in a table of its own, shaped so that later background work
+  can have a row of its own.
+- **Until the admin sets it, no email text goes to an AI.** The summary
+  level then shows the subject, and only the pattern finds login codes.
+  The same holds when the model fails or takes too long.
+- **The email text is given to the model as data in the prompt,** with no
+  tools, and with limits on time and on the length of the answer. A login
+  code the model gives is used only when it appears in the email.
+- The server part is built in New-email notifications: the stored
+  setting, the admin messages to set, clear and read it, and its use for
+  summaries and login codes. The control on an admin page comes later,
+  after a design.
 - **A touch on the notification opens the email card's sheet** on the
   person's own devices. The sheet's last row, "Open in mail", opens the
   person's own mail application. In Thunderbird on Linux it opens the
@@ -80,9 +155,10 @@ reader, and it does not mirror a mailbox.
   The person chooses the level, per account. The fuller levels are shown
   or spoken on their own devices. A household device keeps to the least,
   unless the person allows it to say more. The notification of a
-  household mailbox always keeps to the least, because it can reach a
-  shared device; the email is opened from it on a person's own device
-  (a reading, see To confirm).
+  household mailbox always keeps to the least ("New email"), whatever
+  level is set, because it can reach a shared device; the email is opened
+  from it on a person's own device. There is no permission yet to let a
+  household mailbox say more.
 - A new email is an event. It becomes a notification that is routed like
   any other. See
   [notifications and routing](notifications-and-routing.md).
@@ -102,90 +178,23 @@ requires Modern Authentication (OAuth2) for IMAP.
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
-- Is the kept period of new emails set per mailbox or once for the
-  household?
-  Suggested answer: per mailbox, 1 week by default, so a person can
-  change it for their own account; the admin page can set the same value
-  on all household mailboxes.
-- When a mailbox is first connected, are the emails already in it
-  announced?
-  Suggested answer: no. The first check only notes where the mailbox
-  stands; only emails that arrive after it are announced. (Same when the
-  server finds the mailbox's numbering has been reset, its UIDVALIDITY.)
-- Which AI model writes the summary of a new email, and finds a login
-  code when the simple pattern finds none? The server watches mailboxes
-  in the background, outside any conversation, and has no default model
-  for background work. Until this is answered, the summary level shows
-  the subject instead of a summary, and only the pattern finds login
-  codes. Options: the model of the mailbox owner's own assistant; a
-  household model for background work set by the admin; a small local
-  model.
-- What is the tool that reads an email into a turn called, and what
-  does it give the model? The design names the actions (summarise, ask
-  about it, draft a reply) but not the tool.
-  Suggested answer: one tool, `email_read`, that takes an email id and,
-  when left out, reads the person's newest email; it gives the kept
-  text: from, to, subject, date, text and the number of attachments.
-  Reading it marks the turn.
-- Which approval does a marked turn ask before a tool that sends a
-  message, spends money or touches security?
-  Suggested answer: a personal approval by the person of the turn. A
-  tool that asks an admin approval of its own keeps it; a household
-  approval, or none, becomes a personal one.
-- How long does the mark last?
-  Suggested answer: the mark is stored with the conversation entry that
-  holds the email's text, in the same save, and every later turn whose
-  context still holds that entry is marked too, since the model still
-  has the text in front of it.
-- When an email's kept period ends, is its text also removed from
-  conversations in which an assistant read it?
-  Suggested answer: yes. The text in the conversation is replaced by "An
-  email that is no longer kept."; the mark that the turn read an email
-  stays. The same holds when a mailbox is removed or replaced.
-- Who may read, copy a code from and reply to an email of a household
-  mailbox?
-  Suggested answer: every person of the household, on their own devices;
-  its notifications go to the household, routed by the household source
-  rules. A reply still needs the personal approval of the person who
-  sends it.
-- Does the reply tool need the email named, or may it reply to the
-  newest email?
-  Suggested answer: it needs the email's id. The approval reads back the
-  address, subject and text for that email, and the same email is used
-  when the reply is sent, so an email that arrives while the approval
-  waits cannot change where the reply goes.
-- Where does a reply go?
-  Suggested answer: to the email's Reply-To address when it has one,
-  otherwise to its From address. The approval shows that address.
-- Which connection security may a mailbox use?
-  Suggested answer: only encrypted connections: IMAP over TLS, and SMTP
-  over TLS or STARTTLS. A plain connection is not offered, because the
-  app password would travel unencrypted.
-- What happens when an admin changes a mailbox's owner, address, IMAP
-  server or login name?
-  Suggested answer: it counts as another mailbox. Its kept emails are
-  deleted (their text leaves conversations too), the inbox is read again
-  from where it stands, and a new app password is required. A change of
-  level, kept period, ports or sending server keeps everything.
-- When an email is no longer kept, is the text it left elsewhere
-  removed too: its notification's title and text, and an assistant's
-  answer that quoted it?
-  Suggested answer: the notification of the email is removed with it,
-  at the end of the kept period and when the mailbox is removed or
-  replaced. An assistant's own answer stays: it is the assistant's
-  words, kept with the conversation like any other answer.
-
-## To confirm
-
-- Reading: "a household device keeps to the least" holds for a household
-  mailbox too. Its notification says only "New email", whatever level
-  is set, because household notifications can reach a shared device;
-  a person opens the email itself from the notification on their own
-  device. There is no permission yet to let a household mailbox say
-  more.
-- Reading: the package's "a login code is copied" is met in this
-  package by a test in which the owner's test client asks for the code
-  of the new-email notification and writes it to a device clipboard.
-  The copy button itself comes with the email card, which the A2UI
-  package draws. The code never enters the clipboard history on the
-  server.
+- The household model for background work has no control on an admin
+  page yet. The server keeps it and has the admin messages to set, clear
+  and read it. This is design work for a design thread the owner starts.
+- Is an email that `email_search` finds at the mail provider kept?
+  Suggested answer: no. Its text goes into the turn as the search result
+  only, and stays in the conversation like any email an assistant read;
+  it is not stored with the kept emails and makes no notification.
+- May an assistant reply to an email that `email_search` found at the
+  mail provider?
+  Suggested answer: not in the first release. A reply names a kept email
+  by its id; for an older email the person replies from their own mail
+  application.
+- What does the search at the mail provider look in, and how much does
+  it bring back?
+  Suggested answer: the inbox only, as the watch does; at most the five
+  newest emails that match, each text cut at 8,000 characters, and at
+  most 30 seconds per mailbox. A query word with letters outside plain
+  ASCII is not sent to the provider, because the IMAP client sends only
+  quoted strings, which hold ASCII; when no word is left, the provider is
+  not searched.

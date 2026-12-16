@@ -160,6 +160,11 @@ adds to it. It is added with the email feature in milestone 3, see
 [email](../server/email.md) and
 [AI providers](../server/ai-providers.md#confirmation).
 
+The mark is stored with the conversation entry that holds the text from
+outside, in the same save. Every later turn whose context still holds
+that entry is marked too, since the model still has the text in front of
+it.
+
 No harness that was read publishes how well its defences work. The ones
 that let a second model judge a call are best effort, and are not
 relied on here.
@@ -170,9 +175,3 @@ relied on here.
   which risks?
 - After the first release: may a household install outside tool
   servers at all, and is it enough that only an admin may?
-- How long does the mark last (the mark a turn gets when it reads an
-  email)?
-  Suggested answer: the mark is stored with the conversation entry that
-  holds the email's text, and every later turn whose context still holds
-  that entry is marked too, since the model still has the text in front
-  of it.
