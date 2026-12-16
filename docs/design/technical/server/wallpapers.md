@@ -55,9 +55,4 @@ Status: draft. How a wallpaper looks is in
 
 ## Open questions
 
-1. Reading: for now the server keeps a wallpaper picture as it was
-   uploaded, not scaled and not converted; scaling may come later. This
-   sets aside the one scaled-down copy of decision 539 for now. Wherever
-   a wallpaper is shown, it covers the whole background and keeps its
-   proportions: a tall picture fills the width, a wide picture fills the
-   height, and what sticks out is cut off.
+None at the moment.

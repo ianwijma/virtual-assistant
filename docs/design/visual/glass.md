@@ -202,8 +202,3 @@ changes size. iOS was not looked into.
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
-- Reading: "the canvas effect looks way better on our own elements"
-  means that the owner chose the canvas for the glass on Linux. "If the
-  operating system supports blurring behind the window, we should be
-  see-through; where it does not, we show our own background" is what
-  the design already says, so nothing changed there.

@@ -57,6 +57,13 @@ Status: agreed.
   dim clock and no glass. See [glass](glass.md).
 - **Nothing marks the pinned areas as set by an admin.** The pencil to
   change them is left out.
+- **A household tablet starts with four areas:** the assistant (Juno),
+  Lists, Timeline and Chat, as the tablet mockup shows. An admin can
+  change them.
+- **A touch anywhere on the idle screen shows the areas:** the side bar
+  slides in. Nothing is added to the idle screen for it.
+- **The tablet's welcome step has no language choice.** The tablet takes
+  the household's language, chosen at the first set-up.
 - **When home cannot be reached, a bar across the top of the screen says
   so.** The rest of the screen becomes a little smaller to make room.
 - **A household tablet has the Overview, with the "Talk to Juno" card on
@@ -107,7 +114,9 @@ Status: agreed.
   one primary action and at most one other; the rest is in its sheet.
 - **A wrong match of a voice is reported by touch or by voice.** A touch
   on the chip with the name, or saying so, reports the match as wrong. It
-  does not offer other people to choose from. See
+  does not offer other people to choose from. The chip of a recognised
+  person stays when a later voice in the same conversation is refused.
+  See
   [speaker identification](../technical/voice/speaker-identification.md).
 - **No countdown is shown,** and the character does not wind down.
 - **A question to approve that is not answered** when the conversation
@@ -124,7 +133,9 @@ Status: agreed.
   Everything else is for an admin.
 - **The shelf has the dots that switch between the figures at its left and
   up to three glance bars at its right.** A glance bar is a small flat
-  card with an icon and two lines. What fills the last place stays open.
+  card with an icon and two lines. When there are fewer pressing things
+  than places, the last place shows the latest household notification
+  that is not settled.
 - **The stage has the captions button,** at the top right of the figure's
   side. The household tablet shows no count of waiting changes, only the
   banner.
@@ -138,15 +149,4 @@ Status: agreed.
 
 ## Open questions
 
-- Should the tablet's welcome step have the languages and the language
-  chip? The admin panel design says the language is chosen on the welcome
-  step, but the tablet mockup has none. Drawn on [the set-up pane
-  page](components/composed/setup-pane.html).
-- What fills the last place of the idle tablet's shelf? The glance bar
-  board shows three ways. Drawn on [the idle shelf
-  page](components/composed/idle-shelf.html).
-- How does a person get from the idle screen of a household tablet to its
-  areas, such as the Overview?
-- Which four areas does a household tablet have at first? The tablet
-  mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
-  another four: Overview, Timers, Lists and Assistant.
+None at the moment.

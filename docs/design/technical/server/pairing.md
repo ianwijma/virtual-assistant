@@ -40,7 +40,9 @@ Every client sets up a new device with the same five panes, as the
 first-run setup of the server does, in the density of that device. See
 [the admin panel](../../visual/admin-panel.md).
 
-1. **A welcome,** where the language is chosen.
+1. **A welcome,** where the language is chosen. A household tablet's
+   welcome has no language choice: the tablet takes the household's
+   language, chosen at the first set-up.
 2. **Finding the home server,** as above.
 3. **Personal or household.**
 4. **Signing in,** with an email address and a code in six boxes, or with
@@ -110,10 +112,11 @@ On the desktop:
    the operating system's secure storage. The server keeps only a hash.
    Sync starts.
 
-Steps 2 and 3 can be replaced by a code or QR code from a device where the
-person is already signed in, or by a code an admin issues. Both also work
-without internet. Like an emailed code, each is accepted only after
-`signin.email` on the same connection.
+Steps 2 and 3 can be replaced by a code an admin issues for the new
+device in the admin panel. It also works without internet. Like an
+emailed code, it is accepted only after `signin.email` on the same
+connection. Only an admin makes such a code: a signed-in app never shows
+a code for another device.
 
 ## A household device
 
@@ -231,8 +234,10 @@ Signing in a device uses these messages, in the envelope of
   (`admin.refused`, `invalid_value`). Renaming to a name another room has
   is refused the same way. The message is added to the protocol in a small pull
   request of its own. A device whose code or invite was accepted may ask
-  before it registers, and so may any signed-in device (reading, to
-  confirm). The server checks an invite again at each `rooms.list`: when
+  before it registers, and so may any signed-in device. A device that
+  is not yet registered reads the list only once its code or invite is
+  accepted, so a stranger on the network does not see the household's
+  room names. The server checks an invite again at each `rooms.list`: when
   it has expired or an admin has withdrawn it, the answer is
   `permission.denied`. A one-time code is not checked again, as it is
   used up when accepted.
@@ -272,30 +277,4 @@ real homes.
 
 ## Open questions
 
-- Reading: the credential a device gets at pairing is a secret that the
-  server keeps only as a hash, as the pairing design says. Where the work
-  package of the server says a device "reconnects with its key", this
-  credential is meant.
-- Reading: "the desktop set-up has no microphone toggle" holds for the
-  desktop only. The pane list covers phones and tablets too, and the
-  microphone stays on their last pane until their threads decide
-  otherwise.
-- Reading: a device that is not yet registered may read the rooms list
-  only once its code or invite is accepted, so a stranger on the network
-  does not see the household's room names.
-- Reading: the admin panel has no screen for a code from a signed-in
-  device; the owner describes only codes an admin generates. Whether a
-  client app shows a code from a signed-in device is a question for the
-  client packages. The people and devices package proves
-  `signin.code_for_device` in its end-to-end test only.
-  Feedback (owner, 2026-12-12): "A code is single use only. So once
-  signed in, it's not needed anymore. So we don't need to show it
-  anywhere"
-  Feedback (owner, 2026-12-12): "We only show the code to ones still
-  active to be claimed, so we don't show it after it's claimed"
-  Feedback (owner, 2026-12-12): "in the admin panel, you are able to
-  generate a device code, right? Then it's visible on the generator
-  because I don't know how else you hand it out, right? Then you give it
-  to a device or to a person for their device. They register their
-  device, the code is used, and then it's never shown again because it
-  is used."
+None at the moment.

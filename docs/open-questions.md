@@ -70,227 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-1. Reading: lists and timers work in full while the server cannot be
-   reached, in the clients that store data: the desktop client and the
-   phone and tablet app. A running timer keeps running on the device, a
-   list the device knows is kept on the device, and at the next sync
-   independent changes are all kept, while for two changes to the same
-   item the first one accepted stands. For that, the layouts of our own
-   feature screens ship inside those client builds, and the client keeps
-   any newer layout the server sends. The admin panel stores no household
-   data in the browser. [a2ui]
-
-2. Reading: a desktop that always listens does so only while the
-   computer is unlocked (decided, decisions 1469 and 1544). Where a
-   computer holds several accounts, the
-   passcode is asked at each unlock, unless a person chooses to keep
-   their account unlocked, which is off by default. [summoning],
-   [desktop], [identity]
-
-3. Reading: an admin can set after how long the database copies made
-   before updates are removed, and can switch that removal off. [server],
-   [visual admin panel]
-
-4. Reading: the Rust tools are approved as suggested. The owner's
-    answer changed only pnpm. [repository]
-
-5. Reading: Bun is the first choice and is used unless a tool we need
-    does not work with it. [repository]
-
-6. Reading: "most of it" in Tailwind means that the glass and the few
-    styles Tailwind cannot express stay as hand-written CSS.
-    [repository]
-
-7. Reading: threads may merge their own pull requests later, when the
-    owner says so. Until then the owner reviews and merges each one.
-    [kick-off], [plan]
-
-8. Reading: "updating the page" means that a thread sets the state of
-    its own part on the build plan page, ready for review and then
-    merged, with a link to its pull request. The page records "merged"
-    for each part today. It has no state for "ready for review" and no
-    place for a link yet; the first thread that needs them adds them.
-    [kick-off]
-
-9. Reading: the credential a device gets at pairing is a secret that the
-    server keeps only as a hash, as the pairing design says. Where the
-    work package of the server says a device "reconnects with its key",
-    this credential is meant. [pairing]
-
-10. Reading: "create an issue for this" means that removing the glass
-    trial is tracked as GitHub issue 30 and is not decided further here.
-    The issue proposes that the Launcher thread removes the trial after
-    it has taken what it needs from the trial's canvas glass.
-    [repository]
-
-11. Reading: "the canvas effect looks way better on our own elements"
-    means that the owner chose the canvas for the glass on Linux. "If the
-    operating system supports blurring behind the window, we should be
-    see-through; where it does not, we show our own background" is what
-    the design already says, so nothing changed there. [glass], [desktop],
-    [clients]
-
-12. Reading: "I want to support resizing in the future" means that the
-    person can resize the desktop's set-up and chat window later. It is
-    not built or tested in S4. [desktop]
-
-13. Reading: "the desktop set-up has no microphone toggle" holds for the
-    desktop only. The pane list covers phones and tablets too, and the
-    microphone stays on their last pane until their threads decide
-    otherwise. [pairing]
-
-14. Reading: a follow-up window that ends with nothing said, in silence
-    or after sound that held no words, is logged by summoning with the
-    one existing reason "follow_up_timed_out", and is never a false
-    wake. No second reason is added. [summoning], [wake word]
-
-15. Reading: decision 1131's "each wake word wakes at most once per
-    turn" is kept per assistant: when one assistant has two wake phrases
-    and both are said in one turn, the assistant wakes once, since both
-    phrases call the same assistant. [wake word]
-
-16. At exactly 520 wide, does a settings group lay its fields in two
-    columns or in one? The design says two columns "only while it is 520
-    wide or more", so exactly 520 is two columns. The approved page's
-    style has `max-width: 520px`, which includes 520, so at exactly 520
-    the page shows one column. Built for now: two columns from 520 up, as
-    the text says. Drawn on [the settings group
-    page](design/visual/components/composed/settings-group.html).
-    Suggested answer: the text holds; the page's style is brought in step
-    with it, so that one column is shown only below 520.
-    (from 6. Visual design, Tokens and components) [components]
-
-17. When does a wrong word typed to confirm a dangerous action show as
-    wrong? Built for now: only once as many letters are typed as the word
-    has, or more, and it is not the word; a shorter start such as "Re"
-    shows nothing. The check uses the typed text as it is. The approved
-    page says the error line appears only once a whole wrong word is
-    typed, and draws "Reboot" with the error line; it does not say what
-    counts as whole.
-    Suggested answer: Only once as many letters are typed as the word has,
-    or more; a shorter start such as 'Re' shows nothing.
-    (from 6. Visual design, Tokens and components) [components]
-
-18. The wake word interface takes sensitivity as the lowest match score
-    that wakes, from 0 to 1, so a higher value wakes less often. The
-    Speech page shows a sensitivity slider, where a person expects higher
-    to wake more easily. How does the slider's value map to the stored
-    value?
-    Suggested answer: the slider shows sensitivity, so higher wakes more
-    easily, and the stored threshold is one minus the slider value.
-    (from 2. Next) [wake word]
-
-19. The design counts a wake that the person cancelled as a false wake.
-    Summoning has no cancel path yet, so that kind is never recorded as
-    a false wake in the summoning log. When is it added?
-    Suggested answer: when the summoning design gets its cancel event; the
-    summoning log then records it as a false wake.
-    (from 2. Next) [summoning], [wake word]
-
-20. Reading: for now the server keeps a wallpaper picture as it was
-    uploaded, not scaled and not converted; scaling may come later. This
-    sets aside the one scaled-down copy of decision 539 for now. Wherever
-    a wallpaper is shown, it covers the whole background and keeps its
-    proportions: a tall picture fills the width, a wide picture fills the
-    height, and what sticks out is cut off. [wallpapers]
-
-21. Reading: the character tags and pauses of a clause that gets no sound,
-    such as when the voice fails for it, are dropped, like the tags of a
-    clause that is never played. "Keep listening" and "end" still take effect
-    after the answer. [character-control]
-
-22. Reading: each subject keeps its state in its own tables, which are the
-    store; the event log records each change and carries it to devices,
-    written in the same transaction. This is the owner's loose answer on
-    whether the events table is the only store. [data]
-
-23. Reading: a device that is not yet registered may read the rooms
-    list (`rooms.list`, decision 1206) only once its code or invite is
-    accepted, so a stranger on the network does not see the household's
-    room names. Any signed-in device may read it too. [pairing],
-    [packages]
-
-24. Reading: a false wake counts at the time the summoner logs it (the
-    `decided_at` of the summoning log row, when the wake is classified as
-    false, a few seconds after the wake itself), not at the time of the
-    wake. A wake at 23:59:58 that is classified at 00:00:04 counts for the
-    next day. [wake word]
-
-25. Reading: stored request timelines are deleted after 30 days. The
-    owner chose a limit by age (decision 1326) and did not name the
-    number of days. [voice]
-
-Admin pages: a member's own things (readings):
-
-26. Reading: a feature page in the admin panel is mainly for
-    configuration and for admin tasks, such as creating and managing
-    wallpaper galleries. Content that belongs to people is not managed
-    there; that happens through the clients. A feature page may show such
-    content read-only, so an admin can see what people are doing.
-    Feedback (owner, 2026-12-12): "I think a feature page is not needed
-    to be read by the end user. By a normal member."
-    Reading: feature pages are for admins only. A normal member does not
-    need to read them, so a member sees no feature pages (decision 1539).
-    Whether an admin's feature page shows people's content read-only is
-    still to confirm.
-    [admin panel]
-
-Admin pages: people and devices (suggested answers and readings):
-
-27. Reading: the admin panel has no screen for a code from a signed-in
-    device; the owner describes only codes an admin generates. Whether a
-    client app shows a code from a signed-in device is a question for the
-    client packages. The people and devices package proves
-    `signin.code_for_device` in its end-to-end test only.
-    Feedback (owner, 2026-12-12): "A code is single use only. So once
-    signed in, it's not needed anymore. So we don't need to show it
-    anywhere"
-    Feedback (owner, 2026-12-12): "We only show the code to ones still
-    active to be claimed, so we don't show it after it's claimed"
-    Feedback (owner, 2026-12-12): "in the admin panel, you are able to
-    generate a device code, right? Then it's visible on the generator
-    because I don't know how else you hand it out, right? Then you give
-    it to a device or to a person for their device. They register their
-    device, the code is used, and then it's never shown again because it
-    is used."
-    (from 2. Next) [web admin], [pairing]
-
-Desktop listening setting (suggested answers):
-
-28. What does the listening page show on a desktop without the
-    GlobalShortcuts portal (COSMIC, Sway, older GNOME), where the person
-    binds a command in the desktop's own settings? It is not drawn. For
-    now the page shows the "could not be registered" banner.
-    Suggested answer: the Push-to-talk group shows the command
-    `heem-client --toggle-microphone` with a Copy button and the line
-    "Add this command as a shortcut in your desktop's keyboard settings.
-    Each press turns the microphone on or off."
-    (from 6. Visual design, The clients) [visual desktop], [desktop]
-
-Typed turns and reply tags (reading):
-
-29. On a typed turn, is `[[listen]]` offered and acted on?
-    Reading: a tag is used only where the figure and the device support
-    it; `[[listen]]` on a typed turn is offered only when the device can
-    listen, and is otherwise not offered.
-    (from GitHub issue 418, point 2) [reply tags]
-
-A layout that cannot be drawn (reading):
-
-30a. Reading: a device does not keep or announce a server-sent layout
-    whose shape is not valid A2UI, and when a kept layout fails to draw,
-    the screen falls back to the bundled layout.
-    (from A2UI renderer and bundled layouts, review round 1) [a2ui]
-
-An approval that runs out (reading):
-
-30b. Reading: when an approval asked in a conversation runs out
-    (decision 1633), a personal one counts silently as No, and a
-    household or admin one is marked as expired and stays visible in the
-    settled part of Notifications. Background work may still give a time
-    of its own by which it needs the answer (decision 580); without one
-    its approval stays.
-    (from the check of the decisions for conflicts) [approvals]
+None at the moment. The list starts at number 4.
 
 ## 1. Now
 
@@ -298,49 +78,38 @@ An approval that runs out (reading):
 
 ### Summoning
 
-30. For the Summoning / Voice loop thread: build how a wake-word or typed
+4. For the Summoning / Voice loop thread: build how a wake-word or typed
    conversation goes on and ends (decisions 1498 to 1504). The code still
    closes them after 30 seconds and still has the winding-down state, the
    close-time setting and the two-minute memory. Button calls
    (`call.start`) are built in package Call messages and stay open until
    End. [summoning]
-31. What are the key and the admin page of the setting for the long
-   silence that ends a conversation? [summoning]
 
 ### Described screens
 
-32. Which base components does the catalog hold at the first release, and
-   may an assistant lay them out freely or only in set arrangements?
-   [a2ui]
-33. How is what a person enters in a composed card checked and sent back to
-   the assistant? [a2ui]
-
 ### Clients
 
-34. The advanced line of a conversation shows "Tools: ..." (decision 675),
-   while a device is not told that a tool is called (decision 883). Which
-   holds: is the line dropped, or does the server tell a device which
-   tools ran, for a person who has the advanced mode on? [protocol]
-35. The Timers admin page is not designed. A page built on a reading
+5. The Timers admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household alarms and running timers are shown, nothing is written.
-   Changing alarms waits for the approved design.
+   Changing alarms waits for the approved design. That design
+   shows names and counts only (decision 1673), unlike the placeholder.
    Feedback (owner, 2026-12-09): design it before implementing, using
    existing components and existing views as examples. The page is
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [timers] [admin panel]
-36. The Lists admin page is not designed. A page built on a reading
+6. The Lists admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household lists only (private lists are not shown), nothing is
    written. Renaming a list or removing an entry waits for the approved
-   design.
+   design. That design shows names and counts only (decision 1673).
    Feedback (owner, 2026-12-09): design it before implementing, using
    existing components and existing views as examples. The page is
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [lists]
-37. The Email admin page is not designed. A page built on a reading
+7. The Email admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: the household's sending
    mail account, read-only, and how long new emails of the household's
    accounts are kept: 1 day, 1 week (the default), 1 month or 3 months.
@@ -349,7 +118,7 @@ An approval that runs out (reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [email]
-38. The Clipboard admin page is not designed. A page built on a reading
+8. The Clipboard admin page is not designed. A page built on a reading
    stays in pull request #168 as a placeholder: household defaults only.
    The history limit is forever (the default), 1 month or 1 year. The size
    limit is 50 MB. No one's history is shown.
@@ -358,17 +127,7 @@ An approval that runs out (reading):
    reworked after the design is approved. This is design work for a
    design thread the owner starts.
    [clipboard]
-39. Does an admin change another person's notification routing, or only
-   view it? The work package "Admin pages: features" says view and
-   change, and the Routing page is built that way. The owner later said
-   that notifications for other people should not be configured in the
-   admin panel. Until answered, the page stays as built.
-   [notifications]
-40. What does the read-only view of people's content on a feature page
-   leave out? The owner's example: a birthday gift list that the admin
-   should not see. Belongs to the design of the timers, lists, email and
-   clipboard pages. [web admin] [lists]
-41. Which component is the assistant's card on top of the Overview? The
+9. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
@@ -383,95 +142,77 @@ An approval that runs out (reading):
 
 ### Data and settings
 
-42. Sealed data and a password manager, after the first release: data
-   only a person's own devices can read, with a recovery sheet and a
-   recovery copy. The earlier answers on this are decisions 122 to 139.
-   [vault]
-43. Where does an archived conversation show, and how long after it is
-   archived is it deleted? [assistants], [talking screens]
+10. Sealed data and a password manager, after the first release: data
+    only a person's own devices can read, with a recovery sheet and a
+    recovery copy. The earlier answers on this are decisions 122 to 139.
+    [vault]
+11. Where does an archived conversation show, and how long after it is
+    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
 
 
 ### Voice and the character
 
-44. Which default strictness replaces the interim one after a test in a
-   real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-45. Which default wake word sensitivity replaces the interim one after a
-   test in a real room? Until then it is 0.8. Set during the build, after
-   that test. [wake word]
-46. How long are the rows of the summoning log, the access-log entries
-   and the settings audit entries kept, and is speech without a wake
-   word on an idle device stored at all? Every event is now one row, and
-   nothing is deleted. The access log and the settings audit log are
-   decided together with this. [summoning], [identity], [settings]
-47. Where do the interruption numbers that [settings] says only an admin
-   changes (2000 ms, 500 ms and 4000 ms) go later, and how do they relate
-   to the silence timings of each assistant (250 ms and 600 ms, set per
-   assistant)? They are not on the Speech page for now, and keep their
-   defaults. [admin panel], [assistants]
+12. Which default strictness replaces the interim one after a test in a
+    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
+13. Which default wake word sensitivity replaces the interim one after a
+    test in a real room? Until then it is 0.8. Set during the build, after
+    that test. [wake word]
+14. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
+    to the silence timings of each assistant (250 ms and 600 ms, set per
+    assistant)? [admin panel], [assistants]
 
 ### The harness and memory
 
-48. After the first release: may an assistant search a person's past
-   conversations, and is a short summary of each kept for that? The text
-   itself is kept already. [harness memory]
-49. After the first release: does "remember this for me" go to memory
-   instead of a list entry, and are the entries kept that way before then
-   moved into memory? [harness memory]
-50. Is there a memory of the household, who may add to it, and may guests
-   hear it? [harness memory]
-51. Does an assistant say when it uses something it remembered, such as
-   "you told me last week"? Is there a switch to turn memory off for a
-   person? [harness memory]
-52. After the first release: may a household install outside tool
-   servers at all, and is it enough that only an admin may? [harness
-   tools]
-53. May a person have an answer remembered ("always allow this"), and for
-   which risks? [harness tools]
-54. After the first release: may a household add skills, and who may: an
-   admin only, or a person for their own assistant? [harness skills]
-55. Skills with scripts: are they wanted at all, given that they need a
-   closed place to run and an admin's approval for each? [harness
-   skills]
-56. After the first release: is a fast model put in front of a slow one,
-   so that a subscription can be used for speech without waiting for it?
-   This would change decision 80, since an assistant would use two
-   providers. [harness voice]
-57. Is there a limit to what one person, or one piece of background work,
-   may use of the AI in a day, and who sets it? [harness voice]
+15. After the first release: may an assistant search a person's past
+    conversations, and is a short summary of each kept for that? The text
+    itself is kept already. [harness memory]
+16. After the first release: does "remember this for me" go to memory
+    instead of a list entry, and are the entries kept that way before then
+    moved into memory? [harness memory]
+17. Is there a memory of the household, who may add to it, and may guests
+    hear it? [harness memory]
+18. Does an assistant say when it uses something it remembered, such as
+    "you told me last week"? Is there a switch to turn memory off for a
+    person? [harness memory]
+19. After the first release: may a household install outside tool
+    servers at all, and is it enough that only an admin may? [harness
+    tools]
+20. May a person have an answer remembered ("always allow this"), and for
+    which risks? [harness tools]
+21. After the first release: may a household add skills, and who may: an
+    admin only, or a person for their own assistant? [harness skills]
+22. Skills with scripts: are they wanted at all, given that they need a
+    closed place to run and an admin's approval for each? [harness
+    skills]
+23. After the first release: is a fast model put in front of a slow one,
+    so that a subscription can be used for speech without waiting for it?
+    This would change decision 80, since an assistant would use two
+    providers. [harness voice]
+24. Is there a limit to what one person, or one piece of background work,
+    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
 
-58. How does a timer that the desktop app rings from its own copy reach
-   the person? The app emits a `heem-timers:ringing` event, and nothing
-   shows or plays it yet. The design has the alarm sound, repeated while
-   it rings, and a ringing timer first in the lists and timers area, but
-   not what happens when that area is not open or the window is hidden.
-   Options: (a) the page plays the alarm sound on repeat and opens the
-   lists and timers area with the ringing timer first, built by the lists
-   and timers screens package; (b) an OS notification with the alarm
-   sound, through a notification plugin; (c) both. For the lists and
-   timers screens thread, which settles it; the pull requests of "Timer
-   and list messages" do not wait for it. [timers], [desktop]
-59. Which of the three container routes brings Spotify to the media
-   player after the first release: Soloist, the desktop client, or
-   go-librespot? The user adds the client; Heem ships only its own
-   side. See [media sources](design/technical/media-sources.md#spotify).
-   [a2ui]
+25. Which of the three container routes brings Spotify to the media
+    player after the first release: Soloist, the desktop client, or
+    go-librespot? The user adds the client; Heem ships only its own
+    side. See [media sources](design/technical/media-sources.md#spotify).
+    [a2ui]
 
 ### Described screens, tokens and the repository
 
-60. Where the translations live, when a second language is added. English
+26. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-61. Which web address does the project use? heem.com, heem.app, heem.nl
+27. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-62. How does the core wait, for a time-out or the next ping, without a
+28. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -506,7 +247,7 @@ product, not a complete study.
 
 ### Data and settings
 
-63. Whether audio on the same connection is fast enough, or needs a
+29. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -519,7 +260,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-64. Which small model finds the wake word in a stream, after the first
+30. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -530,28 +271,28 @@ product, not a complete study.
 
 ### The harness
 
-65. How a local model on a small box fares with our own loop, and whether
+31. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-66. Which share of what a household says the fast path can handle. Home
+32. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-67. How fast a small box reads the kept memories at the start of a
+33. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Described screens, tokens and the repository
 
-68. Can a model repair a screen well enough from one mistake per round,
+34. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-69. Does `@a2ui/react` draw a surface whose components come from two
+35. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-70. Do passkeys work with the server's own certificate? They need a secure
-   page and a domain name in the browser. The owner does not want this
-   worked out now. [repository]
-71. What does the renderer cost in time against plain React? This is
+36. Do passkeys work with the server's own certificate? They need a secure
+    page and a domain name in the browser. The owner does not want this
+    worked out now. [repository]
+37. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -567,7 +308,7 @@ detail.
 
 ### The glass
 
-72. Can the launcher find out how bright the windows behind it are? This
+38. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -578,71 +319,36 @@ detail.
 
 ### Shape, spacing and icons
 
-73. Which icons are added to the set? Builders missed: a phone (a call),
-   code, an eye and a crossed eye (show and hide), a wrench (tools), an
-   arrow pointing left (back), and a side bar (to show and hide it).
-   [shape]
-
 
 ### Motion and sound
 
-74. How does a sheet close: which duration and which easing? The approved
-   sheet page says it shrinks back into what opened it, and with reduced
-   motion only fades, but gives no duration or easing for closing. The
-   motion page lists Slow (420 ms) for a sheet and says sheets end with
-   the light overshoot, without saying if closing is meant. Built for
-   now: the Slow duration with the standard easing, no overshoot,
-   shrinking back into its origin; only a fade with reduced motion.
-   Drawn on [the sheet page](design/visual/components/composed/sheet.html).
-   [components], [motion]
+39. How does a sheet close: which duration and which easing? The approved
+    sheet page says it shrinks back into what opened it, and with reduced
+    motion only fades, but gives no duration or easing for closing. The
+    motion page lists Slow (420 ms) for a sheet and says sheets end with
+    the light overshoot, without saying if closing is meant. Built for
+    now: the Slow duration with the standard easing, no overshoot,
+    shrinking back into its origin; only a fade with reduced motion.
+    Drawn on [the sheet page](design/visual/components/composed/sheet.html).
+    [components], [motion]
 
 ### Tokens and components
 
-75. Should the tablet's welcome step have the languages and the language
-   chip? The admin panel design says the language is chosen on the
-   welcome step, but the tablet mockup has none. Drawn on [the set-up
-   pane page](design/visual/components/composed/setup-pane.html).
-   [components], [visual tablet]
-76. Should a bar over text be more solid where glass cannot be blurred?
-   Drawn: the usual flat glass, through which the settings under the bar
-   show faintly. Note: the tab bar page says without blur the bar is
-   "flat, almost solid glass", but its style sets a solid ground. Built
-   for now: the solid ground, as drawn. Which holds? Drawn on [the tab
-   bar page](design/visual/components/composed/tab-bar.html).
-   [components]
-77. Who gives the media player its items, and does a video ever have a
-   next one? [components], [a2ui]
-78. Do spaces at the start or end of the typed word count? The approved
-   danger section page decides capitals (they do not count) but draws no
-   spaces. Built for now: the typed text is used as it is, so " Reset"
-   does not make the button work. Drawn on [the danger section
-   page](design/visual/components/composed/danger-section.html).
-   [components]
+40. Should a bar over text be more solid where glass cannot be blurred?
+    Drawn: the usual flat glass, through which the settings under the bar
+    show faintly. Note: the tab bar page says without blur the bar is
+    "flat, almost solid glass", but its style sets a solid ground. Built
+    for now: the solid ground, as drawn. Which holds? Drawn on [the tab
+    bar page](design/visual/components/composed/tab-bar.html).
+    [components]
 
 ### Assistant visuals
 
 
 ### The clients
 
-79. How does a person reach the settings of the voice page, which has no
+41. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-80. What fills the last place of the idle tablet's shelf? The glance bar
-   board shows three ways. Drawn on [the idle shelf
-   page](design/visual/components/composed/idle-shelf.html). [visual
-   tablet]
-81. How does a person get from the idle screen of a household tablet to
-   its areas, such as the Overview? [visual tablet]
-82. Which four areas does a household tablet have at first? The tablet
-   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
-   another four: Overview, Timers, Lists and Assistant. [visual tablet]
-83. What does a household tablet show when a recognised person's chip
-   is up and a later voice in the same conversation is refused? The
-   server forgets the chip, but no message tells the tablet, so the chip
-   stays and a touch on it does nothing. [speaker identification]
-   [visual tablet]
-84. Where does the folded call sit on a wide screen while the person is
-   in another area, and how does it look there (decision 1629)? Only the
-   phone's folded call is drawn. It needs a preview. [talking screens]
 
 ### The mockups
 

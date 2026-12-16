@@ -118,13 +118,17 @@ Status: agreed.
   in the sheet and not in the "Invites" group.
 - **The admin panel shows a code where the admin generates it,** so the
   admin can hand it to a person or type it on a device. Once the code is
-  used it is never shown again (decision 1516).
+  used it is never shown again (decision 1516). Only an admin makes a
+  sign-in code for a new device; a signed-in app never shows one.
 - **The pictures of a gallery change every 5 minutes at first,** set per
   gallery from one minute to a day. Photos in the common formats can be
-  added; they are scaled down and cropped to fill the screen, with the
-  centre kept.
+  added; for now they are kept as uploaded, and each covers the whole
+  background in its own proportions, with the centre kept.
 - **The Speech page holds** provider, language and voice, the sensitivity
-  of the wake word, and a button to test each. Small changes may follow
+  of the wake word, and a button to test each. The sensitivity slider
+  wakes more easily the higher it is set. An advanced part of the page,
+  folded at first, holds the interruption numbers (2000 ms, 500 ms and
+  4000 ms), which an admin sets there. Small changes may follow
   from the earlier voice assistant. The voice is chosen with the voice
   and model selector below.
 - **The voice and the model of an assistant are chosen with one
@@ -262,13 +266,9 @@ Status: agreed.
 
 - **The fields for the conversation settings** (how a wake-word or typed
   conversation goes on, and the long silence that ends it, per household
-  with an override per device) are not placed yet. Their admin page is an
-  open question below.
+  with an override per device) are not placed yet, except the long
+  silence of a device, which is set on the device's page.
 
 ## Open questions
 
-- What are the key and the admin page of the setting for the long
-  silence that ends a conversation? See
-  [summoning](../technical/voice/summoning.md#open-questions).
-- Reading: an admin can set after how long the database copies made
-  before updates are removed, and can switch that removal off.
+None at the moment.

@@ -202,8 +202,8 @@ approvals and questions from an assistant. How it looks is in
   its own. This is not built yet and is work for the notifications area
   ("Notifications wired in the server"). Until then the Android phone
   shows it on the audible notification channel and does not speak it.
-- An admin can view and change a person's routing, to help when
-  notifications do not arrive.
+- An admin can view and change another person's routing in the admin
+  panel, to help when notifications do not arrive.
 - **The Routing admin page** is a list of people. For each person it shows
   their rules, with What, When and Where as chips and How as Silently,
   With a sound or Spoken aloud. An admin adds and removes a rule, and sets
@@ -288,17 +288,4 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Should a notification's row menu offer Acknowledge (mark it seen) for a
-  notification that needs no reply? The row menu lists only Snooze, Mark
-  as settled and Move to; a notification sent with the Notifications tool
-  can be snoozed or settled but stays unseen.
-  Suggested answer: add Acknowledge to the row menu for notifications
-  that need no reply.
-- Does an admin change another person's notification routing, or only
-  view it? The work package "Admin pages: features" says view and change,
-  and the Routing page is built that way. The owner later said that
-  notifications for other people should not be configured in the admin
-  panel. Until answered, the page stays as built.
-- Reading: "an alarm or a timer always rings" also means that quiet hours
-  do not hold it back, neither a person's nor a device's. A reminder
-  waits for quiet hours like any other notification.
+None at the moment.

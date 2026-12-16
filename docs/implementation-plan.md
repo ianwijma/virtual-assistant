@@ -22,6 +22,8 @@ Status: agreed by the owner on 1 December 2026.
   Sol on each pull request before the owner sees it, and what is
   still open after that becomes a GitHub issue. This is the
   rule in [the repository layout](design/technical/repository.md#review-and-testing).
+  The owner merges a pull request, or a thread does when the owner says
+  so.
 
 ## The stages
 
@@ -255,8 +257,7 @@ no shipped program constructs a fake, against
   screen; the Linux glue (tray, global shortcut on Wayland, the GNOME
   extension, the blur crate, notifications from Linux applications).
 - **Cards an assistant composes:** A2UI checking and compiling, the rest
-  of the catalogue, input sent back. It waits for the owner's answers
-  to the two open questions on the catalogue and on entered input.
+  of the catalogue, input sent back.
 - **Admin panel:** the features pages whose backend is built in this
   stage: wallpapers, backups, email and clipboard.
 - **Media:** the research is done (12 December 2026; see
@@ -418,10 +419,4 @@ Assumed:
 
 ## Open questions
 
-Each is also in [the open questions list](open-questions.md).
-
-- Reading: threads may merge their own pull requests later, when the
-  owner says so. Until then the owner reviews and merges each one.
-- Reading: a device that is not yet registered reads the rooms list
-  only once its code or invite is accepted. Also in
-  [pairing](design/technical/server/pairing.md).
+None at the moment.

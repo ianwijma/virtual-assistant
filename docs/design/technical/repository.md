@@ -366,7 +366,8 @@ Speed to a first working product comes before thorough testing.
 - **Each pull request is reviewed by Sol** before the owner sees it,
   and the findings are fixed: two or three rounds, and fewer when a
   round finds nothing major. What is still open after that is filed as
-  an issue on GitHub. The owner then reviews and merges it.
+  an issue on GitHub. The owner then reviews and merges it, or the
+  thread merges it when the owner says so.
 
 ## Test machines
 
@@ -422,12 +423,6 @@ Assumed:
 
 ## Open questions
 
-- Reading: the Rust tools are approved as suggested. The owner's answer
-  changed only pnpm.
-- Reading: Bun is the first choice and is used unless a tool we need
-  does not work with it.
-- Reading: "most of it" in Tailwind means that the glass and the few
-  styles Tailwind cannot express stay as hand-written CSS.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
@@ -441,7 +436,3 @@ Assumed:
 - How does the core wait, for a time-out or the next ping, without a
   clock of its own: with a timer the platform provides, or with a tick
   the platform calls?
-- Reading: "create an issue for this" means that removing the glass
-  trial is tracked as GitHub issue 30 and is not decided further here.
-  The issue proposes that the Launcher thread removes the trial after
-  it has taken what it needs from the trial's canvas glass.

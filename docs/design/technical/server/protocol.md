@@ -180,7 +180,9 @@ with four fields:
 - A conversation has no id of its own: a device is in one conversation at
   a time.
 - A device is not told that a tool is called: it sees the reply, and the
-  tool's effect through sync.
+  tool's effect through sync. A person who has the advanced mode on is
+  the exception: the server sends the names of the tools that were used
+  to that person's device, for the advanced line of the conversation.
 
 ### Playback position and stopping speech
 
@@ -363,7 +365,3 @@ components that its version knows.
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
-- The advanced line of a conversation shows "Tools: ..." (decision 675),
-  while a device is not told that a tool is called (decision 883). Which
-  holds: is the line dropped, or does the server tell a device which
-  tools ran, for a person who has the advanced mode on?

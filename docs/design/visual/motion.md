@@ -104,8 +104,8 @@ added to its address. The owner has approved them.
 - **The package "Sounds and vibration" of stage 5 builds this**
   (decision 1624): it plays the notification sound and the listening
   tone, makes the phone vibrate, and builds the switches for sounds and
-  vibration on each device. How a ringing timer reaches the person is a
-  question in [desktop](../technical/clients/desktop.md#open-questions).
+  vibration on each device. How a ringing timer reaches the person on
+  the desktop is in [desktop](../technical/clients/desktop.md#notifications).
 
 ## The timings
 

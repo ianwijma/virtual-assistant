@@ -31,12 +31,14 @@ Status: agreed. The exact values are in the design tokens.
   About > Licences screen. The project's own icons are under
   CC BY-SA 4.0. See
   [licensing](../technical/licensing-and-hardware.md#bundled-assets).
+- **Seven icons are added to the set,** all Phosphor regular: a phone (a
+  call), code, an eye and a crossed eye (show and hide), a wrench
+  (tools), an arrow pointing left (back), and a side bar (to show and
+  hide it).
 - **The density is changed on the device itself and in the admin panel.**
   It is one setting for the whole device. A household tablet has it too,
   but there it is changed in the admin panel only.
 
 ## Open questions
 
-- Which icons are added to the set? Builders missed: a phone (a call),
-  code, an eye and a crossed eye (show and hide), a wrench (tools), an
-  arrow pointing left (back), and a side bar (to show and hide it).
+None at the moment.

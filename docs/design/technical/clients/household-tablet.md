@@ -57,9 +57,13 @@ device uses the roomy density.
   that always shows, for this device, or as a default for all household
   devices. Any recognised household member, not a guest, may also
   change the chosen lists by voice. Only household lists can be chosen.
-  A pinned bar takes one of the three places. See
+  A pinned bar takes one of the three places. When there are fewer
+  pressing things than places, the last place shows the latest household
+  notification that is not settled. See
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
+- **A touch anywhere on the idle screen shows the areas:** the side bar
+  slides in. Nothing is added to the idle screen for it.
 - **Several assistants.** A tablet shows one figure at a time. Only the
   assistants assigned to it appear. Small dots under the figure show that
   there are others. A touch on the dots changes the figure. The assistant
@@ -138,6 +142,7 @@ Mute, Chat, End and the field to type. See
   [assistants](../voice/assistants.md).
 - **A recognised person** is named in a chip beside the assistant's name,
   and the accent changes to the person's own until the conversation ends.
+  The chip stays when a later voice in the same conversation is refused.
   See [speaker identification](../voice/speaker-identification.md).
 - **A wrong match is reported** by a touch on the chip, or by saying that
   the match is wrong. The touch does not offer other people: it only
@@ -154,9 +159,10 @@ Mute, Chat, End and the field to type. See
 
 ## Areas and settings
 
-- **Four pinned areas** are set by an admin, for this device. Nothing on
-  the tablet marks them as set by an admin, and there is no pencil to
-  change them.
+- **Four pinned areas** are set by an admin, for this device. A tablet
+  starts with the assistant, Lists, Timeline and Chat. Nothing on the
+  tablet marks them as set by an admin, and there is no pencil to change
+  them.
 - **The Overview shows household items only.** An item may carry a
   person's name but no personal content, as for every household device.
   See [notifications and

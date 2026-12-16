@@ -93,7 +93,8 @@ A goal that says "by the rules" means these.
    planning questions go to the open questions list, code findings to
    GitHub issues, and a finding that blocks waits for the owner.
 10. **Do not merge.** The owner reviews the output, answers the open
-   questions and merges. Put those questions to the owner through the
+   questions and merges. A thread merges its own pull request only when
+   the owner says so. Put those questions to the owner through the
    question input.
 11. **Show what a person sees.** Show every visual change as an image,
     before and after side by side, in the thread and in the pull
@@ -1352,10 +1353,4 @@ Using $project-lead, finish only the work package "Release pull request" in docs
 
 ## Open questions
 
-- Reading: threads may merge their own pull requests later, when the
-  owner says so. Until then the owner reviews and merges each one.
-- Reading: "updating the page" means that a thread sets the state of its
-  own part on the build plan page, ready for review and then merged,
-  with a link to its pull request. The page records "merged" for each
-  part today. It has no state for "ready for review" and no place for a
-  link yet; the first thread that needs them adds them.
+None at the moment.

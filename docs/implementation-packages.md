@@ -747,7 +747,7 @@ A building thread. The backend that the lists and timers screens and the four ca
 - The real timers built in the running server, through a small wiring pull request, since the server's start-up is owned by S2.
 - The sync of timers to clients, which issue 163 listed for Timers follow-up.
 - The device side: a device with its own copy fires a due timer while the server is out of reach, and on reconnect settles with the server so it does not ring twice (household-tablet and timers designs).
-- An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features. A read that returns another person's private reminders or private lists writes an access-log entry for each such person.
+- An admin's read of the household's timers and lists, for the timers and lists pages of Admin pages: features. It returns names and counts only (decision 1673). A read that counts another person's private reminders or private lists writes an access-log entry for each such person.
 - Pause, resume, "+1 minute", restart and editing a timer by hand (label, where it rings, length, time and weekdays), as protocol messages, in the server, the core and the device.
 
 - A message that reads lists from the device's synced copy, for lists in the launcher (decision 1574), in a small pull request of its own.
@@ -1194,7 +1194,7 @@ A building thread. The backend the admin pages need and no package owns. Checked
 - The vault: the names of the stored secrets, and setting, replacing or removing a secret, such as a provider's key. A stored secret is never sent back to the panel (decision 1203).
 - Settings read and write for the admin panel, in the household's, a person's and a device's scope, through the Settings service. A device already writes its own settings through sync.
 - Feedback reports: the list, the preview of the issue, and sending it. Feedback has no protocol messages.
-- People and devices: the list of devices (`devices.list`) and a device's page, with renaming a device and setting its room (a device's kind cannot change), and the list of rooms, kept in a `rooms` table; a person's page, changing their role, their photo (uploaded and served over an HTTP route of the server), and removing a person and restoring a removed one; `devices.invite_list` with `devices.invites` (decision 1006), and the two codes given in person: an admin-issued code, written through the code module of Sign-in codes kept, and a code from a signed-in device. Today the protocol has only `people.list`, `people.invite` and the waiting, approve, revoke and invite messages of devices. A household tablet's settings are written through the settings messages above.
+- People and devices: the list of devices (`devices.list`) and a device's page, with renaming a device and setting its room (a device's kind cannot change), and the list of rooms, kept in a `rooms` table; a person's page, changing their role, their photo (uploaded and served over an HTTP route of the server), and removing a person and restoring a removed one; `devices.invite_list` with `devices.invites` (decision 1006), and the code given in person: an admin-issued code, written through the code module of Sign-in codes kept. Only an admin makes a sign-in code; a signed-in app never shows one, and there is no `signin.code_for_device`. Today the protocol has only `people.list`, `people.invite` and the waiting, approve, revoke and invite messages of devices. A household tablet's settings are written through the settings messages above.
 - The quick link from a signed-in app: a device that is signed in asks for a one-time link that opens the admin panel already signed in (mobile and web-admin designs).
 - Each handler checks the permission: an admin reaches everything, a member only their own things, so Admin pages: a member's own things is filtered by the server.
 - The messages in a file of their own (`crates/protocol/src/admin.rs`), in a small protocol pull request of their own. The handlers in `apps/server/src/admin`, handed their messages by the connection through a small wiring pull request, since S2 owns the connection.
@@ -1264,7 +1264,7 @@ Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
 
 Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Sign-in codes kept, Admin backend, Admin panel on the real server.
 
-Done when: Against the real server, an admin invites a person, uploads their photo, removes and restores them, opens a device's page, renames it and sets its room (its kind is shown, not set), and approves a waiting household device. A person can sign in with a code from an admin; a code from a signed-in device is proven in the end-to-end test, with no admin screen for it.
+Done when: Against the real server, an admin invites a person, uploads their photo, removes and restores them, opens a device's page, renames it and sets its room (its kind is shown, not set), and approves a waiting household device. A person can sign in with a code from an admin.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [pairing](design/technical/server/pairing.md).
 
@@ -1762,7 +1762,7 @@ Design: [email](design/technical/server/email.md), [approvals](design/technical/
 
 A building thread.
 
-- Galleries and upload; the picture is kept as uploaded (the reading in [wallpapers](design/technical/server/wallpapers.md#open-questions)).
+- Galleries and upload; the picture is kept as uploaded (decision 1687, [wallpapers](design/technical/server/wallpapers.md)).
 - Assigning a wallpaper to a device or all household devices.
 - Each picture records the person who added it. A member may add pictures where the gallery allows it and remove only their own; galleries and other people's pictures are the admin's, and the handler refuses the rest (decision 1537).
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the pictures are files in the data folder.
@@ -1857,7 +1857,7 @@ A building thread.
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
-Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
+Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards.
 
 Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a self-hosted source of Media sources, and plays a YouTube item in YouTube's own visible player.
 
@@ -2124,7 +2124,7 @@ A building thread (decision 1624).
 - The notification sound, on unless switched off, and the tone when an assistant starts to listen, off unless switched on, from `packages/assets`.
 - Vibration on the phone, off in a conversation unless switched on.
 - The switches for sounds and vibration, per device, in the settings of the desktop app and the phone app; the setting keys are added in a small pull request in the settings module.
-- How a ringing timer reaches the person is not part of this package; it is an open question for the lists and timers screens.
+- How a ringing timer reaches the person on the desktop is not part of this package: it is a system notification with the alarm sound (decision 1662, issue 473).
 
 Owns: `packages/screens/src/sounds`, `apps/client/src-tauri/src/sounds`, the vibration in the Kotlin package of `apps/client/src-tauri/gen/android`.
 

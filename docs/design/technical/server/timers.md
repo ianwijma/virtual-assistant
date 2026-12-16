@@ -132,9 +132,11 @@ Status: draft. Only the outline is decided.
 - **A hand edit of the length of a paused timer leaves it paused with the
   new length.** It starts counting when it is resumed.
 - **An admin's read of the household's timers** is the message
-  `timers.household_read`, answered with `timers.household`. When the
-  reply holds another person's private reminder, the read writes one
-  access-log entry for that person (decision 1376). See
+  `timers.household_read`, answered with `timers.household`. The reply
+  holds names and counts only, never what a person's timer or reminder
+  says (decision 1673). When it counts another person's private
+  reminders, the read writes one access-log entry for that person
+  (decision 1376). See
   [the admin panel](../clients/web-admin.md).
 - **An offline ring is settled by `timer.rang_on_device`** and the
   `settled_at` of the server's ring of that occurrence.
@@ -202,20 +204,18 @@ Status: draft. Only the outline is decided.
   request, so a ring from the device's own copy reaches the server at
   once, not at the next reconnect (decision 1399). See
   [work packages](../../../implementation-packages.md).
+- **A timer that rings on the desktop while the window is hidden, or
+  while another area is open,** shows a system notification with the
+  alarm sound, and nothing more. See
+  [the desktop client](../clients/desktop.md#notifications).
 
 ## Open questions
 
-- How does a timer that the desktop app rings from its own copy reach the
-  person? The app emits a `heem-timers:ringing` event that nothing shows
-  or plays yet. Options: (a) the page plays the alarm sound on repeat and
-  opens the lists and timers area with the ringing timer first, built by
-  the lists and timers screens package; (b) an OS notification with the
-  alarm sound; (c) both. For the lists and timers screens thread; the
-  pull requests of "Timer and list messages" do not wait for it.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design.
+  Changing alarms waits for the approved design. That design
+  shows names and counts only (decision 1673), unlike the placeholder.
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design

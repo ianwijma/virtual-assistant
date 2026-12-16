@@ -210,6 +210,10 @@ not take the keyboard, so it must never take focus from what the person
 is typing in. Either way the notification is in Notifications
 afterwards.
 
+A timer that rings on the desktop while the window is hidden, or while
+another area is open, shows a system notification with the alarm sound,
+and nothing more.
+
 Notifications is a view of the launcher, opened like any other, and its
 rows are used with the keyboard like any list. It shows the delivered
 notifications also after a restart. The device keeps them without an
@@ -321,6 +325,12 @@ screen that holds the pointer. On Wayland each is different:
   open like a held push-to-talk key: always listening is not affected,
   and locking the computer closes it again, so it does not reopen at
   unlock.
+- **Where the app cannot set the push-to-talk key itself,** the listening
+  page shows the error banner. The Push-to-talk group always shows the
+  command `heem-client --toggle-microphone` with a Copy button and the
+  line "Add this command as a shortcut in your desktop's keyboard
+  settings. Each press turns the microphone on or off.", also where the
+  app can set the key itself.
 - **A push-to-talk key needs a modifier** (Control, Alt, Shift or Super),
   so typing cannot open the microphone. Only F1 to F24 may be used alone.
 - **Several push-to-talk keys may be set,** each a row of its own. On
@@ -365,8 +375,11 @@ waiting.
 | Clipboard | Captured locally, stored on the server, indexed locally |
 | Notifications, settings | On the server, cached locally |
 
-With the server down, it keeps working from its cache, read-only for
-server data.
+With the server down, it keeps working from its cache. Lists and timers
+work in full and sync later, see
+[A2UI](../a2ui.md). A changed setting waits and is sent later, see
+[data and sync](../server/data-and-sync.md). Other server data is
+read-only.
 
 ## The UI
 
@@ -380,7 +393,8 @@ core.
 ### The set-up and chat window
 
 - **The window is 960×640 with the normal window frame,** for now. It
-  holds the set-up and the chat. The launcher's sizes are set when the
+  holds the set-up and the chat. A person can resize it; this is built
+  before the first release. The launcher's sizes are set when the
   Launcher package builds it.
 - **Typed text in the chat goes to the assistant of the reference
   conversation,** until the message of M1 tells the device which
@@ -555,29 +569,4 @@ are not gates.
 
 ## Open questions
 
-- How does a timer that the desktop app rings from its own copy reach the
-  person? The app emits a `heem-timers:ringing` event that nothing shows
-  or plays yet. Options: (a) the page plays the alarm sound on repeat and
-  opens the lists and timers area with the ringing timer first; (b) an OS
-  notification with the alarm sound; (c) both. For the lists and timers
-  screens thread; the pull requests of "Timer and list messages" do not
-  wait for it. See [timers](../server/timers.md).
-- What does the listening page show on a desktop without the
-  GlobalShortcuts portal, where the person binds a command in the
-  desktop's own settings? It is not drawn. For now the page shows the
-  "could not be registered" banner.
-  Suggested answer: the Push-to-talk group shows the command
-  `heem-client --toggle-microphone` with a Copy button and the line "Add
-  this command as a shortcut in your desktop's keyboard settings. Each
-  press turns the microphone on or off."
-- Reading: where a computer holds several accounts, the passcode is
-  asked at each unlock, unless a person chooses to keep their account
-  unlocked, which is off by default.
-- Reading: "the canvas effect looks way better on our own elements"
-  means that the owner chose the canvas for the glass on Linux. "If the
-  operating system supports blurring behind the window, we should be
-  see-through; where it does not, we show our own background" is what
-  the design already says, so nothing changed there.
-- Reading: "I want to support resizing in the future" means that the
-  person can resize the set-up and chat window later. It is not built or
-  tested in S4.
+None at the moment.

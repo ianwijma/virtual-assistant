@@ -313,7 +313,8 @@ first release. Each has a spoken form.
   player are designed:** a row and an opened sheet each, drawn and approved
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
-  Next move between them.
+  Next move between them. A video can have a next one, like music. The
+  media source gives the player its items.
 - **The media player's music comes from self-hosted media servers and
   YouTube** (decisions 1207, 1208 and 1522 to 1526). The player's front
   end is built in the package Cards an assistant composes. The backend
@@ -370,25 +371,18 @@ first release. Each has a spoken form.
   under the same limit as any composed screen: an assistant composes only
   from the catalog, and content from an untrusted source stays plain text
   inside them. See [components](../visual/components.md).
+- **An assistant may lay out the base components freely.** It is told
+  that its layouts must be responsive and work on small and large
+  devices.
+- **What a person fills in on a composed card is sent to the assistant
+  as it was typed.** The assistant checks it, and asks again when
+  something is wrong.
 
 ## Open questions
 
 - Which of the three container routes brings Spotify to the media
   player after the first release: Soloist, the desktop client, or
   go-librespot? The user adds the client; Heem ships only its own side.
-
-- Reading: lists and timers work in full while the server cannot be
-  reached, in the clients that store data: the desktop client and the
-  phone and tablet app. A running timer keeps running on the device, a
-  list the device knows is kept on the device, and at the next sync
-  independent changes are all kept, while for two changes to the same
-  item the first one accepted stands. For that, the layouts of our own
-  feature screens ship inside those client builds, and the client keeps
-  any newer layout the server sends. The admin panel stores nothing in
-  the browser.
-- Reading: a device does not keep or announce a server-sent layout whose
-  shape is not valid A2UI, and when a kept layout fails to draw, the
-  screen falls back to the bundled layout.
 - Can a model repair a screen well enough from one mistake per round,
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.
@@ -397,9 +391,3 @@ first release. Each has a spoken form.
   with its catalogue. This is tried when the renderer is built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
-- Who gives the media player its items, and does a video ever have a next
-  one?
-- Which base components does the catalog hold at the first release, and
-  may an assistant lay them out freely or only in set arrangements?
-- How is what a person enters in a composed card checked and sent back to
-  the assistant?

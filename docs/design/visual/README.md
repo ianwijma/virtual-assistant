@@ -304,7 +304,7 @@ The boards in `examples/`:
 | [core-follow-ups-board.html](examples/core-follow-ups-board.html) | Six follow-up questions on the core components, each with its options drawn | Chosen from |
 | [validate-1-board.html](examples/validate-1-board.html) to [validate-4-board.html](examples/validate-4-board.html) | A small drawing of each of the fifty decisions the agent made, in four groups | Approved, with five changes |
 | [pink-red-board.html](examples/pink-red-board.html) | Three pinks and three reds for the built-in accents | Chosen from |
-| [glance-bar-board.html](examples/glance-bar-board.html) | What fills the last place of the idle tablet's shelf, in three ways | To choose from |
+| [glance-bar-board.html](examples/glance-bar-board.html) | What fills the last place of the idle tablet's shelf, in three ways | Chosen from |
 | [composed-1-board.html](examples/composed-1-board.html) | Ten questions on the first composed components, each with its options drawn | Chosen from |
 | [tab-bar-on-board.html](examples/tab-bar-on-board.html) | Five ways the tab bar shows which area is open | Chosen from |
 | [composed-2-board.html](examples/composed-2-board.html) | Eight questions on notifications, timers and marks, each with its options drawn | Chosen from |

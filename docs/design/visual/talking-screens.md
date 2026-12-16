@@ -49,7 +49,8 @@ drawn on their pages (2 December 2026).
   A touch outside the side bar, or the button, hides it.
 - **On a wide screen (600 and up), picking another area in the side bar
   during a call folds the call.** The call keeps running, folded, and the
-  picked area shows. Unfolding the call returns to the stage.
+  picked area shows. Unfolding the call returns to the stage. The folded
+  call is a small card in the side bar, above the person.
 - **The assistant screen at a medium and a wide width is the figure
   alone,** as on the phone: the figure large in the room beside the side
   bar, its name and state, and the one line on how to start. A Chat
@@ -111,6 +112,3 @@ drawn on their pages (2 December 2026).
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
-- Where does the folded call sit on a wide screen while the person is in
-  another area, and how does it look there (decision 1629)? Only the
-  phone's folded call is drawn. It needs a preview.

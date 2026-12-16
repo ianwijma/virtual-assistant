@@ -65,7 +65,9 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   panel, with the provider, language and voice and a test of each. It is
   set for each device, since rooms differ, with a household default.
   The household default is 0.8 until a test in a real room: the stored
-  value is the lowest match score that wakes, from 0 to 1. See
+  value is the lowest match score that wakes, from 0 to 1. The page's
+  slider shows sensitivity, so higher wakes more easily: the stored
+  threshold is one minus the slider's value. See
   [speech to text](speech-to-text.md) and
   [text to speech](text-to-speech.md).
 - **A household device shows no hint of the wake word** on its idle
@@ -130,10 +132,11 @@ The keyword detector planned for later does not use this training.
 
 - A false wake is a wake after which nothing was said, or which the
   person cancelled. [Summoning](summoning.md) logs each one in the
-  summoning log with the reason `false_wake`. The count per device is
-  worked out from that log by a query in the summoning module. Nothing
-  else keeps a count. A false wake counts at the time it is logged, a few
-  seconds after the wake itself.
+  summoning log with the reason `false_wake`. A cancelled wake is
+  recorded so once the summoning design has a cancel event. The count
+  per device is worked out from that log by a query in the summoning
+  module. Nothing else keeps a count. A false wake counts at the time it
+  is logged, a few seconds after the wake itself.
 - A follow-up window that ends with nothing said, after a request that
   succeeded, in silence or after sound that held no words, is not a false
   wake. The summoning log gives it the reason "follow_up_timed_out", and
@@ -144,11 +147,6 @@ The keyword detector planned for later does not use this training.
 
 ## Open questions
 
-- Which day does a false wake count for?
-  Reading: a false wake counts at the time the summoner logs it (the
-  `decided_at` of the summoning log row, a few seconds after the wake
-  itself), not at the time of the wake. A wake at 23:59:58 that is
-  classified at 00:00:04 counts for the next day.
 - Which small model finds the wake word in a stream, after the first
   release, and is its licence fit for hardware that is sold? The first
   release finds the wake word in a transcript, so this is not needed
@@ -158,18 +156,6 @@ The keyword detector planned for later does not use this training.
   rule that the weights decide, in
   [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices):
   if it is fit, the project may not need to train its own.
-- The wake word interface takes sensitivity as the lowest match score
-  that wakes, from 0 to 1, so a higher value wakes less often. The
-  Speech page shows a sensitivity slider, where a person expects higher
-  to wake more easily. How does the slider's value map to the stored
-  value?
-  Suggested answer: the slider shows sensitivity, so higher wakes more
-  easily, and the stored threshold is one minus the slider value.
-- The design counts a wake that the person cancelled as a false wake.
-  [Summoning](summoning.md) has no cancel path yet, so that kind is never
-  recorded as a false wake in the summoning log. When is it added?
-  Suggested answer: when the summoning design gets its cancel event; the
-  summoning log then records it as a false wake.
 - Which default wake word sensitivity replaces the interim one after a
   test in a real room? Until then it is 0.8. Set during the build, after
   that test.

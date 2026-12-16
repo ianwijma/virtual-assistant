@@ -65,10 +65,15 @@ Status: draft. Only the outline is decided.
   private "Shopping" next to the household "Shopping" that the speaker
   can both see. The assistant asks which one is meant.
 - **An admin's read of the household's lists** is the message
-  `lists.household_read`, answered with `lists.household`. When the
-  reply holds another person's private list, the read writes one
-  access-log entry for that person (decision 1376). See
+  `lists.household_read`, answered with `lists.household`. The reply
+  holds names and counts only (decision 1673). When it counts another
+  person's private lists, the read writes one access-log entry for that
+  person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
+- **On a feature page an admin sees names and counts only:** for each
+  person how many lists and entries they have, without a title, and for
+  each household list its name and the number of entries, never an
+  entry. The same rule holds for timers, email and the clipboard.
 - **The A2UI renderer and bundled layouts package** copies synced list
   changes into the device's list tables, and adds a device-copy read for
   lists. That code sits in the client's sync path, outside the lists
@@ -76,15 +81,11 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- What does the read-only view of people's content on a feature page
-  leave out? The owner's example: a birthday gift list that the admin
-  should not see. See
-  [web-admin](../clients/web-admin.md#open-questions).
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is
   written. Renaming a list or removing an entry waits for the approved
-  design.
+  design. That design shows names and counts only (decision 1673).
   Feedback (owner, 2026-12-09): design it before implementing, using
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
