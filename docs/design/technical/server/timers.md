@@ -215,6 +215,11 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- When the desktop rings from its own copy, the server settles the other
+  rings of that occurrence at once (decision 1448), so a snooze on the
+  desktop finds none to snooze. Does the phone ring again too?
+  Suggested answer: no. The other rings stay settled and only the desktop
+  rings again. A ring that is still open is snoozed to the same time.
 - The Timers admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household alarms and running timers are shown, nothing is written.

@@ -81,6 +81,18 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- How does "Make private" move a list from the household to one person?
+  Suggested answer: the list, with its items, moves to that person's log
+  and leaves the household's, so it goes from everyone else's devices. It
+  keeps its id. The menu of a private list says "Share with the
+  household" and does the reverse.
+- Who may make a household list private?
+  Suggested answer: only the person who made the list. For anyone else,
+  and for the first "Shopping" list, the entry is not in the menu.
+- "Send to a device" is in the approved menu of a held list, but no
+  server part exists and no package names it. Who builds it?
+  Suggested answer: a package of its own, later. Until then the entry is
+  not in the menu.
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is
