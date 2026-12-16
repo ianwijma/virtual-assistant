@@ -463,6 +463,7 @@ impl NotificationService {
     /// `mark_posted` notes the post with the email, in the same transaction as
     /// the notification: a post is never stored without its note, so one the
     /// person deleted is not posted again.
+    #[allow(clippy::too_many_arguments)] // one argument per part of the post
     pub fn post_email(
         &self,
         id: NotificationId,
