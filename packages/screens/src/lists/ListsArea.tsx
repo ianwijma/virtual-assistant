@@ -1,7 +1,6 @@
 import type { Bridge, HouseholdList } from "@heem/bridge";
 import { ListColumn, MenuItem, TopBar } from "@heem/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   BundledLayoutScreen,
   listDataModel,
@@ -222,12 +221,10 @@ export function ListsArea({
     </>
   );
 
-  // The menu hangs inside the element that holds the row or the line it is for.
-  const heldHost = held?.what === "item" ? entryContent : listsContent;
+  // The menu has a layer of its own over the whole window.
   const heldMenu = (
     <AnchoredMenu
       anchor={held?.anchor ?? null}
-      container={heldHost}
       label={held?.what === "item" ? "Item menu" : "List menu"}
       onClose={() => setHeld(undefined)}
     >
@@ -289,7 +286,7 @@ export function ListsArea({
         />
         {entry ?? <div className="flex-1" />}
         {sheets}
-        {heldHost ? createPortal(heldMenu, heldHost) : null}
+        {heldMenu}
       </div>
     );
   }
@@ -309,7 +306,7 @@ export function ListsArea({
         </NarrowPage>
       )}
       {sheets}
-      {heldHost ? createPortal(heldMenu, heldHost) : null}
+      {heldMenu}
     </div>
   );
 }
