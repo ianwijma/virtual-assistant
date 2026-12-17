@@ -171,13 +171,13 @@ export function ChatScreen({
   if (narrow) {
     if (listShown) {
       return (
-        <div className="absolute inset-[0px] flex flex-col p-3 pb-[calc(var(--s-16)+var(--s-8))]">
+        <div className="absolute inset-[0px] flex flex-col pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
           {list("h-full w-full! min-h-[0]")}
         </div>
       );
     }
     return (
-      <div className="absolute inset-[0px] flex flex-col gap-2 p-3 pb-[calc(var(--s-16)+var(--s-8))]">
+      <div className="absolute inset-[0px] flex flex-col gap-2 pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
         {folded ?? (
           <div className="relative">
             {/* The shared bar holds only a plain title: with several assistants

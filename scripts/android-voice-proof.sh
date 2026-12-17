@@ -113,6 +113,7 @@ wait_for() { # seconds, description, shell condition (evaluated every second)
     sleep 1
   done
   echo "timed out waiting for: $what" >&2
+  adb exec-out screencap -p >"$EVIDENCE/timeout-screen.png" 2>/dev/null || true
   return 1
 }
 
@@ -192,37 +193,53 @@ adb shell pm grant app.heem.client android.permission.RECORD_AUDIO
 adb shell pm grant app.heem.client android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am start -n app.heem.client/.MainActivity
-sleep 8
+
+# The emulator is slow: wait until a text is on the screen before each step.
+on_screen() { # text, seconds
+  wait_for "${2:-90}" "'$1' on the screen" "adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q '$1'"
+}
+
+# Tap a field and type into it; under load the emulator drops keys, so check the
+# text arrived whole and otherwise clear the field and type again.
+enter_text() { # x, y, text
+  local try
+  for try in 1 2 3 4; do
+    if [ "$try" = 1 ]; then tap "$1" "$2"; fi # the field keeps its focus afterwards
+    sleep 1
+    adb shell input keycombination 113 29 || true # ctrl+a
+    adb shell input keyevent 67 # delete
+    type_text "$3"
+    if on_screen "$3" 25 2>/dev/null; then return 0; fi
+  done
+  on_screen "$3" 30
+}
 
 say "pairing the app through its own screens"
+on_screen "Get started"
 tap 540 1552 # Get started
+on_screen "Server address"
 sleep 2
-tap 540 1405 # server address
-sleep 1
-type_text "10.0.2.2:$HTTPS_PORT"
-sleep 1
+enter_text 540 1405 "10.0.2.2:$HTTPS_PORT" # server address
 tap 540 1162 # Continue (the keyboard is up)
-sleep 4
+on_screen "Whose device is this"
+sleep 2
+shot pair-1-device-kind
 tap 540 1697 # Personal device: Continue
-sleep 4
-tap 540 1405 # email
-sleep 1
-type_text "$EMAIL"
-sleep 1
+on_screen "We will email you a code"
+sleep 2
+enter_text 540 1405 "$EMAIL" # email
+shot pair-2-email
 tap 540 1162 # Continue
-wait_for 60 "the sign-in mail" '[ "$(ls "$OUT/mail" | wc -l)" -gt 1 ]'
+wait_for 120 "the sign-in mail" '[ "$(ls "$OUT/mail" | wc -l)" -gt 1 ]'
 code=$(grep -ho 'sign-in code: [0-9]*' "$OUT/mail/mail-$(ls "$OUT/mail" | wc -l).txt" | grep -o '[0-9]*$')
 sleep 3
 tap 200 1348 # first digit box
 sleep 1
 type_text "$code"
-sleep 2
+sleep 4
 tap 540 1237 # Continue
-sleep 5
-tap 540 1298 # device name
-sleep 1
-type_text "$DEVICE_NAME"
-sleep 1
+sleep 10
+enter_text 540 1298 "$DEVICE_NAME" # device name
 tap 540 1270 # Continue
 wait_for 60 "the phone to be a device of the server" '[ "$(db "select count(*) from devices where device_name=\"$DEVICE_NAME\"")" = 1 ]'
 sleep 8
@@ -339,6 +356,11 @@ ensure_app() {
     adb shell am start -n app.heem.client/.MainActivity
     sleep 8
   fi
+  # Settings has no bar: leave it with back (Settings asks about unsaved changes).
+  if has_text "Search settings" any; then
+    adb shell input keyevent 4
+    sleep 3
+  fi
 }
 # The single text field of the Chat screen: "left top right bottom", or empty.
 edit_bounds() {
@@ -408,6 +430,7 @@ phone_screens() {
   say "04-timers: All -> Timers"
   if open_all_sheet && tap_text Timers; then
     sleep 3
+    wait_for 20 "the timer in the Timers area" 'has_text "Proof timer*" notbar' || true
     shot 04-timers
     present_clause "04 Timers area lists the timer" "Proof timer*" notbar failed
   else

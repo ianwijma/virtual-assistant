@@ -268,11 +268,11 @@ export function SettingsView({
     );
 
   return (
-    <div className="relative box-border flex h-dvh min-h-[0] w-full pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)]">
+    <div className="relative box-border flex h-dvh min-h-[0] w-full flex-col md:flex-row pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)]">
       {/* First column: the groups, with the search. */}
       <nav
         aria-label="Settings groups"
-        className="flex w-64 flex-none flex-col gap-3 border-line border-r border-solid p-4"
+        className="flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-64 md:border-r md:border-b-0"
       >
         <Search
           aria-label="Search settings"
@@ -343,7 +343,7 @@ export function SettingsView({
       ) : null}
       {/* Second column: the group's settings. */}
       <div
-        className={`${voiceShown ? "hidden" : "flex"} min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+        className={`${voiceShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
           settings.changeCount > 0 ? saveRoom : ""
         }`}
       >
