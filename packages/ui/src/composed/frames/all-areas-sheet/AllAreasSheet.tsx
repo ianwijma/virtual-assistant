@@ -181,8 +181,12 @@ export function AllAreasSheet({
       open={open}
       still={still}
       origin={origin}
-      // The sheet floats 82 above the foot: the bar's 62, 12 below it and 8.
-      className={cx("items-end! pb-[82px]!", className)}
+      // The sheet floats 82 above the foot: the bar's 62, 12 below it and 8,
+      // and above the system bar where the app sets `--safe-bottom`.
+      className={cx(
+        "items-end! pb-[calc(82px+var(--safe-bottom,0px))]!",
+        className,
+      )}
       onDismiss={editing ? undefined : onClose}
     >
       <Sheet

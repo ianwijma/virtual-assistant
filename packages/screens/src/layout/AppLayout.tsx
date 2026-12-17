@@ -146,8 +146,11 @@ export function AppLayout({
         </div>
         {sheetOpen ? (
           // No z-index here: the sheet layer keeps its place in the stack.
-          <div className="absolute inset-x-[0px] top-[var(--safe-top,0px)] bottom-[var(--safe-bottom,0px)]">
+          // The layer covers the whole screen, so the dimming reaches under the
+          // system bars; only the sheet keeps clear of them, by padding.
+          <div className="absolute inset-[0px]">
             <AllAreasSheet
+              className="pt-[var(--safe-top,0px)]!"
               areas={areas}
               links={links}
               barKeys={barKeys}
