@@ -135,22 +135,28 @@ impl SqliteTimerStore {
         })
     }
 
-    /// Whether a device's change, based on `based_on`, only missed the report of
-    /// that device's own ring of the record and the server's stop of it. Any
-    /// other event since then (an edit, a pause, another device's ring) makes
-    /// the change stale.
-    pub fn only_own_ring_since(
+    /// What a device's change, based on `based_on`, missed since: None when
+    /// something other than the device's own changes happened to the record (an
+    /// edit, a pause or a ring of another device), which makes the change stale.
+    /// Otherwise whether the device's own ring, and the server's stop of it, is
+    /// among them: its due times then are from before that ring. The device's
+    /// own set, edits, snoozes and stops are not that: an offline chain is
+    /// based on the version before its own earlier changes.
+    pub fn only_own_changes_since(
         &self,
         log: &LogId,
         record_key: &str,
         based_on: Version,
         device: &DeviceId,
-    ) -> Result<bool, PortError> {
+    ) -> Result<Option<bool>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
-                "SELECT kind, json_extract(event_json, '$.due_at'), \
-                 json_extract(event_json, '$.device') FROM events \
-                 WHERE log = ?1 AND record_key = ?2 AND seq > ?3 ORDER BY seq",
+                "SELECT e.kind, json_extract(e.event_json, '$.due_at'), \
+                 json_extract(e.event_json, '$.device'), \
+                 json_extract(e.event_json, '$.set_on'), c.device_id \
+                 FROM events e \
+                 LEFT JOIN timer_change_devices c ON c.log = e.log AND c.seq = e.seq \
+                 WHERE e.log = ?1 AND e.record_key = ?2 AND e.seq > ?3 ORDER BY e.seq",
             )?;
             let since = statement
                 .query_map(
@@ -160,28 +166,44 @@ impl SqliteTimerStore {
                             row.get::<_, String>(0)?,
                             row.get::<_, Option<i64>>(1)?,
                             row.get::<_, Option<String>>(2)?,
+                            row.get::<_, Option<String>>(3)?,
+                            row.get::<_, Option<String>>(4)?,
                         ))
                     },
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let rang: Vec<Option<i64>> = since
                 .iter()
-                .filter(|(kind, _, _)| kind == "timer.rang_on_device")
-                .map(|(_, due_at, _)| *due_at)
+                .filter(|(kind, ..)| kind == "timer.rang_on_device")
+                .map(|(_, due_at, ..)| *due_at)
                 .collect();
-            Ok(!rang.is_empty()
-                && since
-                    .iter()
-                    .all(|(kind, due_at, ring_device)| match kind.as_str() {
-                        "timer.rang_on_device" => ring_device.as_deref() == Some(&device.0),
+            let own = |pushed_by: &Option<String>| pushed_by.as_deref() == Some(&device.0);
+            let only_own = since
+                .iter()
+                .all(
+                    |(kind, due_at, ring_device, set_on, pushed_by)| match kind.as_str() {
+                        "timer.rang_on_device" | "timer.snoozed_on_device" => {
+                            ring_device.as_deref() == Some(&device.0)
+                        }
                         // The server's own ring (a fallback) and the stop of
                         // an occurrence the device reported are not edits.
-                        "timer.rang" | "timer.stopped" => rang.contains(due_at),
-                        // A timer set offline lands in the same push, before
-                        // the ring it reports: its own set is not an edit.
-                        "timer.set" => true,
+                        "timer.rang" => rang.contains(due_at),
+                        "timer.stopped" => own(pushed_by) || rang.contains(due_at),
+                        // A timer set offline lands in the same push, before the
+                        // changes that follow it: its own set is not an edit.
+                        "timer.set" => set_on.as_deref() == Some(&device.0),
+                        "timer.changed" | "timer.paused" | "timer.resumed" | "timer.extended"
+                        | "timer.restarted" => own(pushed_by),
                         _ => false,
-                    }))
+                    },
+                );
+            let ring_seen = since.iter().any(|(kind, ..)| {
+                matches!(
+                    kind.as_str(),
+                    "timer.rang_on_device" | "timer.rang" | "timer.stopped"
+                )
+            });
+            Ok(only_own.then_some(ring_seen))
         })
     }
 
@@ -260,11 +282,13 @@ impl SqliteTimerStore {
     /// one transaction.
     ///
     /// When the log does not store every event (a refusal or a resend), nothing
-    /// is written, rows included, and the answers say so.
+    /// is written, rows included, and the answers say so. `pushed_by` is the
+    /// device that pushed the events, if a device did.
     pub fn save(
         &self,
         records: &TimerRecords,
         events: &[(LogId, NewEvent)],
+        pushed_by: Option<&DeviceId>,
     ) -> Result<Vec<Appended>, PortError> {
         let at = self.clock.now();
         self.db.with(|connection| {
@@ -279,6 +303,17 @@ impl SqliteTimerStore {
             {
                 // Dropped without a commit: the transaction rolls back.
                 return Ok(appended);
+            }
+            if let Some(device) = pushed_by {
+                for ((log, _), stored) in events.iter().zip(&appended) {
+                    if let Appended::Stored(seq) = stored {
+                        transaction.execute(
+                            "INSERT OR REPLACE INTO timer_change_devices (log, seq, device_id) \
+                             VALUES (?1, ?2, ?3)",
+                            params![log_key(log), seq.0 as i64, device.0],
+                        )?;
+                    }
+                }
             }
             // The repeat days and rings go with the timers (cascade; foreign keys are on).
             transaction.execute("DELETE FROM timers", [])?;

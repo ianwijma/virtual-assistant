@@ -41,8 +41,23 @@ fn a_timer_round_trips_with_its_repeat_days() {
         remaining_ms: None,
         timer_state: TimerState::Running,
         last_rang_due_at: None,
+        finished_by_device_ring: false,
+        snoozed: None,
         version: Version(4),
     };
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    // A snooze is kept with the timer, and goes when it is cleared.
+    alarm.snoozed = Some(heem_core::timers::DeviceSnooze {
+        due_at: Timestamp(1_700_000_000_000),
+        snoozed_until: Timestamp(1_700_000_600_000),
+    });
+    alarm.finished_by_device_ring = true;
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+    alarm.snoozed = None;
+    alarm.finished_by_device_ring = false;
     store.save_timer(&alarm).unwrap();
     assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
 
@@ -84,6 +99,8 @@ fn forgetting_the_sign_in_removes_saved_timers() {
         remaining_ms: None,
         timer_state: TimerState::Running,
         last_rang_due_at: None,
+        finished_by_device_ring: false,
+        snoozed: None,
         version: Version(1),
     };
     store.save_timer(&alarm).unwrap();

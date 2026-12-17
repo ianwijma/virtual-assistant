@@ -5,9 +5,10 @@ use heem_protocol::ids::{ChangeId, LogId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
-    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged,
-    TimerExtended, TimerKind, TimerPaused, TimerRang, TimerRangOnDevice, TimerRestarted,
-    TimerResumed, TimerSet, TimerState, TimerStopped,
+    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
+    TimerCancelled, TimerChanged, TimerExtended, TimerKind, TimerPaused, TimerRang,
+    TimerRangOnDevice, TimerRestarted, TimerResumed, TimerSet, TimerSnoozedOnDevice, TimerState,
+    TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -513,6 +514,23 @@ pub fn rang_on_device_change(change: ChangeId, log: LogId, rang: &TimerRangOnDev
         based_on: None,
         kind: TIMER_RANG_ON_DEVICE.to_string(),
         data: serde_json::to_value(rang).unwrap_or_default(),
+    }
+}
+
+/// The change that tells the server a device snoozed a ring itself. A snooze is
+/// a fact, like a ring, so it is based on no version.
+pub fn snoozed_on_device_change(
+    change: ChangeId,
+    log: LogId,
+    snoozed: &TimerSnoozedOnDevice,
+) -> Change {
+    Change {
+        change,
+        log,
+        record_key: Some(timer_key(&TimerId(snoozed.timer_id.0.clone()))),
+        based_on: None,
+        kind: TIMER_SNOOZED_ON_DEVICE.to_string(),
+        data: serde_json::to_value(snoozed).unwrap_or_default(),
     }
 }
 

@@ -189,7 +189,23 @@ impl DesktopTimers {
 
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
         for timer in timers.due(now)? {
-            let Some(due_at) = timer.next_due_at else {
+            let first_ring = timer
+                .next_due_at
+                .filter(|due| *due <= now && timer.last_rang_due_at != Some(*due));
+            let Some(due_at) = first_ring else {
+                // A snoozed occurrence rings again, once. The server knows the
+                // snooze already, so nothing goes to the outbox.
+                if let Some(snooze) = timer.snoozed
+                    && self
+                        .store
+                        .end_snooze(&timer.timer_id, snooze.snoozed_until, &generation)?
+                {
+                    self.sink.ring(Ringing {
+                        timer_id: timer.timer_id.0,
+                        label: timer.label,
+                        due_at: snooze.due_at.0,
+                    });
+                }
                 continue;
             };
             // The same occurrence always has the same change id, so a resend is harmless.
@@ -251,6 +267,47 @@ impl DesktopTimers {
         };
         self.store
             .stop_locally(&before, &stop.timer_after, &stop.change, &generation)
+    }
+
+    /// Snoozes the occurrence of a timer that was due at `due_at`, the one the
+    /// caller's Snooze button belongs to. It rings again after ten minutes, also
+    /// while the server cannot be reached. The snooze and its change are written
+    /// in one store transaction. Returns false and writes nothing when that
+    /// occurrence is not the one rung here now, or the sign-in changed. The
+    /// screens package calls this from its Snooze button.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Snooze button calls it"))]
+    pub fn snooze_timer(
+        &self,
+        timer_id: &TimerId,
+        due_at: Timestamp,
+        now: Timestamp,
+    ) -> Result<bool, PortError> {
+        let Some(generation) = self.store.signed_in_generation()? else {
+            return Ok(false);
+        };
+        let Some(before) = self
+            .store
+            .load_timers()?
+            .into_iter()
+            .find(|timer| &timer.timer_id == timer_id)
+        else {
+            return Ok(false);
+        };
+        let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
+        // One change for each snooze, so a resend is harmless and a second snooze
+        // of the same occurrence is a new change.
+        let change_id = ChangeId(format!("snooze-{}-{}-{}", timer_id.0, due_at.0, now.0));
+        let snooze = match timers.plan_local_snooze(timer_id, due_at, now, change_id) {
+            Ok(snooze) => snooze,
+            Err(error)
+                if matches!(error.kind, PortErrorKind::Refused | PortErrorKind::NotFound) =>
+            {
+                return Ok(false);
+            }
+            Err(error) => return Err(error),
+        };
+        self.store
+            .snooze_locally(&before, &snooze.timer_after, &snooze.change, &generation)
     }
 
     /// Takes one log's new events into the timer copy: works out the rows in
@@ -472,6 +529,40 @@ mod tests {
             assert_eq!(waiting.len(), 2);
             assert_eq!(waiting[1].kind, heem_protocol::timers::TIMER_STOPPED);
             assert_eq!(waiting[1].record_key.as_deref(), Some("timer:a"));
+        });
+    }
+
+    #[test]
+    fn a_snooze_is_stored_with_its_change_and_rings_again_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, sink, runner) = runner_with_a_timer(&dir);
+        futures::executor::block_on(async {
+            let id = TimerId("a".into());
+            let due_at = Timestamp(60_000);
+            runner.step(Timestamp(70_000), &CAL).await.unwrap();
+            assert_eq!(sink.0.lock().unwrap().len(), 1);
+
+            assert!(runner.snooze_timer(&id, due_at, Timestamp(71_000)).unwrap());
+            let waiting = OutboxStore::waiting(&*store).await.unwrap();
+            assert_eq!(waiting.len(), 2);
+            assert_eq!(
+                waiting[1].kind,
+                heem_protocol::timers::TIMER_SNOOZED_ON_DEVICE
+            );
+            assert!(store.load_timers().unwrap()[0].snoozed.is_some());
+
+            let back = Timestamp(71_000 + heem_core::timers::SNOOZE_MS);
+            runner.step(Timestamp(back.0 - 1), &CAL).await.unwrap();
+            assert_eq!(sink.0.lock().unwrap().len(), 1);
+            runner.step(back, &CAL).await.unwrap();
+            runner.step(Timestamp(back.0 + 1_000), &CAL).await.unwrap();
+            assert_eq!(sink.0.lock().unwrap().len(), 2);
+            assert_eq!(sink.0.lock().unwrap()[1].due_at, due_at.0);
+            // The re-ring queued nothing.
+            assert_eq!(OutboxStore::waiting(&*store).await.unwrap().len(), 2);
+
+            assert!(runner.stop_timer(&id, due_at).unwrap());
+            assert!(store.load_timers().unwrap()[0].snoozed.is_none());
         });
     }
 

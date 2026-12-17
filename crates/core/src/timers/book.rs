@@ -165,6 +165,14 @@ impl TimerBook {
             .collect()
     }
 
+    /// The notifications of the rings of one occurrence that are not settled yet.
+    pub fn open_occurrence_rings(&self, id: &TimerId, due_at: Timestamp) -> Vec<NotificationId> {
+        self.rings_of(id, due_at)
+            .filter(|ring| ring.settled_at.is_none())
+            .map(|ring| ring.notification_id.clone())
+            .collect()
+    }
+
     /// The ring records of one occurrence, settled or not.
     fn rings_of<'a>(
         &'a self,
