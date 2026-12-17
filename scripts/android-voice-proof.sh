@@ -239,16 +239,22 @@ enter_text() { # x, y, text
 
 say "pairing the app through its own screens"
 on_screen "Get started"
-tap 540 1552 # Get started
-on_screen "Server address"
+# A tap is sometimes lost on a busy host: press again until the next page shows.
+press_until() { # x, y, text of the next page
+  local _
+  for _ in 1 2 3 4 5 6; do
+    tap "$1" "$2"
+    on_screen "$3" 40 2>/dev/null && return 0
+  done
+  on_screen "$3" 30
+}
+press_until 540 1552 "Server address" # Get started
 sleep 2
 enter_text 540 1405 "10.0.2.2:$HTTPS_PORT" # server address
-tap 540 1162 # Continue (the keyboard is up)
-on_screen "Whose device is this"
+press_until 540 1162 "Whose device is this" # Continue (the keyboard is up)
 sleep 2
 shot pair-1-device-kind
-tap 540 1697 # Personal device: Continue
-on_screen "We will email you a code"
+press_until 540 1697 "We will email you a code" # Personal device: Continue
 sleep 2
 enter_text 540 1405 "$EMAIL" # email
 shot pair-2-email
