@@ -124,10 +124,11 @@ Not taken over:
 
 Measured in simulation, with recorded human "stop" clips (Speech
 Commands) mixed into the echo of an answer: the stop listener hears the
-stop in 58 % of tries (445 of 768; 211 with sonora's defaults, 728 with no
-echo at all, which is 95 %), and in 70 % (270 of 384) from 7 s into the
-answer, once the canceller has learned the room. It is 87 % when the
-device's voice is 15 dB louder than the echo. A stop quieter than the echo
+stop in 58 % of tries (445 of 768; sonora's defaults often miss it, and
+hear 211, and 728 with no echo at all, which is 95 %), and in 70 % (270 of
+384) from 7 s into the answer, once the canceller has learned the room. It
+is 87 % when the person's "stop" is 15 dB louder than the echo at the
+microphone. A stop quieter than the echo
 is heard least. In a room with a reverberation tail and the Piper voice,
 the echo of the first seconds of an answer caused one false pause, before
 the canceller had learned the room. Sonora's output before its suppressor

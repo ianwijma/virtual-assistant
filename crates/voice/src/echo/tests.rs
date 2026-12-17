@@ -291,13 +291,17 @@ fn a_voice_that_starts_over_the_echo_keeps_its_start() {
         heard[start + n] = heard[start + n].saturating_add(sample);
     }
 
+    // The same played sound without the voice. What the voice adds to the
+    // output is the difference, so left-over echo cannot pass for the voice.
+    let echo_only = room_echo(&played);
     let cleaned = cancel(&played, &heard);
+    let cleaned_without_voice = cancel(&played, &echo_only);
 
     let first = ms(100);
-    let start_db = decibels(
-        energy(&voice[..first]),
-        energy(&cleaned[start..start + first]),
-    );
+    let added: Vec<i16> = (start..start + first)
+        .map(|n| cleaned[n].saturating_sub(cleaned_without_voice[n]))
+        .collect();
+    let start_db = decibels(energy(&voice[..first]), energy(&added));
     eprintln!("the start of the voice came out {start_db:.1} dB down");
     assert!(
         start_db <= 24.0,
