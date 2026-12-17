@@ -91,6 +91,7 @@ const AlarmCardApi = {
     onStop: Action.optional(),
     onSnooze: Action.optional(),
     onOpen: Action.optional(),
+    onToggle: Action.optional(),
   }),
 };
 
@@ -212,6 +213,7 @@ const AlarmCard = createComponentImplementation(AlarmCardApi, ({ props }) => (
       onStop={props.onStop}
       onSnooze={props.onSnooze}
       onOpen={props.onOpen}
+      onToggle={props.onToggle}
     />
   </Marked>
 ));

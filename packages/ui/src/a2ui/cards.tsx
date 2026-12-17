@@ -181,6 +181,8 @@ export type AlarmCardViewProps = RingingButtonsProps & {
   /** An alarm that is off is dimmed. */
   enabled: boolean;
   ringing: boolean;
+  /** The toggle was touched: switch the alarm on or off. */
+  onToggle?: () => void;
 };
 
 /** An alarm in its row form. */
@@ -194,6 +196,7 @@ export function AlarmCardView({
   onStop,
   onSnooze,
   onOpen,
+  onToggle,
 }: AlarmCardViewProps) {
   const line = ringing
     ? secondLine("ringing", place)
@@ -210,7 +213,12 @@ export function AlarmCardView({
           {ringing ? (
             <RingingButtons onStop={onStop} onSnooze={onSnooze} />
           ) : (
-            <Toggle checked={enabled} aria-label="On" />
+            <Toggle
+              checked={enabled}
+              aria-label="On"
+              disabled={!onToggle}
+              onCheckedChange={() => onToggle?.()}
+            />
           )}
         </RowEnd>
       }

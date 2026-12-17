@@ -140,9 +140,13 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
     when_text: whenText,
     place: "",
     state,
-    // An alarm with no next ring is off.
+    // An alarm that was switched off is off; the others are on while they will ring.
     enabled:
-      snoozed || timer.next_due_at !== undefined || entry.state === "ringing",
+      timer.kind === "alarm"
+        ? entry.switched_on
+        : snoozed ||
+          timer.next_due_at !== undefined ||
+          entry.state === "ringing",
   };
 }
 

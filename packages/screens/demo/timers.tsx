@@ -100,7 +100,11 @@ function sampleTimers(): HouseholdTimer[] {
       },
       state: "running",
     },
-  ] as unknown as HouseholdTimer[];
+  ].map((entry) => ({
+    ...entry,
+    // The Saturday alarm is off.
+    switched_on: entry.timer.timer_id !== "market",
+  })) as unknown as HouseholdTimer[];
 }
 
 /** A bridge that keeps the timers in memory and applies the writes it is sent. */
@@ -150,6 +154,7 @@ function fakeBridge(): Bridge {
                     : (body.due_at ?? at(1, 7, 0)),
               },
               state: "running",
+              switched_on: true,
             } as unknown as HouseholdTimer,
           ];
           notify();
@@ -186,6 +191,9 @@ function fakeBridge(): Bridge {
           break;
         case "device_copy.timer_change":
           edit(timerId, (entry) => {
+            if (typeof body.switched_on === "boolean") {
+              entry.switched_on = body.switched_on;
+            }
             if (typeof body.label === "string") entry.timer.label = body.label;
             if (typeof body.minute_of_day === "number") {
               entry.timer.minute_of_day = body.minute_of_day;

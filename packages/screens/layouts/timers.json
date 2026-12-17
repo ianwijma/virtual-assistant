@@ -168,6 +168,12 @@
                 "name": "timer.snooze",
                 "context": { "timer_id": { "@path": "timer_id" } }
               }
+            },
+            "onToggle": {
+              "event": {
+                "name": "timer.switch",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
             }
           },
           {
