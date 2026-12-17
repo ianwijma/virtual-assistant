@@ -10,6 +10,8 @@ export type TimerRowData = {
   ends_at_text: string;
   /** The days an alarm repeats on, such as "Every weekday". */
   repeat_text: string;
+  /** The day of a reminder, such as "Today", with how it repeats. */
+  when_text: string;
   /** Where it rings. Left empty until the device names are known. */
   place: string;
   state: string;
@@ -65,11 +67,41 @@ function clockText(moment: number): string {
   return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
 
+/** "Today", "Tomorrow", or the day by name, of a moment. */
+function dayText(moment: number, now: number): string {
+  const startOfDay = (value: number) => {
+    const date = new Date(value);
+    date.setHours(0, 0, 0, 0);
+    return date.getTime();
+  };
+  const days = Math.round((startOfDay(moment) - startOfDay(now)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return new Date(moment).toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  });
+}
+
 function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
   const { timer } = entry;
   let timeText = "";
   let endsAtText = "";
-  if (timer.kind === "timer") {
+  let whenText = "";
+  if (timer.kind === "reminder") {
+    if (timer.minute_of_day !== undefined) {
+      timeText = minuteOfDayText(timer.minute_of_day);
+    } else if (timer.next_due_at !== undefined) {
+      timeText = clockText(timer.next_due_at);
+    }
+    whenText = [
+      timer.next_due_at !== undefined ? dayText(timer.next_due_at, now) : "",
+      repeatText(timer.repeat_days),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  } else if (timer.kind === "timer") {
     if (entry.state === "paused") {
       timeText = remainingText(entry.remaining_ms ?? timer.duration_ms ?? 0);
     } else if (entry.state === "ringing") {
@@ -87,6 +119,7 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
     time_text: timeText,
     ends_at_text: endsAtText,
     repeat_text: repeatText(timer.repeat_days),
+    when_text: whenText,
     place: "",
     state: entry.state,
     // An alarm with no next ring is off.
@@ -94,16 +127,34 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
   };
 }
 
+/**
+ * The data model of the timers layout. The ringing ones come first, apart
+ * from the others. A heading is one entry while its rows exist, so an empty
+ * section draws nothing. The empty line shows while there is nothing at all.
+ */
+export type TimersData = {
+  ringing_heading: Record<string, never>[];
+  ringing_timers: TimerRowData[];
+  ringing_alarms: TimerRowData[];
+  ringing_reminders: TimerRowData[];
+  timers_heading: Record<string, never>[];
+  timers: TimerRowData[];
+  alarms_heading: Record<string, never>[];
+  alarms: TimerRowData[];
+  reminders_heading: Record<string, never>[];
+  reminders: TimerRowData[];
+  empty_line: { text: string }[];
+};
+
 /** Maps what `device_copy.timers` holds to the data model of the timers layout. */
 export function timersDataModel(
   timers: readonly HouseholdTimer[],
   now: number,
   /** The timers that have a ring notification waiting: they show as ringing. */
   ringing: ReadonlySet<string> = new Set(),
-): { timers: TimerRowData[]; alarms: TimerRowData[] } {
-  const rows = (kind: string) =>
+): TimersData {
+  const rows = (kind: string, ringingOnes: boolean) =>
     timers
-      // A ringing one is first.
       .filter((entry) => entry.timer.kind === kind)
       .map((entry) => {
         const row = rowOf(entry, now);
@@ -111,9 +162,31 @@ export function timersDataModel(
           ? { ...row, state: "ringing", enabled: true }
           : row;
       })
-      .sort(
-        (left, right) =>
-          Number(right.state === "ringing") - Number(left.state === "ringing"),
-      );
-  return { timers: rows("timer"), alarms: rows("alarm") };
+      .filter((row) => (row.state === "ringing") === ringingOnes);
+  const ringingTimers = rows("timer", true);
+  const ringingAlarms = rows("alarm", true);
+  const ringingReminders = rows("reminder", true);
+  const quiet = {
+    timers: rows("timer", false),
+    alarms: rows("alarm", false),
+    reminders: rows("reminder", false),
+  };
+  const heading = (held: readonly unknown[]) => (held.length > 0 ? [{}] : []);
+  return {
+    ringing_heading: heading([
+      ...ringingTimers,
+      ...ringingAlarms,
+      ...ringingReminders,
+    ]),
+    ringing_timers: ringingTimers,
+    ringing_alarms: ringingAlarms,
+    ringing_reminders: ringingReminders,
+    timers_heading: heading(quiet.timers),
+    timers: quiet.timers,
+    alarms_heading: heading(quiet.alarms),
+    alarms: quiet.alarms,
+    reminders_heading: heading(quiet.reminders),
+    reminders: quiet.reminders,
+    empty_line: timers.length === 0 ? [{ text: "No timers yet." }] : [],
+  };
 }

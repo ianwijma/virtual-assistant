@@ -2,6 +2,8 @@ import type { DevicePerson, HouseholdList } from "@heem/bridge";
 
 /** One list or note of a group (`/lists/household` and `/lists/private`). */
 export type ListRowData = {
+  /** The id the row's actions name. */
+  list_id: string;
   /** `checklist` or `note`. */
   kind: string;
   title: string;
@@ -18,19 +20,14 @@ export type PersonData = {
   photo: string;
 };
 
-/** One line of any list, for the long list (`/lists/long_rows`). */
-export type LongRowData = {
-  title: string;
-  description: string;
-};
-
 export type ListsData = {
   people: PersonData[];
   lists: {
     household: ListRowData[];
     private: ListRowData[];
-    long_rows: LongRowData[];
   };
+  /** One line, "No lists yet.", while there are no lists; none otherwise. */
+  empty_line: { text: string }[];
 };
 
 /** The accent class of a person, from the accent setting the device holds. */
@@ -63,6 +60,7 @@ export function peopleData(
 
 function rowOf(list: HouseholdList): ListRowData {
   const base = {
+    list_id: list.list_id,
     kind: list.list_kind === "note" ? "note" : "checklist",
     title: list.list_name,
     is_private: list.owner !== undefined,
@@ -84,18 +82,12 @@ export function listsDataModel(
   lists: readonly HouseholdList[],
   people: readonly PersonData[] = [],
 ): ListsData {
-  const longRows: LongRowData[] = [];
-  for (const list of lists) {
-    for (const line of list.lines) {
-      longRows.push({ title: line.item_text, description: list.list_name });
-    }
-  }
   return {
     people: [...people],
     lists: {
       household: lists.filter((list) => list.owner === undefined).map(rowOf),
       private: lists.filter((list) => list.owner !== undefined).map(rowOf),
-      long_rows: longRows,
     },
+    empty_line: lists.length === 0 ? [{ text: "No lists yet." }] : [],
   };
 }

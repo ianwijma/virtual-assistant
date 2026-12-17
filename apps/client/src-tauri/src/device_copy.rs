@@ -2249,7 +2249,7 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 1);
+        assert_eq!(layout.layout_version, 2);
 
         // The server stops: both reads still answer from the device.
         server.shutdown().await;
@@ -2259,7 +2259,7 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 1);
+        assert_eq!(layout.layout_version, 2);
 
         // The server comes back on the same data with a newer layout. The
         // device reconnects, tells what it holds and keeps the newer one.
@@ -2271,7 +2271,7 @@ mod tests {
         // The shared fixture, in the bundled file format: the screens tests
         // draw the same file.
         let file: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../packages/screens/layouts/fixtures/timers-v2.json"
+            "../../../../packages/screens/layouts/fixtures/timers-v3.json"
         ))
         .expect("the fixture is JSON");
         let fixture = ScreenLayout {
@@ -2280,7 +2280,7 @@ mod tests {
             min_a2ui_catalog: file["min_a2ui_catalog"].as_u64().unwrap() as u32,
             a2ui_layout: file["a2ui_layout"].clone(),
         };
-        assert_eq!(fixture.layout_version, 2);
+        assert_eq!(fixture.layout_version, 3);
         let layout_two = fixture.a2ui_layout.clone();
         let published = server.state.layouts.publish(fixture).unwrap();
         assert!(published);
@@ -2299,11 +2299,11 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.layout_version, 3);
         assert_eq!(layout.a2ui_layout, layout_two);
 
         // The client restarts on the same device store file, with the server
-        // down: the kept layout is still version 2, and it is what is held.
+        // down: the kept layout is still version 3, and it is what is held.
         server.shutdown().await;
         let Device {
             ui,
@@ -2319,11 +2319,11 @@ mod tests {
         let layout: DeviceLayout = ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.layout_version, 3);
         assert_eq!(layout.a2ui_layout, layout_two);
         let held = copy.layouts.held_message();
         let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
-        assert_eq!(timers_held.map(|held| held.layout_version), Some(2));
+        assert_eq!(timers_held.map(|held| held.layout_version), Some(3));
     }
 
     /// A server with the mail account set up and one signed-in device of this form.
