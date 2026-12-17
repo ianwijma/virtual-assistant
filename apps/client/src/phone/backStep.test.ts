@@ -3,6 +3,7 @@ import { backStep } from "./backStep";
 
 const base = {
   sheetOpen: false,
+  cardListOpen: false,
   inSettings: false,
   openKey: "overview",
   openingScreen: "overview",
@@ -27,6 +28,17 @@ it("leaves Settings before going to the opening screen", () => {
   expect(backStep({ ...base, inSettings: true, openKey: "timers" })).toBe(
     "leave-settings",
   );
+});
+
+it("closes the card list before leaving Settings or the screen", () => {
+  expect(
+    backStep({
+      ...base,
+      cardListOpen: true,
+      inSettings: true,
+      openKey: "timers",
+    }),
+  ).toBe("close-card-list");
 });
 
 it("closes the sheet before everything else", () => {

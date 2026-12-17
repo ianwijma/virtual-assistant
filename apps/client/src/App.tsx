@@ -192,6 +192,7 @@ export function App(props: { walk?: boolean }) {
   const [openKey, setOpenKey] = useState(areaAtStart ?? "overview");
   const step = backStep({
     sheetOpen,
+    cardListOpen,
     inSettings: screen === "settings",
     openKey,
     openingScreen,
