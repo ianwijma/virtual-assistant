@@ -43,7 +43,7 @@ ffmpeg -i in.flac -ar 16000 -ac 1 -sample_fmt s16 out.wav
 | `wake` | The wake word alone. `wake_phrase` in the manifest is that word. |
 | `request_timer_list` | "Set a timer for forty seconds and add milk to the shopping list." |
 | `request_long` | A question with a long answer. |
-| `stop` | "Stop." Trim the silence and make it clear and loud. |
+| `stop` | "Stop." Trim the silence, but keep about 150 ms before the word: the 's' is quiet. Make it clear and loud. |
 | `enrol_wake` | The wake word, five times. |
 | `enrol_sentences` | The five sentences of `apps/server/src/enrolment/mod.rs:40-44`, in order (ids 0 to 4). |
 | `other_speaker_enrol_wake` | A second person says the wake word, five times. |
@@ -79,7 +79,7 @@ in chapter 141231, all of speaker B in chapter 170142):
 | `wake.wav` | 1272-141231-0004, first 1.4 s only | "One minute." |
 | `request1.wav` | 1272-141231-0003 | "His instant panic was followed by a small, sharp blow high on his chest." |
 | `request2.wav` | 1272-141231-0027 | "When the buzzer sounded, he pulled his foil from his second startled grasp and ran forward." |
-| `stop.wav` | Speech Commands `stop/3b4f8f24_nohash_0.wav`, silence trimmed, peak scaled to about 20000 | "Stop." |
+| `stop.wav` | Speech Commands `stop/3b4f8f24_nohash_0.wav`, silence trimmed to 150 ms before the first sample above 1000, peak scaled to about 20000 | "Stop." |
 | `ew1` to `ew5` | 1272-141231-0005, -0006, -0007, -0008, -0011 | not checked |
 | `es0` to `es4` | 1272-141231-0009, -0012, -0014, -0019, -0021 | not checked |
 | `ow1` to `ow5` | 1462-170142-0000, -0002, -0004, -0006, -0008 | not checked |

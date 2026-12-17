@@ -1190,13 +1190,18 @@ fn speak_with(models: &Path, voice: &str, text: &str) -> Vec<i16> {
     f32_to_i16(&resample(&spoken.samples, spoken.sample_rate, 16_000))
 }
 
-/// A spoken word without the quiet before and after it, scaled to a clear
-/// level. The person is nearer the microphone than the speaker's echo is.
-/// (One run in seven lost the word at Kokoro's own level, so the recogniser
-/// heard nothing.)
+/// The quiet kept before the first loud sample of a word: 150 ms at 16 kHz.
+/// The "s" of "stop" is quiet, so a trim at the first loud sample cuts it.
+const LEAD_IN_SAMPLES: usize = 2_400;
+
+/// A spoken word without the quiet after it and most of the quiet before it
+/// (`LEAD_IN_SAMPLES` of it is kept), scaled to a clear level. The person is
+/// nearer the microphone than the speaker's echo is. (One run in seven lost
+/// the word at Kokoro's own level, so the recogniser heard nothing.)
 pub(crate) fn trimmed_and_scaled(word: &[i16]) -> Vec<i16> {
     let loud = |s: &i16| s.unsigned_abs() > 1_000;
     let first = word.iter().position(loud).unwrap_or(0);
+    let first = first.saturating_sub(LEAD_IN_SAMPLES);
     let last = word.iter().rposition(loud).unwrap_or(word.len() - 1);
     let word = &word[first..=last];
     let peak = word.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(1);

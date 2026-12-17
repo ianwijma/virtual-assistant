@@ -122,12 +122,16 @@ struct Recordings {
     wake: Clip,
     request_timer_list: Clip,
     request_long: Clip,
-    stop: Vec<i16>,
+    stop: Clip,
     enrol_wake: Vec<Vec<i16>>,
     enrol_sentences: Vec<Vec<i16>>,
     other_enrol_wake: Vec<Vec<i16>>,
     other_enrol_sentences: Vec<Vec<i16>>,
 }
+
+/// The manifest `set` of the public recordings: speakers who do not say the
+/// wake word or the enrolment sentences, so the speaker match is a stand-in.
+const STANDIN_SET: &str = "public-standin";
 
 /// A WAV clip of the folder at the audio rate. Panics when it is missing.
 fn read_clip(folder: &Path, file: &str) -> Vec<i16> {
@@ -177,7 +181,10 @@ impl Recordings {
             request_timer_list: clip(&c.request_timer_list),
             request_long: clip(&c.request_long),
             // The person is nearer the microphone than the speaker's echo is.
-            stop: trimmed_and_scaled(&read_clip(&folder, &c.stop.file)),
+            stop: Clip {
+                samples: trimmed_and_scaled(&read_clip(&folder, &c.stop.file)),
+                expect: c.stop.expect.clone(),
+            },
             enrol_wake: clips(&c.enrol_wake),
             enrol_sentences: clips(&c.enrol_sentences),
             other_enrol_wake: clips(&c.other_speaker_enrol_wake),
@@ -277,7 +284,7 @@ fn heard_words(desk: &Desk) -> Vec<String> {
 }
 
 /// The person says the wake word alone, the device starts listening, and the
-/// person says the request. Gives how many texts were heard before.
+/// person says the request. Asserts that both were heard as the manifest says.
 async fn say_wake_then(desk: &Desk, wake: &Clip, request: &Clip) {
     let states_before = desk.states().len();
     let heard_before = heard_words(desk).len();
@@ -523,6 +530,7 @@ fn first_test_answers() -> Vec<Vec<AiEvent>> {
 async fn joined_voice_path() {
     let recordings = Recordings::load();
     eprintln!("recordings set: {}", recordings.set);
+    let standin = recordings.set == STANDIN_SET;
     let real = RealModels::load_joined();
     let script = real.script_with(&recordings.wake_phrase, Some(FIGURE), first_test_answers());
     let (mut desk, store) = Desk::start_through_app_household(script).await;
@@ -559,7 +567,7 @@ async fn joined_voice_path() {
     }
     step(
         "2 enrol",
-        true,
+        !standin,
         &format!(
             "the person's desktop sent enrolment.submit (5 wake word + 5 sentence recordings) and the server accepted it. \
              The recordings are {} (they do not say the wake word or the enrolment sentences if the set is a stand-in)",
@@ -593,12 +601,17 @@ async fn joined_voice_path() {
     );
     step(
         "3 wake and speaker",
-        true,
+        !standin,
         &format!(
             "the recorded wake word ({}) and request through the room's microphone, heard by Moonshine as {:?}; \
-             the device went to Listening; the real CAM++ matched the enrolled person",
+             the device went to Listening; the real CAM++ matched the enrolled person{}",
             recordings.set,
-            heard_words(&desk)
+            heard_words(&desk),
+            if standin {
+                " (STAND-IN: these speakers did not say the enrolled wake word or sentences, so the match is a stand-in)"
+            } else {
+                ""
+            }
         ),
     );
 
@@ -754,7 +767,7 @@ async fn joined_voice_path() {
         || replay.dropped.iter().any(|tag| tag == FIGURE_TAG);
     step(
         "6 figure",
-        true,
+        package_is_held,
         &format!(
             "{}the figure's own drive logic (heem_figure::drive::FigureDriver, the code the browser runs as wasm) followed the captured \
              voice.state and character.tag; the package is {}; not covered: WebGL and the TypeScript glue",
@@ -790,10 +803,23 @@ async fn joined_voice_path() {
         desk.states(),
         heard_words(&desk)
     );
-    let playing_since = desk.room.played_total();
-    desk.room.person_plays(&recordings.stop);
+    desk.room.person_plays(&recordings.stop.samples);
     let left_speaking = || desk.states().last() != Some(&DeviceState::Speaking);
     if wait_for(STOP_WAIT, left_speaking).await {
+        // Leaving Speaking proves the stop only if the recogniser heard it.
+        let stop_heard = wait_for(HEARD_WAIT, || {
+            heard_words(&desk)
+                .last()
+                .is_some_and(|text| recordings.stop.heard_in(text))
+        })
+        .await;
+        if !stop_heard {
+            deferred.push(format!(
+                "step 7: the recogniser did not hear \"stop\" ({:?}) as the last text: {:?}",
+                recordings.stop.expect,
+                heard_words(&desk)
+            ));
+        }
         assert!(
             wait_for(Duration::from_secs(5), || desk.link.stop_reports().len()
                 > reports_before)
@@ -802,15 +828,11 @@ async fn joined_voice_path() {
         );
         assert!(desk.room.stops() > stops_before, "the speaker was stopped");
         let played = desk.room.played_total();
-        assert!(
-            played >= playing_since,
-            "the speaker played on until it stopped"
-        );
         tokio::time::sleep(Duration::from_millis(700)).await;
         assert_eq!(desk.room.played_total(), played, "nothing plays after it");
         step(
             "7 stop",
-            true,
+            !standin,
             &format!(
                 "the recorded \"stop\" ({}) said over the long reply was heard by Moonshine, the server left Speaking, \
                  the device reported the stop and the speaker went quiet",
@@ -824,7 +846,7 @@ async fn joined_voice_path() {
             desk.states(),
             heard_words(&desk)
         ));
-        step("7 stop", true, "FAILED, see the end of the test");
+        step("7 stop", false, "FAILED, see the end of the test");
     }
 
     // Step 8: the timer rings on the desktop, from its own copy.
@@ -930,7 +952,7 @@ async fn joined_voice_path() {
     );
     step(
         "10 recordings",
-        recordings.set != "public-standin",
+        !standin,
         &format!(
             "recordings set {:?}: the speech is human; if the set is the public stand-in, the speakers are LibriSpeech readers who do not say the wake word or the enrolment sentences, and the stop is a Speech Commands clip",
             recordings.set
@@ -1022,7 +1044,7 @@ async fn joined_voice_other_speaker_not_recognised() {
     }
     step(
         "enrol",
-        true,
+        recordings.set != STANDIN_SET,
         &format!(
             "the person's desktop enrolled with the other speaker's recordings (set {})",
             recordings.set
@@ -1068,7 +1090,7 @@ async fn joined_voice_other_speaker_not_recognised() {
     );
     step(
         "other speaker",
-        true,
+        recordings.set != STANDIN_SET,
         "the real CAM++ did not match this voice to the voiceprint of another speaker: the device was told Guest and the log says unrecognised",
     );
     desk.server.shutdown().await;
