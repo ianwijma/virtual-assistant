@@ -275,6 +275,32 @@ fn tag_moments_count_in_the_stream_rate_not_the_sample_rate() {
 }
 
 #[test]
+fn a_mid_sentence_tag_fires_at_its_moment_by_the_devices_playback_position() {
+    // The page path: the device plays the speech, so the page never sets the
+    // speech, only the rate of the stream, and steps by the reported position.
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_tag_sample_rate(16_000.0);
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::InClause {
+            clause: 0,
+            clause_start_sample: 16_000,
+            at_ms: 700,
+        },
+    });
+    // 1.7 s into the answer.
+    figure.step(DT, Some(1.65));
+    assert_eq!(figure.status().queued_tags, 1);
+    figure.step(DT, Some(1.70));
+    let status = figure.status();
+    assert_eq!(status.queued_tags, 0);
+    assert_eq!(status.expression.as_deref(), Some("smile"));
+    assert!(status.dropped_tags.is_empty());
+}
+
+#[test]
 fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
     use super::tags::{TagDef, TagTable};
     use std::collections::BTreeSet;

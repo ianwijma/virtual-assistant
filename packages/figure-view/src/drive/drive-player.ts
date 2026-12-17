@@ -2,6 +2,7 @@ import type { Pose, TagEvent, VoiceState } from "@heem/bridge";
 import init, { DriveHandle } from "#heem-figure-wasm";
 import { FigureView, type FigureViewOptions } from "../figure-view";
 import type { FigureReference } from "./fake-character-store";
+import { HeardSpeechClock } from "./heard-clock";
 
 /** The figure is drawn at most this often. */
 const MAX_FRAMES_PER_SECOND = 30;
@@ -37,6 +38,17 @@ export interface DrivePlayer {
    * played are dropped, those for after the answer among them.
    */
   stopSpeech(): void;
+  /**
+   * Where the device's own playback of the answer is: `samplesHeard` samples
+   * at `sampleRateHz`, counted from the start of the answer. The tags fire by
+   * this audio clock when the page does not play the sound itself.
+   */
+  reportSpeechHeard(samplesHeard: number, sampleRateHz: number): void;
+  /**
+   * The device's playback stopped, or the reply ended. The tags then no longer
+   * fire by the device's playback position.
+   */
+  clearSpeechHeard(): void;
   status(): DriveStatus;
   dispose(): void;
 }
@@ -94,8 +106,13 @@ export async function createDrivePlayer(
   const latencySeconds = (context: AudioContext): number =>
     (context.baseLatency || 0) + (context.outputLatency || 0);
 
+  // The device's own playback of the answer, when the page does not play it.
+  const heardClock = new HeardSpeechClock();
+
   const audioPosition = (): number => {
-    if (!speaking || !audioContext) return -1;
+    if (!speaking || !audioContext) {
+      return heardClock.positionSeconds(performance.now()) ?? -1;
+    }
     return (
       audioContext.currentTime - speechStart - latencySeconds(audioContext)
     );
@@ -146,6 +163,16 @@ export async function createDrivePlayer(
     },
     setShownTextChars: (shownChars) => {
       if (!disposed) handle.setShownTextChars(shownChars);
+    },
+    reportSpeechHeard: (samplesHeard, sampleRateHz) => {
+      if (disposed) return;
+      handle.setTagSampleRate(sampleRateHz);
+      heardClock.report(samplesHeard, sampleRateHz, performance.now());
+    },
+    clearSpeechHeard: () => {
+      if (disposed) return;
+      heardClock.clear();
+      if (!speaking) handle.clearSpeech();
     },
     status: () => JSON.parse(handle.status()) as DriveStatus,
     async speak(url, streamSampleRate) {

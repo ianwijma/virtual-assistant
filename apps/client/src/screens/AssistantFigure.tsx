@@ -1,5 +1,9 @@
 import type { Bridge, DeviceFigurePackage } from "@heem/bridge";
-import { createDrivePlayer, type DrivePlayer } from "@heem/figure-view";
+import {
+  createDrivePlayer,
+  type DrivePlayer,
+  VOICE_SAMPLE_RATE_HZ,
+} from "@heem/figure-view";
 import { useEffect, useRef, useState } from "react";
 
 /** The size the figure and its stand-in are drawn at. */
@@ -137,7 +141,20 @@ export function AssistantFigure({
         };
         reportRef.current();
         stops.push(
-          bridge.on("voice.state", (body) => made.setVoiceState(body)),
+          bridge.on("voice.state", (body) => {
+            made.setVoiceState(body);
+            if (body.state !== "speaking") made.clearSpeechHeard();
+          }),
+          // The device plays the speech; each report of how much was heard is
+          // the audio clock the figure's tags fire by.
+          bridge.on("voice.played", (body) =>
+            body.playback_stopped
+              ? made.clearSpeechHeard()
+              : made.reportSpeechHeard(
+                  body.samples_played,
+                  VOICE_SAMPLE_RATE_HZ,
+                ),
+          ),
           bridge.on("character.tag", (body) => made.addTagEvent(body)),
         );
       })
