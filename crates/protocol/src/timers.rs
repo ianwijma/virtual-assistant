@@ -246,6 +246,21 @@ pub struct TimerChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub switched_on: Option<bool>,
+    /// The device that made the change, and when, on its own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub made_on: Option<TimerMadeOn>,
+}
+
+/// The device that made a hand change to a timer, and when it made it, by that
+/// device's own clock. A device compares it only with its own clock: a change
+/// of its own that is older than a ring or snooze it holds does not end them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerMadeOn {
+    /// The device that made the change.
+    pub device: DeviceId,
+    /// When it made the change, on its own clock.
+    pub at: Timestamp,
 }
 
 /// Payload of `timer.paused`.
@@ -256,6 +271,10 @@ pub struct TimerPaused {
     /// The time left when it was paused, in milliseconds.
     #[ts(type = "number")]
     pub remaining_ms: u64,
+    /// The device that made the change, and when, on its own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub made_on: Option<TimerMadeOn>,
 }
 
 /// Payload of `timer.resumed`.
@@ -265,6 +284,10 @@ pub struct TimerResumed {
     pub timer_id: TimerId,
     /// When it rings now.
     pub next_due_at: Timestamp,
+    /// The device that made the change, and when, on its own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub made_on: Option<TimerMadeOn>,
 }
 
 /// Payload of `timer.extended`.
@@ -283,6 +306,10 @@ pub struct TimerExtended {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub remaining_ms: Option<u64>,
+    /// The device that made the change, and when, on its own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub made_on: Option<TimerMadeOn>,
 }
 
 /// Payload of `timer.restarted`.
@@ -292,6 +319,10 @@ pub struct TimerRestarted {
     pub timer_id: TimerId,
     /// When it rings now: its full length from the restart.
     pub next_due_at: Timestamp,
+    /// The device that made the change, and when, on its own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub made_on: Option<TimerMadeOn>,
 }
 
 /// Admin to server: read every timer, alarm and reminder of the household and of

@@ -11,8 +11,9 @@ use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
     TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
-    TimerCancelled, TimerChanged, TimerExtended, TimerPaused, TimerRang, TimerRangOnDevice,
-    TimerRestarted, TimerResumed, TimerRingPlace, TimerSet, TimerSnoozedOnDevice, TimerStopped,
+    TimerCancelled, TimerChanged, TimerExtended, TimerMadeOn, TimerPaused, TimerRang,
+    TimerRangOnDevice, TimerRestarted, TimerResumed, TimerRingPlace, TimerSet,
+    TimerSnoozedOnDevice, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -212,6 +213,16 @@ impl DeviceTimer {
         self.switched_on = timer.switched_on;
     }
 
+    /// When this device last rang or snoozed this timer, on its own clock. A
+    /// snooze has no time of its own: it is made `SNOOZE_MS` before it ends.
+    fn local_activity_at(&self) -> Option<Timestamp> {
+        let rang = self.ringing.map(|ring| ring.rang_at);
+        let snoozed = self
+            .snoozed
+            .map(|snooze| Timestamp(snooze.snoozed_until.0.saturating_sub(SNOOZE_MS)));
+        rang.into_iter().chain(snoozed).max()
+    }
+
     /// Whether this device must ring the occurrence due now, for the first time.
     fn due_to_ring(&self, device: &DeviceId, now: Timestamp) -> bool {
         self.timer_kind != TimerKind::Reminder
@@ -237,18 +248,10 @@ impl DeviceTimer {
 impl DeviceTimer {
     /// The timer counts down to `due`.
     fn run_until(&mut self, due: Timestamp) {
-        // The server's echo of this device's own change finds the due time
-        // already set and leaves a newer snooze alone. An echo of an earlier
-        // edit (a pause and a resume of the occurrence that was snoozed since)
-        // carries the due time of the snoozed occurrence, and leaves it alone too.
-        // The same for a ring: the echo of a resume carries the due time of the
-        // occurrence this device has since rung, which is still ringing.
-        let snoozed_occurrence = self.snoozed.is_some_and(|snooze| snooze.due_at == due);
-        let ringing_occurrence = self.ringing.is_some_and(|ring| ring.due_at == due);
-        if !snoozed_occurrence
-            && !ringing_occurrence
-            && (self.next_due_at != Some(due) || self.timer_state != TimerState::Running)
-        {
+        // A new due time ends a snooze or ring of an earlier one. This device's
+        // own echoes of changes older than its ring or snooze never get here:
+        // see `fold_edit`.
+        if self.next_due_at != Some(due) || self.timer_state != TimerState::Running {
             self.snoozed = None;
             self.ringing = None;
         }
@@ -337,9 +340,7 @@ impl DeviceTimer {
                 // is older than the ring and changes nothing.
                 // A finished alarm switched on again is the same: the server counted
                 // its next occurrence from the switch.
-                // An enable whose occurrence this device already rang (the alarm
-                // was switched on offline and rang before the echo came) is not a
-                // new deadline: the live ring and snooze stay.
+                // A deadline this device already rang is not a new one.
                 if let Some(due) = changed.next_due_at
                     && self.last_rang_due_at.is_none_or(|last| due > last)
                     && (changed.switched_on == Some(true) || self.last_rang_due_at.is_some())
@@ -590,10 +591,7 @@ impl DeviceTimers {
                 let Ok(paused) = serde_json::from_value::<TimerPaused>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.fold(&paused.timer_id.0, version, |timer| {
-                    // A paused timer does not ring, so a snooze waits: a resume
-                    // that moves the due time ends it. This keeps the snooze of
-                    // a later ring when the pause is this device's own echo.
+                self.fold_edit(&paused.timer_id.0, version, &paused.made_on, |timer| {
                     timer.timer_state = TimerState::Paused;
                     timer.next_due_at = None;
                     timer.remaining_ms = Some(paused.remaining_ms);
@@ -603,7 +601,7 @@ impl DeviceTimers {
                 let Ok(resumed) = serde_json::from_value::<TimerResumed>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.fold(&resumed.timer_id.0, version, |timer| {
+                self.fold_edit(&resumed.timer_id.0, version, &resumed.made_on, |timer| {
                     timer.run_until(resumed.next_due_at);
                 })
             }
@@ -612,33 +610,67 @@ impl DeviceTimers {
                 else {
                     return Ok(());
                 };
-                self.fold(&restarted.timer_id.0, version, |timer| {
-                    timer.run_until(restarted.next_due_at);
-                })
+                self.fold_edit(
+                    &restarted.timer_id.0,
+                    version,
+                    &restarted.made_on,
+                    |timer| timer.run_until(restarted.next_due_at),
+                )
             }
             TIMER_EXTENDED => {
                 let Ok(extended) = serde_json::from_value::<TimerExtended>(event.data.clone())
                 else {
                     return Ok(());
                 };
-                self.fold(&extended.timer_id.0, version, |timer| {
-                    match (extended.next_due_at, extended.remaining_ms) {
+                self.fold_edit(
+                    &extended.timer_id.0,
+                    version,
+                    &extended.made_on,
+                    |timer| match (extended.next_due_at, extended.remaining_ms) {
                         (Some(due), _) => timer.run_until(due),
                         (None, Some(left)) => timer.remaining_ms = Some(left),
                         (None, None) => {}
-                    }
-                })
+                    },
+                )
             }
             TIMER_CHANGED => {
                 let Ok(changed) = serde_json::from_value::<TimerChanged>(event.data.clone()) else {
                     return Ok(());
                 };
-                self.fold(&changed.timer_id.0.clone(), version, |timer| {
+                let (timer_id, made_on) = (changed.timer_id.0.clone(), changed.made_on.clone());
+                self.fold_edit(&timer_id, version, &made_on, |timer| {
                     timer.change(changed);
                 })
             }
             _ => Ok(()),
         }
+    }
+
+    /// Fold an event of a hand edit. An event this device made itself, before
+    /// a ring or snooze it holds, only moves the version on: its effect is in
+    /// the local row already, and it must not undo the newer state. Both times
+    /// are this device's own clock, so skew between devices does not matter.
+    fn fold_edit(
+        &self,
+        timer_id: &str,
+        version: Version,
+        made_on: &Option<TimerMadeOn>,
+        change: impl FnOnce(&mut DeviceTimer),
+    ) -> Result<(), PortError> {
+        let Some(mut timer) = self.find(&TimerId(timer_id.to_string()))? else {
+            return Ok(());
+        };
+        let older_own = made_on.as_ref().is_some_and(|made| {
+            made.device == self.device
+                && timer
+                    .local_activity_at()
+                    .is_some_and(|activity| made.at < activity)
+        });
+        if !older_own {
+            change(&mut timer);
+        }
+        timer.version = timer.version.max(version);
+        self.store.save_timer(&timer)
     }
 
     /// Change a timer the device holds, and move its version on. Nothing happens
@@ -788,8 +820,9 @@ impl DeviceTimers {
         change: ChangeId,
     ) -> Result<LocalEdit, PortError> {
         let (timer_after, timer) = self.edited(timer_id, |timer| timer.pause(None, now))?;
-        let paused = timer_paused_payload(&timer)
+        let mut paused = timer_paused_payload(&timer)
             .ok_or_else(|| PortError::refused("that timer is not paused"))?;
+        paused.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
             change: pause_timer_change(change, timer.log(), timer_after.version, &paused),
             timer_after,
@@ -804,8 +837,9 @@ impl DeviceTimers {
         change: ChangeId,
     ) -> Result<LocalEdit, PortError> {
         let (timer_after, timer) = self.edited(timer_id, |timer| timer.resume(None, now))?;
-        let resumed = timer_resumed_payload(&timer)
+        let mut resumed = timer_resumed_payload(&timer)
             .ok_or_else(|| PortError::refused("that timer is not running"))?;
+        resumed.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
             change: resume_timer_change(change, timer.log(), timer_after.version, &resumed),
             timer_after,
@@ -840,13 +874,10 @@ impl DeviceTimers {
             }
             TimerState::Ringing | TimerState::Done => timer.extend(Some(later(now)?), None, now),
         })?;
+        let mut extended = timer_extended_payload(&timer, added_ms);
+        extended.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
-            change: extend_timer_change(
-                change,
-                timer.log(),
-                timer_after.version,
-                &timer_extended_payload(&timer, added_ms),
-            ),
+            change: extend_timer_change(change, timer.log(), timer_after.version, &extended),
             timer_after,
         })
     }
@@ -859,8 +890,9 @@ impl DeviceTimers {
         change: ChangeId,
     ) -> Result<LocalEdit, PortError> {
         let (timer_after, timer) = self.edited(timer_id, |timer| timer.restart(None, now))?;
-        let restarted = timer_restarted_payload(&timer)
+        let mut restarted = timer_restarted_payload(&timer)
             .ok_or_else(|| PortError::refused("that timer is not running"))?;
+        restarted.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
             change: restart_timer_change(change, timer.log(), timer_after.version, &restarted),
             timer_after,
@@ -879,13 +911,10 @@ impl DeviceTimers {
     ) -> Result<LocalEdit, PortError> {
         let (timer_after, timer) =
             self.edited(timer_id, |timer| timer.edit(edit, None, None, now, cal))?;
+        let mut changed = timer_changed_payload(&timer, edit);
+        changed.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
-            change: change_timer_change(
-                change,
-                timer.log(),
-                timer_after.version,
-                &timer_changed_payload(&timer, edit),
-            ),
+            change: change_timer_change(change, timer.log(), timer_after.version, &changed),
             timer_after,
         })
     }
@@ -902,6 +931,14 @@ impl DeviceTimers {
             change: cancel_timer_change(change, timer.to_timer().log(), timer_id, timer.version),
             timer_id: timer_id.clone(),
         })
+    }
+
+    /// This device and `now`, as a change carries them.
+    fn made_on(&self, now: Timestamp) -> TimerMadeOn {
+        TimerMadeOn {
+            device: self.device.clone(),
+            at: now,
+        }
     }
 
     /// A timer this device holds, or `NotFound`.
@@ -1267,10 +1304,12 @@ mod tests {
         let restarted = TimerRestarted {
             timer_id: id(),
             next_due_at: Timestamp(121_000),
+            made_on: None,
         };
         let paused = TimerPaused {
             timer_id: id(),
             remaining_ms: 50_000,
+            made_on: None,
         };
         let stopped = TimerStopped {
             timer_id: id(),
@@ -1318,6 +1357,7 @@ mod tests {
             next_due_at: None,
             remaining_ms: None,
             switched_on: None,
+            made_on: None,
         };
         for (seq, kind, data) in [
             (2, TIMER_RANG, serde_json::to_value(rang).unwrap()),
@@ -1371,6 +1411,7 @@ mod tests {
             next_due_at: Some(first),
             remaining_ms: None,
             switched_on: None,
+            made_on: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1413,6 +1454,7 @@ mod tests {
             next_due_at: Some(Timestamp(120_000)),
             remaining_ms: None,
             switched_on: None,
+            made_on: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1630,16 +1672,16 @@ mod tests {
             switched_on: Some(false),
             ..TimerEdit::default()
         };
-        let edit = timers
+        let off_edit = timers
             .plan_local_change(&id, &off, Timestamp(0), ChangeId("off".into()), &CAL)
             .unwrap();
-        store.save_timer(&edit.timer_after).unwrap();
+        store.save_timer(&off_edit.timer_after).unwrap();
         let on = TimerEdit {
             switched_on: Some(true),
             ..TimerEdit::default()
         };
         let edit = timers
-            .plan_local_change(&id, &on, Timestamp(0), ChangeId("on".into()), &CAL)
+            .plan_local_change(&id, &on, Timestamp(1), ChangeId("on".into()), &CAL)
             .unwrap();
         store.save_timer(&edit.timer_after).unwrap();
         let due = edit.timer_after.next_due_at.unwrap();
@@ -1648,32 +1690,26 @@ mod tests {
             .unwrap();
         store.save_timer(&ring.timer_after).unwrap();
 
-        // The server's echo of the enable carries the occurrence that rang.
-        let changed = TimerChanged {
-            timer_id: heem_protocol::ids::TimerId("a".into()),
-            label: None,
-            duration_ms: None,
-            minute_of_day: None,
-            repeat_days: None,
-            ring_on: None,
-            next_due_at: Some(due),
-            remaining_ms: None,
-            switched_on: Some(true),
-        };
-        let echo = LogEvent {
-            seq: Seq(2),
-            kind: TIMER_CHANGED.into(),
-            record_key: Some("timer:a".into()),
-            by: None,
-            at: due,
-            data: serde_json::to_value(changed).unwrap(),
-        };
-        timers.apply(&echo, Timestamp(due.0 + 1), &CAL).unwrap();
+        // The server echoes the off and the on, in order: both are older than
+        // the ring, so the live ring stays.
+        for (seq, change) in [(2, off_edit.change), (3, edit.change)] {
+            let echo = LogEvent {
+                seq: Seq(seq),
+                kind: change.kind,
+                record_key: change.record_key,
+                by: None,
+                at: Timestamp(0),
+                data: change.data,
+            };
+            timers.apply(&echo, Timestamp(due.0 + 1), &CAL).unwrap();
+        }
         let held = store.load_timers().unwrap().remove(0);
         assert_eq!(held.ringing.map(|ring| ring.due_at), Some(due));
         assert_eq!(held.timer_state, TimerState::Done);
+        assert_eq!(held.version, Version(3));
 
-        // Switching the rung one-shot off leaves no stop to offer.
+        // Another device's switch-off ends the ring: it carries no made-on of
+        // this device. Switching the rung one-shot off leaves no stop to offer.
         let off = TimerChanged {
             timer_id: heem_protocol::ids::TimerId("a".into()),
             label: None,
@@ -1684,9 +1720,10 @@ mod tests {
             next_due_at: None,
             remaining_ms: None,
             switched_on: Some(false),
+            made_on: None,
         };
         let echo = LogEvent {
-            seq: Seq(3),
+            seq: Seq(4),
             kind: TIMER_CHANGED.into(),
             record_key: Some("timer:a".into()),
             by: None,
@@ -1697,6 +1734,122 @@ mod tests {
         let held = store.load_timers().unwrap().remove(0);
         assert!(!held.finished_by_device_ring);
         assert_eq!(held.ringing, None);
+    }
+
+    #[test]
+    fn a_mixed_chain_of_own_echoes_settles_to_the_local_state() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let due = Timestamp(DAY_MS + EIGHT_MS);
+        // Offline: ring, snooze it, switch off and on, then ring and switch off
+        // after that ring.
+        let mut changes = Vec::new();
+        let ring = timers
+            .plan_local_ring(&id, due, due, ChangeId("g".into()), &CAL)
+            .unwrap();
+        store.save_timer(&ring.timer_after).unwrap();
+        changes.push(ring.change);
+        let snooze = timers
+            .plan_local_snooze(&id, due, Timestamp(due.0 + 1_000), ChangeId("s".into()))
+            .unwrap();
+        store.save_timer(&snooze.timer_after).unwrap();
+        changes.push(snooze.change);
+        let switch = |on: bool, at: i64, name: &str| {
+            let edit = TimerEdit {
+                switched_on: Some(on),
+                ..TimerEdit::default()
+            };
+            timers
+                .plan_local_change(&id, &edit, Timestamp(at), ChangeId(name.into()), &CAL)
+                .unwrap()
+        };
+        let off = switch(false, due.0 + 2_000, "off");
+        store.save_timer(&off.timer_after).unwrap();
+        changes.push(off.change);
+        let on = switch(true, due.0 + 3_000, "on");
+        store.save_timer(&on.timer_after).unwrap();
+        changes.push(on.change);
+        let local = store.load_timers().unwrap().remove(0);
+
+        for (seq, change) in changes.into_iter().enumerate() {
+            let echo = LogEvent {
+                seq: Seq(seq as u64 + 2),
+                kind: change.kind,
+                record_key: change.record_key,
+                by: None,
+                at: Timestamp(0),
+                data: change.data,
+            };
+            timers.apply(&echo, Timestamp(due.0 + 4_000), &CAL).unwrap();
+        }
+        let after = store.load_timers().unwrap().remove(0);
+        assert_eq!(after.snoozed, local.snoozed);
+        assert_eq!(after.ringing, local.ringing);
+        assert_eq!(after.next_due_at, local.next_due_at);
+        assert_eq!(after.timer_state, local.timer_state);
+        assert_eq!(after.switched_on, local.switched_on);
+    }
+
+    #[test]
+    fn an_own_switch_off_made_after_the_ring_ends_it_as_another_devices_does() {
+        for (name, made_on) in [
+            (
+                "own",
+                Some(TimerMadeOn {
+                    device: device(),
+                    at: Timestamp(DAY_MS + EIGHT_MS + 5_000),
+                }),
+            ),
+            (
+                "other",
+                Some(TimerMadeOn {
+                    device: DeviceId("d2".into()),
+                    at: Timestamp(0),
+                }),
+            ),
+        ] {
+            let store = Arc::new(MemoryDeviceTimerStore::new());
+            let timers = DeviceTimers::new(store.clone(), device());
+            let id = TimerId("a".into());
+            timers
+                .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+                .unwrap();
+            let due = Timestamp(DAY_MS + EIGHT_MS);
+            let ring = timers
+                .plan_local_ring(&id, due, due, ChangeId("g".into()), &CAL)
+                .unwrap();
+            store.save_timer(&ring.timer_after).unwrap();
+            assert!(store.load_timers().unwrap()[0].ringing.is_some());
+
+            let off = TimerChanged {
+                timer_id: heem_protocol::ids::TimerId("a".into()),
+                label: None,
+                duration_ms: None,
+                minute_of_day: None,
+                repeat_days: None,
+                ring_on: None,
+                next_due_at: None,
+                remaining_ms: None,
+                switched_on: Some(false),
+                made_on,
+            };
+            let echo = LogEvent {
+                seq: Seq(2),
+                kind: TIMER_CHANGED.into(),
+                record_key: Some("timer:a".into()),
+                by: None,
+                at: due,
+                data: serde_json::to_value(off).unwrap(),
+            };
+            timers.apply(&echo, Timestamp(due.0 + 6_000), &CAL).unwrap();
+            let held = store.load_timers().unwrap().remove(0);
+            assert_eq!(held.ringing, None, "{name}");
+            assert!(!held.switched_on, "{name}");
+        }
     }
 
     #[test]

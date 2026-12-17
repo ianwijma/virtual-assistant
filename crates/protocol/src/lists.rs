@@ -76,6 +76,12 @@ pub struct ListItemChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub added_by_change: Option<ChangeId>,
+    /// The log the version this edit is based on comes from: where the device's copy of
+    /// the item was settled. Versions are numbered per log, so a version is only known
+    /// together with its log. Set when the list has moved since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_log: Option<LogId>,
 }
 
 /// Payload of `list.kind_changed`.
@@ -91,6 +97,10 @@ pub struct ListKindChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub based_on_change: Option<ChangeId>,
+    /// The log the based-on version comes from, as for `list.item_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_log: Option<LogId>,
 }
 
 /// Payload of `list.renamed`.
@@ -104,6 +114,10 @@ pub struct ListRenamed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub based_on_change: Option<ChangeId>,
+    /// The log the based-on version comes from, as for `list.item_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_log: Option<LogId>,
 }
 
 /// Payload of `list.deleted`.
@@ -115,6 +129,10 @@ pub struct ListDeleted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub based_on_change: Option<ChangeId>,
+    /// The log the based-on version comes from, as for `list.item_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_log: Option<LogId>,
 }
 
 /// Payload of `list.item_removed`.
@@ -130,6 +148,10 @@ pub struct ListItemRemoved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub based_on_change: Option<ChangeId>,
+    /// The log the based-on version comes from, as for `list.item_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on_log: Option<LogId>,
 }
 
 /// Payload of `list.moved_out`, written to the log the list is in now. A device
@@ -320,6 +342,7 @@ mod tests {
             item_text: None,
             ticked: Some(true),
             added_by_change: None,
+            based_on_log: None,
         };
         assert_eq!(
             serde_json::to_string(&changed).unwrap(),

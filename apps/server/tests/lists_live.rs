@@ -9,6 +9,7 @@ use std::sync::Arc;
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::fakes::ScriptedAiProvider;
+use heem_core::lists::view::with_based_on_log;
 use heem_core::lists::{
     ListView, add_item_change, change_item_change, change_list_kind_change, create_list_change,
     delete_list_change, move_out_list_change, remove_item_change, rename_list_change,
@@ -769,6 +770,23 @@ async fn a_private_edit_queued_before_a_round_trip_does_not_overwrite_a_househol
     );
     assert!(!push_stored(&mut a, stale).await);
 
+    // The same edit naming the log its version comes from: the numbers of the two logs
+    // meet, and it is still stale, for the household edit made in between.
+    let stale_named = with_based_on_log(
+        change_item_change(
+            id("a-stale-named"),
+            private_log.clone(),
+            &list,
+            "i1",
+            Some("stale"),
+            None,
+            queued_base,
+            None,
+        ),
+        Some(private_log.clone()),
+    );
+    assert!(!push_stored(&mut a, stale_named).await);
+
     let actor = server
         .state
         .identity
@@ -779,6 +797,75 @@ async fn a_private_edit_queued_before_a_round_trip_does_not_overwrite_a_househol
     assert!(on_server[0].done);
 
     server.shutdown().await;
+}
+
+/// A tick based on the household's version of an item, after the list went private,
+/// back to the household and private again. `named` is the log the tick says its base
+/// comes from.
+async fn tick_after_moves_naming(named: impl Fn(&LogId, &LogId) -> LogId) -> bool {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let id = |text: &str| ChangeId(text.to_string());
+    let (mut a, granted) = person_following_both_logs(&server, &sink).await;
+    let private_log = LogId::Person(granted.person.clone().unwrap());
+    let household = LogId::Household;
+    let list = ListId("gifts".to_string());
+    let made = vec![
+        create_list_change(
+            id("a-create"),
+            household.clone(),
+            &list,
+            "Gifts",
+            ListKind::Checklist,
+        ),
+        add_item_change(id("a-add"), household.clone(), &list, "i1", "book"),
+    ];
+    let result: PushResult = a.ask(&Push { changes: made }).await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+    let seen = log_events_until(&mut a, |all| has_event(all, &household, "list.item_added")).await;
+    let saw = view_of_log(&seen, &household)
+        .item(&list, "i1")
+        .expect("the item")
+        .version;
+    // Private, household, private: the device was offline for all of it.
+    for (name, from, to) in [
+        ("m1", &household, &private_log),
+        ("m2", &private_log, &household),
+        ("m3", &household, &private_log),
+    ] {
+        let moved = move_out_list_change(id(name), from.clone(), &list, to.clone());
+        assert!(push_stored(&mut a, moved).await);
+    }
+    let tick = with_based_on_log(
+        change_item_change(
+            id("a-tick"),
+            private_log.clone(),
+            &list,
+            "i1",
+            None,
+            Some(true),
+            saw,
+            None,
+        ),
+        Some(named(&household, &private_log)),
+    );
+    let kept = push_stored(&mut a, tick).await;
+    server.shutdown().await;
+    kept
+}
+
+#[tokio::test]
+async fn an_untouched_item_is_ticked_after_several_moves_and_only_for_a_log_the_sender_may_name() {
+    // The household log it was seen in: kept, whichever departure it matches.
+    assert!(tick_after_moves_naming(|household, _| household.clone()).await);
+    // Another person's log cannot confirm a version.
+    assert!(
+        !tick_after_moves_naming(|_, _| LogId::Person(heem_protocol::ids::PersonId(
+            "someone-else".to_string()
+        )))
+        .await
+    );
 }
 
 #[tokio::test]
