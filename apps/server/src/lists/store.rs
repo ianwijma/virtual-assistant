@@ -128,6 +128,12 @@ impl SqliteListStore {
             } else {
                 base_log_of(&event).or_else(|| moved_to.as_ref().map(|_| origin.clone()))
             };
+            // Only the household's log and the sender's own log may be named: another
+            // person's log must not confirm a guessed version.
+            let named_forbidden = base_log_of(&event).is_some_and(|named| match named {
+                LogId::Household => false,
+                LogId::Person(person) => event.by.as_ref() != Some(&person),
+            });
             if event.change.is_some()
                 && event.kind == LIST_ITEM_CHANGED
                 && event.based_on == Some(Version(0))
@@ -182,6 +188,7 @@ impl SqliteListStore {
                     let may_have_returned = base_log.as_ref() == Some(log) && current != based_on;
                     let mut stands = !from_elsewhere && current == based_on;
                     if (from_elsewhere || may_have_returned)
+                        && !named_forbidden
                         && let Some(from) = &base_log
                         && let Some(list) = list_of_key(record_key)
                         && current != Version(0)
@@ -190,7 +197,7 @@ impl SqliteListStore {
                         stands = true;
                         event.based_on = Some(current);
                     }
-                    if !stands {
+                    if !stands || named_forbidden {
                         return Ok(Appended::Refused {
                             current: current_row(&transaction, log, record_key)?,
                             version: current,
@@ -555,9 +562,25 @@ fn base_still_holds(
             .collect::<rusqlite::Result<_>>()?
     };
     let base = log_key(base_log);
-    let Some(left) = moves.iter().rposition(|(from, _)| *from == base) else {
-        return Ok(false);
-    };
+    // Any departure from the named log may be the one the device's copy comes from.
+    for left in (0..moves.len()).filter(|&at| moves[at].0 == base) {
+        if holds_after_leaving(transaction, list, record_key, based_on, &moves, left)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `base_still_holds` for the departure from the named log that is `moves[left]`.
+fn holds_after_leaving(
+    transaction: &Transaction<'_>,
+    list: &ListId,
+    record_key: &str,
+    based_on: Version,
+    moves: &[(String, String)],
+    left: usize,
+) -> rusqlite::Result<bool> {
+    let base = moves[left].0.clone();
     // The nth move out of (or in to) a log is its nth `list.moved_out` (`list.moved_in`).
     let outs = |up_to: usize, of: &str| moves[..=up_to].iter().filter(|m| m.0 == of).count();
     let ins = |up_to: usize, of: &str| moves[..=up_to].iter().filter(|m| m.1 == of).count();
