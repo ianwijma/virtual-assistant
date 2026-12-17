@@ -1175,7 +1175,7 @@ Design: [mobile](design/technical/clients/mobile.md).
 A building thread. A wiring package: no package mounts the shared screens in the Android build.
 
 - The shared screens mounted in the phone app, by width: Overview, the assistant, Timeline and Chat, the bar with four chosen buttons, and the All sheet with lists, clipboard, settings and modules (mobile design).
-- The phone's settings, with the quick link that opens the admin panel already signed in (Admin backend).
+- The phone's settings, and in the All sheet the quick link that opens the admin panel already signed in (Admin backend).
 - On the same real bridge and data as the desktop app; no fakes in the release build.
 
 Owns: `apps/client/src/phone`.
