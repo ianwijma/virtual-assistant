@@ -6,7 +6,7 @@ use heem_core::notifications::schedule::Weekday;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceRing, DeviceSnooze, DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{TimerId, TimerKind, TimerState};
-use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::Change;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -431,7 +431,8 @@ impl DeviceStore {
     /// Writes a local cancel in one transaction: the timer is hidden, and the
     /// cancel is put in the outbox. The row stays with the server's state, so
     /// when the server refuses the cancel (the timer was edited elsewhere
-    /// meanwhile), [`Self::restore_refused_cancels`] brings it back; the echo
+    /// meanwhile), the outbox's `remove_answered` brings it back in the same transaction
+    /// that takes the refused cancel out of the outbox; the echo
     /// of an accepted cancel removes it. Writes nothing and returns false when
     /// this store no longer holds the sign-in `generation`, or the stored timer
     /// is no longer the `before` the cancel was worked out from (same state and
@@ -473,24 +474,6 @@ impl DeviceStore {
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
         Ok(true)
-    }
-
-    /// Brings back the timers whose cancel the server refused. `refused` holds
-    /// the ids of the refused changes. True when a timer came back.
-    pub fn restore_refused_cancels(&self, refused: &[ChangeId]) -> Result<bool, PortError> {
-        let connection = self.lock()?;
-        let mut restored = false;
-        for change in refused {
-            let changed = connection
-                .execute(
-                    "UPDATE timers SET cancel_pending_change_id = NULL \
-                     WHERE cancel_pending_change_id = ?1",
-                    params![change.0],
-                )
-                .map_err(port_error)?;
-            restored |= changed > 0;
-        }
-        Ok(restored)
     }
 
     /// Ends the snooze of `timer_id` that rings again at `snoozed_until`, so the

@@ -278,6 +278,35 @@ impl OutboxStore for DeviceStore {
         }
         transaction.commit().map_err(port_error)
     }
+
+    /// The answered changes leave the outbox and the timers a refused cancel hid come
+    /// back, in one transaction: a stop in between cannot leave a timer hidden.
+    async fn remove_answered(
+        &self,
+        accepted: Vec<ChangeId>,
+        refused: Vec<ChangeId>,
+    ) -> Result<(), PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        for change_id in accepted.iter().chain(&refused) {
+            transaction
+                .execute(
+                    "DELETE FROM outbox_changes WHERE change_id = ?1",
+                    params![change_id.0],
+                )
+                .map_err(port_error)?;
+        }
+        for change_id in &refused {
+            transaction
+                .execute(
+                    "UPDATE timers SET cancel_pending_change_id = NULL \
+                     WHERE cancel_pending_change_id = ?1",
+                    params![change_id.0],
+                )
+                .map_err(port_error)?;
+        }
+        transaction.commit().map_err(port_error)
+    }
 }
 
 #[async_trait::async_trait]

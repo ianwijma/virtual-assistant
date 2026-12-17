@@ -1045,16 +1045,10 @@ impl DeviceCopyHost for DeviceCopy {
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         self.keep_waiting_person();
         if let Some(Ok(result)) = message.decode::<PushResult>() {
-            // A timer cancelled here that the server refused comes back.
-            let refused_ids: Vec<ChangeId> = result
-                .refused
-                .iter()
-                .map(|refusal| refusal.change.clone())
-                .collect();
-            match self.store.restore_refused_cancels(&refused_ids) {
-                Ok(true) => self.timers_notice.fire(),
-                Ok(false) => {}
-                Err(error) => eprintln!("heem: could not restore a refused cancel: {error:?}"),
+            // A timer cancelled here that the server refused came back when its cancel
+            // left the outbox (one transaction); the pages are told.
+            if !result.refused.is_empty() {
+                self.timers_notice.fire();
             }
             self.settle(result, refused);
             // A refused list change left the outbox: the lists are folded from
@@ -2979,13 +2973,18 @@ mod tests {
         };
         let result = PushResult {
             accepted: vec![],
-            refused: vec![refusal.clone()],
+            refused: vec![refusal],
         };
-        copy.sync_handled(
-            &Envelope::new(MessageId(2), &result).unwrap(),
-            &[(plan.change, refusal)],
-        )
-        .await;
+        // The refused cancel leaves the outbox and the timer comes back in that one
+        // step, before the host is told: an app that stops in between loses nothing.
+        let refused = SyncClient::new(store.sync_stores())
+            .on_push_result(result.clone())
+            .await
+            .unwrap();
+        assert_eq!(refused.len(), 1);
+        assert_eq!(store.load_timers().unwrap().len(), 1);
+        copy.sync_handled(&Envelope::new(MessageId(2), &result).unwrap(), &refused)
+            .await;
         let back = store.load_timers().unwrap();
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].timer_state, CoreState::Paused);
