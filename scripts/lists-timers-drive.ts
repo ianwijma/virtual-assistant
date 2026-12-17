@@ -1299,6 +1299,15 @@ async function main() {
         15,
       );
       await waitText("Milk", 15);
+      // The save goes to the server through the outbox: give it a moment.
+      await waitFor(
+        "the pinned slot on the server",
+        async () =>
+          JSON.stringify(dbAll("select * from device_pinned_areas")).includes(
+            shoppingId,
+          ),
+        30,
+      ).catch(() => {});
       const saved = dbAll("select * from device_pinned_areas");
       writeFileSync(
         join(EVIDENCE, "db-pinned-areas.txt"),
