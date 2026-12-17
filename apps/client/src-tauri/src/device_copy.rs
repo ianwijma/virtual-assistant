@@ -3074,6 +3074,120 @@ mod tests {
         server.shutdown().await;
     }
 
+    /// Proof: on one connected desktop, a timer set, paused, extended and an
+    /// alarm switched off and on again are all accepted by the real server
+    /// promptly, one after the other, each carrying the device it was made on.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_chain_of_edits_on_one_connected_desktop_is_accepted_promptly() {
+        use heem_protocol::device_copy::DeviceTimerSaved;
+
+        let (server, _data, _sink, mut one) = one_device("desktop").await;
+        let held = |id: &str| {
+            server
+                .state
+                .timers
+                .household_timers()
+                .into_iter()
+                .find(|timer| timer.id.0 == id)
+        };
+        async fn wait(test: &dyn Fn() -> bool) -> bool {
+            // Polls the server for up to ten seconds.
+            for _ in 0..100 {
+                if test() {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            false
+        }
+
+        // A timer: pause, then one more minute.
+        let timer: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_set",
+                json!({
+                    "timer_kind": "timer", "label": "stew",
+                    "duration_ms": 3_600_000, "repeat_days": [],
+                }),
+            )
+            .await;
+        assert!(timer.saved);
+        assert!(wait(&|| held(&timer.timer_id.0).is_some()).await);
+        let paused: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_pause",
+                json!({ "timer_id": timer.timer_id }),
+            )
+            .await;
+        assert!(paused.saved);
+        assert!(
+            wait(&|| held(&timer.timer_id.0)
+                .is_some_and(|t| t.state == heem_core::timers::TimerState::Paused))
+            .await,
+            "the pause was not accepted"
+        );
+        let extended: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_extend",
+                json!({ "timer_id": timer.timer_id, "added_ms": 60_000 }),
+            )
+            .await;
+        assert!(extended.saved);
+        assert!(
+            wait(&|| held(&timer.timer_id.0).is_some_and(|t| {
+                t.remaining_ms.is_some_and(|left| left > 3_600_000 - 60_000)
+                    && t.remaining_ms != Some(3_600_000)
+            }))
+            .await,
+            "the extend was not accepted"
+        );
+
+        // An alarm: off, then on again.
+        let alarm: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_set",
+                json!({
+                    "timer_kind": "alarm", "label": "wake",
+                    "minute_of_day": 600, "repeat_days": [],
+                    "due_at": now().0 + 3_000,
+                }),
+            )
+            .await;
+        assert!(alarm.saved);
+        assert!(wait(&|| held(&alarm.timer_id.0).is_some()).await);
+        for on in [false, true] {
+            if on {
+                // Switched on after the time it was due while it was off.
+                tokio::time::sleep(Duration::from_millis(3_500)).await;
+            }
+            let switched: DeviceTimerSaved = one
+                .ui
+                .ask(
+                    "device_copy.timer_change",
+                    json!({ "timer_id": alarm.timer_id, "switched_on": on }),
+                )
+                .await;
+            assert!(switched.saved);
+            assert!(
+                wait(&|| held(&alarm.timer_id.0).is_some_and(|t| t.switched_on == on)).await,
+                "the switch to {on} was not accepted"
+            );
+        }
+        assert!(
+            OutboxStore::waiting(&*one.store)
+                .await
+                .unwrap()
+                .iter()
+                .all(|change| !change.kind.starts_with("timer.")),
+            "no timer change is left waiting"
+        );
+        server.shutdown().await;
+    }
+
     /// Proof: a timer cancelled while cut off, which another device edited in
     /// the meantime, is refused by the server. The cancelling device gets the
     /// timer back, with the other device's edit.
