@@ -105,6 +105,12 @@ Not taken over:
   (BSD-3-Clause, a Rust port of WebRTC's echo cancellation). It is fed the
   exact audio the device plays, so the same code runs on the desktop, the
   phone and the tablet.
+- **Its suppressor opens faster and mutes less above 2 kHz** than
+  sonora's default: the gain may rise 30 times per 4 ms block from a
+  first step of 0.1, the gain of the 2 kHz band no longer caps the bands
+  above it, and the high-band mask is 0.1 and 0.3. With the defaults, a
+  word said over the device's voice lost its first 100 to 200 ms, and
+  "stop" was not heard. The numbers are in `crates/echo/src/lib.rs`.
 - **Android's own echo cancellation is an option per device,** since its
   quality depends on the maker.
 - **While the device speaks, "stop" needs a stricter match,** and text
@@ -120,8 +126,22 @@ Not taken over:
   through `HEEM_VOICE_RECORDINGS`. See
   [the joined voice test](../../../../apps/server/tests/joined_voice/README.md).
 
-Assumed, needing a measurement on a tablet: that this hears "stop" while
-the device speaks.
+Measured in simulation, with recorded human "stop" clips (Speech
+Commands) mixed into the echo of an answer: the stop listener hears the
+stop in 58 % of tries (445 of 768; sonora's defaults often miss it, and
+hear 211, and 728 with no echo at all, which is 95 %), and in 70 % (270 of
+384) from 7 s into the answer, once the canceller has learned the room. It
+is 87 % when the person's "stop" is 15 dB louder than the echo at the
+microphone. A stop quieter than the echo
+is heard least. In a room with a reverberation tail and the Piper voice,
+the echo of the first seconds of an answer caused one false pause, before
+the canceller had learned the room. Sonora's output before its suppressor
+hears more stops but lets the answer through as text and causes false
+pauses.
+
+58 % is enough for now. The owner judges it on real hardware at the early
+hardware check. Lowering the device's voice, or a trained stop detector,
+is considered after that.
 
 ## The voice loop in the server
 
