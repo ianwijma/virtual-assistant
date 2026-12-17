@@ -3065,6 +3065,16 @@ export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device",
  */
 device_id: DeviceId, };
 
+export type TimerMadeOn = { 
+/**
+ * The device that made the change.
+ */
+device: DeviceId, 
+/**
+ * When it made the change, on its own clock.
+ */
+at: Timestamp, };
+
 export type TimerChanged = { 
 /**
  * The timer that is edited.
@@ -3101,7 +3111,11 @@ remaining_ms?: number,
 /**
  * Whether an alarm is switched on. An alarm that is off rings nowhere.
  */
-switched_on?: boolean, };
+switched_on?: boolean, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerPaused = { 
 /**
@@ -3111,7 +3125,11 @@ timer_id: TimerId,
 /**
  * The time left when it was paused, in milliseconds.
  */
-remaining_ms: number, };
+remaining_ms: number, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerResumed = { 
 /**
@@ -3121,7 +3139,11 @@ timer_id: TimerId,
 /**
  * When it rings now.
  */
-next_due_at: Timestamp, };
+next_due_at: Timestamp, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerExtended = { 
 /**
@@ -3139,7 +3161,11 @@ next_due_at?: Timestamp,
 /**
  * The time left. Set when the timer is paused.
  */
-remaining_ms?: number, };
+remaining_ms?: number, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerRestarted = { 
 /**
@@ -3149,7 +3175,11 @@ timer_id: TimerId,
 /**
  * When it rings now: its full length from the restart.
  */
-next_due_at: Timestamp, };
+next_due_at: Timestamp, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type HouseholdTimersRead = Record<string, never>;
 

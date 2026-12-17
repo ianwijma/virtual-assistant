@@ -101,11 +101,25 @@ impl Edit {
     /// agree. None when it cannot be written.
     pub(super) fn effective(&self, after: &Timer) -> Option<serde_json::Value> {
         match self {
-            Edit::Paused(_) => serde_json::to_value(timer_paused_payload(after)?).ok(),
-            Edit::Resumed(_) => serde_json::to_value(timer_resumed_payload(after)?).ok(),
-            Edit::Restarted(_) => serde_json::to_value(timer_restarted_payload(after)?).ok(),
+            Edit::Paused(paused) => {
+                let mut payload = timer_paused_payload(after)?;
+                payload.made_on = paused.made_on.clone();
+                serde_json::to_value(payload).ok()
+            }
+            Edit::Resumed(resumed) => {
+                let mut payload = timer_resumed_payload(after)?;
+                payload.made_on = resumed.made_on.clone();
+                serde_json::to_value(payload).ok()
+            }
+            Edit::Restarted(restarted) => {
+                let mut payload = timer_restarted_payload(after)?;
+                payload.made_on = restarted.made_on.clone();
+                serde_json::to_value(payload).ok()
+            }
             Edit::Extended(extended) => {
-                serde_json::to_value(timer_extended_payload(after, extended.added_ms)).ok()
+                let mut payload = timer_extended_payload(after, extended.added_ms);
+                payload.made_on = extended.made_on.clone();
+                serde_json::to_value(payload).ok()
             }
             Edit::Changed(changed) => {
                 let mut changed = changed.clone();

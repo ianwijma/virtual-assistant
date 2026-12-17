@@ -3143,6 +3143,7 @@ mod tests {
             data: serde_json::to_value(TimerPaused {
                 timer_id: heem_protocol::ids::TimerId("t1".into()),
                 remaining_ms: 1_000_000,
+                made_on: None,
             })
             .unwrap(),
         };

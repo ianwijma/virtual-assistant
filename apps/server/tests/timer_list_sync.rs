@@ -713,6 +713,7 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
     let paused = TimerPaused {
         timer_id: set.timer_id.clone(),
         remaining_ms: 500_000,
+        made_on: None,
     };
     let paused_seq = push_seq(
         &mut a,
@@ -740,6 +741,7 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
                 &TimerResumed {
                     timer_id: set.timer_id.clone(),
                     next_due_at: now(),
+                    made_on: None,
                 },
             )],
         })
@@ -750,6 +752,7 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
         added_ms: 60_000,
         next_due_at: None,
         remaining_ms: Some(560_000),
+        made_on: None,
     };
     push_seq(
         &mut a,
@@ -842,6 +845,7 @@ async fn one_more_minute_queued_after_the_devices_own_ring_is_accepted() {
             added_ms: 60_000,
             next_due_at: Some(Timestamp(now().0 + 60_000)),
             remaining_ms: None,
+            made_on: None,
         },
     );
     let result: PushResult = a
@@ -918,6 +922,7 @@ async fn one_more_minute_queued_after_a_timer_set_and_rung_offline_is_accepted()
             added_ms: 60_000,
             next_due_at: Some(Timestamp(now().0 + 60_000)),
             remaining_ms: None,
+            made_on: None,
         },
     );
     let result: PushResult = a
