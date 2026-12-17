@@ -19,6 +19,13 @@ export type TimersCopy = {
   otherDevices: ClipboardSendTarget[];
 };
 
+/**
+ * The device names of the last online answer, kept in memory for the session.
+ * The device store keeps no device names, so while home cannot be reached the
+ * names that were heard before are what a timer's second line can still say.
+ */
+const heardDevices = new Map<string, ClipboardSendTarget>();
+
 function bodyOf<T>(envelope: { body: unknown }): T {
   return envelope.body as T;
 }
@@ -32,7 +39,9 @@ export function useTimersCopy(bridge: Bridge): TimersCopy {
   const [timers, setTimers] = useState<HouseholdTimer[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [deviceId, setDeviceId] = useState<string | undefined>();
-  const [otherDevices, setOtherDevices] = useState<ClipboardSendTarget[]>([]);
+  const [otherDevices, setOtherDevices] = useState<ClipboardSendTarget[]>(() => [
+    ...heardDevices.values(),
+  ]);
 
   useEffect(() => {
     let live = true;
@@ -71,7 +80,11 @@ export function useTimersCopy(bridge: Bridge): TimersCopy {
       .request("clipboard.send_targets_read", {})
       .then((envelope) => {
         if (live && envelope.type === "clipboard.send_targets") {
-          setOtherDevices(bodyOf<ClipboardSendTargets>(envelope).send_targets);
+          const targets = bodyOf<ClipboardSendTargets>(envelope).send_targets;
+          for (const target of targets) {
+            heardDevices.set(target.device_id, target);
+          }
+          setOtherDevices(targets);
         }
       })
       .catch(() => {});
