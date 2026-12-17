@@ -1217,6 +1217,19 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
     let ringing = timer.ringing.filter(|_| {
         timer.snoozed.is_none() && timer.timer_state != heem_core::timers::TimerState::Paused
     });
+    // A one-shot another device rang and nobody stopped shows ringing here too,
+    // so the page offers Stop. This device does not ring it aloud: only the
+    // page reads this.
+    let rung_elsewhere = match (ringing, timer.last_rang_due_at) {
+        (None, Some(due_at))
+            if timer.timer_state == heem_core::timers::TimerState::Done
+                && timer.finished_by_device_ring
+                && timer.snoozed.is_none() =>
+        {
+            Some(due_at)
+        }
+        _ => None,
+    };
     Some(HouseholdTimer {
         timer: TimerSet {
             timer_id: heem_protocol::ids::TimerId(timer.timer_id.0.clone()),
@@ -1237,13 +1250,13 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         },
         // A device row never holds "ringing": the page reads it from the ring
         // this device keeps. A snoozed occurrence does not ring until it returns.
-        state: if ringing.is_some() {
+        state: if ringing.is_some() || rung_elsewhere.is_some() {
             serde_json::from_value(name("ringing")).ok()?
         } else {
             serde_json::from_value(name(timer.timer_state.as_str())).ok()?
         },
         remaining_ms: timer.remaining_ms,
-        rang_due_at: ringing.map(|ring| ring.due_at),
+        rang_due_at: ringing.map(|ring| ring.due_at).or(rung_elsewhere),
         snoozed_until: timer.snoozed.map(|snooze| snooze.snoozed_until),
         switched_on: timer.switched_on,
     })
@@ -2879,6 +2892,86 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(state, heem_core::timers::TimerState::Done);
+        server.shutdown().await;
+    }
+
+    /// Proof: a one-shot timer that desktop A rang and nobody stopped is read as
+    /// ringing, with its due time, by desktop B, which does not ring it aloud. B's
+    /// stop ends it for both.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_one_shot_rung_on_another_desktop_is_read_ringing_and_its_stop_ends_it() {
+        use heem_protocol::device_copy::DeviceTimerSaved;
+        use heem_protocol::timers::TimerState as PageState;
+
+        let (server, _data, sink, mut one) = one_device("desktop").await;
+        let address = format!("127.0.0.1:{}", server.https_addr.port());
+        let key = server.server_key_fingerprint.clone();
+        let mut two = pair(&address, &key, &sink).await;
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let runner_one = DesktopTimers::new(one.store.clone(), Arc::new(Silent));
+        let runner_two = DesktopTimers::new(two.store.clone(), Arc::new(Silent));
+
+        let set: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_set",
+                json!({
+                    "timer_kind": "timer", "label": "tea",
+                    "duration_ms": 60_000, "repeat_days": [],
+                }),
+            )
+            .await;
+        assert!(set.saved);
+
+        // Desktop A rings it, a minute later by the clock it is given.
+        runner_one
+            .step(Timestamp(now().0 + 120_000), &cal)
+            .await
+            .unwrap();
+        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(read.timers[0].state, PageState::Ringing);
+        let due_at = read.timers[0].rang_due_at.expect("A rang it");
+
+        // Desktop B takes the ring in from the server, with its own clock: it
+        // does not ring, and reads the occurrence as ringing.
+        let mut seen = None;
+        for _ in 0..100 {
+            runner_two.step(now(), &cal).await.unwrap();
+            let read: DeviceTimers = two.ui.ask("device_copy.timers_read", json!({})).await;
+            if read.timers.first().map(|timer| timer.state) == Some(PageState::Ringing) {
+                seen = read.timers[0].rang_due_at;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(seen, Some(due_at));
+
+        // B stops it.
+        let stopped: DeviceTimerSaved = two
+            .ui
+            .ask(
+                "device_copy.timer_stop",
+                json!({ "timer_id": set.timer_id, "due_at": due_at }),
+            )
+            .await;
+        assert!(stopped.saved);
+        let read: DeviceTimers = two.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_ne!(read.timers[0].state, PageState::Ringing);
+        assert_eq!(read.timers[0].rang_due_at, None);
+
+        // A leaves ringing too, once the stop reaches it.
+        let mut left = false;
+        for _ in 0..100 {
+            runner_one.step(now(), &cal).await.unwrap();
+            let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+            if read.timers[0].state != PageState::Ringing {
+                assert_eq!(read.timers[0].rang_due_at, None);
+                left = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(left, "the stop reached desktop A");
         server.shutdown().await;
     }
 
