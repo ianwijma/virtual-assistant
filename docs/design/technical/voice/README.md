@@ -160,7 +160,8 @@ is considered after that.
   nothing after it, the device stays Listening for the request. When
   nothing is said within that time, the server's voice start-up ends it
   and the summoner logs a false wake. The time is a setting of the
-  assistant, 8 seconds by default. See [assistants](assistants.md#settings-of-an-assistant).
+  assistant, 8 seconds by default. Speech that has begun within that time
+  is heard to its end, for at most 30 seconds. See [assistants](assistants.md#settings-of-an-assistant).
 - **"Stop" while the device speaks.** While the device speaks, short
   speech is also recognised. It interrupts at once only when the whole
   utterance is exactly a stop word ("stop"); other speech interrupts by

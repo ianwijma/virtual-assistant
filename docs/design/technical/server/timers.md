@@ -94,7 +94,8 @@ Status: draft. Only the outline is decided.
 - **A timer's id is made by the device that sets it by hand,** as a UUID,
   so a device can set a timer offline. The server makes the id for a timer
   an assistant sets by a tool. A `timer.set` is a change that makes a
-  record.
+  record. A timer the assistant sets or cancels reaches the copy of each
+  device that holds its own copy right away: the server wakes those devices.
 - **Which devices hold their own copy of timers:** every device with a
   device store, which are the desktop client and the household tablet, not
   the web clients. The device kind decides: a household device, or a

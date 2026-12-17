@@ -21,8 +21,8 @@ use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
-    AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict,
-    VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, MAX_UTTERANCE, SpeechGate, SummonCheck,
+    SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
@@ -829,6 +829,10 @@ pub struct SessionLink {
     /// The listen time ran out while speech was in progress: if that turn ends with no
     /// words, the wake is false at once.
     listen_ran_out: AtomicBool,
+    /// When the speech in progress started: it is held no longer than the longest utterance.
+    speech_started_at: Mutex<Option<std::time::Instant>>,
+    /// The longest a lone wake word's speech is held, in milliseconds. Tests shorten it.
+    longest_speech_ms: AtomicU64,
     /// The connection closed: the summoner has the device Idle and nothing may change it.
     closed: AtomicBool,
     /// The check took a talk-over before the device's stop report ended the cut answer.
@@ -864,6 +868,8 @@ impl SessionLink {
             listen_count: AtomicU64::new(0),
             speech_in_progress: AtomicBool::new(false),
             listen_ran_out: AtomicBool::new(false),
+            speech_started_at: Mutex::new(None),
+            longest_speech_ms: AtomicU64::new(MAX_UTTERANCE.as_millis() as u64),
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
             stopped_while_thinking: AtomicBool::new(false),
@@ -993,6 +999,7 @@ impl SessionLink {
 
     /// The recogniser heard speech start while the device listens.
     fn speech_started(&self) {
+        *self.speech_started_at.lock().unwrap() = Some(std::time::Instant::now());
         self.speech_in_progress.store(true, Ordering::SeqCst);
     }
 
@@ -1046,10 +1053,24 @@ impl SessionLink {
             if link.listen_count.load(Ordering::SeqCst) != start || link.is_closed() {
                 return;
             }
-            // Speech that has started is not "nothing": the turn decides when it ends.
+            // Speech that has started is not "nothing": the turn decides when it ends, but
+            // endless noise is held no longer than the longest utterance.
             if link.speech_in_progress.load(Ordering::SeqCst) {
                 link.listen_ran_out.store(true, Ordering::SeqCst);
-                return;
+                let longest = Duration::from_millis(link.longest_speech_ms.load(Ordering::SeqCst));
+                let started = (*link.speech_started_at.lock().unwrap())
+                    .unwrap_or_else(std::time::Instant::now);
+                tokio::time::sleep(
+                    (started + longest).saturating_duration_since(std::time::Instant::now()),
+                )
+                .await;
+                if link.listen_count.load(Ordering::SeqCst) != start
+                    || link.is_closed()
+                    || !link.listen_ran_out.swap(false, Ordering::SeqCst)
+                {
+                    return;
+                }
+                link.speech_in_progress.store(false, Ordering::SeqCst);
             }
             link.end_lone_wake();
         });
@@ -2131,6 +2152,28 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert_eq!(state_of(&summoner), SummoningState::Listening);
         check.on_turn_without_words().await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(
+            log.0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|entry| entry.reason == SummoningReason::FalseWake)
+        );
+    }
+
+    #[tokio::test]
+    async fn endless_noise_after_a_lone_wake_ends_after_the_longest_utterance() {
+        let log = Arc::new(RecordingLog::default());
+        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        set_listening_window(&check, 30);
+        // The rig runs on real time, so the 30 s cap is shortened for the test.
+        check.link().longest_speech_ms.store(400, Ordering::SeqCst);
+        check.check("Hey Jeff", &[]).await;
+        check.on_speech_started().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(state_of(&summoner), SummoningState::Idle);
         assert!(
             log.0

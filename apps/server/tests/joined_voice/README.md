@@ -106,8 +106,9 @@ Step 6 runs on the default butterfly package, as the desktop's core holds it.
 If the core does not hold it in time, step 6 fails: there is no stand-in.
 
 Step 7 is one throw of the recorded "stop" over the long reply, with no
-retry. Moonshine hears it in 58-87 % of tries (decision 1781), so the step
-may print `STEP 7 stop: MISSED - "stop" was not heard`. That is reported, not
-a failure, and the later steps still run. If "stop" is heard, the server must
+retry. If "stop" is not heard, the later steps still run, and the test then
+fails at the end with a message that only step 7 missed and what was heard
+instead. Decision 1781 accepts about 58 % per try, so run the test again.
+If "stop" is heard, the server must
 leave Speaking, the device must report the stop and nothing may play after it:
 those stay hard failures.

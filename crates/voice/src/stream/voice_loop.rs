@@ -233,6 +233,11 @@ const PRE_ROLL_FRAMES: usize = 10;
 /// The longest utterance kept for the summon check: 30 s at 20 ms a frame.
 const MAX_UTTERANCE_FRAMES: usize = 1500;
 
+/// The longest utterance kept for the summon check, as a time: 30 s.
+pub const MAX_UTTERANCE: std::time::Duration = std::time::Duration::from_millis(
+    MAX_UTTERANCE_FRAMES as u64 * heem_protocol::audio::FRAME_MS as u64,
+);
+
 /// The frames of one utterance, kept for the summon check.
 #[derive(Default)]
 struct UtteranceCapture {

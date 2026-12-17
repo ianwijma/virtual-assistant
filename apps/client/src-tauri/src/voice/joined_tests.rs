@@ -816,6 +816,12 @@ async fn joined_voice_path() {
             recordings.stop.expect,
             heard_words(&desk)
         );
+        // The later steps still run; the test fails at the end.
+        deferred.push(format!(
+            "ONLY step 7 missed: \"stop\" was not heard over the reply; heard instead {:?}. \
+             Decision 1781 accepts about 58 % per try, so run the test again.",
+            heard_words(&desk)
+        ));
     } else if wait_for(STOP_WAIT, left_speaking).await {
         assert!(
             wait_for(Duration::from_secs(5), || desk.link.stop_reports().len()
@@ -986,7 +992,7 @@ async fn joined_voice_path() {
     }
     assert!(
         deferred.is_empty(),
-        "steps that failed:\n{}",
+        "{}",
         deferred.join("\n")
     );
 }
