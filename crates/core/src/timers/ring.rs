@@ -151,6 +151,7 @@ mod tests {
             next_due_at: Some(Timestamp(60_000)),
             remaining_ms: None,
             finished_by_device_ring: false,
+            switched_on: true,
             created_at: Timestamp(0),
         }
     }

@@ -1134,16 +1134,25 @@ fn a_report_of_an_own_repeating_alarm_logs_the_servers_next_time() {
     assert_eq!(stops.len(), 1);
     assert_eq!(stops[0].due_at, due_at);
     assert_eq!(stops[0].next_due_at, next);
-    // A later pushed stop of that occurrence is a duplicate.
-    let stop = NewEvent {
-        change: Some(ChangeId("stop".to_owned())),
+    // The server's own stop is not a person's: a person's stop of that
+    // occurrence is still logged, and a second one is a duplicate of it.
+    assert!(!stops[0].stopped_by_person);
+    let stop = |change: &str| NewEvent {
+        change: Some(ChangeId(change.to_owned())),
         kind: "timer.stopped".to_owned(),
         record_key: Some(format!("timer:{ID2}")),
         based_on: None,
         by: None,
         data: json!({ "timer_id": ID2, "due_at": due_at.0 }),
     };
-    assert!(matches!(g.push("hall", stop), Appended::Duplicate(_)));
+    assert!(matches!(
+        g.push("kitchen", stop("stop")),
+        Appended::Stored(_)
+    ));
+    assert!(matches!(
+        g.push("hall", stop("stop-again")),
+        Appended::Duplicate(_)
+    ));
 }
 
 #[test]

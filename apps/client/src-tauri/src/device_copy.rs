@@ -1251,6 +1251,7 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         remaining_ms: timer.remaining_ms,
         rang_due_at: ringing.map(|ring| ring.due_at),
         snoozed_until: timer.snoozed.map(|snooze| snooze.snoozed_until),
+        switched_on: timer.switched_on,
     })
 }
 
@@ -2921,6 +2922,7 @@ mod tests {
                 timer_state: CoreState::Running,
                 last_rang_due_at: None,
                 finished_by_device_ring: false,
+                switched_on: true,
                 snoozed: None,
                 ringing: None,
                 version: Version(2),

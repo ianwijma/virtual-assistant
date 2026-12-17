@@ -360,6 +360,10 @@ pub struct DeviceTimerChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ring_on: Option<DeviceId>,
+    /// Switch an alarm on or off, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub switched_on: Option<bool>,
 }
 
 impl Message for DeviceTimerChange {
@@ -919,6 +923,7 @@ mod tests {
                 state: TimerState::Running,
                 remaining_ms: None,
                 rang_due_at: None,
+                switched_on: true,
                 snoozed_until: None,
             }],
         };

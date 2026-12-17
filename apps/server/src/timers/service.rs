@@ -524,6 +524,8 @@ impl TimerService {
                     timer_id: wire_id(&id),
                     due_at: rang.due_at,
                     next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
+                    // Not a person's stop: the device keeps ringing.
+                    stopped_by_person: false,
                 };
                 events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
                 settle = outcome.notifications;
@@ -547,6 +549,9 @@ impl TimerService {
                 {
                     return Ok(invalid());
                 }
+                // Only a person's stop counts here: the server's own stop that
+                // follows a device's ring report is not one, so a person's stop
+                // of that occurrence, from another device, is still logged.
                 if let Some(seq) = self.store.stopped_seq(log, &record_key, pushed.due_at)? {
                     // A person stopping what a device rang: the finished timer
                     // is no longer one that nobody stopped.
@@ -588,16 +593,25 @@ impl TimerService {
                         version: state.version,
                     });
                 }
-                let Some(notifications) =
-                    book.stop_occurrence(&id, pushed.due_at, now, self.calendar.as_ref())
-                else {
-                    return Ok(invalid());
-                };
+                let notifications =
+                    match book.stop_occurrence(&id, pushed.due_at, now, self.calendar.as_ref()) {
+                        Some(notifications) => notifications,
+                        // An occurrence a device rang from its own copy and
+                        // reported: the book moved on when the report came, and a
+                        // person's stop of it (this device's or another's) only
+                        // ends the ring and clears "nobody stopped it".
+                        None if book.device_ring_reported(&id, pushed.due_at) => {
+                            book.stopped_after_device_ring(&id, pushed.due_at);
+                            Vec::new()
+                        }
+                        None => return Ok(invalid()),
+                    };
                 // The log keeps the server's own stop, with the next occurrence.
                 let stopped = TimerStopped {
                     timer_id: wire_id(&id),
                     due_at: pushed.due_at,
                     next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
+                    stopped_by_person: true,
                 };
                 let mut stop = self::event(TIMER_STOPPED, &id, None, &stopped);
                 stop.change = event.change.clone();
@@ -1215,6 +1229,7 @@ fn acknowledge_in(
             timer_id: wire_id(&acknowledged.timer_id),
             due_at: acknowledged.due_at,
             next_due_at: timer.next_due_at,
+            stopped_by_person: true,
         };
         events.push((
             timer.log(),

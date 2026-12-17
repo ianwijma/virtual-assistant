@@ -359,6 +359,7 @@ impl TimerBook {
             next_due_at: Some(next_due_at),
             remaining_ms: None,
             finished_by_device_ring: false,
+            switched_on: true,
             created_at: now,
         };
         self.timers.push(timer.clone());
@@ -984,6 +985,81 @@ mod tests {
         assert_eq!(
             book.get(&alarm.id).unwrap().next_due_at,
             Some(Timestamp(540 * 60_000))
+        );
+    }
+
+    #[test]
+    fn an_alarm_switched_off_does_not_ring_and_switching_on_counts_from_now() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let alarm = book
+            .set(
+                &actor(),
+                NewTimer {
+                    kind: TimerKind::Alarm,
+                    label: String::new(),
+                    duration_ms: None,
+                    minute_of_day: Some(480),
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        let off = TimerEdit {
+            switched_on: Some(false),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &off, None, None, Timestamp(1), &cal)
+            .unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert!(!held.switched_on);
+        assert_eq!(held.next_due_at, None);
+        assert!(book.due(Timestamp(100 * 86_400_000)).is_empty());
+
+        // A new time while it is off does not switch it on.
+        let later = TimerEdit {
+            minute_of_day: Some(540),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &later, None, None, Timestamp(2), &cal)
+            .unwrap();
+        assert_eq!(book.get(&alarm.id).unwrap().next_due_at, None);
+
+        // Switched on again, the next occurrence counts from now.
+        let on = TimerEdit {
+            switched_on: Some(true),
+            ..TimerEdit::default()
+        };
+        let now = Timestamp(86_400_000 + 600 * 60_000);
+        book.edit(&alarm.id, &on, None, None, now, &cal).unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert!(held.switched_on);
+        assert_eq!(
+            held.next_due_at,
+            Some(Timestamp(2 * 86_400_000 + 540 * 60_000))
+        );
+
+        // Only an alarm has a switch.
+        let timer = book
+            .set(
+                &actor(),
+                NewTimer {
+                    kind: TimerKind::Timer,
+                    label: String::new(),
+                    duration_ms: Some(60_000),
+                    minute_of_day: None,
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        assert!(
+            book.edit(&timer.id, &off, None, None, Timestamp(1), &cal)
+                .is_err()
         );
     }
 

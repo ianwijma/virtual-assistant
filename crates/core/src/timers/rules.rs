@@ -173,6 +173,9 @@ impl Timer {
         if self.kind == TimerKind::Reminder && edit.ring_on.is_some() {
             return Err(invalid("a reminder does not ring on a device"));
         }
+        if edit.switched_on.is_some() && self.kind != TimerKind::Alarm {
+            return Err(invalid("only an alarm can be switched on or off"));
+        }
         // Work on a copy, so a refusal part-way leaves the timer as it was.
         let mut timer = self.clone();
         if let Some(label) = &edit.label {
@@ -201,15 +204,31 @@ impl Timer {
                 _ => {}
             },
         }
-        if edit.minute_of_day.is_some() || edit.repeat_days.is_some() {
-            if let Some(minute) = edit.minute_of_day {
-                timer.minute_of_day = Some(minute);
-            }
-            if let Some(days) = &edit.repeat_days {
-                timer.repeat_days = days.clone();
-            }
+        if let Some(minute) = edit.minute_of_day {
+            timer.minute_of_day = Some(minute);
+        }
+        if let Some(days) = &edit.repeat_days {
+            timer.repeat_days = days.clone();
+        }
+        if let Some(on) = edit.switched_on {
+            timer.switched_on = on;
+        }
+        if !timer.switched_on {
+            // An alarm that is off has no next occurrence. A ring that is going
+            // on rings until it is stopped.
+            timer.next_due_at = None;
+        } else if edit.minute_of_day.is_some()
+            || edit.repeat_days.is_some()
+            || edit.switched_on == Some(true)
+        {
+            // Switching on counts the next occurrence from now. A ringing alarm
+            // that has no occurrence after the one that rings gets one only when
+            // it repeats.
+            let switched_on_again = edit.switched_on == Some(true);
             if timer.state == TimerState::Running
-                || (timer.state == TimerState::Ringing && timer.next_due_at.is_some())
+                || (timer.state == TimerState::Ringing
+                    && (timer.next_due_at.is_some()
+                        || (switched_on_again && !timer.repeat_days.is_empty())))
             {
                 timer.next_due_at =
                     if timer.state == TimerState::Ringing && timer.repeat_days.is_empty() {

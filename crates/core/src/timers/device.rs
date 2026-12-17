@@ -90,6 +90,8 @@ pub struct DeviceTimer {
     /// stopped it. Only then does a done timer take "+1 minute" or "Restart".
     /// The server's own stop that follows a device's ring does not clear it.
     pub finished_by_device_ring: bool,
+    /// False for an alarm that is switched off: it rings nowhere.
+    pub switched_on: bool,
     /// The snooze of the occurrence this device rang, if it is snoozed.
     pub snoozed: Option<DeviceSnooze>,
     /// The occurrence that rings on this device now, if there is one.
@@ -102,6 +104,7 @@ impl DeviceTimer {
     fn from_timer(timer: Timer, started_at: Option<Timestamp>, version: Version) -> Self {
         Self {
             finished_by_device_ring: timer.finished_by_device_ring,
+            switched_on: timer.switched_on,
             snoozed: None,
             ringing: None,
             timer_id: timer.id,
@@ -181,6 +184,7 @@ impl DeviceTimer {
             next_due_at: self.next_due_at,
             remaining_ms: self.remaining_ms,
             finished_by_device_ring: self.finished_by_device_ring,
+            switched_on: self.switched_on,
             created_at: self.started_at.unwrap_or(Timestamp(0)),
         }
     }
@@ -191,6 +195,7 @@ impl DeviceTimer {
         if self.next_due_at != timer.next_due_at
             || self.remaining_ms != timer.remaining_ms
             || self.timer_state != timer.state
+            || self.switched_on != timer.switched_on
         {
             self.snoozed = None;
             self.ringing = None;
@@ -204,11 +209,13 @@ impl DeviceTimer {
         self.next_due_at = timer.next_due_at;
         self.remaining_ms = timer.remaining_ms;
         self.finished_by_device_ring = timer.finished_by_device_ring;
+        self.switched_on = timer.switched_on;
     }
 
     /// Whether this device must ring the occurrence due now, for the first time.
     fn due_to_ring(&self, device: &DeviceId, now: Timestamp) -> bool {
         self.timer_kind != TimerKind::Reminder
+            && self.switched_on
             && !matches!(self.timer_state, TimerState::Done | TimerState::Paused)
             && self.rings_on() == device
             && self.next_due_at.is_some_and(|due| due <= now)
@@ -218,6 +225,7 @@ impl DeviceTimer {
     /// Whether this device must ring a snoozed occurrence again now.
     fn snooze_returns(&self, device: &DeviceId, now: Timestamp) -> bool {
         self.timer_kind != TimerKind::Reminder
+            && self.switched_on
             && self.timer_state != TimerState::Paused
             && self.rings_on() == device
             && self
@@ -269,6 +277,9 @@ impl DeviceTimer {
             Some(TimerRingPlace::Device { device_id }) => self.ring_on_device_id = Some(device_id),
             None => {}
         }
+        if let Some(on) = changed.switched_on {
+            self.switched_on = on;
+        }
         match self.timer_state {
             TimerState::Paused => {
                 if changed.remaining_ms.is_some() {
@@ -276,7 +287,13 @@ impl DeviceTimer {
                 }
             }
             TimerState::Running | TimerState::Ringing => {
-                if let Some(due) = changed.next_due_at {
+                if changed.switched_on == Some(false) {
+                    // An alarm that is off has no next occurrence and rings
+                    // nowhere: what rings or is snoozed here ends.
+                    self.next_due_at = None;
+                    self.snoozed = None;
+                    self.ringing = None;
+                } else if let Some(due) = changed.next_due_at {
                     // A stale edit may carry an occurrence this device already
                     // rang: it does not bring that deadline back.
                     if self.last_rang_due_at.is_none_or(|last| due > last) {
@@ -491,11 +508,25 @@ impl DeviceTimers {
                     {
                         timer.snoozed = None;
                     }
-                    // The ring on this device is not ended here: the server
-                    // logs its own stop of an occurrence right after the
+                    // The ring on this device ends only on a person's stop: the
+                    // server logs its own stop of an occurrence right after the
                     // device's report of that ring, and that stop is not a
-                    // person's. A ring ends by this device's stop or snooze,
-                    // a cancel, or an edit that moves the occurrence.
+                    // person's. A person's stop from another device or client
+                    // ends the ring of that occurrence here, and the timer is no
+                    // longer one that nobody stopped. Otherwise a ring ends by
+                    // this device's stop or snooze, a cancel, or an edit that
+                    // moves the occurrence.
+                    if stopped.stopped_by_person {
+                        if timer
+                            .ringing
+                            .is_some_and(|ring| ring.due_at == stopped.due_at)
+                        {
+                            timer.ringing = None;
+                        }
+                        if timer.last_rang_due_at == Some(stopped.due_at) {
+                            timer.finished_by_device_ring = false;
+                        }
+                    }
                 })
             }
             TIMER_SNOOZED_ON_DEVICE => {
@@ -712,6 +743,7 @@ impl DeviceTimers {
             next_due_at: Some(next_due_at),
             remaining_ms: None,
             finished_by_device_ring: false,
+            switched_on: true,
             created_at: now,
         };
         let set = timer_set_payload(&draft);
@@ -977,6 +1009,7 @@ impl DeviceTimers {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
             due_at,
             next_due_at: None,
+            stopped_by_person: true,
         };
         Ok(Some(LocalStop {
             change: stop_timer_change(change, LogId::Household, timer.version, &stopped),
@@ -1169,6 +1202,7 @@ mod tests {
             timer_id: heem_protocol::ids::TimerId("a".into()),
             due_at: first,
             next_due_at: Some(server_next),
+            stopped_by_person: false,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1220,6 +1254,7 @@ mod tests {
             timer_id: id(),
             due_at: Timestamp(60_000),
             next_due_at: None,
+            stopped_by_person: false,
         };
         for (seq, kind, data) in [
             (2, TIMER_RESTARTED, serde_json::to_value(restarted).unwrap()),
@@ -1260,6 +1295,7 @@ mod tests {
             // The alarm still rings, so the server holds no next occurrence.
             next_due_at: None,
             remaining_ms: None,
+            switched_on: None,
         };
         for (seq, kind, data) in [
             (2, TIMER_RANG, serde_json::to_value(rang).unwrap()),
@@ -1312,6 +1348,7 @@ mod tests {
             ring_on: None,
             next_due_at: Some(first),
             remaining_ms: None,
+            switched_on: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1353,6 +1390,7 @@ mod tests {
             ring_on: None,
             next_due_at: Some(Timestamp(120_000)),
             remaining_ms: None,
+            switched_on: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1524,6 +1562,7 @@ mod tests {
             timer_id: wire_id,
             due_at: due,
             next_due_at: None,
+            stopped_by_person: false,
         };
         for event in [
             event(2, TIMER_RANG_ON_DEVICE, serde_json::to_value(rang).unwrap()),
@@ -1533,6 +1572,57 @@ mod tests {
         }
         let held = store.load_timers().unwrap().remove(0);
         assert_eq!(held.ringing.map(|ring| ring.due_at), Some(due));
+        assert!(held.finished_by_device_ring);
+
+        // A person's stop of that occurrence, from another device, ends the ring.
+        let person_stop = TimerStopped {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            due_at: due,
+            next_due_at: None,
+            stopped_by_person: true,
+        };
+        timers
+            .apply(
+                &event(4, TIMER_STOPPED, serde_json::to_value(person_stop).unwrap()),
+                Timestamp(71_000),
+                &CAL,
+            )
+            .unwrap();
+        let held = store.load_timers().unwrap().remove(0);
+        assert_eq!(held.ringing, None);
+        assert!(!held.finished_by_device_ring);
+    }
+
+    #[test]
+    fn an_alarm_switched_off_does_not_ring_on_the_device() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let due = Timestamp(DAY_MS + EIGHT_MS);
+        assert_eq!(timers.due(due).unwrap().len(), 1);
+        let off = TimerEdit {
+            switched_on: Some(false),
+            ..TimerEdit::default()
+        };
+        let edit = timers
+            .plan_local_change(&id, &off, Timestamp(0), ChangeId("off".into()), &CAL)
+            .unwrap();
+        store.save_timer(&edit.timer_after).unwrap();
+        assert_eq!(edit.timer_after.next_due_at, None);
+        assert!(timers.due(due).unwrap().is_empty());
+
+        let on = TimerEdit {
+            switched_on: Some(true),
+            ..TimerEdit::default()
+        };
+        let edit = timers
+            .plan_local_change(&id, &on, Timestamp(0), ChangeId("on".into()), &CAL)
+            .unwrap();
+        store.save_timer(&edit.timer_after).unwrap();
+        assert_eq!(timers.due(due).unwrap().len(), 1);
     }
 
     #[test]

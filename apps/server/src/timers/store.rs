@@ -233,7 +233,8 @@ impl SqliteTimerStore {
         })
     }
 
-    /// Where the log holds a `timer.stopped` for this occurrence.
+    /// Where the log holds a person's `timer.stopped` for this occurrence. The
+    /// server's own stop after a device's ring report is not one.
     pub fn stopped_seq(
         &self,
         log: &LogId,
@@ -246,6 +247,7 @@ impl SqliteTimerStore {
                     "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 \
                      AND kind = 'timer.stopped' \
                      AND json_extract(event_json, '$.due_at') = ?3 \
+                     AND json_extract(event_json, '$.stopped_by_person') = 1 \
                      ORDER BY seq LIMIT 1",
                     params![log_key(log), record_key, due_at.0],
                     |row| row.get(0),
@@ -324,8 +326,8 @@ impl SqliteTimerStore {
                     "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id, \
                      set_on_device_id, ring_on_device_id, duration_ms, minute_of_day, \
                      timer_state, next_due_at, remaining_ms, finished_by_device_ring, \
-                     created_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                     created_at, switched_on) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                     params![
                         timer.id.0,
                         timer.kind.as_str(),
@@ -340,6 +342,7 @@ impl SqliteTimerStore {
                         timer.remaining_ms.map(|ms| ms as i64),
                         timer.finished_by_device_ring,
                         timer.created_at.0,
+                        timer.switched_on,
                     ],
                 )?;
                 for day in &timer.repeat_days {
@@ -398,7 +401,7 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
     let mut statement = connection.prepare(
         "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id, \
          ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, \
-         finished_by_device_ring, created_at \
+         finished_by_device_ring, created_at, switched_on \
          FROM timers ORDER BY created_at, timer_id",
     )?;
     let mut days = connection
@@ -431,6 +434,7 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
             remaining_ms: row.get::<_, Option<i64>>(10)?.map(|ms| ms as u64),
             finished_by_device_ring: row.get(11)?,
             created_at: Timestamp(row.get(12)?),
+            switched_on: row.get(13)?,
             id: TimerId(id),
         });
     }
