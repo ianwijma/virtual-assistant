@@ -74,8 +74,9 @@ the owner.
     sonora still cuts the start of a word that is about as loud as the
     echo. Is that enough for now, or what is added? Options: measure on a
     tablet first; lower the device's voice briefly as soon as speech is
-    heard over it; let the stop listener hear sonora's output before its
-    suppressor. Suggested answer: measure on a tablet first, then lower
+    heard over it; let the stop listener read sonora's output before its
+    suppressor (measured: 51 of 100, but echo text and a false pause in a
+    reverberant room). Suggested answer: measure on a tablet first, then lower
     the voice on speech if it is not enough. (from 2. Next) [voice]
 
 ## 1. Now

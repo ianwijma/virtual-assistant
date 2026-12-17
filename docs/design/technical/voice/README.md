@@ -105,13 +105,11 @@ Not taken over:
   (BSD-3-Clause, a Rust port of WebRTC's echo cancellation). It is fed the
   exact audio the device plays, so the same code runs on the desktop, the
   phone and the tablet.
-- **Its suppressor opens fast and trusts the echo filter more** than
-  sonora's defaults: the gain may rise 30 times per 4 ms block from a
-  first step of 0.1, and the echo filter is trusted up to 8 times below
-  and 4 times above about 2 kHz, without starting over at each onset of
-  the played voice. With the defaults, a word said over the device's
-  voice lost its first 100 to 200 ms, and "stop" was not heard. The
-  numbers are in `crates/echo/src/lib.rs`.
+- **Its suppressor opens faster** than sonora's default: the gain may
+  rise 30 times per 4 ms block from a first step of 0.1. With the
+  default, a word said over the device's voice lost its first 100 to
+  200 ms, and "stop" was not heard. The numbers are in
+  `crates/echo/src/lib.rs`.
 - **Android's own echo cancellation is an option per device,** since its
   quality depends on the maker.
 - **While the device speaks, "stop" needs a stricter match,** and text
@@ -125,9 +123,11 @@ Not taken over:
 
 Measured in simulation, with recorded human "stop" clips (Speech
 Commands) mixed into the echo of an answer: the stop listener hears the
-stop in 47 of 100 tries (28 with sonora's defaults), and in 62 of 100
-once the canceller has learned the room. In a room with a reverberation
-tail it is lower. Assumed, needing a measurement on a tablet: that this
+stop in 45 of 100 tries (28 with sonora's defaults, 95 with no echo at
+all), and in 50 of 100 once the canceller has learned the room. In a
+room with a reverberation tail it is lower. Sonora's output before its
+suppressor hears more stops but lets the answer through as text and
+causes false pauses. Assumed, needing a measurement on a tablet: that this
 is enough in a real room.
 
 ## The voice loop in the server
@@ -202,6 +202,7 @@ These are targets to tune against, not gates.
    sonora still cuts the start of a word that is about as loud as the
    echo. Is that enough for now, or what is added? Options: measure on a
    tablet first; lower the device's voice briefly as soon as speech is
-   heard over it; let the stop listener hear sonora's output before its
-   suppressor. Suggested answer: measure on a tablet first, then lower
+   heard over it; let the stop listener read sonora's output before its
+   suppressor (measured: 51 of 100, but echo text and a false pause in a
+   reverberant room). Suggested answer: measure on a tablet first, then lower
    the voice on speech if it is not enough. [voice]

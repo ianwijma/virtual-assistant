@@ -20,30 +20,19 @@ use sonora::{AudioProcessing, Config, StreamConfig};
 /// With the default it can only double per block, so a word that starts over
 /// the echo loses its first 100 to 200 ms: the "s" and "t" of "stop" came
 /// out 20 to 28 dB down, and the speech model heard nothing. Opening in one
-/// or two blocks raised recognised "stop" clips from 107 to 177 of 384
-/// (12 clips, 4 offsets, 2 levels, 4 simulated rooms), with no echo text and
-/// no false pause in any echo-only run. See `get_max_gain` in sonora-aec3
-/// `suppression_gain.rs`.
+/// or two blocks raised recognised "stop" clips from 211 to 346 of 768
+/// (12 clips, 4 offsets, 2 levels, 4 simulated rooms, 2 answer voices; 728
+/// with no echo at all), with no echo text and no false pause in any
+/// echo-only run. See `get_max_gain` in sonora-aec3 `suppression_gain.rs`.
+///
+/// Trusting the echo filter more (`erle`) added about 2 % but once let the
+/// echo cause a false pause, and sonora's output before its suppressor
+/// (through `sonora-aec3`) leaks the answer as text, so neither is used.
 const GAIN_RISE_PER_BLOCK: f32 = 30.0;
 
 /// The gain the suppressor may jump to first, when it leaves the floor
 /// (default 1e-5). Set with [`GAIN_RISE_PER_BLOCK`], for the same reason.
 const GAIN_FIRST_RISE: f32 = 0.1;
-
-/// How far the suppressor may trust the echo filter, below and above about
-/// 2 kHz (defaults 4 and 1.5). With the defaults it still treats the "s" of
-/// "stop" as echo when the "s" is about as loud as the echo, even after the
-/// filter has learned the room. Together with a trust that is not reset at
-/// every start of the played voice (`ERLE_RESET_AT_ONSETS`), recognised
-/// "stop" clips rose from 338 to 360 of 768 (two answer voices), against 214
-/// with sonora's defaults, still with no false pause in any echo-only run.
-const ERLE_MAX_LOW: f32 = 8.0;
-/// The trust above about 2 kHz. See [`ERLE_MAX_LOW`].
-const ERLE_MAX_HIGH: f32 = 4.0;
-
-/// Whether the trust in the echo filter starts again at each onset of the
-/// played voice (default true). See [`ERLE_MAX_LOW`].
-const ERLE_RESET_AT_ONSETS: bool = false;
 
 /// Samples in the 10 ms chunk that sonora works on.
 const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
@@ -72,15 +61,11 @@ impl EchoCanceller {
         // Only the echo canceller is on. Noise suppression and gain control
         // stay off: they change the sound the speech model hears, and sonora
         // does not need them to cancel echo. Its suppressor opens faster than
-        // the default and trusts its echo filter more, see
-        // `GAIN_RISE_PER_BLOCK` and `ERLE_MAX_LOW`.
+        // the default, see `GAIN_RISE_PER_BLOCK`.
         let mut settings = EchoCanceller3Config::default();
         settings.suppressor.normal_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
         settings.suppressor.nearend_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
         settings.suppressor.floor_first_increase = GAIN_FIRST_RISE;
-        settings.erle.max_l = ERLE_MAX_LOW;
-        settings.erle.max_h = ERLE_MAX_HIGH;
-        settings.erle.onset_detection = ERLE_RESET_AT_ONSETS;
         let config = Config {
             echo_canceller: Some(EchoCancellerSettings::default()),
             ..Config::default()
