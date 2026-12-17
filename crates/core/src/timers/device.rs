@@ -241,8 +241,12 @@ impl DeviceTimer {
         // already set and leaves a newer snooze alone. An echo of an earlier
         // edit (a pause and a resume of the occurrence that was snoozed since)
         // carries the due time of the snoozed occurrence, and leaves it alone too.
+        // The same for a ring: the echo of a resume carries the due time of the
+        // occurrence this device has since rung, which is still ringing.
         let snoozed_occurrence = self.snoozed.is_some_and(|snooze| snooze.due_at == due);
+        let ringing_occurrence = self.ringing.is_some_and(|ring| ring.due_at == due);
         if !snoozed_occurrence
+            && !ringing_occurrence
             && (self.next_due_at != Some(due) || self.timer_state != TimerState::Running)
         {
             self.snoozed = None;
@@ -1683,6 +1687,50 @@ mod tests {
         assert!(after[0].snoozed.is_some());
         let back = Timestamp(71_000 + SNOOZE_MS);
         assert_eq!(timers.due(back).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_echo_of_an_offline_pause_and_resume_keeps_the_ring_that_is_active() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        // Offline: pause, resume, let it ring, and do not stop it.
+        let pause = timers
+            .plan_local_pause(&id, Timestamp(10_000), ChangeId("p".into()))
+            .unwrap();
+        store.save_timer(&pause.timer_after).unwrap();
+        let resume = timers
+            .plan_local_resume(&id, Timestamp(20_000), ChangeId("r".into()))
+            .unwrap();
+        store.save_timer(&resume.timer_after).unwrap();
+        let ring = timers
+            .plan_local_ring(
+                &id,
+                Timestamp(70_000),
+                Timestamp(70_010),
+                ChangeId("g".into()),
+                &CAL,
+            )
+            .unwrap();
+        store.save_timer(&ring.timer_after).unwrap();
+        let held = store.load_timers().unwrap();
+        assert!(held[0].ringing.is_some());
+
+        // Back online: the server echoes the three changes, in order.
+        for (seq, change) in [(2, pause.change), (3, resume.change), (4, ring.change)] {
+            let echo = LogEvent {
+                seq: Seq(seq),
+                kind: change.kind,
+                record_key: change.record_key,
+                by: None,
+                at: Timestamp(0),
+                data: change.data,
+            };
+            timers.apply(&echo, Timestamp(72_000), &CAL).unwrap();
+        }
+        let after = store.load_timers().unwrap();
+        assert_eq!(after[0].ringing, held[0].ringing);
     }
 
     #[test]
