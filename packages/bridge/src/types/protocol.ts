@@ -851,6 +851,12 @@ timer_id: TimerId,
  */
 due_at: Timestamp, };
 
+export type ListRef = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
 export type Arrival = "silent" | "sound" | "spoken";
 
 export type ForwardOrigin = { 
@@ -984,7 +990,12 @@ has_login_code?: boolean,
  * The view of the call an approval waits for, when its tool has no
  * read-back of its own. Without it the title says what is asked.
  */
-approval_view?: ApprovalView, };
+approval_view?: ApprovalView, 
+/**
+ * The list it opens, when a list was sent to the device. Opening the
+ * notification opens the list.
+ */
+list_ref?: ListRef, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -2528,6 +2539,28 @@ export type HouseholdLists = {
  * The lists.
  */
 lists: Array<HouseholdList>, };
+
+export type ListsSendTargetsRead = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
+export type ListsSendTargets = { 
+/**
+ * The devices.
+ */
+devices: Array<ClipboardSendTarget>, };
+
+export type ListsSend = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The device it is sent to.
+ */
+device_id: DeviceId, };
 
 export type ClipboardItemId = string;
 
@@ -4503,6 +4536,9 @@ export type Messages = {
   "admin_link.created": AdminLinkCreated,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
+  "lists.send_targets_read": ListsSendTargetsRead,
+  "lists.send_targets": ListsSendTargets,
+  "lists.send": ListsSend,
   "clipboard.search": ClipboardSearch,
   "clipboard.search_result": ClipboardSearchResult,
   "clipboard.retention_read": ClipboardRetentionRead,

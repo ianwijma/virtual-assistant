@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{DeviceId, PersonId, TimerId, Timestamp};
+use crate::ids::{DeviceId, ListId, PersonId, TimerId, Timestamp};
 
 /// A notification's id. An opaque string made by the server.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -142,6 +142,13 @@ pub struct ApprovalView {
     pub rows: Vec<ApprovalViewRow>,
 }
 
+/// The list a notification opens.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListRef {
+    /// The list.
+    pub list_id: ListId,
+}
+
 /// One notification.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Notification {
@@ -195,6 +202,11 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub approval_view: Option<ApprovalView>,
+    /// The list it opens, when a list was sent to the device. Opening the
+    /// notification opens the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub list_ref: Option<ListRef>,
 }
 
 /// What a person does with a notification.

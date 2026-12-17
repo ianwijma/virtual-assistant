@@ -189,6 +189,7 @@ fn notification(
         timer_ring: None,
         has_login_code: false,
         approval_view: None,
+        list_ref: None,
     }
 }
 

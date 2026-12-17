@@ -93,6 +93,7 @@ impl Tool for SendTool {
             announcement: self.announcement,
             kind: NotificationKind::Notification,
             timer_ring: None,
+            list_ref: None,
         };
         let id = self.sender.send(&ctx.actor, request).await?;
         Ok(json!({ "notification": id }))

@@ -175,6 +175,7 @@ pub fn protocol_ts() -> String {
     o.plain::<notifications::NotificationKind>();
     o.plain::<notifications::Section>();
     o.plain::<notifications::TimerRingRef>();
+    o.plain::<notifications::ListRef>();
     o.plain::<notifications::Arrival>();
     o.plain::<notifications::ForwardOrigin>();
     o.plain::<notifications::ApprovalValueKind>();
@@ -342,6 +343,9 @@ pub fn protocol_ts() -> String {
     o.plain::<lists::HouseholdListLine>();
     o.plain::<lists::HouseholdList>();
     o.message::<lists::HouseholdLists>();
+    o.message::<lists::ListsSendTargetsRead>();
+    o.message::<lists::ListsSendTargets>();
+    o.message::<lists::ListsSend>();
     // Clipboard.
     o.plain::<clipboard::ClipboardItemId>();
     o.plain::<clipboard::ClipboardCopied>();

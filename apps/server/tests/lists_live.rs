@@ -15,8 +15,12 @@ use heem_core::lists::{
 };
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::lists::{ListKind, Lists};
+use heem_protocol::enrolment::Done;
 use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Version};
+use heem_protocol::lists::{ListsSend, ListsSendTargets, ListsSendTargetsRead};
+use heem_protocol::notifications::{ListRef, NotificationDelivered};
 use heem_protocol::people::Role;
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{Events, Follow, LogEvent, LogPosition, Push, PushResult};
 use heem_protocol::voice::{DeviceState, Typed, VoiceState};
@@ -669,6 +673,118 @@ async fn a_list_made_edited_and_emptied_offline_lands_in_one_push() {
         Some(id("o-create")),
     );
     assert!(!push_stored(&mut a, stale).await);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_list_is_sent_to_the_persons_other_device_and_a_private_list_is_not_sent_by_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let id = |text: &str| ChangeId(text.to_string());
+
+    // Person a on two devices, person b on one.
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
+    let person_a = granted_a.person.clone().expect("a person");
+    server
+        .state
+        .identity
+        .set_person_name(&person_a, "Ada")
+        .unwrap();
+    a.invite_person("member@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.sign_in_personal(&sink, "member@example.org").await;
+    let mut a2 = TestClient::connect(&server).await;
+    a2.hello(None).await;
+    let granted_a2 = a2.sign_in_personal(&sink, "admin@example.org").await;
+
+    // A household list and a private list of person a.
+    let household_list = ListId("gifts".to_string());
+    let private_list = ListId("secret".to_string());
+    let private_log = LogId::Person(person_a.clone());
+    let result: PushResult = a
+        .ask(&Push {
+            changes: vec![
+                create_list_change(
+                    id("create-gifts"),
+                    LogId::Household,
+                    &household_list,
+                    "Gifts",
+                    ListKind::Checklist,
+                ),
+                create_list_change(
+                    id("create-secret"),
+                    private_log,
+                    &private_list,
+                    "Secret",
+                    ListKind::Checklist,
+                ),
+            ],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 2, "{result:?}");
+
+    // Device a reads the targets: its person's other device only, for either list.
+    for list in [&household_list, &private_list] {
+        let targets: ListsSendTargets = a
+            .ask(&ListsSendTargetsRead {
+                list_id: list.clone(),
+            })
+            .await;
+        assert_eq!(targets.devices.len(), 1, "{targets:?}");
+        assert_eq!(targets.devices[0].device_id, granted_a2.device);
+    }
+
+    // Device a sends the household list to its other device, which gets a notice that
+    // names the list and the sender, and opens the list.
+    let _: Done = a
+        .ask(&ListsSend {
+            list_id: household_list.clone(),
+            device_id: granted_a2.device.clone(),
+        })
+        .await;
+    let (delivered, _) = a2.expect::<NotificationDelivered>().await;
+    let notice = delivered.notification;
+    assert_eq!(notice.title, "Gifts");
+    assert_eq!(
+        notice.body, "Sent by Ada from admin@example.org laptop",
+        "{notice:?}"
+    );
+    assert_eq!(
+        notice.list_ref,
+        Some(ListRef {
+            list_id: household_list.clone()
+        })
+    );
+
+    // Person b cannot read or send person a's private list.
+    let denied: PermissionDenied = b
+        .ask(&ListsSend {
+            list_id: private_list.clone(),
+            device_id: granted_a2.device.clone(),
+        })
+        .await;
+    assert!(!denied.reason.is_empty());
+    let denied: PermissionDenied = b
+        .ask(&ListsSendTargetsRead {
+            list_id: private_list.clone(),
+        })
+        .await;
+    assert!(!denied.reason.is_empty());
+
+    // Person b may not send even a household list to another person's device.
+    let denied: PermissionDenied = b
+        .ask(&ListsSend {
+            list_id: household_list,
+            device_id: granted_a2.device,
+        })
+        .await;
+    assert!(!denied.reason.is_empty());
 
     server.shutdown().await;
 }

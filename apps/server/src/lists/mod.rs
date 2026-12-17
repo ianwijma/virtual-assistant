@@ -5,6 +5,7 @@
 //! devices push to the store.
 
 mod event_log;
+mod send;
 mod service;
 mod store;
 
@@ -12,5 +13,6 @@ mod store;
 mod tests;
 
 pub use event_log::ListsEventLog;
+pub use send::{send_list, send_targets};
 pub use service::ListService;
 pub use store::SqliteListStore;
