@@ -366,7 +366,17 @@ tap_text() { # text [bar|notbar|any]
 
 # present_clause <name> <text> <pick> <result when it is absent>
 present_clause() {
-  if has_text "$2" "$3"; then clause "$1" ok; else clause "$1" "$4"; fi
+  # A look at the screen can fail while it animates: look again for a few seconds.
+  if has_text "$2" "$3" || wait_for 8 "$2 on the screen" "has_text '$2' '$3'"; then clause "$1" ok; else clause "$1" "$4"; fi
+}
+# Press a tile of the All sheet; a lost tap leaves the sheet open, so press again.
+tap_tile() { # text
+  local try
+  for try in 1 2 3; do
+    tap_text "$1" any || return 1
+    wait_for 12 "the All sheet to close" '! has_text "All areas" any' && return 0
+  done
+  return 1
 }
 # absent_clause <name> <text> <pick> <result when it is there>
 absent_clause() {
@@ -467,7 +477,7 @@ phone_screens() {
   fi
 
   say "04-timers: All -> Timers"
-  if open_all_sheet && tap_text Timers any; then
+  if open_all_sheet && tap_tile Timers; then
     sleep 3
     wait_for 20 "the timer in the Timers area" 'has_text "Proof timer*" notbar' || true
     shot 04-timers
@@ -565,7 +575,7 @@ phone_screens() {
   ensure_app
 
   say "09-settings: no Listening group, an Opens on row"
-  if open_all_sheet && tap_text Settings any; then
+  if open_all_sheet && tap_tile Settings; then
     wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
     sleep 2
     shot 09-settings
@@ -584,7 +594,7 @@ phone_screens() {
 
   say "10-opens-on: choose Timeline, restart, the app opens on Timeline"
   ensure_app
-  if open_all_sheet && tap_text Settings any && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any && tap_text "Opens on" any; then
+  if open_all_sheet && tap_tile Settings && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any && tap_text "Opens on" any; then
     sleep 2
     shot 10a-opens-on-choices
     if tap_text Timeline any; then
