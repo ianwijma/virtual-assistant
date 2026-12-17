@@ -298,7 +298,6 @@ impl DeviceStore {
     /// when this store no longer holds the sign-in `generation`, or when the
     /// stored timer is no longer the `before` the stop was worked out from
     /// (same ring, state and version).
-    #[cfg_attr(not(test), expect(dead_code, reason = "`stop_timer` calls it"))]
     pub fn stop_locally(
         &self,
         before: &DeviceTimer,
@@ -340,7 +339,6 @@ impl DeviceStore {
     /// store no longer holds the sign-in `generation`, or when the stored timer
     /// is no longer the `before` the snooze was worked out from (same ring,
     /// state and version).
-    #[cfg_attr(not(test), expect(dead_code, reason = "`snooze_timer` calls it"))]
     pub fn snooze_locally(
         &self,
         before: &DeviceTimer,
@@ -350,6 +348,92 @@ impl DeviceStore {
     ) -> Result<bool, PortError> {
         // The same guard as a stop: the row is still the one that rang.
         self.stop_locally(before, timer_after, change, generation)
+    }
+
+    /// Writes a local edit (pause, resume, extend, restart, change) in one
+    /// transaction: the timer as it is after the edit, and the edit in the
+    /// outbox. Writes nothing and returns false under the same guard as a stop:
+    /// the sign-in is the same, and the stored timer is still the `before` the
+    /// edit was worked out from.
+    pub fn edit_locally(
+        &self,
+        before: &DeviceTimer,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        self.stop_locally(before, timer_after, change, generation)
+    }
+
+    /// Writes a timer made on this device in one transaction: the new row with
+    /// its repeat days, and `timer.set` in the outbox. Writes nothing and
+    /// returns false when this store no longer holds the sign-in `generation`,
+    /// or already holds a timer with that id.
+    pub fn set_locally(
+        &self,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        if !still_signed_in_as(&transaction, generation)? {
+            return Ok(false);
+        }
+        let held = transaction
+            .query_row(
+                "SELECT 1 FROM timers WHERE timer_id = ?1",
+                params![timer_after.timer_id.0],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(port_error)?
+            .is_some();
+        if held {
+            return Ok(false);
+        }
+        save_timer_in(&transaction, timer_after)?;
+        insert_outbox_change(&transaction, change)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
+    }
+
+    /// Writes a local cancel in one transaction: the timer is removed with its
+    /// repeat days and snooze, and the cancel is put in the outbox. Writes
+    /// nothing and returns false when this store no longer holds the sign-in
+    /// `generation`, or the stored timer is no longer the `before` the cancel
+    /// was worked out from (same state and version).
+    pub fn cancel_locally(
+        &self,
+        before: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        if !still_signed_in_as(&transaction, generation)? {
+            return Ok(false);
+        }
+        let unchanged = transaction
+            .query_row(
+                "SELECT 1 FROM timers WHERE timer_id = ?1 AND timer_state = ?2 AND version = ?3",
+                params![
+                    before.timer_id.0,
+                    before.timer_state.as_str(),
+                    to_sql_integer(before.version.0)?
+                ],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(port_error)?
+            .is_some();
+        if !unchanged {
+            return Ok(false);
+        }
+        remove_timer_in(&transaction, &before.timer_id)?;
+        insert_outbox_change(&transaction, change)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(true)
     }
 
     /// Ends the snooze of `timer_id` that rings again at `snoozed_until`, so the

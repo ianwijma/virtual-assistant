@@ -271,8 +271,10 @@ fn unchanged_since_add(
     let added: Option<i64> = transaction
         .query_row(
             "SELECT seq FROM events
-             WHERE log = ?1 AND record_key = ?2 AND kind = ?3 AND change_id = ?4",
-            params![key, record_key, LIST_ITEM_ADDED, added_by.0],
+             WHERE log = ?1 AND record_key = ?2 AND change_id = ?3",
+            // The named change is the device's latest change to the item: its add,
+            // or an edit of it that came after the add.
+            params![key, record_key, added_by.0],
             |row| row.get(0),
         )
         .optional()?;
