@@ -292,6 +292,78 @@ async function dumpPage(name: string) {
   } catch {}
 }
 
+/** The "On" switch of the card that holds this label, and whether it is on. */
+async function cardToggle(
+  label: string,
+): Promise<{ handle: Handle; on: boolean } | null> {
+  const found = await run<[Record<string, string>, boolean] | null>(
+    `const label = arguments[0];
+     const visible = (n) => n.getBoundingClientRect().height > 0;
+     const all = (root) => [...root.querySelectorAll('[aria-label="On"]')].filter(visible);
+     for (const t of all(document.body)) {
+       let n = t.parentElement;
+       while (n && n !== document.body) {
+         if (n.textContent.includes(label)) {
+           if (all(n).length === 1) {
+             const on = t.getAttribute("aria-checked") === "true" || t.checked === true;
+             return [t, on];
+           }
+           break;
+         }
+         n = n.parentElement;
+       }
+     }
+     return null;`,
+    label,
+  );
+  return found ? { handle: handleOf(found[0]), on: found[1] } : null;
+}
+
+/** Press the card's switch (found and pressed in one go: the card is drawn again every second). */
+async function pressToggle(label: string) {
+  await waitFor(`the switch of "${label}"`, async () => {
+    const toggle = await cardToggle(label);
+    if (!toggle) return false;
+    try {
+      await run("arguments[0].click()", { [ELEMENT]: toggle.handle });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Set an alarm from the sheet, due in about a minute or two; returns its "HH:MM" and its server row. */
+async function setAlarmFromSheet(label: string) {
+  await openTimers();
+  await click("New");
+  await click("Alarm");
+  const now = new Date();
+  const target = new Date(
+    now.getTime() + (now.getSeconds() > 20 ? 120_000 : 60_000),
+  );
+  const time = clockOf(target);
+  await setField("Time", time);
+  await setField("Name", label);
+  await click("Save");
+  const row = await waitFor(
+    `the alarm "${label}" on the server`,
+    async () =>
+      dbAll(
+        "select timer_id, switched_on, timer_state, next_due_at from timers where label = ?",
+        label,
+      )[0],
+    60,
+  );
+  return { time, target, timerId: String(row.timer_id) };
+}
+
+const switchedOn = (timerId: string) =>
+  Number(
+    dbAll("select switched_on from timers where timer_id = ?", timerId)[0]
+      ?.switched_on,
+  );
+
 // ---- Clauses
 
 const clauses: string[] = [];
@@ -846,6 +918,86 @@ async function main() {
     );
   }
 
+  // ---- 3b. The alarm switch: off does not ring and is dimmed, on again is saved
+  await clause(
+    "an alarm switched off does not ring and is dimmed; on again is saved",
+    "alarm-switch",
+    async () => {
+      const label = "Proof switch";
+      const { time, target, timerId } = await setAlarmFromSheet(label);
+      await waitFor("the alarm card", async () =>
+        (await bodyText()).includes(label),
+      );
+      await pressToggle(label);
+      await waitFor(
+        "switched_on = 0 on the server",
+        async () => switchedOn(timerId) === 0,
+        30,
+      );
+      await sleep(800);
+      await extraShot("a-switch-off");
+      // Past its time (and a little more): it did not ring, here or on the server.
+      await sleep(Math.max(0, target.getTime() + 15_000 - Date.now()));
+      const rang = await cardButton(label, "Stop");
+      const reports = dbCount(
+        "select count(*) from timer_device_rings where timer_id = ?",
+        timerId,
+      );
+      await extraShot("b-switch-off-after-its-time");
+      if (rang || reports > 0)
+        throw new Error(
+          `the switched-off alarm rang (card ${Boolean(rang)}, ${reports} device ring report(s))`,
+        );
+      await pressToggle(label);
+      await waitFor(
+        "switched_on = 1 on the server",
+        async () => switchedOn(timerId) === 1,
+        30,
+      );
+      await sleep(800);
+      await extraShot("c-switch-on-again");
+      return `alarm ${time} switched off: no ring, server switched_on 0; on again: switched_on ${switchedOn(timerId)}`;
+    },
+  );
+
+  // ---- 3c. A stop from another device ends the ring on the desktop
+  await clause(
+    "a ringing alarm stopped from the second device leaves the ringing state",
+    "remote-stop",
+    async () => {
+      const label = "Proof remote stop";
+      const { timerId } = await setAlarmFromSheet(label);
+      await waitFor(
+        "the alarm ringing on its card",
+        () => cardButton(label, "Stop"),
+        180,
+      );
+      await extraShot("a-ringing");
+      const dueAt = await waitFor(
+        "the device's ring report on the server",
+        async () =>
+          dbAll(
+            "select due_at from timer_device_rings where timer_id = ?",
+            timerId,
+          )[0]?.due_at,
+        30,
+      );
+      await secondDevice(
+        "second-device-stop.txt",
+        "stop",
+        timerId,
+        String(dueAt),
+      );
+      await waitFor(
+        "the card to leave the ringing state",
+        async () => !(await cardButton(label, "Stop")),
+        30,
+      );
+      await sleep(800);
+      return `stopped from the second device (due_at ${dueAt}); the card left ringing`;
+    },
+  );
+
   // ---- 4. Cut off: one list edit and one timer firing
   let cutTimerId = "";
   await clause(
@@ -1244,6 +1396,78 @@ async function main() {
         );
       await sleep(500);
       return `list_moves ${JSON.stringify(moves)}; household log has list.moved_out for ${weekendId} (no second person was set up: the check is the server rows and the household log)`;
+    },
+  );
+
+  // ---- 11. The held-row menu and the item menu dim the page
+  const holdAt = (selector: string, text: string, without?: string) =>
+    run<boolean>(
+      `const [selector, text, without] = arguments;
+       const target = [...document.querySelectorAll(selector)].find(
+         (n) => n.getBoundingClientRect().height > 0 && n.textContent.includes(text)
+           && !(without && n.textContent.includes(without)));
+       if (!target) return false;
+       const box = target.getBoundingClientRect();
+       target.dispatchEvent(new MouseEvent("contextmenu", {
+         bubbles: true, cancelable: true,
+         clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+       }));
+       return true;`,
+      selector,
+      text,
+      without ?? null,
+    );
+  const pressEscape = () =>
+    wd("POST", session("/actions"), {
+      actions: [
+        {
+          type: "key",
+          id: "keyboard",
+          actions: [
+            { type: "keyDown", value: "" },
+            { type: "keyUp", value: "" },
+          ],
+        },
+      ],
+    });
+  await clause(
+    "the item menu and the held-row menu",
+    "held-menus",
+    async () => {
+      await openList("Shopping");
+      await waitText("Eggs", 15);
+      await waitFor("the item held", () => holdAt("[data-item-id]", "Eggs"));
+      await waitFor("the item menu", () => first(clickableXpath("Delete")));
+      await sleep(600);
+      await extraShot("a-item-menu-wide");
+      await pressEscape();
+      await sleep(500);
+      // The held row lives on the narrow page: a phone-width window.
+      await wd("POST", session("/window/rect"), {
+        x: 0,
+        y: 0,
+        width: 500,
+        height: 800,
+      });
+      await sleep(1500);
+      await click("Shopping");
+      await waitText("Eggs", 15);
+      await click("Lists");
+      await waitFor("the held row", () =>
+        holdAt("[data-list-id]", "Shopping", "0 items"),
+      );
+      await waitFor("the row menu", () => first(clickableXpath("Pin list")));
+      await sleep(600);
+      await extraShot("b-row-menu-narrow");
+      await pressEscape();
+      await sleep(500);
+      await wd("POST", session("/window/rect"), {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 800,
+      });
+      await sleep(1000);
     },
   );
 
