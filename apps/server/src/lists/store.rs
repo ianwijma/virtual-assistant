@@ -14,7 +14,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::Owner;
-use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Seq, Timestamp, Version};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::db::event_log::append_in;
@@ -98,7 +98,23 @@ impl SqliteListStore {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let moved_to = log_after_move(&transaction, log, &event)?;
+            let origin = log;
             let log = moved_to.as_ref().unwrap_or(log);
+            // A change is accepted once, wherever its list was then. A resend of a change
+            // the log the device named already holds is a duplicate even after the list
+            // moved, so it cannot bring back what was removed in the meantime.
+            if moved_to.is_some()
+                && let Some(change) = &event.change
+                && let Some(seq) = transaction
+                    .query_row(
+                        "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2",
+                        params![log_key(origin), change.0],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .optional()?
+            {
+                return Ok(Appended::Duplicate(Seq(seq as u64)));
+            }
             if event.change.is_some()
                 && event.kind == LIST_ITEM_CHANGED
                 && event.based_on == Some(Version(0))
@@ -136,6 +152,21 @@ impl SqliteListStore {
                 )?
             {
                 event.based_on = Some(latest);
+            }
+            // An edit made on a list before it moved, which the device saw in the log it
+            // left, stands on the record's version in the new log while the record has
+            // not changed in either log since the move.
+            if moved_to.is_some()
+                && event.change.is_some()
+                && let Some(based_on) = event.based_on
+                && based_on != Version(0)
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(list) = list_of_key(record_key)
+                && current_version(&transaction, origin, record_key)? == based_on
+                && Some(current_version(&transaction, log, record_key)?)
+                    == arrival_version(&transaction, log, &list)?
+            {
+                event.based_on = Some(current_version(&transaction, log, record_key)?);
             }
             // A resend is answered by the event log as a duplicate, before any of this.
             if !is_resend(&transaction, log, &event)? {
@@ -461,6 +492,24 @@ fn log_after_move(
         Some(Some(person)) if person == by.0 => Some(LogId::Person(PersonId(person))),
         _ => None,
     })
+}
+
+/// The place of the latest `list.moved_in` of the list in `log`: the version its record
+/// and its items had when they arrived.
+fn arrival_version(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    list: &ListId,
+) -> rusqlite::Result<Option<Version>> {
+    let seq: Option<i64> = transaction
+        .query_row(
+            "SELECT MAX(seq) FROM events WHERE log = ?1 AND record_key = ?2 AND kind = ?3",
+            params![log_key(log), list_key(list), LIST_MOVED_IN],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(seq.map(|seq| Version(seq as u64)))
 }
 
 /// The version of a record in a log now, `Version(0)` when it has none.
