@@ -23,6 +23,20 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   [wake word](wake-word.md) and [what was measured](#what-was-measured). They can do it on any of their
   devices that has a microphone: the phone app or the desktop client,
   and later a voice page.
+- **The recordings are made in this order** (decisions 1748 and 1744):
+  the sentences first, then the wake words, one assistant after the
+  other. A wake word that is added later is recorded alone, with its five
+  recordings. The server adds them to the kept recordings and makes the
+  voiceprint again from all of them.
+- **The old voice stays until the new one is saved** (decision 1750). A
+  person who records again keeps the voice they have until the server
+  has saved the new one.
+- **The server tells a person's own apps the state of their voice**
+  (decision 1754): whether a voice is recorded and since when, and which
+  wake word phrases and sentences are still to record, with how many
+  recordings of each. The apps use it for the page "Your voice", the
+  first set-up step and the card in the assistant's area. See
+  [the enrolment messages](#the-enrolment-messages).
 - **Voice data stays on the server.** The recordings and the voiceprint
   made from them are kept there and never leave it. They are stored as
   blobs in database tables, so that one file holds everything to back up
@@ -261,7 +275,16 @@ Assumed, needing a build to confirm:
   and holds its audio frames as JSON, like `speech.voice_tested`.
 - The server answers `enrolment.done`, or `enrolment.refused` with a
   short reason.
+- `enrolment.submit` may also carry only the recordings of a wake word
+  that was added later. The server adds them to the kept recordings and
+  makes the voiceprint again from all. The old voice stays until the new
+  one is saved.
 - `enrolment.delete` removes the person's voiceprint and recordings.
+- A new message from the server tells the person's own apps whether a
+  voice is recorded and since when, and which wake word phrases and
+  sentences are still to record, with how many recordings of each. The
+  building thread names it. It is built in the package "Voice enrolment:
+  what is recorded".
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
@@ -270,6 +293,7 @@ Assumed, needing a build to confirm:
   package "Design: voice enrolment screens" of stage 4, and then built
   in the package "Voice enrolment screens" of stage 5, for the desktop
   app and the phone app (decision 1628). See
+  [the screens](../../visual/voice-enrolment.md) and
   [the work packages](../../../implementation-packages.md).
 
 ## Settings

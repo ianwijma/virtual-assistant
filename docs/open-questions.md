@@ -70,35 +70,16 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-The voice enrolment screens, numbered on from the end of the list. All are
-from 6. Visual design, and sit in [visual voice enrolment].
+Numbered on from the end of the list:
 
-43. What happens when a recording is too quiet or holds no speech?
-    Suggested answer: it does not count; the assistant asks at once to
-    say it once more.
-44. Which recordings can a person do again before they are sent?
-    Suggested answer: the last one, with "Redo last".
-45. What happens to the recordings when a person leaves halfway?
-    Suggested answer: the app asks first, then throws them away.
-46. In which order are the wake words of several assistants and the
-    sentences recorded? Suggested answer: the wake words, one assistant
-    after the other, then the sentences.
-47. Whose figure is on the screen while the sentences are read?
-    Suggested answer: the assistant of the last wake word stays.
-48. What happens to the old voice while a person records again?
-    Suggested answer: it stays until the new one is saved.
-49. How is deleting a voice confirmed? Suggested answer: with one
-    question, without typing a word.
-50. Where does a person choose the microphone for recording? Suggested
-    answer: on the recording page of the desktop app, as the same
-    setting as in Sound. The phone uses the system's microphone.
-51. What does the last screen promise? Suggested answer: that the
-    assistants on shared devices can now recognise the person, without a
-    try-out.
-52. How do the apps learn whether a person has enrolled, and which wake
-    words and sentences to record? No message tells them today.
-    Suggested answer: a new message from the server, built in a small
-    server package before the screens.
+40. Reading: you chose a list of weak recordings at the end, drawn with a
+    Redo for each, and then said there is no redo. Read as: the list only
+    names the weak recordings, and the person sends them anyway or starts
+    everything again. [visual voice enrolment]
+41. Reading: you chose that the last assistant's figure stays while the
+    sentences are read, and also that the sentences come first. Read as:
+    the figure is the assistant whose wake word comes next.
+    [visual voice enrolment]
 
 ## 1. Now
 
@@ -382,12 +363,6 @@ detail.
 
 39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-40. Does a person press a button for every recording of their voice, or
-    once for all of them? [visual voice enrolment]
-41. Where does a person come across enrolling their voice: only in the
-    settings, or also when they set up the app? [visual voice enrolment]
-42. When a wake word is added, does a person record only that wake word,
-    or everything again? [visual voice enrolment]
 
 ### The mockups
 

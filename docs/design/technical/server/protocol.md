@@ -209,6 +209,12 @@ with four fields:
   a wake word with its phrase, or a sentence with its number, and holds
   its audio frames as JSON, like `speech.voice_tested`.
 - The server answers `enrolment.done`, or `enrolment.refused { reason }`.
+- `enrolment.submit` may carry only the recordings of a wake word added
+  later. The old voice stays until the new one is saved.
+- A server message tells the person's own apps whether a voice is
+  recorded and since when, and which wake word phrases and sentences are
+  still to record, with how many recordings of each. See
+  [voice enrolment](../../visual/voice-enrolment.md).
 - `enrolment.delete` removes the person's voiceprint and recordings.
 - Only a signed-in person sends them, for their own voice. See
   [speaker identification](../voice/speaker-identification.md#the-enrolment-messages).
