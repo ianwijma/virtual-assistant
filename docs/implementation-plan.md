@@ -270,6 +270,7 @@ no shipped program constructs a fake, against
   during the server's first set-up, their attribution, and the
   generated Licences screen.
 - **Gaps found in the plan audit (December 2026):**
+  [Voice enrolment: what is recorded](implementation-packages.md#voice-enrolment-what-is-recorded),
   [Voice enrolment screens](implementation-packages.md#voice-enrolment-screens),
   [Launcher: applications](implementation-packages.md#launcher-applications),
   [Report a bug from the apps](implementation-packages.md#report-a-bug-from-the-apps),

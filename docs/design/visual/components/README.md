@@ -125,6 +125,7 @@ note for whoever builds it.
 |---|---|---|---|
 | [Lists](screens/lists.html) | The lists area: fourteen screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | On the page | Approved |
 | [Timers](screens/timers.html) | The timers area: eleven screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | On the page | Approved |
+| [Voice enrolment](screens/voice-enrolment.html) | Recording your voice, adding a wake word, recording again and deleting: eighteen screens, on the phone and in the desktop app. See [voice enrolment](../voice-enrolment.md) | [previews/voice-enrolment-1-light.png](screens/previews/voice-enrolment-1-light.png) to 18 | Approved |
 | [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | [phone](screens/previews/overview-phone.png), [medium](screens/previews/overview-medium.png), [wide](screens/previews/overview-wide.png), [household tablet](screens/previews/overview-tablet.png) | Approved |
 | [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | [phone](screens/previews/timeline-phone.png), [medium](screens/previews/timeline-medium.png), [wide](screens/previews/timeline-wide.png), [household tablet](screens/previews/timeline-tablet.png) | Approved |
 | [Assistant](screens/assistant.html) | The assistant screen at every width. See [the talking screens](../talking-screens.md) | [1](screens/previews/assistant-1.png), [2](screens/previews/assistant-2.png), [3](screens/previews/assistant-3.png), [4](screens/previews/assistant-4.png) | Approved |
@@ -153,6 +154,7 @@ follow are in [motion.md](../motion.md).
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | Approved |
 | [Tab bar line](motion/tab-bar-line.html) | Four ways the line under the open area of the tab bar moves, each also three times slower, chosen from | Chosen from |
 | [Notification stack](motion/notification-stack.html) | The deck of cards, its opening into a list and four ways to close it | Chosen from |
+| [Voice enrolment, recording](motion/voice-enrolment.html) | The recording step on the phone, from sentence 5 of 5 to "Juno knows your voice now", with the real butterfly clips. It is played frame by frame, so `?capture` does not play it | Approved |
 
 The sheet in the film Lists and feedback is drawn for the film only. It becomes a
 composed component of its own. [lib/film.js](lib/film.js) and

@@ -126,8 +126,10 @@ There are two kinds of device:
   unlimited unless set. An admin can withdraw an invite at any time.
   The request to join reaches every admin as an approval in
   [Notifications](notifications-and-routing.md).
-- **A new device is set up in five steps,** with the same design as the
-  first-run setup. See [pairing](pairing.md).
+- **A new device is set up in five panes,** with the same design as the
+  first-run setup, and a sixth on a person's own phone or computer for
+  recording their voice, which can be skipped. See
+  [pairing](pairing.md#the-five-steps-of-setting-up-a-device).
 - **The page of a device** holds its name, its room and its kind (an
   admin changes the name and the room, never the kind), its
   vibration on a phone, the size of the chat's text, and what it is

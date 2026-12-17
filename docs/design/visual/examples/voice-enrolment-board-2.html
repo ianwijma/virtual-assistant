@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice enrolment board 2: the open questions about the flow</title>
+<!--
+  Round 2 of the voice enrolment screens. The recording step is "With the
+  assistant" (variant C of the first board, chosen by the owner): the figure
+  listens and reacts, the phrase is its caption card, the sound level and five
+  dots sit under it. This board draws the open questions about the flow around
+  it, one section per question, options side by side. Nothing here is decided.
+  Phone app first; the desktop only where an option differs there (question 11).
+  Built from the composed components (../components/composed/composed.css),
+  the Phosphor icons of ../components/lib/icons.js and the approved figure art.
+  See ../voice-enrolment.md.
+-->
+<link rel="stylesheet" href="../components/composed/composed.css">
+<style>
+  body { margin: 0; background: var(--bg); }
+  .page { width: max-content; min-width: 1100px; margin: 0 auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 40px; }
+  .q { width: max-content; min-width: 1100px; padding: 20px 20px 24px; background: var(--bg); display: flex; flex-direction: column; gap: 6px; }
+  .q h2 { font: 700 28px/34px var(--font-sans); margin: 0; letter-spacing: -.01em; }
+  .q > p { font: 500 15px/20px var(--font-sans); color: var(--text-2); margin: 0; max-width: 1000px; }
+  .xos { display: flex; gap: 40px; align-items: flex-start; margin-top: 14px; }
+  .xo { display: flex; flex-direction: column; gap: 8px; }
+  .xo h3 { font: 700 21px/26px var(--font-sans); margin: 0; }
+  .xo .xod { font: 500 14px/19px var(--font-sans); color: var(--text-2); margin: 0 0 4px; max-width: 330px; min-height: 58px; }
+  .xo.wide .xod { max-width: 820px; min-height: 38px; }
+  .row-of { display: flex; gap: 20px; align-items: flex-start; }
+  .cap { display: block; font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin-bottom: 6px; }
+  .ruled { width: 330px; box-sizing: border-box; padding: 20px; border: 2px dashed var(--line); border-radius: var(--r-lg); font: 500 15px/21px var(--font-sans); color: var(--text-2); }
+  .ruled b { color: var(--text); display: block; margin-bottom: 6px; font-size: 17px; }
+
+  /* the phone: a page drilled into, roomy */
+  .xph { position: relative; width: 330px; height: 700px; flex: none; border-radius: 34px; overflow: hidden; border: 1px solid var(--line); display: flex; flex-direction: column; }
+  .xsb { display: flex; justify-content: space-between; padding: 12px 24px 4px; font: 600 12px/16px var(--font-sans); flex: none; }
+  .xtb { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); flex: none; }
+  .xtb .t { font: var(--type-heading); flex: 1; text-align: center; padding-right: 78px; }
+  .xpb { flex: 1; min-height: 0; padding: var(--s-2) var(--s-4) var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); position: relative; }
+
+  /* the desktop: the launcher grown into the three-column settings view */
+  .xdk { position: relative; width: 820px; height: 700px; flex: none; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .xwin { position: absolute; inset: 24px; display: flex; overflow: hidden; border-radius: var(--r-xl); }
+  .xwin .nav { width: 150px; flex: none; border-right: 1px solid var(--line); padding: var(--s-3) var(--s-2); display: flex; flex-direction: column; gap: 2px; }
+  .xwin .nav .item { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-sm); font: var(--type-label); }
+  .xwin .nav .item.on { background: var(--accent-soft); font-weight: 600; }
+  .xwin .lcol { width: 170px; flex: none; border-right: 1px solid var(--line); padding: var(--s-3) var(--s-2); }
+  .xwin .lcol .hd { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); padding: 0 var(--s-2) var(--s-2); }
+  .xwin .pg { flex: 1; min-width: 0; padding: var(--s-4) var(--s-5); display: flex; flex-direction: column; gap: var(--s-3); }
+  .xwin .pg .path { font: var(--type-caption); color: var(--text-2); }
+  .xwin .pg .ttl { font: var(--type-title); }
+  .xwin .pg .xbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+
+  /* the recording step (variant C) and its parts */
+  .xsteps { display: flex; gap: var(--s-2); align-items: center; font: var(--type-caption); color: var(--text-2); letter-spacing: .03em; justify-content: center; }
+  .xsteps span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .xsteps .on { color: var(--accent); font-weight: 700; }
+  .xsteps .done { color: var(--success); }
+  .xsteps i { width: 14px; height: 1px; background: var(--line); display: block; flex: none; }
+  .xsteps svg { width: 12px; height: 12px; }
+  .xmeter { display: flex; align-items: center; justify-content: center; gap: 2px; height: 28px; }
+  .xmeter i { display: block; width: 3px; border-radius: 3px; background: var(--accent); }
+  .xmeter.low i { background: var(--text-3); }
+  .xdots { display: flex; gap: var(--s-3); justify-content: center; align-items: center; }
+  .xdots i { display: block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text-3); }
+  .xdots i.d { background: var(--accent); border-color: var(--accent); }
+  .xdots i.a { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background: var(--accent-soft); }
+  .xdots i.w { border-color: var(--warning); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warning) 22%, transparent); background: transparent; }
+  .xdots.tap { gap: 10px; }
+  .xdots.tap i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border-width: 2px; position: relative; }
+  .xdots.tap i svg { width: 18px; height: 18px; color: var(--on-accent); }
+  .xdots.tap i.a svg { color: var(--accent); }
+  .xcentre { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: var(--s-3); text-align: center; }
+  .xstage { position: relative; display: grid; place-items: center; }
+  .xstage .halo { position: absolute; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; }
+  .xstage .halo.h2 { opacity: .22; }
+  .xstage .halo.warn { border-color: var(--warning); }
+  .xstage img { position: relative; display: block; height: auto; }
+  .xcapt { max-width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--glass-solid); border: 1px solid var(--line); box-shadow: var(--shadow-1); text-align: center; }
+  .xcapt .big { font: 700 27px/32px var(--font-sans); letter-spacing: -.01em; }
+  .xcapt .big.s { font-size: 19px; line-height: 25px; font-weight: 600; letter-spacing: -.005em; }
+  .xcapt .big.xl { font-size: 28px; line-height: 35px; }
+  .xcapt .lab { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 2px; }
+  .xcapt .lab.w { color: var(--warning); }
+  .xcapt .sub { font: var(--type-label); color: var(--text-2); display: block; margin-top: 4px; }
+  .xline { font: var(--type-label); color: var(--text-2); text-align: center; }
+  .xline b { color: var(--text); }
+  .xacts { display: flex; gap: var(--s-2); }
+  .xacts .btn { flex: 1; }
+  .xrec { width: 72px; height: 72px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: var(--shadow-2); }
+  .xrec svg { width: 32px; height: 32px; }
+  .xtake { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); min-height: 52px; }
+  .xtake + .xtake { border-top: 1px solid var(--line); }
+  .xtake .grow { flex: 1; min-width: 0; font: var(--type-label); }
+  .xtake .grow b { display: block; font: var(--type-body-strong); }
+  .xtake .grow span { color: var(--text-2); }
+  .xbadge { width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 2px solid var(--text-3); }
+  .xbadge svg { width: 14px; height: 14px; }
+  .xbadge.ok { background: var(--success); border-color: var(--success); color: #fff; }
+  .xbadge.weak { border-color: var(--warning); color: var(--warning); }
+  .xbadge.next { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .xprog { height: 6px; border-radius: var(--r-full); background: var(--control-hover); overflow: hidden; }
+  .xprog b { display: block; height: 100%; background: var(--accent); border-radius: var(--r-full); }
+  .xbig { font: 700 24px/29px var(--font-sans); letter-spacing: -.015em; margin: 0; }
+  .xmid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--s-3); align-items: center; text-align: center; }
+  .xmid p { margin: 0; font: var(--type-body); color: var(--text-2); }
+  .xnote { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-lg); font: var(--type-label); }
+  .xnote svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+  .xnote.ok svg { color: var(--success); }
+  .xnote.warn svg { color: var(--warning); }
+  .xpop { position: absolute; padding: var(--s-1); border-radius: var(--r-lg); display: flex; flex-direction: column; }
+  .xpop .row { min-height: 44px; }
+  .xhint { padding: var(--s-3); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: var(--s-2); }
+  .xdock { position: absolute; left: 12px; right: 12px; bottom: 12px; }
+  .xdock .tab-bar { display: flex; justify-content: space-around; }
+  .xfill { flex: 1; }
+</style>
+</head>
+<body class="va light accent-tide">
+<div class="page" id="page"></div>
+<script src="../components/lib/icons.js"></script>
+<script>
+  /* the Phosphor pause icon is not collected in icons.js yet */
+  ICONS.pause = '<path d="M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z"/>';
+  function ic(name, size) {
+    return '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"' + (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + '>' + (ICONS[name] || '') + '</svg>';
+  }
+  var FIG = '../components/screens/figure/butterfly-';
+
+  /* ---- parts ---- */
+  var H = [10, 18, 30, 44, 36, 22, 40, 52, 34, 20, 28, 46, 38, 24, 14, 32, 48, 40, 26, 18, 34, 44, 30, 16, 12, 24, 38, 28, 18, 10];
+  function meter(n, k, cls) {
+    var h = '<span class="xmeter ' + (cls || '') + '">';
+    for (var i = 0; i < n; i++) h += '<i style="height:' + Math.max(3, Math.round(H[i % H.length] / 54 * 26 * (k || 1))) + 'px"></i>';
+    return h + '</span>';
+  }
+  function dots(done, total, state) {
+    var h = '<span class="xdots">';
+    for (var i = 0; i < total; i++) h += '<i class="' + (i < done ? 'd' : i === done ? (state || 'a') : '') + '"></i>';
+    return h + '</span>';
+  }
+  function strip(items, now, doneCount) {
+    var h = '<div class="xsteps">';
+    items.forEach(function (s, i) {
+      if (i) h += '<i></i>';
+      var d = i < (doneCount || 0);
+      h += '<span class="' + (i === now ? 'on' : d ? 'done' : '') + '">' + (d ? ic('check') : '') + (i + 1) + ' ' + s + '</span>';
+    });
+    return h + '</div>';
+  }
+  function stage(size, img, warn, alt) {
+    return '<div class="xstage" style="width:' + (size + 60) + 'px;height:' + (size * .9 + 40) + 'px"><span class="halo h2' + (warn ? ' warn' : '') + '" style="width:' + (size + 56) + 'px;height:' + (size + 56) + 'px"></span><span class="halo' + (warn ? ' warn' : '') + '" style="width:' + (size + 24) + 'px;height:' + (size + 24) + 'px"></span>' +
+      '<img src="' + FIG + img + '.webp" alt="' + (alt || 'Juno') + '" style="width:' + size + 'px"></div>';
+  }
+  function capt(label, big, cls, sub, warn) {
+    return '<div class="xcapt"><span class="lab' + (warn ? ' w' : '') + '">' + label + '</span><div class="big ' + (cls || '') + '">' + big + '</div>' + (sub ? '<span class="sub">' + sub + '</span>' : '') + '</div>';
+  }
+  function btn(text, kind, icon) {
+    return '<span class="btn' + (kind ? ' ' + kind : '') + '">' + (icon ? ic(icon) : '') + text + '</span>';
+  }
+  var STATUS = '<div class="xsb"><span>09:41</span><span>●●● ▮</span></div>';
+  function phone(inner, o) {
+    o = o || {};
+    var top = o.bare ? '' : '<div class="xtb"><span class="btn btn-sm">' + ic('caret-left') + (o.back || 'Voice') + '</span><span class="t">' + (o.title || 'Your voice') + '</span></div>';
+    return '<div class="xph backdrop">' + STATUS + top + '<div class="xpb"' + (o.style ? ' style="' + o.style + '"' : '') + '>' + inner + '</div>' + (o.over || '') + '</div>';
+  }
+  function sheetOver(inner) {
+    return '<div class="sheet-layer is-lower"><div class="sheet-dim"></div><div class="sheet is-lower glass-thick"><span class="sheet-grab"></span>' + inner + '</div></div>';
+  }
+  function leaveOver(title, what, actions) {
+    return '<div class="sheet-layer"><div class="sheet-dim"></div><div class="leave-sheet glass-thick"><div class="leave-text"><span class="leave-title">' + title + '</span><span class="leave-what">' + what + '</span></div><div class="leave-actions">' + actions + '</div></div></div>';
+  }
+  function setting(t, s, val, chev) {
+    return '<a class="row tap"><span class="row-main"><span class="row-title">' + t + '</span>' + (s ? '<span class="row-sub">' + s + '</span>' : '') + '</span><span class="row-end">' + (val ? '<span class="row-val">' + val + '</span>' : '') + (chev === false ? '' : '<span class="row-chev">' + ic('caret-right') + '</span>') + '</span></a>';
+  }
+  function group(label, note, rows) {
+    return '<div class="sgroup"><div class="sgroup-head"><div class="label">' + label + '</div></div>' + (note ? '<p class="sgroup-note">' + note + '</p>' : '') + '<div class="surface sgroup-box">' + rows + '</div></div>';
+  }
+  var WW = ['Wake words', 'Sentences', 'Send'];
+  var SENT = 'Glue the sheet to the dark blue background.';
+
+  /* the recording step, variant C, in its usual moment: 3 of 5, hearing speech */
+  function rec(o) {
+    o = o || {};
+    var h = o.strip === false ? '' : strip(o.steps || WW, o.now || 0, o.doneCount);
+    h += '<div class="xcentre">' + (o.noFigure ? '' : stage(o.size || 180, o.fig || 'listening', o.warn)) +
+      (o.caption || capt('Juno is listening · 3 of 5', '“Hey Juno”')) +
+      '<div style="display:flex;flex-direction:column;gap:var(--s-2);width:100%">' + (o.meter || meter(26)) + '</div>' +
+      (o.dots || dots(2, 5)) + (o.mid || '') + '</div>';
+    h += o.bottom === undefined ? '<div class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</div>' : o.bottom;
+    return h;
+  }
+
+  /* desktop */
+  function desktop(page) {
+    var nav = ['Look', 'General', 'Voice', 'Account', 'Sound'];
+    var n = '<div class="nav">';
+    nav.forEach(function (x) { n += '<div class="item' + (x === 'Voice' ? ' on' : '') + '">' + x + '</div>'; });
+    n += '</div>';
+    var l = '<div class="lcol"><div class="hd">Voice</div>' +
+      '<div class="row"><span class="row-main"><span class="row-title">Listening</span><span class="row-sub">Off</span></span></div>' +
+      '<div class="row is-selected"><span class="row-main"><span class="row-title">Your voice</span><span class="row-sub">Recording</span></span></div></div>';
+    return '<div class="xdk wallpaper compact"><div class="xwin glass-thick">' + n + l +
+      '<div class="pg"><div><div class="path">Settings › Voice › <b>Your voice</b></div><div class="ttl">Your voice</div></div>' + page + '</div></div></div>';
+  }
+
+  /* ---- sections ---- */
+  function opt(name, desc, body, wide) {
+    return '<div class="xo' + (wide ? ' wide' : '') + '"><h3>' + name + '</h3><p class="xod">' + desc + '</p>' + body + '</div>';
+  }
+  function section(n, id, title, lead, opts) {
+    return '<section class="q" id="' + id + '"><h2>Question ' + n + ' of 13: ' + title + '</h2><p>' + lead + '</p><div class="xos">' + opts + '</div></section>';
+  }
+
+  /* 1 */
+  function q1() {
+    var aPhone = phone(rec({
+      bottom: '<div class="xline" style="margin-bottom:calc(var(--s-1) * -1)">Each recording ends when you stop speaking. The next begins by itself.</div><div class="xacts">' + btn('Pause', '', 'pause') + btn('Cancel', 'btn-quiet') + '</div>'
+    }));
+    var bPhone = phone(strip(WW, 1, 1) + '<div class="xcentre">' + stage(170, 'idle') +
+      capt('Wake words done', 'Now the five sentences', 's', 'Press Start when you are ready.') + dots(5, 5) + '</div>' +
+      '<div class="xline">Each part has its own Start. Within a part, the recordings follow each other.</div>' +
+      '<span class="btn btn-primary btn-lg btn-block">Start the sentences</span>');
+    var cPhone = phone(strip(WW, 0) + '<div class="xcentre">' + stage(170, 'listening') +
+      capt('Juno is waiting · 3 of 5', '“Hey Juno”') +
+      '<span class="xrec">' + ic('mic') + '</span><div class="xline">Press, say it, press again when you are done.</div>' + dots(2, 5) + '</div>' +
+      '<div class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</div>');
+    return section(1, 'q01', 'How do the recordings start?', 'The same recording step, at the moment that tells the options apart.',
+      opt('A. Once for all', 'One Start. Each recording ends by itself when the person stops speaking and the next one begins. A Pause button stops it.', aPhone) +
+      opt('B. Once for each part', 'Start for the wake words, Start again for the sentences.', bPhone) +
+      opt('C. A button every time', 'A record button for each recording.', cPhone));
+  }
+
+  /* 2 */
+  function settingsVoice() {
+    return phone(group('Voice', 'How Juno hears you and how you hear Juno.',
+      setting('Talking voice', '', 'Amber') + setting('Language', '', 'English') + setting('Your voice', 'Not recorded yet', '')) +
+      '<span class="xfill"></span>', { back: 'Settings', title: 'Voice' });
+  }
+  function setupStep() {
+    return '<div class="xph backdrop">' + STATUS + '<div class="setup" style="flex:1;display:flex;flex-direction:column;min-height:0;padding:0 12px 12px">' +
+      '<div class="setup-top"><span class="back btn btn-sm btn-quiet">' + ic('caret-left') + 'Back</span><div class="steps"><i></i><i></i><i></i><i class="now"></i><i></i></div><span></span></div>' +
+      '<div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym">' + ic('microphone') + '</span><div class="setup-title">Teach Juno your voice</div>' +
+      '<div class="setup-lead">Read a few lines aloud, about 20 seconds. It stays on your home server.</div>' +
+      '<span class="btn btn-primary btn-lg btn-block">Continue</span><div class="setup-alt"><a class="link">Not now</a></div></div></div></div></div>';
+  }
+  function assistantHint() {
+    return '<div class="xph backdrop">' + STATUS + '<div style="flex:1;display:flex;flex-direction:column;align-items:center;padding:var(--s-3) var(--s-4) 0;gap:var(--s-2);min-height:0">' +
+      '<span class="chip">Juno · ready</span>' + stage(190, 'idle') +
+      '<div class="xhint glass-thick" style="width:100%"><div style="display:flex;gap:var(--s-2);align-items:center"><span style="color:var(--accent);display:flex">' + ic('microphone', 22) + '</span><b class="t-strong">Juno does not know your voice yet</b></div>' +
+      '<span class="t-label t-2">Record it once, so shared devices can tell it is you.</span><div class="xacts">' + btn('Record my voice', 'btn-primary') + btn('Later', 'btn-quiet') + '</div></div></div>' +
+      '<div class="xdock"><div class="tab-bar glass-thick"><span class="tab is-on"><span class="tab-ic">' + ic('assistant') + '</span>Assistant</span><span class="tab"><span class="tab-ic">' + ic('chat') + '</span>Chat</span><span class="tab"><span class="tab-ic">' + ic('timer') + '</span>Timers</span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span>All</span></div></div></div>';
+  }
+  function q2() {
+    return section(2, 'q02', 'Where does a person come across this?', 'The first set-up of the apps is designed: dots on top, one calm pane per step (components.md:657, setup-board-2). The step here is drawn from that pane.',
+      opt('A. Settings and first set-up', 'A page “Your voice” in the settings’ Voice group, and a step in the app’s first set-up that can be skipped.', '<div class="row-of">' + settingsVoice() + setupStep() + '</div>') +
+      opt('B. Settings only', 'Only the page “Your voice” in the Voice group.', settingsVoice()) +
+      opt('C. Settings and a hint', 'The same page, and a small card in the assistant’s area while nothing is recorded.', assistantHint()));
+  }
+
+  /* 3 */
+  function q3() {
+    var a = phone('<div class="xmid">' + stage(150, 'idle') + '<span class="chip accent">New wake word</span><h3 class="xbig">Juno has a new wake word</h3><p>Say “Okay Juno” five times. Your other recordings stay as they are.</p></div>' +
+      '<div class="surface" style="padding:var(--s-1)"><div class="xtake"><span class="xbadge ok">' + ic('check') + '</span><span class="grow"><b>“Hey Juno”</b><span>5 recordings kept</span></span></div><div class="xtake"><span class="xbadge next">' + ic('mic') + '</span><span class="grow"><b>“Okay Juno”</b><span>5 to record · about 10 seconds</span></span></div><div class="xtake"><span class="xbadge ok">' + ic('check') + '</span><span class="grow"><b>Sentences</b><span>5 recordings kept</span></span></div></div>' +
+      '<span class="btn btn-primary btn-lg btn-block">Start</span>');
+    var b = phone('<div class="xmid">' + stage(150, 'idle') + '<span class="chip accent">New wake word</span><h3 class="xbig">Record your voice again</h3><p>Juno has a new wake word, so everything is recorded again.</p></div>' +
+      '<div class="surface" style="padding:var(--s-1)"><div class="xtake"><span class="xbadge next">' + ic('mic') + '</span><span class="grow"><b>“Hey Juno”</b><span>5 to record</span></span></div><div class="xtake"><span class="xbadge next">' + ic('mic') + '</span><span class="grow"><b>“Okay Juno”</b><span>5 to record</span></span></div><div class="xtake"><span class="xbadge next">' + ic('mic') + '</span><span class="grow"><b>Sentences</b><span>5 to read</span></span></div></div>' +
+      '<span class="btn btn-primary btn-lg btn-block">Start · about 40 seconds</span>');
+    return section(3, 'q03', 'A wake word is added later', 'Juno already knows the person’s voice. A second wake word, “Okay Juno”, is added to the assistant.',
+      opt('A. Only the new one', 'The page says “Juno has a new wake word” and records just its five.', a) +
+      opt('B. Everything again', 'All wake words and the sentences are recorded again.', b));
+  }
+
+  /* 4 */
+  function q4() {
+    var a = phone(rec({
+      fig: 'puzzled', warn: true, size: 190,
+      caption: capt('Juno could not hear you · 3 of 5', 'That was very quiet. Say it once more.', 's', '', true),
+      meter: meter(26, .22, 'low'), dots: dots(2, 5, 'w'),
+      mid: '<div class="xline">Speak a little closer to the microphone.</div>'
+    }));
+    var b = phone('<div class="xprog"><b style="width:100%"></b></div><div class="xline" style="text-align:left"><b>10 of 10</b> recorded. <b style="color:var(--warning)">2 are very quiet.</b></div>' +
+      '<div class="sgroup"><div class="sgroup-head"><div class="label">Weak recordings</div></div><div class="surface sgroup-box" style="padding:var(--s-1)">' +
+      '<div class="xtake"><span class="xbadge weak">' + ic('warning') + '</span><span class="grow"><b>“Hey Juno”, 3</b><span>Very quiet</span></span><span class="btn btn-sm">' + ic('arrow-counter-clockwise') + 'Redo</span></div>' +
+      '<div class="xtake"><span class="xbadge weak">' + ic('warning') + '</span><span class="grow"><b>Sentence 2</b><span>Very quiet</span></span><span class="btn btn-sm">' + ic('arrow-counter-clockwise') + 'Redo</span></div></div></div>' +
+      '<div class="xnote surface">' + ic('check') + '<span>The other 8 recordings are fine.</span></div><span class="xfill"></span>' +
+      '<span class="btn btn-primary btn-lg btn-block">Send anyway</span><div class="xline">Redo the weak ones first for the best result.</div>', { title: 'Check them' });
+    return section(4, 'q04', 'A recording is too quiet', 'Wake word 3 of 5 was spoken very softly.',
+      opt('A. Say it once more', 'The dot does not fill, the figure looks puzzled, and the card says so at once.', a) +
+      opt('B. Warn at the end', 'The step goes on. At the end a list shows the weak recordings, each with Redo.', b));
+  }
+
+  /* 5 */
+  function q5() {
+    var a = phone(rec({
+      mid: '', bottom: '<div class="xacts">' + btn('Redo last', '', 'arrow-counter-clockwise') + btn('Cancel', 'btn-quiet') + '</div>'
+    }));
+    var tapDots = '<span class="xdots tap"><i class="d">' + ic('check') + '</i><i class="d">' + ic('check') + '</i><i class="a"></i><i></i><i></i></span>';
+    var pop = '<div class="xpop glass-thick" style="left:16px;bottom:182px;width:210px"><a class="row tap"><span style="display:flex;color:var(--accent)">' + ic('arrow-counter-clockwise') + '</span><span class="row-main"><span class="row-title">Redo recording 2</span></span></a></div>';
+    var b = phone(strip(WW, 0) + '<div class="xcentre">' + stage(170, 'listening') + capt('Juno is listening · 3 of 5', '“Hey Juno”') + '<span style="height:56px"></span>' +
+      '<div style="display:flex;flex-direction:column;gap:var(--s-2);align-items:center">' + tapDots + '<span class="xline">Tap a dot to record that one again.</span></div></div>' +
+      '<div class="xacts">' + btn('Cancel', 'btn-quiet') + '</div>', { over: pop });
+    return section(5, 'q05', 'Doing a recording again', 'Recording 3 of 5 is in progress; recordings 1 and 2 are done.',
+      opt('A. Redo last', 'A Redo last button goes back one recording.', a) +
+      opt('B. Tap any dot', 'Tapping a finished dot redoes that recording.', b));
+  }
+
+  /* 6 */
+  function q6() {
+    var base = rec({ bottom: '<div class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</div>' });
+    var a = phone(base, { over: leaveOver('Stop recording?', 'Nothing is kept.', btn('Keep recording', 'btn-primary') + btn('Stop')) });
+    var b = phone('<div class="xline" style="text-align:left"><b>3 of 10</b> recorded</div><div class="xprog"><b style="width:30%"></b></div>' +
+      group('Your voice', 'The recordings are kept until you close the app.',
+        setting('Wake words', '3 of 5 recorded', '') + setting('Sentences', 'Not started', '')) +
+      '<span class="xfill"></span><span class="btn btn-primary btn-lg btn-block">Continue</span><span class="btn btn-quiet btn-block">Start again</span>');
+    return section(6, 'q06', 'Leaving halfway', 'The person taps Back during the third recording.',
+      opt('A. Ask, then throw away', 'A sheet asks. Stop throws the recordings away.', a) +
+      opt('B. Keep until the app closes', 'Leaves at once. The page shows the state later, with Continue.', b));
+  }
+
+  /* 7 */
+  function q7() {
+    function between(done, next, items, nowIdx, rows) {
+      return phone(strip(items, nowIdx, nowIdx) + '<div class="xmid"><span class="xbadge ok" style="width:44px;height:44px">' + ic('check', 24) + '</span><h3 class="xbig">' + done + '</h3><p>' + next + '</p></div>' +
+        '<div class="surface" style="padding:var(--s-1)">' + rows + '</div><span class="btn btn-primary btn-lg btn-block">Continue</span>');
+    }
+    function r(t, s, st) { return '<div class="xtake"><span class="xbadge ' + st + '">' + (st === 'ok' ? ic('check') : st === 'next' ? ic('mic') : '') + '</span><span class="grow"><b>' + t + '</b><span>' + s + '</span></span></div>'; }
+    var a = between('Juno’s wake word is done', 'Next: the wake word of Bo, your second assistant.', ['Juno', 'Bo', 'Sentences'], 1,
+      r('Juno · “Hey Juno”', 'Done', 'ok') + r('Bo · “Hey Bo”', 'Next', 'next') + r('Sentences', 'After the wake words', ''));
+    var b = between('The sentences are done', 'Next: the wake word of Juno, then Bo.', ['Sentences', 'Juno', 'Bo'], 1,
+      r('Sentences', 'Done', 'ok') + r('Juno · “Hey Juno”', 'Next', 'next') + r('Bo · “Hey Bo”', 'After Juno', ''));
+    return section(7, 'q07', 'Two assistants', 'The household has Juno and Bo. The screen between the first and the second part is drawn, with the steps strip on top.',
+      opt('A. Wake words first', 'Juno’s five, Bo’s five, then the sentences.', a) +
+      opt('B. Sentences first', 'The sentences, then Juno’s five, then Bo’s five.', b));
+  }
+
+  /* 8 */
+  function q8() {
+    var a = phone(strip(['Juno', 'Bo', 'Sentences'], 2, 2) + '<div class="xcentre">' + stage(150, 'listening') + capt('Sentence 2 of 5', SENT, 's') + meter(26) + dots(1, 5) + '</div>' +
+      '<div class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</div>');
+    var c = phone(strip(['Juno', 'Bo', 'Sentences'], 2, 2) + '<div class="xcentre">' + capt('Sentence 2 of 5 · read aloud', SENT, 'xl') + meter(26) + dots(1, 5) + '</div>' +
+      '<div class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</div>');
+    return section(8, 'q08', 'Whose figure is there while reading the sentences?', 'The household has Juno and Bo; the wake words are done and the sentences are read.',
+      opt('A. The last assistant', 'The figure stays from the wake words.', a) +
+      opt('B. No figure', 'The sentence large.', c));
+  }
+
+  /* 9 */
+  function q9() {
+    function page(line, icon, cls) {
+      return phone('<div class="xmid">' + stage(150, 'idle') + '<h3 class="xbig">Record your voice again</h3><p>Read the wake words and five sentences again.</p></div>' +
+        '<div class="xnote surface ' + cls + '">' + ic(icon) + '<span>' + line + '</span></div>' +
+        '<span class="btn btn-primary btn-lg btn-block">Start</span>');
+    }
+    return section(9, 'q09', 'Recording again when a voice is kept', 'The person already has a voice and taps Record again on “Your voice”.',
+      opt('A. The old voice stays until the new one is saved', 'Said in one line on the page.', page('Your current voice stays until the new one is saved.', 'shield-check', 'ok')) +
+      opt('B. The old voice is deleted first', 'The person is told before they start.', page('Your current voice is deleted when you start. Until the new one is saved, Juno will not know you.', 'warning', 'warn')));
+  }
+
+  /* 10 */
+  function voicePage(over, extra) {
+    return phone(group('Your voice', 'Juno knows your voice. It stays on your home server.',
+      setting('Recorded', '12 March', '', false) + setting('Record again', '', '')) + (extra || '') + '<span class="xfill"></span>', { over: over || '' });
+  }
+  function q10() {
+    var danger = group('Dangerous actions', '', '<a class="row tap is-danger">' + ic('trash') + '<span class="row-main"><span class="row-title">Delete my voice</span><span class="row-sub">Juno will no longer know it is you.</span></span><span class="row-end"><span class="row-chev">' + ic('caret-right') + '</span></span></a>');
+    var a = voicePage(sheetOver('<div class="sheet-head"><span class="t-heading">Delete your voice?</span></div><p class="t-label t-2" style="margin:0">Juno will no longer know your voice. Your recordings are removed from the server.</p><div class="actions"><span class="btn btn-danger btn-lg" style="background:var(--danger);color:#fff;border-color:transparent">Delete</span><span class="btn btn-lg">Keep</span></div>'), danger);
+    var openSec = '<div class="danger-section"><div class="sgroup-head"><div class="label">Dangerous actions</div></div><div class="surface danger-open"><div class="danger-open-head">' + ic('trash') + '<span class="danger-open-t">Delete my voice</span></div>' +
+      '<p class="danger-what">Juno will no longer know your voice. Your recordings are removed from the server. This cannot be undone.</p>' +
+      '<div class="field-wrap"><span class="field-label">Type <b>Delete</b> to confirm</span><div class="field"><span class="field-text">Delete</span></div></div>' +
+      '<div class="actions end"><span class="btn">Keep</span><span class="btn btn-danger" style="background:var(--danger);color:#fff;border-color:transparent">Delete my voice</span></div></div></div>';
+    var b = voicePage('', openSec);
+    return section(10, 'q10', 'Deleting your voice', 'The person taps “Delete my voice” on the page “Your voice”.',
+      opt('A. One question', 'A sheet with Delete in the danger colour, and Keep.', a) +
+      opt('B. Type the word', 'The danger section grows in place and asks for a typed word.', b));
+  }
+
+  /* 11 */
+  function deskRec(mic) {
+    return '<div class="xbody">' + strip(WW, 0).replace('justify-content:center', '') + '<div class="xcentre" style="gap:var(--s-2)">' + stage(140, 'listening') + capt('Juno is listening · 3 of 5', '“Hey Juno”') + meter(30) + dots(2, 5) + '</div>' + mic + '</div>';
+  }
+  function q11() {
+    var a = desktop(deskRec('<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s-3)"><span style="display:flex;flex-direction:column;gap:var(--s-1);flex:1;max-width:330px"><span class="field-label" style="margin:0">Microphone</span><div class="field"><span class="field-text" style="flex:1">Built-in microphone</span><span class="t-2">' + ic('caret-down') + '</span></div><span class="t-label t-2">The same setting as in Sound.</span></span><span class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</span></div>'));
+    var b = desktop(deskRec('<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s-3)"><span class="t-label t-2" style="display:flex;align-items:center;gap:var(--s-2)">' + ic('microphone') + '<span>Recording with <b style="color:var(--text)">Built-in microphone</b>. <a class="link">Change in Sound</a></span></span><span class="xacts">' + btn('Redo last') + btn('Cancel', 'btn-quiet') + '</span></div>'));
+    return section(11, 'q11', 'Choosing the microphone (desktop)', 'Desktop app only; the phone uses the system’s microphone.',
+      opt('A. On the recording page', 'The picker is shown there. It is the same setting as in Sound.', a, true) +
+      opt('B. Only in the settings', 'A line with a link to Sound.', b, true));
+  }
+
+  /* 12 */
+  function q12() {
+    function done(extra) {
+      return phone(strip(WW, 2, 3) + '<div class="xmid">' + stage(190, 'idle') + '<h3 class="xbig">Juno knows your voice now</h3><p>On shared devices, your assistants can now recognise you.</p>' + (extra || '') + '</div>' +
+        '<span class="btn btn-primary btn-lg btn-block">Done</span>');
+    }
+    var tryIt = '<div class="xcapt" style="display:flex;align-items:center;gap:var(--s-2);padding:var(--s-2) var(--s-4)"><span style="color:var(--accent);display:flex">' + ic('microphone', 22) + '</span><b class="t-strong">Say “Hey Juno” to try it</b></div>';
+    return section(12, 'q12', 'The last screen', 'The last pane after the recordings are sent and the server has made the voice.',
+      opt('A. A plain promise', '“Juno knows your voice now”, the line about shared devices, and Done.', done()) +
+      opt('B. With a try-out', 'The same, plus “Say Hey Juno to try it”.', done(tryIt)));
+  }
+
+  /* ---- Round 3: two open questions about where the person meets the recording ---- */
+  function section3(n, id, title, lead, opts) {
+    return '<section class="q" id="' + id + '"><h2>Question ' + n + ' of 21: ' + title + '</h2><p>' + lead + '</p><div class="xos">' + opts + '</div></section>';
+  }
+  function frame(label, body) { return '<div><span class="cap">' + label + '</span>' + body + '</div>'; }
+  var TABS = '<div class="xdock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic">' + ic('home') + '</span><span>Overview</span></span><span class="tab is-on"><span class="tab-ic">' + ic('assistant') + '</span><span>Juno</span></span><span class="tab"><span class="tab-ic">' + ic('timeline') + '</span><span>Timeline</span></span><span class="tab"><span class="tab-ic">' + ic('chat') + '</span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  function area(card, cross) {
+    var c = card ? '<div class="row glass card tap" style="align-self:stretch;position:relative">' + ic('microphone') + '<span class="row-main"><span class="row-title">Record your voice</span><span class="row-sub">For shared devices.</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Record</span></span>' + (cross ? '<span class="glass-thick" aria-label="Put away" style="position:absolute;top:-12px;right:-6px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center">' + ic('x', 16) + '</span>' : '') + '</div>' : '';
+    return phone('<div class="xtb"><span class="t" style="padding:0">Juno</span></div><div class="xmid" style="justify-content:flex-start;gap:var(--s-3)">' + stage(150, 'idle') + c + '</div>', { bare: true, over: TABS });
+  }
+  function setupDots(now) {
+    var d = ''; for (var i = 0; i < 6; i++) d += '<i class="' + (i < now ? 'done' : i === now ? 'now' : '') + '"></i>';
+    return '<div class="setup-top"><span class="back btn btn-sm btn-quiet">' + ic('caret-left') + 'Back</span><div class="steps">' + d + '</div><span></span></div>';
+  }
+  function setupPane() {
+    return phone('<div class="setup" style="flex:1">' + setupDots(5) + '<div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym">' + ic('microphone') + '</span><div class="setup-title">Teach Juno your voice</div><div class="setup-lead">About 40 seconds. Read five sentences, then say “Hey Juno” five times. It stays on your home server.</div><span class="btn btn-primary btn-lg btn-block">Start</span><div class="setup-alt"><a class="link">Not now</a></div></div></div></div>', { bare: true, style: 'padding:0;gap:0' });
+  }
+  function setupReading() {
+    return phone(setupDots(5) + '<div style="flex:1;display:flex;flex-direction:column;gap:var(--s-3);padding:0 var(--s-4) var(--s-4)">' + rec({ steps: ['Sentences', 'Wake word'], now: 0, size: 120, caption: capt('Sentence 2 of 5', SENT, 's'), dots: dots(1, 5), bottom: '<div class="xacts">' + btn('Pause', 'btn-lg btn-block', 'pause') + '</div>' }) + '</div>', { bare: true, style: 'padding:0;gap:0' });
+  }
+  function yourVoice() {
+    return phone('<p class="t-label t-2" style="margin:0">Record your voice, so that your assistants can recognise you on shared devices.</p>' +
+      group('What it takes', '', setting('About 40 seconds', 'Five sentences, five wake words.', '', false) + setting('Stays on your home server', 'Goes nowhere else.', '', false)) +
+      '<span class="xfill"></span><span class="btn btn-primary btn-lg btn-block">Start</span>');
+  }
+  function q19() {
+    return section3(19, 'q19', 'Can the card be put away?', 'The card on the assistant’s screen asks the person to record their voice. The page “Your voice” in Settings stays in both.',
+      opt('A. With a cross', 'A person can close the card and it does not come back on that device.', '<div class="row-of">' + frame('The card has a cross', area(true, true)) + frame('Closed: it stays away on this device', area(false)) + '</div>', true) +
+      opt('B. It stays', 'The card stays until a voice is recorded.', '<div class="row-of">' + frame('The card has no cross', area(true, false)) + frame('Gone once a voice is recorded', area(false)) + '</div>', true));
+  }
+  function q20() {
+    return section3(20, 'q20', 'Start in the first set-up', 'The set-up step for the voice is the sixth and last dot, after the pane with the device’s name, room and microphone. Only for a personal device. The person taps Start.',
+      opt('A. Record in the set-up', 'Recording runs in the set-up itself, the dots on top stay, then the set-up is done and the app opens.', '<div class="row-of">' + frame('1. The set-up step', setupPane()) + frame('2. Recording, dots stay', setupReading()) + frame('3. The set-up is done, the app opens', area(false)) + '</div>', true) +
+      opt('B. Go to Your voice', 'The set-up is finished first, then the page “Your voice” opens and Start is there.', '<div class="row-of">' + frame('1. The set-up step', setupPane()) + frame('2. Set-up done: the page opens', yourVoice()) + '</div>', true));
+  }
+  function round3() {
+    return '<section class="q" id="round3"><h2>Round 3</h2><p>Two more questions, drawn in the phone app. Nothing here is decided.</p></section>';
+  }
+
+  document.getElementById('page').innerHTML = q1() + q2() + q3() + q4() + q5() + q6() + q7() + q8() + q9() + q10() + q11() + q12() + round3() + q19() + q20();
+</script>
+</body>
+</html>

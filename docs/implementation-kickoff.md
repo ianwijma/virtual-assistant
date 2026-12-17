@@ -1205,7 +1205,7 @@ Using $project-lead, finish only the work package "Shared screens on the phone" 
 
 ## Wave 10
 
-6 threads, and part 2 of Report a bug from the apps in the thread of its
+7 threads, and part 2 of Report a bug from the apps in the thread of its
 part 1.
 
 ### M2 The joined screens
@@ -1225,10 +1225,18 @@ in the server, Desktop voice. Part of stage 4.
 Using $project-lead, finish only the work package "M2 The joined screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Voice enrolment: what is recorded
+
+Start when: Voice wired in the server is merged. Part of stage 5.
+
+```text
+Using $project-lead, finish only the work package "Voice enrolment: what is recorded" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Voice enrolment screens
 
 Start when: these are merged: Design: voice enrolment screens, Voice
-wired in the server, Desktop voice, Android voice service, Shared
+enrolment: what is recorded, Voice wired in the server, Desktop voice, Android voice service, Shared
 screens in the desktop app, Shared screens on the phone. Part of stage 5.
 
 ```text
@@ -1297,7 +1305,7 @@ screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance b
 Device control, Household tablet, Linux glue, Cards an assistant
 composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and
 backups, Models and notices, Admin pages: features of milestone 3,
-Voice enrolment screens, Launcher: applications, Report a bug from the
+Voice enrolment: what is recorded, Voice enrolment screens, Launcher: applications, Report a bug from the
 apps, Reset and sign out on the clients, Push-to-talk message, Accents
 of the household and a device, Quiet states in the apps, Sounds and
 vibration. Part of stage 5.

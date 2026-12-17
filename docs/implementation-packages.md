@@ -1660,7 +1660,7 @@ Needs: Speaker match.
 
 Done when: Each screen is approved from a preview.
 
-Design: [speaker-identification](design/technical/voice/speaker-identification.md), [components](design/visual/components.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
+Design: [speaker-identification](design/technical/voice/speaker-identification.md), [voice-enrolment](design/visual/voice-enrolment.md), [components](design/visual/components.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
 
 ### M2 The joined voice path
 
@@ -2008,22 +2008,41 @@ Done when: Against the real server, the wallpaper, backup, email and clipboard p
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [wallpapers](design/technical/server/wallpapers.md), [email](design/technical/server/email.md), [clipboard](design/technical/server/clipboard.md).
 
+### Voice enrolment: what is recorded
+
+A building thread (decision 1754). A small server package, built before the voice enrolment screens.
+
+- A new message from the server that tells a person's own apps the state of their voice: all that is recorded, in order (the sentences with their stable number and text, then per assistant its wake word phrases and which assistant it is), how many recordings of each, and which are still to record. It is sent when the app connects and after a submit, a delete and a change of the wake words or assistants. The thread names the message. See [the state message](design/technical/voice/speaker-identification.md#the-state-message).
+- No date of enrolment is stored today (`voice_recordings` and `voice_enrolment_attempts` hold none), so the package stores since when the voice is recorded. The thread chooses how.
+- The wiring that sends the message on connect and after those changes is in `apps/server/src/connection`, a small change in another package's folder, named in the pull request.
+- `enrolment.submit` accepts the recordings of only an added wake word, adds them to the kept recordings and makes the voiceprint again from all. Recordings of the same wake word or sentence replace the kept ones, so sending twice does no harm. The message and this check use one list, worked out in one place: the wake words of the assistants on all the person's own devices and on the shared devices (decision 1760), where the server today takes only those of the sending device. The old voice stays until the new one is saved (decisions 1744 and 1750). Parts that are refused today are still refused.
+- It starts from two facts, to check first: the server derives the wake word phrases at submit time (`apps/server/src/connection/session.rs`, around lines 765-786), and it refuses a submit without all recordings (`apps/server/src/enrolment/mod.rs`, around lines 135-166).
+
+Owns: `crates/protocol/src/enrolment.rs`, `apps/server/src/enrolment`.
+
+Needs: Voice wired in the server.
+
+Done when: A test client of a person with no voice is told that none is recorded, with the wake word phrases and sentences to record and how many recordings of each; after a submit it is told since when the voice is recorded and that nothing is left to record; after a wake word is added to an assistant it is told that only that wake word is to record; a submit of only that wake word's recordings is answered with `enrolment.done` and the voiceprint is made again from all the kept recordings; a submit that is refused today is still refused; and after a refused submit the old voice is still recognised.
+
+Design: [speaker-identification](design/technical/voice/speaker-identification.md), [protocol](design/technical/server/protocol.md#enrolment), [voice-enrolment](design/visual/voice-enrolment.md).
+
 ### Voice enrolment screens
 
 A building thread (decision 1628). A front-end package: the enrolment messages are built and wired in the server.
 
-- The screens drawn and approved in Design: voice enrolment screens: recording the wake words of the assistants the person uses, reading the five sentences, and deleting their voice.
+- The screens drawn and approved in Design: voice enrolment screens: recording the sentences and then the wake words of the assistants the person uses, one after the other, and deleting their voice.
+- The step in the app's first set-up, which can be skipped, and the card in the assistant's area while no voice is recorded (decision 1743). Both read the message of Voice enrolment: what is recorded.
 - Sent with `enrolment.submit` and `enrolment.delete`, answered with `enrolment.done` or `enrolment.refused`. This package writes no protocol or server code.
 - In the desktop app and the phone app, on the device's own microphone.
 - The screens are mounted in the settings of each app by small pull requests in the folders that own them.
 
 Owns: `packages/screens/src/enrolment`.
 
-Needs: Design: voice enrolment screens, Voice wired in the server, Desktop voice, Android voice service, Shared screens in the desktop app, Shared screens on the phone.
+Needs: Design: voice enrolment screens, Voice enrolment: what is recorded, Voice wired in the server, Desktop voice, Android voice service, Shared screens in the desktop app, Shared screens on the phone.
 
 Done when: On the desktop app with a test server, a person records the wake word and reads the five sentences and the server answers `enrolment.done`; their voice is then recognised in a request; after they delete their voice, the same voice is treated as a guest; and the same screens enrol a person on the phone on the emulator, with recorded sound fed to its microphone.
 
-Design: [speaker-identification](design/technical/voice/speaker-identification.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
+Design: [speaker-identification](design/technical/voice/speaker-identification.md), [voice-enrolment](design/visual/voice-enrolment.md), [desktop](design/visual/desktop.md), [phone](design/visual/phone.md).
 
 ### Launcher: applications
 
@@ -2151,7 +2170,7 @@ A building thread. Joins the parts of milestone 3 on the real server, in the man
 
 Owns: `apps/server/tests/joined_release`.
 
-Needs: M2 The joined voice path, M2 The joined screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3, Voice enrolment screens, Launcher: applications, Report a bug from the apps, Reset and sign out on the clients, Push-to-talk message, Accents of the household and a device, Quiet states in the apps, Sounds and vibration.
+Needs: M2 The joined voice path, M2 The joined screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3, Voice enrolment: what is recorded, Voice enrolment screens, Launcher: applications, Report a bug from the apps, Reset and sign out on the clients, Push-to-talk message, Accents of the household and a device, Quiet states in the apps, Sounds and vibration.
 
 Done when: With a test server started on an empty database: text copied on the desktop is found in the launcher and sent to a second device; an email to the test mail server arrives as a notification; a wallpaper assigned to the desktop shows; the idle tablet shows the next alarm on its glance bars; "open the settings" said to the desktop opens its settings; a card an assistant composes draws in Chat and sends what a person enters back; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory).
 

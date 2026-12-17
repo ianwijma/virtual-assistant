@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice enrolment screens</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only: the frames and the layout of the screens. Every part inside a frame is its real component, except the four
+     page-only parts named in the notes (steps strip, level meter, recording dots, figure stage). The frame of the phone is 300 by 650,
+     with the narrow tokens of mockups/phone.html, as on the timers page. The desktop frame is the settings window of listening.html. */
+  .page { max-width: 1500px; }
+  .rows { display: flex; flex-direction: column; gap: var(--s-8, 32px); }
+  .scr { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .scr h2 { font: var(--type-heading); margin: 0; display: flex; gap: 8px; align-items: baseline; color: var(--text); }
+  .scr h2 b { font: var(--type-title); color: var(--accent); }
+  .pair-f { display: flex; gap: 20px; align-items: flex-start; }
+  .pair-f.two { gap: 28px; }
+  .sub { display: flex; flex-direction: column; gap: 6px; }
+  .sub > span.t { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+  .notes { display: flex; flex-direction: column; gap: 6px; max-width: 1180px; }
+  .note { font: var(--type-label); color: var(--text-2); border-left: 2px solid var(--accent); padding-left: var(--s-2); }
+  .note.q { border-left-color: var(--warning); }
+  .note b { color: var(--text); font-weight: 600; }
+  body.shot .notes, body.shot .page-head, body.shot .page-tools { display: none; }
+  body.shot .page { padding: 16px 20px; }
+  body.shot .scr { display: none; }
+  body.shot .scr.pick { display: flex; width: max-content; }
+  body.shot .rows { align-items: flex-start; }
+  body.shot .scr h2 { font: 700 24px/30px var(--font-sans); }
+  body.shot .scr h2 b { font: inherit; color: var(--text); }
+
+  /* The phone. */
+  .frame.pm { width: 300px; height: 650px; border-radius: 32px; position: relative; overflow: hidden; flex: none;
+    border: 1px solid var(--line); display: flex; flex-direction: column;
+    --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 38px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
+    --type-body: 400 13px/18px var(--font-sans); --type-body-strong: 600 13px/18px var(--font-sans);
+    --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans);
+    --type-title: 600 19px/24px var(--font-sans); --type-display: 600 22px/28px var(--font-sans);
+    --type-caption: 500 9px/12px var(--font-sans);
+    --top-inset: var(--s-3); }
+  .frame.pm .row { padding-inline: 10px; gap: 6px; }
+  .frame.pm .top-bar { --top-title-w: 46cqw; }
+  .frame.pm .tab-all { flex: .75; }
+  .frame.pm .tab { letter-spacing: -.02em; }
+  .frame.pm .tab-div { margin-inline: 0; }
+  .frame.pm .banner { font-size: 11px; line-height: 14px; padding: 6px 8px; gap: 6px; }
+  .frame.pm .top-title { text-align: center; }
+  .frame.pm .top-dock { top: 30px; }
+  .set-body .lcol .row-val { white-space: nowrap; }
+  .sb { display: flex; justify-content: space-between; padding: 12px 22px 2px; font: var(--type-label); font-size: 12px; font-weight: 600; flex: none; }
+  .pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); padding-bottom: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+  .pb.tabs { margin-bottom: var(--tab-bar-space); padding-bottom: 0; }
+  .pb > * { min-width: 0; max-width: 100%; flex: none; }
+  .pb .grow-s { flex: 1 1 auto; min-height: 0; }
+  .row .row-sub, .setting-s { white-space: normal; }
+  .row .row-title { white-space: normal; }
+
+  /* The desktop: the settings window of listening.html, in a frame over the wallpaper. */
+  .frame.dkw { width: 900px; height: 650px; border-radius: 14px; position: relative; overflow: hidden; flex: none; border: 1px solid var(--line); }
+  .frame.dkw.sm { zoom: .68; }
+  .dkw .lw { position: absolute; inset: 16px; display: flex; }
+  .dkw .window { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .set-body { flex: 1; min-height: 0; display: flex; gap: var(--s-2); padding: var(--s-2); }
+  .set-body .sidebar { padding: 0; width: 140px; flex: none; }
+  .set-body .sidebar > .back { margin: var(--s-1) var(--s-3) 0; }
+  .set-body .lcol { width: 200px; flex: none; }
+  .set-page { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-lg); }
+  .set-scroll { flex: 1; min-height: 0; overflow: hidden; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+  .set-page .sgroup-line > .btn { align-self: flex-start; }
+  .dkw .setup { position: absolute; inset: 0; }
+  .dkw .set { position: absolute; inset: 0; padding: var(--s-3); display: flex; gap: var(--s-2); }
+  .dkw .set .sidebar { width: 200px; flex: none; }
+
+  /* Page-only parts of the recording step: steps strip, level meter, dots, figure stage, caption card. */
+  .vr-strip { display: flex; gap: var(--s-2); align-items: center; justify-content: center; font: var(--type-caption); font-size: 10px; letter-spacing: .03em; color: var(--text-2); flex: none; }
+  .vr-strip span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .vr-strip .on { color: var(--accent); font-weight: 700; }
+  .vr-strip .done { color: var(--success); }
+  .vr-strip i { width: 12px; height: 1px; background: var(--line); display: block; flex: none; }
+  .vr-strip svg { width: 11px; height: 11px; }
+  .vr-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: var(--s-2); text-align: center; width: 100%; }
+  .vr-fig { position: relative; display: grid; place-items: center; flex: none; }
+  .vr-fig .halo { position: absolute; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; }
+  .vr-fig .halo.h2 { opacity: .22; }
+  .vr-fig.warn .halo { border-color: var(--warning); }
+  .vr-fig img { position: relative; display: block; height: auto; }
+  .vr-fig .figure { position: relative; }
+  .vr-cap { max-width: 100%; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--glass-solid); border: 1px solid var(--line); box-shadow: var(--shadow-1); text-align: center; }
+  .vr-cap .lab { font: var(--type-caption); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 2px; }
+  .vr-cap .big { font: 700 22px/27px var(--font-sans); letter-spacing: -.01em; }
+  .vr-cap .big.s { font: 600 17px/22px var(--font-sans); letter-spacing: -.005em; }
+  .vr-cap .sub { font: var(--type-label); color: var(--text-2); display: block; margin-top: 4px; }
+  .dkw .vr-cap { padding: var(--s-3) var(--s-4); }
+  .dkw .vr-cap .big { font-size: 26px; line-height: 31px; }
+  .dkw .vr-cap .big.s { font-size: 19px; line-height: 25px; }
+  .vr-meter { display: flex; align-items: center; justify-content: center; gap: 2px; height: 26px; flex: none; }
+  .vr-meter i { display: block; width: 3px; border-radius: 3px; background: var(--accent); }
+  .vr-meter.idle i { background: var(--text-3); }
+  .vr-dots { display: flex; gap: var(--s-3); justify-content: center; align-items: center; flex: none; }
+  .vr-dots i { display: block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--text-3); }
+  .vr-dots i.d { background: var(--accent); border-color: var(--accent); }
+  .vr-dots i.a { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background: var(--accent-soft); }
+  .vr-dots i.p { border-color: var(--text-3); box-shadow: 0 0 0 4px var(--control); background: var(--control); }
+  .vr-acts { display: flex; flex-direction: column; gap: var(--s-2); flex: none; }
+  .vr-acts.row-a { flex-direction: row; }
+  .vr-acts.row-a .btn { flex: 0 0 auto; }
+  .vr-mic { display: flex; align-items: center; gap: var(--s-3); flex: none; }
+  .vr-mic .field-wrap { flex: 1; }
+  .vr-title { font: var(--type-title); margin: 0; letter-spacing: -.01em; }
+  .dkw .vr-title { font: 600 22px/28px var(--font-sans); }
+  .vr-text { font: var(--type-body); color: var(--text-2); margin: 0; }
+  .vr-center { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); text-align: center; }
+  .vr-note { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); font: var(--type-label); }
+  .vr-note svg { width: 18px; height: 18px; flex: none; margin-top: 0; }
+  .vr-note.ok svg { color: var(--success); }
+  .vr-note.warn svg { color: var(--warning); }
+  .vr-weak { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--pad); }
+  .vr-weak svg { color: var(--warning); width: 18px; height: 18px; flex: none; }
+  .vr-weak .grow { flex: 1; font: var(--type-body-strong); }
+  .vr-weak .grow span { display: block; font: var(--type-label); color: var(--text-2); }
+  .vr-delete { background: var(--danger); color: var(--on-accent); border-color: transparent; }
+  .sheet .actions, .leave-sheet .actions { display: flex; gap: var(--s-2); }
+  .sheet .sheet-text { font: var(--type-label); color: var(--text-2); margin: 0; }
+</style>
+</head>
+<body class="va light">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Screens</span>
+  <h1>Voice enrolment screens <span class="state">Approved</span></h1>
+  <p>Level 3 of the library: the eighteen screens where a person records their voice, adds a wake word, records again and deletes it, in the phone app and in the desktop app. Each is drawn from the approved core and composed parts: the settings page and its group, the page head, the set-up pane, the card, the sheet and the leave sheet, the banner and the buttons. The design is <b>voice-enrolment.md</b> (Design); the options that were weighed are on <a href="../../examples/voice-enrolment-board-2.html">the second board</a>. Roomy density on the phone, compact on the desktop. Where a screen needs a part the catalog does not have, the note says so.</p>
+  <div class="page-tools"><span class="set">Look <button class="on" data-t="light">Light</button><button data-t="dark">Dark</button></span></div>
+</header>
+
+<div class="rows" id="rows"></div>
+
+</div>
+
+<script src="../lib/icons.js"></script>
+<script>
+  /* the Phosphor pause icon is not collected in icons.js yet */
+  window.ICONS.pause = '<path d="M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z"/>';
+  /* ---------- helpers ---------- */
+  function ic(n, c) { return '<i data-i="' + n + '"' + (c ? ' class="' + c + '"' : '') + '></i>'; }
+  var FIG = 'figure/butterfly-';
+  var SENT2 = 'Glue the sheet to the dark blue background.';
+  var B = function (t, c, icon) { return '<span class="btn' + (c ? ' ' + c : '') + '">' + (icon ? ic(icon) : '') + t + '</span>'; };
+  var BP = function (t) { return '<span class="btn btn-primary btn-lg btn-block">' + t + '</span>'; };
+  var BL = function (t, c) { return '<span class="btn ' + (c || '') + ' btn-lg btn-block">' + t + '</span>'; };
+  var HH = [10, 18, 30, 44, 36, 22, 40, 52, 34, 20, 28, 46, 38, 24, 14, 32, 48, 40, 26, 18, 34, 44, 30, 16, 12, 24, 38, 28, 18, 10];
+  function meter(n, idle) {
+    var h = '<span class="vr-meter' + (idle ? ' idle' : '') + '">';
+    for (var i = 0; i < n; i++) h += '<i style="height:' + (idle ? 3 : Math.max(3, Math.round(HH[i % HH.length] / 54 * 24))) + 'px"></i>';
+    return h + '</span>';
+  }
+  function dots(done, total, now, paused) {
+    var h = '<span class="vr-dots">';
+    for (var i = 0; i < total; i++) h += '<i class="' + (i < done ? 'd' : i === now ? (paused ? 'p' : 'a') : '') + '"></i>';
+    return h + '</span>';
+  }
+  function strip(names, now) {
+    var h = '<div class="vr-strip">';
+    names.forEach(function (s, i) {
+      if (i) h += '<i></i>';
+      var d = i < now;
+      h += '<span class="' + (i === now ? 'on' : d ? 'done' : '') + '">' + (d ? ic('check') : '') + (i + 1) + ' ' + s + '</span>';
+    });
+    return h + '</div>';
+  }
+  var ONE = ['Sentences', 'Wake word'], TWO = ['Sentences', 'Juno', 'Bo'];
+  function fig(size, img, o) {
+    o = o || {};
+    var inner = o.ph ? '<span class="figure accent-ember" style="--size:' + size + 'px"><span class="character"></span></span>'
+      : '<img src="' + FIG + img + '.webp" alt="Juno, the butterfly" style="width:' + size + 'px">';
+    var h = o.ph ? size * 1.5 : size * .9;
+    var hs = o.ph ? size * 1.6 : size;
+    return '<div class="vr-fig' + (o.warn ? ' warn' : '') + '" style="width:' + (size + 30) + 'px;height:' + (h + 26) + 'px"><span class="halo h2" style="width:' + (hs + 26) + 'px;height:' + (hs + 26) + 'px"></span><span class="halo" style="width:' + (hs + 10) + 'px;height:' + (hs + 10) + 'px"></span>' + inner + '</div>';
+  }
+  function cap(label, big, small, sub) { return '<div class="vr-cap"><span class="lab">' + label + '</span><div class="big' + (small ? ' s' : '') + '">' + big + '</div>' + (sub ? '<span class="sub">' + sub + '</span>' : '') + '</div>'; }
+  function mic(d) {
+    return '<div class="vr-mic"><div class="field-wrap"><span class="field-label">Microphone</span><div class="field field-select"><span class="field-pick">Built-in microphone</span>' + ic('caret-down') + '</div></div></div>';
+  }
+  function micLine(extra) {
+    return '<div class="sgroup"><div class="sgroup-head"><div class="label">Microphone</div></div><div class="surface sgroup-box"><div class="sgroup-line"><div class="field-wrap"><div class="field field-select"><span class="field-pick">Built-in microphone</span>' + ic('caret-down') + '</div><span class="field-hint">The same setting as in Sound.</span></div>' + (extra || '') + '</div></div></div>';
+  }
+  function setting(t, s, ctl) { return '<div class="setting"><div class="grow"><span class="setting-t">' + t + '</span>' + (s ? '<span class="setting-s">' + s + '</span>' : '') + '</div>' + (ctl || '') + '</div>'; }
+  function group(label, note, rows) { return '<div class="sgroup"><div class="sgroup-head"><div class="label">' + label + '</div>' + (note ? '<p class="sgroup-note">' + note + '</p>' : '') + '</div><div class="surface sgroup-box">' + rows + '</div></div>'; }
+  function row(icon, t, s, end, cls) { return '<a class="row tap' + (cls ? ' ' + cls : '') + '">' + (icon ? ic(icon) : '') + '<span class="row-main"><span class="row-title">' + t + '</span>' + (s ? '<span class="row-sub">' + s + '</span>' : '') + '</span><span class="row-end">' + (end || '<span class="row-chev">' + ic('caret-right') + '</span>') + '</span></a>'; }
+  function note(t, icon, cls) { return '<div class="vr-note surface ' + (cls || '') + '">' + ic(icon) + '<span>' + t + '</span></div>'; }
+  function banner(t, btn) { return '<div class="banner banner-warn"><span class="grow">' + t + '</span>' + (btn ? '<span class="btn btn-sm">' + btn + '</span>' : '') + '</div>'; }
+  function sheetLayer(inner) { return '<div class="sheet-layer"><div class="sheet-dim"></div>' + inner + '</div>'; }
+  function leave(title, what, actions) { return sheetLayer('<div class="leave-sheet glass-thick"><div class="leave-text"><span class="leave-title">' + title + '</span><span class="leave-what">' + what + '</span></div><div class="leave-actions">' + actions + '</div></div>'); }
+  function cardSheet(title, what, actions) {
+    return sheetLayer('<div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close">' + ic('x') + '</span><div class="sheet-head"><span class="t-heading">' + title + '</span></div><p class="sheet-text">' + what + '</p><div class="actions">' + actions + '</div></div>');
+  }
+
+  /* ---------- the frames ---------- */
+  function sbar(t) { return '<div class="sb"><span>' + (t || '9:41') + '</span><span>●●●</span></div>'; }
+  function topbar(back, title) { return '<div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back">' + ic('back') + '<span>' + back + '</span></span></span><span class="top-title">' + title + '</span><span class="top-end"></span></div></div>'; }
+  var TABS = '<div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic">' + ic('home') + '</span><span>Overview</span></span><span class="tab is-on"><span class="tab-ic">' + ic('assistant') + '</span><span>Juno</span></span><span class="tab"><span class="tab-ic">' + ic('timeline') + '</span><span>Timeline</span></span><span class="tab"><span class="tab-ic">' + ic('chat') + '</span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  function phone(inner, o) {
+    o = o || {};
+    return '<div class="frame pm backdrop accent-tide' + (o.tabs ? ' has-tab-bar' : '') + '">' + sbar() + '<div class="pb top-room' + (o.tabs ? ' tabs' : '') + '">' + inner + '</div>' +
+      (o.root ? '<div class="top-dock"><div class="glass top-bar"><span class="top-title">' + o.root + '</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div>' : topbar(o.back || 'Voice', o.title || 'Your voice')) +
+      (o.tabs ? TABS : '') + (o.over || '') + '</div>';
+  }
+  function item(icon, label, sel) { return '<a class="row tap sb-item' + (sel ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(icon) + '</span><span class="row-main"><span class="row-title">' + label + '</span></span></a>'; }
+  function desktop(inner, o) {
+    o = o || {};
+    var val = o.val || 'Not recorded';
+    var head = '<div class="pghead"><div class="pghead-main"><span class="path">Settings<span class="sep">' + ic('caret-right') + '</span>Voice<span class="sep">' + ic('caret-right') + '</span><b>Your voice</b></span><div class="pghead-row"><h2 class="pghead-t">Your voice</h2></div>' + (o.sentence === false ? '' : '<p class="pghead-s">' + (o.sentence || 'Record your voice, so that your assistants can recognise you on shared devices.') + '</p>') + '</div></div>';
+    return '<div class="frame dkw wallpaper compact' + (o.sm ? ' sm' : '') + ' accent-tide"><div class="lw"><div class="window glass-thick"><div class="set-body">' +
+      '<aside class="sidebar"><span class="back">' + ic('back') + '<span>Back</span><span class="kbd">Esc</span></span><div class="sidebar-search"><div class="field field-search">' + ic('magnifying-glass', 'sm') + '<span class="field-text"><span class="ph">Search</span></span></div></div>' +
+      '<div class="sidebar-body"><div class="sidebar-group"><div class="label">Settings</div><div class="list inset">' + item('look', 'Look') + item('gear', 'General') + item('microphone', 'Voice', true) + item('user', 'Account') + item('speaker-high', 'Sound') + '</div></div></div></aside>' +
+      '<div class="surface lcol"><div class="lcol-head"><span class="t-heading">Voice</span></div><div class="lcol-body"><div class="lcol-group"><div class="list inset">' +
+      '<a class="row tap lc-item"><span class="row-main"><span class="row-title">Listening</span></span><span class="row-end"><span class="row-val">Off</span></span></a>' +
+      '<a class="row tap lc-item is-selected"><span class="row-main"><span class="row-title">Your voice</span></span><span class="row-end"><span class="row-val">' + val + '</span></span></a></div></div></div></div>' +
+      '<div class="surface set-page"><div class="set-scroll">' + head + inner + '</div>' + (o.over || '') + '</div></div></div></div></div>';
+  }
+  /* The set-up pane, in a phone and on the desktop. */
+  function setupPane(dotsNow) {
+    var d = ''; for (var i = 0; i < 6; i++) d += '<i class="' + (i < dotsNow ? 'done' : i === dotsNow ? 'now' : '') + '"></i>';
+    return '<div class="setup"><div class="setup-top"><span class="back btn btn-sm btn-quiet">' + ic('caret-left') + 'Back</span><div class="steps">' + d + '</div><span></span></div><div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym">' + ic('microphone') + '</span><div class="setup-title">Teach Juno your voice</div><div class="setup-lead">About 40 seconds. Read five sentences, then say “Hey Juno” five times. It stays on your home server.</div><span class="btn btn-primary btn-lg btn-block">Start</span><div class="setup-alt"><a class="link">Not now</a></div></div></div></div>';
+  }
+  function phoneSetup() { return '<div class="frame pm backdrop accent-tide">' + sbar() + '<div class="pb" style="padding:0">' + setupPane(5) + '</div></div>'; }
+  function desktopSetup() { return '<div class="frame dkw wallpaper compact accent-tide backdrop">' + setupPane(5) + '</div>'; }
+
+  /* ---------- recording content ---------- */
+  function rec(o) {
+    var size = o.size || 120;
+    var figure = o.ph ? fig(size, '', { ph: 1 }) : fig(size, o.img || 'listening');
+    return strip(o.names || ONE, o.now) + '<div class="vr-mid">' + figure + cap(o.label, o.big, o.small, o.sub) + meter(o.paused ? 26 : 26, o.paused) + dots(o.done, 5, o.cur, o.paused) + '</div>';
+  }
+  var PAUSE = '<div class="vr-acts">' + B('Pause', 'btn-lg btn-block', 'pause') + '</div>';
+  function pageStack(inner) { return inner; }
+
+  /* ---------- the screens ---------- */
+  var DK_REC = function (inner, acts, o) { return desktop('<div class="vr-body" style="flex:1;display:flex;flex-direction:column;gap:var(--s-3);min-height:0">' + inner + '</div>' + mic() + '<div class="vr-acts row-a" style="justify-content:flex-start">' + acts + '</div>', Object.assign({ sentence: false, val: 'Recording' }, o || {})); };
+  var PAUSE_D = B('Pause', 'btn-lg', 'pause');
+
+  var SCREENS = [
+    { n: 1, name: 'Your voice, nothing recorded',
+      p: function () {
+        return phone('<p class="pghead-s">Record your voice, so that your assistants can recognise you on shared devices.</p>' +
+          group('What it takes', '', setting('About 40 seconds', 'Read five sentences, then say “Hey Juno” five times.') + setting('Stays on your home server', 'Your recording goes nowhere else.')) +
+          '<span class="grow-s"></span>' + BP('Start'));
+      },
+      d: function () {
+        return desktop(group('What it takes', '', setting('About 40 seconds', 'Read five sentences, then say “Hey Juno” five times.') + setting('Stays on your home server', 'Your recording goes nowhere else.')) +
+          micLine() + '<span style="flex:1"></span><span class="btn btn-primary btn-lg" style="align-self:center">Start</span>');
+      },
+      notes: ['<b>Phone:</b> a page one level in, the top bar drilled with the back link Voice. On a narrow screen the page head is the sentence alone. <b>Group:</b> two settings lines say how long it takes and that it stays on the home server; Start is the one primary button. <b>Desktop:</b> the same page in the Voice group, with the microphone picker (the same setting as Sound) above Start; the phone uses the system’s microphone, so it has no picker. The list column shows Not recorded.',
+        '<b>Built from:</b> page head, settings group (setting lines, a line with a select), select, button, top bar, list column.'] },
+    { n: 2, name: 'The set-up step',
+      p: phoneSetup, d: desktopSetup,
+      notes: ['<b>Set-up pane</b> as every other step: dots on top, a round microphone symbol, a title, one sentence, then Start as the one primary button and the quiet link Not now. Start records inside the set-up: the dots stay on top (screens 5 to 12 run in the pane), then the set-up is done and the app opens. The step can be skipped; the card of screen 3 and the page of screen 1 stay.',
+        '<b>Built from:</b> set-up pane, button, link. <b>Desktop:</b> the desktop client draws the same pane in <code>apps/client/src/setup</code>.',
+        '<b>Where it sits:</b> the new-device set-up has six dots. This step is the sixth and last, after the pane with the device’s name, room and microphone, so the device is registered and its microphone chosen first. It is only for a personal device. It is left out when the person’s voice is already recorded.'] },
+    { n: 3, name: 'The card in the assistant’s area',
+      p: function () {
+        return phone('<div class="vr-center" style="gap:var(--s-3);justify-content:flex-start;padding-top:var(--s-2)">' + fig(150, 'idle') + '<div class="row row-float glass card tap" style="position:static;align-self:stretch">' + ic('microphone') + '<span class="row-main"><span class="row-title">Record your voice</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Record</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Put away">' + ic('x') + '</span></span></div></div>', { root: 'Juno', tabs: 1 });
+      },
+      d: function () {
+        return '<div class="frame dkw wallpaper compact accent-tide backdrop"><div class="set"><aside class="sidebar glass"><div class="sidebar-search"><div class="field field-search">' + ic('magnifying-glass', 'sm') + '<span class="field-text"><span class="ph">Search</span></span></div></div><div class="sidebar-body"><div class="sidebar-group"><div class="list inset">' + item('home', 'Overview') + item('assistant', 'Juno', 1) + item('timeline', 'Timeline') + item('chat', 'Chat') + '</div></div></div></aside>' +
+          '<div class="vr-center" style="flex:1;gap:var(--s-4)">' + fig(250, 'idle') + '<div class="row row-float glass card tap" style="width:380px">' + ic('microphone') + '<span class="row-main"><span class="row-title">Record your voice</span><span class="row-sub">So shared devices know you.</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Record</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Put away">' + ic('x') + '</span></span></div></div></div></div>';
+      },
+      notes: ['<b>Card:</b> one glass card row under the figure, the figure staying alone on the screen: an icon, a title, one sentence (the narrow phone card keeps the title only), a small Record button that opens screen 1 and a cross at the end of the row. The card is there while no voice is recorded and goes once one is.',
+        '<b>Built from:</b> card (the notification card row form), button. The figure, the tab bar and the side bar belong to the app.',
+        '<b>Cross:</b> a person can close the card, and it does not come back on that device; the page of screen 1 stays. The wide layout of the assistant screen has a glass column for chat; this draws the plain figure with the card under it.'] },
+    { n: 4, name: 'The microphone is not allowed, or not there',
+      p: function () {
+        return phone(banner('Juno cannot use the microphone.') + '<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('micoff') + '</span><h3 class="vr-title">Allow the microphone</h3><p class="vr-text">Heem is not allowed to use the microphone. Allow it in your phone’s settings, then come back.</p></div>' +
+          '<div class="vr-acts">' + BP('Open settings') + BL('Try again') + '</div>');
+      },
+      d: function () {
+        return desktop(banner('No microphone found.') + '<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('micoff') + '</span><h3 class="vr-title">Connect a microphone</h3><p class="vr-text">Plug one in, or choose another below.</p></div>' + mic() + '<div class="vr-acts row-a" style="justify-content:flex-start">' + B('Try again', 'btn-primary btn-lg') + '</div>', { sentence: false, val: 'Not ready' });
+      },
+      notes: ['<b>Banner</b> in the warning colour at the top of the page, then what to do, then the buttons. The two causes need different words, so each app draws the one it meets: the phone, “not allowed” (Open settings takes the person to the system page); the desktop, “not found” (a picker to choose another microphone). Both apps can meet both causes; the other wording is the same page with its own sentence.',
+        '<b>Built from:</b> banner, round symbol, select, button. <b>Note:</b> on the desktop under Wayland the microphone may be asked for through the portal; that dialog is the system’s and is not drawn.'] },
+    { n: 5, name: 'Reading a sentence',
+      p: function () { return phone(rec({ now: 0, img: 'listening', size: 120, label: 'Sentence 2 of 5', big: SENT2, small: 1, sub: 'Read it in English, as it is written.', done: 1, cur: 1 }) + PAUSE); },
+      d: function () { return DK_REC(rec({ now: 0, img: 'listening', size: 150, label: 'Sentence 2 of 5', big: SENT2, small: 1, sub: 'Read it in English, as it is written.', done: 1, cur: 1 }), PAUSE_D); },
+      notes: ['<b>The recording step:</b> the steps strip on top (with one assistant: 1 Sentences, 2 Wake word), Juno’s figure listening, the sentence on its caption card, the live sound level, five dots (one done, one now). Pause is the only button; Back asks first (screen 9). The recording ends by itself when the person stops speaking and the next begins.',
+        '<b>Figure:</b> the assistant whose wake word comes next, here Juno. <b>Desktop:</b> the microphone picker is on this page; changing it changes the setting of Sound.',
+        '<b>Built from:</b> button, select, set-up dots idea (the strip and the dots below are page-only parts, see the end of the page). The figure belongs to the app.'] },
+    { n: 6, name: 'Saying the wake word',
+      p: function () { return phone(rec({ now: 1, img: 'listening', size: 130, label: 'Wake word · 3 of 5', big: '“Hey Juno”', done: 2, cur: 2 }) + PAUSE); },
+      d: function () { return DK_REC(rec({ now: 1, img: 'listening', size: 160, label: 'Wake word · 3 of 5', big: '“Hey Juno”', done: 2, cur: 2 }), PAUSE_D); },
+      notes: ['<b>Same step, second part:</b> “1 Sentences” has a tick, “2 Wake word” is the one now. The caption is the wake word the server expects. The dots restart at five.'] },
+    { n: 7, name: 'The second assistant’s wake word',
+      p: function () { return phone(rec({ names: TWO, now: 2, ph: 1, size: 68, label: 'Bo’s wake word · 3 of 5', big: '“Hey Bo”', done: 2, cur: 2 }) + PAUSE); },
+      d: function () { return DK_REC(rec({ names: TWO, now: 2, ph: 1, size: 88, label: 'Bo’s wake word · 3 of 5', big: '“Hey Bo”', done: 2, cur: 2 }), PAUSE_D); },
+      notes: ['<b>Several assistants:</b> the strip names them (1 Sentences, 2 Juno, 3 Bo) and the figure is the assistant now. Each assistant has its own five recordings, one assistant after the other.',
+        '<b>Note:</b> no picture of Bo’s figure exists. The library has stills of the butterfly only (<code>figure/butterfly-*.webp</code>); the bee and the axolotl are built models with no rendered picture. The catalog’s placeholder character stands in.'] },
+    { n: 8, name: 'Paused',
+      p: function () {
+        return phone(strip(ONE, 0) + '<div class="vr-mid">' + fig(110, 'idle') + cap('Paused', 'Sentence 2 of 5', 1, 'Nothing is heard while paused.') + meter(26, 1) + dots(1, 5, 1, true) + '</div>' +
+          '<div class="vr-acts">' + BP('Continue') + BL('Start again') + BL('Stop', 'btn-quiet') + '</div>');
+      },
+      d: function () {
+        return DK_REC(strip(ONE, 0) + '<div class="vr-mid">' + fig(140, 'idle') + cap('Paused', 'Sentence 2 of 5', 1, 'Nothing is heard while paused.') + meter(26, 1) + dots(1, 5, 1, true) + '</div>',
+          B('Continue', 'btn-primary btn-lg') + B('Start again', 'btn-lg') + B('Stop', 'btn-quiet btn-lg'));
+      },
+      notes: ['<b>Paused:</b> the figure rests, the level is flat, the dot now is dimmed. Continue picks up with the sentence that was being read; Start again goes back to the first sentence; Stop asks first (screen 9).',
+        'Stop here asks the same question as leaving (screen 9): settled.'] },
+    { n: 9, name: 'Stop recording?',
+      p: function () {
+        return phone(rec({ now: 0, img: 'listening', size: 120, label: 'Sentence 2 of 5', big: SENT2, small: 1, sub: 'Read it in English, as it is written.', done: 1, cur: 1 }) + PAUSE,
+          { over: leave('Stop recording?', 'Nothing is kept.', B('Keep recording', 'btn-primary') + B('Stop')) });
+      },
+      d: function () {
+        return DK_REC(rec({ now: 0, img: 'listening', size: 150, label: 'Sentence 2 of 5', big: SENT2, small: 1, sub: 'Read it in English, as it is written.', done: 1, cur: 1 }), PAUSE_D, { over: leave('Stop recording?', 'Nothing is kept.', B('Keep recording', 'btn-primary') + B('Stop')) });
+      },
+      notes: ['<b>Leave sheet:</b> the title is the question, the sentence says what happens, Keep recording is the primary button and Stop throws the recordings away. As with the leave sheet, a touch outside, Esc or a swipe down mean Keep recording. It is the same shape the page of settings uses, with its own words.',
+        '<b>Built from:</b> leave sheet, button. <b>Note:</b> the leave sheet is built for unsaved changes; here it carries a different question. The shape fits, the words are new.'] },
+    { n: 10, name: 'Weak recordings',
+      p: function () {
+        return phone('<div class="vr-center" style="justify-content:flex-start;padding-top:var(--s-2);padding-bottom:var(--s-3);flex:none"><span class="icon-sym" style="--size:48px">' + ic('warning') + '</span><h3 class="vr-title">2 recordings are very quiet</h3><p class="vr-text">Send them anyway, or start again and speak a little closer to the microphone.</p></div>' +
+          '<div class="surface sgroup-box"><div class="vr-weak">' + ic('warning') + '<div class="grow">Sentence 3<span>Very quiet</span></div></div><div class="vr-weak">' + ic('warning') + '<div class="grow">“Hey Juno”, 4 of 5<span>Very quiet</span></div></div></div><div class="vr-note surface ok">' + ic('check') + '<span>The other 8 recordings are fine.</span></div><span class="grow-s"></span>' +
+          '<div class="vr-acts">' + BP('Start again') + BL('Send anyway') + '</div>');
+      },
+      d: function () {
+        return desktop('<div class="vr-center" style="justify-content:flex-start;flex:none;padding-bottom:var(--s-3)"><span class="icon-sym" style="--size:48px;flex:none;min-height:48px">' + ic('warning') + '</span><h3 class="vr-title">2 recordings are very quiet</h3><p class="vr-text">Send them anyway, or start again and speak a little closer to the microphone.</p></div>' +
+          '<div class="surface sgroup-box"><div class="vr-weak">' + ic('warning') + '<div class="grow">Sentence 3<span>Very quiet</span></div></div><div class="vr-weak">' + ic('warning') + '<div class="grow">“Hey Juno”, 4 of 5<span>Very quiet</span></div></div></div><div class="vr-note surface ok">' + ic('check') + '<span>The other 8 recordings are fine.</span></div><span style="flex:1"></span>' +
+          '<div class="vr-acts row-a" style="justify-content:flex-start">' + B('Start again', 'btn-primary btn-lg') + B('Send anyway', 'btn-lg') + '</div>', { sentence: false, val: 'Recording' });
+      },
+      notes: ['<b>The list:</b> each weak recording by name (a sentence by its number, a wake word by its phrase and number) with the warning mark and “Very quiet”, then one line for the rest. Nothing is sent yet. There is no button per recording, since a single recording cannot be done again.',
+        'Start again is the primary button (settled). <b>Built from:</b> settings group box, warning mark, button.',
+        '<b>Note:</b> the check for a quiet recording is made on the device; the level it uses belongs to the technical design.'] },
+    { n: 11, name: 'Sending',
+      p: function () { return phone('<div class="vr-center">' + fig(130, 'thinking') + '<h3 class="vr-title">Saving your voice</h3><p class="vr-text">Juno is learning it. This takes a few seconds.</p><span class="loader" style="width:22px;height:22px"></span></div>'); },
+      d: function () { return desktop('<div class="vr-center">' + fig(170, 'thinking') + '<h3 class="vr-title">Saving your voice</h3><p class="vr-text">Juno is learning it. This takes a few seconds.</p><span class="loader" style="width:22px;height:22px"></span></div>', { sentence: false, val: 'Recording' }); },
+      notes: ['<b>Sending:</b> all recordings go together and the server answers once, so there is no progress to show: the thinking figure, a short sentence and the spinner. There is no Cancel once the recordings are sent. The back link looks as on the other pages; going back does not cancel: the sending goes on.',
+        '<b>Built from:</b> loader. The figure belongs to the app.'] },
+    { n: 12, name: 'Done',
+      p: function () { return phone('<div class="vr-center">' + fig(150, 'idle') + '<h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you.</p></div>' + BP('Done')); },
+      d: function () { return desktop('<div class="vr-center">' + fig(190, 'idle') + '<h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you.</p></div><span class="btn btn-primary btn-lg" style="align-self:center">Done</span>', { sentence: false, val: 'Recorded' }); },
+      notes: ['<b>A plain promise,</b> as decided: the title, the one line about shared devices, and Done, which goes to the page of screen 14. No picture of a happy Juno exists, so the idle still is used.'] },
+    { n: 13, name: 'Not saved', two: 1,
+      p: function () { return phone('<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('cloudoff') + '</span><h3 class="vr-title">Your voice was not saved</h3><p class="vr-text">The connection to home was lost before your recordings were sent. They are kept only while this page is open.</p></div>' + BP('Try again')); },
+      d: function () { return desktop('<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('cloudoff') + '</span><h3 class="vr-title">Your voice was not saved</h3><p class="vr-text">The connection to home was lost before your recordings were sent. They are kept only while this page is open.</p></div><span class="btn btn-primary btn-lg" style="align-self:center">Try again</span>', { sentence: false, val: 'Recording', sm: 1 }); },
+      p2: function () { return phone('<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('warning') + '</span><h3 class="vr-title">Your voice was not saved</h3><p class="vr-text">Home could not make your voice from these recordings. Try again.</p></div>' + BP('Try again')); },
+      d2: function () { return desktop('<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('warning') + '</span><h3 class="vr-title">Your voice was not saved</h3><p class="vr-text">Home could not make your voice from these recordings. Try again.</p></div><span class="btn btn-primary btn-lg" style="align-self:center">Try again</span>', { sentence: false, val: 'Recording', sm: 1 }); },
+      notes: ['<b>Left, 13a: the connection was lost</b> before sending. <b>Right, 13b: the server refused</b> the recordings: the refusal it gives when making the voice fails (<code>enrolment failed</code> in <code>connection/session.rs</code>, from the matcher or the store). The app shows its own plain sentence, not the server’s string. “Too few recordings” is not drawn: the app sends only full sets, so it happens only when a wake word changed meanwhile, see below. Both keep the recordings in memory only while this page is open; Try again sends the same recordings once more, and leaving the page throws them away.',
+        'If the page is left after a failure, the recordings are lost and the person starts again.',
+        '<b>The server works out the wake words at submit time,</b> so a wake word changed meanwhile can make complete recordings too few. The app then waits for the new list the server sends: it records what is missing, or starts again when the list no longer fits. When the connection is lost after sending, Try again sends the same recordings again; they replace the same ones on the server, so sending twice does no harm. The drawn screen does not change.',
+        '<b>Built from:</b> round symbol, plain note, button.'] },
+    { n: 14, name: 'Your voice, recorded',
+      p: function () {
+        return phone('<p class="pghead-s">Your assistants can recognise you on shared devices.</p>' +
+          group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) +
+          group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')) + '<span class="grow-s"></span>');
+      },
+      d: function () {
+        return desktop(group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) +
+          group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')), { val: 'Recorded', sentence: 'Your assistants can recognise you on shared devices.' });
+      },
+      notes: ['<b>The page once a voice is recorded:</b> the state and since when, Record again as a row that goes to screen 16, and the danger group with Delete my voice, which opens the sheet of screen 17. The list column shows Recorded.',
+        '<b>Built from:</b> page head, settings group, row, danger row. <b>Exception:</b> the danger section component (components.md:125-128, danger-section.html) opens in place and asks for a typed word, and says “There is no sheet”. Deleting a voice is one question in a sheet, so only the quiet danger rows are used, not the opening section.'] },
+    { n: 15, name: 'A new wake word to record',
+      p: function () { return phone('<div class="vr-center">' + fig(130, 'idle') + '<span class="chip accent">New wake word</span><h3 class="vr-title">Juno has a new wake word</h3><p class="vr-text">Say “Okay Juno” five times. About 15 seconds. The rest of your voice stays as it is.</p></div>' + BP('Start')); },
+      d: function () { return desktop('<div class="vr-center">' + fig(170, 'idle') + '<span class="chip accent">New wake word</span><h3 class="vr-title">Juno has a new wake word</h3><p class="vr-text">Say “Okay Juno” five times. About 15 seconds. The rest of your voice stays as it is.</p></div>' + mic() + '<span class="btn btn-primary btn-lg" style="align-self:center">Start</span>', { sentence: false, val: 'Recorded' }); },
+      notes: ['<b>Only the new wake word:</b> its five recordings and nothing else, as decided; the recording step then is screen 6 with “Okay Juno”. The page is reached from the card of screen 3’s kind (a card in the assistant’s area) or from the page of screen 14.',
+        '<b>Needs the server:</b> a client cannot send only a part today; the technical design owns that.'] },
+    { n: 16, name: 'Record again',
+      p: function () { return phone('<div class="vr-center">' + fig(120, 'idle') + '<h3 class="vr-title">Record your voice again</h3><p class="vr-text">About 40 seconds. Read five sentences, then say “Hey Juno” five times.</p></div>' + note('Your current voice stays until the new one is saved.', 'shield-check', 'ok') + BP('Start')); },
+      d: function () { return desktop('<div class="vr-center">' + fig(160, 'idle') + '<h3 class="vr-title">Record your voice again</h3><p class="vr-text">About 40 seconds. Read five sentences, then say “Hey Juno” five times.</p></div>' + note('Your current voice stays until the new one is saved.', 'shield-check', 'ok') + mic() + '<span class="btn btn-primary btn-lg" style="align-self:center">Start</span>', { sentence: false, val: 'Recorded' }); },
+      notes: ['<b>The line</b> on the page says the old voice stays until the new one is saved. The steps that follow are screens 5 to 12. If the person stops halfway, the old voice is still there.',
+        '<b>Built from:</b> plain note, button, select.'] },
+    { n: 17, name: 'Delete your voice?',
+      p: function () {
+        return phone('<p class="pghead-s">Your assistants can recognise you on shared devices.</p>' + group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) + group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')),
+          { over: cardSheet('Delete your voice?', 'Juno will no longer recognise you. Your recordings are removed from your home server.', B('Delete', 'btn-lg vr-delete') + B('Keep', 'btn-lg')) });
+      },
+      d: function () {
+        return desktop(group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) + group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')),
+          { val: 'Recorded', sentence: 'Your assistants can recognise you on shared devices.', over: cardSheet('Delete your voice?', 'Juno will no longer recognise you. Your recordings are removed from your home server.', B('Delete', 'btn-lg vr-delete') + B('Keep', 'btn-lg')) });
+      },
+      notes: ['<b>One question in a sheet:</b> a card sheet with the title, one sentence of what follows, Delete filled in the danger colour and Keep. No word is typed. The X closes it as Keep.',
+        '<b>Note for the catalog:</b> a filled danger button exists only inside the open danger section (<code>.danger-open .btn-danger</code>). Here it is drawn with a local style (<code>.vr-delete</code>); whoever builds it needs the filled danger button as a core form, or the sheet’s own rule.',
+        '<b>Built from:</b> sheet (card sheet with its X), button, settings group, danger row.'] },
+    { n: 18, name: 'After deleting',
+      p: function () {
+        return phone('<div class="banner">' + '<span class="grow">Your voice is deleted.</span></div><p class="pghead-s">Record your voice, so that your assistants can recognise you on shared devices.</p>' +
+          group('What it takes', '', setting('About 40 seconds', 'Read five sentences, then say “Hey Juno” five times.') + setting('Stays on your home server', 'Your recording goes nowhere else.')) + '<span class="grow-s"></span>' + BP('Start'));
+      },
+      d: function () {
+        return desktop('<div class="banner"><span class="grow">Your voice is deleted.</span></div>' + group('What it takes', '', setting('About 40 seconds', 'Read five sentences, then say “Hey Juno” five times.') + setting('Stays on your home server', 'Your recording goes nowhere else.')) + micLine() + '<span style="flex:1"></span><span class="btn btn-primary btn-lg" style="align-self:center">Start</span>');
+      },
+      notes: ['<b>Back to screen 1,</b> with one quiet line at the top: the core banner in its neutral form. It goes by itself; nothing needs to be pressed. The card of screen 3 returns to the assistant’s area only where it was not closed with the cross (decision 1758).',
+        '<b>Built from:</b> banner, and everything of screen 1. The confirmation is a banner (settled).'] }
+  ];
+
+  /* ---------- the page ---------- */
+  var out = '';
+  SCREENS.forEach(function (s) {
+    var body = s.two
+      ? '<div class="pair-f two"><div class="sub"><span class="t">13a. The connection was lost</span><div class="pair-f">' + s.p() + s.d() + '</div></div><div class="sub"><span class="t">13b. The server refused</span><div class="pair-f">' + s.p2() + s.d2() + '</div></div></div>'
+      : '<div class="pair-f"><div class="sub"><span class="t">Phone app</span>' + s.p() + '</div><div class="sub"><span class="t">Desktop app</span>' + s.d() + '</div></div>';
+    var notes = s.notes.map(function (t) { return '<div class="note">' + t + '</div>'; }).join('');
+    out += '<figure class="scr" id="s' + s.n + '" data-name="' + s.name + '"><h2><b>' + s.n + '</b> ' + s.name + '</h2>' + body + '<div class="notes">' + notes + '</div></figure>';
+  });
+  out += '<section class="scr" style="display:flex"><h2>Parts that are only on this page</h2><div class="notes"><div class="note q">The <b>steps strip</b> with names (1 Sentences, 2 Wake word), the <b>level meter</b>, the <b>five recording dots</b> and the <b>figure stage with its halo</b> are not in the catalog. The set-up dots are dots without names and belong to the set-up pane, so the strip is its own part. They are drawn here as page-only parts so that the screens can be judged; when they are approved they become components of <code>packages/ui</code>.</div></div></section>';
+  document.getElementById('rows').innerHTML = out;
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    var n = e.getAttribute('data-i');
+    e.outerHTML = '<svg class="' + (e.className ? 'ic ' + e.className : 'ic') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[n] || '') + '</svg>';
+  });
+
+  function setTheme(t) {
+    document.body.classList.remove('light', 'dark'); document.body.classList.add(t);
+    document.querySelectorAll('.frame').forEach(function (f) { f.classList.remove('light', 'dark'); f.classList.add(t); });
+    document.querySelectorAll('.page-tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
+  }
+  document.querySelectorAll('.page-tools button').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.t); }); });
+  var q = /theme=(dark|light)/.exec(location.search); setTheme(q ? q[1] : 'light');
+  var r = /shot=(\d+)/.exec(location.search);
+  if (r) {
+    document.body.classList.add('shot');
+    var f = document.getElementById('s' + r[1]); f.classList.add('pick');
+    var part = /part=([ab])/.exec(location.search);
+    if (part) {
+      var subs = f.querySelectorAll('.pair-f.two > .sub');
+      subs[part[1] === 'a' ? 1 : 0].remove();
+    }
+    if (/title=1/.test(location.search)) f.querySelector('h2').innerHTML = 'Question ' + r[1] + ' of 21: ' + f.dataset.name +
+      (part ? (part[1] === 'a' ? ', the connection was lost' : ', the server refused') : '');
+  }
+</script>
+</body>
+</html>

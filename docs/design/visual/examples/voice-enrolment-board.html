@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice enrolment board: the recording step</title>
+<!--
+  Four clearly different designs of one thing, the recording step of voice
+  enrolment (design package "Design: voice enrolment screens"). The same moment
+  in each: the wake word "Hey Juno", 2 of 5 recorded, the microphone hearing
+  speech. Each is drawn on the phone (a settings page drilled into) and in the
+  desktop launcher (the three-column settings view, Voice group). Nothing here
+  is decided. See ../../technical/voice/speaker-identification.md, ../desktop.md
+  and ../phone.md. Tokens and parts are the approved ones of tokens.css and
+  components.css; the figure is the approved Juno art.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body { margin: 0; background: var(--bg); }
+  body.shot .arr.hide, body.shot .ovt.hide { display: none; }
+  .page { width: 1200px; margin: 0 auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 36px; }
+  .ovh { font: 700 30px/36px var(--font-sans); margin: 0; }
+  .ovp { font: 500 15px/20px var(--font-sans); color: var(--text-2); margin: 4px 0 0; }
+  .arr { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; }
+  .arr h2 { font: 700 26px/32px var(--font-sans); margin: 0; }
+  .arr p.d { font: 500 15px/20px var(--font-sans); color: var(--text-2); margin: 0; max-width: 1100px; }
+  .pair { display: flex; gap: 24px; align-items: flex-start; margin-top: 8px; }
+  .cap { display: block; font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin-bottom: 6px; }
+
+  /* the phone: a settings page drilled into, roomy density */
+  .ph { position: relative; width: 320px; height: 700px; flex: none; border-radius: 34px; overflow: hidden; border: 1px solid var(--line); display: flex; flex-direction: column; }
+  .sb { display: flex; justify-content: space-between; padding: 12px 24px 4px; font: 600 12px/16px var(--font-sans); flex: none; }
+  .tb { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); flex: none; }
+  .tb .t { font: var(--type-heading); flex: 1; text-align: center; padding-right: 62px; }
+  .back { display: inline-flex; align-items: center; gap: var(--s-1); height: 32px; padding: 0 var(--s-3) 0 var(--s-2); border-radius: var(--r-full); background: var(--control); font: var(--type-label); flex: none; white-space: nowrap; }
+  .back b { font-size: 18px; line-height: 1; font-weight: 500; }
+  .pb { flex: 1; min-height: 0; padding: var(--s-2) var(--s-4) var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+
+  /* the desktop: the launcher grown into the three-column settings view */
+  .dk { position: relative; width: 820px; height: 700px; flex: none; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .win { position: absolute; left: 24px; right: 24px; top: 24px; bottom: 24px; display: flex; overflow: hidden; border-radius: var(--r-xl); }
+  .win .nav { width: 150px; flex: none; border-right: 1px solid var(--line); padding: var(--s-3) var(--s-2); display: flex; flex-direction: column; gap: 2px; }
+  .win .nav .item { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-sm); font: var(--type-label); }
+  .win .nav .item.on { background: var(--accent-soft); font-weight: 600; }
+  .win .nav .search { height: 28px; padding: 0 var(--s-2); font: var(--type-label); font-weight: 500; margin-bottom: var(--s-2); gap: var(--s-2); }
+  .win .lcol { width: 170px; flex: none; border-right: 1px solid var(--line); padding: var(--s-3) var(--s-2); }
+  .win .lcol .hd { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); padding: 0 var(--s-2) var(--s-2); }
+  .win .lcol .row { min-height: 40px; }
+  .win .lcol .row .val { font: var(--type-caption); color: var(--text-2); }
+  .win .pg { flex: 1; min-width: 0; padding: var(--s-4) var(--s-5); display: flex; flex-direction: column; gap: var(--s-3); }
+  .pg .path { font: var(--type-caption); color: var(--text-2); }
+  .pg .ttl { font: var(--type-title); }
+  .pg .sub2 { font: var(--type-label); color: var(--text-2); }
+  .pg .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+
+  /* parts of this board only */
+  .steps { display: flex; gap: var(--s-2); align-items: center; font: var(--type-caption); color: var(--text-2); letter-spacing: .03em; }
+  .steps span { display: inline-flex; align-items: center; gap: 6px; }
+  .steps .on { color: var(--accent); font-weight: 700; }
+  .steps .done { color: var(--success); }
+  .steps i { width: 18px; height: 1px; background: var(--line); display: block; }
+  .meter { display: flex; align-items: center; justify-content: center; gap: 3px; height: 56px; }
+  .meter i { display: block; width: 4px; border-radius: 3px; background: var(--accent); }
+  .meter.sm { height: 28px; gap: 2px; } .meter.sm i { width: 3px; }
+  .meter.mini { height: 20px; gap: 2px; } .meter.mini i { width: 3px; }
+  .dots { display: flex; gap: var(--s-3); justify-content: center; align-items: center; }
+  .dots i { display: block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text-3); }
+  .dots i.d { background: var(--accent); border-color: var(--accent); }
+  .dots i.a { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background: var(--accent-soft); }
+  .cnt { font: var(--type-label); color: var(--text-2); text-align: center; }
+  .centre { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-4); text-align: center; }
+  .centre.fill { justify-content: space-evenly; }
+  .micline { display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
+  .field span { white-space: nowrap; }
+  .dk .micline .t-label { display: none; }
+  .acts { display: flex; gap: var(--s-2); }
+  .acts .btn { flex: 1; }
+  .st { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 2px solid var(--text-3); }
+  .st svg { width: 12px; height: 12px; }
+  .st.ok { background: var(--success); border-color: var(--success); color: #fff; }
+  .st.now { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .rc { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--control); border: 1px solid var(--line); color: var(--text); }
+  .rc svg { width: 15px; height: 15px; }
+  .rc.live { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .rc.off { color: var(--text-3); }
+  .grp { display: flex; align-items: center; justify-content: space-between; font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); padding: var(--s-1) var(--s-1) 0; }
+  .tk { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-3); min-height: 34px; }
+  .tk + .tk { border-top: 1px solid var(--line); }
+  .tk .grow { flex: 1; min-width: 0; font: var(--type-label); }
+  .tk:not(.s) .grow { white-space: nowrap; }
+  .dk .tk { gap: var(--s-2); padding: 0 var(--s-2); }
+  .dk .two > .surface:first-child { flex: 1; }
+  .dk .two > .surface:last-child { flex: 1; }
+  .dk .tk .lv { gap: var(--s-1); }
+  .dk .micline .acts .btn { flex: none; }
+  .dk .ln { font-size: 15px; line-height: 20px; padding: 3px var(--s-3); }
+  .dk .ln.sen { font-size: 14px; line-height: 19px; }
+  .dk .card { gap: 0; }
+  .tk.now { background: var(--accent-soft); border-radius: var(--r-sm); border-top-color: transparent; }
+  .tk.now + .tk { border-top-color: transparent; }
+  .tk .lv { display: flex; align-items: center; gap: var(--s-2); }
+  .tk.s { min-height: 44px; padding-block: 5px; }
+  .tk.s .grow { line-height: 17px; }
+  .prog { height: 6px; border-radius: var(--r-full); background: var(--control-hover); overflow: hidden; }
+  .prog b { display: block; height: 100%; width: 20%; background: var(--accent); border-radius: var(--r-full); }
+  .two { display: flex; gap: var(--s-3); flex: 1; min-height: 0; }
+  .two > .surface { flex: 1; min-width: 0; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
+
+  /* C: the assistant */
+  .stagebox { position: relative; display: grid; place-items: center; }
+  .stagebox .halo { position: absolute; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; }
+  .stagebox .halo.h2 { opacity: .22; }
+  .stagebox img { position: relative; display: block; height: auto; }
+  .capt { max-width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--glass-solid); border: 1px solid var(--line); box-shadow: var(--shadow-1); text-align: center; }
+  .capt .big { font: 700 27px/32px var(--font-sans); letter-spacing: -.01em; }
+  .capt .lab { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 2px; }
+  .react { font: var(--type-label); color: var(--text-2); text-align: center; }
+
+  /* D: the reading card */
+  .card { flex: 1; min-height: 0; padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .card .sec { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); padding: var(--s-2) 0 var(--s-1); }
+  .card .sec:first-child { padding-top: 0; }
+  .ln { display: flex; gap: var(--s-3); align-items: baseline; padding: 5px var(--s-3); border-radius: var(--r-sm); font: 500 17px/23px var(--font-sans); letter-spacing: -.005em; position: relative; }
+  .ln .n { font: var(--type-caption); width: 14px; flex: none; text-align: right; color: var(--text-3); }
+  .ln.done { color: var(--text-3); }
+  .ln.done .n { color: var(--success); }
+  .ln.lit { background: var(--accent-soft); font-weight: 700; color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+  .ln.lit .n { color: var(--accent); }
+  .ln.sen { font-size: 16px; line-height: 22px; }
+  .dock { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); flex: none; }
+  .dock .meter { flex: 1; }
+  .phs .ln { font-size: 16px; line-height: 21px; padding: 3px var(--s-3); }
+  .phs .ln.sen { font-size: 14px; line-height: 19px; }
+</style>
+</head>
+<body class="va light accent-tide">
+<div class="page" id="page"></div>
+<script>
+  var SVG = {
+    check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>',
+    mic: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>',
+    stop: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>',
+    redo: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3"/></svg>'
+  };
+  var H = [10, 18, 30, 44, 36, 22, 40, 52, 34, 20, 28, 46, 38, 24, 14, 32, 48, 40, 26, 18, 34, 44, 30, 16, 12, 24, 38, 28, 18, 10];
+  function meter(cls, n) {
+    var h = '<span class="meter ' + (cls || '') + '">';
+    var max = cls === 'mini' ? 18 : cls === 'sm' ? 26 : 54;
+    for (var i = 0; i < n; i++) h += '<i style="height:' + Math.max(3, Math.round(H[i % H.length] / 54 * max)) + 'px"></i>';
+    return h + '</span>';
+  }
+  function dots(done, total) {
+    var h = '<span class="dots">';
+    for (var i = 0; i < total; i++) h += '<i class="' + (i < done ? 'd' : i === done ? 'a' : '') + '"></i>';
+    return h + '</span>';
+  }
+  var HEARING = '<span class="chip success"><span class="dot"></span>Hearing you</span>';
+  var MICSEL = '<div class="field" style="flex:1"><span class="ico"></span><span style="flex:1">Built-in microphone</span><span class="t-2">▾</span></div>';
+  function steps() {
+    return '<div class="steps"><span class="on">1 Wake words</span><i></i><span>2 Sentences</span><i></i><span>3 Send</span></div>';
+  }
+
+  /* frames */
+  function phone(inner, cls) {
+    return '<div class="ph backdrop ' + (cls || '') + '"><div class="sb"><span>09:41</span><span>●●● ▮</span></div>' +
+      '<div class="tb"><span class="back"><b>‹</b>Voice</span><span class="t">Your voice</span></div>' +
+      '<div class="pb">' + inner + '</div></div>';
+  }
+  function desktop(page) {
+    var nav = ['Look', 'General', 'Voice', 'Account', 'Sound'];
+    var n = '<div class="nav"><div class="search surface"><span class="ico"></span><span class="t-2">Search</span></div>';
+    nav.forEach(function (x) { n += '<div class="item' + (x === 'Voice' ? ' on' : '') + '"><span class="ico"></span>' + x + '</div>'; });
+    n += '</div>';
+    var l = '<div class="lcol"><div class="hd">Voice</div>' +
+      '<div class="row"><span class="grow">Listening<span class="sub">Off</span></span></div>' +
+      '<div class="row is-selected"><span class="grow">Your voice<span class="sub">Recording</span></span></div></div>';
+    return '<div class="dk wallpaper compact"><div class="win glass-thick">' + n + l +
+      '<div class="pg"><div><div class="path">Settings › Voice › <b>Your voice</b></div><div class="ttl">Your voice</div></div>' + page + '</div></div></div>';
+  }
+  function pair(p, d) {
+    return '<div class="pair"><div><span class="cap">Phone app</span>' + p + '</div><div><span class="cap">Desktop app, in the launcher</span>' + d + '</div></div>';
+  }
+
+  /* A. One at a time */
+  function A() {
+    var inner = function (big) {
+      return '<div class="body" style="flex:1;display:flex;flex-direction:column;gap:var(--s-3)">' + steps() +
+        '<div class="centre fill">' +
+        '<div><span class="chip accent">Wake word for Juno</span></div>' +
+        '<div><div class="t-display" style="font-size:' + (big ? 38 : 36) + 'px;line-height:44px;font-weight:700;letter-spacing:-.02em">“Hey Juno”</div><div class="t-label t-2" style="margin-top:var(--s-2)">Say it the way you would call Juno.</div></div>' +
+        '<div style="width:100%">' + meter('', 28) + '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:var(--s-2)">' + dots(2, 5) + '<div class="cnt">3 of 5 · ' + HEARING.replace('chip success', 'chip success') + '</div></div>' +
+        '</div>' +
+        '<div class="acts"><span class="btn">Redo last</span><span class="btn btn-quiet">Cancel</span></div>' +
+        '<div class="t-caption" style="text-align:center;text-transform:none;letter-spacing:0;color:var(--text-2)">Nothing is sent until you have recorded everything.</div></div>';
+    };
+    return pair(phone(inner(false)), desktop('<div class="body">' + inner(true).replace(/style="flex:1;display:flex/, 'style="flex:1;display:flex') + '<div class="micline"><span class="t-label t-2">Microphone</span>' + MICSEL.replace('flex:1', 'flex:0 0 220px') + '</div></div>'));
+  }
+
+  /* B. One page */
+  function takeRows(n, withLevel) {
+    var h = '';
+    for (var i = 0; i < 5; i++) {
+      var st = i < 2 ? 'ok' : i === 2 ? 'now' : '';
+      var cls = 'tk' + (i === 2 ? ' now' : '');
+      var ic = '<span class="st ' + st + '">' + (i < 2 ? SVG.check : i === 2 ? SVG.mic : '') + '</span>';
+      var ctl = i < 2 ? '<span class="rc" title="Record again">' + SVG.redo + '</span>' :
+        i === 2 ? '<span class="lv">' + meter('mini', 8) + '<span class="rc live">' + SVG.stop + '</span></span>' :
+          '<span class="rc off">' + SVG.mic + '</span>';
+      h += '<div class="' + cls + '">' + ic + '<span class="grow">' + ('Take ' + (i + 1)) + '</span>' + ctl + '</div>';
+    }
+    return h;
+  }
+  var SENT = ['The birch canoe slid on the smooth planks.', 'Glue the sheet to the dark blue background.', 'It’s easy to tell the depth of a well.', 'These days a chicken leg is a rare dish.', 'Rice is often served in round bowls.'];
+  function sentRows() {
+    return SENT.map(function (s, i) {
+      return '<div class="tk s"><span class="st"></span><span class="grow">' + s + '</span><span class="rc off">' + SVG.mic + '</span></div>';
+    }).join('');
+  }
+  function B() {
+    var phoneIn = '<div class="t-label t-2" style="display:flex;justify-content:space-between"><span><b style="color:var(--text)">2 of 10</b> recorded</span><span>Nothing sent yet</span></div><div class="prog"><b></b></div>' +
+      '<div class="grp"><span>Say “Hey Juno” · Juno</span><span>2 / 5</span></div><div class="surface" style="padding:var(--s-1)">' + takeRows() + '</div>' +
+      '<div class="grp"><span>Read the sentences</span><span>0 / 5</span></div><div class="surface" style="padding:var(--s-1)">' + sentRows() + '</div>' +
+      '<span class="btn btn-primary is-disabled" style="height:var(--control-h-lg);margin-top:auto">Send · 8 left to record</span>';
+    var dkIn = '<div class="body"><div class="t-label t-2" style="display:flex;justify-content:space-between"><span><b style="color:var(--text)">2 of 10</b> recorded · nothing is sent until the end</span><span>' + HEARING + '</span></div><div class="prog"><b></b></div>' +
+      '<div class="two"><div class="surface"><div class="grp"><span>Say “Hey Juno”</span><span>2 / 5</span></div>' + takeRows() + '</div>' +
+      '<div class="surface"><div class="grp"><span>Read the sentences</span><span>0 / 5</span></div>' + sentRows() + '</div></div>' +
+      '<div class="micline" style="justify-content:space-between"><span class="micline"><span class="t-label t-2">Microphone</span>' + MICSEL.replace('flex:1', 'flex:0 0 210px') + '</span><span class="btn btn-primary is-disabled">Send · 8 left</span></div></div>';
+    return pair(phone(phoneIn, 'pbtight'), desktop(dkIn));
+  }
+
+  /* C. With the assistant */
+  function stage(size, caption, extra) {
+    var s = size;
+    return '<div class="stagebox" style="width:' + (s + 60) + 'px;height:' + (s * .9 + 50) + 'px"><span class="halo h2" style="width:' + (s + 56) + 'px;height:' + (s + 56) + 'px"></span><span class="halo" style="width:' + (s + 24) + 'px;height:' + (s + 24) + 'px"></span>' +
+      '<img src="../components/screens/figure/butterfly-listening.webp" alt="Juno, listening" style="width:' + s + 'px"></div>';
+  }
+  function C() {
+    var cap = '<div class="capt"><span class="lab">Juno is listening · 3 of 5</span><div class="big">“Hey Juno”</div></div>';
+    var phoneIn = steps() + '<div class="centre fill">' + stage(210) + cap +
+      '<div style="display:flex;flex-direction:column;gap:var(--s-2);width:100%">' + meter('sm', 26) + '<div class="react">Juno leans in when you speak</div></div>' + dots(2, 5) + '</div>' +
+      '<div class="acts"><span class="btn">Redo last</span><span class="btn btn-quiet">Cancel</span></div>';
+    var dkIn = '<div class="body">' + steps() + '<div class="centre fill">' + stage(190) + cap +
+      '<div style="width:60%">' + meter('sm', 30) + '</div>' + dots(2, 5) + '</div>' +
+      '<div class="micline" style="justify-content:space-between"><span class="micline"><span class="t-label t-2">Microphone</span>' + MICSEL.replace('flex:1', 'flex:0 0 210px') + '</span><span class="acts"><span class="btn">Redo last</span><span class="btn btn-quiet">Cancel</span></span></div></div>';
+    return pair(phone(phoneIn), desktop(dkIn));
+  }
+
+  /* D. Read along */
+  function lines(phoneMode) {
+    var h = '<div class="sec">Say the wake word 5 times</div>';
+    for (var i = 0; i < 5; i++) {
+      h += '<div class="ln' + (i < 2 ? ' done' : i === 2 ? ' lit' : '') + '"><span class="n">' + (i < 2 ? SVG.check.replace('<svg', '<svg style="width:12px;height:12px"') : i + 1) + '</span>“Hey Juno”</div>';
+    }
+    h += '<div class="sec">Then read these sentences</div>';
+    SENT.forEach(function (s, i) { h += '<div class="ln sen"><span class="n">' + (i + 1) + '</span>' + s + '</div>'; });
+    return h;
+  }
+  function D() {
+    var dock = '<div class="dock surface"><span class="rc live">' + SVG.stop + '</span>' + meter('sm', 22) + '<span class="cnt" style="white-space:nowrap"><b>3</b> of 10</span></div>';
+    var phoneIn = '<div class="card surface">' + lines(true) + '</div>' + dock;
+    var dkIn = '<div class="body"><div class="card surface" style="padding:var(--s-4) var(--s-6)">' + lines(false) + '</div>' + dock +
+      '<div class="micline" style="justify-content:space-between"><span class="micline"><span class="t-label t-2">Microphone</span>' + MICSEL.replace('flex:1', 'flex:0 0 210px') + '</span><span class="acts"><span class="btn">Redo last</span><span class="btn btn-quiet">Cancel</span></span></div></div>';
+    return pair(phone(phoneIn, 'phs'), desktop(dkIn));
+  }
+
+  var DEF = [
+    ['A. One at a time', 'One large phrase in the middle with the live sound level and five dots of progress. Calm and hard to get wrong, but it hides the rest of the task and the 10 steps are only seen as they come.', A, 'v-a'],
+    ['B. One page', 'Every wake word and sentence is a row with its own state and its own record control. A person sees everything and may redo any one, but it looks like a form, not a moment of speaking.', B, 'v-b'],
+    ['C. With the assistant', 'The assistant’s figure is on the screen, listens and reacts to the voice; the phrase is its caption. The warmest, and it shows who the wake word is for, but it needs the most room and is the least efficient.', C, 'v-c'],
+    ['D. Read along', 'All the text on one page like a reading card: the line being read is lit and the finished lines dim. A person reads ahead without a decision; the page is dense and the lines are not individually redoable.', D, 'v-d']
+  ];
+  var out = '<div class="ovt" id="ovt"><h1 class="ovh">Question 1: which recording step?</h1><p class="ovp">The same moment in each: wake word “Hey Juno”, 2 of 5 recorded, the microphone hearing speech. Phone app and desktop launcher.</p></div>';
+  DEF.forEach(function (d) {
+    out += '<div class="arr" id="' + d[3] + '"><h2>' + d[0] + '</h2><p class="d">' + d[1] + '</p>' + d[2]() + '</div>';
+  });
+  document.getElementById('page').innerHTML = out;
+</script>
+</body>
+</html>

@@ -37,7 +37,9 @@ shows in the welcome and in the list of servers an app finds.
 ## The five steps of setting up a device
 
 Every client sets up a new device with the same five panes, as the
-first-run setup of the server does, in the density of that device. See
+first-run setup of the server does, in the density of that device. A
+sixth pane follows on a person's own phone or computer, for recording
+their voice, which can be skipped. See
 [the admin panel](../../visual/admin-panel.md).
 
 1. **A welcome,** where the language is chosen. A household tablet's
@@ -49,6 +51,11 @@ first-run setup of the server does, in the density of that device. See
    an invite code.
 5. **The last pane:** the device's name, its room and, except on the
    desktop, the microphone.
+
+**The sixth pane,** only on a person's own phone or computer, is where
+they record their voice or choose "Not now". It is left out when the
+server already has their voice. It is not on a household device. See
+[voice enrolment](../../visual/voice-enrolment.md#where-it-is).
 
 - **A pairing code is six digits,** lasts 10 minutes, and five wrong
   tries cancel it. An invite code uses the same six boxes.

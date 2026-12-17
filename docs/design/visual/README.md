@@ -230,6 +230,7 @@ everywhere is written in the file of its subject, such as
 | [talking-screens.md](talking-screens.md) | The assistant, call and chat screens at every width | Started |
 | [admin-panel.md](admin-panel.md) | The admin panel | Started |
 | [voice-page.md](voice-page.md) | The voice page | Started |
+| [voice-enrolment.md](voice-enrolment.md) | The screens where a person records or deletes their voice | Started |
 | [mockups/](mockups/README.md) | The low-fidelity mockups of each client | Agreed |
 | [examples/](examples/) | The boards, to open in a browser. See the list below | |
 

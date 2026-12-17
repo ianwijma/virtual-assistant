@@ -424,6 +424,7 @@ detail.
 [visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md
+[visual voice enrolment]: design/visual/voice-enrolment.md
 [talking screens]: design/visual/talking-screens.md
 [harness]: design/technical/harness/README.md
 [harness core]: design/technical/harness/core.md

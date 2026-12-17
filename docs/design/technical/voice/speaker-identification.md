@@ -23,6 +23,19 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   [wake word](wake-word.md) and [what was measured](#what-was-measured). They can do it on any of their
   devices that has a microphone: the phone app or the desktop client,
   and later a voice page.
+- **The recordings are made in this order** (decisions 1748 and 1744):
+  the sentences first, then the wake words, one assistant after the
+  other. A wake word that is added later is recorded alone, with its five
+  recordings. The server adds them to the kept recordings and makes the
+  voiceprint again from all of them.
+- **The old voice stays until the new one is saved** (decision 1750). A
+  person who records again keeps the voice they have until the server
+  has saved the new one.
+- **The server tells a person's own apps the state of their voice**
+  (decision 1754): what is recorded for the voice, and what is still to
+  record. The apps use it for the page "Your voice", the first set-up
+  step and the card in the assistant's area. See
+  [the state message](#the-state-message).
 - **Voice data stays on the server.** The recordings and the voiceprint
   made from them are kept there and never leave it. They are stored as
   blobs in database tables, so that one file holds everything to back up
@@ -261,7 +274,22 @@ Assumed, needing a build to confirm:
   and holds its audio frames as JSON, like `speech.voice_tested`.
 - The server answers `enrolment.done`, or `enrolment.refused` with a
   short reason.
+- `enrolment.submit` may also carry only the recordings of a wake word
+  that was added later. The server adds them to the kept recordings and
+  makes the voiceprint again from all. The old voice stays until the new
+  one is saved.
+- **Sending the same recordings twice does no harm.** The recordings of a
+  wake word or a sentence replace the kept ones of the same, and are
+  never added beside them. An app that lost the answer can send again.
+- **The last thing the person did counts.** When they press Try again
+  after their voice was deleted or recorded on another device, the
+  recordings sent again are saved.
+- **A wake word that changes while a voice is being saved does not stop
+  the saving.** The server then sends the state message, and the app asks
+  for the new wake word alone.
 - `enrolment.delete` removes the person's voiceprint and recordings.
+- A new message from the server tells the person's own apps the state
+  of their voice. See [the state message](#the-state-message).
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
@@ -270,7 +298,33 @@ Assumed, needing a build to confirm:
   package "Design: voice enrolment screens" of stage 4, and then built
   in the package "Voice enrolment screens" of stage 5, for the desktop
   app and the phone app (decision 1628). See
+  [the screens](../../visual/voice-enrolment.md) and
   [the work packages](../../../implementation-packages.md).
+
+## The state message
+
+The building thread names the message. It is built in the package "Voice
+enrolment: what is recorded".
+
+- **It lists all that is recorded for a voice, in order:** first the
+  sentences, each with its stable number and its text, then for each
+  assistant the person uses its wake word phrases, with which assistant
+  each phrase is. The list is complete also when nothing is left to
+  record, so that "Record again" has a list to work from and the app can
+  show the right figure.
+- **The assistants a person uses are those on all their own devices and
+  on the household's shared devices** (decision 1760), whichever device
+  they record on. Recording once is then enough for every device.
+- **For each of them it says how many recordings are kept,** and which of
+  them are still to record.
+- **It says since when the voice is recorded,** when it is.
+- **The server sends it when the person's app connects,** and again after
+  a submit, a delete and a change of the wake words or of the assistants
+  of the person.
+- **The message and the check of `enrolment.submit` use the same list,**
+  worked out in one place, so they never disagree. After a submit that is
+  refused for too few recordings the server sends the message again, and
+  the app waits for it before it goes on.
 
 ## Settings
 
