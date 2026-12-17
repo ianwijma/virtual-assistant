@@ -46,6 +46,13 @@ which screen it opens on, in the settings of the app on that device.
   area, a single list such as Shopping, and later a screen of a module.
   The four are set per device, on that device. See
   [settings](../server/settings.md).
+- **The All sheet on the phone has a tile "Admin panel".** It is the quick
+  link described under [Settings](#settings), and opens the panel in the
+  phone's browser. It is a link and not an area, so it cannot be one of
+  the four on the bar.
+- **Back, the button or the gesture, goes out step by step.** It first
+  closes what is open: the All sheet, then the settings. Then it goes to
+  the screen the app opens on, and from there it leaves the app.
 - **The Overview is Notifications, at every width.** It has the same
   three sections as on every device, with the assistant's card on top and
   no greeting. On a household tablet it has no Settled section; see
@@ -176,8 +183,8 @@ drawn is not yet looked into.
 
 The app has a settings screen for this device, with the Save bar and a
 section for dangerous actions such as a reset. At first, a person's own
-settings live in the [admin panel](web-admin.md). The app has a quick link
-that opens it already signed in, using the app's own sign-in. The link is
+settings live in the [admin panel](web-admin.md). The app has a quick
+link, in the All sheet, that opens it already signed in, using the app's own sign-in. The link is
 used once and is valid for 2 minutes; the browser then registers as a
 personal device. See [the admin panel](web-admin.md#the-admin-backend). A household
 device announces itself or uses an admin's invite, and waits for an
@@ -204,13 +211,6 @@ dependency under the GPL that lacks such a permission. See
 
 ## Open questions
 
-- What does back (the button or the gesture) do in the phone app?
-  Suggested answer: it closes what is open (the All sheet, then the
-  settings), then goes to the screen the app opens on, and then leaves
-  the app.
-- Where in the phone app is the quick link that opens the admin panel?
-  Suggested answer: at the top of the settings, in a group "This phone",
-  together with the screen the app opens on.
 - Which component is the assistant's card on top of the Overview? The
   phone design and the components page show it, but no component is
   named for it. The screens package draws it with a notification row for
