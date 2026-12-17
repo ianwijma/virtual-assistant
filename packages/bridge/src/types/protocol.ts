@@ -851,6 +851,12 @@ timer_id: TimerId,
  */
 due_at: Timestamp, };
 
+export type ListRef = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
 export type Arrival = "silent" | "sound" | "spoken";
 
 export type ForwardOrigin = { 
@@ -984,7 +990,12 @@ has_login_code?: boolean,
  * The view of the call an approval waits for, when its tool has no
  * read-back of its own. Without it the title says what is asked.
  */
-approval_view?: ApprovalView, };
+approval_view?: ApprovalView, 
+/**
+ * The list it opens, when a list was sent to the device. Opening the
+ * notification opens the list.
+ */
+list_ref?: ListRef, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -1259,6 +1270,22 @@ export type GlanceBarsChanged = {
  * At most three, in the order the tablet shows them.
  */
 bars: Array<GlanceBar>, };
+
+export type PinnedKind = "area" | "list" | "module_screen";
+
+export type PinnedArea = { 
+/**
+ * The place, from 1 to 4.
+ */
+pin_position: number, 
+/**
+ * What the entry points at.
+ */
+pinned_kind: PinnedKind, 
+/**
+ * Which one: an area name, a list id or a module screen name.
+ */
+pinned_key: string, };
 
 export type Ping = Record<string, never>;
 
@@ -2349,7 +2376,111 @@ list_id: ListId,
 /**
  * `checklist` or `note`.
  */
-list_kind: string, };
+list_kind: string, 
+/**
+ * For an edit of a list the device made itself and has not yet seen from the
+ * server: the change id of its last change to the list. The server accepts such
+ * an edit (based on `Version(0)`) only when that change is the latest on the list.
+ */
+based_on_change?: ChangeId, };
+
+export type ListRenamed = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its new name.
+ */
+list_name: string, 
+/**
+ * As for `list.kind_changed`.
+ */
+based_on_change?: ChangeId, };
+
+export type ListDeleted = { 
+/**
+ * The list that is deleted.
+ */
+list_id: ListId, 
+/**
+ * As for `list.kind_changed`.
+ */
+based_on_change?: ChangeId, };
+
+export type ListItemRemoved = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item that is removed.
+ */
+item_id: string, 
+/**
+ * For a remove of an item the device added itself and has not yet seen from the
+ * server: the change id of its last change to the item. The server accepts it
+ * (based on `Version(0)`) only when that change is the latest on the item.
+ */
+based_on_change?: ChangeId, };
+
+export type ListMovedOut = { 
+/**
+ * The list that moves. It keeps its id.
+ */
+list_id: ListId, 
+/**
+ * The log it goes to: the household's, or the log of the person who makes it private.
+ */
+to_log: LogId, };
+
+export type MovedListItem = { 
+/**
+ * The item's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, 
+/**
+ * The item is ticked.
+ */
+ticked: boolean, 
+/**
+ * Who added it, when known.
+ */
+added_by?: PersonId, 
+/**
+ * When it was added.
+ */
+added_at: Timestamp, };
+
+export type ListMovedIn = { 
+/**
+ * The list. The id it had before.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * Who made the list, when known.
+ */
+created_by?: PersonId, 
+/**
+ * When the list was made.
+ */
+created_at: Timestamp, 
+/**
+ * Its items, in order.
+ */
+items: Array<MovedListItem>, };
 
 export type HouseholdListsRead = Record<string, never>;
 
@@ -2393,6 +2524,12 @@ list_kind: string,
  */
 owner?: PersonId, 
 /**
+ * The person signed in may make this list private: it is a household list they
+ * made, and not the household's first "Shopping" list. Only a device's own
+ * copy fills it; the admin read leaves it false.
+ */
+may_make_private: boolean, 
+/**
  * The lines, in the order they were added.
  */
 lines: Array<HouseholdListLine>, };
@@ -2402,6 +2539,28 @@ export type HouseholdLists = {
  * The lists.
  */
 lists: Array<HouseholdList>, };
+
+export type ListsSendTargetsRead = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
+export type ListsSendTargets = { 
+/**
+ * The devices.
+ */
+devices: Array<ClipboardSendTarget>, };
+
+export type ListsSend = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The device it is sent to.
+ */
+device_id: DeviceId, };
 
 export type ClipboardItemId = string;
 
@@ -2833,7 +2992,14 @@ due_at: Timestamp,
  * The timer's next occurrence after this one, as the server reckons it with
  * the household's calendar. Absent when it will not ring again.
  */
-next_due_at?: Timestamp, };
+next_due_at?: Timestamp, 
+/**
+ * True when a person stopped the occurrence, from any device or client.
+ * False for the server's own stop that follows a device's ring report. A
+ * device that holds its own copy ends its ring and snooze of the
+ * occurrence only on a person's stop.
+ */
+stopped_by_person: boolean, };
 
 export type TimerRangOnDevice = { 
 /**
@@ -2852,6 +3018,24 @@ device: DeviceId,
  * When it rang.
  */
 rang_at: Timestamp, };
+
+export type TimerSnoozedOnDevice = { 
+/**
+ * The timer that was snoozed.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that was snoozed: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The device that snoozed it.
+ */
+device: DeviceId, 
+/**
+ * When it rings again.
+ */
+snoozed_until: Timestamp, };
 
 export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device", 
 /**
@@ -2891,7 +3075,11 @@ next_due_at?: Timestamp,
 /**
  * The time left of a paused timer after the edit.
  */
-remaining_ms?: number, };
+remaining_ms?: number, 
+/**
+ * Whether an alarm is switched on. An alarm that is off rings nowhere.
+ */
+switched_on?: boolean, };
 
 export type TimerPaused = { 
 /**
@@ -2955,7 +3143,22 @@ state: TimerState,
 /**
  * The time left of a paused timer, in milliseconds.
  */
-remaining_ms?: number, };
+remaining_ms?: number, 
+/**
+ * The occurrence that rings on this device now, by the time it was due.
+ * Only the device's own copy fills it: Stop and Snooze name it.
+ */
+rang_due_at?: Timestamp, 
+/**
+ * When a snoozed occurrence rings again. Only the device's own copy
+ * fills it.
+ */
+snoozed_until?: Timestamp, 
+/**
+ * Whether an alarm is switched on. False: it rings nowhere and shows as
+ * "Off". Every other timer is on.
+ */
+switched_on: boolean, };
 
 export type HouseholdTimers = { 
 /**
@@ -3379,6 +3582,234 @@ export type DeviceLists = {
 lists: Array<HouseholdList>, };
 
 export type DeviceListsChanged = Record<string, never>;
+
+export type DeviceListCreate = { 
+/**
+ * The name of the new list.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * The list is private to the person the device is signed in as.
+ */
+private: boolean, };
+
+export type DeviceListRename = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its new name.
+ */
+list_name: string, };
+
+export type DeviceListKindChange = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type DeviceListDelete = { 
+/**
+ * The list that is deleted.
+ */
+list_id: ListId, };
+
+export type DeviceListItemAdd = { 
+/**
+ * The list the item is added to.
+ */
+list_id: ListId, 
+/**
+ * The text.
+ */
+item_text: string, };
+
+export type DeviceListItemChange = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item.
+ */
+item_id: string, 
+/**
+ * The new tick, when it changes.
+ */
+ticked?: boolean, 
+/**
+ * The new text, when it changes.
+ */
+item_text?: string, };
+
+export type DeviceListItemRemove = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item that is removed.
+ */
+item_id: string, };
+
+export type DeviceListMakePrivate = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
+export type DeviceListShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
+export type DeviceListSaved = { 
+/**
+ * The write was saved.
+ */
+saved: boolean, 
+/**
+ * The list the write was about. For a new list: its id.
+ */
+list_id: ListId, 
+/**
+ * For an added item: the id of the new item.
+ */
+item_id?: string, };
+
+export type DeviceTimerSet = { 
+/**
+ * What kind it is.
+ */
+timer_kind: TimerKind, 
+/**
+ * What it is called. May be empty.
+ */
+label: string, 
+/**
+ * How long a timer counts down, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days: Array<Weekday>, 
+/**
+ * The device it rings on. Absent: this device.
+ */
+ring_on?: DeviceId, 
+/**
+ * The time of a one-off reminder on a chosen day.
+ */
+due_at?: Timestamp, };
+
+export type DeviceTimerPause = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerResume = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerExtend = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The time to add, in milliseconds.
+ */
+added_ms: number, };
+
+export type DeviceTimerCancel = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerRestart = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerChange = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The new label, when it changes.
+ */
+label?: string, 
+/**
+ * The new length of a timer, in milliseconds, when it changes.
+ */
+duration_ms?: number, 
+/**
+ * The new local time of an alarm or reminder, when it changes.
+ */
+minute_of_day?: number, 
+/**
+ * The new repeat days, when they change. Empty: it does not repeat.
+ */
+repeat_days?: Array<Weekday>, 
+/**
+ * The new device it rings on, when it changes.
+ */
+ring_on?: DeviceId, 
+/**
+ * Switch an alarm on or off, when it changes.
+ */
+switched_on?: boolean, };
+
+export type DeviceTimerStop = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that is stopped: the time it was due.
+ */
+due_at: Timestamp, };
+
+export type DeviceTimerSnooze = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that is snoozed: the time it was due.
+ */
+due_at: Timestamp, };
+
+export type DeviceTimerSaved = { 
+/**
+ * The write was saved.
+ */
+saved: boolean, 
+/**
+ * The timer the write was about. For a new timer: its id.
+ */
+timer_id: TimerId, };
 
 export type DeviceLayoutRead = { 
 /**
@@ -4135,6 +4566,9 @@ export type Messages = {
   "admin_link.created": AdminLinkCreated,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
+  "lists.send_targets_read": ListsSendTargetsRead,
+  "lists.send_targets": ListsSendTargets,
+  "lists.send": ListsSend,
   "clipboard.search": ClipboardSearch,
   "clipboard.search_result": ClipboardSearchResult,
   "clipboard.retention_read": ClipboardRetentionRead,
@@ -4193,6 +4627,26 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.list_create": DeviceListCreate,
+  "device_copy.list_rename": DeviceListRename,
+  "device_copy.list_kind_change": DeviceListKindChange,
+  "device_copy.list_delete": DeviceListDelete,
+  "device_copy.list_item_add": DeviceListItemAdd,
+  "device_copy.list_item_change": DeviceListItemChange,
+  "device_copy.list_item_remove": DeviceListItemRemove,
+  "device_copy.list_make_private": DeviceListMakePrivate,
+  "device_copy.list_share": DeviceListShare,
+  "device_copy.list_saved": DeviceListSaved,
+  "device_copy.timer_set": DeviceTimerSet,
+  "device_copy.timer_pause": DeviceTimerPause,
+  "device_copy.timer_resume": DeviceTimerResume,
+  "device_copy.timer_extend": DeviceTimerExtend,
+  "device_copy.timer_cancel": DeviceTimerCancel,
+  "device_copy.timer_restart": DeviceTimerRestart,
+  "device_copy.timer_change": DeviceTimerChange,
+  "device_copy.timer_stop": DeviceTimerStop,
+  "device_copy.timer_snooze": DeviceTimerSnooze,
+  "device_copy.timer_saved": DeviceTimerSaved,
   "device_copy.layout_read": DeviceLayoutRead,
   "device_copy.layout": DeviceLayout,
   "device_copy.layouts_changed": DeviceLayoutsChanged,

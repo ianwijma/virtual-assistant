@@ -76,7 +76,9 @@ use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use crate::device_clipboard;
+use crate::device_list_writes;
 use crate::device_lists;
+use crate::device_timer_writes;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 
@@ -735,6 +737,14 @@ impl DeviceCopy {
         }
     }
 
+    /// The person this device is signed in as: the one the server told, else
+    /// the one kept from the last sign-in, which is known offline after a restart.
+    fn person_now(&self) -> Option<PersonId> {
+        lock(&self.own_person)
+            .clone()
+            .or_else(|| self.store.signed_in_person().ok().flatten())
+    }
+
     fn timers(&self) -> Result<DeviceTimers, PortError> {
         Ok(DeviceTimers {
             timers: self
@@ -951,10 +961,33 @@ impl DeviceCopyHost for DeviceCopy {
         if message.is::<DeviceListsRead>() {
             // Events saved by an earlier run are folded in before the read.
             let folded = device_lists::fold_saved(&self.store, &self.sync).await;
-            return match folded.and_then(|_| device_lists::read(&self.store)) {
+            let person = self.person_now();
+            return match folded.and_then(|_| device_lists::read(&self.store, person.as_ref())) {
                 Ok(lists) => DeviceCopyReply::of(&lists),
                 Err(error) => read_failed(&error),
             };
+        }
+        if message.kind.starts_with("device_copy.timer_") {
+            let person = self.person_now();
+            if let Some(reply) =
+                device_timer_writes::answer(&self.store, person, &self.timers_notice, message)
+            {
+                return Some(reply);
+            }
+        }
+        if message.kind.starts_with("device_copy.list_") {
+            let person = self.person_now();
+            if let Some(reply) = device_list_writes::answer(
+                &self.store,
+                &self.sync,
+                person,
+                &self.lists_notice,
+                message,
+            )
+            .await
+            {
+                return Some(reply);
+            }
         }
         if let Some(done) =
             device_clipboard::answer(&self.store, &self.sync, &self.connection, message).await
@@ -1012,7 +1045,25 @@ impl DeviceCopyHost for DeviceCopy {
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         self.keep_waiting_person();
         if let Some(Ok(result)) = message.decode::<PushResult>() {
+            // A timer cancelled here that the server refused came back when its cancel
+            // left the outbox (one transaction); the pages are told.
+            if !result.refused.is_empty() {
+                self.timers_notice.fire();
+            }
             self.settle(result, refused);
+            // A refused list change left the outbox: the lists are folded from
+            // the saved events again, so a deleted list, a removed line or a
+            // moved list the server did not take stands again as the server has it.
+            if refused
+                .iter()
+                .any(|(change, _)| change.kind.starts_with(LIST_EVENT_PREFIX))
+            {
+                match device_lists::fold_saved(&self.store, &self.sync).await {
+                    Ok(true) => self.lists_notice.fire(()),
+                    Ok(false) => {}
+                    Err(error) => eprintln!("heem: could not fold the lists: {error}"),
+                }
+            }
         } else if let Some(Ok(saved)) = message.decode::<Events>() {
             if saved
                 .events
@@ -1163,6 +1214,22 @@ fn owner_for_core(owner: &SettingOwner) -> settings::SettingOwner {
 /// have one spelling on both sides.
 fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
     let name = |text: &str| serde_json::Value::String(text.to_owned());
+    let ringing = timer.ringing.filter(|_| {
+        timer.snoozed.is_none() && timer.timer_state != heem_core::timers::TimerState::Paused
+    });
+    // A one-shot another device rang and nobody stopped shows ringing here too,
+    // so the page offers Stop. This device does not ring it aloud: only the
+    // page reads this.
+    let rung_elsewhere = match (ringing, timer.last_rang_due_at) {
+        (None, Some(due_at))
+            if timer.timer_state == heem_core::timers::TimerState::Done
+                && timer.finished_by_device_ring
+                && timer.snoozed.is_none() =>
+        {
+            Some(due_at)
+        }
+        _ => None,
+    };
     Some(HouseholdTimer {
         timer: TimerSet {
             timer_id: heem_protocol::ids::TimerId(timer.timer_id.0.clone()),
@@ -1181,8 +1248,17 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
             started_at: timer.started_at,
             next_due_at: timer.next_due_at,
         },
-        state: serde_json::from_value(name(timer.timer_state.as_str())).ok()?,
+        // A device row never holds "ringing": the page reads it from the ring
+        // this device keeps. A snoozed occurrence does not ring until it returns.
+        state: if ringing.is_some() || rung_elsewhere.is_some() {
+            serde_json::from_value(name("ringing")).ok()?
+        } else {
+            serde_json::from_value(name(timer.timer_state.as_str())).ok()?
+        },
         remaining_ms: timer.remaining_ms,
+        rang_due_at: ringing.map(|ring| ring.due_at).or(rung_elsewhere),
+        snoozed_until: timer.snoozed.map(|snooze| snooze.snoozed_until),
+        switched_on: timer.switched_on,
     })
 }
 
@@ -1679,6 +1755,7 @@ mod tests {
             timer_ring: None,
             has_login_code: false,
             approval_view: None,
+            list_ref: None,
         };
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n1", "first"),
@@ -1753,6 +1830,7 @@ mod tests {
                 timer_ring: None,
                 has_login_code: false,
                 approval_view: None,
+                list_ref: None,
             },
             delivery_id: DeliveryId("d-late".to_owned()),
             arrival: Arrival::Silent,
@@ -2190,7 +2268,7 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 1);
+        assert_eq!(layout.layout_version, 2);
 
         // The server stops: both reads still answer from the device.
         server.shutdown().await;
@@ -2200,7 +2278,7 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 1);
+        assert_eq!(layout.layout_version, 2);
 
         // The server comes back on the same data with a newer layout. The
         // device reconnects, tells what it holds and keeps the newer one.
@@ -2212,7 +2290,7 @@ mod tests {
         // The shared fixture, in the bundled file format: the screens tests
         // draw the same file.
         let file: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../packages/screens/layouts/fixtures/timers-v2.json"
+            "../../../../packages/screens/layouts/fixtures/timers-v3.json"
         ))
         .expect("the fixture is JSON");
         let fixture = ScreenLayout {
@@ -2221,7 +2299,7 @@ mod tests {
             min_a2ui_catalog: file["min_a2ui_catalog"].as_u64().unwrap() as u32,
             a2ui_layout: file["a2ui_layout"].clone(),
         };
-        assert_eq!(fixture.layout_version, 2);
+        assert_eq!(fixture.layout_version, 3);
         let layout_two = fixture.a2ui_layout.clone();
         let published = server.state.layouts.publish(fixture).unwrap();
         assert!(published);
@@ -2240,11 +2318,11 @@ mod tests {
             .ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.layout_version, 3);
         assert_eq!(layout.a2ui_layout, layout_two);
 
         // The client restarts on the same device store file, with the server
-        // down: the kept layout is still version 2, and it is what is held.
+        // down: the kept layout is still version 3, and it is what is held.
         server.shutdown().await;
         let Device {
             ui,
@@ -2260,11 +2338,11 @@ mod tests {
         let layout: DeviceLayout = ui
             .ask("device_copy.layout_read", json!({ "screen": "timers" }))
             .await;
-        assert_eq!(layout.layout_version, 2);
+        assert_eq!(layout.layout_version, 3);
         assert_eq!(layout.a2ui_layout, layout_two);
         let held = copy.layouts.held_message();
         let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
-        assert_eq!(timers_held.map(|held| held.layout_version), Some(2));
+        assert_eq!(timers_held.map(|held| held.layout_version), Some(3));
     }
 
     /// A server with the mail account set up and one signed-in device of this form.
@@ -2491,5 +2569,620 @@ mod tests {
             }
         }
         server.shutdown().await;
+    }
+
+    /// The server again, on the data and the ports it had.
+    async fn restarted(
+        data: &std::path::Path,
+        https_port: u16,
+        http_port: u16,
+    ) -> heem_server::RunningServer {
+        let mut config = ServerConfig::new(data);
+        config.https_port = https_port;
+        config.http_port = http_port;
+        config.announce_on_mdns = false;
+        start(config).await.expect("the server starts again")
+    }
+
+    /// Proof (cut off: the server is down while the page writes): a list, an
+    /// item and its tick are in the device's copy at once and wait in the
+    /// outbox. After the device reconnects, twice, the server holds the list
+    /// with one ticked item, and so does the device's copy.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_list_written_while_cut_off_reaches_the_server_once() {
+        use heem_core::ports::lists::Lists;
+        use heem_protocol::device_copy::DeviceListSaved;
+
+        let (server, data, _sink, mut one) = one_device("desktop").await;
+        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
+        let address = format!("127.0.0.1:{https_port}");
+        let key = server.server_key_fingerprint.clone();
+        server.shutdown().await;
+
+        let created: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_create",
+                json!({ "list_name": "Groceries", "list_kind": "checklist", "private": false }),
+            )
+            .await;
+        assert!(created.saved);
+        let added: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_add",
+                json!({ "list_id": created.list_id, "item_text": "milk" }),
+            )
+            .await;
+        assert!(added.saved);
+        let item_id = added.item_id.clone().expect("the new item has an id");
+        let ticked: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_change",
+                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": true }),
+            )
+            .await;
+        assert!(ticked.saved);
+        // Ticked and unticked again, still cut off: the second edit stands on the first.
+        let unticked: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_change",
+                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": false }),
+            )
+            .await;
+        assert!(unticked.saved);
+
+        // The copy shows it at once.
+        let lists: DeviceLists = one.ui.ask("device_copy.lists_read", json!({})).await;
+        // (The server's own default list may be there too, from before the cut.)
+        let ours: Vec<_> = lists
+            .lists
+            .iter()
+            .filter(|list| list.list_id == created.list_id)
+            .collect();
+        assert_eq!(ours.len(), 1, "{lists:?}");
+        assert_eq!(ours[0].list_name, "Groceries");
+        assert_eq!(ours[0].lines.len(), 1);
+        assert!(!ours[0].lines[0].ticked);
+        // Cut off: the four changes wait in the outbox.
+        assert_eq!(OutboxStore::waiting(&*one.store).await.unwrap().len(), 4);
+
+        // Two reconnects: the server holds one item, not ticked, and the copy too.
+        for _ in 0..2 {
+            let server = restarted(data.path(), https_port, http_port).await;
+            one.ui.connect(&address, Some(&key)).await;
+            let actor = server
+                .state
+                .identity
+                .actor(&one.id, Some(&one.person))
+                .unwrap();
+            for _ in 0..100 {
+                // The outbox is empty once the server settled every change.
+                if OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            let items = server
+                .state
+                .lists
+                .items(&actor, &created.list_id)
+                .await
+                .unwrap_or_default();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].text, "milk");
+            assert!(!items[0].done);
+            // The server's events are folded in: its own default list shows, and the
+            // list written here is folded back from the server's events too. The two
+            // arrive in separate folds, so wait for both.
+            let lists: DeviceLists =
+                until(&mut one, "device_copy.lists_read", |lists: &DeviceLists| {
+                    lists
+                        .lists
+                        .iter()
+                        .any(|list| list.list_id.0 == "list-shopping")
+                        && lists.lists.iter().any(|list| {
+                            list.list_id == created.list_id
+                                && list.lines.len() == 1
+                                && !list.lines[0].ticked
+                        })
+                })
+                .await;
+            // Ours is held once.
+            let ours: Vec<_> = lists
+                .lists
+                .iter()
+                .filter(|list| list.list_id == created.list_id)
+                .collect();
+            assert_eq!(ours.len(), 1, "{lists:?}");
+            assert_eq!(ours[0].lines.len(), 1);
+            assert!(!ours[0].lines[0].ticked);
+            server.shutdown().await;
+        }
+    }
+
+    /// Proof (cut off): a list made private and then ticked while the server is
+    /// down. The tick goes to the person's own log but names the version the item
+    /// had in the household log; after the reconnect the server accepts it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_tick_after_make_private_written_while_cut_off_is_accepted_by_the_server() {
+        use heem_core::ports::lists::Lists;
+        use heem_protocol::device_copy::DeviceListSaved;
+
+        let (server, data, _sink, mut one) = one_device("desktop").await;
+        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
+        let address = format!("127.0.0.1:{https_port}");
+        let key = server.server_key_fingerprint.clone();
+
+        // Online: a household list with one item the device has seen at a version.
+        let created: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_create",
+                json!({ "list_name": "Gifts", "list_kind": "checklist", "private": false }),
+            )
+            .await;
+        assert!(created.saved);
+        let added: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_add",
+                json!({ "list_id": created.list_id, "item_text": "book" }),
+            )
+            .await;
+        assert!(added.saved);
+        let item_id = added.item_id.clone().expect("the new item has an id");
+        for _ in 0..100 {
+            let items = one.store.stored_list_items(&created.list_id).unwrap();
+            if items
+                .iter()
+                .any(|item| item.item_id == item_id && item.item_version != Version(0))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(
+            one.store
+                .stored_list_items(&created.list_id)
+                .unwrap()
+                .iter()
+                .any(|item| item.item_version != Version(0)),
+            "the device saw the item's version"
+        );
+        server.shutdown().await;
+
+        // Cut off: make it private, then tick the item.
+        let private: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_make_private",
+                json!({ "list_id": created.list_id }),
+            )
+            .await;
+        assert!(private.saved);
+        let ticked: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_change",
+                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": true }),
+            )
+            .await;
+        assert!(ticked.saved);
+
+        let server = restarted(data.path(), https_port, http_port).await;
+        one.ui.connect(&address, Some(&key)).await;
+        let actor = server
+            .state
+            .identity
+            .actor(&one.id, Some(&one.person))
+            .unwrap();
+        let mut done = false;
+        for _ in 0..100 {
+            let items = server
+                .state
+                .lists
+                .items(&actor, &created.list_id)
+                .await
+                .unwrap_or_default();
+            done = items.len() == 1 && items[0].done;
+            if done && OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(done, "the tick reached the server");
+        server.shutdown().await;
+    }
+
+    /// Proof: a timer rings on the device from its own copy; a snooze of it
+    /// (no time from the page) stops the ring, and it rings again once, ten
+    /// minutes later by the clock the runner is given; a stop of it reaches the
+    /// real server, which holds the timer as done.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_snoozed_timer_rings_again_once_and_its_stop_reaches_the_server() {
+        use heem_core::timers::SNOOZE_MS;
+        use heem_protocol::device_copy::DeviceTimerSaved;
+
+        struct Rings(Arc<Mutex<Vec<Ringing>>>);
+
+        impl RingSink for Rings {
+            fn ring(&self, ringing: Ringing) {
+                lock(&self.0).push(ringing);
+            }
+        }
+
+        let (server, _data, _sink, mut one) = one_device("desktop").await;
+        let rung = Arc::new(Mutex::new(Vec::new()));
+        let runner = DesktopTimers::new(one.store.clone(), Arc::new(Rings(rung.clone())));
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let set: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_set",
+                json!({
+                    "timer_kind": "timer", "label": "tea",
+                    "duration_ms": 60_000, "repeat_days": [],
+                }),
+            )
+            .await;
+        assert!(set.saved);
+
+        // The timer is due after a minute: it rings on this device, once.
+        let later = |ms: i64| Timestamp(now().0 + ms);
+        runner.step(later(120_000), &cal).await.unwrap();
+        assert_eq!(lock(&rung).len(), 1);
+        let due_at = lock(&rung)[0].due_at;
+
+        // A snooze: nothing rings until ten minutes have passed, then once.
+        let snoozed: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_snooze",
+                json!({ "timer_id": set.timer_id, "due_at": due_at }),
+            )
+            .await;
+        assert!(snoozed.saved);
+        // The page reads it as snoozed, not ringing.
+        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_ne!(
+            read.timers[0].state,
+            heem_protocol::timers::TimerState::Ringing
+        );
+        assert_eq!(read.timers[0].rang_due_at, None);
+        assert!(read.timers[0].snoozed_until.is_some());
+        runner.step(later(121_000), &cal).await.unwrap();
+        assert_eq!(lock(&rung).len(), 1);
+        runner.step(later(SNOOZE_MS + 5_000), &cal).await.unwrap();
+        runner.step(later(SNOOZE_MS + 6_000), &cal).await.unwrap();
+        assert_eq!(lock(&rung).len(), 2);
+        assert_eq!(lock(&rung)[1].due_at, due_at);
+        // It rings again with the same occurrence.
+        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(
+            read.timers[0].state,
+            heem_protocol::timers::TimerState::Ringing
+        );
+        assert_eq!(read.timers[0].rang_due_at, Some(Timestamp(due_at)));
+        assert_eq!(read.timers[0].snoozed_until, None);
+
+        // The stop reaches the server.
+        let stopped: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_stop",
+                json!({ "timer_id": set.timer_id, "due_at": due_at }),
+            )
+            .await;
+        assert!(stopped.saved);
+        let mut state = heem_core::timers::TimerState::Running;
+        for _ in 0..100 {
+            state = server
+                .state
+                .timers
+                .household_timers()
+                .into_iter()
+                .find(|timer| timer.id.0 == set.timer_id.0)
+                .map_or(heem_core::timers::TimerState::Running, |timer| timer.state);
+            if state == heem_core::timers::TimerState::Done {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(state, heem_core::timers::TimerState::Done);
+        server.shutdown().await;
+    }
+
+    /// Proof: a one-shot timer that desktop A rang and nobody stopped is read as
+    /// ringing, with its due time, by desktop B, which does not ring it aloud. B's
+    /// stop ends it for both.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_one_shot_rung_on_another_desktop_is_read_ringing_and_its_stop_ends_it() {
+        use heem_protocol::device_copy::DeviceTimerSaved;
+        use heem_protocol::timers::TimerState as PageState;
+
+        let (server, _data, sink, mut one) = one_device("desktop").await;
+        let address = format!("127.0.0.1:{}", server.https_addr.port());
+        let key = server.server_key_fingerprint.clone();
+        let mut two = pair(&address, &key, &sink).await;
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let runner_one = DesktopTimers::new(one.store.clone(), Arc::new(Silent));
+        let runner_two = DesktopTimers::new(two.store.clone(), Arc::new(Silent));
+
+        let set: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_set",
+                json!({
+                    "timer_kind": "timer", "label": "tea",
+                    "duration_ms": 60_000, "repeat_days": [],
+                }),
+            )
+            .await;
+        assert!(set.saved);
+
+        // Desktop A rings it, a minute later by the clock it is given.
+        runner_one
+            .step(Timestamp(now().0 + 120_000), &cal)
+            .await
+            .unwrap();
+        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(read.timers[0].state, PageState::Ringing);
+        let due_at = read.timers[0].rang_due_at.expect("A rang it");
+
+        // Desktop B takes the ring in from the server, with its own clock: it
+        // does not ring, and reads the occurrence as ringing.
+        let mut seen = None;
+        for _ in 0..100 {
+            runner_two.step(now(), &cal).await.unwrap();
+            let read: DeviceTimers = two.ui.ask("device_copy.timers_read", json!({})).await;
+            if read.timers.first().map(|timer| timer.state) == Some(PageState::Ringing) {
+                seen = read.timers[0].rang_due_at;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(seen, Some(due_at));
+
+        // B stops it.
+        let stopped: DeviceTimerSaved = two
+            .ui
+            .ask(
+                "device_copy.timer_stop",
+                json!({ "timer_id": set.timer_id, "due_at": due_at }),
+            )
+            .await;
+        assert!(stopped.saved);
+        let read: DeviceTimers = two.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_ne!(read.timers[0].state, PageState::Ringing);
+        assert_eq!(read.timers[0].rang_due_at, None);
+
+        // A leaves ringing too, once the stop reaches it.
+        let mut left = false;
+        for _ in 0..100 {
+            runner_one.step(now(), &cal).await.unwrap();
+            let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+            if read.timers[0].state != PageState::Ringing {
+                assert_eq!(read.timers[0].rang_due_at, None);
+                left = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(left, "the stop reached desktop A");
+        server.shutdown().await;
+    }
+
+    /// Proof (cut off): a pause and then an extend of a timer, written while the
+    /// server is down, are in the device's copy at once. After the reconnect a
+    /// second client sees the timer paused with the extra minute, once.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pause_and_an_extend_written_while_cut_off_reach_another_client_once() {
+        use heem_protocol::device_copy::DeviceTimerSaved;
+        use heem_protocol::timers::TimerState as WireState;
+
+        let (server, data, sink, mut one) = one_device("desktop").await;
+        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
+        let address = format!("127.0.0.1:{https_port}");
+        let key = server.server_key_fingerprint.clone();
+        let mut two = pair(&address, &key, &sink).await;
+        let set: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_set",
+                json!({
+                    "timer_kind": "timer", "label": "stew",
+                    "duration_ms": 3_600_000, "repeat_days": [],
+                }),
+            )
+            .await;
+        assert!(set.saved);
+        for _ in 0..100 {
+            if !server.state.timers.household_timers().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(server.state.timers.household_timers().len(), 1);
+        server.shutdown().await;
+
+        let paused: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_pause",
+                json!({ "timer_id": set.timer_id }),
+            )
+            .await;
+        assert!(paused.saved);
+        let after_pause: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(after_pause.timers[0].state, WireState::Paused);
+        let left = after_pause.timers[0]
+            .remaining_ms
+            .expect("a paused timer has time left");
+        let extended: DeviceTimerSaved = one
+            .ui
+            .ask(
+                "device_copy.timer_extend",
+                json!({ "timer_id": set.timer_id, "added_ms": 60_000 }),
+            )
+            .await;
+        assert!(extended.saved);
+        let after_extend: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(after_extend.timers[0].state, WireState::Paused);
+        assert_eq!(after_extend.timers[0].remaining_ms, Some(left + 60_000));
+        // Cut off: both edits wait in the outbox, one after the other.
+        let waiting = OutboxStore::waiting(&*one.store).await.unwrap();
+        let kinds: Vec<&str> = waiting.iter().map(|change| change.kind.as_str()).collect();
+        assert!(
+            kinds.ends_with(&["timer.paused", "timer.extended"]),
+            "{kinds:?}"
+        );
+
+        // Back on: the second client folds the server's events into its copy.
+        let server = restarted(data.path(), https_port, http_port).await;
+        one.ui.connect(&address, Some(&key)).await;
+        two.ui.connect(&address, Some(&key)).await;
+        let runner = DesktopTimers::new(two.store.clone(), Arc::new(Silent));
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut seen: DeviceTimers = DeviceTimers { timers: vec![] };
+        for _ in 0..100 {
+            runner.step(now(), &cal).await.unwrap();
+            seen = two.ui.ask("device_copy.timers_read", json!({})).await;
+            if seen
+                .timers
+                .first()
+                .is_some_and(|timer| timer.remaining_ms == Some(left + 60_000))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(seen.timers.len(), 1);
+        assert_eq!(seen.timers[0].state, WireState::Paused);
+        assert_eq!(seen.timers[0].remaining_ms, Some(left + 60_000));
+        // Once: the server's echo of the device's own changes adds no second minute.
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        runner.step(now(), &cal).await.unwrap();
+        let held = server.state.timers.household_timers();
+        assert_eq!(held[0].remaining_ms, Some(left + 60_000));
+        let again: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(again.timers[0].remaining_ms, Some(left + 60_000));
+        server.shutdown().await;
+    }
+
+    /// Proof: a timer cancelled while cut off, which another device edited in
+    /// the meantime, is refused by the server. The cancelling device gets the
+    /// timer back, with the other device's edit.
+    #[tokio::test]
+    async fn a_cancel_the_server_refuses_brings_the_timer_back_with_the_other_edit() {
+        use heem_core::timers::device::DeviceTimers as CoreTimers;
+        use heem_core::timers::{TimerId, TimerKind as CoreKind, TimerState as CoreState};
+        use heem_protocol::ids::Timestamp;
+        use heem_protocol::timers::{TIMER_PAUSED, TimerPaused};
+
+        let (copy, store, _dir) = offline_copy();
+        let device = DeviceId("d1".into());
+        store.keep_signed_in_device(&device, 1).unwrap();
+        let fired = Arc::new(AtomicUsize::new(0));
+        copy.timers_notice().set({
+            let fired = fired.clone();
+            move || {
+                fired.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let id = TimerId("t1".into());
+        store
+            .save_timer(&DeviceTimer {
+                timer_id: id.clone(),
+                timer_kind: CoreKind::Timer,
+                label: "stew".into(),
+                set_by_person_id: None,
+                set_on_device_id: device.clone(),
+                ring_on_device_id: None,
+                duration_ms: Some(3_600_000),
+                minute_of_day: None,
+                repeat_days: vec![],
+                started_at: Some(Timestamp(0)),
+                next_due_at: Some(Timestamp(3_600_000)),
+                remaining_ms: None,
+                timer_state: CoreState::Running,
+                last_rang_due_at: None,
+                finished_by_device_ring: false,
+                switched_on: true,
+                snoozed: None,
+                ringing: None,
+                version: Version(2),
+            })
+            .unwrap();
+
+        // Cut off: the device cancels the timer. It is gone from the page.
+        let generation = store.signed_in_generation().unwrap().unwrap();
+        let before = store.load_timers().unwrap().remove(0);
+        let plan = CoreTimers::new(store.clone(), device.clone())
+            .plan_local_cancel(&id, ChangeId("cancel-1".into()))
+            .unwrap();
+        assert!(
+            store
+                .cancel_locally(&before, &plan.change, &generation)
+                .unwrap()
+        );
+        assert!(store.load_timers().unwrap().is_empty());
+
+        // Another device paused the timer meanwhile: the server's event still
+        // folds into the timer the cancel hides.
+        let paused = LogEvent {
+            seq: Seq(3),
+            kind: TIMER_PAUSED.into(),
+            record_key: Some("timer:t1".into()),
+            by: None,
+            at: Timestamp(0),
+            data: serde_json::to_value(TimerPaused {
+                timer_id: heem_protocol::ids::TimerId("t1".into()),
+                remaining_ms: 1_000_000,
+            })
+            .unwrap(),
+        };
+        let events = Events {
+            log: LogId::Household,
+            events: vec![paused],
+        };
+        SyncClient::new(store.sync_stores())
+            .on_events(events)
+            .await
+            .unwrap();
+        DesktopTimers::new(store.clone(), Arc::new(Silent))
+            .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
+            .await
+            .unwrap();
+        assert!(store.load_timers().unwrap().is_empty());
+
+        // The server refused the cancel: the timer is back, as the server has it.
+        let refusal = RefusedChange {
+            change: plan.change.change.clone(),
+            current: json!({}),
+            version: Version(3),
+            reason: None,
+        };
+        let result = PushResult {
+            accepted: vec![],
+            refused: vec![refusal],
+        };
+        // The refused cancel leaves the outbox and the timer comes back in that one
+        // step, before the host is told: an app that stops in between loses nothing.
+        let refused = SyncClient::new(store.sync_stores())
+            .on_push_result(result.clone())
+            .await
+            .unwrap();
+        assert_eq!(refused.len(), 1);
+        assert_eq!(store.load_timers().unwrap().len(), 1);
+        copy.sync_handled(&Envelope::new(MessageId(2), &result).unwrap(), &refused)
+            .await;
+        let back = store.load_timers().unwrap();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].timer_state, CoreState::Paused);
+        assert_eq!(back[0].remaining_ms, Some(1_000_000));
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
     }
 }

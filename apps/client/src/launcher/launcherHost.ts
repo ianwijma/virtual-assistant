@@ -147,12 +147,15 @@ export function requestPinnedAreas(listener: (keys: string[]) => void) {
 
 /** The launcher answers a main window's ask with the four it shows. */
 export function onPinnedAreasRequest(
-  current: () => readonly string[],
+  current: () => readonly string[] | undefined,
 ): () => void {
   if (!("__TAURI_INTERNALS__" in window)) return () => {};
   return listenTo<null>(PINNED_AREAS_REQUEST_EVENT, () => {
+    // No answer while the four are not known: defaults are not a saved value.
+    const keys = current();
+    if (!keys) return;
     import("@tauri-apps/api/event")
-      .then(({ emitTo }) => emitTo("main", PINNED_AREAS_REPLY_EVENT, current()))
+      .then(({ emitTo }) => emitTo("main", PINNED_AREAS_REPLY_EVENT, keys))
       .catch((error) => console.warn("launcher: could not send chips", error));
   });
 }

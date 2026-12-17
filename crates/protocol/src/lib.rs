@@ -23,6 +23,7 @@ pub mod lists;
 pub mod notifications;
 pub mod people;
 pub mod permission;
+pub mod pinned_areas;
 pub mod reference;
 pub mod rooms;
 pub mod session;

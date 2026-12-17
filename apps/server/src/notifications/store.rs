@@ -5,9 +5,9 @@ use heem_core::notifications::{
     UnconfirmedMessage, UnconfirmedRecord,
 };
 use heem_core::ports::PortError;
-use heem_protocol::ids::{DeviceId, PersonId, TimerId, Timestamp};
+use heem_protocol::ids::{DeviceId, ListId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
-    ApprovalView, ApprovalViewRow, ApprovalViewValue, Arrival, DeliveryId, ForwardOrigin,
+    ApprovalView, ApprovalViewRow, ApprovalViewValue, Arrival, DeliveryId, ForwardOrigin, ListRef,
     Notification, NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
 };
 use rusqlite::types::Type;
@@ -221,6 +221,12 @@ fn insert_notification(
             }
         }
     }
+    if let Some(list) = &n.list_ref {
+        transaction.execute(
+            "INSERT INTO notification_list_refs (notification_id, list_id) VALUES (?1, ?2)",
+            params![n.notification_id.0, list.list_id.0],
+        )?;
+    }
     if let Some(origin) = origin {
         transaction.execute(
             "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
@@ -294,6 +300,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             timer_ring: timer_ring_of(connection, &id)?,
             has_login_code: has_login_code(connection, &id)?,
             approval_view: approval_view_of(connection, &id)?,
+            list_ref: list_ref_of(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -425,6 +432,21 @@ fn approval_view_of(connection: &Connection, id: &str) -> rusqlite::Result<Optio
         tool_description,
         rows,
     }))
+}
+
+/// The list a notification opens, if a list was sent.
+fn list_ref_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<ListRef>> {
+    connection
+        .query_row(
+            "SELECT list_id FROM notification_list_refs WHERE notification_id = ?1",
+            [id],
+            |row| {
+                Ok(ListRef {
+                    list_id: ListId(row.get(0)?),
+                })
+            },
+        )
+        .optional()
 }
 
 /// Where a notification was forwarded from, and whether an action for that

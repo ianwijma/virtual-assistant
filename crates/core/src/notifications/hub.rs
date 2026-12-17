@@ -32,7 +32,7 @@ use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    ApprovalView, Arrival, DeliveryId, ForwardOrigin, Notification, NotificationAction,
+    ApprovalView, Arrival, DeliveryId, ForwardOrigin, ListRef, Notification, NotificationAction,
     NotificationChanged, NotificationDelivered, NotificationForwarded, NotificationId,
     NotificationKind, NotificationOwner, NotificationRemoved, Section, SourceActionRequested,
     SourceRequest, TimerRingRef,
@@ -153,6 +153,8 @@ pub struct NewNotification {
     pub has_login_code: bool,
     /// The view of the call an approval waits for, when its tool has no read-back.
     pub approval_view: Option<ApprovalView>,
+    /// The list it opens, when a list was sent to a device.
+    pub list_ref: Option<ListRef>,
 }
 
 struct Stored {
@@ -660,6 +662,7 @@ impl NotificationHub {
             timer_ring: None,
             has_login_code: false,
             approval_view: None,
+            list_ref: None,
         };
         self.post(new, now, at)
     }
@@ -1134,6 +1137,7 @@ impl NotificationHub {
             timer_ring: new.timer_ring,
             has_login_code: new.has_login_code,
             approval_view: new.approval_view,
+            list_ref: new.list_ref,
         };
         self.notifications.insert(
             id.clone(),
@@ -1228,6 +1232,7 @@ impl NotificationHub {
             notification.timer_ring = None;
             notification.has_login_code = false;
             notification.approval_view = None;
+            notification.list_ref = None;
             notification.seen_by.clear();
         }
         Some((notification, owner_only))
@@ -1750,6 +1755,7 @@ mod tests {
             timer_ring: None,
             has_login_code: false,
             approval_view: None,
+            list_ref: None,
         }
     }
 

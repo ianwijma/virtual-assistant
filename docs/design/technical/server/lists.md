@@ -51,10 +51,21 @@ Status: draft. Only the outline is decided.
   first change stands. Adding an item is only added data and has no
   conflict.
 - **A list can be sent to another of the person's devices,** as an
-  item can in the [clipboard](clipboard.md).
+  item can in the [clipboard](clipboard.md). The other device shows a
+  short notice with the list's name and who sent it, and opening the
+  notice opens the list. It offers the person's own devices and the
+  household's; a private list goes only to the person's own. It is dimmed
+  while home cannot be reached.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
+- **Making a list private moves it,** with its items, from the household
+  to that person, so it goes from everyone else's devices. It keeps its
+  id. The menu of a private list says "Share with the household", which
+  does the reverse.
+- **Only the person who made a household list can make it private.** For
+  anyone else, and for the first "Shopping" list, the entry is not in the
+  menu.
 - **A change the assistant makes through its tool is a fresh change,**
   accepted now on the server's current state. It needs no "version I
   saw"; only a device's change must carry it.

@@ -4,6 +4,7 @@
 //! The source is `docs/design/technical/server/settings.md`, "The columns". The
 //! server's tables are built to match. Pure logic: no input or output.
 
+use heem_protocol::pinned_areas::{PINNED_AREA_PLACES, PinnedArea};
 use serde_json::{Number, Value};
 
 use super::SettingScope;
@@ -65,6 +66,9 @@ pub enum SettingShape {
         /// The most rows.
         max_rows: usize,
     },
+    /// The four pinned areas: a row per place in `device_pinned_areas`, with a kind and a
+    /// key each. Device scope only.
+    PinnedAreas,
     /// The household's routing rules: rows in the rule tables. Household scope only.
     RoutingRules,
     /// A weekly schedule: a row per weekday a window holds. Person and device scope.
@@ -102,6 +106,8 @@ pub enum SettingCells {
     Columns(Vec<(&'static str, Cell)>),
     /// One cell per row, in order. Positions are 1 to n.
     List(Vec<Cell>),
+    /// The pinned areas, by place. Empty clears them.
+    PinnedAreas(Vec<PinnedArea>),
     /// The routing rules, in order. Empty clears them.
     RoutingRules(Vec<RoutingRule>),
     /// A weekly schedule. No windows clears it.
@@ -343,6 +349,11 @@ pub const SETTINGS: &[SettingDefinition] = &[
             value_type: ColumnType::Text,
             max_rows: 2,
         },
+    },
+    SettingDefinition {
+        key: "pinned_areas",
+        scopes: DEVICE,
+        shape: SettingShape::PinnedAreas,
     },
     SettingDefinition {
         key: "glance_bar_kinds",
@@ -712,6 +723,51 @@ impl SettingDefinition {
                 }
                 Ok(SettingCells::List(cells))
             }
+            SettingShape::PinnedAreas => {
+                if value.is_null() {
+                    return Ok(SettingCells::PinnedAreas(Vec::new()));
+                }
+                let mut areas: Vec<PinnedArea> =
+                    serde_json::from_value(value.clone()).map_err(|error| {
+                        format!("{} is not a list of pinned areas: {error}", self.key)
+                    })?;
+                if areas.len() > usize::from(PINNED_AREA_PLACES) {
+                    return Err(format!(
+                        "{} must have at most {PINNED_AREA_PLACES} entries",
+                        self.key
+                    ));
+                }
+                for (index, area) in areas.iter().enumerate() {
+                    if !(1..=PINNED_AREA_PLACES).contains(&area.pin_position) {
+                        return Err(format!(
+                            "{} places must be from 1 to {PINNED_AREA_PLACES}",
+                            self.key
+                        ));
+                    }
+                    if areas[..index]
+                        .iter()
+                        .any(|other| other.pin_position == area.pin_position)
+                    {
+                        return Err(format!(
+                            "{} has place {} twice",
+                            self.key, area.pin_position
+                        ));
+                    }
+                    if area.pinned_key.trim().is_empty() {
+                        return Err(format!("{} needs a key for every entry", self.key));
+                    }
+                    if areas[..index].iter().any(|other| {
+                        other.pinned_kind == area.pinned_kind && other.pinned_key == area.pinned_key
+                    }) {
+                        return Err(format!(
+                            "{} has {} {:?} twice",
+                            self.key, area.pinned_key, area.pinned_kind
+                        ));
+                    }
+                }
+                areas.sort_by_key(|area| area.pin_position);
+                Ok(SettingCells::PinnedAreas(areas))
+            }
             SettingShape::RoutingRules => {
                 if value.is_null() {
                     return Ok(SettingCells::RoutingRules(Vec::new()));
@@ -769,6 +825,13 @@ impl SettingDefinition {
                     cells.iter().filter_map(|c| value_type.value(c)).collect(),
                 ))
             }
+            (SettingShape::PinnedAreas, SettingCells::PinnedAreas(areas)) => {
+                if areas.is_empty() {
+                    None
+                } else {
+                    serde_json::to_value(areas).ok()
+                }
+            }
             (SettingShape::RoutingRules, SettingCells::RoutingRules(rules)) => {
                 if rules.is_empty() {
                     None
@@ -818,6 +881,60 @@ mod tests {
         let def = definition("night_screen").unwrap();
         let stored = def.cells(SettingScope::Device, &value).unwrap();
         assert_eq!(def.value_from(&stored), Some(value));
+    }
+
+    #[test]
+    fn pinned_areas_round_trip_and_refuse_bad_places() {
+        let device = SettingScope::Device;
+        let four = json!([
+            {"pin_position": 2, "pinned_kind": "list", "pinned_key": "l1"},
+            {"pin_position": 1, "pinned_kind": "area", "pinned_key": "overview"},
+            {"pin_position": 3, "pinned_kind": "module_screen", "pinned_key": "m"},
+            {"pin_position": 4, "pinned_kind": "area", "pinned_key": "chat"}
+        ]);
+        let definition = definition("pinned_areas").unwrap();
+        let stored = definition.cells(device, &four).unwrap();
+        let back = definition.value_from(&stored).unwrap();
+        assert_eq!(back[0]["pin_position"], 1);
+        assert_eq!(back[1]["pinned_kind"], "list");
+        let bad = [
+            json!([{"pin_position": 0, "pinned_kind": "area", "pinned_key": "a"}]),
+            json!([{"pin_position": 5, "pinned_kind": "area", "pinned_key": "a"}]),
+            json!([
+                {"pin_position": 1, "pinned_kind": "area", "pinned_key": "a"},
+                {"pin_position": 1, "pinned_kind": "area", "pinned_key": "b"}
+            ]),
+            json!([{"pin_position": 1, "pinned_kind": "page", "pinned_key": "a"}]),
+            json!([{"pin_position": 1, "pinned_kind": "area", "pinned_key": ""}]),
+            json!([
+                {"pin_position": 1, "pinned_kind": "area", "pinned_key": "a"},
+                {"pin_position": 2, "pinned_kind": "area", "pinned_key": "b"},
+                {"pin_position": 3, "pinned_kind": "area", "pinned_key": "c"},
+                {"pin_position": 4, "pinned_kind": "area", "pinned_key": "d"},
+                {"pin_position": 1, "pinned_kind": "list", "pinned_key": "e"}
+            ]),
+        ];
+        for value in bad {
+            assert!(definition.cells(device, &value).is_err(), "{value}");
+        }
+        assert!(definition.cells(SettingScope::Person, &four).is_err());
+    }
+
+    #[test]
+    fn pinned_areas_refuse_the_same_entry_twice() {
+        let definition = definition("pinned_areas").unwrap();
+        let device = SettingScope::Device;
+        let twice = json!([
+            {"pin_position": 1, "pinned_kind": "list", "pinned_key": "l1"},
+            {"pin_position": 2, "pinned_kind": "list", "pinned_key": "l1"}
+        ]);
+        assert!(definition.cells(device, &twice).is_err());
+        // The same key of another kind is another entry.
+        let other_kind = json!([
+            {"pin_position": 1, "pinned_kind": "list", "pinned_key": "x"},
+            {"pin_position": 2, "pinned_kind": "area", "pinned_key": "x"}
+        ]);
+        assert!(definition.cells(device, &other_kind).is_ok());
     }
 
     #[test]

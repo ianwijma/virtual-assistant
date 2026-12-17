@@ -28,6 +28,15 @@
 #                    ($DIR/usr/bin/WebKitWebDriver)
 # Build the frontend, the figure's wasm (bun run --filter @heem/figure-view
 # wasm:build) and the app before any network-less run (unshare -rn).
+#
+# SCENARIO=lists-timers (with DRIVE=1) runs the proof of "Shared screens: lists
+# and timers" instead: scripts/lists-timers-drive.ts makes a list and a timer on
+# a second device, makes a list, an alarm and a timer from the sheets, snoozes
+# the alarm (a real ten minute wait; FAST=1 skips it), cuts the server off and
+# starts it again on the same data, seeds the newer `timers` layout, pins a
+# list and makes one private. The drive writes its clauses to
+# $EVIDENCE/drive-clauses.txt. BEFORE_SHOTS=1 with APP_BINARY set to a build of
+# origin/develop only takes the two "before" pictures (the Placeholder).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -86,6 +95,8 @@ cleanup() {
     return
   fi
   say "stopping the app, the server and the helpers this run started"
+  # The lists and timers drive may have started the server again: its pid is in this file.
+  [ -f "$OUT/server.pid" ] && PIDS+=("$(cat "$OUT/server.pid")")
   for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
   sleep 2
   for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
@@ -144,6 +155,7 @@ cargo build -p heem-server
 say "starting the mail sink, the stub Ollama and the server"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
 RUST_LOG=info start server target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+SERVER_PID="${PIDS[-1]}"
 wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
 
 say "first-run set-up over the connection (mail, admin, assistant, speech)"
@@ -175,6 +187,24 @@ if [ -n "${DRIVE:-}" ]; then
     start tauri-driver "$TAURI_DRIVER" --native-driver "$WEBKIT_WEBDRIVER" --port "$DRIVER_PORT"
   wait_for 20 "tauri-driver" "! port_free $DRIVER_PORT"
   drive_status=0
+  if [ "${SCENARIO:-}" = lists-timers ]; then
+    # The lists and timers proof: the drive cuts the server off and starts it
+    # again on the same data (it writes the new process id to server.pid).
+    echo "$SERVER_PID" >"$OUT/server.pid"
+    DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
+      MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
+      ADMIN_FILE="$ADMIN_FILE" ADMIN_PERSON="$ADMIN_PERSON" ADMIN_CREDENTIAL="$ADMIN_CREDENTIAL" REPO="$REPO" DB="$DB" \
+      DATA="$DATA" LOG="$LOG" SERVER_PID_FILE="$OUT/server.pid" APP_HOME="$APP_HOME" \
+      bun scripts/lists-timers-drive.ts 2>&1 | tee "$LOG/drive.log" || drive_status=$?
+    say "summary"
+    cat "$EVIDENCE/drive-clauses.txt" 2>/dev/null | tee "$EVIDENCE/summary.txt"
+    echo "evidence: $EVIDENCE"
+    if [ "$drive_status" -ne 0 ] || grep -qE ': failed|^stopped' "$EVIDENCE/summary.txt"; then
+      echo "the proof FAILED (drive exit $drive_status)" >&2
+      exit 1
+    fi
+    exit 0
+  fi
   DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EVIDENCE="$EVIDENCE" \
     MAIL_DIR="$OUT/mail" EMAIL="$EMAIL" DEVICE_NAME="$DEVICE_NAME" HTTPS_PORT="$HTTPS_PORT" \
     ADMIN_FILE="$ADMIN_FILE" ADMIN_PERSON="$ADMIN_PERSON" ADMIN_CREDENTIAL="$ADMIN_CREDENTIAL" REPO="$REPO" DB="$DB" \

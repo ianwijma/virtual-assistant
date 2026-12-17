@@ -11,6 +11,9 @@ use heem_core::ports::PortError;
 use heem_core::settings::{Cell, SettingCells, SettingOwner, SettingShape, definition};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::NotificationOwner;
+use heem_protocol::pinned_areas::{
+    PinnedArea, default_pinned_areas_household_tablet, default_pinned_areas_personal,
+};
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{OptionalExtension, params, params_from_iter};
 use serde::Serialize;
@@ -137,6 +140,45 @@ impl SqliteSettingStore {
                 })?;
                 SettingCells::List(rows)
             }
+            SettingShape::PinnedAreas => {
+                let SettingOwner::Device(device) = owner else {
+                    return Ok(None);
+                };
+                let areas = self.db.with(|connection| {
+                    let mut statement = connection.prepare(
+                        "SELECT pin_position, pinned_kind, pinned_key FROM device_pinned_areas \
+                         WHERE device_id = ?1 ORDER BY pin_position",
+                    )?;
+                    statement
+                        .query_map(params![device.0], |row| {
+                            Ok((
+                                row.get::<_, u8>(0)?,
+                                row.get::<_, String>(1)?,
+                                row.get::<_, String>(2)?,
+                            ))
+                        })?
+                        .collect::<Result<Vec<_>, _>>()
+                })?;
+                let areas = areas
+                    .into_iter()
+                    .map(|(pin_position, kind, pinned_key)| {
+                        let pinned_kind = serde_json::from_value(Value::String(kind))
+                            .map_err(|error| PortError::other(error.to_string()))?;
+                        Ok(PinnedArea {
+                            pin_position,
+                            pinned_kind,
+                            pinned_key,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, PortError>>()?;
+                // A device with nothing saved has the four its kind starts with.
+                let areas = if areas.is_empty() {
+                    self.default_pinned_areas(device)?
+                } else {
+                    areas
+                };
+                SettingCells::PinnedAreas(areas)
+            }
             SettingShape::RoutingRules => {
                 if *owner != SettingOwner::Household {
                     return Ok(None);
@@ -160,6 +202,27 @@ impl SqliteSettingStore {
             }
         };
         Ok(setting.value_from(&cells))
+    }
+
+    /// The four pinned areas a device of this kind starts with: a personal device
+    /// has Overview, the assistant, Timeline and Chat, a household device
+    /// (a tablet) the assistant, Lists, Timeline and Chat. Empty when the server
+    /// does not know the device.
+    fn default_pinned_areas(&self, device: &DeviceId) -> Result<Vec<PinnedArea>, PortError> {
+        let kind: Option<String> = self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT device_kind FROM devices WHERE device_id = ?1",
+                    params![device.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        })?;
+        Ok(match kind.as_deref() {
+            Some("personal") => default_pinned_areas_personal(),
+            Some("household") => default_pinned_areas_household_tablet(),
+            _ => Vec::new(),
+        })
     }
 
     /// Empty one column of a setting inside the caller's transaction. Only for a setting
@@ -427,6 +490,37 @@ impl SqliteSettingStore {
                         transaction.execute(
                             &insert,
                             params![device.0, index as i64 + 1, sql_from(cell)],
+                        )?;
+                    }
+                    transaction.commit()
+                })
+            }
+            (SettingShape::PinnedAreas, SettingCells::PinnedAreas(areas)) => {
+                let SettingOwner::Device(device) = owner else {
+                    return Err(PortError::other("pinned areas are kept for a device"));
+                };
+                let rows = areas
+                    .iter()
+                    .map(|area| {
+                        let kind = serde_json::to_value(area.pinned_kind)
+                            .ok()
+                            .and_then(|value| value.as_str().map(str::to_string))
+                            .ok_or_else(|| PortError::other("a pinned kind has no name"))?;
+                        Ok((i64::from(area.pin_position), kind, area.pinned_key.clone()))
+                    })
+                    .collect::<Result<Vec<_>, PortError>>()?;
+                self.db.with(|connection| {
+                    let transaction = connection.transaction()?;
+                    transaction.execute(
+                        "DELETE FROM device_pinned_areas WHERE device_id = ?1",
+                        params![device.0],
+                    )?;
+                    for (pin_position, kind, pinned_key) in &rows {
+                        transaction.execute(
+                            "INSERT INTO device_pinned_areas \
+                             (device_id, pin_position, pinned_kind, pinned_key) \
+                             VALUES (?1, ?2, ?3, ?4)",
+                            params![device.0, pin_position, kind, pinned_key],
                         )?;
                     }
                     transaction.commit()

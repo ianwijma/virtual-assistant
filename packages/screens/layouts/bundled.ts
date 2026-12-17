@@ -1,3 +1,4 @@
+import list from "./list.json";
 import lists from "./lists.json";
 import timers from "./timers.json";
 
@@ -12,4 +13,5 @@ export type BundledLayout = {
 export const bundledLayouts: Record<string, BundledLayout> = {
   timers: timers as BundledLayout,
   lists: lists as BundledLayout,
+  list: list as BundledLayout,
 };

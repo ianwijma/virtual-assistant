@@ -358,6 +358,7 @@ impl NotificationService {
             timer_ring: None,
             has_login_code: false,
             approval_view: None,
+            list_ref: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -408,6 +409,7 @@ impl NotificationService {
             timer_ring: None,
             has_login_code: false,
             approval_view: None,
+            list_ref: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -447,6 +449,7 @@ impl NotificationService {
             timer_ring: None,
             has_login_code: false,
             approval_view: None,
+            list_ref: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -491,6 +494,7 @@ impl NotificationService {
             timer_ring: None,
             has_login_code,
             approval_view: None,
+            list_ref: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -536,6 +540,7 @@ impl NotificationService {
             timer_ring: None,
             has_login_code: false,
             approval_view,
+            list_ref: None,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -699,6 +704,7 @@ impl NotificationService {
             timer_ring: request.timer_ring.clone(),
             has_login_code: false,
             approval_view: None,
+            list_ref: request.list_ref.clone(),
         }
     }
 }

@@ -40,6 +40,110 @@ async fn next_value(device: &mut TestClient) -> Value {
     }
 }
 
+fn pinned_save(change: &str, device: &str, value: Value) -> Push {
+    Push {
+        changes: vec![Change {
+            change: ChangeId(change.to_string()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: SETTING_CHANGED.to_string(),
+            data: json!({
+                "owner": { "device": device },
+                "setting_key": "pinned_areas",
+                "value": value,
+            }),
+        }],
+    }
+}
+
+#[tokio::test]
+async fn four_pinned_areas_with_a_list_survive_a_restart_and_a_refused_save_writes_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut device = TestClient::connect(&server).await;
+    device.hello(None).await;
+    device.set_mail_account(&sink).await;
+    let granted = device.sign_in_personal(&sink, "ada@example.org").await;
+    let device_id = granted.device.0.clone();
+
+    let four = json!([
+        {"pin_position": 1, "pinned_kind": "area", "pinned_key": "overview"},
+        {"pin_position": 2, "pinned_kind": "list", "pinned_key": "list-shopping"},
+        {"pin_position": 3, "pinned_kind": "area", "pinned_key": "timeline"},
+        {"pin_position": 4, "pinned_kind": "area", "pinned_key": "chat"}
+    ]);
+    let saved: PushResult = device
+        .ask(&pinned_save("p1", &device_id, four.clone()))
+        .await;
+    assert_eq!(saved.accepted.len(), 1, "{:?}", saved.refused);
+
+    // Refused: a repeated place, a place outside 1 to 4, an unknown kind, five entries.
+    let place = |position: i64, kind: &str| json!({"pin_position": position, "pinned_kind": kind, "pinned_key": "x"});
+    let bad = [
+        json!([place(1, "area"), place(1, "list")]),
+        json!([place(5, "area")]),
+        json!([place(0, "area")]),
+        json!([place(1, "page")]),
+        json!([
+            place(1, "area"),
+            place(2, "area"),
+            place(3, "area"),
+            place(4, "area"),
+            place(1, "list")
+        ]),
+    ];
+    for (index, value) in bad.into_iter().enumerate() {
+        let refused: PushResult = device
+            .ask(&pinned_save(&format!("bad{index}"), &device_id, value))
+            .await;
+        assert!(refused.accepted.is_empty(), "{index}");
+        assert_eq!(refused.refused.len(), 1, "{index}");
+    }
+    let owner = SettingOwner::Device(granted.device.clone());
+    assert_eq!(
+        server
+            .state
+            .settings
+            .values()
+            .value(&owner, "pinned_areas")
+            .unwrap(),
+        Some(four.clone())
+    );
+    drop(device);
+    server.shutdown().await;
+
+    // After a restart the server still holds the four, and the device reads them back.
+    let server = start_server(folder.path()).await;
+    assert_eq!(
+        server
+            .state
+            .settings
+            .values()
+            .value(&owner, "pinned_areas")
+            .unwrap(),
+        Some(four.clone())
+    );
+    let mut again = TestClient::connect(&server).await;
+    again.hello(Some(&granted.credential)).await;
+    again.send(&Follow { from: vec![] }).await;
+    let mut last = Value::Null;
+    loop {
+        let (events, _) = again.expect::<Events>().await;
+        for event in events.events.iter().filter(|e| e.kind == SETTING_CHANGED) {
+            if event.data["setting_key"] == "pinned_areas" {
+                last = event.data["value"].clone();
+            }
+        }
+        if last != Value::Null {
+            break;
+        }
+    }
+    assert_eq!(last, four);
+    server.shutdown().await;
+}
+
 // There is no client message for undo yet, so the undo is called on the service.
 #[tokio::test]
 async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_undone() {

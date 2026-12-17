@@ -89,6 +89,7 @@ fn timer_changed_wire_shape() {
         }),
         next_due_at: None,
         remaining_ms: Some(5),
+        switched_on: None,
     };
     let json = serde_json::to_string(&changed).unwrap();
     assert_eq!(

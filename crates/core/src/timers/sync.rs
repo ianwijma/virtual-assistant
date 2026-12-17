@@ -5,9 +5,10 @@ use heem_protocol::ids::{ChangeId, LogId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
-    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_STOPPED, TimerCancelled, TimerChanged,
-    TimerExtended, TimerKind, TimerPaused, TimerRang, TimerRangOnDevice, TimerRestarted,
-    TimerResumed, TimerSet, TimerState, TimerStopped,
+    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
+    TimerCancelled, TimerChanged, TimerExtended, TimerKind, TimerPaused, TimerRang,
+    TimerRangOnDevice, TimerRestarted, TimerResumed, TimerSet, TimerSnoozedOnDevice, TimerState,
+    TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -34,6 +35,8 @@ pub struct ViewTimer {
     pub rang_due_at: Vec<Timestamp>,
     /// The occurrences that were stopped, by the moment they were due.
     pub stopped_due_at: Vec<Timestamp>,
+    /// False for an alarm that is switched off. It has no next occurrence.
+    pub switched_on: bool,
 }
 
 impl ViewTimer {
@@ -69,6 +72,9 @@ impl ViewTimer {
             }
             None => {}
         }
+        if let Some(on) = changed.switched_on {
+            self.switched_on = on;
+        }
         match self.state {
             TimerState::Paused => {
                 if changed.remaining_ms.is_some() {
@@ -76,7 +82,18 @@ impl ViewTimer {
                 }
             }
             TimerState::Running | TimerState::Ringing => {
-                if changed.next_due_at.is_some() {
+                if changed.switched_on == Some(false) {
+                    // An alarm that is off has no next occurrence; its ring ends as
+                    // a stop ends it.
+                    self.next_due_at = None;
+                    if self.state == TimerState::Ringing {
+                        self.state = if self.set.repeat_days.is_empty() {
+                            TimerState::Done
+                        } else {
+                            TimerState::Running
+                        };
+                    }
+                } else if changed.next_due_at.is_some() {
                     self.next_due_at = changed.next_due_at;
                     // A running timer restarted by the edit is running; a ringing
                     // repeat keeps ringing until it is stopped.
@@ -88,7 +105,15 @@ impl ViewTimer {
                     self.next_due_at = None;
                 }
             }
-            TimerState::Done => {}
+            TimerState::Done => {
+                // A finished one-shot alarm switched on again waits for the next
+                // occurrence the server counted.
+                if changed.switched_on == Some(true)
+                    && let Some(due) = changed.next_due_at
+                {
+                    self.run_until(due);
+                }
+            }
         }
     }
 
@@ -213,6 +238,7 @@ impl TimerView {
                     remaining_ms: None,
                     rang_due_at: Vec::new(),
                     stopped_due_at: Vec::new(),
+                    switched_on: true,
                 });
             }
             TIMER_CANCELLED => {
@@ -516,6 +542,23 @@ pub fn rang_on_device_change(change: ChangeId, log: LogId, rang: &TimerRangOnDev
     }
 }
 
+/// The change that tells the server a device snoozed a ring itself. A snooze is
+/// a fact, like a ring, so it is based on no version.
+pub fn snoozed_on_device_change(
+    change: ChangeId,
+    log: LogId,
+    snoozed: &TimerSnoozedOnDevice,
+) -> Change {
+    Change {
+        change,
+        log,
+        record_key: Some(timer_key(&TimerId(snoozed.timer_id.0.clone()))),
+        based_on: None,
+        kind: TIMER_SNOOZED_ON_DEVICE.to_string(),
+        data: serde_json::to_value(snoozed).unwrap_or_default(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use heem_protocol::ids::{DeviceId, Seq};
@@ -628,6 +671,7 @@ mod tests {
             timer_id: heem_protocol::ids::TimerId("a".into()),
             due_at: day_one,
             next_due_at: Some(day_two),
+            stopped_by_person: false,
         };
         let log_event = |seq, kind: &str, data| LogEvent {
             seq: Seq(seq),
@@ -670,6 +714,7 @@ mod tests {
                 timer_id: heem_protocol::ids::TimerId("a".into()),
                 due_at: first,
                 next_due_at,
+                stopped_by_person: false,
             };
             TimerView::from_events(
                 [
