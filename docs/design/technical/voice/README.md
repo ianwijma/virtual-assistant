@@ -124,14 +124,19 @@ Not taken over:
 
 Measured in simulation, with recorded human "stop" clips (Speech
 Commands) mixed into the echo of an answer: the stop listener hears the
-stop in 58 of 100 tries (28 with sonora's defaults, 95 with no echo at
-all), and in 70 of 100 once the canceller has learned the room. A stop
-quieter than the echo is heard least. In a room with a reverberation
-tail it is lower, and there the echo of the first seconds of an answer
-caused one false pause, before the canceller had learned the room.
-Sonora's output before its suppressor hears more stops but lets the
-answer through as text and causes false pauses. Assumed, needing a measurement on a tablet: that this
-is enough in a real room.
+stop in 58 % of tries (445 of 768; 211 with sonora's defaults, 728 with no
+echo at all, which is 95 %), and in 70 % (270 of 384) from 7 s into the
+answer, once the canceller has learned the room. It is 87 % when the
+device's voice is 15 dB louder than the echo. A stop quieter than the echo
+is heard least. In a room with a reverberation tail and the Piper voice,
+the echo of the first seconds of an answer caused one false pause, before
+the canceller had learned the room. Sonora's output before its suppressor
+hears more stops but lets the answer through as text and causes false
+pauses.
+
+58 % is enough for now. The owner judges it on real hardware at the early
+hardware check. Lowering the device's voice, or a trained stop detector,
+is considered after that.
 
 ## The voice loop in the server
 
@@ -201,13 +206,4 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-1. "Stop" said over the device's own voice: is what sonora gives now
-   enough, or what is added? Measured in simulation, 768 tries with
-   recorded human stops (95 of 100 heard with no echo at all):
-   - As it is: 58 of 100 heard.
-   - Lower the device's voice by 15 dB for 2 s as soon as speech is
-     heard over it: 52 of 100 for the first stop, and 78 of 100 when a
-     missed stop is said again 1 s later (measured on the earlier
-     setting, which heard 44 of 100 without lowering).
-   - A trained stop detector, after the first release: not measured.
-   [voice]
+None at the moment.

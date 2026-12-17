@@ -141,17 +141,6 @@ None at the moment.
 
 ### Speech
 
-40. "Stop" said over the device's own voice: is what sonora gives now
-    enough, or what is added? Measured in simulation, 768 tries with
-    recorded human stops (95 of 100 heard with no echo at all):
-    - As it is: 58 of 100 heard.
-    - Lower the device's voice by 15 dB for 2 s as soon as speech is
-      heard over it: 52 of 100 for the first stop, and 78 of 100 when a
-      missed stop is said again 1 s later (measured on the earlier
-      setting, which heard 44 of 100 without lowering).
-    - A trained stop detector, after the first release: not measured.
-    [voice]
-
 ### The harness
 
 ## 3. Later
