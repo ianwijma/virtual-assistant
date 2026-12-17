@@ -101,14 +101,19 @@ impl SqliteListStore {
             let origin = log;
             let log = moved_to.as_ref().unwrap_or(log);
             // A change is accepted once, wherever its list was then. A resend of a change
-            // the log the device named already holds is a duplicate even after the list
-            // moved, so it cannot bring back what was removed in the meantime.
-            if moved_to.is_some()
+            // that any log the list has been in already holds is a duplicate, even after
+            // the list moved (and moved back), so it cannot bring back what was removed in
+            // the meantime.
+            if event.kind != LIST_CREATED
                 && let Some(change) = &event.change
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(list) = list_of_key(record_key)
                 && let Some(seq) = transaction
                     .query_row(
-                        "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2",
-                        params![log_key(origin), change.0],
+                        "SELECT seq FROM events WHERE change_id = ?1 AND log != ?2 AND log IN (
+                             SELECT from_log FROM list_moves WHERE list_id = ?3
+                             UNION SELECT to_log FROM list_moves WHERE list_id = ?3)",
+                        params![change.0, log_key(log), list.0],
                         |row| row.get::<_, i64>(0),
                     )
                     .optional()?

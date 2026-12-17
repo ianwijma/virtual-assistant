@@ -742,6 +742,77 @@ async fn a_resent_add_after_the_list_moved_and_the_item_was_removed_stays_remove
 }
 
 #[tokio::test]
+async fn a_household_add_redirected_to_the_private_log_stays_removed_after_the_list_is_shared_again()
+ {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let id = |text: &str| ChangeId(text.to_string());
+    let (mut a, granted) = person_following_both_logs(&server, &sink).await;
+    let private_log = LogId::Person(granted.person.clone().unwrap());
+    let household = LogId::Household;
+    let list = ListId("gifts".to_string());
+
+    let made = create_list_change(
+        id("a-create"),
+        household.clone(),
+        &list,
+        "Gifts",
+        ListKind::Checklist,
+    );
+    assert!(push_stored(&mut a, made).await);
+    let private = move_out_list_change(
+        id("a-private"),
+        household.clone(),
+        &list,
+        private_log.clone(),
+    );
+    assert!(push_stored(&mut a, private).await);
+
+    // The add was written for the household log before the device knew the list was
+    // private: the server puts it in the private log.
+    let add = add_item_change(id("a-add-1"), household.clone(), &list, "i1", "book");
+    assert!(push_stored(&mut a, add.clone()).await);
+    let seen = log_events_until(&mut a, |all| {
+        has_event(all, &private_log, "list.item_added")
+    })
+    .await;
+    assert!(!has_event(&seen, &household, "list.item_added"));
+
+    // The list is shared again and the item is removed in the household log.
+    let share = move_out_list_change(id("a-share"), private_log.clone(), &list, household.clone());
+    assert!(push_stored(&mut a, share).await);
+    let seen = log_events_until(&mut a, |all| has_event(all, &household, "list.moved_in")).await;
+    let saw = view_of_log(&seen, &household)
+        .item(&list, "i1")
+        .expect("the item")
+        .version;
+    let remove = remove_item_change(id("a-remove"), household.clone(), &list, "i1", saw, None);
+    assert!(push_stored(&mut a, remove).await);
+
+    // The first add's acknowledgement was lost, so the device sends it again.
+    let result: PushResult = a.ask(&Push { changes: vec![add] }).await;
+    assert!(result.refused.is_empty(), "{result:?}");
+
+    let actor = server
+        .state
+        .identity
+        .actor(&granted.device, granted.person.as_ref())
+        .unwrap();
+    assert!(
+        server
+            .state
+            .lists
+            .items(&actor, &list)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_list_made_edited_and_emptied_offline_lands_in_one_push() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
