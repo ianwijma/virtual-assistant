@@ -8,7 +8,7 @@ import {
   UsersThree,
 } from "@heem/assets/icons";
 import type { HouseholdList } from "@heem/bridge";
-import { Icon, MenuItem, MenuPopup, MenuSeparator } from "@heem/ui";
+import { Icon, MenuItem, MenuPopup, MenuSeparator, Scrim } from "@heem/ui";
 import { type ReactNode, useMemo, useRef } from "react";
 
 /**
@@ -137,16 +137,27 @@ export function AnchoredMenu({
       width: row.width,
     };
   }, [anchor, container]);
+  const open = anchor !== null && place !== undefined;
   return (
-    <MenuPopup
-      open={anchor !== null && place !== undefined}
-      anchorRef={anchorRef}
-      label={label}
-      onClose={onClose}
-      autoFocus="list"
-      style={place}
-    >
-      {children}
-    </MenuPopup>
+    <>
+      {/* The page behind the menu is dimmed (board L6). The menu closes on
+          a touch outside it, so the layer takes none. */}
+      {open ? (
+        <Scrim
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[0px] z-40 [backdrop-filter:blur(calc(var(--s-1)*.75))]"
+        />
+      ) : null}
+      <MenuPopup
+        open={open}
+        anchorRef={anchorRef}
+        label={label}
+        onClose={onClose}
+        autoFocus="list"
+        style={place}
+      >
+        {children}
+      </MenuPopup>
+    </>
   );
 }
