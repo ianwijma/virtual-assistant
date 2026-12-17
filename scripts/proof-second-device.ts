@@ -9,6 +9,9 @@
 //       person to that device. Without a rule a notification goes to the
 //       person's phone only, and the desktop is not one. The server reads the
 //       rule within a minute.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> notify [text]
+//       a typed turn (voice.typed) to the first assistant; the stub AI answers
+//       the first turn by sending a notification to the admin's person.
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> follow [seconds]
 //       follow the household and the admin's own log; print every
 //       setting.changed event, as one JSON line, until the time is up
@@ -32,13 +35,14 @@ if (
   (mode !== "timer" &&
     mode !== "follow" &&
     mode !== "route" &&
+    mode !== "notify" &&
     mode !== "list" &&
     mode !== "lists" &&
     mode !== "watch" &&
     mode !== "stop")
 )
   throw new Error(
-    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] [duration-ms] | follow [seconds] | route <device-id> | list <name> <item> | lists | watch <seconds>",
+    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] [duration-ms] | follow [seconds] | route <device-id> | notify [text] | list <name> <item> | lists | watch <seconds>",
   );
 const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
   credential: string;
@@ -132,6 +136,25 @@ if (mode === "route") {
     "sync.push_result",
   );
   console.log(`[second-device] route: ${JSON.stringify(result)}`);
+  socket.close();
+} else if (mode === "notify") {
+  // A typed turn to the first assistant: the stub AI answers the first turn
+  // with a notifications.send call (see scripts/stub-ollama.ts).
+  const listed = (await ask("assistants.list", {}, "assistants.listed")) as {
+    assistants: Body[];
+  };
+  const assistant = listed.assistants[0]?.assistant;
+  if (!assistant) throw new Error("no assistant to talk to");
+  socket.send(
+    JSON.stringify({
+      type: "voice.typed",
+      id: next++,
+      body: { assistant, text: argument ?? "send me a notification" },
+    }),
+  );
+  console.log(`[second-device] typed turn sent to assistant ${assistant}`);
+  // The turn has no answer of its own; give the server time to run it.
+  await sleep(5000);
   socket.close();
 } else if (mode === "timer") {
   // A timer id is a UUID.
