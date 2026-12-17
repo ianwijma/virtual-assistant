@@ -624,7 +624,11 @@ fn unchanged_since_change(
     // (`seq == current` below): nothing else touched the record since, so an edit
     // placed on that version overwrites nothing, whichever device of the person made
     // the named change. A second device of the same person can only know a change id
-    // it saw in the log, and the person sees the same lists on every device. A
+    // it saw in the log, and the person sees the same lists on every device. So a second
+    // device that names the person's latest change has read the record's current
+    // version from the log: it overwrites nothing it has not seen, and it only acts for
+    // the same person who could make the edit on either device (recording the pushing
+    // device would add a table and a migration for no further protection). A
     // per-device check would also need the server to remember which device pushed
     // each list change, which it does not (it does for timers only), and would refuse
     // an edit made right after the person's other device changed the same record.
