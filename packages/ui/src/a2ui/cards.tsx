@@ -78,7 +78,7 @@ function secondLine(
   endsAtText?: string,
 ) {
   const word = {
-    running: endsAtText ? `Ends at ${endsAtText}` : "",
+    running: endsAtText ?? "",
     paused: "Paused",
     ringing: "Ringing",
     done: "Done",

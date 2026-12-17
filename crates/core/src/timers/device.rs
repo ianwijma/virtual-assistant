@@ -44,6 +44,16 @@ pub struct DeviceSnooze {
     pub snoozed_until: Timestamp,
 }
 
+/// An occurrence this device rang and that nobody has stopped, snoozed or
+/// moved on from yet: the one that rings on this device now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceRing {
+    /// The occurrence that rings: the time it was due, in milliseconds.
+    pub due_at: Timestamp,
+    /// When this device rang it.
+    pub rang_at: Timestamp,
+}
+
 /// One timer, alarm or reminder as the device holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceTimer {
@@ -82,6 +92,8 @@ pub struct DeviceTimer {
     pub finished_by_device_ring: bool,
     /// The snooze of the occurrence this device rang, if it is snoozed.
     pub snoozed: Option<DeviceSnooze>,
+    /// The occurrence that rings on this device now, if there is one.
+    pub ringing: Option<DeviceRing>,
     /// The version of the record: the position of the last event about it.
     pub version: Version,
 }
@@ -91,6 +103,7 @@ impl DeviceTimer {
         Self {
             finished_by_device_ring: timer.finished_by_device_ring,
             snoozed: None,
+            ringing: None,
             timer_id: timer.id,
             timer_kind: timer.kind,
             label: timer.label,
@@ -135,6 +148,9 @@ impl DeviceTimer {
         if self.snoozed.is_some_and(|snooze| snooze.due_at != due_at) {
             self.snoozed = None;
         }
+        if self.ringing.is_some_and(|ring| ring.due_at != due_at) {
+            self.ringing = None;
+        }
         match (self.repeat_days.is_empty(), self.minute_of_day) {
             (false, Some(minute)) => {
                 self.timer_state = TimerState::Running;
@@ -177,6 +193,7 @@ impl DeviceTimer {
             || self.timer_state != timer.state
         {
             self.snoozed = None;
+            self.ringing = None;
         }
         self.label = timer.label;
         self.ring_on_device_id = timer.ring_on;
@@ -221,6 +238,7 @@ impl DeviceTimer {
             && (self.next_due_at != Some(due) || self.timer_state != TimerState::Running)
         {
             self.snoozed = None;
+            self.ringing = None;
         }
         self.timer_state = TimerState::Running;
         self.next_due_at = Some(due);
@@ -265,6 +283,7 @@ impl DeviceTimer {
                         if self.next_due_at != Some(due) {
                             // A new due time ends the snooze of the one before.
                             self.snoozed = None;
+                            self.ringing = None;
                         }
                         self.next_due_at = Some(due);
                     }
@@ -290,6 +309,7 @@ impl DeviceTimer {
                     self.timer_state = TimerState::Running;
                     self.finished_by_device_ring = false;
                     self.snoozed = None;
+                    self.ringing = None;
                 }
             }
         }
@@ -471,6 +491,12 @@ impl DeviceTimers {
                     {
                         timer.snoozed = None;
                     }
+                    if timer
+                        .ringing
+                        .is_some_and(|ring| ring.due_at == stopped.due_at)
+                    {
+                        timer.ringing = None;
+                    }
                 })
             }
             TIMER_SNOOZED_ON_DEVICE => {
@@ -497,6 +523,7 @@ impl DeviceTimers {
                             due_at: snoozed.due_at,
                             snoozed_until: snoozed.snoozed_until,
                         });
+                        timer.ringing = None;
                     }
                 })
             }
@@ -605,6 +632,11 @@ impl DeviceTimers {
         if !timer.snooze_returns(&self.device, now) {
             return Err(PortError::refused("that timer is not snoozed until now"));
         }
+        // The snoozed occurrence rings again: it is the one a stop names.
+        timer.ringing = timer.snoozed.map(|snooze| DeviceRing {
+            due_at: snooze.due_at,
+            rang_at: now,
+        });
         timer.snoozed = None;
         Ok(timer)
     }
@@ -633,6 +665,7 @@ impl DeviceTimers {
             due_at,
             snoozed_until,
         });
+        timer.ringing = None;
         let snoozed = TimerSnoozedOnDevice {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
             due_at,
@@ -867,6 +900,10 @@ impl DeviceTimers {
             ));
         }
         timer.mark_rung(due_at, cal);
+        timer.ringing = Some(DeviceRing {
+            due_at,
+            rang_at: now,
+        });
         let rang = TimerRangOnDevice {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
             due_at,
@@ -936,6 +973,7 @@ impl DeviceTimers {
         // ring again.
         timer.finished_by_device_ring = false;
         timer.snoozed = None;
+        timer.ringing = None;
         let stopped = TimerStopped {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
             due_at,
@@ -1414,6 +1452,47 @@ mod tests {
             .unwrap();
         assert_eq!(stop.timer_after.timer_state, TimerState::Done);
         assert_eq!(stop.timer_after.snoozed, None);
+    }
+
+    #[test]
+    fn a_repeating_alarm_is_ringing_until_snoozed_rings_again_and_is_stopped() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let due = Timestamp(DAY_MS + EIGHT_MS);
+        timers
+            .apply(&daily_alarm_event(), Timestamp(0), &CAL)
+            .unwrap();
+        let held = || store.load_timers().unwrap().remove(0);
+        assert_eq!(held().ringing, None);
+
+        timers
+            .rang_locally(&id, due, Timestamp(due.0 + 10), ChangeId("c1".into()), &CAL)
+            .unwrap();
+        // The repeat has moved on, and the occurrence that rang is the one ringing.
+        assert_ne!(held().next_due_at, Some(due));
+        assert_eq!(held().ringing.map(|ring| ring.due_at), Some(due));
+
+        let snooze = timers
+            .plan_local_snooze(&id, due, Timestamp(due.0 + 1_000), ChangeId("s1".into()))
+            .unwrap();
+        store.save_timer(&snooze.timer_after).unwrap();
+        assert_eq!(held().ringing, None);
+        assert!(held().snoozed.is_some());
+
+        let back = Timestamp(due.0 + 1_000 + SNOOZE_MS);
+        store
+            .save_timer(&timers.plan_snooze_return(&id, back).unwrap())
+            .unwrap();
+        assert_eq!(held().ringing.map(|ring| ring.due_at), Some(due));
+        assert_eq!(held().snoozed, None);
+
+        let stop = timers
+            .plan_local_stop(&id, due, ChangeId("x1".into()))
+            .unwrap()
+            .unwrap();
+        store.save_timer(&stop.timer_after).unwrap();
+        assert_eq!(held().ringing, None);
     }
 
     #[test]

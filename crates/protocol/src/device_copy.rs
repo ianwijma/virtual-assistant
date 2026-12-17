@@ -918,6 +918,8 @@ mod tests {
                 },
                 state: TimerState::Running,
                 remaining_ms: None,
+                rang_due_at: None,
+                snoozed_until: None,
             }],
         };
         round_trip(message);

@@ -3132,7 +3132,17 @@ state: TimerState,
 /**
  * The time left of a paused timer, in milliseconds.
  */
-remaining_ms?: number, };
+remaining_ms?: number, 
+/**
+ * The occurrence that rings on this device now, by the time it was due.
+ * Only the device's own copy fills it: Stop and Snooze name it.
+ */
+rang_due_at?: Timestamp, 
+/**
+ * When a snoozed occurrence rings again. Only the device's own copy
+ * fills it.
+ */
+snoozed_until?: Timestamp, };
 
 export type HouseholdTimers = { 
 /**

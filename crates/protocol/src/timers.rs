@@ -305,6 +305,16 @@ pub struct HouseholdTimer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub remaining_ms: Option<u64>,
+    /// The occurrence that rings on this device now, by the time it was due.
+    /// Only the device's own copy fills it: Stop and Snooze name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rang_due_at: Option<Timestamp>,
+    /// When a snoozed occurrence rings again. Only the device's own copy
+    /// fills it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub snoozed_until: Option<Timestamp>,
 }
 
 /// Server to admin: every timer. Answers `timers.household_read`.
@@ -341,6 +351,8 @@ mod tests {
                 },
                 state: TimerState::Running,
                 remaining_ms: None,
+                rang_due_at: None,
+                snoozed_until: None,
             }],
         };
         let json = serde_json::to_string(&reply).unwrap();

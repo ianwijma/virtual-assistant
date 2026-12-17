@@ -1220,6 +1220,9 @@ fn owner_for_core(owner: &SettingOwner) -> settings::SettingOwner {
 /// have one spelling on both sides.
 fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
     let name = |text: &str| serde_json::Value::String(text.to_owned());
+    let ringing = timer.ringing.filter(|_| {
+        timer.snoozed.is_none() && timer.timer_state != heem_core::timers::TimerState::Paused
+    });
     Some(HouseholdTimer {
         timer: TimerSet {
             timer_id: heem_protocol::ids::TimerId(timer.timer_id.0.clone()),
@@ -1238,8 +1241,16 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
             started_at: timer.started_at,
             next_due_at: timer.next_due_at,
         },
-        state: serde_json::from_value(name(timer.timer_state.as_str())).ok()?,
+        // A device row never holds "ringing": the page reads it from the ring
+        // this device keeps. A snoozed occurrence does not ring until it returns.
+        state: if ringing.is_some() {
+            serde_json::from_value(name("ringing")).ok()?
+        } else {
+            serde_json::from_value(name(timer.timer_state.as_str())).ok()?
+        },
         remaining_ms: timer.remaining_ms,
+        rang_due_at: ringing.map(|ring| ring.due_at),
+        snoozed_until: timer.snoozed.map(|snooze| snooze.snoozed_until),
     })
 }
 
@@ -2725,12 +2736,28 @@ mod tests {
             )
             .await;
         assert!(snoozed.saved);
+        // The page reads it as snoozed, not ringing.
+        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_ne!(
+            read.timers[0].state,
+            heem_protocol::timers::TimerState::Ringing
+        );
+        assert_eq!(read.timers[0].rang_due_at, None);
+        assert!(read.timers[0].snoozed_until.is_some());
         runner.step(later(121_000), &cal).await.unwrap();
         assert_eq!(lock(&rung).len(), 1);
         runner.step(later(SNOOZE_MS + 5_000), &cal).await.unwrap();
         runner.step(later(SNOOZE_MS + 6_000), &cal).await.unwrap();
         assert_eq!(lock(&rung).len(), 2);
         assert_eq!(lock(&rung)[1].due_at, due_at);
+        // It rings again with the same occurrence.
+        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
+        assert_eq!(
+            read.timers[0].state,
+            heem_protocol::timers::TimerState::Ringing
+        );
+        assert_eq!(read.timers[0].rang_due_at, Some(Timestamp(due_at)));
+        assert_eq!(read.timers[0].snoozed_until, None);
 
         // The stop reaches the server.
         let stopped: DeviceTimerSaved = one
@@ -2895,6 +2922,7 @@ mod tests {
                 last_rang_due_at: None,
                 finished_by_device_ring: false,
                 snoozed: None,
+                ringing: None,
                 version: Version(2),
             })
             .unwrap();
