@@ -152,7 +152,6 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
  * section draws nothing. The empty line shows while there is nothing at all.
  */
 export type TimersData = {
-  ringing_heading: Record<string, never>[];
   ringing_timers: TimerRowData[];
   ringing_alarms: TimerRowData[];
   ringing_reminders: TimerRowData[];
@@ -192,11 +191,6 @@ export function timersDataModel(
   };
   const heading = (held: readonly unknown[]) => (held.length > 0 ? [{}] : []);
   return {
-    ringing_heading: heading([
-      ...ringingTimers,
-      ...ringingAlarms,
-      ...ringingReminders,
-    ]),
     ringing_timers: ringingTimers,
     ringing_alarms: ringingAlarms,
     ringing_reminders: ringingReminders,
