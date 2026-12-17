@@ -148,10 +148,16 @@ if [ "$SCENARIO" != phone-screens ]; then
   STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
     start stub-ollama bun scripts/stub-ollama.ts
 fi
+# The phone proof's Admin panel tile needs the built admin panel (bun run --filter
+# @heem/web-admin build, after `just wasm-bundle`); the server serves it when found.
+if [ "$SCENARIO" = phone-screens ] && [ -z "${ADMIN_DIR:-}" ] && [ -f "$REPO/apps/web-admin/dist/index.html" ]; then
+  ADMIN_DIR="$REPO/apps/web-admin/dist"
+fi
 start_server() { # the same data dir and ports every time; the log is kept per start
   SERVER_STARTS=$((SERVER_STARTS + 1))
   RUST_LOG=info \
-    start "server-$SERVER_STARTS" target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+    start "server-$SERVER_STARTS" target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080 \
+    ${ADMIN_DIR:+--admin-dir "$ADMIN_DIR"}
   SERVER_PID="${PIDS[${#PIDS[@]} - 1]}"
   ln -sf "server-$SERVER_STARTS.log" "$LOG/server.log"
 }
@@ -196,7 +202,18 @@ adb shell am start -n app.heem.client/.MainActivity
 
 # The emulator is slow: wait until a text is on the screen before each step.
 on_screen() { # text, seconds
-  wait_for "${2:-90}" "'$1' on the screen" "adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q '$1'"
+  wait_for "${2:-240}" "'$1' on the screen" "screen_has '$1'"
+}
+# One look at the screen; an "isn't responding" dialog of the system (the host is
+# busy) is answered with Wait.
+screen_has() {
+  local dump
+  dump="$(adb exec-out uiautomator dump /dev/tty 2>/dev/null)" || return 1
+  if grep -q "isn't responding" <<<"$dump"; then
+    adb shell input tap 540 1367 # Wait
+    return 1
+  fi
+  grep -q "$1" <<<"$dump"
 }
 
 # Tap a field and type into it; under load the emulator drops keys, so check the
@@ -318,7 +335,7 @@ has_text() { # text [bar|notbar|any]: one look at the screen
 # The default pick is notbar: the bar's own labels need the pick "bar".
 tap_text() { # text [bar|notbar|any]
   local text="$1" pick="${2:-notbar}" point x y i
-  for i in $(seq "${TAP_WAIT:-6}"); do
+  for i in $(seq "${TAP_WAIT:-20}"); do
     if ui_dump; then
       point="$(node_centre "$text" "$pick")"
       if [ -n "$point" ]; then
@@ -357,7 +374,7 @@ ensure_app() {
     sleep 8
   fi
   # Settings has no bar: leave it with back (Settings asks about unsaved changes).
-  if has_text "Search settings" any; then
+  if has_text "Settings groups" any; then
     adb shell input keyevent 4
     sleep 3
   fi
@@ -381,13 +398,18 @@ scroll_top() {
 text_scrolling() {
   local i
   for i in 1 2 3 4 5; do
-    if has_text "$1" notbar; then return 0; fi
+    if has_text "$1" "${2:-notbar}"; then return 0; fi
     adb shell input swipe 540 $((SCREEN_H * 70 / 100)) 540 $((SCREEN_H * 30 / 100)) 300
     sleep 1
   done
-  has_text "$1" notbar
+  has_text "$1" "${2:-notbar}"
 }
-open_all_sheet() { tap_text All bar; }
+# Tap All and wait until the sheet has settled (it animates in, slowly on a busy host).
+open_all_sheet() {
+  tap_text All bar || return 1
+  wait_for 40 "the All sheet" 'has_text Lists notbar' || true
+  sleep 2
+}
 
 phone_screens() {
   : >"$CLAUSES"
@@ -527,15 +549,16 @@ phone_screens() {
 
   say "09-settings: no Listening group, an Opens on row"
   if open_all_sheet && tap_text Settings; then
-    sleep 3
+    wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
+    sleep 2
     shot 09-settings
     ui_dump && cp "$UI_XML" "$EVIDENCE/ui-09-settings.xml"
     scroll_top
-    if text_scrolling "Opens on"; then clause "09 Settings has the Opens on row" ok; else clause "09 Settings has the Opens on row" "not there"; fi
+    if text_scrolling "Opens on" any; then shot 09b-settings-opens-on; clause "09 Settings has the Opens on row" ok; else clause "09 Settings has the Opens on row" "not there"; fi
     scroll_top
-    if text_scrolling Listening; then clause "09 Settings has no Listening group" "not there"; else clause "09 Settings has no Listening group" ok; fi
+    if text_scrolling Listening any; then clause "09 Settings has no Listening group" "not there"; else clause "09 Settings has no Listening group" ok; fi
     scroll_top
-    if text_scrolling Voice; then echo "info: a Voice group is shown" | tee -a "$EVIDENCE/settings-info.txt"; else echo "info: no Voice group is shown" | tee -a "$EVIDENCE/settings-info.txt"; fi
+    if text_scrolling Voice any; then echo "info: a Voice group is shown" | tee -a "$EVIDENCE/settings-info.txt"; else echo "info: no Voice group is shown" | tee -a "$EVIDENCE/settings-info.txt"; fi
     scroll_top
   else
     shot 09-settings
@@ -544,12 +567,12 @@ phone_screens() {
 
   say "10-opens-on: choose Timeline, restart, the app opens on Timeline"
   ensure_app
-  if open_all_sheet && tap_text Settings && sleep 3 && scroll_top && text_scrolling "Opens on" && tap_text "Opens on"; then
+  if open_all_sheet && tap_text Settings && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any && tap_text "Opens on" any; then
     sleep 2
     shot 10a-opens-on-choices
-    if tap_text Timeline; then
+    if tap_text Timeline any; then
       sleep 1
-      TAP_WAIT=3 tap_text "Save*" || echo "no Save button: the choice may save by itself"
+      TAP_WAIT=8 tap_text "Save*" any || echo "no Save button: the choice may save by itself"
       sleep 3
       shot 10b-opens-on-saved
       wait_for 20 "opening_screen saved" "[ \"\$(db \"select opening_screen from device_settings where device_id='$phone_id'\")\" = timeline ]" || true
@@ -573,8 +596,16 @@ phone_screens() {
   ensure_app
   local devices_before chrome_seen=no label point x y
   devices_before="$(db "select count(*) from devices")"
+  local try
   if open_all_sheet && tap_text "Admin panel"; then
-    if wait_for 45 "Chrome in the foreground" 'front_has com.android.chrome'; then
+    # On a busy host the server can miss the app's 10 s limit: the tile shows the
+    # error and a second press tries again (the first error is kept as a shot).
+    for try in 1 2 3; do
+      wait_for 45 "Chrome in the foreground" 'front_has com.android.chrome' && break
+      shot "11-quick-link-try-$try"
+      tap_text "Admin panel" || break
+    done
+    if front_has com.android.chrome; then
       chrome_seen=yes
       # First-run screens of Chrome and the server's certificate warning (the
       # browser trusts the server's certificate once: decision 736).
