@@ -278,6 +278,9 @@ Assumed, needing a build to confirm:
   that was added later. The server adds them to the kept recordings and
   makes the voiceprint again from all. The old voice stays until the new
   one is saved.
+- **Sending the same recordings twice does no harm.** The recordings of a
+  wake word or a sentence replace the kept ones of the same, and are
+  never added beside them. An app that lost the answer can send again.
 - `enrolment.delete` removes the person's voiceprint and recordings.
 - A new message from the server tells the person's own apps the state
   of their voice. See [the state message](#the-state-message).
@@ -309,6 +312,10 @@ enrolment: what is recorded".
 - **The server sends it when the person's app connects,** and again after
   a submit, a delete and a change of the wake words or of the assistants
   of the person.
+- **The message and the check of `enrolment.submit` use the same list,**
+  worked out in one place, so they never disagree. After a submit that is
+  refused for too few recordings the server sends the message again, and
+  the app waits for it before it goes on.
 
 ## Settings
 
@@ -323,5 +330,9 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
+- Which assistants' wake words does a person record: those on the device
+  they record on, as the server does today, or those on all their own
+  devices and the shared devices? Suggested answer: all of them, so that
+  recording once is enough for every device.
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
