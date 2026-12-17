@@ -823,6 +823,12 @@ pub struct SessionLink {
     /// Counts the starts and the cancels of the listen timer, so a timer knows whether it
     /// is still the one that waits.
     listen_count: AtomicU64,
+    /// The recogniser heard speech start and no words have come from it yet: a request that
+    /// is being said is not "nothing", so the listen time does not end the turn.
+    speech_in_progress: AtomicBool,
+    /// The listen time ran out while speech was in progress: if that turn ends with no
+    /// words, the wake is false at once.
+    listen_ran_out: AtomicBool,
     /// The connection closed: the summoner has the device Idle and nothing may change it.
     closed: AtomicBool,
     /// The check took a talk-over before the device's stop report ended the cut answer.
@@ -856,6 +862,8 @@ impl SessionLink {
             database,
             session_assistant,
             listen_count: AtomicU64::new(0),
+            speech_in_progress: AtomicBool::new(false),
+            listen_ran_out: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
             stopped_while_thinking: AtomicBool::new(false),
@@ -980,6 +988,38 @@ impl SessionLink {
     /// A request, or the end of the session, ends the wait.
     fn cancel_listen_timer(&self) {
         self.listen_count.fetch_add(1, Ordering::SeqCst);
+        self.listen_ran_out.store(false, Ordering::SeqCst);
+    }
+
+    /// The recogniser heard speech start while the device listens.
+    fn speech_started(&self) {
+        self.speech_in_progress.store(true, Ordering::SeqCst);
+    }
+
+    /// A turn ended with no words. When the listen time ran out during it, nothing was
+    /// said and the time is up: the wake is false.
+    fn turn_without_words(&self) {
+        self.speech_in_progress.store(false, Ordering::SeqCst);
+        if self.listen_ran_out.swap(false, Ordering::SeqCst) {
+            self.end_lone_wake();
+        }
+    }
+
+    /// Nothing was said after a lone wake word: the wake is false and the device goes Idle.
+    fn end_lone_wake(&self) {
+        {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.is_closed() {
+                return;
+            }
+            summoner.tick();
+            if summoner.state(&self.device) != SummoningState::Listening {
+                return;
+            }
+            summoner.on_request_end(&self.device, false);
+        }
+        self.take_wake_utterance();
+        self.state_sink.refresh();
     }
 
     /// The device listens and nothing is said yet: when the time is up and it still listens
@@ -990,6 +1030,7 @@ impl SessionLink {
             return;
         }
         let start = self.listen_count.fetch_add(1, Ordering::SeqCst) + 1;
+        self.listen_ran_out.store(false, Ordering::SeqCst);
         // The assistant that was woken sets the time, read now so a change by the admin counts.
         let woken = self
             .summoner
@@ -1005,19 +1046,12 @@ impl SessionLink {
             if link.listen_count.load(Ordering::SeqCst) != start || link.is_closed() {
                 return;
             }
-            {
-                let mut summoner = link.summoner.lock().unwrap();
-                if link.is_closed() {
-                    return;
-                }
-                summoner.tick();
-                if summoner.state(&link.device) != SummoningState::Listening {
-                    return;
-                }
-                summoner.on_request_end(&link.device, false);
+            // Speech that has started is not "nothing": the turn decides when it ends.
+            if link.speech_in_progress.load(Ordering::SeqCst) {
+                link.listen_ran_out.store(true, Ordering::SeqCst);
+                return;
             }
-            link.take_wake_utterance();
-            link.state_sink.refresh();
+            link.end_lone_wake();
         });
     }
 
@@ -1397,11 +1431,24 @@ impl SummonCheck for SummonerCheck {
         self.state_sink.refresh();
     }
 
+    async fn on_speech_started(&self) {
+        self.link.speech_started();
+    }
+
+    async fn on_turn_without_words(&self) {
+        self.link.turn_without_words();
+    }
+
     async fn check(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
         // An old session after a reconnect: its late words must not wake or move the device.
         if self.link.is_closed_locked() {
             return SummonVerdict::NotForAssistant;
         }
+        if self.state_now() == SummoningState::Listening {
+            // Words were said: the lone-wake wait is over.
+            self.link.cancel_listen_timer();
+        }
+        self.link.speech_in_progress.store(false, Ordering::SeqCst);
         if is_stop_word(heard_text) {
             self.link.stop_word();
             return SummonVerdict::NotForAssistant;
@@ -2045,6 +2092,53 @@ mod tests {
                 .any(|entry| entry.reason == SummoningReason::FalseWake)
         );
         assert_eq!(sent.states().last(), Some(&DeviceState::Idle));
+    }
+
+    #[tokio::test]
+    async fn a_request_still_being_said_outlives_the_listen_time() {
+        let log = Arc::new(RecordingLog::default());
+        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        set_listening_window(&check, 30);
+        assert_eq!(
+            check.check("Hey Jeff", &[]).await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        check.on_speech_started().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        assert!(
+            !log.0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|entry| entry.reason == SummoningReason::FalseWake)
+        );
+        assert_eq!(
+            check.check("what time", &[]).await,
+            for_assistant("what time")
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+    }
+
+    #[tokio::test]
+    async fn a_breath_after_the_listen_time_ends_as_a_false_wake() {
+        let log = Arc::new(RecordingLog::default());
+        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        set_listening_window(&check, 30);
+        check.check("Hey Jeff", &[]).await;
+        check.on_speech_started().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        check.on_turn_without_words().await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(
+            log.0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|entry| entry.reason == SummoningReason::FalseWake)
+        );
     }
 
     #[tokio::test]

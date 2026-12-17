@@ -692,9 +692,11 @@ impl Runner {
             SttEvent::SpeechStarted => {
                 self.utterance.speech_started();
                 self.mark_once(TimelineStep::SpeechStarted);
+                self.config.summon_check.on_speech_started().await;
             }
             SttEvent::EndOfTurn { .. } if self.phase == LoopState::Listening && !words => {
                 self.utterance.clear();
+                self.config.summon_check.on_turn_without_words().await;
             }
             SttEvent::EndOfTurn { .. } if self.phase != LoopState::Listening => {
                 self.utterance.clear();
