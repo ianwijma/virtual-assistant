@@ -289,6 +289,7 @@ impl DeviceTimer {
             // ends, whatever state it was in.
             self.snoozed = None;
             self.ringing = None;
+            self.finished_by_device_ring = false;
         }
         match self.timer_state {
             TimerState::Paused => {
@@ -336,9 +337,12 @@ impl DeviceTimer {
                 // is older than the ring and changes nothing.
                 // A finished alarm switched on again is the same: the server counted
                 // its next occurrence from the switch.
+                // An enable whose occurrence this device already rang (the alarm
+                // was switched on offline and rang before the echo came) is not a
+                // new deadline: the live ring and snooze stay.
                 if let Some(due) = changed.next_due_at
-                    && (changed.switched_on == Some(true)
-                        || self.last_rang_due_at.is_some_and(|last| due > last))
+                    && self.last_rang_due_at.is_none_or(|last| due > last)
+                    && (changed.switched_on == Some(true) || self.last_rang_due_at.is_some())
                 {
                     self.next_due_at = Some(due);
                     self.timer_state = TimerState::Running;
@@ -1609,6 +1613,90 @@ mod tests {
         let held = store.load_timers().unwrap().remove(0);
         assert_eq!(held.ringing, None);
         assert!(!held.finished_by_device_ring);
+    }
+
+    #[test]
+    fn the_echo_of_an_offline_enable_keeps_the_ring_of_that_occurrence() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let mut event = daily_alarm_event();
+        let mut set: TimerSet = serde_json::from_value(event.data).unwrap();
+        set.repeat_days = Vec::new();
+        event.data = serde_json::to_value(set).unwrap();
+        timers.apply(&event, Timestamp(0), &CAL).unwrap();
+        // Offline: switch off, switch on, and let the one-shot ring.
+        let off = TimerEdit {
+            switched_on: Some(false),
+            ..TimerEdit::default()
+        };
+        let edit = timers
+            .plan_local_change(&id, &off, Timestamp(0), ChangeId("off".into()), &CAL)
+            .unwrap();
+        store.save_timer(&edit.timer_after).unwrap();
+        let on = TimerEdit {
+            switched_on: Some(true),
+            ..TimerEdit::default()
+        };
+        let edit = timers
+            .plan_local_change(&id, &on, Timestamp(0), ChangeId("on".into()), &CAL)
+            .unwrap();
+        store.save_timer(&edit.timer_after).unwrap();
+        let due = edit.timer_after.next_due_at.unwrap();
+        let ring = timers
+            .plan_local_ring(&id, due, due, ChangeId("g".into()), &CAL)
+            .unwrap();
+        store.save_timer(&ring.timer_after).unwrap();
+
+        // The server's echo of the enable carries the occurrence that rang.
+        let changed = TimerChanged {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            label: None,
+            duration_ms: None,
+            minute_of_day: None,
+            repeat_days: None,
+            ring_on: None,
+            next_due_at: Some(due),
+            remaining_ms: None,
+            switched_on: Some(true),
+        };
+        let echo = LogEvent {
+            seq: Seq(2),
+            kind: TIMER_CHANGED.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: due,
+            data: serde_json::to_value(changed).unwrap(),
+        };
+        timers.apply(&echo, Timestamp(due.0 + 1), &CAL).unwrap();
+        let held = store.load_timers().unwrap().remove(0);
+        assert_eq!(held.ringing.map(|ring| ring.due_at), Some(due));
+        assert_eq!(held.timer_state, TimerState::Done);
+
+        // Switching the rung one-shot off leaves no stop to offer.
+        let off = TimerChanged {
+            timer_id: heem_protocol::ids::TimerId("a".into()),
+            label: None,
+            duration_ms: None,
+            minute_of_day: None,
+            repeat_days: None,
+            ring_on: None,
+            next_due_at: None,
+            remaining_ms: None,
+            switched_on: Some(false),
+        };
+        let echo = LogEvent {
+            seq: Seq(3),
+            kind: TIMER_CHANGED.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: due,
+            data: serde_json::to_value(off).unwrap(),
+        };
+        timers.apply(&echo, Timestamp(due.0 + 2), &CAL).unwrap();
+        let held = store.load_timers().unwrap().remove(0);
+        assert!(!held.finished_by_device_ring);
+        assert_eq!(held.ringing, None);
     }
 
     #[test]

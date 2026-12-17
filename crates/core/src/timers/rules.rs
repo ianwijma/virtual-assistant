@@ -220,6 +220,10 @@ impl Timer {
             // An alarm that is off has no next occurrence. Switching it off ends the
             // ring that is going on, as a stop does.
             timer.next_due_at = None;
+            if edit.switched_on == Some(false) {
+                // Nothing rings or waits for a stop once the alarm is off.
+                timer.finished_by_device_ring = false;
+            }
             if edit.switched_on == Some(false) && timer.state == TimerState::Ringing {
                 timer.state = if timer.repeat_days.is_empty() {
                     TimerState::Done
