@@ -156,6 +156,8 @@ const SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
+/// The screens the phone can open on: the four of a new person's bar.
+const OPENING_SCREENS: &[&str] = &["overview", "assistant", "timeline", "chat"];
 const PINNED_GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
 const GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
 const MAIN_ACTIONS: &[&str] = &["open", "acknowledge"];
@@ -253,7 +255,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "call_text_line",
         ColumnType::Switch
     ),
-    single!("opening_screen", DEVICE, "opening_screen", ColumnType::Text),
+    single!(
+        "opening_screen",
+        DEVICE,
+        "opening_screen",
+        ColumnType::Choice(OPENING_SCREENS)
+    ),
     single!(
         "sync_password_manager_copies",
         DEVICE,

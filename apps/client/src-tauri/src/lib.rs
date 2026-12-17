@@ -569,6 +569,9 @@ pub fn run() {
         launcher::launcher_hand_over,
         launcher::launcher_set_size
     ]);
+    // The phone opens the admin panel's one-time link in its browser.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_opener::init());
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,

@@ -20,6 +20,7 @@
     "@heem/tokens": "workspace:*",
     "@heem/ui": "workspace:*",
     "@tauri-apps/api": "catalog:",
+    "@tauri-apps/plugin-opener": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "three": "catalog:"

@@ -23,7 +23,12 @@ import {
   useNotifications,
   useWidthClass,
 } from "@heem/screens";
-import { Avatar, type SideBarPerson, type TabArea } from "@heem/ui";
+import {
+  type AllAreasLink,
+  Avatar,
+  type SideBarPerson,
+  type TabArea,
+} from "@heem/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
@@ -52,6 +57,8 @@ export type DesktopScreensProps = {
   onSheetOpenChange?: (open: boolean) => void;
   /** Called whenever the open area changes, with its key. */
   onOpenKeyChange?: (key: string) => void;
+  /** Tiles after the areas in the all-areas sheet (narrow only). */
+  links?: AllAreasLink[];
 };
 
 const accents = [
@@ -81,6 +88,7 @@ export function DesktopScreens({
   sheetOpen,
   onSheetOpenChange,
   onOpenKeyChange,
+  links,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -289,6 +297,7 @@ export function DesktopScreens({
       pinRequest={pinRequest}
       sheetOpen={sheetOpen}
       onSheetOpenChange={onSheetOpenChange}
+      links={links}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}

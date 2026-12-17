@@ -1,4 +1,5 @@
 import {
+  type AllAreasLink,
   AllAreasSheet,
   Backdrop,
   SideBar,
@@ -39,6 +40,11 @@ export type AppLayoutProps = {
   sheetOpen?: boolean;
   /** The sheet asks to open or close. */
   onSheetOpenChange?: (open: boolean) => void;
+  /**
+   * Tiles after the areas in the all-areas sheet (narrow only). A link does
+   * something instead of opening an area; it cannot be put on the bar.
+   */
+  links?: AllAreasLink[];
   /** The signed-in person, at the foot of the side bar and the rail. */
   person?: SideBarPerson;
   /** The open area's page. */
@@ -65,6 +71,7 @@ export function AppLayout({
   pinRequest,
   sheetOpen: sheetOpenProp,
   onSheetOpenChange,
+  links,
   person,
   children,
 }: AppLayoutProps) {
@@ -142,6 +149,7 @@ export function AppLayout({
           <div className="absolute inset-x-[0px] top-[var(--safe-top,0px)] bottom-[var(--safe-bottom,0px)]">
             <AllAreasSheet
               areas={areas}
+              links={links}
               barKeys={barKeys}
               editing={editing}
               chosenSlot={chosenSlot}
