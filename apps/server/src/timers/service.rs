@@ -34,6 +34,7 @@ use super::copies::RingSettler;
 use super::edits::Edit;
 use super::running_items::RunningTimerItems;
 use super::store::SqliteTimerStore;
+use crate::connection::Registry;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 use crate::notifications::RingSiblings;
@@ -105,6 +106,9 @@ pub struct TimerService {
     calendar: Arc<dyn LocalCalendar>,
     notifications: Arc<dyn NotificationSender>,
     copies: Arc<dyn TimerCopyHolders>,
+    /// The live connections, woken when the assistant's tools store a timer
+    /// change, so the followers (a desk that rings from its own copy) read it now.
+    connections: Option<Arc<Registry>>,
     settler: Option<Arc<dyn RingSettler>>,
     /// Posts the "being worked on" item of a running timer, when set.
     running_items: Option<Arc<dyn RunningTimerItems>>,
@@ -179,6 +183,7 @@ impl TimerService {
             calendar,
             notifications,
             copies: Arc::new(NoOwnCopies),
+            connections: None,
             settler: None,
             running_items: None,
             posted_items: Mutex::new(posted_items),
@@ -197,6 +202,12 @@ impl TimerService {
     /// Say which devices hold their own copy: no ring is queued for them.
     pub fn with_own_copies(mut self, copies: Arc<dyn TimerCopyHolders>) -> Self {
         self.copies = copies;
+        self
+    }
+
+    /// Wake these connections after the assistant sets or cancels a timer.
+    pub fn with_connections(mut self, connections: Arc<Registry>) -> Self {
+        self.connections = Some(connections);
         self
     }
 
@@ -819,6 +830,13 @@ impl TimerService {
         }
     }
 
+    /// Tell the live connections that a timer event was stored, so they read it now.
+    fn wake_followers(&self) {
+        if let Some(connections) = &self.connections {
+            connections.wake_all();
+        }
+    }
+
     /// Acknowledge the notifications of rings a device already rang itself.
     fn settle(&self, notifications: &[NotificationId]) {
         if let Some(settler) = &self.settler {
@@ -1331,6 +1349,8 @@ impl Timers for TimerService {
         )];
         let appended = self.commit(&mut live, book, &events)?;
         stored(&appended)?;
+        drop(live);
+        self.wake_followers();
         Ok(timer)
     }
 
@@ -1363,6 +1383,7 @@ impl Timers for TimerService {
         // A ring being sent stops with the cancel.
         self.mark_in_flight(&FlightMark::Cancelled(id.clone()));
         drop(live);
+        self.wake_followers();
         self.settle(&open);
         Ok(())
     }

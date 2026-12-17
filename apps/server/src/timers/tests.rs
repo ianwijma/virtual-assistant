@@ -218,6 +218,26 @@ fn the_household_read_holds_a_private_reminder_nobody_else_sees() {
     assert_eq!(all[0].label, "surprise");
 }
 
+/// A timer the assistant sets or cancels is a new event: the followers are woken
+/// to read it, as a desk that rings from its own copy never hears of it otherwise.
+#[test]
+fn a_timer_the_assistant_sets_or_cancels_wakes_the_followers() {
+    use crate::connection::{Command, Registry};
+    let s = setup();
+    let connections = Arc::new(Registry::new());
+    let (commands, mut woken) = tokio::sync::mpsc::unbounded_channel();
+    connections.register(commands);
+    let timers = Arc::new(
+        timer_service(&s.db, &s.clock, &s.notifications, &s.copies)
+            .with_connections(connections.clone()),
+    );
+    set_timer(&timers, actor("kitchen", true));
+    assert!(matches!(woken.try_recv(), Ok(Command::Wake)));
+    let id = timers.household_timers()[0].id.clone();
+    block_on(timers.cancel(&actor("kitchen", true), &id)).unwrap();
+    assert!(matches!(woken.try_recv(), Ok(Command::Wake)));
+}
+
 #[test]
 fn a_timer_rings_on_its_device_when_it_is_due() {
     let s = setup();

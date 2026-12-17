@@ -22,14 +22,19 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use heem_core::notifications::schedule::FixedOffsetCalendar;
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::ports::event_log::EventLog;
 use heem_core::ports::lists::Lists;
+use heem_core::ports::storage::ReadPositionStore;
+use heem_core::sync::SyncClient;
+use heem_core::timers::device::DeviceTimerStore;
 use heem_figure::drive::FigureDriver;
 use heem_protocol::Message;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
 use heem_protocol::device_copy::{DeviceFigurePackage, DeviceFigurePackageRead, DeviceLists};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
-use heem_protocol::ids::{ListId, PersonId, Timestamp};
+use heem_protocol::ids::{ListId, PersonId, Seq, Timestamp};
+use heem_protocol::sync::LogEvent;
 use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_voice::audio::{f32_to_i16, i16_to_f32, read_wav, resample};
 use serde::Deserialize;
@@ -39,6 +44,7 @@ use super::tests::{
     Desk, ONE_SECOND, PersonDesktop, RealModels, ServerEvent, now_ms, trimmed_and_scaled, wait_for,
 };
 use crate::discovery::joined::Ui;
+use crate::storage::DeviceStore;
 use crate::timers::{DesktopTimers, RingSink, Ringing};
 
 /// The folder with the recordings and their `manifest.json`.
@@ -879,10 +885,14 @@ async fn joined_voice_path() {
     let rang = wait_for(ring_wait, || !rings.0.lock().unwrap().is_empty()).await;
     stop_runner.store(true, Ordering::SeqCst);
     runner_task.await.unwrap();
-    assert!(
-        rang,
-        "the desktop rang the timer within {ring_wait:?} (the time left + {RING_MARGIN:?})"
-    );
+    if !rang {
+        panic!(
+            "the desktop rang the timer within {ring_wait:?} (the time left + {RING_MARGIN:?}); \
+             due at {due_at}, now {}\n{}",
+            now_ms(),
+            timer_diagnostics(&desk, &store, &timer.id.0).await
+        );
+    }
     let (ringing, rang_at) = rings.0.lock().unwrap()[0].clone();
     assert_eq!(
         ringing.timer_id, timer.id.0,
@@ -992,6 +1002,102 @@ async fn joined_voice_path() {
         "steps that failed:\n{}",
         deferred.join("\n")
     );
+}
+
+/// What holds a timer, for the message of a failed ring: the desk's own copy
+/// of the row, the timer events the desk's store holds, the server's own row
+/// and the timer events in the server's log for the desk.
+async fn timer_diagnostics(desk: &Desk, store: &Arc<DeviceStore>, timer_id: &str) -> String {
+    let mut text = String::new();
+    let about_timer = |event: &LogEvent| {
+        event
+            .record_key
+            .as_deref()
+            .is_some_and(|key| key.ends_with(timer_id))
+    };
+    match store.load_timers() {
+        Ok(rows) => {
+            for row in rows.iter().filter(|row| row.timer_id.0 == timer_id) {
+                text.push_str(&format!(
+                    "desk copy: state {:?}, next_due_at {:?}, last_rang_due_at {:?}, switched_on {}, \
+                     ring_on {:?}, set_on {:?}, snoozed {:?}, ringing {:?}, this device {:?}\n",
+                    row.timer_state,
+                    row.next_due_at,
+                    row.last_rang_due_at,
+                    row.switched_on,
+                    row.ring_on_device_id,
+                    row.set_on_device_id,
+                    row.snoozed,
+                    row.ringing,
+                    desk.device
+                ));
+            }
+        }
+        Err(error) => text.push_str(&format!("desk copy: cannot read: {error}\n")),
+    }
+    let sync = SyncClient::new(store.sync_stores());
+    match ReadPositionStore::all(&**store).await {
+        Ok(positions) => {
+            for position in positions {
+                let applied = store.timer_applied_seq(&position.log);
+                text.push_str(&format!(
+                    "desk store log {:?}: read to {:?}, timers applied to {:?}\n",
+                    position.log, position.after, applied
+                ));
+                for event in sync
+                    .events(&position.log, Seq(0))
+                    .await
+                    .unwrap_or_default()
+                    .iter()
+                {
+                    let data = if about_timer(event) {
+                        event.data.to_string()
+                    } else {
+                        String::new()
+                    };
+                    text.push_str(&format!(
+                        "  desk store event {} {} at {:?}: {data}\n",
+                        event.seq.0, event.kind, event.at
+                    ));
+                }
+            }
+        }
+        Err(error) => text.push_str(&format!("desk store logs: cannot read: {error}\n")),
+    }
+    for timer in desk
+        .server
+        .state
+        .timers
+        .household_timers()
+        .iter()
+        .filter(|timer| timer.id.0 == timer_id)
+    {
+        text.push_str(&format!(
+            "server row: state {:?}, next_due_at {:?}, ring_on {:?}\n",
+            timer.state, timer.next_due_at, timer.ring_on
+        ));
+    }
+    let log = &desk.server.state.event_log;
+    for log_id in log.logs_for(&desk.device).await.unwrap_or_default() {
+        for event in log
+            .read(&desk.device, &log_id, Seq(0), 10_000)
+            .await
+            .unwrap_or_default()
+            .iter()
+        {
+            // The other events show what else was stored, and when.
+            let data = if about_timer(event) {
+                event.data.to_string()
+            } else {
+                String::new()
+            };
+            text.push_str(&format!(
+                "server log {log_id:?} event {} {} at {:?}: {data}\n",
+                event.seq.0, event.kind, event.at
+            ));
+        }
+    }
+    text
 }
 
 /// The name a voice state has on the wire.

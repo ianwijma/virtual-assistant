@@ -204,6 +204,7 @@ impl AppState {
                 notifications.clone(),
             )?
             .with_own_copies(Arc::new(TableCopyHolders::new(database.clone())))
+            .with_connections(connections.clone())
             .with_settler(notifications.clone())
             .with_running_items(notifications.clone()),
         );
