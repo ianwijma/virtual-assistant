@@ -2,13 +2,28 @@
   "set": "public-standin",
   "wake_phrase": "one minute",
   "clips": {
-    "wake": {"file": "wake.wav", "expect": ["one", "minute"]},
-    "request_timer_list": {"file": "request1.wav", "expect": ["panic", "blow", "chest"]},
-    "request_long": {"file": "request2.wav", "expect": ["buzzer", "foil"]},
-    "stop": {"file": "stop.wav", "expect": ["stop"]},
+    "wake": { "file": "wake.wav", "expect": ["one", "minute"] },
+    "request_timer_list": {
+      "file": "request1.wav",
+      "expect": ["panic", "blow", "chest"]
+    },
+    "request_long": { "file": "request2.wav", "expect": ["buzzer", "foil"] },
+    "stop": { "file": "stop.wav", "expect": ["stop"] },
     "enrol_wake": ["ew1.wav", "ew2.wav", "ew3.wav", "ew4.wav", "ew5.wav"],
     "enrol_sentences": ["es0.wav", "es1.wav", "es2.wav", "es3.wav", "es4.wav"],
-    "other_speaker_enrol_wake": ["ow1.wav", "ow2.wav", "ow3.wav", "ow4.wav", "ow5.wav"],
-    "other_speaker_enrol_sentences": ["os0.wav", "os1.wav", "os2.wav", "os3.wav", "os4.wav"]
+    "other_speaker_enrol_wake": [
+      "ow1.wav",
+      "ow2.wav",
+      "ow3.wav",
+      "ow4.wav",
+      "ow5.wav"
+    ],
+    "other_speaker_enrol_sentences": [
+      "os0.wav",
+      "os1.wav",
+      "os2.wav",
+      "os3.wav",
+      "os4.wav"
+    ]
   }
 }

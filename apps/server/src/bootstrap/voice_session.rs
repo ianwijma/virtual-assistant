@@ -1046,8 +1046,8 @@ impl SessionLink {
             if link.is_closed() {
                 return;
             }
-            // Speech that has begun within the time is not "nothing": the turn decides when
-            // it ends, but no longer than the longest utterance from when it began.
+            // Speech that has begun within the time is not "nothing": the wait ends at the
+            // window or the longest utterance after the speech began, whichever is later.
             let now = link.wait_now_ms();
             let mut action = link.lone_wake.lock().unwrap().window_over(generation, now);
             if let WaitAction::CheckCapAt(at) = action {

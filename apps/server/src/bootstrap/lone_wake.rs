@@ -21,8 +21,9 @@ pub(super) enum WaitAction {
 
 /// The wait of one lone wake word, or of one talk-over that nothing followed.
 ///
-/// The window is the assistant's listening time. Speech that has begun within that time is
-/// heard to its end, but no longer than 30 seconds from when it began.
+/// The window is the assistant's listening time. A request begun within that time is heard
+/// to its end: the wait ends at the window or 30 seconds after the speech began, whichever
+/// is later.
 #[derive(Debug)]
 pub(super) struct LoneWakeWait {
     /// Counts the starts, so a timer knows whether it is still the one that waits.

@@ -811,16 +811,19 @@ async fn joined_voice_path() {
     desk.room.person_plays(&recordings.stop.samples);
     // One throw, no retry. The recogniser hears "stop" over the assistant's
     // voice in 58-87 % of tries (decision 1781), so a miss is reported, not failed.
-    // Heard means the server's own rule: the whole utterance is the stop word, and the
-    // summoning log says the stop word ended the answer (not a talk-over).
+    // Heard means the server's own rule: the whole utterance is the stop word.
     let stop_heard = wait_for(HEARD_WAIT, || {
         heard_words(&desk)
             .last()
             .is_some_and(|text| heem_server::bootstrap::is_stop_word(text))
-            && stop_word_decisions(&desk) > stop_decisions_before
     })
     .await;
-    let left_speaking = || desk.states().last() != Some(&DeviceState::Speaking);
+    // Once heard, the stop rule must end the answer (a stop-word entry in the
+    // summoning log, not a talk-over) and the server must leave Speaking.
+    let stopped_by_rule = || {
+        stop_word_decisions(&desk) > stop_decisions_before
+            && desk.states().last() != Some(&DeviceState::Speaking)
+    };
     if !stop_heard {
         // Not REAL and not a stand-in: the step was tried and missed.
         eprintln!(
@@ -834,7 +837,7 @@ async fn joined_voice_path() {
              Decision 1781 accepts about 58 % per try, so run the test again.",
             heard_words(&desk)
         ));
-    } else if wait_for(STOP_WAIT, left_speaking).await {
+    } else if wait_for(STOP_WAIT, stopped_by_rule).await {
         assert!(
             wait_for(Duration::from_secs(5), || desk.link.stop_reports().len()
                 > reports_before)
@@ -855,9 +858,12 @@ async fn joined_voice_path() {
             ),
         );
     } else {
-        // Failed, but reported at the end so that steps 8 and 9 still run.
+        // A product fault, not a miss: reported at the end so that steps 8 and 9 still run.
         deferred.push(format!(
-            "step 7: the server did not leave Speaking after \"stop\": states {:?}, heard {:?}",
+            "step 7 PRODUCT FAULT: the server heard exactly a stop word, but the stop rule did not end \
+             the answer (stop-word entries {} -> {}): states {:?}, heard {:?}",
+            stop_decisions_before,
+            stop_word_decisions(&desk),
             desk.states(),
             heard_words(&desk)
         ));
@@ -1002,11 +1008,7 @@ async fn joined_voice_path() {
             replay.dropped
         ));
     }
-    assert!(
-        deferred.is_empty(),
-        "{}",
-        deferred.join("\n")
-    );
+    assert!(deferred.is_empty(), "{}", deferred.join("\n"));
 }
 
 /// What holds a timer, for the message of a failed ring: the desk's own copy
