@@ -144,6 +144,19 @@ impl RunningServer {
         for task in self.tasks {
             let _ = task.await;
         }
+        // An open connection (a WebSocket outlives its listener) goes on serving its
+        // device until it ends: end each of them and wait, so nothing is accepted
+        // once this returns.
+        let connections = &self.state.connections;
+        for device in connections.connected_devices() {
+            connections.close_device(&device);
+        }
+        for _ in 0..40 {
+            if connections.connected_devices().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 }
 

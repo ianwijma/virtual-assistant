@@ -2661,13 +2661,20 @@ mod tests {
             assert_eq!(items.len(), 1);
             assert_eq!(items[0].text, "milk");
             assert!(!items[0].done);
-            // The server's events are folded in: its own default list shows.
+            // The server's events are folded in: its own default list shows, and the
+            // list written here is folded back from the server's events too. The two
+            // arrive in separate folds, so wait for both.
             let lists: DeviceLists =
                 until(&mut one, "device_copy.lists_read", |lists: &DeviceLists| {
                     lists
                         .lists
                         .iter()
                         .any(|list| list.list_id.0 == "list-shopping")
+                        && lists.lists.iter().any(|list| {
+                            list.list_id == created.list_id
+                                && list.lines.len() == 1
+                                && !list.lines[0].ticked
+                        })
                 })
                 .await;
             // Ours is held once.
