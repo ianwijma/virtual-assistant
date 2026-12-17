@@ -39,14 +39,16 @@ const GAIN_FIRST_RISE: f32 = 0.1;
 /// With the cap, the gain above 2 kHz can never be higher than at 2 kHz, so
 /// the "s" of "stop" stays muted however fast the gain opens. Without it,
 /// and with the high-band mask below, recognised "stop" clips rose from 338
-/// to 445 of 768. In the echo-only runs it added no echo text, stop or wake
-/// over the faster gain rise alone, and caused one false pause (sonora's
-/// defaults: none). See `limit_high_frequency_gains` in sonora-aec3
-/// `suppression_gain.rs`.
+/// to 445 of 768. The 338 is the faster gain rise alone, measured again in
+/// the same round with a fixed answer (346 in the round before). The
+/// echo-only runs gave no echo text, stop or wake. Both settings gave one
+/// false pause there; sonora's defaults gave none. See
+/// `limit_high_frequency_gains` in sonora-aec3 `suppression_gain.rs`.
 const HIGH_BANDS_CAPPING_GAIN: i32 = 0;
 
 /// How much echo, against the voice, the high bands let through untouched
-/// and from where they suppress fully (defaults 0.07 and 0.1).
+/// and from where they suppress down to sonora's floor (defaults 0.07 and
+/// 0.1).
 const HIGH_BAND_TRANSPARENT: f32 = 0.1;
 /// See [`HIGH_BAND_TRANSPARENT`].
 const HIGH_BAND_SUPPRESS: f32 = 0.3;
