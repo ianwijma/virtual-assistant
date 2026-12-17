@@ -38,8 +38,8 @@ type TextTarget =
 
 /** A menu under a held row or a held item. */
 type HeldMenu =
-  | { what: "list"; listId: string; anchor: HTMLElement }
-  | { what: "item"; listId: string; itemId: string; anchor: HTMLElement };
+  | { what: "list"; listId: string }
+  | { what: "item"; listId: string; itemId: string };
 
 /**
  * The lists area. On a phone: the entries in two sections, and a touch opens
@@ -93,13 +93,9 @@ export function ListsArea({
       case "list.new":
         setNewOpen(true);
         break;
-      case "list.hold": {
-        const anchor = listsContent?.querySelector<HTMLElement>(
-          `[data-list-id="${listId}"]`,
-        );
-        if (anchor) setHeld({ what: "list", listId, anchor });
+      case "list.hold":
+        setHeld({ what: "list", listId });
         break;
-      }
       case "list.item_toggle": {
         const line = listOf(listId)?.lines.find(
           (entry) => entry.item_id === itemId,
@@ -126,13 +122,9 @@ export function ListsArea({
           item_text: text,
         });
         break;
-      case "list.item_hold": {
-        const anchor = entryContent?.querySelector<HTMLElement>(
-          `[data-item-id="${itemId}"]`,
-        );
-        if (anchor) setHeld({ what: "item", listId, itemId, anchor });
+      case "list.item_hold":
+        setHeld({ what: "item", listId, itemId });
         break;
-      }
     }
   };
 
@@ -224,7 +216,18 @@ export function ListsArea({
   // The menu has a layer of its own over the whole window.
   const heldMenu = (
     <AnchoredMenu
-      anchor={held?.anchor ?? null}
+      find={
+        held
+          ? () =>
+              held.what === "item"
+                ? (entryContent?.querySelector<HTMLElement>(
+                    `[data-item-id="${held.itemId}"]`,
+                  ) ?? null)
+                : (listsContent?.querySelector<HTMLElement>(
+                    `[data-list-id="${held.listId}"]`,
+                  ) ?? null)
+          : null
+      }
       label={held?.what === "item" ? "Item menu" : "List menu"}
       onClose={() => setHeld(undefined)}
     >

@@ -105,8 +105,8 @@ export function ListMenuItems({
 }
 
 export type AnchoredMenuProps = {
-  /** The element the menu hangs under (a row or a line); none keeps it closed. */
-  anchor: HTMLElement | null;
+  /** Finds the element the menu hangs under (a row or a line); none keeps it closed. */
+  find: (() => HTMLElement | null) | null;
   label: string;
   onClose: () => void;
   children: ReactNode;
@@ -128,49 +128,77 @@ type HeldBox = {
  * page (a transform, an overflow, a scroll) can move or clip it.
  */
 export function AnchoredMenu({
-  anchor,
+  find,
   label,
   onClose,
   children,
 }: AnchoredMenuProps) {
   const holder = useRef<HTMLDivElement>(null);
   const copy = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<HeldBox | undefined>();
+  const [shown, setShown] = useState<
+    { row: HTMLElement; box: HeldBox } | undefined
+  >();
+  const findRef = useRef(find);
+  findRef.current = find;
+  const active = find !== null;
 
+  // The described screen draws its rows again after a hold, so the element
+  // that was held can be gone. Look the row up again each time, and follow it.
   useLayoutEffect(() => {
-    if (!anchor) {
-      setBox(undefined);
+    if (!active) {
+      setShown(undefined);
       return;
     }
     const measure = () => {
-      const row = anchor.getBoundingClientRect();
-      setBox({
-        top: row.top,
-        left: row.left,
-        width: row.width,
-        height: row.height,
-        radius: getComputedStyle(anchor).borderTopLeftRadius,
-      });
+      const row = findRef.current?.() ?? null;
+      if (!row || !row.isConnected) return;
+      const rect = row.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      setShown((now) =>
+        now &&
+        now.row === row &&
+        now.box.top === rect.top &&
+        now.box.left === rect.left &&
+        now.box.width === rect.width &&
+        now.box.height === rect.height
+          ? now
+          : {
+              row,
+              box: {
+                top: rect.top,
+                left: rect.left,
+                width: rect.width,
+                height: rect.height,
+                radius: getComputedStyle(row).borderTopLeftRadius,
+              },
+            },
+      );
     };
     measure();
+    const frame = requestAnimationFrame(measure);
+    const poll = setInterval(measure, 250);
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [anchor]);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(poll);
+      window.removeEventListener("resize", measure);
+    };
+  }, [active]);
 
   // The copy is the row itself, cloned: it keeps its own look and is sharp.
   useLayoutEffect(() => {
     const target = copy.current;
-    if (!target || !anchor || !box) return;
-    const clone = anchor.cloneNode(true) as HTMLElement;
+    if (!target || !shown) return;
+    const clone = shown.row.cloneNode(true) as HTMLElement;
     clone.style.width = "100%";
     clone.style.height = "100%";
     clone.style.margin = "0";
     clone.style.pointerEvents = "none";
     target.replaceChildren(clone);
-  }, [anchor, box]);
+  }, [shown]);
 
-  const open = anchor !== null && box !== undefined;
-  if (!open) return null;
+  if (!active || !shown) return null;
+  const box = shown.box;
   return createPortal(
     // The layer takes no touch: the menu closes on one outside it.
     <div className="pointer-events-none fixed inset-[0px] z-[100]">
