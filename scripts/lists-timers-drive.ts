@@ -1024,10 +1024,17 @@ async function main() {
     "stop-after-reconnect",
     async () => {
       await openTimers();
-      const quietStop = await waitFor("Stop on the 20 s card", () =>
-        cardButton("Proof 20s", "Stop"),
-      );
-      await wd("POST", session(`/element/${quietStop}/click`), {});
+      // The card is drawn again every second: find and press in one go, again if it was replaced.
+      await waitFor("Stop on the 20 s card", async () => {
+        const stop = await cardButton("Proof 20s", "Stop");
+        if (!stop) return false;
+        try {
+          await run("arguments[0].click()", { [ELEMENT]: stop });
+          return true;
+        } catch {
+          return false;
+        }
+      });
       await waitFor(
         "the card no longer ringing",
         async () => !(await cardButton("Proof 20s", "Stop")),
