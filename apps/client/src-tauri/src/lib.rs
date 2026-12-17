@@ -26,8 +26,8 @@ mod launcher;
 mod listening;
 mod storage;
 mod stored_server;
-// Only a desktop starts the timers runner.
-#[cfg_attr(not(desktop), allow(dead_code))]
+// A desktop runs the timers runner with rings; a phone only keeps the copy.
+#[cfg_attr(not(any(desktop, target_os = "android")), allow(dead_code))]
 mod timers;
 #[cfg(desktop)]
 mod voice;
@@ -170,10 +170,13 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
     let timers_notice = copy.timers_notice();
     // A desktop rings its own timers from its copy, also without the server.
-    // A phone does not: the server rings its timers.
+    // A phone does not ring: the server rings its timers. It still keeps the
+    // copy up to date, which the Timers area reads.
+    #[cfg(target_os = "android")]
+    timers::start(app.handle(), store.clone(), timers_notice.clone(), false)?;
     #[cfg(desktop)]
     {
-        timers::start(app.handle(), store.clone(), timers_notice.clone())?;
+        timers::start(app.handle(), store.clone(), timers_notice.clone(), true)?;
         // The launcher commands reach the store through the app's state.
         app.manage(store.clone());
         // What is copied is kept in the history while a person is signed in.
