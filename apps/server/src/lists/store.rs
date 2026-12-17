@@ -190,6 +190,7 @@ impl SqliteListStore {
                 && Some(current_version(&transaction, log, record_key)?)
                     == arrival_version(&transaction, log, &list)?
                 && version_in_source_log(&transaction, log, &list, record_key)? == Some(based_on)
+                && moves_of_list(&transaction, &list)? == 1
             {
                 event.based_on = Some(current_version(&transaction, log, record_key)?);
             }
@@ -535,6 +536,17 @@ fn arrival_version(
         .optional()?
         .flatten();
     Ok(seq.map(|seq| Version(seq as u64)))
+}
+
+/// How many times the list has moved between logs. After a second move the numbers of the
+/// two logs can meet by chance, so a version in the log it left proves nothing about the
+/// edit's base.
+fn moves_of_list(transaction: &Transaction<'_>, list: &ListId) -> rusqlite::Result<i64> {
+    transaction.query_row(
+        "SELECT COUNT(*) FROM list_moves WHERE list_id = ?1",
+        params![list.0],
+        |row| row.get(0),
+    )
 }
 
 /// The version a record has in the log the list last came into `log` from, if it has one.
