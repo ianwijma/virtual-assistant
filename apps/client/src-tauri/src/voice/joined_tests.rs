@@ -387,6 +387,10 @@ fn replay_into_figure(package: &[u8], events: &[ServerEvent]) -> FigureReplay {
     let mut now = 0.0;
     let mut next = 0;
     let mut current: Option<DeviceState> = None;
+    // The page's audio clock (packages/figure-view/src/drive/heard-clock.ts):
+    // the last `voice.played` (seconds heard, at what time), cleared on a stop
+    // and when the state leaves Speaking.
+    let mut heard: Option<(f64, f64)> = None;
     let mut replay = FigureReplay {
         seen: Vec::new(),
         played: Vec::new(),
@@ -402,6 +406,22 @@ fn replay_into_figure(package: &[u8], events: &[ServerEvent]) -> FigureReplay {
                         .expect("a voice.state body fits");
                     current = Some(state.state);
                     driver.set_voice_state(&state);
+                    if state.state != DeviceState::Speaking {
+                        heard = None;
+                        driver.clear_speech();
+                    }
+                }
+                "voice.played" => {
+                    if event.body["playback_stopped"] == json!(true) {
+                        heard = None;
+                        driver.clear_speech();
+                    } else {
+                        let samples = event.body["samples_played"].as_u64().unwrap() as f64;
+                        // As reportSpeechHeard in drive-player.ts does.
+                        driver.set_tag_sample_rate(16_000.0);
+                        driver.set_confirmed_heard_seconds(samples / 16_000.0);
+                        heard = Some((samples / 16_000.0, now));
+                    }
                 }
                 "character.tag" => {
                     let tag: TagEvent = serde_json::from_value(event.body.clone())
@@ -411,7 +431,8 @@ fn replay_into_figure(package: &[u8], events: &[ServerEvent]) -> FigureReplay {
                 _ => {}
             }
         }
-        driver.step(1.0 / 30.0, None);
+        let position = heard.map(|(seconds, at)| seconds + (now - at).clamp(0.0, 150.0) / 1000.0);
+        driver.step(1.0 / 30.0, position);
         let status = driver.status();
         if let Some(state) = current {
             replay.seen.push((state, status.figure_state.clone()));

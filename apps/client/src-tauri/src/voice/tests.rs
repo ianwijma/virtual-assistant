@@ -847,6 +847,17 @@ impl Desk {
             played: Mutex::new(Vec::new()),
             binaries: AtomicUsize::new(0),
         });
+        // What the app hands its pages: each report of how much was heard.
+        let voice = voice.with_heard_watcher({
+            let events = events.clone();
+            move |played| {
+                events.lock().unwrap().push(ServerEvent {
+                    at_ms: started.elapsed().as_millis() as u64,
+                    kind: "voice.played".to_string(),
+                    body: serde_json::to_value(played).unwrap(),
+                });
+            }
+        });
         tokio::spawn(voice.run(link.clone()));
         let mut ui = Ui::over(core);
         ui.connect(
