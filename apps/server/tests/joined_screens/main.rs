@@ -237,10 +237,90 @@ fn no_shipped_caller_passes_the_photo_stand_in() {
     }
 }
 
+/// The lines of `Frame.tsx` that build a fake: each sits on the `!onServer`
+/// side of a ternary, and `onServer` is `!import.meta.env.DEV`.
+const FRAME_FAKE_LINES: &[&str] = &[
+    "assistantsApi: createFakeAssistantsApi(),",
+    "aiProvidersApi: createFakeAiProvidersApi(),",
+    "speechApi: createFakeSpeechApi(),",
+    ": createFakeVaultApi([\"openrouter_api_key\"]),",
+    "onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),",
+    ": createFakeFeaturesInterface(),",
+];
+
+// Row: the admin panel's served build. A `createFake...(` call in shipped
+// panel code is on a `import.meta.env.DEV` branch (the line, or one of the two
+// lines above it), or is one of the `Frame.tsx` lines above. Previews, e2e
+// helpers and the fake definitions are not shipped.
+fn admin_panel_builds_no_fake_in_production() {
+    let mut files = shipped_files("apps/web-admin/src", ".ts");
+    files.extend(shipped_files("apps/web-admin/src", ".tsx"));
+    for (name, text) in files {
+        if name.ends_with("/preview.tsx") || name.contains("/e2e/") {
+            continue;
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        for (at, line) in lines.iter().enumerate() {
+            let calls_a_fake = line.contains("createFake")
+                && line.contains('(')
+                && !line.contains("function createFake")
+                && !line.trim_start().starts_with("import ")
+                && !line.trim_start().starts_with("export ");
+            if !calls_a_fake {
+                continue;
+            }
+            let guarded = lines[at.saturating_sub(2)..=at]
+                .iter()
+                .any(|near| near.contains("import.meta.env.DEV"));
+            let in_frame = name.ends_with("/frame/Frame.tsx")
+                && FRAME_FAKE_LINES.contains(&line.trim())
+                && text.contains("const onServer = !import.meta.env.DEV;");
+            assert!(
+                guarded || in_frame,
+                "{name}:{} builds a fake outside a development branch: {}",
+                at + 1,
+                line.trim()
+            );
+        }
+    }
+}
+
+/// Stand-ins that are still shipped, each an open issue. The test prints this
+/// list every run and asserts each gap is still really there, so the entry
+/// goes stale loudly when the issue is fixed.
+const KNOWN_GAPS: &[(&str, &str)] = &[(
+    "#513",
+    "a spoken notification (decision 1519) is not spoken by the server: `Arrival::Spoken` is only set (notifications/service.rs:703, :755), nothing calls `on_notification_spoken`, and the phone only shows it",
+)];
+
+fn known_gap_is_still_open(issue: &str) -> bool {
+    match issue {
+        // The server only marks the arrival as spoken (notifications/service.rs);
+        // nothing outside the machine's own definition reports that a spoken
+        // notification was spoken, so no voice path ever speaks one.
+        "#513" => !shipped_files("apps/server/src", ".rs")
+            .iter()
+            .any(|(name, text)| {
+                !name.ends_with("/summoning/machine.rs")
+                    && text.contains(".on_notification_spoken(")
+            }),
+        other => panic!("no check for the known gap {other}"),
+    }
+}
+
+fn known_gaps_are_listed_and_still_open() {
+    for (issue, what) in KNOWN_GAPS {
+        eprintln!("KNOWN GAP {issue}: {what}");
+        assert!(
+            known_gap_is_still_open(issue),
+            "known gap {issue} is fixed: remove it from KNOWN_GAPS and assert the row"
+        );
+    }
+}
+
 // Not asserted, on purpose:
 // - "A notification that arrives spoken is shown on the phone and not spoken
-//   (decision 1519)": VoiceNotifications.kt says "the phone only shows it" and
-//   no server code speaks an `Arrival::Spoken` notification yet.
+//   (decision 1519)": a KNOWN_GAPS entry (#513), printed on every run.
 // - "No push-to-talk pressed / released voice message": belongs to milestone 3.
 // - "Glass trial app with generated rows": not part of the release; issue 30.
 
@@ -257,4 +337,6 @@ fn no_shipped_program_constructs_a_fake() {
     browser_fakes_are_development_only();
     set_up_uses_mdns_and_the_servers_rooms();
     no_shipped_caller_passes_the_photo_stand_in();
+    admin_panel_builds_no_fake_in_production();
+    known_gaps_are_listed_and_still_open();
 }
