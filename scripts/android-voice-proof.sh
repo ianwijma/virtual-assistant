@@ -418,8 +418,13 @@ text_scrolling() {
 }
 # Tap All and wait until the sheet has settled (it animates in, slowly on a busy host).
 open_all_sheet() {
+  # A sheet left open by an earlier step would be closed by the tap: close it first.
+  if has_text "All areas" any; then
+    adb shell input keyevent 4
+    sleep 2
+  fi
   tap_text All bar || return 1
-  wait_for 40 "the All sheet" 'has_text Lists notbar' || true
+  wait_for 40 "the All sheet" 'has_text Lists any' || true
   sleep 2
 }
 
@@ -462,7 +467,7 @@ phone_screens() {
   fi
 
   say "04-timers: All -> Timers"
-  if open_all_sheet && tap_text Timers; then
+  if open_all_sheet && tap_text Timers any; then
     sleep 3
     wait_for 20 "the timer in the Timers area" 'has_text "Proof timer*" notbar' || true
     shot 04-timers
@@ -522,9 +527,9 @@ phone_screens() {
     sleep 2
     shot 07-all-sheet
     for label in Lists Timers Clipboard Settings; do
-      present_clause "07 sheet has $label" "$label" notbar failed
+      present_clause "07 sheet has $label" "$label" any failed
     done
-    present_clause "07 sheet has the Admin panel tile" "Admin panel" notbar "not there"
+    present_clause "07 sheet has the Admin panel tile" "Admin panel" any "not there"
   else
     shot 07-all-sheet
     clause "07 All sheet opens" failed
@@ -537,7 +542,7 @@ phone_screens() {
     adb shell input keyevent 4
     sleep 2
     shot 08a-back-sheet
-    if front_has app.heem.client && ! has_text Clipboard notbar; then clause "08 back closes the All sheet" ok; else clause "08 back closes the All sheet" "not there"; fi
+    if front_has app.heem.client && ! has_text Clipboard any; then clause "08 back closes the All sheet" ok; else clause "08 back closes the All sheet" "not there"; fi
   else
     clause "08 back closes the All sheet" failed
   fi
@@ -560,7 +565,7 @@ phone_screens() {
   ensure_app
 
   say "09-settings: no Listening group, an Opens on row"
-  if open_all_sheet && tap_text Settings; then
+  if open_all_sheet && tap_text Settings any; then
     wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
     sleep 2
     shot 09-settings
@@ -579,7 +584,7 @@ phone_screens() {
 
   say "10-opens-on: choose Timeline, restart, the app opens on Timeline"
   ensure_app
-  if open_all_sheet && tap_text Settings && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any && tap_text "Opens on" any; then
+  if open_all_sheet && tap_text Settings any && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any && tap_text "Opens on" any; then
     sleep 2
     shot 10a-opens-on-choices
     if tap_text Timeline any; then
@@ -609,13 +614,13 @@ phone_screens() {
   local devices_before chrome_seen=no label point x y
   devices_before="$(db "select count(*) from devices")"
   local try
-  if open_all_sheet && tap_text "Admin panel"; then
+  if open_all_sheet && tap_text "Admin panel" any; then
     # On a busy host the server can miss the app's 10 s limit: the tile shows the
     # error and a second press tries again (the first error is kept as a shot).
     for try in 1 2 3; do
       wait_for 45 "Chrome in the foreground" 'front_has com.android.chrome' && break
       shot "11-quick-link-try-$try"
-      tap_text "Admin panel" || break
+      tap_text "Admin panel" any || break
     done
     if front_has com.android.chrome; then
       chrome_seen=yes
