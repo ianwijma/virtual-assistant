@@ -546,6 +546,30 @@ impl Message for DeviceListItemRemove {
     const TYPE: &'static str = "device_copy.list_item_remove";
 }
 
+/// Page to core: make a household list private to the person the device is signed
+/// in as. It keeps its id and its items. Answered by `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListMakePrivate {
+    /// The list.
+    pub list_id: ListId,
+}
+
+impl Message for DeviceListMakePrivate {
+    const TYPE: &'static str = "device_copy.list_make_private";
+}
+
+/// Page to core: share a private list with the household again. It keeps its id and
+/// its items. Answered by `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListShare {
+    /// The list.
+    pub list_id: ListId,
+}
+
+impl Message for DeviceListShare {
+    const TYPE: &'static str = "device_copy.list_share";
+}
+
 /// Core to page: whether a list write was saved to the device's copy. Answers each
 /// of the `device_copy.list_*` writes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -861,6 +885,7 @@ mod tests {
                 list_name: "Shopping".into(),
                 list_kind: "checklist".into(),
                 owner: None,
+                may_make_private: true,
                 lines: vec![HouseholdListLine {
                     item_id: "i1".into(),
                     item_text: "milk".into(),
@@ -1001,6 +1026,12 @@ mod tests {
             item_id: "i1".into(),
             ticked: Some(true),
             item_text: None,
+        });
+        round_trip(DeviceListMakePrivate {
+            list_id: ListId("l1".into()),
+        });
+        round_trip(DeviceListShare {
+            list_id: ListId("l1".into()),
         });
         round_trip(DeviceListSaved {
             saved: true,

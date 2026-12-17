@@ -1062,6 +1062,7 @@ A building thread.
 - A snooze kept by a device that rings from its own copy, and its report to the server (decision 1764).
 - The save of the four pinned areas, in the settings module, in a small pull request of its own (decision 1765).
 - Making and changing by hand: the sheets for a new list, timer, alarm and reminder, and the menus with Rename, Make private and Delete, with the server parts they miss (decision 1766, issue 249).
+- "Send to a device" on a list, with its server part (decision 1770).
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 

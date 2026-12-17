@@ -14,6 +14,8 @@ pub struct StoredList {
     pub list_id: ListId,
     /// The person who owns a private list. `None`: the household.
     pub owner_person_id: Option<PersonId>,
+    /// The person who made the list, when known.
+    pub created_by_person_id: Option<PersonId>,
     /// What the list is called.
     pub list_name: String,
     /// `checklist` or `note`.
@@ -45,19 +47,22 @@ fn upsert_list_row(connection: &rusqlite::Connection, list: &StoredList) -> Resu
     let version = to_sql_integer(list.list_version.0)?;
     connection
         .execute(
-            "INSERT INTO lists (list_id, owner_person_id, list_name, list_kind, list_version)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO lists (list_id, owner_person_id, list_name, list_kind, list_version,
+                                created_by_person_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (list_id) DO UPDATE SET
                 owner_person_id = excluded.owner_person_id,
                 list_name = excluded.list_name,
                 list_kind = excluded.list_kind,
-                list_version = excluded.list_version",
+                list_version = excluded.list_version,
+                created_by_person_id = excluded.created_by_person_id",
             params![
                 list.list_id.0,
                 list.owner_person_id.as_ref().map(|person| &person.0),
                 list.list_name,
                 list.list_kind,
-                version
+                version,
+                list.created_by_person_id.as_ref().map(|person| &person.0)
             ],
         )
         .map(|_| ())
@@ -195,7 +200,8 @@ impl DeviceStore {
         let connection = self.lock()?;
         let mut statement = connection
             .prepare(
-                "SELECT list_id, owner_person_id, list_name, list_kind, list_version
+                "SELECT list_id, owner_person_id, list_name, list_kind, list_version,
+                        created_by_person_id
                  FROM lists ORDER BY list_id",
             )
             .map_err(port_error)?;
@@ -207,15 +213,18 @@ impl DeviceStore {
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
                     row.get::<_, i64>(4)?,
+                    row.get::<_, Option<String>>(5)?,
                 ))
             })
             .map_err(port_error)?;
         let mut lists = Vec::new();
         for row in rows {
-            let (list_id, owner, list_name, list_kind, version) = row.map_err(port_error)?;
+            let (list_id, owner, list_name, list_kind, version, created_by) =
+                row.map_err(port_error)?;
             lists.push(StoredList {
                 list_id: ListId(list_id),
                 owner_person_id: owner.map(PersonId),
+                created_by_person_id: created_by.map(PersonId),
                 list_name,
                 list_kind,
                 list_version: Version(from_sql_integer(version)?),

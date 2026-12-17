@@ -2413,6 +2413,64 @@ item_id: string,
  */
 based_on_change?: ChangeId, };
 
+export type ListMovedOut = { 
+/**
+ * The list that moves. It keeps its id.
+ */
+list_id: ListId, 
+/**
+ * The log it goes to: the household's, or the log of the person who makes it private.
+ */
+to_log: LogId, };
+
+export type MovedListItem = { 
+/**
+ * The item's id.
+ */
+item_id: string, 
+/**
+ * The text.
+ */
+item_text: string, 
+/**
+ * The item is ticked.
+ */
+ticked: boolean, 
+/**
+ * Who added it, when known.
+ */
+added_by?: PersonId, 
+/**
+ * When it was added.
+ */
+added_at: Timestamp, };
+
+export type ListMovedIn = { 
+/**
+ * The list. The id it had before.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * Who made the list, when known.
+ */
+created_by?: PersonId, 
+/**
+ * When the list was made.
+ */
+created_at: Timestamp, 
+/**
+ * Its items, in order.
+ */
+items: Array<MovedListItem>, };
+
 export type HouseholdListsRead = Record<string, never>;
 
 export type HouseholdListLine = { 
@@ -2454,6 +2512,12 @@ list_kind: string,
  * The person the list is private to. Absent for a household list.
  */
 owner?: PersonId, 
+/**
+ * The person signed in may make this list private: it is a household list they
+ * made, and not the household's first "Shopping" list. Only a device's own
+ * copy fills it; the admin read leaves it false.
+ */
+may_make_private: boolean, 
 /**
  * The lines, in the order they were added.
  */
@@ -3538,6 +3602,18 @@ list_id: ListId,
  */
 item_id: string, };
 
+export type DeviceListMakePrivate = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
+export type DeviceListShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, };
+
 export type DeviceListSaved = { 
 /**
  * The write was saved.
@@ -4492,6 +4568,8 @@ export type Messages = {
   "device_copy.list_item_add": DeviceListItemAdd,
   "device_copy.list_item_change": DeviceListItemChange,
   "device_copy.list_item_remove": DeviceListItemRemove,
+  "device_copy.list_make_private": DeviceListMakePrivate,
+  "device_copy.list_share": DeviceListShare,
   "device_copy.list_saved": DeviceListSaved,
   "device_copy.timer_set": DeviceTimerSet,
   "device_copy.timer_pause": DeviceTimerPause,

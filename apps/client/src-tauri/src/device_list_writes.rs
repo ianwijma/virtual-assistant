@@ -14,17 +14,18 @@
 //! here, so the server's echo of a change lands on the same row.
 
 use heem_bridge::relay::DeviceCopyReply;
-use heem_core::lists::events::{item_key, kind_name, list_key, parse_kind};
+use heem_core::lists::events::{FIRST_SHOPPING_LIST, item_key, kind_name, list_key, parse_kind};
 use heem_core::lists::view::{
     add_item_change, change_item_change, change_list_kind_change, create_list_change,
-    delete_list_change, remove_item_change, rename_list_change,
+    delete_list_change, move_out_list_change, remove_item_change, rename_list_change,
 };
 use heem_core::ports::PortError;
 use heem_core::sync::SyncClient;
 use heem_protocol::Envelope;
 use heem_protocol::device_copy::{
     DeviceListCreate, DeviceListDelete, DeviceListItemAdd, DeviceListItemChange,
-    DeviceListItemRemove, DeviceListKindChange, DeviceListRename, DeviceListSaved,
+    DeviceListItemRemove, DeviceListKindChange, DeviceListMakePrivate, DeviceListRename,
+    DeviceListSaved, DeviceListShare,
 };
 use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Version};
 use heem_protocol::sync::Change;
@@ -107,7 +108,53 @@ impl Writer<'_> {
             let written = self.remove_item(&remove.list_id, &remove.item_id).await;
             return Some((remove.list_id, None, written));
         }
+        if let Some(Ok(make)) = message.decode::<DeviceListMakePrivate>() {
+            let written = self.move_list(&make.list_id, true).await;
+            return Some((make.list_id, None, written));
+        }
+        if let Some(Ok(share)) = message.decode::<DeviceListShare>() {
+            let written = self.move_list(&share.list_id, false).await;
+            return Some((share.list_id, None, written));
+        }
         None
+    }
+
+    /// Move a list to the signed-in person's log (`make_private`) or back to the
+    /// household's. The list keeps its id and its lines; the server moves them and
+    /// checks who may. Here the same rules decide whether the write is made at all:
+    /// only the person who made a household list may make it private, and not the
+    /// first "Shopping" list; only the owner of a private list may share it.
+    async fn move_list(&self, list_id: &ListId, make_private: bool) -> Result<bool, PortError> {
+        let Some(person) = self.own_person.clone() else {
+            return Ok(false);
+        };
+        let Some(list) = self.held_list(list_id)? else {
+            return Ok(false);
+        };
+        let allowed = if make_private {
+            list.owner_person_id.is_none()
+                && list.created_by_person_id.as_ref() == Some(&person)
+                && list_id.0 != FIRST_SHOPPING_LIST
+        } else {
+            list.owner_person_id.as_ref() == Some(&person)
+        };
+        if !allowed {
+            return Ok(false);
+        }
+        let to_owner = make_private.then_some(person);
+        let to_log = to_owner.clone().map_or(LogId::Household, LogId::Person);
+        let change = move_out_list_change(new_change_id(), log_of(&list), list_id, to_log);
+        let moved = StoredList {
+            owner_person_id: to_owner,
+            ..list
+        };
+        self.store.write_lists_locally(
+            self.store.reset_generation(),
+            &[(moved, Vec::new())],
+            &[],
+            &[],
+            &change,
+        )
     }
 
     fn create(&self, list_id: &ListId, create: DeviceListCreate) -> Result<bool, PortError> {
@@ -132,6 +179,7 @@ impl Writer<'_> {
         let list = StoredList {
             list_id: list_id.clone(),
             owner_person_id: owner,
+            created_by_person_id: self.own_person.clone(),
             list_name: name,
             list_kind: kind_name(kind).to_owned(),
             list_version: Version(0),

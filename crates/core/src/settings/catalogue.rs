@@ -756,6 +756,14 @@ impl SettingDefinition {
                     if area.pinned_key.trim().is_empty() {
                         return Err(format!("{} needs a key for every entry", self.key));
                     }
+                    if areas[..index].iter().any(|other| {
+                        other.pinned_kind == area.pinned_kind && other.pinned_key == area.pinned_key
+                    }) {
+                        return Err(format!(
+                            "{} has {} {:?} twice",
+                            self.key, area.pinned_key, area.pinned_kind
+                        ));
+                    }
                 }
                 areas.sort_by_key(|area| area.pin_position);
                 Ok(SettingCells::PinnedAreas(areas))
@@ -910,6 +918,23 @@ mod tests {
             assert!(definition.cells(device, &value).is_err(), "{value}");
         }
         assert!(definition.cells(SettingScope::Person, &four).is_err());
+    }
+
+    #[test]
+    fn pinned_areas_refuse_the_same_entry_twice() {
+        let definition = definition("pinned_areas").unwrap();
+        let device = SettingScope::Device;
+        let twice = json!([
+            {"pin_position": 1, "pinned_kind": "list", "pinned_key": "l1"},
+            {"pin_position": 2, "pinned_kind": "list", "pinned_key": "l1"}
+        ]);
+        assert!(definition.cells(device, &twice).is_err());
+        // The same key of another kind is another entry.
+        let other_kind = json!([
+            {"pin_position": 1, "pinned_kind": "list", "pinned_key": "x"},
+            {"pin_position": 2, "pinned_kind": "area", "pinned_key": "x"}
+        ]);
+        assert!(definition.cells(device, &other_kind).is_ok());
     }
 
     #[test]

@@ -3,10 +3,11 @@
 use std::sync::Arc;
 
 use heem_core::lists::{
-    LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED,
-    LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded,
-    ListItemChanged, ListItemRemoved, ListKindChanged, ListRenamed, item_key, kind_name, list_key,
-    parse_kind, valid_id,
+    FIRST_SHOPPING_LIST, LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED,
+    LIST_ITEM_CHANGED, LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT,
+    LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded, ListItemChanged, ListItemRemoved,
+    ListKindChanged, ListMovedIn, ListMovedOut, ListRenamed, MovedListItem, item_key, kind_name,
+    list_key, parse_kind, valid_id,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -73,7 +74,19 @@ impl SqliteListStore {
     /// record has now. A claimed future version is as stale as an old one.
     ///
     /// A `list.created` for a list that exists is refused with that list as it stands.
+    ///
+    /// A `list.moved_out` moves the list to the log it names (see `move_list`). Only the
+    /// server writes `list.moved_in`, so one pushed is refused.
+    ///
+    /// A change of a list that is no longer in `log`, from the person who moved it, is
+    /// written to the log the list is in now. From anyone else it is refused.
     pub fn record(&self, log: &LogId, mut event: NewEvent) -> Result<Appended, PortError> {
+        if event.kind == LIST_MOVED_IN {
+            return Ok(invalid());
+        }
+        if event.kind == LIST_MOVED_OUT {
+            return self.move_list(log, &event);
+        }
         if event.kind == LIST_ITEM_CHANGED
             && serde_json::from_value::<ListItemChanged>(event.data.clone())
                 .is_ok_and(|changed| changed.item_text.is_none() && changed.ticked.is_none())
@@ -84,6 +97,8 @@ impl SqliteListStore {
         let at = self.clock.now();
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
+            let moved_to = log_after_move(&transaction, log, &event)?;
+            let log = moved_to.as_ref().unwrap_or(log);
             if event.change.is_some()
                 && event.kind == LIST_ITEM_CHANGED
                 && event.based_on == Some(Version(0))
@@ -171,6 +186,134 @@ impl SqliteListStore {
         })
     }
 
+    /// Move a list to the log `list.moved_out` names, in one transaction: the
+    /// `list.moved_out` goes to `log`, a `list.moved_in` with the items goes to the
+    /// target log, the list's owner changes and the move is kept.
+    ///
+    /// Only the person who made a household list may make it private, and not the
+    /// household's first "Shopping" list. Only the owner of a private list may share it
+    /// with the household. Anything else is refused and nothing is written.
+    fn move_list(&self, log: &LogId, event: &NewEvent) -> Result<Appended, PortError> {
+        let Ok(moved) = serde_json::from_value::<ListMovedOut>(event.data.clone()) else {
+            return Ok(invalid());
+        };
+        let (Some(by), Some(record_key)) = (event.by.as_ref(), event.record_key.as_deref()) else {
+            return Ok(invalid());
+        };
+        if !valid_id(&moved.list_id.0) || record_key != list_key(&moved.list_id) {
+            return Ok(invalid());
+        }
+        let at = self.clock.now();
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            if is_resend(&transaction, log, event)? {
+                return append_in(&transaction, log, at, event);
+            }
+            let Some(list) = transaction
+                .query_row(
+                    "SELECT list_name, list_kind, created_by_person_id, created_at FROM lists
+                     WHERE list_id = ?1 AND owner_person_id IS ?2",
+                    params![moved.list_id.0, owner_of_log(log).map(|p| &p.0)],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, i64>(3)?,
+                        ))
+                    },
+                )
+                .optional()?
+            else {
+                return Ok(invalid());
+            };
+            let (list_name, list_kind, created_by, created_at) = list;
+            let allowed = match (log, &moved.to_log) {
+                (LogId::Household, LogId::Person(owner)) => {
+                    owner == by
+                        && created_by.as_deref() == Some(by.0.as_str())
+                        && moved.list_id.0 != FIRST_SHOPPING_LIST
+                }
+                (LogId::Person(owner), LogId::Household) => owner == by,
+                _ => false,
+            };
+            if !allowed {
+                return Ok(invalid());
+            }
+            let appended = append_in(&transaction, log, at, event)?;
+            if !matches!(appended, Appended::Stored(_)) {
+                return Ok(appended);
+            }
+            let items: Vec<MovedListItem> = {
+                let mut statement = transaction.prepare(
+                    "SELECT item_id, item_text, ticked, added_by_person_id, added_at
+                     FROM list_items WHERE list_id = ?1 ORDER BY position",
+                )?;
+                statement
+                    .query_map(params![moved.list_id.0], |row| {
+                        Ok(MovedListItem {
+                            item_id: row.get(0)?,
+                            item_text: row.get(1)?,
+                            ticked: row.get::<_, i64>(2)? != 0,
+                            added_by: row.get::<_, Option<String>>(3)?.map(PersonId),
+                            added_at: Timestamp(row.get(4)?),
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?
+            };
+            let arrived = NewEvent {
+                change: None,
+                kind: LIST_MOVED_IN.to_string(),
+                record_key: Some(list_key(&moved.list_id)),
+                based_on: None,
+                by: Some(by.clone()),
+                data: serde_json::to_value(ListMovedIn {
+                    list_id: moved.list_id.clone(),
+                    list_name,
+                    list_kind,
+                    created_by: created_by.map(PersonId),
+                    created_at: Timestamp(created_at),
+                    items: items.clone(),
+                })
+                .unwrap_or_default(),
+            };
+            let Appended::Stored(arrived_at) =
+                append_in(&transaction, &moved.to_log, at, &arrived)?
+            else {
+                return Ok(invalid());
+            };
+            // The items start at the version of the arrival in their new log.
+            for item in &items {
+                transaction.execute(
+                    "INSERT INTO record_versions (log, record_key, version) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (log, record_key) DO UPDATE SET version = excluded.version",
+                    params![
+                        log_key(&moved.to_log),
+                        item_key(&moved.list_id, &item.item_id),
+                        arrived_at.0 as i64
+                    ],
+                )?;
+            }
+            transaction.execute(
+                "UPDATE lists SET owner_person_id = ?2 WHERE list_id = ?1",
+                params![moved.list_id.0, owner_of_log(&moved.to_log).map(|p| &p.0)],
+            )?;
+            transaction.execute(
+                "INSERT INTO list_moves (list_id, from_log, to_log, moved_by_person_id, moved_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    moved.list_id.0,
+                    log_key(log),
+                    log_key(&moved.to_log),
+                    by.0,
+                    at.0
+                ],
+            )?;
+            transaction.commit()?;
+            Ok(appended)
+        })
+    }
+
     /// The lists in the household and the private lists of `person`.
     pub fn visible_lists(&self, person: Option<&PersonId>) -> Result<Vec<ListSummary>, PortError> {
         self.db.with(|connection| {
@@ -219,6 +362,58 @@ impl SqliteListStore {
                 .collect()
         })
     }
+}
+
+/// The list a record key is about: `list:<id>` or `list:<id>/item:<item>`.
+fn list_of_key(record_key: &str) -> Option<ListId> {
+    let rest = record_key.strip_prefix("list:")?;
+    let list = rest.split_once("/item:").map_or(rest, |(list, _)| list);
+    Some(ListId(list.to_string()))
+}
+
+/// Where a change of a list that has left `log` goes now. `Some` only for a change from a
+/// device whose person moved the list out of `log`, when the list is in the household log
+/// or in that person's own log. `None`: the change stays with `log`.
+fn log_after_move(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    event: &NewEvent,
+) -> rusqlite::Result<Option<LogId>> {
+    let (Some(by), Some(record_key)) = (event.by.as_ref(), event.record_key.as_deref()) else {
+        return Ok(None);
+    };
+    if event.change.is_none() || event.kind == LIST_CREATED {
+        return Ok(None);
+    }
+    let Some(list) = list_of_key(record_key) else {
+        return Ok(None);
+    };
+    if list_in_log(transaction, log, &list)? {
+        return Ok(None);
+    }
+    let moved_by_this_person: Option<i64> = transaction
+        .query_row(
+            "SELECT 1 FROM list_moves
+             WHERE list_id = ?1 AND from_log = ?2 AND moved_by_person_id = ?3",
+            params![list.0, log_key(log), by.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if moved_by_this_person.is_none() {
+        return Ok(None);
+    }
+    let owner: Option<Option<String>> = transaction
+        .query_row(
+            "SELECT owner_person_id FROM lists WHERE list_id = ?1",
+            params![list.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(match owner {
+        Some(None) => Some(LogId::Household),
+        Some(Some(person)) if person == by.0 => Some(LogId::Person(PersonId(person))),
+        _ => None,
+    })
 }
 
 /// The version of a record in a log now, `Version(0)` when it has none.
@@ -575,6 +770,10 @@ fn apply(
             )?;
             transaction.execute(
                 "DELETE FROM lists WHERE list_id = ?1",
+                params![deleted.list_id.0],
+            )?;
+            transaction.execute(
+                "DELETE FROM list_moves WHERE list_id = ?1",
                 params![deleted.list_id.0],
             )?;
             Ok(true)

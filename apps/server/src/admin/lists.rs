@@ -99,6 +99,7 @@ impl Admin {
                         Owner::Person(person) => Some(PersonId(person.0)),
                         Owner::Household => None,
                     },
+                    may_make_private: false,
                     lines,
                 })
             })

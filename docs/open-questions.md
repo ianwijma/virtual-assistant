@@ -70,7 +70,11 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-None at the moment.
+40. Reading: "Send to a device" on a list puts a short notice on the other
+   device, with the list's name and who sent it, and opening the notice
+   opens the list there. It offers the person's own devices and the
+   household's; a private list goes only to the person's own. It is
+   dimmed while home cannot be reached, as in the clipboard. [lists]
 
 ## 1. Now
 
