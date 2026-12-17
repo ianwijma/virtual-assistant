@@ -11,7 +11,9 @@ use heem_core::ports::PortError;
 use heem_core::settings::{Cell, SettingCells, SettingOwner, SettingShape, definition};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::NotificationOwner;
-use heem_protocol::pinned_areas::PinnedArea;
+use heem_protocol::pinned_areas::{
+    PinnedArea, default_pinned_areas_household_tablet, default_pinned_areas_personal,
+};
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{OptionalExtension, params, params_from_iter};
 use serde::Serialize;
@@ -169,6 +171,12 @@ impl SqliteSettingStore {
                         })
                     })
                     .collect::<Result<Vec<_>, PortError>>()?;
+                // A device with nothing saved has the four its kind starts with.
+                let areas = if areas.is_empty() {
+                    self.default_pinned_areas(device)?
+                } else {
+                    areas
+                };
                 SettingCells::PinnedAreas(areas)
             }
             SettingShape::RoutingRules => {
@@ -194,6 +202,27 @@ impl SqliteSettingStore {
             }
         };
         Ok(setting.value_from(&cells))
+    }
+
+    /// The four pinned areas a device of this kind starts with: a personal device
+    /// has Overview, the assistant, Timeline and Chat, a household device
+    /// (a tablet) the assistant, Lists, Timeline and Chat. Empty when the server
+    /// does not know the device.
+    fn default_pinned_areas(&self, device: &DeviceId) -> Result<Vec<PinnedArea>, PortError> {
+        let kind: Option<String> = self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT device_kind FROM devices WHERE device_id = ?1",
+                    params![device.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        })?;
+        Ok(match kind.as_deref() {
+            Some("personal") => default_pinned_areas_personal(),
+            Some("household") => default_pinned_areas_household_tablet(),
+            _ => Vec::new(),
+        })
     }
 
     /// Empty one column of a setting inside the caller's transaction. Only for a setting

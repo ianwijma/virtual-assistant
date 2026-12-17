@@ -107,8 +107,13 @@ impl SqliteListStore {
                     serde_json::from_value::<ListItemChanged>(event.data.clone())
                         .ok()
                         .and_then(|changed| changed.added_by_change)
-                && let Some(added_at) =
-                    unchanged_since_add(&transaction, log, record_key, &added_by)?
+                && let Some(added_at) = unchanged_since_add(
+                    &transaction,
+                    log,
+                    record_key,
+                    &added_by,
+                    event.by.as_ref(),
+                )?
             {
                 event.based_on = Some(added_at);
             }
@@ -122,7 +127,13 @@ impl SqliteListStore {
                 )
                 && let Some(record_key) = event.record_key.as_deref()
                 && let Some(named) = based_on_change_of(&event)
-                && let Some(latest) = unchanged_since_change(&transaction, log, record_key, &named)?
+                && let Some(latest) = unchanged_since_change(
+                    &transaction,
+                    log,
+                    record_key,
+                    &named,
+                    event.by.as_ref(),
+                )?
             {
                 event.based_on = Some(latest);
             }
@@ -261,8 +272,10 @@ impl SqliteListStore {
                     })?
                     .collect::<rusqlite::Result<_>>()?
             };
+            // The arrival carries the move's change id, so an edit the device made
+            // right after the move, naming the move, finds the arrival as its base.
             let arrived = NewEvent {
-                change: None,
+                change: event.change.clone(),
                 kind: LIST_MOVED_IN.to_string(),
                 record_key: Some(list_key(&moved.list_id)),
                 based_on: None,
@@ -459,6 +472,7 @@ fn unchanged_since_add(
     log: &LogId,
     record_key: &str,
     added_by: &ChangeId,
+    by: Option<&PersonId>,
 ) -> rusqlite::Result<Option<Version>> {
     let key = log_key(log);
     let current = current_version(transaction, log, record_key)?.0 as i64;
@@ -466,10 +480,10 @@ fn unchanged_since_add(
     let added: Option<i64> = transaction
         .query_row(
             "SELECT seq FROM events
-             WHERE log = ?1 AND record_key = ?2 AND change_id = ?3",
-            // The named change is the device's latest change to the item: its add,
+             WHERE log = ?1 AND record_key = ?2 AND change_id = ?3 AND by_person IS ?4",
+            // The named change is the sender's own latest change to the item: its add,
             // or an edit of it that came after the add.
-            params![key, record_key, added_by.0],
+            params![key, record_key, added_by.0, by.map(|person| &person.0)],
             |row| row.get(0),
         )
         .optional()?;
@@ -515,12 +529,21 @@ fn unchanged_since_change(
     log: &LogId,
     record_key: &str,
     named: &ChangeId,
+    by: Option<&PersonId>,
 ) -> rusqlite::Result<Option<Version>> {
     let current = current_version(transaction, log, record_key)?.0 as i64;
+    // The named change must be the sender's own: another person's change id does
+    // not stand in for the version the sender saw.
     let found: Option<i64> = transaction
         .query_row(
-            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND change_id = ?3",
-            params![log_key(log), record_key, named.0],
+            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND change_id = ?3 \
+             AND by_person IS ?4",
+            params![
+                log_key(log),
+                record_key,
+                named.0,
+                by.map(|person| &person.0)
+            ],
             |row| row.get(0),
         )
         .optional()?;

@@ -756,6 +756,28 @@ fn a_stale_cancel_is_refused_and_the_timer_stays() {
 }
 
 #[test]
+fn an_edit_of_a_timer_a_tool_set_for_the_device_is_not_a_continuation_of_its_own_set() {
+    let s = setup();
+    // The assistant sets the timer on the kitchen device: `set_on` is the
+    // kitchen, but the server wrote the set, the kitchen never pushed it.
+    set_timer(&s.timers, actor("kitchen", false));
+    let id = s.timers.household_timers().remove(0).id.0;
+    let log = event_log(&s);
+    let pause = NewEvent {
+        change: Some(ChangeId("pause".into())),
+        kind: "timer.paused".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: Some(Version(0)),
+        by: None,
+        data: json!({ "timer_id": id, "remaining_ms": 30_000 }),
+    };
+    assert!(is_refused(
+        &block_on(log.append_as("kitchen", &LogId::Household, pause)).unwrap()
+    ));
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+}
+
+#[test]
 fn a_connected_device_with_its_own_copy_rings_itself_and_the_server_sends_nothing() {
     let s = setup();
     s.copies.0.lock().unwrap().insert(device("kitchen"));

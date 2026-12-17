@@ -190,8 +190,10 @@ impl SqliteTimerStore {
                         "timer.rang" => rang.contains(due_at),
                         "timer.stopped" => own(pushed_by) || rang.contains(due_at),
                         // A timer set offline lands in the same push, before the
-                        // changes that follow it: its own set is not an edit.
-                        "timer.set" => set_on.as_deref() == Some(&device.0),
+                        // changes that follow it: its own set is not an edit. A
+                        // timer set for the device by a tool (set_on names the
+                        // device, but the server wrote it) is not its own set.
+                        "timer.set" => own(pushed_by) && set_on.as_deref() == Some(&device.0),
                         "timer.changed" | "timer.paused" | "timer.resumed" | "timer.extended"
                         | "timer.restarted" => own(pushed_by),
                         _ => false,

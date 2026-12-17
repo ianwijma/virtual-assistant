@@ -6,7 +6,7 @@ use heem_core::notifications::schedule::Weekday;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceSnooze, DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{TimerId, TimerKind, TimerState};
-use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::Change;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -104,7 +104,36 @@ impl TimerRow {
 }
 
 impl DeviceTimerStore for DeviceStore {
+    /// The timers the person sees: those with a cancel the server has not
+    /// settled yet are left out.
     fn load_timers(&self) -> Result<Vec<DeviceTimer>, PortError> {
+        self.load_timers_in(false)
+    }
+
+    fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        save_timer_in(&transaction, timer)?;
+        transaction.commit().map_err(port_error)
+    }
+
+    fn remove_timer(&self, timer_id: &TimerId) -> Result<(), PortError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        remove_timer_in(&transaction, timer_id)?;
+        transaction.commit().map_err(port_error)
+    }
+}
+
+impl DeviceStore {
+    /// Every timer the device holds, also those with a cancel the server has
+    /// not settled yet. The fold of the server's events works on these, so a
+    /// refused cancel finds the timer as the server has it.
+    pub fn load_timers_with_pending_cancels(&self) -> Result<Vec<DeviceTimer>, PortError> {
+        self.load_timers_in(true)
+    }
+
+    fn load_timers_in(&self, with_pending_cancels: bool) -> Result<Vec<DeviceTimer>, PortError> {
         let connection = self.lock()?;
         let mut days_by_timer: HashMap<String, Vec<Weekday>> = HashMap::new();
         {
@@ -133,11 +162,12 @@ impl DeviceTimerStore for DeviceStore {
                         s.due_at, s.snoozed_until
                  FROM timers t
                  LEFT JOIN timer_snoozes s ON s.timer_id = t.timer_id
+                 WHERE ?1 OR t.cancel_pending_change_id IS NULL
                  ORDER BY t.timer_id",
             )
             .map_err(port_error)?;
         let rows = statement
-            .query_map([], |row| {
+            .query_map(params![with_pending_cancels], |row| {
                 Ok(TimerRow {
                     timer_id: row.get(0)?,
                     timer_kind: row.get(1)?,
@@ -168,22 +198,6 @@ impl DeviceTimerStore for DeviceStore {
         Ok(timers)
     }
 
-    fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError> {
-        let mut connection = self.lock()?;
-        let transaction = connection.transaction().map_err(port_error)?;
-        save_timer_in(&transaction, timer)?;
-        transaction.commit().map_err(port_error)
-    }
-
-    fn remove_timer(&self, timer_id: &TimerId) -> Result<(), PortError> {
-        let mut connection = self.lock()?;
-        let transaction = connection.transaction().map_err(port_error)?;
-        remove_timer_in(&transaction, timer_id)?;
-        transaction.commit().map_err(port_error)
-    }
-}
-
-impl DeviceStore {
     /// The seq of the last event of `log` taken into the timer copy, if any.
     pub fn timer_applied_seq(&self, log: &LogId) -> Result<Option<Seq>, PortError> {
         let seq: Option<i64> = self
@@ -398,11 +412,14 @@ impl DeviceStore {
         Ok(true)
     }
 
-    /// Writes a local cancel in one transaction: the timer is removed with its
-    /// repeat days and snooze, and the cancel is put in the outbox. Writes
-    /// nothing and returns false when this store no longer holds the sign-in
-    /// `generation`, or the stored timer is no longer the `before` the cancel
-    /// was worked out from (same state and version).
+    /// Writes a local cancel in one transaction: the timer is hidden, and the
+    /// cancel is put in the outbox. The row stays with the server's state, so
+    /// when the server refuses the cancel (the timer was edited elsewhere
+    /// meanwhile), [`Self::restore_refused_cancels`] brings it back; the echo
+    /// of an accepted cancel removes it. Writes nothing and returns false when
+    /// this store no longer holds the sign-in `generation`, or the stored timer
+    /// is no longer the `before` the cancel was worked out from (same state and
+    /// version).
     pub fn cancel_locally(
         &self,
         before: &DeviceTimer,
@@ -416,7 +433,8 @@ impl DeviceStore {
         }
         let unchanged = transaction
             .query_row(
-                "SELECT 1 FROM timers WHERE timer_id = ?1 AND timer_state = ?2 AND version = ?3",
+                "SELECT 1 FROM timers WHERE timer_id = ?1 AND timer_state = ?2 AND version = ?3 \
+                 AND cancel_pending_change_id IS NULL",
                 params![
                     before.timer_id.0,
                     before.timer_state.as_str(),
@@ -430,10 +448,33 @@ impl DeviceStore {
         if !unchanged {
             return Ok(false);
         }
-        remove_timer_in(&transaction, &before.timer_id)?;
+        transaction
+            .execute(
+                "UPDATE timers SET cancel_pending_change_id = ?2 WHERE timer_id = ?1",
+                params![before.timer_id.0, change.change.0],
+            )
+            .map_err(port_error)?;
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
         Ok(true)
+    }
+
+    /// Brings back the timers whose cancel the server refused. `refused` holds
+    /// the ids of the refused changes. True when a timer came back.
+    pub fn restore_refused_cancels(&self, refused: &[ChangeId]) -> Result<bool, PortError> {
+        let connection = self.lock()?;
+        let mut restored = false;
+        for change in refused {
+            let changed = connection
+                .execute(
+                    "UPDATE timers SET cancel_pending_change_id = NULL \
+                     WHERE cancel_pending_change_id = ?1",
+                    params![change.0],
+                )
+                .map_err(port_error)?;
+            restored |= changed > 0;
+        }
+        Ok(restored)
     }
 
     /// Ends the snooze of `timer_id` that rings again at `snoozed_until`, so the

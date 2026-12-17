@@ -242,7 +242,12 @@ impl DesktopTimers {
         let Some(last) = events.iter().map(|event| event.seq).max() else {
             return Ok(true);
         };
-        let batch = Arc::new(BatchTimers::new(&self.store.load_timers()?));
+        // A timer the person cancelled here, and the server has not settled,
+        // still takes the server's events: if the cancel is refused it comes back
+        // as the server has it.
+        let batch = Arc::new(BatchTimers::new(
+            &self.store.load_timers_with_pending_cancels()?,
+        ));
         let before = batch.rows();
         let timers = DeviceTimers::new(batch.clone(), generation.device.clone());
         for event in &events {
