@@ -58,6 +58,23 @@ export function peopleData(
     }));
 }
 
+/** The same people by their id, to find who added a line. */
+export function peopleById(
+  people: readonly DevicePerson[],
+  photos: Readonly<Record<string, string>> = {},
+): Record<string, PersonData> {
+  const byId: Record<string, PersonData> = {};
+  for (const person of people) {
+    if (!person.name) continue;
+    byId[person.person_id] = {
+      name: person.name,
+      accentClass: accentClassOf(person.accent),
+      photo: photos[person.person_id] ?? "",
+    };
+  }
+  return byId;
+}
+
 function rowOf(list: HouseholdList): ListRowData {
   const base = {
     list_id: list.list_id,
@@ -70,11 +87,17 @@ function rowOf(list: HouseholdList): ListRowData {
     return {
       ...base,
       summary: "",
-      text: list.lines.map((line) => line.item_text).join(", "),
+      text: list.lines.map((line) => line.item_text).join(" · "),
     };
   }
+  const total = list.lines.length;
   const left = list.lines.filter((line) => !line.ticked).length;
-  return { ...base, summary: `${left} left of ${list.lines.length}`, text: "" };
+  // Nothing ticked yet: the count of items, not what is left of them.
+  const summary =
+    left === total
+      ? `${total} ${total === 1 ? "item" : "items"}`
+      : `${left} left of ${total}`;
+  return { ...base, summary, text: "" };
 }
 
 /** Maps what `device_copy.lists` holds to the data model of the lists layout. */

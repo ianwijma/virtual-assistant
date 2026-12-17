@@ -99,7 +99,7 @@ function ListGroupLine({
   const id = row.list_id;
   const hold = useHold(id && onHold ? () => onHold(id) : undefined);
   return (
-    <div {...hold.props}>
+    <div data-list-id={id} {...hold.props}>
       <Row
         leading={
           <Icon icon={row.kind === "note" ? PencilSimple : ListChecks} />
@@ -150,11 +150,17 @@ export type NewRowViewProps = {
   onPress?: () => void;
 };
 
-/** The "+ New list" row under the groups. */
+/** The "+ New list" row under the groups: quiet, full width, one line. */
 export function NewRowView({ label, onPress }: NewRowViewProps) {
   if (!onPress) return null;
   return (
-    <Button block icon={<Icon icon={Plus} />} onClick={onPress}>
+    <Button
+      kind="quiet"
+      block
+      icon={<Icon icon={Plus} />}
+      onClick={onPress}
+      className="rounded-full! border-line! bg-[color-mix(in_srgb,var(--control)_55%,transparent)]! font-normal"
+    >
       {label}
     </Button>
   );

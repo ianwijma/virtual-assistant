@@ -1,10 +1,13 @@
 import type { HouseholdList } from "@heem/bridge";
+import type { PersonData } from "./listsData";
 
 /** One line of an open checklist (`/checklists/0/items`). */
 export type ChecklistItemData = {
   item_id: string;
   text: string;
   done: boolean;
+  /** Who added the line; none when the person is not known. */
+  added_by?: PersonData;
 };
 
 /** The data model of the `list` layout: one open entry, a checklist or a note. */
@@ -21,14 +24,36 @@ export type ListData = {
     title: string;
     /** The lines of the note, one under the other. */
     text: string;
+    /** Who saved it and when, such as "Alex · 28 November". */
     changed: string;
   }[];
 };
 
-/** Maps one list of `device_copy.lists` to the data model of the `list` layout. */
-export function listDataModel(list: HouseholdList | undefined): ListData {
+/** A day as the note's quiet line writes it, such as "28 November". */
+function dayWords(at: number): string {
+  return new Date(at).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+  });
+}
+
+/**
+ * Maps one list of `device_copy.lists` to the data model of the `list` layout.
+ * `people` holds the household by id, for the avatars of who added a line.
+ */
+export function listDataModel(
+  list: HouseholdList | undefined,
+  people: Readonly<Record<string, PersonData>> = {},
+): ListData {
   if (!list) return { checklists: [], notes: [] };
   if (list.list_kind === "note") {
+    const last = list.lines[list.lines.length - 1];
+    const who = last?.added_by ? people[last.added_by]?.name : undefined;
+    const changed = last
+      ? [who, last.added_at ? dayWords(last.added_at) : undefined]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
     return {
       checklists: [],
       notes: [
@@ -36,7 +61,7 @@ export function listDataModel(list: HouseholdList | undefined): ListData {
           list_id: list.list_id,
           title: list.list_name,
           text: list.lines.map((line) => line.item_text).join("\n"),
-          changed: "",
+          changed,
         },
       ],
     };
@@ -46,11 +71,15 @@ export function listDataModel(list: HouseholdList | undefined): ListData {
       {
         list_id: list.list_id,
         title: list.list_name,
-        items: list.lines.map((line) => ({
-          item_id: line.item_id,
-          text: line.item_text,
-          done: line.ticked,
-        })),
+        items: list.lines.map((line) => {
+          const person = line.added_by ? people[line.added_by] : undefined;
+          return {
+            item_id: line.item_id,
+            text: line.item_text,
+            done: line.ticked,
+            ...(person ? { added_by: person } : {}),
+          };
+        }),
       },
     ],
     notes: [],

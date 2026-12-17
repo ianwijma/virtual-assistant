@@ -8,7 +8,14 @@ export {
 } from "./BundledLayoutScreen";
 export { type BundledLayout, bundledLayouts } from "./bundled";
 export { type ListData, listDataModel } from "./listData";
-export { type ListsData, listsDataModel } from "./listsData";
+export {
+  type ListRowData,
+  type ListsData,
+  listsDataModel,
+  type PersonData,
+  peopleById,
+  peopleData,
+} from "./listsData";
 export {
   type TimerRowData,
   type TimersData,
