@@ -115,6 +115,10 @@ Not taken over:
 - **The echo test uses synthesised speech in place of recordings:** one
   voice as the answer the device plays and a second voice saying "stop".
   Recordings are not kept in the repository.
+- **The joined voice test uses the owner's own recordings.** They stay
+  on the development machine, outside the repository, and are found
+  through `HEEM_VOICE_RECORDINGS`. See
+  [the joined voice test](../../../../apps/server/tests/joined_voice/README.md).
 
 Assumed, needing a measurement on a tablet: that this hears "stop" while
 the device speaks.
@@ -187,9 +191,4 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-- Whose recorded voice does the test of M2 The joined voice path use? It
-  needs one real person saying a wake word, a request for a timer and a
-  list item, "stop", and the enrolment sentences. The recordings are not
-  kept in the repository (decision 1136), so they stay on the development
-  machine. Until this is answered the test uses public recordings of
-  people, which do not say these words.
+None at the moment.
