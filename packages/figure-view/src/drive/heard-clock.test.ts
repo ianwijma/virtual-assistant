@@ -34,4 +34,25 @@ describe("HeardSpeechClock", () => {
     clock.report(1600, 16000, 100);
     expect(clock.positionSeconds(100)).toBeCloseTo(0.1);
   });
+
+  it("never goes back within one answer when a report comes late", () => {
+    const clock = new HeardSpeechClock();
+    clock.report(16000, 16000, 0);
+    // Ran on 150 ms past the report, to 1.15 s.
+    expect(clock.positionSeconds(150)).toBeCloseTo(1.15);
+    // The next report says 1.1 s: lower than the clock gave.
+    clock.report(17600, 16000, 200);
+    expect(clock.positionSeconds(200)).toBeCloseTo(1.15);
+    expect(clock.positionSeconds(250)).toBeCloseTo(1.15);
+    // It goes on once the clock passes the floor.
+    expect(clock.positionSeconds(300)).toBeCloseTo(1.2);
+  });
+
+  it("restarts low on a smaller report despite the floor", () => {
+    const clock = new HeardSpeechClock();
+    clock.report(48000, 16000, 0);
+    expect(clock.positionSeconds(150)).toBeCloseTo(3.15);
+    clock.report(1600, 16000, 200);
+    expect(clock.positionSeconds(200)).toBeCloseTo(0.1);
+  });
 });

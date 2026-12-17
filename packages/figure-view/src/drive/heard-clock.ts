@@ -14,37 +14,52 @@ export const MAX_AHEAD_MS = 150;
 
 /**
  * Where the device's own playback of the answer is, from its reports of how
- * much was heard, and the page's own clock between two reports.
+ * much was heard, and the page's own clock between two reports. Within one
+ * answer the position never goes back: reports arrive unevenly, so the clock
+ * may have run ahead of the next report, and it then holds at the highest
+ * position it has given.
  */
 export class HeardSpeechClock {
   private samplesHeard = 0;
   private sampleRateHz = VOICE_SAMPLE_RATE_HZ;
   private reportedAtMs = 0;
   private reported = false;
+  /** The highest position given since the answer began. */
+  private floorSeconds = 0;
 
   /**
    * Take a report. Samples are counted from the start of each answer, so a
-   * smaller count than the last is a new answer and is taken as it is.
+   * smaller count than the last is a new answer: it is taken as it is and the
+   * floor starts again.
    */
   report(samplesHeard: number, sampleRateHz: number, nowMs: number): void {
+    if (this.reported && samplesHeard < this.samplesHeard) {
+      this.floorSeconds = 0;
+    }
     this.samplesHeard = samplesHeard;
     this.sampleRateHz = sampleRateHz;
     this.reportedAtMs = nowMs;
     this.reported = true;
   }
 
-  /** Seconds of the answer heard now, or null when nothing is playing. */
+  /**
+   * Seconds of the answer heard now, or null when nothing is playing. Never
+   * less than an earlier position of the same answer.
+   */
   positionSeconds(nowMs: number): number | null {
     if (!this.reported) return null;
     const aheadMs = Math.min(
       Math.max(0, nowMs - this.reportedAtMs),
       MAX_AHEAD_MS,
     );
-    return this.samplesHeard / this.sampleRateHz + aheadMs / 1000;
+    const computed = this.samplesHeard / this.sampleRateHz + aheadMs / 1000;
+    this.floorSeconds = Math.max(computed, this.floorSeconds);
+    return this.floorSeconds;
   }
 
   /** Playback stopped or the reply ended. */
   clear(): void {
     this.reported = false;
+    this.floorSeconds = 0;
   }
 }
