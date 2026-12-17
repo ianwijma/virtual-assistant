@@ -70,7 +70,14 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-None at the moment.
+40. What does back (the button or the gesture) do in the phone app?
+    Suggested answer: it closes what is open (the All sheet, then the
+    settings), then goes to the screen the app opens on, and then leaves
+    the app (from 2. Next). [mobile]
+41. Where in the phone app is the quick link that opens the admin panel?
+    Suggested answer: at the top of the settings, in a group "This
+    phone", together with the screen the app opens on (from 2. Next).
+    [mobile]
 
 ## 1. Now
 

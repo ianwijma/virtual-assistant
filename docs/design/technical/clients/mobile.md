@@ -204,6 +204,13 @@ dependency under the GPL that lacks such a permission. See
 
 ## Open questions
 
+- What does back (the button or the gesture) do in the phone app?
+  Suggested answer: it closes what is open (the All sheet, then the
+  settings), then goes to the screen the app opens on, and then leaves
+  the app.
+- Where in the phone app is the quick link that opens the admin panel?
+  Suggested answer: at the top of the settings, in a group "This phone",
+  together with the screen the app opens on.
 - Which component is the assistant's card on top of the Overview? The
   phone design and the components page show it, but no component is
   named for it. The screens package draws it with a notification row for
