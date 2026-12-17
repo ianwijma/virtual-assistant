@@ -188,7 +188,7 @@ SERIAL="emulator-$EMULATOR_PORT"
 say "booting the emulator $AVD as $SERIAL"
 start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
 command adb start-server >/dev/null
-wait_for 300 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
+wait_for 900 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 
@@ -207,10 +207,16 @@ on_screen() { # text, seconds
 # One look at the screen; an "isn't responding" dialog of the system (the host is
 # busy) is answered with Wait.
 screen_has() {
-  local dump
+  local dump wait_node b
   dump="$(adb exec-out uiautomator dump /dev/tty 2>/dev/null)" || return 1
   if grep -q "isn't responding" <<<"$dump"; then
-    adb shell input tap 540 1367 # Wait
+    # The dialog moves: find its Wait button.
+    wait_node="$(sed 's/<node /\n&/g' <<<"$dump" | grep ' text="Wait" ' | head -n 1)"
+    b="$(sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' <<<"$wait_node")"
+    if [ -n "$b" ]; then
+      read -r l t r bt <<<"$b"
+      adb shell input tap $(((l + r) / 2)) $(((t + bt) / 2))
+    fi
     return 1
   fi
   grep -q "$1" <<<"$dump"
@@ -224,7 +230,7 @@ enter_text() { # x, y, text
     if [ "$try" = 1 ]; then tap "$1" "$2"; fi # the field keeps its focus afterwards
     sleep 1
     adb shell input keycombination 113 29 || true # ctrl+a
-    adb shell input keyevent 67 # delete
+    adb shell input keyevent 67 || true # delete
     type_text "$3"
     if on_screen "$3" 25 2>/dev/null; then return 0; fi
   done
