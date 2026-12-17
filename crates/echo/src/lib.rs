@@ -11,7 +11,47 @@
 use heem_core::ports::PortError;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 use sonora::config::EchoCanceller as EchoCancellerSettings;
+use sonora::config::EchoCanceller3Config;
 use sonora::{AudioProcessing, Config, StreamConfig};
+
+/// How much the suppressor may raise its gain in one 4 ms block (default 2).
+///
+/// While the device's echo plays, sonora holds its gain at the floor, 1e-5.
+/// With the default it can only double per block, so a word that starts over
+/// the echo loses its first 100 to 200 ms: the "s" and "t" of "stop" came
+/// out 20 to 28 dB down, and the speech model heard nothing. Opening in one
+/// or two blocks raised recognised "stop" clips from 211 to 346 of 768
+/// (12 clips, 4 offsets, 2 levels, 4 simulated rooms, 2 answer voices; 728
+/// with no echo at all), with no echo text and no false pause in any
+/// echo-only run. See `get_max_gain` in sonora-aec3 `suppression_gain.rs`.
+///
+/// Trusting the echo filter more (`erle`) added about 2 % but once let the
+/// echo cause a false pause, and sonora's output before its suppressor
+/// (through `sonora-aec3`) leaks the answer as text, so neither is used.
+const GAIN_RISE_PER_BLOCK: f32 = 30.0;
+
+/// The gain the suppressor may jump to first, when it leaves the floor
+/// (default 1e-5). Set with [`GAIN_RISE_PER_BLOCK`], for the same reason.
+const GAIN_FIRST_RISE: f32 = 0.1;
+
+/// How many bands above 2 kHz cap the gain of every higher band (default 1).
+///
+/// With the cap, the gain above 2 kHz can never be higher than at 2 kHz, so
+/// the "s" of "stop" stays muted however fast the gain opens. Without it,
+/// and with the high-band mask below, recognised "stop" clips rose from 338
+/// to 445 of 768. The 338 is the faster gain rise alone, measured again in
+/// the same round with a fixed answer (346 in the round before). The
+/// echo-only runs gave no echo text, stop or wake. Both settings gave one
+/// false pause there; sonora's defaults gave none. See
+/// `limit_high_frequency_gains` in sonora-aec3 `suppression_gain.rs`.
+const HIGH_BANDS_CAPPING_GAIN: i32 = 0;
+
+/// How much echo, against the voice, the high bands let through untouched
+/// and from where they suppress down to sonora's floor (defaults 0.07 and
+/// 0.1).
+const HIGH_BAND_TRANSPARENT: f32 = 0.1;
+/// See [`HIGH_BAND_TRANSPARENT`].
+const HIGH_BAND_SUPPRESS: f32 = 0.3;
 
 /// Samples in the 10 ms chunk that sonora works on.
 const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
@@ -39,7 +79,18 @@ impl EchoCanceller {
     pub fn new() -> Result<Self, PortError> {
         // Only the echo canceller is on. Noise suppression and gain control
         // stay off: they change the sound the speech model hears, and sonora
-        // does not need them to cancel echo.
+        // does not need them to cancel echo. Its suppressor opens faster than
+        // the default, see `GAIN_RISE_PER_BLOCK`.
+        let mut settings = EchoCanceller3Config::default();
+        settings.suppressor.normal_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
+        settings.suppressor.nearend_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
+        settings.suppressor.floor_first_increase = GAIN_FIRST_RISE;
+        settings
+            .suppressor
+            .high_frequency_suppression
+            .bands_in_limiting_gain = HIGH_BANDS_CAPPING_GAIN;
+        settings.suppressor.normal_tuning.mask_hf.enr_transparent = HIGH_BAND_TRANSPARENT;
+        settings.suppressor.normal_tuning.mask_hf.enr_suppress = HIGH_BAND_SUPPRESS;
         let config = Config {
             echo_canceller: Some(EchoCancellerSettings::default()),
             ..Config::default()
@@ -47,6 +98,7 @@ impl EchoCanceller {
         let stream = StreamConfig::new(SAMPLE_RATE, 1);
         let processing = AudioProcessing::builder()
             .config(config)
+            .echo_canceller3_config(settings)
             .capture_config(stream)
             .render_config(stream)
             .build();
