@@ -2683,6 +2683,100 @@ mod tests {
         }
     }
 
+    /// Proof (cut off): a list made private and then ticked while the server is
+    /// down. The tick goes to the person's own log but names the version the item
+    /// had in the household log; after the reconnect the server accepts it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_tick_after_make_private_written_while_cut_off_is_accepted_by_the_server() {
+        use heem_core::ports::lists::Lists;
+        use heem_protocol::device_copy::DeviceListSaved;
+
+        let (server, data, _sink, mut one) = one_device("desktop").await;
+        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
+        let address = format!("127.0.0.1:{https_port}");
+        let key = server.server_key_fingerprint.clone();
+
+        // Online: a household list with one item the device has seen at a version.
+        let created: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_create",
+                json!({ "list_name": "Gifts", "list_kind": "checklist", "private": false }),
+            )
+            .await;
+        assert!(created.saved);
+        let added: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_add",
+                json!({ "list_id": created.list_id, "item_text": "book" }),
+            )
+            .await;
+        assert!(added.saved);
+        let item_id = added.item_id.clone().expect("the new item has an id");
+        for _ in 0..100 {
+            let items = one.store.stored_list_items(&created.list_id).unwrap();
+            if items
+                .iter()
+                .any(|item| item.item_id == item_id && item.item_version != Version(0))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(
+            one.store
+                .stored_list_items(&created.list_id)
+                .unwrap()
+                .iter()
+                .any(|item| item.item_version != Version(0)),
+            "the device saw the item's version"
+        );
+        server.shutdown().await;
+
+        // Cut off: make it private, then tick the item.
+        let private: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_make_private",
+                json!({ "list_id": created.list_id }),
+            )
+            .await;
+        assert!(private.saved);
+        let ticked: DeviceListSaved = one
+            .ui
+            .ask(
+                "device_copy.list_item_change",
+                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": true }),
+            )
+            .await;
+        assert!(ticked.saved);
+
+        let server = restarted(data.path(), https_port, http_port).await;
+        one.ui.connect(&address, Some(&key)).await;
+        let actor = server
+            .state
+            .identity
+            .actor(&one.id, Some(&one.person))
+            .unwrap();
+        let mut done = false;
+        for _ in 0..100 {
+            let items = server
+                .state
+                .lists
+                .items(&actor, &created.list_id)
+                .await
+                .unwrap_or_default();
+            done = items.len() == 1 && items[0].done;
+            if done && OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(done, "the tick reached the server");
+        server.shutdown().await;
+    }
+
     /// Proof: a timer rings on the device from its own copy; a snooze of it
     /// (no time from the page) stops the ring, and it rings again once, ten
     /// minutes later by the clock the runner is given; a stop of it reaches the

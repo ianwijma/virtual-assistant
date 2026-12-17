@@ -168,6 +168,26 @@ impl SqliteListStore {
             {
                 event.based_on = Some(current_version(&transaction, log, record_key)?);
             }
+            // The same edit written by a device that already holds the list in its new log
+            // (it made the list private offline) but still has the record at the version it
+            // had in the log the list came from. It stands on the arrival's version while the
+            // record has not changed in the new log since the move, and the version it names
+            // is the one the record has in the log the list came from.
+            if moved_to.is_none()
+                && event.change.is_some()
+                && is_versioned_edit(&event.kind)
+                && let Some(based_on) = event.based_on
+                && based_on != Version(0)
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(list) = list_of_key(record_key)
+                && list_in_log(&transaction, log, &list)?
+                && current_version(&transaction, log, record_key)? != based_on
+                && Some(current_version(&transaction, log, record_key)?)
+                    == arrival_version(&transaction, log, &list)?
+                && version_in_source_log(&transaction, log, &list, record_key)? == Some(based_on)
+            {
+                event.based_on = Some(current_version(&transaction, log, record_key)?);
+            }
             // A resend is answered by the event log as a duplicate, before any of this.
             if !is_resend(&transaction, log, &event)? {
                 if event.change.is_some()
@@ -510,6 +530,26 @@ fn arrival_version(
         .optional()?
         .flatten();
     Ok(seq.map(|seq| Version(seq as u64)))
+}
+
+/// The version a record has in the log the list last came into `log` from, if it has one.
+fn version_in_source_log(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    list: &ListId,
+    record_key: &str,
+) -> rusqlite::Result<Option<Version>> {
+    let version: Option<i64> = transaction
+        .query_row(
+            "SELECT record_versions.version FROM record_versions
+             WHERE record_versions.record_key = ?3 AND record_versions.log = (
+                 SELECT from_log FROM list_moves WHERE list_id = ?1 AND to_log = ?2
+                 ORDER BY move_id DESC LIMIT 1)",
+            params![list.0, log_key(log), record_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(version.map(|version| Version(version as u64)))
 }
 
 /// The version of a record in a log now, `Version(0)` when it has none.
