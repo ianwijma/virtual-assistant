@@ -5,25 +5,26 @@ import {
   CallScreen,
   ChatScreen,
   callTimeLabel,
-  defaultBarKeys,
   hasUnseen,
+  ListsArea,
+  listIdOfSlotKey,
+  listSlotKey,
   OverviewScreen,
   Placeholder,
+  resolveBarKeys,
   StageScreen,
   screenAreas,
   TimelineScreen,
+  TimersArea,
   timelineEntriesFromNotifications,
   useCall,
   useConversation,
+  useListsCopy,
   useNotifications,
   useWidthClass,
 } from "@heem/screens";
-import { Avatar, type SideBarPerson } from "@heem/ui";
+import { Avatar, type SideBarPerson, type TabArea } from "@heem/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  announcePinnedAreas,
-  requestPinnedAreas,
-} from "../launcher/launcherHost";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import {
@@ -34,6 +35,7 @@ import {
   snoozeAction,
 } from "./notificationActions";
 import { usePeople } from "./usePeople";
+import { usePinnedAreas } from "./usePinnedAreas";
 import { useSession } from "./useSession";
 import { useTimerEntries } from "./useTimerEntries";
 
@@ -77,15 +79,38 @@ export function DesktopScreens({
   useEffect(() => {
     if (areaRequest) setOpenKey(areaRequest.key);
   }, [areaRequest]);
-  const [barKeys, setBarKeys] = useState(defaultBarKeys);
-  // A main window made again starts from the four the launcher shows.
-  useEffect(() => requestPinnedAreas(setBarKeys), []);
-  // The launcher's chips follow the four, when the person changes them (both
-  // start from defaultBarKeys; a mount does not overwrite the launcher's).
-  const changeBar = (keys: string[]) => {
-    setBarKeys(keys);
-    announcePinnedAreas(keys);
-  };
+  // The four on the bar: read from the `pinned_areas` setting, saved on change.
+  const [savedBarKeys, changeBar] = usePinnedAreas(bridge);
+  const { lists, loaded: listsLoaded } = useListsCopy(bridge);
+  // A list that is gone falls back to the default of its place.
+  const barKeys = useMemo(
+    () =>
+      listsLoaded
+        ? resolveBarKeys(
+            savedBarKeys,
+            new Set(lists.map((entry) => entry.list_id)),
+          )
+        : savedBarKeys,
+    [savedBarKeys, lists, listsLoaded],
+  );
+  // The areas of the app, and a slot for each list on the bar.
+  const listIcon = screenAreas.find((area) => area.key === "lists")?.icon;
+  const areas = useMemo<TabArea[]>(
+    () => [
+      ...screenAreas,
+      ...barKeys.flatMap((key) => {
+        const listId = listIdOfSlotKey(key);
+        if (listId === undefined || !listIcon) return [];
+        const label =
+          lists.find((entry) => entry.list_id === listId)?.list_name ?? "List";
+        return [{ key, label, icon: listIcon }];
+      }),
+    ],
+    [barKeys, lists, listIcon],
+  );
+  const [pinRequest, setPinRequest] = useState<
+    { key: string; at: number } | undefined
+  >();
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
@@ -247,11 +272,12 @@ export function DesktopScreens({
 
   return (
     <AppLayout
-      areas={screenAreas}
+      areas={areas}
       barKeys={barKeys}
       openKey={openKey}
       onOpen={onOpen}
       onBarChange={changeBar}
+      pinRequest={pinRequest}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
       person={sidePerson}
@@ -270,6 +296,11 @@ export function DesktopScreens({
           onMoveTo={(id, section) => sendActed(bridge, id, moveAction(section))}
           rowButtons={copyCode.rowButtons}
           notice={copyCode.notice}
+          onOpen={(notification) => {
+            // A notice about a list opens that list.
+            if (notification.list_ref)
+              setOpenKey(listSlotKey(notification.list_ref.list_id));
+          }}
         />
       ) : openKey === "timeline" ? (
         <TimelineScreen entries={entries} widthClass={widthClass} now={now} />
@@ -302,6 +333,20 @@ export function DesktopScreens({
           onCall={session.signedIn ? startCall : undefined}
           foldedCall={foldedCall}
         />
+      ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
+        <ListsArea
+          key={openKey}
+          bridge={bridge}
+          now={now}
+          widthClass={widthClass}
+          openListId={listIdOfSlotKey(openKey)}
+          connected={session.signedIn}
+          onPin={(listId) =>
+            setPinRequest({ key: listSlotKey(listId), at: Date.now() })
+          }
+        />
+      ) : openKey === "timers" ? (
+        <TimersArea bridge={bridge} now={now} widthClass={widthClass} />
       ) : (
         <Placeholder name={open?.label ?? openKey} />
       )}

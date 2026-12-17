@@ -42,6 +42,8 @@ export type OverviewScreenProps = {
   rowButtons?: (notification: Notification) => ReactNode;
   /** A short notice above the list, such as a banner after a failed action. */
   notice?: ReactNode;
+  /** A notification was opened. */
+  onOpen?: (notification: Notification) => void;
 };
 
 /** The source name of a new email's notification. */
@@ -83,6 +85,7 @@ export function OverviewScreen({
   onMoveTo,
   rowButtons,
   notice,
+  onOpen,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
   const sections = sortIntoSections(notifications, now, personId);
@@ -101,7 +104,7 @@ export function OverviewScreen({
         plain={plain}
         dimmed={dimmed || snoozed}
         fresh={!notification.seen_by.includes(personId)}
-        onClick={() => {}}
+        onClick={() => onOpen?.(notification)}
         section={sectionNames[notification.section]}
         onAcknowledge={
           onAcknowledge &&

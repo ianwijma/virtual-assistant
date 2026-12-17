@@ -165,6 +165,14 @@ impl TimerBook {
             .collect()
     }
 
+    /// The notifications of the rings of one occurrence that are not settled yet.
+    pub fn open_occurrence_rings(&self, id: &TimerId, due_at: Timestamp) -> Vec<NotificationId> {
+        self.rings_of(id, due_at)
+            .filter(|ring| ring.settled_at.is_none())
+            .map(|ring| ring.notification_id.clone())
+            .collect()
+    }
+
     /// The ring records of one occurrence, settled or not.
     fn rings_of<'a>(
         &'a self,
@@ -351,6 +359,7 @@ impl TimerBook {
             next_due_at: Some(next_due_at),
             remaining_ms: None,
             finished_by_device_ring: false,
+            switched_on: true,
             created_at: now,
         };
         self.timers.push(timer.clone());
@@ -433,7 +442,9 @@ impl TimerBook {
         self.change_timer(id, now, |timer| timer.restart(due, now))
     }
 
-    /// Edit a timer by hand. See [`Timer::edit`].
+    /// Edit a timer by hand. See [`Timer::edit`]. Switching an alarm off settles
+    /// every ring of it that is still open or snoozed: the returned notifications
+    /// are those, for the notification service to settle.
     pub fn edit(
         &mut self,
         id: &TimerId,
@@ -442,9 +453,20 @@ impl TimerBook {
         remaining: Option<u64>,
         now: Timestamp,
         cal: &dyn LocalCalendar,
-    ) -> Result<(), TimerError> {
-        self.change_timer(id, now, |timer| timer.edit(edit, due, remaining, now, cal))
-            .map(|_| ())
+    ) -> Result<Vec<NotificationId>, TimerError> {
+        let mut settled =
+            self.change_timer(id, now, |timer| timer.edit(edit, due, remaining, now, cal))?;
+        if edit.switched_on == Some(false) {
+            for ring in self
+                .rings
+                .iter_mut()
+                .filter(|ring| &ring.timer_id == id && ring.settled_at.is_none())
+            {
+                ring.settled_at = Some(now);
+                settled.push(ring.notification_id.clone());
+            }
+        }
+        Ok(settled)
     }
 
     /// Every timer that is running or ringing and that `person` may see,
@@ -977,6 +999,172 @@ mod tests {
             book.get(&alarm.id).unwrap().next_due_at,
             Some(Timestamp(540 * 60_000))
         );
+    }
+
+    #[test]
+    fn an_alarm_switched_off_does_not_ring_and_switching_on_counts_from_now() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let alarm = book
+            .set(
+                &actor(),
+                NewTimer {
+                    kind: TimerKind::Alarm,
+                    label: String::new(),
+                    duration_ms: None,
+                    minute_of_day: Some(480),
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        let off = TimerEdit {
+            switched_on: Some(false),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &off, None, None, Timestamp(1), &cal)
+            .unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert!(!held.switched_on);
+        assert_eq!(held.next_due_at, None);
+        assert!(book.due(Timestamp(100 * 86_400_000)).is_empty());
+
+        // A new time while it is off does not switch it on.
+        let later = TimerEdit {
+            minute_of_day: Some(540),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &later, None, None, Timestamp(2), &cal)
+            .unwrap();
+        assert_eq!(book.get(&alarm.id).unwrap().next_due_at, None);
+
+        // Switched on again, the next occurrence counts from now.
+        let on = TimerEdit {
+            switched_on: Some(true),
+            ..TimerEdit::default()
+        };
+        let now = Timestamp(86_400_000 + 600 * 60_000);
+        book.edit(&alarm.id, &on, None, None, now, &cal).unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert!(held.switched_on);
+        assert_eq!(
+            held.next_due_at,
+            Some(Timestamp(2 * 86_400_000 + 540 * 60_000))
+        );
+
+        // Only an alarm has a switch.
+        let timer = book
+            .set(
+                &actor(),
+                NewTimer {
+                    kind: TimerKind::Timer,
+                    label: String::new(),
+                    duration_ms: Some(60_000),
+                    minute_of_day: None,
+                    repeat_days: Vec::new(),
+                    ring_on: None,
+                },
+                Timestamp(0),
+                &cal,
+            )
+            .unwrap();
+        assert!(
+            book.edit(&timer.id, &off, None, None, Timestamp(1), &cal)
+                .is_err()
+        );
+    }
+
+    fn one_shot_alarm(book: &mut TimerBook, cal: &FixedOffsetCalendar) -> Timer {
+        book.set(
+            &actor(),
+            NewTimer {
+                kind: TimerKind::Alarm,
+                label: String::new(),
+                duration_ms: None,
+                minute_of_day: Some(480),
+                repeat_days: Vec::new(),
+                ring_on: None,
+            },
+            Timestamp(0),
+            cal,
+        )
+        .unwrap()
+    }
+
+    fn ring_of(timer: &Timer, notification: &str, due_at: Timestamp) -> RingRecord {
+        RingRecord {
+            timer_id: timer.id.clone(),
+            notification_id: NotificationId(notification.into()),
+            device: None,
+            due_at,
+            rang_at: due_at,
+            settled_at: None,
+        }
+    }
+
+    #[test]
+    fn a_finished_one_shot_alarm_switched_off_and_on_waits_for_the_next_occurrence() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &cal);
+        let due = Timestamp(480 * 60_000);
+        assert!(book.rang(&alarm.id, due, vec![ring_of(&alarm, "n1", due)], &cal));
+        book.acknowledged(&NotificationId("n1".into()), Timestamp(due.0 + 1_000))
+            .unwrap();
+        assert_eq!(book.get(&alarm.id).unwrap().state, TimerState::Done);
+
+        let off = TimerEdit {
+            switched_on: Some(false),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &off, None, None, Timestamp(due.0 + 2_000), &cal)
+            .unwrap();
+        assert!(!book.get(&alarm.id).unwrap().switched_on);
+
+        let on = TimerEdit {
+            switched_on: Some(true),
+            ..TimerEdit::default()
+        };
+        let now = Timestamp(86_400_000 + 600 * 60_000);
+        book.edit(&alarm.id, &on, None, None, now, &cal).unwrap();
+        let held = book.get(&alarm.id).unwrap();
+        assert!(held.switched_on);
+        assert_eq!(held.state, TimerState::Running);
+        assert_eq!(
+            held.next_due_at,
+            Some(Timestamp(2 * 86_400_000 + 480 * 60_000))
+        );
+    }
+
+    #[test]
+    fn switching_an_alarm_off_settles_its_open_and_snoozed_fallback_rings() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &cal);
+        let due = Timestamp(480 * 60_000);
+        assert!(book.rang(
+            &alarm.id,
+            due,
+            vec![ring_of(&alarm, "n1", due), ring_of(&alarm, "n2", due)],
+            &cal
+        ));
+        assert_eq!(book.get(&alarm.id).unwrap().state, TimerState::Ringing);
+
+        let off = TimerEdit {
+            switched_on: Some(false),
+            ..TimerEdit::default()
+        };
+        let settled = book
+            .edit(&alarm.id, &off, None, None, Timestamp(due.0 + 1_000), &cal)
+            .unwrap();
+        assert_eq!(
+            settled,
+            vec![NotificationId("n1".into()), NotificationId("n2".into())]
+        );
+        assert!(book.open_ring_notifications(&alarm.id).is_empty());
+        assert_ne!(book.get(&alarm.id).unwrap().state, TimerState::Ringing);
     }
 
     #[test]

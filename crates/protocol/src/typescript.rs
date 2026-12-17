@@ -9,8 +9,8 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices, email,
     enrolment, favourites, figure, figure_files, glance, health, ids, layouts, lists,
-    notifications, people, permission, reference, rooms, session, setup, signin, speaker, sync,
-    timer_commands, timers, voice, wallpapers,
+    notifications, people, permission, pinned_areas, reference, rooms, session, setup, signin,
+    speaker, sync, timer_commands, timers, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -175,6 +175,7 @@ pub fn protocol_ts() -> String {
     o.plain::<notifications::NotificationKind>();
     o.plain::<notifications::Section>();
     o.plain::<notifications::TimerRingRef>();
+    o.plain::<notifications::ListRef>();
     o.plain::<notifications::Arrival>();
     o.plain::<notifications::ForwardOrigin>();
     o.plain::<notifications::ApprovalValueKind>();
@@ -204,6 +205,9 @@ pub fn protocol_ts() -> String {
     o.plain::<glance::GlanceFact>();
     o.plain::<glance::GlanceBar>();
     o.message::<glance::GlanceBarsChanged>();
+    // Pinned areas.
+    o.plain::<pinned_areas::PinnedKind>();
+    o.plain::<pinned_areas::PinnedArea>();
     // Health.
     o.message::<health::Ping>();
     o.message::<health::Pong>();
@@ -329,10 +333,19 @@ pub fn protocol_ts() -> String {
     o.plain::<lists::ListItemAdded>();
     o.plain::<lists::ListItemChanged>();
     o.plain::<lists::ListKindChanged>();
+    o.plain::<lists::ListRenamed>();
+    o.plain::<lists::ListDeleted>();
+    o.plain::<lists::ListItemRemoved>();
+    o.plain::<lists::ListMovedOut>();
+    o.plain::<lists::MovedListItem>();
+    o.plain::<lists::ListMovedIn>();
     o.message::<lists::HouseholdListsRead>();
     o.plain::<lists::HouseholdListLine>();
     o.plain::<lists::HouseholdList>();
     o.message::<lists::HouseholdLists>();
+    o.message::<lists::ListsSendTargetsRead>();
+    o.message::<lists::ListsSendTargets>();
+    o.message::<lists::ListsSend>();
     // Clipboard.
     o.plain::<clipboard::ClipboardItemId>();
     o.plain::<clipboard::ClipboardCopied>();
@@ -376,6 +389,7 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::TimerRang>();
     o.plain::<timers::TimerStopped>();
     o.plain::<timers::TimerRangOnDevice>();
+    o.plain::<timers::TimerSnoozedOnDevice>();
     o.plain::<timers::TimerRingPlace>();
     o.plain::<timers::TimerChanged>();
     o.plain::<timers::TimerPaused>();
@@ -431,6 +445,26 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceListCreate>();
+    o.message::<device_copy::DeviceListRename>();
+    o.message::<device_copy::DeviceListKindChange>();
+    o.message::<device_copy::DeviceListDelete>();
+    o.message::<device_copy::DeviceListItemAdd>();
+    o.message::<device_copy::DeviceListItemChange>();
+    o.message::<device_copy::DeviceListItemRemove>();
+    o.message::<device_copy::DeviceListMakePrivate>();
+    o.message::<device_copy::DeviceListShare>();
+    o.message::<device_copy::DeviceListSaved>();
+    o.message::<device_copy::DeviceTimerSet>();
+    o.message::<device_copy::DeviceTimerPause>();
+    o.message::<device_copy::DeviceTimerResume>();
+    o.message::<device_copy::DeviceTimerExtend>();
+    o.message::<device_copy::DeviceTimerCancel>();
+    o.message::<device_copy::DeviceTimerRestart>();
+    o.message::<device_copy::DeviceTimerChange>();
+    o.message::<device_copy::DeviceTimerStop>();
+    o.message::<device_copy::DeviceTimerSnooze>();
+    o.message::<device_copy::DeviceTimerSaved>();
     o.message::<device_copy::DeviceLayoutRead>();
     o.message::<device_copy::DeviceLayout>();
     o.message::<device_copy::DeviceLayoutsChanged>();

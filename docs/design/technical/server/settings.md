@@ -103,8 +103,10 @@ A setting is kept at one or more of three scopes:
   that does not exist, a schedule with no window or a window with no
   weekday, a repeated weekday and start minute in one schedule, and a
   repeated entry in a list.
-- **Not saved yet:** the four pinned areas and history retention have
-  their tables, but no save.
+- **The four pinned areas are saved per device** in
+  `device_pinned_areas`, so a pinned list is still there after a restart.
+  The package "Shared screens: lists and timers" adds the save.
+- **Not saved yet:** history retention has its tables, but no save.
 
 ## The settings
 
@@ -249,7 +251,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Reduced motion | device | `reduced_motion` | switch |
 | Chat text size | device | `chat_text_size` | `TEXT`: `small`, `medium`, `large` |
 | Line of text on the call | device | `call_text_line` | switch |
-| The four pinned areas | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
+| The four pinned areas (wire key `pinned_areas`: a list of `{ pin_position, pinned_kind, pinned_key }`) | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
 | The screen the app opens on | device | `opening_screen` | `TEXT`, an area key |
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |

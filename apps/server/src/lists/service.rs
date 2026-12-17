@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use heem_core::lists::{
-    LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED, ListCreated, ListEditor,
-    ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name, list_key,
+    FIRST_SHOPPING_LIST, LIST_CREATED, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
+    ListCreated, ListEditor, ListItemAdded, ListItemChanged, ListKindChanged, item_key, kind_name,
+    list_key,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, NewEvent};
@@ -43,7 +44,7 @@ impl ListService {
     /// Make the household checklist `Shopping` when it is not there yet. It is a normal
     /// `list.created` event, so every device sees it.
     pub fn create_household_shopping(&self) -> Result<(), PortError> {
-        let list = ListId("list-shopping".to_string());
+        let list = ListId(FIRST_SHOPPING_LIST.to_string());
         if self.store.list(&list)?.is_some() {
             return Ok(());
         }
@@ -64,7 +65,7 @@ impl ListService {
     }
 
     /// The list, when this actor may see it.
-    fn visible(&self, actor: &Actor, list: &ListId) -> Result<ListSummary, PortError> {
+    pub fn visible(&self, actor: &Actor, list: &ListId) -> Result<ListSummary, PortError> {
         let summary = self
             .store
             .list(list)?
@@ -113,9 +114,15 @@ impl ListService {
         }
     }
 
-    fn item(&self, list: &ListId, item: &str) -> Result<ListItem, PortError> {
+    /// The items of the list this actor may see, read together with the owner check.
+    fn visible_items(&self, actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
         self.store
-            .items(list)?
+            .items_visible_to(list, actor.person.as_ref())?
+            .ok_or_else(|| PortError::not_found("no such list"))
+    }
+
+    fn item(&self, actor: &Actor, list: &ListId, item: &str) -> Result<ListItem, PortError> {
+        self.visible_items(actor, list)?
             .into_iter()
             .find(|candidate| candidate.id == item)
             .ok_or_else(|| PortError::not_found("no such item"))
@@ -151,12 +158,11 @@ impl Lists for ListService {
                 item_text: text.to_string(),
             }),
         )?;
-        self.item(list, &item)
+        self.item(actor, list, &item)
     }
 
     async fn items(&self, actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
-        self.visible(actor, list)?;
-        self.store.items(list)
+        self.visible_items(actor, list)
     }
 }
 
@@ -200,7 +206,7 @@ impl ListEditor for ListService {
         ticked: Option<bool>,
     ) -> Result<ListItem, PortError> {
         let summary = self.visible(actor, list)?;
-        self.item(list, item)?;
+        self.item(actor, list, item)?;
         self.record(
             actor,
             &summary.owner,
@@ -214,7 +220,7 @@ impl ListEditor for ListService {
                 added_by_change: None,
             }),
         )?;
-        self.item(list, item)
+        self.item(actor, list, item)
     }
 
     async fn set_kind(
@@ -232,6 +238,7 @@ impl ListEditor for ListService {
             payload(ListKindChanged {
                 list_id: list.clone(),
                 list_kind: kind_name(kind).to_string(),
+                based_on_change: None,
             }),
         )?;
         self.visible(actor, list)

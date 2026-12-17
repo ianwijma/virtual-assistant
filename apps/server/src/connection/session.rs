@@ -22,8 +22,9 @@ use heem_protocol::enrolment::{
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{AssistantId, DeviceId, LogId, PersonId, Version};
+use heem_protocol::ids::{AssistantId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
+use heem_protocol::lists::{ListsSend, ListsSendTargetsRead};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationOwner, Section,
 };
@@ -590,6 +591,16 @@ impl Session {
                 }
             }
             ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
+            ListsSendTargetsRead::TYPE => {
+                if let Some(Ok(read)) = envelope.decode::<ListsSendTargetsRead>() {
+                    self.on_lists_send_targets(re, read);
+                }
+            }
+            ListsSend::TYPE => {
+                if let Some(Ok(send)) = envelope.decode::<ListsSend>() {
+                    self.on_lists_send(re, send).await;
+                }
+            }
             ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
@@ -858,6 +869,71 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a clipboard search failed: {error}");
                 self.deny(re, "the clipboard cannot be searched");
+            }
+        }
+    }
+
+    /// The asking device's actor and the list, when the actor may see the list.
+    fn actor_and_list(
+        &self,
+        list: &ListId,
+    ) -> Result<(Actor, heem_core::ports::lists::ListSummary), &'static str> {
+        let Some(principal) = &self.principal else {
+            return Err(NOT_SIGNED_IN);
+        };
+        let actor = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())
+            .map_err(|_| "the list cannot be read")?;
+        let summary = self
+            .state
+            .lists
+            .visible(&actor, list)
+            .map_err(|_| "no such list")?;
+        Ok((actor, summary))
+    }
+
+    /// The devices a list can be sent to.
+    fn on_lists_send_targets(&mut self, re: MessageId, read: ListsSendTargetsRead) {
+        let (actor, summary) = match self.actor_and_list(&read.list_id) {
+            Ok(found) => found,
+            Err(reason) => {
+                self.deny(re, reason);
+                return;
+            }
+        };
+        match crate::lists::send_targets(&self.state.identity, &actor, &summary) {
+            Ok(found) => self.reply(re, &found),
+            Err(error) => {
+                tracing::warn!("the list send targets could not be read: {error}");
+                self.deny(re, "the devices cannot be read");
+            }
+        }
+    }
+
+    /// Send a list to a device.
+    async fn on_lists_send(&mut self, re: MessageId, send: ListsSend) {
+        let (actor, summary) = match self.actor_and_list(&send.list_id) {
+            Ok(found) => found,
+            Err(reason) => {
+                self.deny(re, reason);
+                return;
+            }
+        };
+        let sent = crate::lists::send_list(
+            &self.state.identity,
+            &*self.state.notifications,
+            &actor,
+            &summary,
+            &send.device_id,
+        )
+        .await;
+        match sent {
+            Ok(()) => self.reply(re, &WireDone {}),
+            Err(error) => {
+                tracing::warn!("a list could not be sent: {error}");
+                self.deny(re, "the list cannot be sent to that device");
             }
         }
     }

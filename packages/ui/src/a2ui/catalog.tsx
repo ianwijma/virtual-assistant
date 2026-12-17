@@ -8,6 +8,7 @@ import {
   type ChecklistItem,
   ChecklistView,
   NoteView,
+  ReminderCardView,
   TimerCardView,
   type TimerStateWord,
 } from "./cards";
@@ -15,6 +16,7 @@ import {
   type ListGroupPerson,
   type ListGroupRow,
   ListGroupView,
+  NewRowView,
 } from "./ListGroup";
 import { VeryLongListView } from "./VeryLongList";
 
@@ -36,10 +38,27 @@ function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
-// The ringing buttons fire `timer.stop` and `timer.snooze`. The layout puts the
-// timer id in the action's context.
-// Pause, resume, +1 minute, cancel and restart have no message in the protocol
-// yet: a layout may bind them, and a button without its action is drawn off.
+/** What a bound action is called with: it may add values to its context. */
+type BoundAction = (options?: {
+  metadata?: { extensions?: Record<string, unknown> };
+}) => Promise<void>;
+
+/**
+ * Fires an action and adds values to its context. They are not in the layout:
+ * the view knows them, such as the id of the line that was touched. The screen
+ * puts them in the context next to the layout's own.
+ */
+function fireWith(
+  action: BoundAction | undefined,
+  extra: Record<string, unknown>,
+) {
+  void action?.({ metadata: { extensions: extra } });
+}
+
+// The layout puts the timer id in the context of each timer action:
+// `timer.stop`, `timer.snooze`, `timer.pause`, `timer.resume`,
+// `timer.add_time`, `timer.cancel`, `timer.restart` and `timer.open`. A button
+// without its action is drawn off.
 const TimerCardApi = {
   name: "TimerCard",
   schema: z.object({
@@ -51,6 +70,7 @@ const TimerCardApi = {
     open: DynamicBoolean.optional(),
     onStop: Action.optional(),
     onSnooze: Action.optional(),
+    onOpen: Action.optional(),
     onPause: Action.optional(),
     onResume: Action.optional(),
     onAddTime: Action.optional(),
@@ -70,9 +90,27 @@ const AlarmCardApi = {
     state: DynamicString.optional(),
     onStop: Action.optional(),
     onSnooze: Action.optional(),
+    onOpen: Action.optional(),
+    onToggle: Action.optional(),
   }),
 };
 
+// A reminder: a bell, what to do, the day and the time.
+const ReminderCardApi = {
+  name: "ReminderCard",
+  schema: z.object({
+    label: DynamicString.optional(),
+    whenText: DynamicString.optional(),
+    timeText: DynamicString.optional(),
+    state: DynamicString.optional(),
+    onStop: Action.optional(),
+    onSnooze: Action.optional(),
+    onOpen: Action.optional(),
+  }),
+};
+
+// The item actions add the touched item to the context: `item_id`, and for
+// an edit or an add also `text`.
 const ChecklistApi = {
   name: "Checklist",
   schema: z.object({
@@ -81,10 +119,16 @@ const ChecklistApi = {
     changed: DynamicString.optional(),
     isPrivate: DynamicBoolean.optional(),
     open: DynamicBoolean.optional(),
+    bare: DynamicBoolean.optional(),
     items: DynamicValue.optional(),
+    onToggle: Action.optional(),
+    onEditItem: Action.optional(),
+    onAddItem: Action.optional(),
+    onHoldItem: Action.optional(),
   }),
 };
 
+// A row action adds the touched list to the context: `list_id`.
 const ListGroupApi = {
   name: "ListGroup",
   schema: z.object({
@@ -92,6 +136,17 @@ const ListGroupApi = {
     // The rows and the people live in the data model.
     rows: DynamicValue,
     people: DynamicValue.optional(),
+    onOpen: Action.optional(),
+    onHold: Action.optional(),
+  }),
+};
+
+// The "+ New list" row. Without its action it is not drawn.
+const NewRowApi = {
+  name: "NewRow",
+  schema: z.object({
+    label: DynamicString,
+    onPress: Action.optional(),
   }),
 };
 
@@ -101,6 +156,7 @@ const NoteApi = {
     title: DynamicString,
     text: DynamicString.optional(),
     changed: DynamicString.optional(),
+    open: DynamicBoolean.optional(),
   }),
 };
 
@@ -135,6 +191,7 @@ const TimerCard = createComponentImplementation(TimerCardApi, ({ props }) => (
       open={props.open}
       onStop={props.onStop}
       onSnooze={props.onSnooze}
+      onOpen={props.onOpen}
       onPause={props.onPause}
       onResume={props.onResume}
       onAddTime={props.onAddTime}
@@ -155,9 +212,28 @@ const AlarmCard = createComponentImplementation(AlarmCardApi, ({ props }) => (
       ringing={props.state === "ringing"}
       onStop={props.onStop}
       onSnooze={props.onSnooze}
+      onOpen={props.onOpen}
+      onToggle={props.onToggle}
     />
   </Marked>
 ));
+
+const ReminderCard = createComponentImplementation(
+  ReminderCardApi,
+  ({ props }) => (
+    <Marked>
+      <ReminderCardView
+        label={props.label ?? ""}
+        whenText={props.whenText || undefined}
+        timeText={props.timeText || undefined}
+        state={timerState(props.state)}
+        onStop={props.onStop}
+        onSnooze={props.onSnooze}
+        onOpen={props.onOpen}
+      />
+    </Marked>
+  ),
+);
 
 const Checklist = createComponentImplementation(ChecklistApi, ({ props }) => (
   <Marked>
@@ -167,14 +243,41 @@ const Checklist = createComponentImplementation(ChecklistApi, ({ props }) => (
       changed={props.changed}
       isPrivate={props.isPrivate}
       open={props.open}
+      bare={props.bare}
       items={asArray<ChecklistItem>(props.items)}
+      onToggle={
+        props.onToggle
+          ? (itemId) => fireWith(props.onToggle, { item_id: itemId })
+          : undefined
+      }
+      onEditItem={
+        props.onEditItem
+          ? (itemId, text) =>
+              fireWith(props.onEditItem, { item_id: itemId, text })
+          : undefined
+      }
+      onAddItem={
+        props.onAddItem
+          ? (text) => fireWith(props.onAddItem, { text })
+          : undefined
+      }
+      onHoldItem={
+        props.onHoldItem
+          ? (itemId) => fireWith(props.onHoldItem, { item_id: itemId })
+          : undefined
+      }
     />
   </Marked>
 ));
 
 const Note = createComponentImplementation(NoteApi, ({ props }) => (
   <Marked>
-    <NoteView title={props.title} text={props.text} changed={props.changed} />
+    <NoteView
+      title={props.title}
+      text={props.text}
+      changed={props.changed}
+      open={props.open}
+    />
   </Marked>
 ));
 
@@ -184,6 +287,25 @@ const ListGroup = createComponentImplementation(ListGroupApi, ({ props }) => (
       heading={props.heading}
       rows={asArray<ListGroupRow>(props.rows)}
       people={asArray<ListGroupPerson>(props.people)}
+      onOpen={
+        props.onOpen
+          ? (listId) => fireWith(props.onOpen, { list_id: listId })
+          : undefined
+      }
+      onHold={
+        props.onHold
+          ? (listId) => fireWith(props.onHold, { list_id: listId })
+          : undefined
+      }
+    />
+  </Marked>
+));
+
+const NewRow = createComponentImplementation(NewRowApi, ({ props }) => (
+  <Marked>
+    <NewRowView
+      label={props.label}
+      onPress={props.onPress ? () => fireWith(props.onPress, {}) : undefined}
     />
   </Marked>
 ));
@@ -204,6 +326,15 @@ const VeryLongList = createComponentImplementation(
 export const heemCatalog = new Catalog(
   heemCatalogId,
   "1.0", // The A2UI protocol version it targets.
-  [TimerCard, AlarmCard, Checklist, Note, ListGroup, VeryLongList],
+  [
+    TimerCard,
+    AlarmCard,
+    ReminderCard,
+    Checklist,
+    Note,
+    ListGroup,
+    NewRow,
+    VeryLongList,
+  ],
   [],
 );

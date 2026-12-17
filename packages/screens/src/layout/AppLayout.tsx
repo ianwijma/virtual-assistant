@@ -7,7 +7,7 @@ import {
   type TabArea,
   TabBar,
 } from "@heem/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { placeInSlot } from "./areas";
 import { useWidthClass, type WidthClass } from "./width";
 
@@ -27,6 +27,11 @@ export type AppLayoutProps = {
   widthClass?: WidthClass;
   /** The all-areas sheet is open at first (narrow only). For screenshots. */
   startWithSheetOpen?: boolean;
+  /**
+   * Put this key on the bar: the slot editing opens, and the slot the person
+   * touches takes the key. A new `at` asks again for the same key.
+   */
+  pinRequest?: { key: string; at: number };
   /** The signed-in person, at the foot of the side bar and the rail. */
   person?: SideBarPerson;
   /** The open area's page. */
@@ -50,6 +55,7 @@ export function AppLayout({
   dotKeys = [],
   widthClass: widthClassProp,
   startWithSheetOpen = false,
+  pinRequest,
   person,
   children,
 }: AppLayoutProps) {
@@ -58,6 +64,27 @@ export function AppLayout({
   const [sheetOpen, setSheetOpen] = useState(startWithSheetOpen);
   const [editing, setEditing] = useState(false);
   const [chosenSlot, setChosenSlot] = useState(1);
+  // A key waiting for the person to touch the slot it takes.
+  const [pendingKey, setPendingKey] = useState<string | undefined>();
+  useEffect(() => {
+    if (!pinRequest) return;
+    setPendingKey(pinRequest.key);
+    setChosenSlot(1);
+    setEditing(true);
+    setSheetOpen(true);
+  }, [pinRequest]);
+  const chooseSlot = (slot: number) => {
+    setChosenSlot(slot);
+    if (pendingKey === undefined) return;
+    onBarChange(placeInSlot(barKeys, slot, pendingKey));
+    setPendingKey(undefined);
+    setSheetOpen(false);
+    setEditing(false);
+  };
+  const stopEditing = () => {
+    setEditing(false);
+    setPendingKey(undefined);
+  };
 
   const byKey = new Map(areas.map((area) => [area.key, area]));
   const barAreas = barKeys
@@ -66,7 +93,7 @@ export function AppLayout({
 
   const closeSheet = () => {
     setSheetOpen(false);
-    setEditing(false);
+    stopEditing();
   };
 
   if (width === "narrow") {
@@ -88,7 +115,7 @@ export function AppLayout({
             allOpen={sheetOpen}
             editing={editing}
             chosenSlot={chosenSlot}
-            onChooseSlot={setChosenSlot}
+            onChooseSlot={chooseSlot}
             onOpen={(area) => {
               closeSheet();
               onOpen(area.key);
@@ -108,7 +135,7 @@ export function AppLayout({
               setChosenSlot(1);
               setEditing(true);
             }}
-            onDone={() => setEditing(false)}
+            onDone={stopEditing}
             onChoose={(area) => {
               if (editing) {
                 onBarChange(placeInSlot(barKeys, chosenSlot, area.key));
@@ -148,9 +175,9 @@ export function AppLayout({
               setEditing(true);
             },
             editing,
-            onDone: () => setEditing(false),
+            onDone: stopEditing,
             chosenSlot,
-            onChooseSlot: setChosenSlot,
+            onChooseSlot: chooseSlot,
           },
           {
             id: "rest",

@@ -2,11 +2,17 @@
 
 use heem_protocol::ids::ListId;
 pub use heem_protocol::lists::{
-    LIST_CREATED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_KIND_CHANGED,
-    ListCreated, ListItemAdded, ListItemChanged, ListKindChanged,
+    LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED, LIST_ITEM_CHANGED,
+    LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT, LIST_RENAMED, ListCreated,
+    ListDeleted, ListItemAdded, ListItemChanged, ListItemRemoved, ListKindChanged, ListMovedIn,
+    ListMovedOut, ListRenamed, MovedListItem,
 };
 
 use crate::ports::lists::ListKind;
+
+/// The id of the household's first "Shopping" list. It stays with the household: it
+/// cannot be made private.
+pub const FIRST_SHOPPING_LIST: &str = "list-shopping";
 
 /// Whether an id can be part of a record key: not empty, no `/` and no `:`.
 pub fn valid_id(id: &str) -> bool {

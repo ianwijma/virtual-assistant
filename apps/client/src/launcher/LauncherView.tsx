@@ -1,8 +1,15 @@
 import { Sparkle, Timer } from "@heem/assets/icons";
-import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
+import type {
+  Bridge,
+  DeviceSettings,
+  HouseholdTimer,
+  Notification,
+  SettingOwner,
+} from "@heem/bridge";
 import {
   defaultBarKeys,
   kindIcons,
+  pinnedAreasToKeys,
   screenAreas,
   sortIntoSections,
 } from "@heem/screens";
@@ -302,11 +309,53 @@ export function LauncherView({
     else focusLine();
   }, [active]);
 
-  useEffect(() => onPinnedAreasChanged(setPinnedKeys), []);
+  // The four are known once the saved ones are read or the main window has
+  // told them. Until then the defaults here are not the person's four, and
+  // the launcher does not answer a main window's ask with them.
+  const pinnedKnown = useRef(false);
+  useEffect(
+    () =>
+      onPinnedAreasChanged((keys) => {
+        pinnedKnown.current = true;
+        setPinnedKeys(keys);
+      }),
+    [],
+  );
+  useEffect(() => {
+    let live = true;
+    bridge
+      .request("device_copy.settings_read", {})
+      .then((reply) => {
+        if (!live || pinnedKnown.current) return;
+        const { settings, waiting_changes } = reply.body as DeviceSettings;
+        const isPinned = (entry: {
+          setting_key: string;
+          owner: SettingOwner;
+        }) =>
+          entry.setting_key === "pinned_areas" && entry.owner.type === "device";
+        const keys = pinnedAreasToKeys(
+          waiting_changes.find(isPinned)?.value ??
+            settings.find(isPinned)?.value,
+        );
+        if (!keys) return;
+        pinnedKnown.current = true;
+        setPinnedKeys(keys);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [bridge]);
   // A main window made again asks for the four shown here.
   const pinnedNow = useRef(pinnedKeys);
   pinnedNow.current = pinnedKeys;
-  useEffect(() => onPinnedAreasRequest(() => pinnedNow.current), []);
+  useEffect(
+    () =>
+      onPinnedAreasRequest(() =>
+        pinnedKnown.current ? pinnedNow.current : undefined,
+      ),
+    [],
+  );
 
   // The all-areas sheet opened: the keyboard goes to its first area.
   useEffect(() => {
