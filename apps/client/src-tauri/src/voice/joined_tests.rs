@@ -808,14 +808,16 @@ async fn joined_voice_path() {
         heard_words(&desk)
     );
     let stop_decisions_before = stop_word_decisions(&desk);
+    let heard_before_stop = heard_words(&desk).len();
     desk.room.person_plays(&recordings.stop.samples);
     // One throw, no retry. The recogniser hears "stop" over the assistant's
-    // voice in 58-87 % of tries (decision 1781), so a miss is reported, not failed.
+    // voice in 58-87 % of tries (decision 1781), so a miss has a message of its own.
     // Heard means the server's own rule: the whole utterance is the stop word.
     let stop_heard = wait_for(HEARD_WAIT, || {
         heard_words(&desk)
-            .last()
-            .is_some_and(|text| heem_server::bootstrap::is_stop_word(text))
+            .iter()
+            .skip(heard_before_stop)
+            .any(|text| heem_server::bootstrap::is_stop_word(text))
     })
     .await;
     // Once heard, the stop rule must end the answer (a stop-word entry in the
