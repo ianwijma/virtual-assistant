@@ -70,9 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-40. Reading: the tile "Admin panel" in the phone's All sheet is a link and
-    not an area, so it cannot be put on the bar as one of the four.
-    [mobile]
+None at the moment.
 
 ## 1. Now
 
