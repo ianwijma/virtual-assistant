@@ -281,6 +281,12 @@ Assumed, needing a build to confirm:
 - **Sending the same recordings twice does no harm.** The recordings of a
   wake word or a sentence replace the kept ones of the same, and are
   never added beside them. An app that lost the answer can send again.
+- **The last thing the person did counts.** When they press Try again
+  after their voice was deleted or recorded on another device, the
+  recordings sent again are saved.
+- **A wake word that changes while a voice is being saved does not stop
+  the saving.** The server then sends the state message, and the app asks
+  for the new wake word alone.
 - `enrolment.delete` removes the person's voiceprint and recordings.
 - A new message from the server tells the person's own apps the state
   of their voice. See [the state message](#the-state-message).
