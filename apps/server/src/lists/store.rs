@@ -120,6 +120,14 @@ impl SqliteListStore {
             {
                 return Ok(Appended::Duplicate(Seq(seq as u64)));
             }
+            // The log the edit's base version comes from: the one the device names, or for
+            // an edit redirected after a move, the log the list left. A `Version(0)` base
+            // is settled below against the log the edit goes to.
+            let base_log = if event.based_on == Some(Version(0)) {
+                None
+            } else {
+                base_log_of(&event).or_else(|| moved_to.as_ref().map(|_| origin.clone()))
+            };
             if event.change.is_some()
                 && event.kind == LIST_ITEM_CHANGED
                 && event.based_on == Some(Version(0))
@@ -158,42 +166,6 @@ impl SqliteListStore {
             {
                 event.based_on = Some(latest);
             }
-            // An edit made on a list before it moved, which the device saw in the log it
-            // left, stands on the record's version in the new log while the record has
-            // not changed in either log since the move.
-            if moved_to.is_some()
-                && event.change.is_some()
-                && let Some(based_on) = event.based_on
-                && based_on != Version(0)
-                && let Some(record_key) = event.record_key.as_deref()
-                && let Some(list) = list_of_key(record_key)
-                && current_version(&transaction, origin, record_key)? == based_on
-                && Some(current_version(&transaction, log, record_key)?)
-                    == arrival_version(&transaction, log, &list)?
-            {
-                event.based_on = Some(current_version(&transaction, log, record_key)?);
-            }
-            // The same edit written by a device that already holds the list in its new log
-            // (it made the list private offline) but still has the record at the version it
-            // had in the log the list came from. It stands on the arrival's version while the
-            // record has not changed in the new log since the move, and the version it names
-            // is the one the record has in the log the list came from.
-            if moved_to.is_none()
-                && event.change.is_some()
-                && is_versioned_edit(&event.kind)
-                && let Some(based_on) = event.based_on
-                && based_on != Version(0)
-                && let Some(record_key) = event.record_key.as_deref()
-                && let Some(list) = list_of_key(record_key)
-                && list_in_log(&transaction, log, &list)?
-                && current_version(&transaction, log, record_key)? != based_on
-                && Some(current_version(&transaction, log, record_key)?)
-                    == arrival_version(&transaction, log, &list)?
-                && version_in_source_log(&transaction, log, &list, record_key)? == Some(based_on)
-                && moves_of_list(&transaction, &list)? == 1
-            {
-                event.based_on = Some(current_version(&transaction, log, record_key)?);
-            }
             // A resend is answered by the event log as a duplicate, before any of this.
             if !is_resend(&transaction, log, &event)? {
                 if event.change.is_some()
@@ -202,7 +174,23 @@ impl SqliteListStore {
                     && let Some(record_key) = event.record_key.as_deref()
                 {
                     let current = current_version(&transaction, log, record_key)?;
-                    if current != based_on {
+                    // A base version from another log, or from this log before the list
+                    // left it and came back, says nothing about the version the record has
+                    // here. It stands only when the record was at that version in its log
+                    // when the list last left it and nothing has changed it since.
+                    let from_elsewhere = base_log.as_ref().is_some_and(|from| from != log);
+                    let may_have_returned = base_log.as_ref() == Some(log) && current != based_on;
+                    let mut stands = !from_elsewhere && current == based_on;
+                    if (from_elsewhere || may_have_returned)
+                        && let Some(from) = &base_log
+                        && let Some(list) = list_of_key(record_key)
+                        && current != Version(0)
+                        && base_still_holds(&transaction, log, from, &list, record_key, based_on)?
+                    {
+                        stands = true;
+                        event.based_on = Some(current);
+                    }
+                    if !stands {
                         return Ok(Appended::Refused {
                             current: current_row(&transaction, log, record_key)?,
                             version: current,
@@ -520,53 +508,113 @@ fn log_after_move(
     })
 }
 
-/// The place of the latest `list.moved_in` of the list in `log`: the version its record
-/// and its items had when they arrived.
-fn arrival_version(
+/// The log a list or item edit says its base version comes from, if it says.
+fn base_log_of(event: &NewEvent) -> Option<LogId> {
+    serde_json::from_value(event.data.get("based_on_log")?.clone()).ok()
+}
+
+/// The place in `log` of the `n`th (counting from 1) event of `kind` on the list's own key.
+fn nth_move_event(
+    transaction: &Transaction<'_>,
+    log: &str,
+    list: &ListId,
+    kind: &str,
+    n: usize,
+) -> rusqlite::Result<Option<i64>> {
+    transaction
+        .query_row(
+            "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND kind = ?3
+             ORDER BY seq LIMIT 1 OFFSET ?4",
+            params![log, list_key(list), kind, n as i64 - 1],
+            |row| row.get(0),
+        )
+        .optional()
+}
+
+/// Whether an edit based on `based_on` in `base_log` still stands in `log`, where the list
+/// is now. Versions are numbered per log, so a version means something only with its log.
+/// It stands when the record had that version in `base_log` at the moment the list last
+/// left it, and nothing has changed the record in any log the list has been in since.
+fn base_still_holds(
     transaction: &Transaction<'_>,
     log: &LogId,
+    base_log: &LogId,
     list: &ListId,
-) -> rusqlite::Result<Option<Version>> {
-    let seq: Option<i64> = transaction
+    record_key: &str,
+    based_on: Version,
+) -> rusqlite::Result<bool> {
+    if !list_in_log(transaction, log, list)? {
+        return Ok(false);
+    }
+    let moves: Vec<(String, String)> = {
+        let mut statement = transaction.prepare(
+            "SELECT from_log, to_log FROM list_moves WHERE list_id = ?1 ORDER BY move_id",
+        )?;
+        statement
+            .query_map(params![list.0], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let base = log_key(base_log);
+    let Some(left) = moves.iter().rposition(|(from, _)| *from == base) else {
+        return Ok(false);
+    };
+    // The nth move out of (or in to) a log is its nth `list.moved_out` (`list.moved_in`).
+    let outs = |up_to: usize, of: &str| moves[..=up_to].iter().filter(|m| m.0 == of).count();
+    let ins = |up_to: usize, of: &str| moves[..=up_to].iter().filter(|m| m.1 == of).count();
+    let Some(left_at) =
+        nth_move_event(transaction, &base, list, LIST_MOVED_OUT, outs(left, &base))?
+    else {
+        return Ok(false);
+    };
+    // The record's version in `base_log` when the list left: its latest event there, or
+    // the arrival of the list, which sets the version of its items.
+    let at_leaving: Option<i64> = transaction
         .query_row(
-            "SELECT MAX(seq) FROM events WHERE log = ?1 AND record_key = ?2 AND kind = ?3",
-            params![log_key(log), list_key(list), LIST_MOVED_IN],
+            "SELECT MAX(seq) FROM events WHERE log = ?1 AND seq < ?2
+             AND (record_key = ?3 OR (record_key = ?4 AND kind = ?5))",
+            params![base, left_at, record_key, list_key(list), LIST_MOVED_IN],
             |row| row.get(0),
         )
         .optional()?
         .flatten();
-    Ok(seq.map(|seq| Version(seq as u64)))
-}
-
-/// How many times the list has moved between logs. After a second move the numbers of the
-/// two logs can meet by chance, so a version in the log it left proves nothing about the
-/// edit's base.
-fn moves_of_list(transaction: &Transaction<'_>, list: &ListId) -> rusqlite::Result<i64> {
-    transaction.query_row(
-        "SELECT COUNT(*) FROM list_moves WHERE list_id = ?1",
-        params![list.0],
-        |row| row.get(0),
-    )
-}
-
-/// The version a record has in the log the list last came into `log` from, if it has one.
-fn version_in_source_log(
-    transaction: &Transaction<'_>,
-    log: &LogId,
-    list: &ListId,
-    record_key: &str,
-) -> rusqlite::Result<Option<Version>> {
-    let version: Option<i64> = transaction
-        .query_row(
-            "SELECT record_versions.version FROM record_versions
-             WHERE record_versions.record_key = ?3 AND record_versions.log = (
-                 SELECT from_log FROM list_moves WHERE list_id = ?1 AND to_log = ?2
-                 ORDER BY move_id DESC LIMIT 1)",
-            params![list.0, log_key(log), record_key],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(version.map(|version| Version(version as u64)))
+    if at_leaving != Some(based_on.0 as i64) {
+        return Ok(false);
+    }
+    // Every stay of the list since then must have left the record alone.
+    for (index, (_, stay)) in moves.iter().enumerate().skip(left) {
+        let Some(arrived) =
+            nth_move_event(transaction, stay, list, LIST_MOVED_IN, ins(index, stay))?
+        else {
+            return Ok(false);
+        };
+        let departed = if index + 1 < moves.len() {
+            let Some(at) = nth_move_event(
+                transaction,
+                stay,
+                list,
+                LIST_MOVED_OUT,
+                outs(index + 1, stay),
+            )?
+            else {
+                return Ok(false);
+            };
+            at
+        } else {
+            i64::MAX
+        };
+        let changed: Option<i64> = transaction
+            .query_row(
+                "SELECT 1 FROM events WHERE log = ?1 AND record_key = ?2
+                 AND seq > ?3 AND seq < ?4 LIMIT 1",
+                params![stay, record_key, arrived, departed],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if changed.is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The version of a record in a log now, `Version(0)` when it has none.

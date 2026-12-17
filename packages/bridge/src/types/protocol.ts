@@ -2366,7 +2366,13 @@ ticked?: boolean,
  * server: the change id of that add. The server accepts such an edit (based on
  * `Version(0)`) only when this add is the one it accepted.
  */
-added_by_change?: ChangeId, };
+added_by_change?: ChangeId, 
+/**
+ * The log the version this edit is based on comes from: where the device's copy of
+ * the item was settled. Versions are numbered per log, so a version is only known
+ * together with its log. Set when the list has moved since.
+ */
+based_on_log?: LogId, };
 
 export type ListKindChanged = { 
 /**
@@ -2382,7 +2388,11 @@ list_kind: string,
  * server: the change id of its last change to the list. The server accepts such
  * an edit (based on `Version(0)`) only when that change is the latest on the list.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListRenamed = { 
 /**
@@ -2396,7 +2406,11 @@ list_name: string,
 /**
  * As for `list.kind_changed`.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListDeleted = { 
 /**
@@ -2406,7 +2420,11 @@ list_id: ListId,
 /**
  * As for `list.kind_changed`.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListItemRemoved = { 
 /**
@@ -2422,7 +2440,11 @@ item_id: string,
  * server: the change id of its last change to the item. The server accepts it
  * (based on `Version(0)`) only when that change is the latest on the item.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListMovedOut = { 
 /**

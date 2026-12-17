@@ -1283,6 +1283,8 @@ mod tests {
     use crate::discovery::joined::{SmtpSink, Ui};
     use crate::timers::{DesktopTimers, RingSink, Ringing};
 
+    mod list_moves;
+
     struct Silent;
 
     impl RingSink for Silent {

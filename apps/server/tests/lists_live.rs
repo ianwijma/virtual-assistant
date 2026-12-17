@@ -9,6 +9,7 @@ use std::sync::Arc;
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::fakes::ScriptedAiProvider;
+use heem_core::lists::view::with_based_on_log;
 use heem_core::lists::{
     ListView, add_item_change, change_item_change, change_list_kind_change, create_list_change,
     delete_list_change, move_out_list_change, remove_item_change, rename_list_change,
@@ -768,6 +769,23 @@ async fn a_private_edit_queued_before_a_round_trip_does_not_overwrite_a_househol
         None,
     );
     assert!(!push_stored(&mut a, stale).await);
+
+    // The same edit naming the log its version comes from: the numbers of the two logs
+    // meet, and it is still stale, for the household edit made in between.
+    let stale_named = with_based_on_log(
+        change_item_change(
+            id("a-stale-named"),
+            private_log.clone(),
+            &list,
+            "i1",
+            Some("stale"),
+            None,
+            queued_base,
+            None,
+        ),
+        Some(private_log.clone()),
+    );
+    assert!(!push_stored(&mut a, stale_named).await);
 
     let actor = server
         .state

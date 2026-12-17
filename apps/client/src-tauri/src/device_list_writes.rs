@@ -14,10 +14,12 @@
 //! here, so the server's echo of a change lands on the same row.
 
 use heem_bridge::relay::DeviceCopyReply;
+use heem_core::lists::events::LIST_MOVED_OUT;
 use heem_core::lists::events::{FIRST_SHOPPING_LIST, item_key, kind_name, list_key, parse_kind};
 use heem_core::lists::view::{
     add_item_change, change_item_change, change_list_kind_change, create_list_change,
     delete_list_change, move_out_list_change, remove_item_change, rename_list_change,
+    with_based_on_log,
 };
 use heem_core::ports::PortError;
 use heem_core::sync::SyncClient;
@@ -210,6 +212,7 @@ impl Writer<'_> {
             based_on,
             based_on_change,
         );
+        let change = with_based_on_log(change, self.base_log(&list, based_on).await?);
         let renamed = StoredList {
             list_name: name,
             ..list
@@ -239,6 +242,7 @@ impl Writer<'_> {
             based_on,
             based_on_change,
         );
+        let change = with_based_on_log(change, self.base_log(&list, based_on).await?);
         let changed = StoredList {
             list_kind: kind_name(kind).to_owned(),
             ..list
@@ -264,6 +268,7 @@ impl Writer<'_> {
             based_on,
             based_on_change,
         );
+        let change = with_based_on_log(change, self.base_log(&list, based_on).await?);
         self.store.write_lists_locally(
             self.store.reset_generation(),
             &[],
@@ -352,6 +357,7 @@ impl Writer<'_> {
             based_on,
             added_by_change,
         );
+        let change = with_based_on_log(change, self.base_log(&list, based_on).await?);
         let changed = StoredListItem {
             item_text: item_text.unwrap_or(item.item_text),
             ticked: edit.ticked.unwrap_or(item.ticked),
@@ -391,6 +397,7 @@ impl Writer<'_> {
             based_on,
             based_on_change,
         );
+        let change = with_based_on_log(change, self.base_log(&list, based_on).await?);
         self.store.write_lists_locally(
             self.store.reset_generation(),
             &[],
@@ -417,6 +424,27 @@ impl Writer<'_> {
             Some(last) => (Version(0), Some(last.change.clone())),
             None => (list.list_version, None),
         })
+    }
+
+    /// The log the version an edit is based on comes from: where the device's copy of the
+    /// list was settled. A list the device moved and the server has not settled yet is
+    /// still the copy of the log it was first moved out of; otherwise it is the log the
+    /// list is in. None for an edit on a pending change, which has no version.
+    async fn base_log(
+        &self,
+        list: &StoredList,
+        based_on: Version,
+    ) -> Result<Option<LogId>, PortError> {
+        if based_on == Version(0) {
+            return Ok(None);
+        }
+        let pending = self.pending(&list_key(&list.list_id)).await?;
+        Ok(Some(
+            pending
+                .into_iter()
+                .find(|change| change.kind == LIST_MOVED_OUT)
+                .map_or_else(|| log_of(list), |moved| moved.log),
+        ))
     }
 
     /// The changes to one record that the server has not settled yet, oldest first.
