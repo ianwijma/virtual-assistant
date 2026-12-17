@@ -39,9 +39,9 @@ export function useTimersCopy(bridge: Bridge): TimersCopy {
   const [timers, setTimers] = useState<HouseholdTimer[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [deviceId, setDeviceId] = useState<string | undefined>();
-  const [otherDevices, setOtherDevices] = useState<ClipboardSendTarget[]>(() => [
-    ...heardDevices.values(),
-  ]);
+  const [otherDevices, setOtherDevices] = useState<ClipboardSendTarget[]>(
+    () => [...heardDevices.values()],
+  );
 
   useEffect(() => {
     let live = true;
