@@ -65,6 +65,9 @@ x11rb = "0.13.2"
 # The voice service on Android: the UniFFI module of the bridge, in this library.
 [target.'cfg(target_os = "android")'.dependencies]
 heem-bridge = { path = "../../../crates/bridge", features = ["android-voice", "native-network", "tauri"] }
+# Opens the admin panel's link in the phone's browser. MIT OR Apache-2.0.
+# Not a member of the root workspace, so the version is given here.
+tauri-plugin-opener = "2.7.3"
 
 [dev-dependencies]
 heem-server = { path = "../../server" }

@@ -19,8 +19,68 @@ import {
 
 const SETTING_KEY = "pinned_areas";
 
-/** Where the saved four stand: whose setting it is and the version the page saw. */
-type SavedFour = { owner?: SettingOwner; version?: Version };
+/** Where a saved setting stands: whose setting it is and the version the page saw. */
+export type SavedSetting = { owner?: SettingOwner; version?: Version };
+type SavedFour = SavedSetting;
+
+/**
+ * The value, owner and version of one device setting in a
+ * `device_copy.settings_read` reply. A change still waiting wins over the
+ * stored value.
+ */
+export function readDeviceSetting(
+  reply: DeviceSettings,
+  settingKey: string,
+): { value: unknown; saved: SavedSetting } {
+  const stored = reply.settings.find(
+    (entry) =>
+      entry.setting_key === settingKey && entry.owner.type === "device",
+  );
+  const kept = reply.waiting_changes.find(
+    (entry) =>
+      entry.setting_key === settingKey && entry.owner.type === "device",
+  );
+  return {
+    value: kept?.value ?? stored?.value,
+    saved: {
+      owner: stored?.owner ?? kept?.owner,
+      version: stored?.version ?? kept?.based_on_version,
+    },
+  };
+}
+
+/**
+ * Save one device setting with `device_copy.settings_save`, on the version
+ * in `saved`, which is moved on to the version the save made.
+ */
+export async function saveDeviceSetting(
+  bridge: Bridge,
+  saved: SavedSetting,
+  settingKey: string,
+  value: unknown,
+): Promise<void> {
+  if (!saved.owner) {
+    const reply = await bridge.request("device_copy.identity_read", {});
+    const { device_id } = reply.body as DeviceIdentity;
+    if (!device_id) return;
+    saved.owner = { type: "device", device: device_id };
+  }
+  const reply = await bridge.request("device_copy.settings_save", {
+    changes: [
+      {
+        owner: saved.owner,
+        setting_key: settingKey,
+        value,
+        based_on_version: saved.version,
+      },
+    ],
+  });
+  const outcome = (reply.body as DeviceSettingsSaved).results.find(
+    (result) => result.setting_key === settingKey,
+  )?.outcome;
+  if (outcome?.type === "applied") saved.version = outcome.version;
+  else if (outcome?.type === "stale") saved.version = outcome.current_version;
+}
 
 /**
  * The four areas on the bar of this device. They are read from the
@@ -51,20 +111,12 @@ export function usePinnedAreas(
     bridge
       .request("device_copy.settings_read", {})
       .then((reply) => {
-        const { settings, waiting_changes } = reply.body as DeviceSettings;
-        const stored = settings.find(
-          (entry) =>
-            entry.setting_key === SETTING_KEY && entry.owner.type === "device",
+        const read = readDeviceSetting(
+          reply.body as DeviceSettings,
+          SETTING_KEY,
         );
-        const kept = waiting_changes.find(
-          (entry) =>
-            entry.setting_key === SETTING_KEY && entry.owner.type === "device",
-        );
-        saved.current = {
-          owner: stored?.owner ?? kept?.owner,
-          version: stored?.version ?? kept?.based_on_version,
-        };
-        const keys = pinnedAreasToKeys(kept?.value ?? stored?.value);
+        saved.current = read.saved;
+        const keys = pinnedAreasToKeys(read.value);
         if (live) readDone.current = true;
         if (live && keys) {
           setBarKeys(keys);
@@ -78,31 +130,13 @@ export function usePinnedAreas(
   }, [bridge]);
 
   const save = useCallback(
-    async (keys: string[]) => {
-      if (!saved.current.owner) {
-        const reply = await bridge.request("device_copy.identity_read", {});
-        const { device_id } = reply.body as DeviceIdentity;
-        if (!device_id) return;
-        saved.current.owner = { type: "device", device: device_id };
-      }
-      const owner = saved.current.owner;
-      const reply = await bridge.request("device_copy.settings_save", {
-        changes: [
-          {
-            owner,
-            setting_key: SETTING_KEY,
-            value: keysToPinnedAreas(keys),
-            based_on_version: saved.current.version,
-          },
-        ],
-      });
-      const outcome = (reply.body as DeviceSettingsSaved).results.find(
-        (result) => result.setting_key === SETTING_KEY,
-      )?.outcome;
-      if (outcome?.type === "applied") saved.current.version = outcome.version;
-      else if (outcome?.type === "stale")
-        saved.current.version = outcome.current_version;
-    },
+    (keys: string[]) =>
+      saveDeviceSetting(
+        bridge,
+        saved.current,
+        SETTING_KEY,
+        keysToPinnedAreas(keys),
+      ),
     [bridge],
   );
 

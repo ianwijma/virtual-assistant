@@ -1,4 +1,5 @@
 import {
+  type AllAreasLink,
   AllAreasSheet,
   Backdrop,
   SideBar,
@@ -32,6 +33,18 @@ export type AppLayoutProps = {
    * touches takes the key. A new `at` asks again for the same key.
    */
   pinRequest?: { key: string; at: number };
+  /**
+   * The all-areas sheet is open (narrow only). Given, the owner of this prop
+   * decides; left out, the layout keeps it itself.
+   */
+  sheetOpen?: boolean;
+  /** The sheet asks to open or close. */
+  onSheetOpenChange?: (open: boolean) => void;
+  /**
+   * Tiles after the areas in the all-areas sheet (narrow only). A link does
+   * something instead of opening an area; it cannot be put on the bar.
+   */
+  links?: AllAreasLink[];
   /** The signed-in person, at the foot of the side bar and the rail. */
   person?: SideBarPerson;
   /** The open area's page. */
@@ -56,12 +69,20 @@ export function AppLayout({
   widthClass: widthClassProp,
   startWithSheetOpen = false,
   pinRequest,
+  sheetOpen: sheetOpenProp,
+  onSheetOpenChange,
+  links,
   person,
   children,
 }: AppLayoutProps) {
   const measured = useWidthClass();
   const width = widthClassProp ?? measured;
-  const [sheetOpen, setSheetOpen] = useState(startWithSheetOpen);
+  const [sheetOpenLocal, setSheetOpenLocal] = useState(startWithSheetOpen);
+  const sheetOpen = sheetOpenProp ?? sheetOpenLocal;
+  const setSheetOpen = (open: boolean) => {
+    if (sheetOpenProp === undefined) setSheetOpenLocal(open);
+    onSheetOpenChange?.(open);
+  };
   const [editing, setEditing] = useState(false);
   const [chosenSlot, setChosenSlot] = useState(1);
   // A key waiting for the person to touch the slot it takes.
@@ -86,6 +107,14 @@ export function AppLayout({
     setPendingKey(undefined);
   };
 
+  // A sheet closed from outside (the phone's back) ends the changing too.
+  useEffect(() => {
+    if (sheetOpenProp === false) {
+      setEditing(false);
+      setPendingKey(undefined);
+    }
+  }, [sheetOpenProp]);
+
   const byKey = new Map(areas.map((area) => [area.key, area]));
   const barAreas = barKeys
     .map((key) => byKey.get(key))
@@ -103,11 +132,11 @@ export function AppLayout({
     }));
     return (
       <Backdrop className="relative h-dvh overflow-hidden">
-        <div className="absolute inset-[0px] overflow-y-auto pb-[calc(var(--s-16)+var(--s-8))]">
+        <div className="absolute inset-[0px] overflow-y-auto pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]">
           {children}
         </div>
         <div
-          className={`absolute inset-x-2 bottom-3 ${editing ? "z-[6]" : "z-[3]"}`}
+          className={`absolute right-[calc(0.5rem+var(--safe-right,0px))] bottom-[calc(0.75rem+var(--safe-bottom,0px))] left-[calc(0.5rem+var(--safe-left,0px))] ${editing ? "z-[6]" : "z-[3]"}`}
         >
           <TabBar
             areas={tabAreas}
@@ -124,27 +153,34 @@ export function AppLayout({
           />
         </div>
         {sheetOpen ? (
-          <AllAreasSheet
-            areas={areas}
-            barKeys={barKeys}
-            editing={editing}
-            chosenSlot={chosenSlot}
-            chosenKey={barKeys[chosenSlot - 1]}
-            onClose={closeSheet}
-            onEdit={() => {
-              setChosenSlot(1);
-              setEditing(true);
-            }}
-            onDone={stopEditing}
-            onChoose={(area) => {
-              if (editing) {
-                onBarChange(placeInSlot(barKeys, chosenSlot, area.key));
-                return;
-              }
-              closeSheet();
-              onOpen(area.key);
-            }}
-          />
+          // No z-index here: the sheet layer keeps its place in the stack.
+          // The layer covers the whole screen, so the dimming reaches under the
+          // system bars; only the sheet keeps clear of them, by padding.
+          <div className="absolute inset-[0px]">
+            <AllAreasSheet
+              className="pt-[var(--safe-top,0px)]!"
+              areas={areas}
+              links={links}
+              barKeys={barKeys}
+              editing={editing}
+              chosenSlot={chosenSlot}
+              chosenKey={barKeys[chosenSlot - 1]}
+              onClose={closeSheet}
+              onEdit={() => {
+                setChosenSlot(1);
+                setEditing(true);
+              }}
+              onDone={stopEditing}
+              onChoose={(area) => {
+                if (editing) {
+                  onBarChange(placeInSlot(barKeys, chosenSlot, area.key));
+                  return;
+                }
+                closeSheet();
+                onOpen(area.key);
+              }}
+            />
+          </div>
         ) : null}
       </Backdrop>
     );
@@ -157,7 +193,7 @@ export function AppLayout({
   });
   const rest = areas.filter((area) => !barKeys.includes(area.key));
   return (
-    <Backdrop className="flex h-dvh gap-3 overflow-hidden p-3">
+    <Backdrop className="flex h-dvh gap-3 overflow-hidden pt-[calc(0.75rem+var(--safe-top,0px))] pr-[calc(0.75rem+var(--safe-right,0px))] pb-[calc(0.75rem+var(--safe-bottom,0px))] pl-[calc(0.75rem+var(--safe-left,0px))]">
       <SideBar
         rail={width === "rail"}
         className="h-full"

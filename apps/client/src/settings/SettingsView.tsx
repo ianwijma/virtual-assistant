@@ -60,6 +60,35 @@ export type SettingsViewProps = {
   initialListeningDraft?: ListeningDraft;
   /** The group to open at start, for a preview. */
   initialGroupId?: string;
+  /**
+   * Leave out the Voice group with its Listening page (the phone has no
+   * listening commands); the listening api is then never called.
+   */
+  hideListening?: boolean;
+  /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
+  showOpeningScreen?: boolean;
+  /** Leave out settings for a desktop only (the phone has no launcher). */
+  hideDesktopOnly?: boolean;
+};
+
+/**
+ * The Save bar floats over the content with margins of its own; these keep
+ * it off the system bars. They are 0 off the phone. (The root's own padding
+ * does not move an absolutely placed child.)
+ */
+const saveDockClear =
+  "mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)] ml-[var(--safe-left,0px)]";
+
+/** Stands in for the listening commands where there are none (the phone). */
+const inertListeningApi: ListeningApi = {
+  read: () => Promise.reject(new Error("Listening is not on this device.")),
+  setAlways: () =>
+    Promise.reject(new Error("Listening is not on this device.")),
+  setKeys: () => Promise.reject(new Error("Listening is not on this device.")),
+  onStatus: (_callback, onSubscribed) => {
+    onSubscribed?.();
+    return () => {};
+  },
 };
 
 const matches = (text: string, search: string) =>
@@ -88,9 +117,15 @@ export function SettingsView({
   listeningApi,
   initialListeningDraft,
   initialGroupId,
+  hideListening = false,
+  showOpeningScreen = false,
+  hideDesktopOnly = false,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
-  const listening = useListening(listeningApi, initialListeningDraft);
+  const listening = useListening(
+    hideListening ? inertListeningApi : listeningApi,
+    initialListeningDraft,
+  );
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
@@ -151,23 +186,28 @@ export function SettingsView({
     settings.discard();
     listening.discard();
   };
-  const voiceShown = !search.trim() && chosenGroupId === "voice";
+  const voiceShown =
+    !hideListening && !search.trim() && chosenGroupId === "voice";
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
     () =>
       settingDefinitions.filter(
         (definition) =>
-          !search.trim() ||
-          matches(definition.label, search) ||
-          matches(definition.description, search),
+          (showOpeningScreen || definition.setting_key !== "opening_screen") &&
+          !(
+            hideDesktopOnly && definition.setting_key === "see_through_launcher"
+          ) &&
+          (!search.trim() ||
+            matches(definition.label, search) ||
+            matches(definition.description, search)),
       ),
-    [search],
+    [search, showOpeningScreen, hideDesktopOnly],
   );
   // Voice holds the listening page, which a search does not look through.
   const visibleGroups = settingsGroups.filter((group) =>
     group.group_id === "voice"
-      ? !search.trim()
+      ? !hideListening && !search.trim()
       : found.some((definition) => definition.group_id === group.group_id),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
@@ -234,11 +274,11 @@ export function SettingsView({
     );
 
   return (
-    <div className="relative flex h-dvh min-h-[0] w-full">
+    <div className="relative box-border flex h-dvh min-h-[0] w-full flex-col md:flex-row pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)]">
       {/* First column: the groups, with the search. */}
       <nav
         aria-label="Settings groups"
-        className="flex w-64 flex-none flex-col gap-3 border-line border-r border-solid p-4"
+        className="flex w-full flex-none flex-col gap-3 border-line border-b border-solid p-4 md:w-64 md:border-r md:border-b-0"
       >
         <Search
           aria-label="Search settings"
@@ -296,7 +336,7 @@ export function SettingsView({
           {/* Third column: the page. */}
           <div className="relative flex min-w-[0] flex-1 flex-col">
             <ListeningPage listening={listening} />
-            <SaveDock>
+            <SaveDock className={saveDockClear}>
               <SaveBar
                 changeCount={listening.changeCount}
                 saving={listening.saving}
@@ -309,7 +349,7 @@ export function SettingsView({
       ) : null}
       {/* Second column: the group's settings. */}
       <div
-        className={`${voiceShown ? "hidden" : "flex"} min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+        className={`${voiceShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
           settings.changeCount > 0 ? saveRoom : ""
         }`}
       >
@@ -387,7 +427,7 @@ export function SettingsView({
         ))}
       </div>
       {voiceShown ? null : (
-        <SaveDock>
+        <SaveDock className={saveDockClear}>
           <SaveBar
             changeCount={settings.changeCount}
             saving={settings.saving}

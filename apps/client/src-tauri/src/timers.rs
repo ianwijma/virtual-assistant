@@ -141,6 +141,8 @@ pub struct DesktopTimers {
     sink: Arc<dyn RingSink>,
     /// Told after a step changed the timer copy.
     on_changed: Option<Arc<crate::device_copy::TimersNotice>>,
+    /// False on a phone: it keeps the copy up to date but rings nothing.
+    rings: bool,
 }
 
 impl DesktopTimers {
@@ -151,7 +153,15 @@ impl DesktopTimers {
             sync,
             sink,
             on_changed: None,
+            rings: true,
         }
+    }
+
+    /// Only keep the copy up to date from the saved events; ring nothing.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn without_rings(mut self) -> Self {
+        self.rings = false;
+        self
     }
 
     /// Fire this notice after a step that changed the timers.
@@ -185,6 +195,9 @@ impl DesktopTimers {
             if !self.apply_log(&generation, &position.log, now, cal).await? {
                 return Ok(());
             }
+        }
+        if !self.rings {
+            return Ok(());
         }
 
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
@@ -384,7 +397,6 @@ fn device_in(text: &str) -> Option<heem_protocol::ids::DeviceId> {
 }
 
 /// Keeps the device's own id from the messages the relay sends to the page.
-#[cfg(desktop)]
 fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
     app.listen_any(BRIDGE_EVENT, move |event| {
         // The event payload is the message text, JSON-encoded once more.
@@ -399,17 +411,21 @@ fn keep_device_ids(app: &AppHandle, store: Arc<DeviceStore>) {
     });
 }
 
-/// Starts the desktop timers: keeps the device id and runs a step every second.
-/// Desktop only: a phone is no copy holder, the server rings its timers.
-#[cfg(desktop)]
+/// Starts the timers runner: keeps the device id and runs a step every second.
+/// A desktop rings its timers; a phone (`rings` false) only keeps its copy up
+/// to date for the Timers area, the server rings its timers.
 pub fn start(
     app: &AppHandle,
     store: Arc<DeviceStore>,
     notice: Arc<crate::device_copy::TimersNotice>,
+    rings: bool,
 ) -> Result<(), Box<dyn Error>> {
     keep_device_ids(app, store.clone());
-    let runner =
+    let mut runner =
         DesktopTimers::new(store, Arc::new(TauriRingSink::new(app.clone()))).with_notice(notice);
+    if !rings {
+        runner = runner.without_rings();
+    }
     tauri::async_runtime::spawn_blocking(move || {
         loop {
             if let Err(error) = futures::executor::block_on(runner.step(now(), &system_calendar()))

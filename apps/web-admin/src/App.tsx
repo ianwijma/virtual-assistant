@@ -161,6 +161,17 @@ export function App(props: { bridge: Bridge }) {
     };
   }, [bridge, assigned]);
 
+  // The phone's one-time link is not kept in the address where the browser is
+  // already signed in (the sign-in screen takes it out itself, after use).
+  const routeScreen = start?.route.screen;
+  useEffect(() => {
+    if (routeScreen === undefined || routeScreen === "signin") return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("admin_link")) return;
+    url.searchParams.delete("admin_link");
+    history.replaceState(history.state, "", url);
+  }, [routeScreen]);
+
   if (opened) return <Frame bridge={bridge} opened={opened} />;
   if (!start) {
     return offline ? (

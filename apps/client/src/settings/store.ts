@@ -176,6 +176,21 @@ export const settingDefinitions: SettingDefinition[] = [
     ],
     starts_as: "medium",
   },
+  {
+    // The phone only: the view hides this row unless `showOpeningScreen` is set.
+    // The words are the names the tab bar shows (screenAreas in @heem/screens).
+    setting_key: "opening_screen",
+    label: "Opens on",
+    description: "The screen the app opens on.",
+    group_id: "look",
+    choices: [
+      { value: "overview", label: "Overview" },
+      { value: "assistant", label: "Assistant" },
+      { value: "timeline", label: "Timeline" },
+      { value: "chat", label: "Chat" },
+    ],
+    starts_as: "overview",
+  },
 ];
 
 export function startingSettings(): SavedSetting[] {
