@@ -95,3 +95,19 @@ In `apps/client/src-tauri`:
 ```
 HEEM_VOICE_MODELS=/workspace/build-cache/ian/heem-voice-models HEEM_VOICE_RECORDINGS=/workspace/build-cache/ian/heem-voice-recordings cargo test joined -- --ignored --nocapture --test-threads=1
 ```
+
+Optional: `HEEM_JOINED_EVENTS_OUT=/path/events.json` makes step 6 write the
+messages the server sent the desktop (`voice.state`, `character.tag`, with
+their times) as JSON in the format of the figure view's test page
+(`packages/figure-view/src/drive/recordings/listen-think-speak.json`). The
+page can then replay a real run.
+
+Step 6 runs on the default butterfly package, as the desktop's core holds it.
+If the core does not hold it in time, step 6 fails: there is no stand-in.
+
+Step 7 is one throw of the recorded "stop" over the long reply, with no
+retry. Moonshine hears it in 58-87 % of tries (decision 1781), so the step
+may print `STEP 7 stop: MISSED - "stop" was not heard`. That is reported, not
+a failure, and the later steps still run. If "stop" is heard, the server must
+leave Speaking, the device must report the stop and nothing may play after it:
+those stay hard failures.
