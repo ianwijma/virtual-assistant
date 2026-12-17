@@ -1,7 +1,7 @@
 import { Monitor } from "@heem/assets/icons";
 import type { AllAreasLink } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
@@ -21,6 +21,7 @@ import {
   bridgeSettingsStore,
   fakeListeningApi,
   previewFromUrl,
+  type SettingsStore,
   SettingsView,
   tauriListeningApi,
 } from "./settings";
@@ -154,8 +155,27 @@ export function App(props: { walk?: boolean }) {
 
   // The phone: open the screen the person chose, once, when it is read. A
   // `?area=` at start wins.
-  const { openingScreen, loaded: openingLoaded } = useOpeningScreen(
-    notificationHub.bridge,
+  const {
+    openingScreen,
+    loaded: openingLoaded,
+    followSaved,
+  } = useOpeningScreen(notificationHub.bridge);
+  // Settings saves "Opens on" itself; the back target follows what was saved.
+  const followRef = useRef(followSaved);
+  followRef.current = followSaved;
+  const watchedStore = useMemo<SettingsStore>(
+    () => ({
+      ...settingsStore,
+      save: async (changes) => {
+        const outcome = await settingsStore.save(changes);
+        const applied = outcome.applied.find(
+          (change) => change.setting_key === "opening_screen",
+        );
+        if (applied) followRef.current(applied.value);
+        return outcome;
+      },
+    }),
+    [],
   );
   const openedAtStart = useRef(false);
   useEffect(() => {
@@ -181,9 +201,13 @@ export function App(props: { walk?: boolean }) {
     if (next === "close-sheet") setSheetOpen(false);
     else if (next === "to-opening-screen")
       setAreaRequest({ key: openingScreen, at: Date.now() });
-    // Settings handles Escape itself: it clears a search, asks about unsaved
+    // Escape goes to the document and bubbles: an open card list or leave
+    // question closes on it, else Settings clears a search, asks about unsaved
     // changes, and only then leaves.
-    else window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    else
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
   });
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
@@ -276,7 +300,7 @@ export function App(props: { walk?: boolean }) {
       {reached.has("settings") && (
         <div className={slot("settings")}>
           <SettingsView
-            store={settingsStore}
+            store={phone ? watchedStore : settingsStore}
             listeningApi={listeningApi}
             initialListeningDraft={
               import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
@@ -285,6 +309,7 @@ export function App(props: { walk?: boolean }) {
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
             hideListening={phone}
+            hideDesktopOnly={phone}
             showOpeningScreen={phone}
           />
         </div>

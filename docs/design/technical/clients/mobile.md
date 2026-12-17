@@ -217,3 +217,7 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- The Admin panel tile sits in the All sheet, which only the narrow
+  layout has. A phone in landscape or a tablet (600 or wider) has no way
+  to open the admin panel from the app. Where does the link go in the
+  wide layout?

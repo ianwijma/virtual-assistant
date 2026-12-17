@@ -67,6 +67,8 @@ export type SettingsViewProps = {
   hideListening?: boolean;
   /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
   showOpeningScreen?: boolean;
+  /** Leave out settings for a desktop only (the phone has no launcher). */
+  hideDesktopOnly?: boolean;
 };
 
 /**
@@ -117,6 +119,7 @@ export function SettingsView({
   initialGroupId,
   hideListening = false,
   showOpeningScreen = false,
+  hideDesktopOnly = false,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -192,11 +195,14 @@ export function SettingsView({
       settingDefinitions.filter(
         (definition) =>
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
+          !(
+            hideDesktopOnly && definition.setting_key === "see_through_launcher"
+          ) &&
           (!search.trim() ||
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, showOpeningScreen],
+    [search, showOpeningScreen, hideDesktopOnly],
   );
   // Voice holds the listening page, which a search does not look through.
   const visibleGroups = settingsGroups.filter((group) =>

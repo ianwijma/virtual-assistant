@@ -13,12 +13,12 @@ function bridgeReplying(type: string, body: unknown) {
 it("opens the link the server made", async () => {
   const openUrl = vi.fn(async () => {});
   const bridge = bridgeReplying("admin_link.created", {
-    url: "https://admin.example/#t=abc",
+    url: "https://admin.example/?admin_link=abc",
     valid_until: "2026-01-01T00:00:00Z",
   });
 
   expect(await openAdminPanel(bridge, openUrl)).toEqual({ ok: true });
-  expect(openUrl).toHaveBeenCalledWith("https://admin.example/#t=abc");
+  expect(openUrl).toHaveBeenCalledWith("https://admin.example/?admin_link=abc");
 });
 
 it("gives an error and opens nothing when it is refused", async () => {

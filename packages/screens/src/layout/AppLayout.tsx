@@ -107,6 +107,14 @@ export function AppLayout({
     setPendingKey(undefined);
   };
 
+  // A sheet closed from outside (the phone's back) ends the changing too.
+  useEffect(() => {
+    if (sheetOpenProp === false) {
+      setEditing(false);
+      setPendingKey(undefined);
+    }
+  }, [sheetOpenProp]);
+
   const byKey = new Map(areas.map((area) => [area.key, area]));
   const barAreas = barKeys
     .map((key) => byKey.get(key))

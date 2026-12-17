@@ -56,3 +56,27 @@ test("a controlled sheet follows the prop and only asks to change", () => {
   rerender(layout({ sheetOpen: true, onSheetOpenChange }));
   expect(screen.getByText("All areas")).toBeTruthy();
 });
+
+test("closing the sheet from outside ends the changing of the bar", () => {
+  const withPin = (sheetOpen: boolean) => (
+    <ReducedMotionProvider reduced>
+      <AppLayout
+        areas={areas}
+        barKeys={["overview"]}
+        openKey="overview"
+        onOpen={() => {}}
+        onBarChange={() => {}}
+        widthClass="narrow"
+        sheetOpen={sheetOpen}
+        onSheetOpenChange={() => {}}
+        pinRequest={{ key: "overview", at: 1 }}
+      >
+        <p>Page</p>
+      </AppLayout>
+    </ReducedMotionProvider>
+  );
+  const { rerender } = render(withPin(true));
+  expect(screen.getByRole("button", { name: /^slot 1/i })).toBeTruthy();
+  rerender(withPin(false));
+  expect(screen.queryByRole("button", { name: /^slot 1/i })).toBeNull();
+});

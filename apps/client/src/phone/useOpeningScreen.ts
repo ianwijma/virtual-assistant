@@ -18,6 +18,7 @@ export function useOpeningScreen(bridge: Bridge): {
   openingScreen: OpeningScreen;
   loaded: boolean;
   setOpeningScreen: (screen: OpeningScreen) => void;
+  followSaved: (value: unknown) => void;
 } {
   const [openingScreen, setScreen] = useState<OpeningScreen>("overview");
   const [loaded, setLoaded] = useState(false);
@@ -58,5 +59,10 @@ export function useOpeningScreen(bridge: Bridge): {
     [bridge],
   );
 
-  return { openingScreen, loaded, setOpeningScreen };
+  // The value was saved elsewhere (Settings): follow it without saving again.
+  const followSaved = useCallback((value: unknown) => {
+    setScreen(resolveOpeningScreen(value));
+  }, []);
+
+  return { openingScreen, loaded, setOpeningScreen, followSaved };
 }
