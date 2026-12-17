@@ -83,8 +83,16 @@ impl ViewTimer {
             }
             TimerState::Running | TimerState::Ringing => {
                 if changed.switched_on == Some(false) {
-                    // An alarm that is off has no next occurrence.
+                    // An alarm that is off has no next occurrence; its ring ends as
+                    // a stop ends it.
                     self.next_due_at = None;
+                    if self.state == TimerState::Ringing {
+                        self.state = if self.set.repeat_days.is_empty() {
+                            TimerState::Done
+                        } else {
+                            TimerState::Running
+                        };
+                    }
                 } else if changed.next_due_at.is_some() {
                     self.next_due_at = changed.next_due_at;
                     // A running timer restarted by the edit is running; a ringing
@@ -97,7 +105,15 @@ impl ViewTimer {
                     self.next_due_at = None;
                 }
             }
-            TimerState::Done => {}
+            TimerState::Done => {
+                // A finished one-shot alarm switched on again waits for the next
+                // occurrence the server counted.
+                if changed.switched_on == Some(true)
+                    && let Some(due) = changed.next_due_at
+                {
+                    self.run_until(due);
+                }
+            }
         }
     }
 

@@ -284,6 +284,12 @@ impl DeviceTimer {
         if let Some(on) = changed.switched_on {
             self.switched_on = on;
         }
+        if changed.switched_on == Some(false) {
+            // An alarm that is off rings nowhere: what rings or is snoozed here
+            // ends, whatever state it was in.
+            self.snoozed = None;
+            self.ringing = None;
+        }
         match self.timer_state {
             TimerState::Paused => {
                 if changed.remaining_ms.is_some() {
@@ -292,11 +298,16 @@ impl DeviceTimer {
             }
             TimerState::Running | TimerState::Ringing => {
                 if changed.switched_on == Some(false) {
-                    // An alarm that is off has no next occurrence and rings
-                    // nowhere: what rings or is snoozed here ends.
+                    // An alarm that is off has no next occurrence; its ring ends
+                    // as a stop ends it.
                     self.next_due_at = None;
-                    self.snoozed = None;
-                    self.ringing = None;
+                    if self.timer_state == TimerState::Ringing {
+                        self.timer_state = if self.repeat_days.is_empty() {
+                            TimerState::Done
+                        } else {
+                            TimerState::Running
+                        };
+                    }
                 } else if let Some(due) = changed.next_due_at {
                     // A stale edit may carry an occurrence this device already
                     // rang: it does not bring that deadline back.
@@ -323,8 +334,11 @@ impl DeviceTimer {
                 // accepted an edit with a later one: that countdown must ring.
                 // An edit that carries a deadline no later than the one rung
                 // is older than the ring and changes nothing.
+                // A finished alarm switched on again is the same: the server counted
+                // its next occurrence from the switch.
                 if let Some(due) = changed.next_due_at
-                    && self.last_rang_due_at.is_some_and(|last| due > last)
+                    && (changed.switched_on == Some(true)
+                        || self.last_rang_due_at.is_some_and(|last| due > last))
                 {
                     self.next_due_at = Some(due);
                     self.timer_state = TimerState::Running;

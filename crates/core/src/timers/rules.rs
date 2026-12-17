@@ -149,7 +149,10 @@ impl Timer {
         now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Result<(), TimerError> {
-        if self.state == TimerState::Done {
+        // A one-shot alarm that has gone off is Done, and it can still be switched off
+        // and on again: switching it on schedules its next occurrence.
+        let alarm_switch = self.kind == TimerKind::Alarm && edit.switched_on.is_some();
+        if self.state == TimerState::Done && !alarm_switch {
             return Err(invalid("a finished timer cannot be edited"));
         }
         match self.kind {
@@ -214,9 +217,16 @@ impl Timer {
             timer.switched_on = on;
         }
         if !timer.switched_on {
-            // An alarm that is off has no next occurrence. A ring that is going
-            // on rings until it is stopped.
+            // An alarm that is off has no next occurrence. Switching it off ends the
+            // ring that is going on, as a stop does.
             timer.next_due_at = None;
+            if edit.switched_on == Some(false) && timer.state == TimerState::Ringing {
+                timer.state = if timer.repeat_days.is_empty() {
+                    TimerState::Done
+                } else {
+                    TimerState::Running
+                };
+            }
         } else if edit.minute_of_day.is_some()
             || edit.repeat_days.is_some()
             || edit.switched_on == Some(true)
@@ -225,7 +235,28 @@ impl Timer {
             // that has no occurrence after the one that rings gets one only when
             // it repeats.
             let switched_on_again = edit.switched_on == Some(true);
-            if timer.state == TimerState::Running
+            if timer.state == TimerState::Done && switched_on_again {
+                // A finished one-shot alarm switched on again waits for its next
+                // occurrence, counted from now.
+                timer.state = TimerState::Running;
+                timer.finished_by_device_ring = false;
+                timer.remaining_ms = None;
+                timer.next_due_at = Some(match due {
+                    Some(due) => due,
+                    None => first_due(
+                        &NewTimer {
+                            kind: timer.kind,
+                            label: String::new(),
+                            duration_ms: None,
+                            minute_of_day: timer.minute_of_day,
+                            repeat_days: timer.repeat_days.clone(),
+                            ring_on: None,
+                        },
+                        now,
+                        cal,
+                    )?,
+                });
+            } else if timer.state == TimerState::Running
                 || (timer.state == TimerState::Ringing
                     && (timer.next_due_at.is_some()
                         || (switched_on_again && !timer.repeat_days.is_empty())))
