@@ -154,7 +154,7 @@ follow are in [motion.md](../motion.md).
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | Approved |
 | [Tab bar line](motion/tab-bar-line.html) | Four ways the line under the open area of the tab bar moves, each also three times slower, chosen from | Chosen from |
 | [Notification stack](motion/notification-stack.html) | The deck of cards, its opening into a list and four ways to close it | Chosen from |
-| [Voice enrolment, recording](motion/voice-enrolment.html) | The recording step on the phone, from sentence 5 of 5 to "Juno knows your voice now", with the real butterfly clips. It is played frame by frame, so `?capture` does not play it | Draft |
+| [Voice enrolment, recording](motion/voice-enrolment.html) | The recording step on the phone, from sentence 5 of 5 to "Juno knows your voice now", with the real butterfly clips. It is played frame by frame, so `?capture` does not play it | Approved |
 
 The sheet in the film Lists and feedback is drawn for the film only. It becomes a
 composed component of its own. [lib/film.js](lib/film.js) and

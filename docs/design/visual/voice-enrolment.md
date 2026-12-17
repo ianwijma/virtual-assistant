@@ -37,7 +37,8 @@ The recording step in motion is on
   below. This is "C. With the assistant" on
   [the voice enrolment board](examples/voice-enrolment-board.html).
 - **One Start begins everything.** Each recording ends by itself when the
-  person stops speaking, and the next one begins. A Pause button stops
+  person stops speaking: its dot fills, the assistant nods, and the next
+  one begins. A Pause button stops
   it, and offers Continue, Start again and Stop.
 - **The sentences come first,** then the wake words, one assistant after
   the other.

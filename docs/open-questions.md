@@ -70,13 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-Numbered on from the end of the list:
-
-40. Which assistants' wake words does a person record: those on the device
-    they record on, as the server does today, or those on all their own
-    devices and the shared devices? Suggested answer: all of them, so
-    that recording once is enough for every device. (from 1. Now)
-    [speaker identification]
+None at the moment.
 
 ## 1. Now
 

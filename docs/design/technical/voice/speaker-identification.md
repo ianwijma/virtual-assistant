@@ -306,6 +306,9 @@ enrolment: what is recorded".
   each phrase is. The list is complete also when nothing is left to
   record, so that "Record again" has a list to work from and the app can
   show the right figure.
+- **The assistants a person uses are those on all their own devices and
+  on the household's shared devices** (decision 1760), whichever device
+  they record on. Recording once is then enough for every device.
 - **For each of them it says how many recordings are kept,** and which of
   them are still to record.
 - **It says since when the voice is recorded,** when it is.
@@ -330,9 +333,5 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Which assistants' wake words does a person record: those on the device
-  they record on, as the server does today, or those on all their own
-  devices and the shared devices? Suggested answer: all of them, so that
-  recording once is enough for every device.
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
