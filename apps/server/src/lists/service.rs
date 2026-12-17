@@ -114,9 +114,15 @@ impl ListService {
         }
     }
 
-    fn item(&self, list: &ListId, item: &str) -> Result<ListItem, PortError> {
+    /// The items of the list this actor may see, read together with the owner check.
+    fn visible_items(&self, actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
         self.store
-            .items(list)?
+            .items_visible_to(list, actor.person.as_ref())?
+            .ok_or_else(|| PortError::not_found("no such list"))
+    }
+
+    fn item(&self, actor: &Actor, list: &ListId, item: &str) -> Result<ListItem, PortError> {
+        self.visible_items(actor, list)?
             .into_iter()
             .find(|candidate| candidate.id == item)
             .ok_or_else(|| PortError::not_found("no such item"))
@@ -152,12 +158,11 @@ impl Lists for ListService {
                 item_text: text.to_string(),
             }),
         )?;
-        self.item(list, &item)
+        self.item(actor, list, &item)
     }
 
     async fn items(&self, actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
-        self.visible(actor, list)?;
-        self.store.items(list)
+        self.visible_items(actor, list)
     }
 }
 
@@ -201,7 +206,7 @@ impl ListEditor for ListService {
         ticked: Option<bool>,
     ) -> Result<ListItem, PortError> {
         let summary = self.visible(actor, list)?;
-        self.item(list, item)?;
+        self.item(actor, list, item)?;
         self.record(
             actor,
             &summary.owner,
@@ -215,7 +220,7 @@ impl ListEditor for ListService {
                 added_by_change: None,
             }),
         )?;
-        self.item(list, item)
+        self.item(actor, list, item)
     }
 
     async fn set_kind(

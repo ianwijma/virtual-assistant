@@ -357,24 +357,58 @@ impl SqliteListStore {
 
     /// The items of a list, in order.
     pub fn items(&self, list: &ListId) -> Result<Vec<ListItem>, PortError> {
+        self.db.with(|connection| list_items_in(connection, list))
+    }
+
+    /// The items of a list as `person` may see them: `None` when the list does not
+    /// exist or is private to someone else. The owner check and the read of the items
+    /// happen in one transaction, so a list made private in between shows nothing.
+    pub fn items_visible_to(
+        &self,
+        list: &ListId,
+        person: Option<&PersonId>,
+    ) -> Result<Option<Vec<ListItem>>, PortError> {
         self.db.with(|connection| {
-            let mut statement = connection.prepare(
-                "SELECT item_id, item_text, ticked, added_by_person_id, added_at FROM list_items
-                 WHERE list_id = ?1 ORDER BY position",
-            )?;
-            statement
-                .query_map(params![list.0], |row| {
-                    Ok(ListItem {
-                        id: row.get(0)?,
-                        text: row.get(1)?,
-                        done: row.get::<_, i64>(2)? != 0,
-                        added_by: row.get::<_, Option<String>>(3)?.map(PersonId),
-                        added_at: Timestamp(row.get(4)?),
-                    })
-                })?
-                .collect()
+            let transaction = connection.transaction()?;
+            let owner: Option<Option<String>> = transaction
+                .query_row(
+                    "SELECT owner_person_id FROM lists WHERE list_id = ?1",
+                    params![list.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let allowed = match owner {
+                None => false,
+                Some(None) => true,
+                Some(Some(owner)) => person.is_some_and(|person| person.0 == owner),
+            };
+            if !allowed {
+                return Ok(None);
+            }
+            Ok(Some(list_items_in(&transaction, list)?))
         })
     }
+}
+
+fn list_items_in(
+    connection: &rusqlite::Connection,
+    list: &ListId,
+) -> rusqlite::Result<Vec<ListItem>> {
+    let mut statement = connection.prepare(
+        "SELECT item_id, item_text, ticked, added_by_person_id, added_at FROM list_items
+         WHERE list_id = ?1 ORDER BY position",
+    )?;
+    statement
+        .query_map(params![list.0], |row| {
+            Ok(ListItem {
+                id: row.get(0)?,
+                text: row.get(1)?,
+                done: row.get::<_, i64>(2)? != 0,
+                added_by: row.get::<_, Option<String>>(3)?.map(PersonId),
+                added_at: Timestamp(row.get(4)?),
+            })
+        })?
+        .collect()
 }
 
 /// The list a record key is about: `list:<id>` or `list:<id>/item:<item>`.
