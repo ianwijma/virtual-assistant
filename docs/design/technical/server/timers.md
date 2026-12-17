@@ -176,6 +176,10 @@ Status: draft. Only the outline is decided.
   the other devices, to the same time. Notifications applies the snooze
   and the snoozes of the other rings in one step, asking the timers
   which rings belong to the occurrence.
+- **A device that rings from its own copy keeps its snooze itself.** It
+  rings again after 10 minutes, also while the server is out of reach.
+  It reports the snooze through the outbox, and the server snoozes the
+  other rings of that occurrence to the same time.
 - **The table `timer_running_items`** holds the item of each running
   timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
   not post it twice. A row stays until its item is removed.
