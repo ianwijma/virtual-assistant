@@ -70,7 +70,16 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-None at the moment.
+1. When more than one assistant is assigned to a desktop device, which
+   one does the desktop show? Today it shows only the oldest assigned one
+   (`apps/client/src/screens/useSession.ts:69`).
+   Suggested answer: the most recently assigned one.
+   (from the M2 joined screens run) [desktop]
+2. Should the admin panel's assistant page get a Figure select, so the
+   assistant's figure can be picked? Today a new assistant gets the
+   default butterfly (`apps/web-admin/src/pages/assistants/AssistantPage.tsx:359`).
+   Suggested answer: yes, a Figure select on the assistant page.
+   (from the M2 joined screens run) [web admin]
 
 ## 1. Now
 

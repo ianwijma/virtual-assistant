@@ -535,4 +535,8 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- Should the assistant page get a Figure select, so the assistant's
+  figure can be picked? Today a new assistant gets the default butterfly
+  (`apps/web-admin/src/pages/assistants/AssistantPage.tsx:359`).
+  Suggested answer: yes, a Figure select on the assistant page.
 

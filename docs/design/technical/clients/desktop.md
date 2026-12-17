@@ -569,4 +569,7 @@ are not gates.
 
 ## Open questions
 
-None at the moment.
+- When more than one assistant is assigned to a desktop device, which
+  one does the desktop show? Today it shows only the oldest assigned one
+  (`apps/client/src/screens/useSession.ts:69`).
+  Suggested answer: the most recently assigned one.
