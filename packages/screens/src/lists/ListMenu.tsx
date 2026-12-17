@@ -135,9 +135,15 @@ export function AnchoredMenu({
       top: row.bottom - room.top,
       left: row.left - room.left,
       width: row.width,
+      height: row.height,
     };
   }, [anchor, container]);
   const open = anchor !== null && place !== undefined;
+  // The dimmed layer has a hole where the held row is, so the row stays sharp
+  // (board L6).
+  const hole = place
+    ? `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${place.left}px ${place.top - place.height}px, ${place.left}px ${place.top}px, ${place.left + place.width}px ${place.top}px, ${place.left + place.width}px ${place.top - place.height}px, ${place.left}px ${place.top - place.height}px)`
+    : undefined;
   return (
     <>
       {/* The page behind the menu is dimmed (board L6). The menu closes on
@@ -146,6 +152,7 @@ export function AnchoredMenu({
         <Scrim
           aria-hidden="true"
           className="pointer-events-none absolute inset-[0px] z-40 [backdrop-filter:blur(calc(var(--s-1)*.75))]"
+          style={{ clipPath: hole }}
         />
       ) : null}
       <MenuPopup
@@ -154,7 +161,9 @@ export function AnchoredMenu({
         label={label}
         onClose={onClose}
         autoFocus="list"
-        style={place}
+        style={
+          place && { top: place.top, left: place.left, width: place.width }
+        }
       >
         {children}
       </MenuPopup>
