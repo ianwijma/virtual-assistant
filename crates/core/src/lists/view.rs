@@ -300,6 +300,7 @@ pub fn change_item_change(
         item_text: text.map(str::to_string),
         ticked,
         added_by_change,
+        based_on_log: None,
     };
     Change {
         change,
@@ -351,6 +352,7 @@ pub fn rename_list_change(
         list_id: list.clone(),
         list_name: name.to_string(),
         based_on_change,
+        based_on_log: None,
     };
     Change {
         change,
@@ -375,6 +377,7 @@ pub fn change_list_kind_change(
         list_id: list.clone(),
         list_kind: kind_name(kind).to_string(),
         based_on_change,
+        based_on_log: None,
     };
     Change {
         change,
@@ -398,6 +401,7 @@ pub fn delete_list_change(
     let payload = ListDeleted {
         list_id: list.clone(),
         based_on_change,
+        based_on_log: None,
     };
     Change {
         change,
@@ -423,6 +427,7 @@ pub fn remove_item_change(
         list_id: list.clone(),
         item_id: item_id.to_string(),
         based_on_change,
+        based_on_log: None,
     };
     Change {
         change,
@@ -450,6 +455,19 @@ pub fn move_out_list_change(change: ChangeId, log: LogId, list: &ListId, to_log:
         kind: LIST_MOVED_OUT.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
+}
+
+/// Say which log the `based_on` version of a list or item edit comes from: the log the
+/// device's copy of the record was settled in. Versions are numbered per log, so after a
+/// move the server needs it to tell the device's version from another log's. A change
+/// that is not such an edit, or a `None`, is returned as it was.
+pub fn with_based_on_log(mut change: Change, based_on_log: Option<LogId>) -> Change {
+    if let (Some(log), Some(data)) = (based_on_log, change.data.as_object_mut())
+        && let Ok(value) = serde_json::to_value(log)
+    {
+        data.insert("based_on_log".to_string(), value);
+    }
+    change
 }
 
 /// The record key of a list, for a device that wants to change the list itself.

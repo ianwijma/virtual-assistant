@@ -294,6 +294,11 @@ returns the `Pose` of the protocol crate as JSON text, which the view
 parses. A faster form, such as numbers in a shared buffer, comes only if
 this shows up as slow on a tablet.
 
+On the desktop the speech is played by the device's core, not by the page. The
+page gets each `voice.played` over the bridge and steps its audio position from
+the last report on its own clock, at most 150 ms ahead of it. The position is
+cleared when playback stops or the reply ends.
+
 ## The order of the build
 
 Each step ends in something that can be seen.

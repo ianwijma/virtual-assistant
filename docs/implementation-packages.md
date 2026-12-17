@@ -1705,6 +1705,7 @@ Needs the owner.
 - One local voice turn on a small ARM computer, when one is available, with the ARM64 build from CI.
 - One wake with the screen off, and one interruption, on a real Android phone.
 - The time from the end of speech to the first sound, noted against the speed target.
+- "Stop" said once while the assistant speaks, on the tablet or phone and on the desktop.
 
 Needs: M2 The joined voice path, Android voice service.
 

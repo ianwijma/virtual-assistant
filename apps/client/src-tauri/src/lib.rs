@@ -188,6 +188,19 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // the computer is unlocked, and the control that holds the switch is
         // kept in the app's state.
         listening::start_in_app(app.handle(), store.clone(), listening)?;
+        // The pages also get each report of how much speech was heard, as a
+        // `voice.played`, to time the figure's tags by what the person hears.
+        let handle = app.handle().clone();
+        let voice = voice.with_heard_watcher(move |played| {
+            // Id 0 is a valid id for the page's bridge. Nothing answers this
+            // message (no `re` refers to it), and the page does not use the
+            // ids of the messages it receives, so one fixed id is enough.
+            if let Ok(envelope) = heem_protocol::Envelope::new(heem_protocol::MessageId(0), played)
+                && let Ok(text) = envelope.to_json()
+            {
+                heem_bridge::tauri::emit_to_pages(&handle, &text);
+            }
+        });
         tauri::async_runtime::spawn(voice.run(core.clone()));
     }
     // The phone's microphone frames and playback reports go out on the relay, queued

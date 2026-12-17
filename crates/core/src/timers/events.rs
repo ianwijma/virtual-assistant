@@ -205,6 +205,7 @@ pub fn timer_changed_payload(timer: &Timer, edit: &TimerEdit) -> wire::TimerChan
         next_due_at: timer.next_due_at,
         remaining_ms: timer.remaining_ms,
         switched_on: edit.switched_on,
+        made_on: None,
     }
 }
 
@@ -215,6 +216,7 @@ pub fn timer_paused_payload(timer: &Timer) -> Option<wire::TimerPaused> {
         remaining_ms: timer
             .remaining_ms
             .filter(|_| timer.state == TimerState::Paused)?,
+        made_on: None,
     })
 }
 
@@ -223,6 +225,7 @@ pub fn timer_resumed_payload(timer: &Timer) -> Option<wire::TimerResumed> {
     Some(wire::TimerResumed {
         timer_id: wire_id(&timer.id),
         next_due_at: timer.next_due_at?,
+        made_on: None,
     })
 }
 
@@ -233,6 +236,7 @@ pub fn timer_extended_payload(timer: &Timer, added_ms: u64) -> wire::TimerExtend
         added_ms,
         next_due_at: timer.next_due_at,
         remaining_ms: timer.remaining_ms,
+        made_on: None,
     }
 }
 
@@ -241,5 +245,6 @@ pub fn timer_restarted_payload(timer: &Timer) -> Option<wire::TimerRestarted> {
     Some(wire::TimerRestarted {
         timer_id: wire_id(&timer.id),
         next_due_at: timer.next_due_at?,
+        made_on: None,
     })
 }

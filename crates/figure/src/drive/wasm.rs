@@ -97,6 +97,12 @@ impl DriveHandle {
         self.driver.set_tag_sample_rate(sample_rate);
     }
 
+    /// The position, in seconds, the device reported as heard. Call it on each playback report.
+    #[wasm_bindgen(js_name = setConfirmedHeardSeconds)]
+    pub fn set_confirmed_heard_seconds(&mut self, seconds: f64) {
+        self.driver.set_confirmed_heard_seconds(seconds);
+    }
+
     /// How many characters of the reply text the page has shown. The tags at a text offset
     /// fire when it reaches their offset.
     #[wasm_bindgen(js_name = setShownTextChars)]

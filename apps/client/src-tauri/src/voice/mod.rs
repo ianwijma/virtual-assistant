@@ -135,12 +135,17 @@ impl VoiceInbox {
     }
 }
 
+/// Called with every report of how much speech was heard, as it is made.
+/// The page uses these to time the figure's tags (the audio clock).
+pub type HeardWatcher = Arc<dyn Fn(&Played) + Send + Sync>;
+
 /// The desktop's microphone and speaker, ready to run.
 pub struct DesktopVoice {
     sound_in: Arc<dyn SoundIn>,
     sound_out: Arc<dyn SoundOut>,
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
+    heard_watcher: Option<HeardWatcher>,
 }
 
 /// A voice for this microphone and speaker, and the inbox the connection
@@ -161,6 +166,7 @@ pub fn desktop_voice(
             sound_out,
             echo,
             incoming,
+            heard_watcher: None,
         },
     )
 }
@@ -189,6 +195,16 @@ fn encode_frame(frame: &AudioFrame) -> Vec<u8> {
 }
 
 impl DesktopVoice {
+    /// Also hand every report of how much speech was heard to `watcher`, the
+    /// same `Played` that goes to the server. The page uses these to time the
+    /// figure's tags (the audio clock).
+    pub fn with_heard_watcher(self, watcher: impl Fn(&Played) + Send + Sync + 'static) -> Self {
+        Self {
+            heard_watcher: Some(Arc::new(watcher)),
+            ..self
+        }
+    }
+
     /// Stream the microphone and play the speech until the microphone ends.
     /// The microphone is open only while listening is on, which it is not
     /// at the start. The speaker is on its own clock: how much of the speech
@@ -199,6 +215,7 @@ impl DesktopVoice {
             sound_out,
             echo,
             incoming,
+            heard_watcher,
         } = self;
         let outbox = Arc::new(SharedOutbox::default());
         let voice = std::pin::pin!(voice_loop(
@@ -206,7 +223,8 @@ impl DesktopVoice {
             sound_out,
             echo,
             incoming,
-            outbox.clone()
+            outbox.clone(),
+            heard_watcher
         ));
         let sender = std::pin::pin!(send_outgoing(&outbox, &*link));
         // The sender never ends by itself: the voice ending ends both.
@@ -246,9 +264,18 @@ struct Speech {
     far_end: FarEnd,
     sound_out: Arc<dyn SoundOut>,
     outbox: Arc<SharedOutbox>,
+    heard_watcher: Option<HeardWatcher>,
 }
 
 impl Speech {
+    /// Queue a report for the server, and show it to the watcher.
+    fn report(&self, played: Played, must_keep: bool) {
+        if let Some(watcher) = &self.heard_watcher {
+            watcher(&played);
+        }
+        self.outbox.push_report(played, must_keep);
+    }
+
     /// Carry out the machine's commands. `frame` is the speech that arrived,
     /// for `Command::Play`.
     async fn carry_out(&mut self, commands: Vec<Command>, mut frame: Option<AudioFrame>) {
@@ -271,7 +298,7 @@ impl Speech {
                     let heard = self.sound_out.stop().await.samples_played;
                     self.far_end.reset();
                     let samples_played = self.machine.on_stopped(heard, held);
-                    self.outbox.push_report(
+                    self.report(
                         Played {
                             samples_played,
                             output_delay_ms: 0,
@@ -287,7 +314,7 @@ impl Speech {
                 Command::Report {
                     samples_played,
                     must_keep,
-                } => self.outbox.push_report(
+                } => self.report(
                     Played {
                         samples_played,
                         output_delay_ms: 0,
@@ -306,6 +333,7 @@ async fn voice_loop(
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
     outbox: Arc<SharedOutbox>,
+    heard_watcher: Option<HeardWatcher>,
 ) {
     let mut microphone: Option<Stream<'static, AudioFrame>> = None;
     let mut canceller: Option<EchoCanceller> = None;
@@ -316,6 +344,7 @@ async fn voice_loop(
         far_end: FarEnd::default(),
         sound_out,
         outbox,
+        heard_watcher,
     };
     loop {
         let wake = futures::select! {

@@ -10,7 +10,7 @@ use heem_protocol::ids::Timestamp;
 use heem_protocol::notifications::NotificationId;
 use heem_protocol::timers::{
     TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RESTARTED, TIMER_RESUMED, TimerChanged,
-    TimerExtended, TimerPaused, TimerRestarted, TimerResumed,
+    TimerExtended, TimerMadeOn, TimerPaused, TimerRestarted, TimerResumed,
 };
 
 /// A change a device pushed for a timer, parsed. The due times and the time left
@@ -48,6 +48,17 @@ impl Edit {
             Edit::Restarted(restarted) => &restarted.timer_id,
         };
         TimerId(id.0.clone())
+    }
+
+    /// The device and time the change says it was made on, if it says so.
+    pub(super) fn made_on(&self) -> Option<&TimerMadeOn> {
+        match self {
+            Edit::Changed(changed) => changed.made_on.as_ref(),
+            Edit::Paused(paused) => paused.made_on.as_ref(),
+            Edit::Resumed(resumed) => resumed.made_on.as_ref(),
+            Edit::Extended(extended) => extended.made_on.as_ref(),
+            Edit::Restarted(restarted) => restarted.made_on.as_ref(),
+        }
     }
 
     /// Whether the change fits the timer as it stands now: the lengths and
@@ -101,11 +112,25 @@ impl Edit {
     /// agree. None when it cannot be written.
     pub(super) fn effective(&self, after: &Timer) -> Option<serde_json::Value> {
         match self {
-            Edit::Paused(_) => serde_json::to_value(timer_paused_payload(after)?).ok(),
-            Edit::Resumed(_) => serde_json::to_value(timer_resumed_payload(after)?).ok(),
-            Edit::Restarted(_) => serde_json::to_value(timer_restarted_payload(after)?).ok(),
+            Edit::Paused(paused) => {
+                let mut payload = timer_paused_payload(after)?;
+                payload.made_on = paused.made_on.clone();
+                serde_json::to_value(payload).ok()
+            }
+            Edit::Resumed(resumed) => {
+                let mut payload = timer_resumed_payload(after)?;
+                payload.made_on = resumed.made_on.clone();
+                serde_json::to_value(payload).ok()
+            }
+            Edit::Restarted(restarted) => {
+                let mut payload = timer_restarted_payload(after)?;
+                payload.made_on = restarted.made_on.clone();
+                serde_json::to_value(payload).ok()
+            }
             Edit::Extended(extended) => {
-                serde_json::to_value(timer_extended_payload(after, extended.added_ms)).ok()
+                let mut payload = timer_extended_payload(after, extended.added_ms);
+                payload.made_on = extended.made_on.clone();
+                serde_json::to_value(payload).ok()
             }
             Edit::Changed(changed) => {
                 let mut changed = changed.clone();

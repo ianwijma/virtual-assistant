@@ -34,11 +34,13 @@ fn payload(kind: &str, timer: &Timer, now: Timestamp, added_ms: u64) -> Option<s
             to_json(&TimerPaused {
                 timer_id,
                 remaining_ms: u64::try_from(left).ok()?,
+                made_on: None,
             })
         }
         TIMER_RESUMED => to_json(&TimerResumed {
             timer_id,
             next_due_at: after(i64::try_from(timer.remaining_ms.unwrap_or(0)).ok()?)?,
+            made_on: None,
         }),
         TIMER_EXTENDED => {
             if added_ms == 0 {
@@ -58,11 +60,13 @@ fn payload(kind: &str, timer: &Timer, now: Timestamp, added_ms: u64) -> Option<s
                 added_ms,
                 next_due_at,
                 remaining_ms,
+                made_on: None,
             })
         }
         TIMER_RESTARTED => to_json(&TimerRestarted {
             timer_id,
             next_due_at: after(i64::try_from(timer.duration_ms?).ok()?)?,
+            made_on: None,
         }),
         TIMER_CANCELLED => to_json(&TimerCancelled { timer_id }),
         _ => None,
