@@ -70,7 +70,13 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-None at the moment.
+40. "Stop" over the device's own voice is heard about half the time:
+    sonora still cuts the start of a word that is about as loud as the
+    echo. Is that enough for now, or what is added? Options: measure on a
+    tablet first; lower the device's voice briefly as soon as speech is
+    heard over it; let the stop listener hear sonora's output before its
+    suppressor. Suggested answer: measure on a tablet first, then lower
+    the voice on speech if it is not enough. (from 2. Next) [voice]
 
 ## 1. Now
 
