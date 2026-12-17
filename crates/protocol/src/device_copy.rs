@@ -9,10 +9,10 @@ use ts_rs::TS;
 
 use crate::admin::SettingOwner;
 use crate::envelope::Message;
-use crate::ids::{AssistantId, DeviceId, PersonId, Version};
+use crate::ids::{AssistantId, DeviceId, ListId, PersonId, TimerId, Timestamp, Version};
 use crate::lists::HouseholdList;
 use crate::notifications::Notification;
-use crate::timers::HouseholdTimer;
+use crate::timers::{HouseholdTimer, TimerKind, Weekday};
 
 // ---------------------------------------------------------------------------
 // Identity.
@@ -241,6 +241,174 @@ impl Message for DeviceTimersChanged {
     const TYPE: &'static str = "device_copy.timers_changed";
 }
 
+/// Page to core: set a timer, alarm or reminder from the device's copy. The core
+/// saves it to the outbox. Answered by `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerSet {
+    /// What kind it is.
+    pub timer_kind: TimerKind,
+    /// What it is called. May be empty.
+    pub label: String,
+    /// How long a timer counts down, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub duration_ms: Option<u64>,
+    /// The local time of an alarm or reminder, in minutes since midnight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub minute_of_day: Option<u16>,
+    /// The weekdays it repeats on. Empty: it does not repeat.
+    #[serde(default)]
+    pub repeat_days: Vec<Weekday>,
+    /// The device it rings on. Absent: this device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ring_on: Option<DeviceId>,
+    /// The time of a one-off reminder on a chosen day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_at: Option<Timestamp>,
+}
+
+impl Message for DeviceTimerSet {
+    const TYPE: &'static str = "device_copy.timer_set";
+}
+
+/// Page to core: pause a running timer. Answered by `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerPause {
+    /// The timer.
+    pub timer_id: TimerId,
+}
+
+impl Message for DeviceTimerPause {
+    const TYPE: &'static str = "device_copy.timer_pause";
+}
+
+/// Page to core: resume a paused timer. Answered by `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerResume {
+    /// The timer.
+    pub timer_id: TimerId,
+}
+
+impl Message for DeviceTimerResume {
+    const TYPE: &'static str = "device_copy.timer_resume";
+}
+
+/// Page to core: give a timer more time. Answered by `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerExtend {
+    /// The timer.
+    pub timer_id: TimerId,
+    /// The time to add, in milliseconds.
+    #[ts(type = "number")]
+    pub added_ms: u64,
+}
+
+impl Message for DeviceTimerExtend {
+    const TYPE: &'static str = "device_copy.timer_extend";
+}
+
+/// Page to core: cancel a timer, alarm or reminder. Answered by
+/// `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerCancel {
+    /// The timer.
+    pub timer_id: TimerId,
+}
+
+impl Message for DeviceTimerCancel {
+    const TYPE: &'static str = "device_copy.timer_cancel";
+}
+
+/// Page to core: restart a timer at its full length. Answered by
+/// `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerRestart {
+    /// The timer.
+    pub timer_id: TimerId,
+}
+
+impl Message for DeviceTimerRestart {
+    const TYPE: &'static str = "device_copy.timer_restart";
+}
+
+/// Page to core: edit a timer, alarm or reminder by hand. Only the fields that
+/// change are set. Answered by `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerChange {
+    /// The timer.
+    pub timer_id: TimerId,
+    /// The new label, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<String>,
+    /// The new length of a timer, in milliseconds, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub duration_ms: Option<u64>,
+    /// The new local time of an alarm or reminder, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub minute_of_day: Option<u16>,
+    /// The new repeat days, when they change. Empty: it does not repeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub repeat_days: Option<Vec<Weekday>>,
+    /// The new device it rings on, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ring_on: Option<DeviceId>,
+}
+
+impl Message for DeviceTimerChange {
+    const TYPE: &'static str = "device_copy.timer_change";
+}
+
+/// Page to core: stop a ringing timer or alarm. Answered by
+/// `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerStop {
+    /// The timer.
+    pub timer_id: TimerId,
+    /// The occurrence that is stopped: the time it was due.
+    pub due_at: Timestamp,
+}
+
+impl Message for DeviceTimerStop {
+    const TYPE: &'static str = "device_copy.timer_stop";
+}
+
+/// Page to core: snooze a ringing timer or alarm. The page sends no time: the
+/// device rings it again after its own snooze time. Answered by
+/// `device_copy.timer_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerSnooze {
+    /// The timer.
+    pub timer_id: TimerId,
+    /// The occurrence that is snoozed: the time it was due.
+    pub due_at: Timestamp,
+}
+
+impl Message for DeviceTimerSnooze {
+    const TYPE: &'static str = "device_copy.timer_snooze";
+}
+
+/// Core to page: whether a timer write was saved to the device's copy. Answers each
+/// of the `device_copy.timer_*` writes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerSaved {
+    /// The write was saved.
+    pub saved: bool,
+    /// The timer the write was about. For a new timer: its id.
+    pub timer_id: TimerId,
+}
+
+impl Message for DeviceTimerSaved {
+    const TYPE: &'static str = "device_copy.timer_saved";
+}
+
 // ---------------------------------------------------------------------------
 // Lists.
 // ---------------------------------------------------------------------------
@@ -273,6 +441,127 @@ pub struct DeviceListsChanged {}
 
 impl Message for DeviceListsChanged {
     const TYPE: &'static str = "device_copy.lists_changed";
+}
+
+/// Page to core: make a list in the device's copy. The core saves it to the outbox.
+/// Answered by `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListCreate {
+    /// The name of the new list.
+    pub list_name: String,
+    /// `checklist` or `note`.
+    pub list_kind: String,
+    /// The list is private to the person the device is signed in as.
+    pub private: bool,
+}
+
+impl Message for DeviceListCreate {
+    const TYPE: &'static str = "device_copy.list_create";
+}
+
+/// Page to core: give a list a new name. Answered by `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListRename {
+    /// The list.
+    pub list_id: ListId,
+    /// Its new name.
+    pub list_name: String,
+}
+
+impl Message for DeviceListRename {
+    const TYPE: &'static str = "device_copy.list_rename";
+}
+
+/// Page to core: turn a list into a checklist or a note. Answered by
+/// `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListKindChange {
+    /// The list.
+    pub list_id: ListId,
+    /// `checklist` or `note`.
+    pub list_kind: String,
+}
+
+impl Message for DeviceListKindChange {
+    const TYPE: &'static str = "device_copy.list_kind_change";
+}
+
+/// Page to core: delete a list with its items. Answered by `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListDelete {
+    /// The list that is deleted.
+    pub list_id: ListId,
+}
+
+impl Message for DeviceListDelete {
+    const TYPE: &'static str = "device_copy.list_delete";
+}
+
+/// Page to core: add an item to a list. Answered by `device_copy.list_saved`, with
+/// the id of the new item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListItemAdd {
+    /// The list the item is added to.
+    pub list_id: ListId,
+    /// The text.
+    pub item_text: String,
+}
+
+impl Message for DeviceListItemAdd {
+    const TYPE: &'static str = "device_copy.list_item_add";
+}
+
+/// Page to core: change the tick or the text of an item. Answered by
+/// `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListItemChange {
+    /// The list of the item.
+    pub list_id: ListId,
+    /// The item.
+    pub item_id: String,
+    /// The new tick, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ticked: Option<bool>,
+    /// The new text, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub item_text: Option<String>,
+}
+
+impl Message for DeviceListItemChange {
+    const TYPE: &'static str = "device_copy.list_item_change";
+}
+
+/// Page to core: remove an item from a list. Answered by `device_copy.list_saved`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListItemRemove {
+    /// The list of the item.
+    pub list_id: ListId,
+    /// The item that is removed.
+    pub item_id: String,
+}
+
+impl Message for DeviceListItemRemove {
+    const TYPE: &'static str = "device_copy.list_item_remove";
+}
+
+/// Core to page: whether a list write was saved to the device's copy. Answers each
+/// of the `device_copy.list_*` writes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceListSaved {
+    /// The write was saved.
+    pub saved: bool,
+    /// The list the write was about. For a new list: its id.
+    pub list_id: ListId,
+    /// For an added item: the id of the new item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub item_id: Option<String>,
+}
+
+impl Message for DeviceListSaved {
+    const TYPE: &'static str = "device_copy.list_saved";
 }
 
 // ---------------------------------------------------------------------------
@@ -694,5 +983,53 @@ mod tests {
             serde_json::from_str(r#"{"assistant_id":"a1","extra":1}"#).unwrap();
         assert_eq!(none.package_hash, None);
         assert_eq!(none.package_base64, None);
+    }
+
+    #[test]
+    fn list_and_timer_writes_round_trip() {
+        round_trip(DeviceListCreate {
+            list_name: "Shopping".into(),
+            list_kind: "checklist".into(),
+            private: true,
+        });
+        round_trip(DeviceListRename {
+            list_id: ListId("l1".into()),
+            list_name: "Food".into(),
+        });
+        round_trip(DeviceListItemChange {
+            list_id: ListId("l1".into()),
+            item_id: "i1".into(),
+            ticked: Some(true),
+            item_text: None,
+        });
+        round_trip(DeviceListSaved {
+            saved: true,
+            list_id: ListId("l1".into()),
+            item_id: Some("i1".into()),
+        });
+        round_trip(DeviceTimerSet {
+            timer_kind: TimerKind::Reminder,
+            label: "Bins".into(),
+            duration_ms: None,
+            minute_of_day: Some(480),
+            repeat_days: vec![Weekday::Monday],
+            ring_on: None,
+            due_at: Some(Timestamp(9)),
+        });
+        round_trip(DeviceTimerExtend {
+            timer_id: TimerId("t1".into()),
+            added_ms: 60_000,
+        });
+        round_trip(DeviceTimerSnooze {
+            timer_id: TimerId("t1".into()),
+            due_at: Timestamp(9),
+        });
+        round_trip(DeviceTimerSaved {
+            saved: false,
+            timer_id: TimerId("t1".into()),
+        });
+        let change: DeviceTimerChange =
+            serde_json::from_str(r#"{"timer_id":"t1","label":"x"}"#).unwrap();
+        assert_eq!(change.repeat_days, None);
     }
 }

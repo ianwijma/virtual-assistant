@@ -2351,6 +2351,32 @@ list_id: ListId,
  */
 list_kind: string, };
 
+export type ListRenamed = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its new name.
+ */
+list_name: string, };
+
+export type ListDeleted = { 
+/**
+ * The list that is deleted.
+ */
+list_id: ListId, };
+
+export type ListItemRemoved = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item that is removed.
+ */
+item_id: string, };
+
 export type HouseholdListsRead = Record<string, never>;
 
 export type HouseholdListLine = { 
@@ -2852,6 +2878,24 @@ device: DeviceId,
  * When it rang.
  */
 rang_at: Timestamp, };
+
+export type TimerSnoozedOnDevice = { 
+/**
+ * The timer that was snoozed.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that was snoozed: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The device that snoozed it.
+ */
+device: DeviceId, 
+/**
+ * When it rings again.
+ */
+snoozed_until: Timestamp, };
 
 export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device", 
 /**
@@ -3379,6 +3423,218 @@ export type DeviceLists = {
 lists: Array<HouseholdList>, };
 
 export type DeviceListsChanged = Record<string, never>;
+
+export type DeviceListCreate = { 
+/**
+ * The name of the new list.
+ */
+list_name: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, 
+/**
+ * The list is private to the person the device is signed in as.
+ */
+private: boolean, };
+
+export type DeviceListRename = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * Its new name.
+ */
+list_name: string, };
+
+export type DeviceListKindChange = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind: string, };
+
+export type DeviceListDelete = { 
+/**
+ * The list that is deleted.
+ */
+list_id: ListId, };
+
+export type DeviceListItemAdd = { 
+/**
+ * The list the item is added to.
+ */
+list_id: ListId, 
+/**
+ * The text.
+ */
+item_text: string, };
+
+export type DeviceListItemChange = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item.
+ */
+item_id: string, 
+/**
+ * The new tick, when it changes.
+ */
+ticked?: boolean, 
+/**
+ * The new text, when it changes.
+ */
+item_text?: string, };
+
+export type DeviceListItemRemove = { 
+/**
+ * The list of the item.
+ */
+list_id: ListId, 
+/**
+ * The item that is removed.
+ */
+item_id: string, };
+
+export type DeviceListSaved = { 
+/**
+ * The write was saved.
+ */
+saved: boolean, 
+/**
+ * The list the write was about. For a new list: its id.
+ */
+list_id: ListId, 
+/**
+ * For an added item: the id of the new item.
+ */
+item_id?: string, };
+
+export type DeviceTimerSet = { 
+/**
+ * What kind it is.
+ */
+timer_kind: TimerKind, 
+/**
+ * What it is called. May be empty.
+ */
+label: string, 
+/**
+ * How long a timer counts down, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days: Array<Weekday>, 
+/**
+ * The device it rings on. Absent: this device.
+ */
+ring_on?: DeviceId, 
+/**
+ * The time of a one-off reminder on a chosen day.
+ */
+due_at?: Timestamp, };
+
+export type DeviceTimerPause = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerResume = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerExtend = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The time to add, in milliseconds.
+ */
+added_ms: number, };
+
+export type DeviceTimerCancel = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerRestart = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, };
+
+export type DeviceTimerChange = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The new label, when it changes.
+ */
+label?: string, 
+/**
+ * The new length of a timer, in milliseconds, when it changes.
+ */
+duration_ms?: number, 
+/**
+ * The new local time of an alarm or reminder, when it changes.
+ */
+minute_of_day?: number, 
+/**
+ * The new repeat days, when they change. Empty: it does not repeat.
+ */
+repeat_days?: Array<Weekday>, 
+/**
+ * The new device it rings on, when it changes.
+ */
+ring_on?: DeviceId, };
+
+export type DeviceTimerStop = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that is stopped: the time it was due.
+ */
+due_at: Timestamp, };
+
+export type DeviceTimerSnooze = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that is snoozed: the time it was due.
+ */
+due_at: Timestamp, };
+
+export type DeviceTimerSaved = { 
+/**
+ * The write was saved.
+ */
+saved: boolean, 
+/**
+ * The timer the write was about. For a new timer: its id.
+ */
+timer_id: TimerId, };
 
 export type DeviceLayoutRead = { 
 /**
@@ -4193,6 +4449,24 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.list_create": DeviceListCreate,
+  "device_copy.list_rename": DeviceListRename,
+  "device_copy.list_kind_change": DeviceListKindChange,
+  "device_copy.list_delete": DeviceListDelete,
+  "device_copy.list_item_add": DeviceListItemAdd,
+  "device_copy.list_item_change": DeviceListItemChange,
+  "device_copy.list_item_remove": DeviceListItemRemove,
+  "device_copy.list_saved": DeviceListSaved,
+  "device_copy.timer_set": DeviceTimerSet,
+  "device_copy.timer_pause": DeviceTimerPause,
+  "device_copy.timer_resume": DeviceTimerResume,
+  "device_copy.timer_extend": DeviceTimerExtend,
+  "device_copy.timer_cancel": DeviceTimerCancel,
+  "device_copy.timer_restart": DeviceTimerRestart,
+  "device_copy.timer_change": DeviceTimerChange,
+  "device_copy.timer_stop": DeviceTimerStop,
+  "device_copy.timer_snooze": DeviceTimerSnooze,
+  "device_copy.timer_saved": DeviceTimerSaved,
   "device_copy.layout_read": DeviceLayoutRead,
   "device_copy.layout": DeviceLayout,
   "device_copy.layouts_changed": DeviceLayoutsChanged,

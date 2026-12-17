@@ -20,6 +20,8 @@ pub const TIMER_RANG: &str = "timer.rang";
 pub const TIMER_STOPPED: &str = "timer.stopped";
 /// A device rang a timer or alarm from its own copy.
 pub const TIMER_RANG_ON_DEVICE: &str = "timer.rang_on_device";
+/// A device snoozed a ringing timer or alarm from its own copy.
+pub const TIMER_SNOOZED_ON_DEVICE: &str = "timer.snoozed_on_device";
 
 /// A timer, alarm or reminder was edited by hand.
 pub const TIMER_CHANGED: &str = "timer.changed";
@@ -171,6 +173,19 @@ pub struct TimerRangOnDevice {
     pub device: DeviceId,
     /// When it rang.
     pub rang_at: Timestamp,
+}
+
+/// Payload of `timer.snoozed_on_device`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerSnoozedOnDevice {
+    /// The timer that was snoozed.
+    pub timer_id: TimerId,
+    /// The occurrence that was snoozed: the time it was due.
+    pub due_at: Timestamp,
+    /// The device that snoozed it.
+    pub device: DeviceId,
+    /// When it rings again.
+    pub snoozed_until: Timestamp,
 }
 
 /// Where an edited timer rings.
