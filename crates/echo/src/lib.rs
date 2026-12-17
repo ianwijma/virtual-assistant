@@ -34,6 +34,22 @@ const GAIN_RISE_PER_BLOCK: f32 = 30.0;
 /// (default 1e-5). Set with [`GAIN_RISE_PER_BLOCK`], for the same reason.
 const GAIN_FIRST_RISE: f32 = 0.1;
 
+/// How many bands above 2 kHz cap the gain of every higher band (default 1).
+///
+/// With the cap, the gain above 2 kHz can never be higher than at 2 kHz, so
+/// the "s" of "stop" stays muted however fast the gain opens. Without it,
+/// and with the high-band mask below, recognised "stop" clips rose from 338
+/// to 445 of 768, with no more echo text, stop, wake or pause in the
+/// echo-only runs. See `limit_high_frequency_gains` in sonora-aec3
+/// `suppression_gain.rs`.
+const HIGH_BANDS_CAPPING_GAIN: i32 = 0;
+
+/// How much echo, against the voice, the high bands let through untouched
+/// and from where they suppress fully (defaults 0.07 and 0.1).
+const HIGH_BAND_TRANSPARENT: f32 = 0.1;
+/// See [`HIGH_BAND_TRANSPARENT`].
+const HIGH_BAND_SUPPRESS: f32 = 0.3;
+
 /// Samples in the 10 ms chunk that sonora works on.
 const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
 
@@ -66,6 +82,12 @@ impl EchoCanceller {
         settings.suppressor.normal_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
         settings.suppressor.nearend_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
         settings.suppressor.floor_first_increase = GAIN_FIRST_RISE;
+        settings
+            .suppressor
+            .high_frequency_suppression
+            .bands_in_limiting_gain = HIGH_BANDS_CAPPING_GAIN;
+        settings.suppressor.normal_tuning.mask_hf.enr_transparent = HIGH_BAND_TRANSPARENT;
+        settings.suppressor.normal_tuning.mask_hf.enr_suppress = HIGH_BAND_SUPPRESS;
         let config = Config {
             echo_canceller: Some(EchoCancellerSettings::default()),
             ..Config::default()

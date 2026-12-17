@@ -70,14 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-40. "Stop" over the device's own voice is heard about half the time:
-    sonora still cuts the start of a word that is about as loud as the
-    echo. Is that enough for now, or what is added? Options: measure on a
-    tablet first; lower the device's voice briefly as soon as speech is
-    heard over it; let the stop listener read sonora's output before its
-    suppressor (measured: 51 of 100, but echo text and a false pause in a
-    reverberant room). Suggested answer: measure on a tablet first, then lower
-    the voice on speech if it is not enough. (from 2. Next) [voice]
+None at the moment.
 
 ## 1. Now
 
@@ -147,6 +140,17 @@ the owner.
    component thread designs the card.
 
 ### Speech
+
+40. "Stop" said over the device's own voice: is what sonora gives now
+    enough, or what is added? Measured in simulation, 768 tries with
+    recorded human stops (95 of 100 heard with no echo at all):
+    - As it is: 58 of 100 heard.
+    - Lower the device's voice by 15 dB for 2 s as soon as speech is
+      heard over it: 52 of 100 for the first stop, and 78 of 100 when a
+      missed stop is said again 1 s later (measured on the earlier
+      setting, which heard 44 of 100 without lowering).
+    - A trained stop detector, after the first release: not measured.
+    [voice]
 
 ### The harness
 
