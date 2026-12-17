@@ -482,7 +482,8 @@ fn unchanged_since_add(
             "SELECT seq FROM events
              WHERE log = ?1 AND record_key = ?2 AND change_id = ?3 AND by_person IS ?4",
             // The named change is the sender's own latest change to the item: its add,
-            // or an edit of it that came after the add.
+            // or an edit of it that came after the add. Per person, not per device,
+            // for the reason given at `unchanged_since_change`.
             params![key, record_key, added_by.0, by.map(|person| &person.0)],
             |row| row.get(0),
         )
@@ -534,6 +535,16 @@ fn unchanged_since_change(
     let current = current_version(transaction, log, record_key)?.0 as i64;
     // The named change must be the sender's own: another person's change id does
     // not stand in for the version the sender saw.
+    //
+    // The check is per person, not per device, on purpose. What protects against a
+    // lost update is that the named change is still the record's current version
+    // (`seq == current` below): nothing else touched the record since, so an edit
+    // placed on that version overwrites nothing, whichever device of the person made
+    // the named change. A second device of the same person can only know a change id
+    // it saw in the log, and the person sees the same lists on every device. A
+    // per-device check would also need the server to remember which device pushed
+    // each list change, which it does not (it does for timers only), and would refuse
+    // an edit made right after the person's other device changed the same record.
     let found: Option<i64> = transaction
         .query_row(
             "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND change_id = ?3 \
