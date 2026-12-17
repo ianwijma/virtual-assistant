@@ -6,7 +6,14 @@ const base = {
   inSettings: false,
   openKey: "overview",
   openingScreen: "overview",
+  inSetup: false,
 } as const;
+
+it("leaves the app on a set-up pane", () => {
+  expect(backStep({ ...base, inSetup: true, openKey: "timers" })).toBe(
+    "leave-app",
+  );
+});
 
 it("leaves the app at the opening screen with nothing open", () => {
   expect(backStep(base)).toBe("leave-app");

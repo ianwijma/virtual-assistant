@@ -16,6 +16,8 @@ export type BackState = {
   openKey: string;
   /** The screen the app opens on. */
   openingScreen: OpeningScreen;
+  /** The set-up is shown; it handles its own back, or the system does. */
+  inSetup: boolean;
 };
 
 /**
@@ -23,6 +25,7 @@ export type BackState = {
  * opening screen, then leave the app (the system's own back).
  */
 export function backStep(state: BackState): BackStep {
+  if (state.inSetup) return "leave-app";
   if (state.sheetOpen) return "close-sheet";
   if (state.inSettings) return "leave-settings";
   if (state.openKey !== state.openingScreen) return "to-opening-screen";

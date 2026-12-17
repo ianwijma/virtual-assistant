@@ -175,6 +175,7 @@ export function App(props: { walk?: boolean }) {
     inSettings: screen === "settings",
     openKey,
     openingScreen,
+    inSetup: screen === "setup",
   });
   useBackButton(phone ? step : "leave-app", (next) => {
     if (next === "close-sheet") setSheetOpen(false);
