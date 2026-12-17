@@ -92,10 +92,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- Reading: what "Send to a device" does on the other device, as written
-  in the design above: a short notice that opens the list, on the
-  person's own devices and the household's, and a private list only on
-  the person's own.
 - The Lists admin page is not designed. A page built on a reading stays
   in pull request #168 as a read-only placeholder (decision 1459):
   household lists only (private lists are not shown), nothing is
