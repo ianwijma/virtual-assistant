@@ -347,6 +347,14 @@ fn summoning_decisions(desk: &Desk) -> Vec<(String, Option<PersonId>)> {
         .collect()
 }
 
+/// How many decisions of the summoning log say a stop word ended an answer.
+fn stop_word_decisions(desk: &Desk) -> usize {
+    summoning_decisions(desk)
+        .iter()
+        .filter(|(code, _)| code == "stop_word")
+        .count()
+}
+
 /// A timer that notes what rings.
 #[derive(Default)]
 struct RecordingRings(Mutex<Vec<(Ringing, i64)>>);
@@ -799,13 +807,17 @@ async fn joined_voice_path() {
         desk.states(),
         heard_words(&desk)
     );
+    let stop_decisions_before = stop_word_decisions(&desk);
     desk.room.person_plays(&recordings.stop.samples);
     // One throw, no retry. The recogniser hears "stop" over the assistant's
     // voice in 58-87 % of tries (decision 1781), so a miss is reported, not failed.
+    // Heard means the server's own rule: the whole utterance is the stop word, and the
+    // summoning log says the stop word ended the answer (not a talk-over).
     let stop_heard = wait_for(HEARD_WAIT, || {
         heard_words(&desk)
             .last()
-            .is_some_and(|text| recordings.stop.heard_in(text))
+            .is_some_and(|text| heem_server::bootstrap::is_stop_word(text))
+            && stop_word_decisions(&desk) > stop_decisions_before
     })
     .await;
     let left_speaking = || desk.states().last() != Some(&DeviceState::Speaking);

@@ -2,7 +2,7 @@
 //! through the conversation, and the check that says whether heard speech is for the assistant.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -21,12 +21,13 @@ use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
-    AnswerOutcome, AnswerStart, InterruptionSettings, MAX_UTTERANCE, SpeechGate, SummonCheck,
-    SummonVerdict, VoiceAssistant,
+    AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict,
+    VoiceAssistant,
 };
 use heem_voice::wake::{WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
 
+use super::lone_wake::{self, LoneWakeWait, WaitAction};
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::connection::ConnectionId;
 use crate::conversation::{Conversations, GUESTS_REFUSED_SENTENCE, SpokenEnding, TurnOrigin};
@@ -820,19 +821,11 @@ pub struct SessionLink {
     database: Database,
     /// The assistant of the session, whose time counts when the summoner names none.
     session_assistant: AssistantId,
-    /// Counts the starts and the cancels of the listen timer, so a timer knows whether it
-    /// is still the one that waits.
-    listen_count: AtomicU64,
-    /// The recogniser heard speech start and no words have come from it yet: a request that
-    /// is being said is not "nothing", so the listen time does not end the turn.
-    speech_in_progress: AtomicBool,
-    /// The listen time ran out while speech was in progress: if that turn ends with no
-    /// words, the wake is false at once.
-    listen_ran_out: AtomicBool,
-    /// When the speech in progress started: it is held no longer than the longest utterance.
-    speech_started_at: Mutex<Option<std::time::Instant>>,
-    /// The longest a lone wake word's speech is held, in milliseconds. Tests shorten it.
-    longest_speech_ms: AtomicU64,
+    /// The wait after a lone wake word, decided under this one lock. Never held while the
+    /// summoner is locked.
+    lone_wake: Mutex<LoneWakeWait>,
+    /// The time the wait's milliseconds are counted from.
+    wait_clock: std::time::Instant,
     /// The connection closed: the summoner has the device Idle and nothing may change it.
     closed: AtomicBool,
     /// The check took a talk-over before the device's stop report ended the cut answer.
@@ -865,11 +858,8 @@ impl SessionLink {
             state_sink,
             database,
             session_assistant,
-            listen_count: AtomicU64::new(0),
-            speech_in_progress: AtomicBool::new(false),
-            listen_ran_out: AtomicBool::new(false),
-            speech_started_at: Mutex::new(None),
-            longest_speech_ms: AtomicU64::new(MAX_UTTERANCE.as_millis() as u64),
+            lone_wake: Mutex::new(LoneWakeWait::new()),
+            wait_clock: std::time::Instant::now(),
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
             stopped_while_thinking: AtomicBool::new(false),
@@ -991,23 +981,27 @@ impl SessionLink {
         self.talked_over_early.swap(false, Ordering::SeqCst)
     }
 
+    /// Milliseconds since the link was made, for the lone-wake wait.
+    fn wait_now_ms(&self) -> u64 {
+        self.wait_clock.elapsed().as_millis() as u64
+    }
+
     /// A request, or the end of the session, ends the wait.
     fn cancel_listen_timer(&self) {
-        self.listen_count.fetch_add(1, Ordering::SeqCst);
-        self.listen_ran_out.store(false, Ordering::SeqCst);
+        self.lone_wake.lock().unwrap().stop();
     }
 
     /// The recogniser heard speech start while the device listens.
     fn speech_started(&self) {
-        *self.speech_started_at.lock().unwrap() = Some(std::time::Instant::now());
-        self.speech_in_progress.store(true, Ordering::SeqCst);
+        let now = self.wait_now_ms();
+        self.lone_wake.lock().unwrap().speech_started(now);
     }
 
-    /// A turn ended with no words. When the listen time ran out during it, nothing was
-    /// said and the time is up: the wake is false.
-    fn turn_without_words(&self) {
-        self.speech_in_progress.store(false, Ordering::SeqCst);
-        if self.listen_ran_out.swap(false, Ordering::SeqCst) {
+    /// A turn ended with no request: no words, or a stop word said while the device
+    /// listens. When the listen time is over already, nothing was said and the wake is false.
+    fn turn_ended_without_request(&self) {
+        let action = self.lone_wake.lock().unwrap().turn_ended_without_request();
+        if action == WaitAction::EndLoneWake {
             self.end_lone_wake();
         }
     }
@@ -1036,8 +1030,7 @@ impl SessionLink {
         if self.summoner.lock().unwrap().in_call(&self.device) {
             return;
         }
-        let start = self.listen_count.fetch_add(1, Ordering::SeqCst) + 1;
-        self.listen_ran_out.store(false, Ordering::SeqCst);
+        let generation = self.lone_wake.lock().unwrap().start();
         // The assistant that was woken sets the time, read now so a change by the admin counts.
         let woken = self
             .summoner
@@ -1050,29 +1043,24 @@ impl SessionLink {
         let link = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep(listen_wait).await;
-            if link.listen_count.load(Ordering::SeqCst) != start || link.is_closed() {
+            if link.is_closed() {
                 return;
             }
-            // Speech that has started is not "nothing": the turn decides when it ends, but
-            // endless noise is held no longer than the longest utterance.
-            if link.speech_in_progress.load(Ordering::SeqCst) {
-                link.listen_ran_out.store(true, Ordering::SeqCst);
-                let longest = Duration::from_millis(link.longest_speech_ms.load(Ordering::SeqCst));
-                let started = (*link.speech_started_at.lock().unwrap())
-                    .unwrap_or_else(std::time::Instant::now);
-                tokio::time::sleep(
-                    (started + longest).saturating_duration_since(std::time::Instant::now()),
-                )
-                .await;
-                if link.listen_count.load(Ordering::SeqCst) != start
-                    || link.is_closed()
-                    || !link.listen_ran_out.swap(false, Ordering::SeqCst)
-                {
+            // Speech that has begun within the time is not "nothing": the turn decides when
+            // it ends, but no longer than the longest utterance from when it began.
+            let now = link.wait_now_ms();
+            let mut action = link.lone_wake.lock().unwrap().window_over(generation, now);
+            if let WaitAction::CheckCapAt(at) = action {
+                tokio::time::sleep(lone_wake::until(at, link.wait_now_ms())).await;
+                if link.is_closed() {
                     return;
                 }
-                link.speech_in_progress.store(false, Ordering::SeqCst);
+                let now = link.wait_now_ms();
+                action = link.lone_wake.lock().unwrap().cap_over(generation, now);
             }
-            link.end_lone_wake();
+            if action == WaitAction::EndLoneWake {
+                link.end_lone_wake();
+            }
         });
     }
 
@@ -1457,7 +1445,7 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn on_turn_without_words(&self) {
-        self.link.turn_without_words();
+        self.link.turn_ended_without_request();
     }
 
     async fn check(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
@@ -1465,14 +1453,18 @@ impl SummonCheck for SummonerCheck {
         if self.link.is_closed_locked() {
             return SummonVerdict::NotForAssistant;
         }
-        if self.state_now() == SummoningState::Listening {
-            // Words were said: the lone-wake wait is over.
-            self.link.cancel_listen_timer();
-        }
-        self.link.speech_in_progress.store(false, Ordering::SeqCst);
         if is_stop_word(heard_text) {
+            if self.state_now() == SummoningState::Listening {
+                // The summoner ignores a stop word while it listens, so this turn is no
+                // request: the wait goes on, and ends at once when its time is over.
+                self.link.turn_ended_without_request();
+            }
             self.link.stop_word();
             return SummonVerdict::NotForAssistant;
+        }
+        if self.state_now() == SummoningState::Listening {
+            // A request was said: the lone-wake wait is over.
+            self.link.cancel_listen_timer();
         }
         match self.state_now() {
             // Nobody called the device: only the wake phrase makes the speech a request.
@@ -1736,7 +1728,7 @@ fn words_with_ends(text: &str) -> Vec<(String, usize)> {
 }
 
 /// The text is only the word "stop", whatever its case and punctuation.
-fn is_stop_word(text: &str) -> bool {
+pub fn is_stop_word(text: &str) -> bool {
     let words = words_with_ends(text);
     words.len() == 1 && words[0].0 == "stop"
 }
@@ -2116,6 +2108,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stop_word_while_listening_still_ends_the_lone_wake() {
+        let log = Arc::new(RecordingLog::default());
+        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        set_listening_window(&check, 30);
+        check.check("Hey Jeff", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        assert_eq!(
+            check.check("stop", &[]).await,
+            SummonVerdict::NotForAssistant
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(
+            log.0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|entry| entry.reason == SummoningReason::FalseWake)
+        );
+    }
+
+    #[tokio::test]
     async fn a_request_still_being_said_outlives_the_listen_time() {
         let log = Arc::new(RecordingLog::default());
         let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
@@ -2168,7 +2182,12 @@ mod tests {
         let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
         set_listening_window(&check, 30);
         // The rig runs on real time, so the 30 s cap is shortened for the test.
-        check.link().longest_speech_ms.store(400, Ordering::SeqCst);
+        check
+            .link()
+            .lone_wake
+            .lock()
+            .unwrap()
+            .set_longest_speech(Duration::from_millis(400));
         check.check("Hey Jeff", &[]).await;
         check.on_speech_started().await;
         tokio::time::sleep(Duration::from_millis(200)).await;

@@ -233,6 +233,11 @@ fn a_timer_the_assistant_sets_or_cancels_wakes_the_followers() {
     );
     set_timer(&timers, actor("kitchen", true));
     assert!(matches!(woken.try_recv(), Ok(Command::Wake)));
+    // Exactly one wake for the set.
+    assert!(matches!(
+        woken.try_recv(),
+        Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+    ));
     let id = timers.household_timers()[0].id.clone();
     block_on(timers.cancel(&actor("kitchen", true), &id)).unwrap();
     assert!(matches!(woken.try_recv(), Ok(Command::Wake)));
