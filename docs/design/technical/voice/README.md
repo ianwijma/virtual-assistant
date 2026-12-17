@@ -187,4 +187,9 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-None at the moment.
+- Whose recorded voice does the test of M2 The joined voice path use? It
+  needs one real person saying a wake word, a request for a timer and a
+  list item, "stop", and the enrolment sentences. The recordings are not
+  kept in the repository (decision 1136), so they stay on the development
+  machine. Until this is answered the test uses public recordings of
+  people, which do not say these words.
