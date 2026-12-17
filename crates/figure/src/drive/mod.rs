@@ -36,10 +36,6 @@ use crate::runtime::FigureRuntime;
 const GESTURE_LATE_SECONDS: f64 = 0.5;
 /// How many dropped tag names are remembered.
 const DROPPED_TAGS_KEPT: usize = 32;
-/// How far past the last heard position a tag may be and still fire when the reply ends. It
-/// covers one frame plus the page clock's 150 ms hold; a tag further on was in speech never
-/// heard, and is dropped, as the design drops the tags of clauses never played.
-const END_SLACK_SECONDS: f64 = 0.2;
 
 /// What the driver is doing, for a test page and tests.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -78,9 +74,10 @@ pub struct FigureDriver {
     /// The device cut its playback of this reply short: its tags are dropped.
     playback_stopped: bool,
     speech_rate: Option<f32>,
-    /// The last audio position given to `step` while Speaking, in seconds. Cleared when a
-    /// reply starts and when it ends.
-    last_heard_seconds: Option<f64>,
+    /// The position the device last reported as heard in this reply, from its playback
+    /// reports, not the page's run-on between reports. Cleared when a reply starts and when
+    /// it ends.
+    confirmed_heard_seconds: Option<f64>,
     /// How many characters of the reply text the page has shown, for a typed reply.
     /// None until the page reports a count: no transcript is shown, and the tags at a text
     /// offset wait for the end of the reply.
@@ -166,7 +163,7 @@ impl FigureDriver {
             queue: Vec::new(),
             playback_stopped: false,
             speech_rate: None,
-            last_heard_seconds: None,
+            confirmed_heard_seconds: None,
             shown_text_chars: None,
             dropped_tags: Vec::new(),
         })
@@ -231,7 +228,7 @@ impl FigureDriver {
         if next != DeviceState::Speaking {
             self.playback_stopped = false;
         } else {
-            self.last_heard_seconds = None;
+            self.confirmed_heard_seconds = None;
         }
         if previous == DeviceState::Speaking {
             self.reply_ended(next);
@@ -254,16 +251,17 @@ impl FigureDriver {
     /// the actions go quickly; any other end fires the tags for after the answer.
     fn reply_ended(&mut self, next: DeviceState) {
         let queued = std::mem::take(&mut self.queue);
-        let last_heard = self.last_heard_seconds.take();
+        let confirmed = self.confirmed_heard_seconds.take();
         self.shown_text_chars = None;
         if next == DeviceState::Listening {
             self.actions.release_all(INTERRUPT_SECONDS);
             return;
         }
         self.actions.end_scope(Scope::Reply, EXPRESSION_OUT_SECONDS);
-        // A tag due at the very end can be missed when the state change comes before the
-        // step that brings the audio position past it. Fire those within the slack, first.
-        if let (Some(heard), Some(rate)) = (last_heard, self.speech_rate)
+        // A tag the device's last report confirmed as heard can be missed when the state change
+        // comes before the step that brings the audio position past it. Fire those, first. A
+        // tag past the confirmed position was never heard, and is dropped.
+        if let (Some(heard), Some(rate)) = (confirmed, self.speech_rate)
             && rate > 0.0
         {
             let rate = f64::from(rate);
@@ -275,7 +273,7 @@ impl FigureDriver {
                 } = queued_tag.moment
                 {
                     let at = clause_start_sample as f64 / rate + f64::from(at_ms) / 1000.0;
-                    if at <= heard + END_SLACK_SECONDS {
+                    if at <= heard {
                         self.fire(&queued_tag.tag, Scope::Free, 0.0);
                     }
                 }
@@ -409,6 +407,11 @@ impl FigureDriver {
         self.speech_rate = Some(sample_rate);
     }
 
+    /// The position, in seconds, the device reported as heard. Call it on each playback report.
+    pub fn set_confirmed_heard_seconds(&mut self, seconds: f64) {
+        self.confirmed_heard_seconds = Some(seconds);
+    }
+
     /// Stops following speech.
     pub fn clear_speech(&mut self) {
         self.speech_rate = None;
@@ -418,9 +421,6 @@ impl FigureDriver {
     /// Advances `dt` seconds. `audio_position` is how far the speech has played, in seconds.
     pub fn step(&mut self, dt: f32, audio_position: Option<f64>) -> Pose {
         let seconds = f64::from(dt).max(0.0);
-        if self.device_state == DeviceState::Speaking && audio_position.is_some() {
-            self.last_heard_seconds = audio_position;
-        }
         self.fire_due_tags(audio_position);
         self.fire_text_tags();
         self.actions.advance(seconds);

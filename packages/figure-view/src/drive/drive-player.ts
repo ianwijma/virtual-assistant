@@ -167,6 +167,7 @@ export async function createDrivePlayer(
     reportSpeechHeard: (samplesHeard, sampleRateHz) => {
       if (disposed) return;
       handle.setTagSampleRate(sampleRateHz);
+      handle.setConfirmedHeardSeconds(samplesHeard / sampleRateHz);
       heardClock.report(samplesHeard, sampleRateHz, performance.now());
     },
     clearSpeechHeard: () => {
