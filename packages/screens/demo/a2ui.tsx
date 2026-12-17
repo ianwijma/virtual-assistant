@@ -143,6 +143,28 @@ const sampleTimers = [
     },
     state: "done",
   },
+  {
+    timer: {
+      timer_id: "r1",
+      kind: "reminder",
+      label: "Bins go out",
+      set_on: "d1",
+      repeat_days: [],
+      next_due_at: now + 2 * 3600000,
+    },
+    state: "running",
+  },
+  {
+    timer: {
+      timer_id: "r2",
+      kind: "reminder",
+      label: "Call the dentist",
+      set_on: "d1",
+      repeat_days: [],
+      next_due_at: now + 26 * 3600000,
+    },
+    state: "running",
+  },
 ];
 
 /** A bridge that answers the layout and timers reads. */
@@ -304,6 +326,12 @@ function Demo() {
           </Frame>
           <Frame id="lists-screen">
             <BundledLayoutScreen screen="lists" bridge={bridge} />
+          </Frame>
+          <Frame id="list-checklist">
+            <BundledLayoutScreen screen="list" listId="g" bridge={bridge} />
+          </Frame>
+          <Frame id="list-note">
+            <BundledLayoutScreen screen="list" listId="w" bridge={bridge} />
           </Frame>
         </ReducedMotionProvider>
       </HeemIconProvider>

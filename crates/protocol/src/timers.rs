@@ -20,6 +20,8 @@ pub const TIMER_RANG: &str = "timer.rang";
 pub const TIMER_STOPPED: &str = "timer.stopped";
 /// A device rang a timer or alarm from its own copy.
 pub const TIMER_RANG_ON_DEVICE: &str = "timer.rang_on_device";
+/// A device snoozed a ringing timer or alarm from its own copy.
+pub const TIMER_SNOOZED_ON_DEVICE: &str = "timer.snoozed_on_device";
 
 /// A timer, alarm or reminder was edited by hand.
 pub const TIMER_CHANGED: &str = "timer.changed";
@@ -158,6 +160,12 @@ pub struct TimerStopped {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub next_due_at: Option<Timestamp>,
+    /// True when a person stopped the occurrence, from any device or client.
+    /// False for the server's own stop that follows a device's ring report. A
+    /// device that holds its own copy ends its ring and snooze of the
+    /// occurrence only on a person's stop.
+    #[serde(default)]
+    pub stopped_by_person: bool,
 }
 
 /// Payload of `timer.rang_on_device`.
@@ -171,6 +179,19 @@ pub struct TimerRangOnDevice {
     pub device: DeviceId,
     /// When it rang.
     pub rang_at: Timestamp,
+}
+
+/// Payload of `timer.snoozed_on_device`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerSnoozedOnDevice {
+    /// The timer that was snoozed.
+    pub timer_id: TimerId,
+    /// The occurrence that was snoozed: the time it was due.
+    pub due_at: Timestamp,
+    /// The device that snoozed it.
+    pub device: DeviceId,
+    /// When it rings again.
+    pub snoozed_until: Timestamp,
 }
 
 /// Where an edited timer rings.
@@ -221,6 +242,10 @@ pub struct TimerChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub remaining_ms: Option<u64>,
+    /// Whether an alarm is switched on. An alarm that is off rings nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub switched_on: Option<bool>,
 }
 
 /// Payload of `timer.paused`.
@@ -290,6 +315,24 @@ pub struct HouseholdTimer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub remaining_ms: Option<u64>,
+    /// The occurrence that rings on this device now, by the time it was due.
+    /// Only the device's own copy fills it: Stop and Snooze name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rang_due_at: Option<Timestamp>,
+    /// When a snoozed occurrence rings again. Only the device's own copy
+    /// fills it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub snoozed_until: Option<Timestamp>,
+    /// Whether an alarm is switched on. False: it rings nowhere and shows as
+    /// "Off". Every other timer is on.
+    #[serde(default = "switched_on_by_default")]
+    pub switched_on: bool,
+}
+
+fn switched_on_by_default() -> bool {
+    true
 }
 
 /// Server to admin: every timer. Answers `timers.household_read`.
@@ -326,6 +369,9 @@ mod tests {
                 },
                 state: TimerState::Running,
                 remaining_ms: None,
+                rang_due_at: None,
+                switched_on: true,
+                snoozed_until: None,
             }],
         };
         let json = serde_json::to_string(&reply).unwrap();

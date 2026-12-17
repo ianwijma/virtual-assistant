@@ -12,7 +12,9 @@ mod clipboard_sources;
 mod clipboard_watch;
 mod device_clipboard;
 mod device_copy;
+mod device_list_writes;
 mod device_lists;
+mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
 #[cfg(debug_assertions)]

@@ -6,7 +6,10 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { BundledLayoutScreen } from "./BundledLayoutScreen";
 import { bundledLayouts } from "./bundled";
-import timersV2 from "./fixtures/timers-v2.json";
+import timersV3 from "./fixtures/timers-v3.json";
+import { listDataModel } from "./listData";
+import { listsDataModel } from "./listsData";
+import { timersDataModel } from "./timersData";
 
 afterEach(cleanup);
 
@@ -481,14 +484,8 @@ test("an unknown root that reaches rendering raises a layout error", async () =>
 test("both bundled layouts with empty data draw, with no error", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const cases = [
-    { name: "timers", data: { timers: [], alarms: [] } },
-    {
-      name: "lists",
-      data: {
-        people: [],
-        lists: { household: [], private: [], long_rows: [] },
-      },
-    },
+    { name: "timers", data: timersDataModel([], 0) },
+    { name: "lists", data: listsDataModel([]) },
   ];
   for (const { name, data } of cases) {
     const onLayoutError = vi.fn();
@@ -514,7 +511,7 @@ test("both bundled layouts with empty data draw, with no error", async () => {
 test("a valid layout from the server draws, with no fall-back", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const { bridge } = fakeBridge({
-    "device_copy.layout_read": timersV2,
+    "device_copy.layout_read": timersV3,
     "device_copy.timers_read": pastaTimers,
   });
   render(
@@ -615,7 +612,7 @@ test("the lists screen draws from the lists of the device copy", async () => {
   await waitFor(() =>
     expect(screen.getAllByText("Groceries").length).toBeGreaterThan(0),
   );
-  expect(screen.getByText("1 left of 1")).toBeTruthy();
+  expect(screen.getByText("1 item")).toBeTruthy();
   // Household lists are grouped under their label.
   expect(screen.getByText("Household")).toBeTruthy();
   // The note's own row, and the long list's line that names it.
@@ -813,4 +810,109 @@ test("Snooze on a ringing alarm names a time 10 minutes from now", async () => {
   expect(body.action.type).toBe("snooze");
   expect(body.action.until).toBeGreaterThanOrEqual(before + 600_000);
   expect(body.action.until).toBeLessThan(before + 600_000 + 5_000);
+});
+
+test("Pause on a running timer reaches the caller's onAction with the timer id", async () => {
+  const { bridge, sent } = fakeBridge({});
+  const onAction = vi.fn();
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen
+        screen="timers"
+        bridge={bridge}
+        dataModel={timersDataModel(
+          [
+            {
+              timer: {
+                timer_id: "t1",
+                kind: "timer",
+                label: "Pasta",
+                set_on: "d1",
+                repeat_days: [],
+                next_due_at: Date.now() + 60_000,
+              },
+              state: "running",
+              switched_on: true,
+            },
+          ],
+          Date.now(),
+        )}
+        onAction={onAction}
+      />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Pause")).toBeTruthy());
+  screen.getByText("Pause").click();
+  await waitFor(() =>
+    expect(onAction).toHaveBeenCalledWith("timer.pause", { timer_id: "t1" }),
+  );
+  // The caller owns the action: nothing goes to the ring notifications.
+  expect(sent).toEqual([]);
+});
+
+test("the list layout draws a checklist, ticks name the line, and a note draws its text", async () => {
+  const { bridge } = fakeBridge({});
+  const onAction = vi.fn();
+  const groceries = {
+    list_id: "g",
+    list_name: "Groceries",
+    list_kind: "checklist",
+    may_make_private: false,
+    lines: [
+      { item_id: "i1", item_text: "Milk", ticked: false, added_at: 0 },
+      { item_id: "i2", item_text: "Bread", ticked: true, added_at: 0 },
+    ],
+  };
+  const view = render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen
+        screen="list"
+        bridge={bridge}
+        dataModel={listDataModel(groceries)}
+        onAction={onAction}
+      />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Milk")).toBeTruthy());
+  expect(screen.getByText("Bread")).toBeTruthy();
+  expect(screen.getByText("Add an item")).toBeTruthy();
+  screen.getByLabelText("Milk").click();
+  await waitFor(() =>
+    expect(onAction).toHaveBeenCalledWith("list.item_toggle", {
+      list_id: "g",
+      item_id: "i1",
+    }),
+  );
+  view.unmount();
+
+  render(
+    <ReducedMotionProvider reduced>
+      <BundledLayoutScreen
+        screen="list"
+        bridge={bridge}
+        dataModel={listDataModel({
+          ...groceries,
+          list_id: "w",
+          list_name: "Wi-Fi code",
+          list_kind: "note",
+          lines: [
+            {
+              item_id: "n1",
+              item_text: "Network: heem",
+              ticked: false,
+              added_at: 0,
+            },
+            {
+              item_id: "n2",
+              item_text: "Password: 4482",
+              ticked: false,
+              added_at: 0,
+            },
+          ],
+        })}
+      />
+    </ReducedMotionProvider>,
+  );
+  await waitFor(() => expect(screen.getByText(/Network: heem/)).toBeTruthy());
+  expect(screen.getByText(/Password: 4482/)).toBeTruthy();
 });

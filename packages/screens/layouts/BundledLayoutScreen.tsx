@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { isSnoozed } from "../src/overview/sections";
 import { useNotifications } from "../src/overview/useNotifications";
 import { bundledLayouts } from "./bundled";
+import { listDataModel } from "./listData";
 import { listsDataModel, peopleData } from "./listsData";
 import { timersDataModel } from "./timersData";
 
@@ -23,13 +24,26 @@ export type TimerAction = "stop" | "snooze";
 const ALARM_SNOOZE_MS = 10 * 60 * 1000;
 
 export type BundledLayoutScreenProps = {
-  /** Our screen's name: `timers` or `lists`. */
-  screen: "timers" | "lists";
+  /** Our screen's name: `timers`, `lists`, or `list` for one open list. */
+  screen: "timers" | "lists" | "list";
   /**
    * Pass the notification hub's bridge (apps/client notificationHub) so rings
    * that arrived before the screen opened are replayed.
    */
   bridge: Bridge;
+  /** The open list of the `list` screen. */
+  listId?: string;
+  /**
+   * The data model, from the caller. Without it the screen reads the core's
+   * copy and builds the model itself.
+   */
+  dataModel?: Record<string, unknown>;
+  /**
+   * Every touch on something that has an action, with the action's name and
+   * context. Without it the screen handles `timer.stop` and `timer.snooze`
+   * through the ring notifications and ignores the rest.
+   */
+  onAction?: (name: string, context: Record<string, unknown>) => void;
 };
 
 /** The lists the core's copy holds; read again when they change. */
@@ -175,28 +189,37 @@ function useTimers(bridge: Bridge, enabled: boolean) {
 export function BundledLayoutScreen({
   screen,
   bridge,
+  listId,
+  dataModel: given,
+  onAction: onGivenAction,
 }: BundledLayoutScreenProps) {
   const kept = useLayout(screen, bridge);
   // A kept layout that fails to draw is dropped for the bundled one.
   const [failed, setFailed] = useState<unknown>(undefined);
   const bundled = bundledLayouts[screen]?.a2ui_layout ?? [];
   const layout = failed === kept ? bundled : kept;
-  const { timers, now } = useTimers(bridge, screen === "timers");
-  const lists = useLists(bridge, screen === "lists");
-  const people = usePeople(bridge, screen === "lists");
+  // A caller that gives its own data model reads nothing here.
+  const reads = given === undefined;
+  const { timers, now } = useTimers(bridge, reads && screen === "timers");
+  const lists = useLists(bridge, reads && screen !== "timers");
+  const people = usePeople(bridge, reads && screen === "lists");
   const notifications = useNotifications(bridge);
   const rings = useMemo(
     () => waitingRings(notifications, now),
     [notifications, now],
   );
-  const dataModel = useMemo(() => {
+  const built = useMemo(() => {
+    if (screen === "list") {
+      return listDataModel(lists.find((entry) => entry.list_id === listId));
+    }
     if (screen === "lists") return listsDataModel(lists, people);
     const ringing = new Set<string>();
     for (const entry of rings) {
       if (entry.timer_ring) ringing.add(entry.timer_ring.timer_id);
     }
     return timersDataModel(timers, now, ringing);
-  }, [screen, timers, now, lists, people, rings]);
+  }, [screen, listId, timers, now, lists, people, rings]);
+  const dataModel = given ?? built;
   return (
     <A2uiScreen
       layout={layout}
@@ -205,6 +228,10 @@ export function BundledLayoutScreen({
         if (layout !== bundled) setFailed(kept);
       }}
       onAction={(name, context) => {
+        if (onGivenAction) {
+          onGivenAction(name, context);
+          return;
+        }
         const timerId = context.timer_id;
         if (typeof timerId !== "string") return;
         if (name !== "timer.stop" && name !== "timer.snooze") return;

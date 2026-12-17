@@ -13,12 +13,32 @@
 //       follow the household and the admin's own log; print every
 //       setting.changed event, as one JSON line, until the time is up
 //       (default 120 seconds).
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> timer <label> <duration-ms>
+//       the same timer.set with the given length (default 10 minutes).
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> list <name> <item>
+//       sync.push of a list.created and one list.item_added (household log).
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> lists
+//       read the household's lists (lists.household_read) and print them as
+//       one JSON line, the way a second device sees them.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> watch <seconds>
+//       follow both logs and print every list.* and timer.* event as one
+//       JSON line, and every notification message, until the time is up.
 import { readFileSync } from "node:fs";
 
-const [httpsPort, adminFile, mode, argument] = process.argv.slice(2);
-if (!adminFile || (mode !== "timer" && mode !== "follow" && mode !== "route"))
+const [httpsPort, adminFile, mode, argument, argumentTwo] =
+  process.argv.slice(2);
+if (
+  !adminFile ||
+  (mode !== "timer" &&
+    mode !== "follow" &&
+    mode !== "route" &&
+    mode !== "list" &&
+    mode !== "lists" &&
+    mode !== "watch" &&
+    mode !== "stop")
+)
   throw new Error(
-    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] | follow [seconds] | route <device-id>",
+    "usage: proof-second-device.ts <https-port> <admin-file> timer [label] [duration-ms] | follow [seconds] | route <device-id> | list <name> <item> | lists | watch <seconds>",
   );
 const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
   credential: string;
@@ -132,7 +152,7 @@ if (mode === "route") {
             label: argument ?? "Proof timer",
             set_by: admin.person,
             set_on: admin.device,
-            duration_ms: 600_000,
+            duration_ms: Number(argumentTwo ?? 600_000),
             repeat_days: [],
             started_at: Date.now(),
           },
@@ -147,6 +167,111 @@ if (mode === "route") {
   if (!accepted.some((a) => a.change === changeId))
     throw new Error(`the push of ${changeId} was not accepted`);
   console.log(`[second-device] accepted ${changeId}`);
+  socket.close();
+} else if (mode === "list") {
+  const listId = crypto.randomUUID();
+  const itemId = crypto.randomUUID();
+  const changes = [
+    {
+      change: `proof-list-${listId}`,
+      log: "household",
+      record_key: `list:${listId}`,
+      kind: "list.created",
+      data: {
+        list_id: listId,
+        list_name: argument ?? "Shopping",
+        list_kind: "checklist",
+      },
+    },
+    {
+      change: `proof-item-${itemId}`,
+      log: "household",
+      record_key: `list:${listId}/item:${itemId}`,
+      kind: "list.item_added",
+      data: {
+        list_id: listId,
+        item_id: itemId,
+        item_text: argumentTwo ?? "Milk",
+      },
+    },
+  ];
+  const result = await ask("sync.push", { changes }, "sync.push_result");
+  const accepted = (result.accepted ?? []) as { change: string }[];
+  for (const change of changes) {
+    if (!accepted.some((a) => a.change === change.change))
+      throw new Error(`the push of ${change.change} was not accepted`);
+  }
+  console.log(`[second-device] list ${listId} ${argument} item ${itemId}`);
+  socket.close();
+} else if (mode === "stop") {
+  // A person stops a ringing occurrence from this device (a phone, say).
+  const timerId = argument ?? "";
+  const changeId = `proof-stop-${timerId}-${Date.now()}`;
+  const push = (basedOn?: number) =>
+    ask(
+      "sync.push",
+      {
+        changes: [
+          {
+            change: changeId,
+            log: "household",
+            record_key: `timer:${timerId}`,
+            kind: "timer.stopped",
+            based_on: basedOn,
+            data: {
+              timer_id: timerId,
+              due_at: Number(argumentTwo),
+              stopped_by_person: true,
+            },
+          },
+        ],
+      },
+      "sync.push_result",
+    );
+  // This device holds no copy of the timer: the first try says which version it is at.
+  let result = await push();
+  const refused = (result.refused ?? []) as { version?: number }[];
+  if (refused[0]?.version !== undefined)
+    result = await push(refused[0].version);
+  console.log(`[second-device] stop ${JSON.stringify(result)}`);
+  const accepted = (result.accepted ?? []) as { change: string }[];
+  if (!accepted.some((a) => a.change === changeId))
+    throw new Error(`the stop ${changeId} was not accepted`);
+  socket.close();
+} else if (mode === "lists") {
+  const reply = await ask("lists.household_read", {}, "lists.household");
+  console.log(`[second-device] lists ${JSON.stringify(reply)}`);
+  socket.close();
+} else if (mode === "watch") {
+  const logs: unknown[] = ["household"];
+  if (admin.person) logs.push({ person: admin.person });
+  socket.send(
+    JSON.stringify({
+      type: "sync.follow",
+      id: next++,
+      body: { from: logs.map((log) => ({ log, after: 0 })) },
+    }),
+  );
+  const until = Date.now() + Number(argument ?? 60) * 1000;
+  console.log(`[second-device] watching; ready at ${Date.now()}`);
+  while (Date.now() < until) {
+    const message = inbox.shift();
+    if (!message) {
+      await sleep(100);
+      continue;
+    }
+    if (message.type === "sync.events") {
+      for (const event of (message.body.events ?? []) as LogEvent[]) {
+        if (event.kind.startsWith("list.") || event.kind.startsWith("timer."))
+          console.log(`[second-device] event ${JSON.stringify(event)}`);
+      }
+    } else if (message.type.startsWith("notification")) {
+      // A ring notification reaches this device as a notification message.
+      console.log(
+        `[second-device] notification ${JSON.stringify({ type: message.type, at: Date.now(), body: message.body })}`,
+      );
+    }
+  }
   socket.close();
 } else {
   const logs: unknown[] = ["household"];

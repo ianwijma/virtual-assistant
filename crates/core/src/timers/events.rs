@@ -158,6 +158,7 @@ pub fn timer_from_set(
         next_due_at: Some(next_due_at),
         remaining_ms: None,
         finished_by_device_ring: false,
+        switched_on: true,
         created_at: now,
     })
 }
@@ -180,6 +181,7 @@ pub fn timer_edit_from_changed(changed: &wire::TimerChanged) -> TimerEdit {
             .repeat_days
             .as_ref()
             .map(|days| days.iter().map(|day| core_weekday(*day)).collect()),
+        switched_on: changed.switched_on,
     }
 }
 
@@ -202,6 +204,7 @@ pub fn timer_changed_payload(timer: &Timer, edit: &TimerEdit) -> wire::TimerChan
         }),
         next_due_at: timer.next_due_at,
         remaining_ms: timer.remaining_ms,
+        switched_on: edit.switched_on,
     }
 }
 

@@ -62,6 +62,9 @@ pub trait RingSettler: Send + Sync {
     fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp>;
     /// Pass the snooze of a ring on to the other open rings of its occurrence.
     fn snooze_siblings(&self, ring: &NotificationId);
+    /// Snooze the notification until `until`, as its owner would. The other open
+    /// rings of its occurrence follow it to the same time.
+    fn snooze(&self, notification: &NotificationId, until: Timestamp);
     /// Whether the notification exists and is not settled.
     fn is_open(&self, notification: &NotificationId) -> bool;
     /// Every ring notification of a timer, alarm or reminder that is not settled.
@@ -79,6 +82,14 @@ impl RingSettler for NotificationService {
 
     fn snooze_siblings(&self, ring: &NotificationId) {
         self.snooze_siblings_of(ring);
+    }
+
+    fn snooze(&self, notification: &NotificationId, until: Timestamp) {
+        act_as_owner(
+            self,
+            notification,
+            NotificationAction::Snooze { until: Some(until) },
+        );
     }
 
     fn is_open(&self, notification: &NotificationId) -> bool {

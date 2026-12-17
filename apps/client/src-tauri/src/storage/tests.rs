@@ -41,8 +41,25 @@ fn a_timer_round_trips_with_its_repeat_days() {
         remaining_ms: None,
         timer_state: TimerState::Running,
         last_rang_due_at: None,
+        finished_by_device_ring: false,
+        switched_on: true,
+        snoozed: None,
+        ringing: None,
         version: Version(4),
     };
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+
+    // A snooze is kept with the timer, and goes when it is cleared.
+    alarm.snoozed = Some(heem_core::timers::DeviceSnooze {
+        due_at: Timestamp(1_700_000_000_000),
+        snoozed_until: Timestamp(1_700_000_600_000),
+    });
+    alarm.finished_by_device_ring = true;
+    store.save_timer(&alarm).unwrap();
+    assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
+    alarm.snoozed = None;
+    alarm.finished_by_device_ring = false;
     store.save_timer(&alarm).unwrap();
     assert_eq!(store.load_timers().unwrap(), vec![alarm.clone()]);
 
@@ -84,6 +101,10 @@ fn forgetting_the_sign_in_removes_saved_timers() {
         remaining_ms: None,
         timer_state: TimerState::Running,
         last_rang_due_at: None,
+        finished_by_device_ring: false,
+        switched_on: true,
+        snoozed: None,
+        ringing: None,
         version: Version(1),
     };
     store.save_timer(&alarm).unwrap();
@@ -100,6 +121,7 @@ fn forgetting_the_sign_in_removes_saved_lists() {
         .upsert_list(&StoredList {
             list_id: list.clone(),
             owner_person_id: Some(person()),
+            created_by_person_id: None,
             list_name: "Private".to_string(),
             list_kind: "checklist".to_string(),
             list_version: Version(1),
@@ -171,6 +193,7 @@ fn notification(
         timer_ring: None,
         has_login_code: false,
         approval_view: None,
+        list_ref: None,
     }
 }
 
@@ -407,6 +430,7 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
             .upsert_list(&StoredList {
                 list_id: list.clone(),
                 owner_person_id: None,
+                created_by_person_id: None,
                 list_name: "Shopping".to_string(),
                 list_kind: "checklist".to_string(),
                 list_version: Version(1),
@@ -438,6 +462,59 @@ fn a_list_with_its_lines_comes_back_after_a_restart() {
 }
 
 #[test]
+fn a_removed_line_and_a_deleted_list_leave_the_tables() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let list = ListId("l1".to_string());
+    let line = |id: &str, position: u32| StoredListItem {
+        item_id: id.to_string(),
+        item_text: id.to_string(),
+        ticked: false,
+        position,
+        added_by_person_id: None,
+        added_at: Timestamp(5),
+        item_version: Version(2),
+    };
+    let stored = StoredList {
+        list_id: list.clone(),
+        owner_person_id: None,
+        created_by_person_id: None,
+        list_name: "Shopping".to_string(),
+        list_kind: "checklist".to_string(),
+        list_version: Version(1),
+    };
+    let rows = vec![(stored, vec![line("i1", 0), line("i2", 1)])];
+    assert!(
+        store
+            .write_lists_if_current(store.reset_generation(), &rows, &[], &[])
+            .unwrap()
+    );
+    assert!(
+        store
+            .write_lists_if_current(
+                store.reset_generation(),
+                &[],
+                &[],
+                &[(list.clone(), "i1".to_string())]
+            )
+            .unwrap()
+    );
+    assert_eq!(store.stored_list_items(&list).unwrap(), vec![line("i2", 1)]);
+    assert!(
+        store
+            .write_lists_if_current(
+                store.reset_generation(),
+                &[],
+                std::slice::from_ref(&list),
+                &[]
+            )
+            .unwrap()
+    );
+    assert!(store.stored_lists().unwrap().is_empty());
+    assert!(store.stored_list_items(&list).unwrap().is_empty());
+}
+
+#[test]
 fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
     let (_dir, path) = store_file();
     let store = open(&path);
@@ -445,6 +522,7 @@ fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
         StoredList {
             list_id: ListId("private".to_string()),
             owner_person_id: Some(person()),
+            created_by_person_id: None,
             list_name: "Secret".to_string(),
             list_kind: "note".to_string(),
             list_version: Version(1),
@@ -453,11 +531,15 @@ fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
     )];
     let generation = store.reset_generation();
     block_on(SignInStore::forget(&*store)).unwrap();
-    assert!(!store.write_lists_if_current(generation, &rows).unwrap());
+    assert!(
+        !store
+            .write_lists_if_current(generation, &rows, &[], &[])
+            .unwrap()
+    );
     assert!(store.stored_lists().unwrap().is_empty());
     assert!(
         store
-            .write_lists_if_current(store.reset_generation(), &rows)
+            .write_lists_if_current(store.reset_generation(), &rows, &[], &[])
             .unwrap()
     );
 }

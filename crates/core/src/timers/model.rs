@@ -108,6 +108,9 @@ pub struct Timer {
     /// nobody stopped it. Only then does a finished timer take "+1 minute" or
     /// "Restart" (a reading, see the timers design).
     pub finished_by_device_ring: bool,
+    /// False for an alarm that is switched off: it has no next due time and
+    /// rings nowhere. True for everything else.
+    pub switched_on: bool,
     /// When it was set.
     pub created_at: Timestamp,
 }
@@ -125,6 +128,8 @@ pub struct TimerEdit {
     pub minute_of_day: Option<u16>,
     /// The new weekdays of an alarm or reminder. Some(empty): it does not repeat.
     pub repeat_days: Option<Vec<Weekday>>,
+    /// Switch an alarm on or off.
+    pub switched_on: Option<bool>,
 }
 
 /// What a tool asks for, parsed.

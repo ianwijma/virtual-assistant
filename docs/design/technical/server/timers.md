@@ -62,6 +62,11 @@ Status: draft. Only the outline is decided.
   event. A refused command writes nothing and gets no reply. Only the
   owner may change a timer in a person's own log, such as a private
   reminder.
+- **An alarm can be switched off and on by hand,** with the toggle on its
+  card. One that is off stays in the list and rings on no device. Switched
+  on, it rings at its next time.
+- **A person's stop on any device ends the ring everywhere,** also on a
+  device that rings from its own copy.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any
@@ -176,6 +181,12 @@ Status: draft. Only the outline is decided.
   the other devices, to the same time. Notifications applies the snooze
   and the snoozes of the other rings in one step, asking the timers
   which rings belong to the occurrence.
+- **A device that rings from its own copy keeps its snooze itself.** It
+  rings again after 10 minutes, also while the server is out of reach.
+  It reports the snooze through the outbox, and the server snoozes the
+  other rings of that occurrence that are still open to the same time. A
+  ring the device's own report settled stays settled, so only the device
+  rings again.
 - **The table `timer_running_items`** holds the item of each running
   timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
   not post it twice. A row stays until its item is removed.

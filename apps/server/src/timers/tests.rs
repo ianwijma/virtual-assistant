@@ -737,8 +737,10 @@ fn a_stale_cancel_is_refused_and_the_timer_stays() {
     cancel.kind = "timer.cancelled".to_owned();
     cancel.based_on = Some(Version(0));
     cancel.data = json!({ "timer_id": ID1 });
+    // Another device than the one that set it: its change after the set is not
+    // its own chain, so it is stale.
     assert!(is_refused(
-        &block_on(log.append(&LogId::Household, cancel)).unwrap()
+        &block_on(log.append_as("hall", &LogId::Household, cancel)).unwrap()
     ));
     let rows: i64 =
         s.db.with(|c| c.query_row("SELECT COUNT(*) FROM timers", [], |row| row.get(0)))
@@ -750,6 +752,28 @@ fn a_stale_cancel_is_refused_and_the_timer_stays() {
             .len(),
         1
     );
+    assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
+}
+
+#[test]
+fn an_edit_of_a_timer_a_tool_set_for_the_device_is_not_a_continuation_of_its_own_set() {
+    let s = setup();
+    // The assistant sets the timer on the kitchen device: `set_on` is the
+    // kitchen, but the server wrote the set, the kitchen never pushed it.
+    set_timer(&s.timers, actor("kitchen", false));
+    let id = s.timers.household_timers().remove(0).id.0;
+    let log = event_log(&s);
+    let pause = NewEvent {
+        change: Some(ChangeId("pause".into())),
+        kind: "timer.paused".to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: Some(Version(0)),
+        by: None,
+        data: json!({ "timer_id": id, "remaining_ms": 30_000 }),
+    };
+    assert!(is_refused(
+        &block_on(log.append_as("kitchen", &LogId::Household, pause)).unwrap()
+    ));
     assert_eq!(log_kinds(&s.db, &LogId::Household), ["timer.set"]);
 }
 
@@ -822,6 +846,8 @@ impl RingSettler for RecordingSettler {
     }
 
     fn snooze_siblings(&self, _ring: &NotificationId) {}
+
+    fn snooze(&self, _notification: &NotificationId, _until: Timestamp) {}
 
     fn open_rings(&self) -> Vec<NotificationId> {
         Vec::new()
@@ -1108,16 +1134,25 @@ fn a_report_of_an_own_repeating_alarm_logs_the_servers_next_time() {
     assert_eq!(stops.len(), 1);
     assert_eq!(stops[0].due_at, due_at);
     assert_eq!(stops[0].next_due_at, next);
-    // A later pushed stop of that occurrence is a duplicate.
-    let stop = NewEvent {
-        change: Some(ChangeId("stop".to_owned())),
+    // The server's own stop is not a person's: a person's stop of that
+    // occurrence is still logged, and a second one is a duplicate of it.
+    assert!(!stops[0].stopped_by_person);
+    let stop = |change: &str| NewEvent {
+        change: Some(ChangeId(change.to_owned())),
         kind: "timer.stopped".to_owned(),
         record_key: Some(format!("timer:{ID2}")),
         based_on: None,
         by: None,
         data: json!({ "timer_id": ID2, "due_at": due_at.0 }),
     };
-    assert!(matches!(g.push("hall", stop), Appended::Duplicate(_)));
+    assert!(matches!(
+        g.push("kitchen", stop("stop")),
+        Appended::Stored(_)
+    ));
+    assert!(matches!(
+        g.push("hall", stop("stop-again")),
+        Appended::Duplicate(_)
+    ));
 }
 
 #[test]

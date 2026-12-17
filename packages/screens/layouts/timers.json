@@ -1,6 +1,6 @@
 {
   "screen": "timers",
-  "layout_version": 1,
+  "layout_version": 2,
   "min_a2ui_catalog": 1,
   "a2ui_layout": [
     {
@@ -20,11 +20,53 @@
             "component": "Column",
             "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
             "children": [
-              "timersTitle",
+              "timersHeading",
+              "ringingTimers",
               "timersList",
-              "alarmsTitle",
-              "alarmsList"
+              "alarmsHeading",
+              "ringingAlarms",
+              "alarmsList",
+              "remindersHeading",
+              "ringingReminders",
+              "remindersList",
+              "emptyLine"
             ]
+          },
+          {
+            "id": "ringingTimers",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": {
+              "componentId": "timerCard",
+              "path": "/ringing_timers"
+            }
+          },
+          {
+            "id": "ringingAlarms",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": {
+              "componentId": "alarmCard",
+              "path": "/ringing_alarms"
+            }
+          },
+          {
+            "id": "ringingReminders",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": {
+              "componentId": "reminderCard",
+              "path": "/ringing_reminders"
+            }
+          },
+          {
+            "id": "timersHeading",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": {
+              "componentId": "timersTitle",
+              "path": "/timers_heading"
+            }
           },
           {
             "id": "timersTitle",
@@ -47,6 +89,12 @@
             "endsAtText": { "@path": "ends_at_text" },
             "place": { "@path": "place" },
             "state": { "@path": "state" },
+            "onOpen": {
+              "event": {
+                "name": "timer.open",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            },
             "onStop": {
               "event": {
                 "name": "timer.stop",
@@ -58,6 +106,27 @@
                 "name": "timer.snooze",
                 "context": { "timer_id": { "@path": "timer_id" } }
               }
+            },
+            "onPause": {
+              "event": {
+                "name": "timer.pause",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            },
+            "onResume": {
+              "event": {
+                "name": "timer.resume",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            }
+          },
+          {
+            "id": "alarmsHeading",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": {
+              "componentId": "alarmsTitle",
+              "path": "/alarms_heading"
             }
           },
           {
@@ -82,6 +151,66 @@
             "place": { "@path": "place" },
             "enabled": { "@path": "enabled" },
             "state": { "@path": "state" },
+            "onOpen": {
+              "event": {
+                "name": "timer.open",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            },
+            "onStop": {
+              "event": {
+                "name": "timer.stop",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            },
+            "onSnooze": {
+              "event": {
+                "name": "timer.snooze",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            },
+            "onToggle": {
+              "event": {
+                "name": "timer.switch",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            }
+          },
+          {
+            "id": "remindersHeading",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": {
+              "componentId": "remindersTitle",
+              "path": "/reminders_heading"
+            }
+          },
+          {
+            "id": "remindersTitle",
+            "component": "Text",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "variant": "caption",
+            "text": "Reminders"
+          },
+          {
+            "id": "remindersList",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": { "componentId": "reminderCard", "path": "/reminders" }
+          },
+          {
+            "id": "reminderCard",
+            "component": "ReminderCard",
+            "label": { "@path": "label" },
+            "whenText": { "@path": "when_text" },
+            "timeText": { "@path": "time_text" },
+            "state": { "@path": "state" },
+            "onOpen": {
+              "event": {
+                "name": "timer.open",
+                "context": { "timer_id": { "@path": "timer_id" } }
+              }
+            },
             "onStop": {
               "event": {
                 "name": "timer.stop",
@@ -94,6 +223,19 @@
                 "context": { "timer_id": { "@path": "timer_id" } }
               }
             }
+          },
+          {
+            "id": "emptyLine",
+            "component": "Column",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "children": { "componentId": "emptyText", "path": "/empty_line" }
+          },
+          {
+            "id": "emptyText",
+            "component": "Text",
+            "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "variant": "body",
+            "text": { "@path": "text" }
           }
         ]
       }
