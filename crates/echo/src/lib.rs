@@ -11,7 +11,24 @@
 use heem_core::ports::PortError;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 use sonora::config::EchoCanceller as EchoCancellerSettings;
+use sonora::config::EchoCanceller3Config;
 use sonora::{AudioProcessing, Config, StreamConfig};
+
+/// How much the suppressor may raise its gain in one 4 ms block (default 2).
+///
+/// While the device's echo plays, sonora holds its gain at the floor, 1e-5.
+/// With the default it can only double per block, so a word that starts over
+/// the echo loses its first 100 to 200 ms: the "s" and "t" of "stop" came
+/// out 20 to 28 dB down, and the speech model heard nothing. Opening in one
+/// or two blocks raised recognised "stop" clips from 107 to 177 of 384
+/// (12 clips, 4 offsets, 2 levels, 4 simulated rooms), with no echo text and
+/// no false pause in any echo-only run. See `get_max_gain` in sonora-aec3
+/// `suppression_gain.rs`.
+const GAIN_RISE_PER_BLOCK: f32 = 30.0;
+
+/// The gain the suppressor may jump to first, when it leaves the floor
+/// (default 1e-5). Set with [`GAIN_RISE_PER_BLOCK`], for the same reason.
+const GAIN_FIRST_RISE: f32 = 0.1;
 
 /// Samples in the 10 ms chunk that sonora works on.
 const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
@@ -39,7 +56,12 @@ impl EchoCanceller {
     pub fn new() -> Result<Self, PortError> {
         // Only the echo canceller is on. Noise suppression and gain control
         // stay off: they change the sound the speech model hears, and sonora
-        // does not need them to cancel echo.
+        // does not need them to cancel echo. Its suppressor opens faster than
+        // the default, see `GAIN_RISE_PER_BLOCK`.
+        let mut settings = EchoCanceller3Config::default();
+        settings.suppressor.normal_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
+        settings.suppressor.nearend_tuning.max_inc_factor = GAIN_RISE_PER_BLOCK;
+        settings.suppressor.floor_first_increase = GAIN_FIRST_RISE;
         let config = Config {
             echo_canceller: Some(EchoCancellerSettings::default()),
             ..Config::default()
@@ -47,6 +69,7 @@ impl EchoCanceller {
         let stream = StreamConfig::new(SAMPLE_RATE, 1);
         let processing = AudioProcessing::builder()
             .config(config)
+            .echo_canceller3_config(settings)
             .capture_config(stream)
             .render_config(stream)
             .build();

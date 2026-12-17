@@ -262,6 +262,49 @@ fn loud_span(samples: &[i16]) -> std::ops::Range<usize> {
     first..last + 1
 }
 
+/// A word that starts over the echo keeps its first 100 ms. The canceller's
+/// suppressor must open fast: an "s" at the start of "stop" is lost otherwise.
+#[test]
+fn a_voice_that_starts_over_the_echo_keeps_its_start() {
+    let played = speech_like_noise(10);
+    let mut heard = room_echo(&played);
+    // A fricative-like hiss (first difference of LCG noise, so it is bright),
+    // then a vowel: 300 Hz tone.
+    let ms = |m: usize| RATE * m / 1000;
+    let mut state: u32 = 777;
+    let mut previous = 0.0_f32;
+    let mut voice: Vec<i16> = (0..ms(100))
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (state >> 16) as f32 / 32_768.0 - 1.0;
+            let bright = noise - previous;
+            previous = noise;
+            (bright * 4_000.0) as i16
+        })
+        .collect();
+    voice.extend((0..ms(300)).map(|n| {
+        let angle = 2.0 * std::f32::consts::PI * 300.0 * n as f32 / RATE as f32;
+        (angle.sin() * 12_000.0) as i16
+    }));
+    let start = 7 * RATE;
+    for (n, &sample) in voice.iter().enumerate() {
+        heard[start + n] = heard[start + n].saturating_add(sample);
+    }
+
+    let cleaned = cancel(&played, &heard);
+
+    let first = ms(100);
+    let start_db = decibels(
+        energy(&voice[..first]),
+        energy(&cleaned[start..start + first]),
+    );
+    eprintln!("the start of the voice came out {start_db:.1} dB down");
+    assert!(
+        start_db <= 24.0,
+        "the start of the voice came out {start_db:.1} dB down"
+    );
+}
+
 /// Mix the stop into the echo of the answer, `at_seconds` into the answer,
 /// at `stop_db` against the echo during the word. Returns what the speech
 /// to text heard with and without the canceller, and the level used.
