@@ -2012,7 +2012,9 @@ Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design
 
 A building thread (decision 1754). A small server package, built before the voice enrolment screens.
 
-- A new message from the server that tells a person's own apps whether a voice is recorded and since when, and which wake word phrases and sentences are still to record, with how many recordings of each. The thread names the message.
+- A new message from the server that tells a person's own apps the state of their voice: all that is recorded, in order (the sentences with their stable number and text, then per assistant its wake word phrases and which assistant it is), how many recordings of each, and which are still to record. It is sent when the app connects and after a submit, a delete and a change of the wake words or assistants. The thread names the message. See [the state message](design/technical/voice/speaker-identification.md#the-state-message).
+- No date of enrolment is stored today (`voice_recordings` and `voice_enrolment_attempts` hold none), so the package stores since when the voice is recorded. The thread chooses how.
+- The wiring that sends the message on connect and after those changes is in `apps/server/src/connection`, a small change in another package's folder, named in the pull request.
 - `enrolment.submit` accepts the recordings of only an added wake word, adds them to the kept recordings and makes the voiceprint again from all. The old voice stays until the new one is saved (decisions 1744 and 1750). Parts that are refused today are still refused.
 - It starts from two facts, to check first: the server derives the wake word phrases at submit time (`apps/server/src/connection/session.rs`, around lines 765-786), and it refuses a submit without all recordings (`apps/server/src/enrolment/mod.rs`, around lines 135-166).
 

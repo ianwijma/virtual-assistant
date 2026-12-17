@@ -32,11 +32,10 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   person who records again keeps the voice they have until the server
   has saved the new one.
 - **The server tells a person's own apps the state of their voice**
-  (decision 1754): whether a voice is recorded and since when, and which
-  wake word phrases and sentences are still to record, with how many
-  recordings of each. The apps use it for the page "Your voice", the
-  first set-up step and the card in the assistant's area. See
-  [the enrolment messages](#the-enrolment-messages).
+  (decision 1754): what is recorded for the voice, and what is still to
+  record. The apps use it for the page "Your voice", the first set-up
+  step and the card in the assistant's area. See
+  [the state message](#the-state-message).
 - **Voice data stays on the server.** The recordings and the voiceprint
   made from them are kept there and never leave it. They are stored as
   blobs in database tables, so that one file holds everything to back up
@@ -280,11 +279,8 @@ Assumed, needing a build to confirm:
   makes the voiceprint again from all. The old voice stays until the new
   one is saved.
 - `enrolment.delete` removes the person's voiceprint and recordings.
-- A new message from the server tells the person's own apps whether a
-  voice is recorded and since when, and which wake word phrases and
-  sentences are still to record, with how many recordings of each. The
-  building thread names it. It is built in the package "Voice enrolment:
-  what is recorded".
+- A new message from the server tells the person's own apps the state
+  of their voice. See [the state message](#the-state-message).
 - Only a signed-in person may use them, for their own voice.
 - The messages are in the protocol crate, in a file of their own. See
   [protocol](../server/protocol.md#enrolment).
@@ -295,6 +291,24 @@ Assumed, needing a build to confirm:
   app and the phone app (decision 1628). See
   [the screens](../../visual/voice-enrolment.md) and
   [the work packages](../../../implementation-packages.md).
+
+## The state message
+
+The building thread names the message. It is built in the package "Voice
+enrolment: what is recorded".
+
+- **It lists all that is recorded for a voice, in order:** first the
+  sentences, each with its stable number and its text, then for each
+  assistant the person uses its wake word phrases, with which assistant
+  each phrase is. The list is complete also when nothing is left to
+  record, so that "Record again" has a list to work from and the app can
+  show the right figure.
+- **For each of them it says how many recordings are kept,** and which of
+  them are still to record.
+- **It says since when the voice is recorded,** when it is.
+- **The server sends it when the person's app connects,** and again after
+  a submit, a delete and a change of the wake words or of the assistants
+  of the person.
 
 ## Settings
 

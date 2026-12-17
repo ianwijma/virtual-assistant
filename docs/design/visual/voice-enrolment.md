@@ -50,7 +50,9 @@ The recording step in motion is on
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
   recordings are then thrown away.
 - **When the voice is not saved the page says why,** and Try again sends
-  the same recordings. They are kept only while the page is open.
+  the same recordings. They are kept only while the page is open. When
+  the wake words changed meanwhile, the app takes the new list and records
+  what is missing, or starts again.
 - **In the desktop app the microphone is chosen on the recording page.**
   It is the same setting as in Sound. The phone uses the system's
   microphone.
