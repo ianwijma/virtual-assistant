@@ -20,6 +20,19 @@ pub trait OutboxStore: SendOutsideWasm + SyncOutsideWasm {
     async fn waiting(&self) -> Result<Vec<Change>, PortError>;
     /// Take the changes with these ids out. Ids not in the outbox are ignored.
     async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError>;
+    /// Take the answered changes out: the ones the server accepted and the ones it
+    /// refused. A store that keeps state tied to a waiting change, such as a timer hidden
+    /// by a cancel that waits, gives that state back for the refused ones in the same
+    /// step, so a stop between the two cannot leave it hidden.
+    async fn remove_answered(
+        &self,
+        accepted: Vec<ChangeId>,
+        refused: Vec<ChangeId>,
+    ) -> Result<(), PortError> {
+        let mut all = accepted;
+        all.extend(refused);
+        self.remove(all).await
+    }
 }
 
 /// How far the device has stored each log.

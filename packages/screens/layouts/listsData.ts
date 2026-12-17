@@ -49,13 +49,12 @@ export function peopleData(
   people: readonly DevicePerson[],
   photos: Readonly<Record<string, string>> = {},
 ): PersonData[] {
-  return people
-    .filter((person) => person.name)
-    .map((person) => ({
-      name: person.name ?? "",
-      accentClass: accentClassOf(person.accent),
-      photo: photos[person.person_id] ?? "",
-    }));
+  // A person with no name set still has an avatar: the accent ring, no initial.
+  return people.map((person) => ({
+    name: person.name ?? "",
+    accentClass: accentClassOf(person.accent),
+    photo: photos[person.person_id] ?? "",
+  }));
 }
 
 /** The same people by their id, to find who added a line. */
@@ -65,9 +64,8 @@ export function peopleById(
 ): Record<string, PersonData> {
   const byId: Record<string, PersonData> = {};
   for (const person of people) {
-    if (!person.name) continue;
     byId[person.person_id] = {
-      name: person.name,
+      name: person.name ?? "",
       accentClass: accentClassOf(person.accent),
       photo: photos[person.person_id] ?? "",
     };

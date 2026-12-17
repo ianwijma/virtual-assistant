@@ -155,7 +155,6 @@ impl Edit {
                     now,
                     cal,
                 )
-                .map(|()| Vec::new())
             }
         }
     }

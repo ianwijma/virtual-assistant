@@ -216,6 +216,7 @@ fn timer_edit(change: DeviceTimerChange) -> Option<TimerEdit> {
             Some(days) => Some(converted(&days)?),
             None => None,
         },
+        switched_on: change.switched_on,
     })
 }
 

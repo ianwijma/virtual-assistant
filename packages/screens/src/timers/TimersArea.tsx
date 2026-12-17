@@ -230,6 +230,17 @@ export function TimersArea({
       setSheetOpen(true);
       return;
     }
+    if (name === "timer.switch") {
+      // The toggle of an alarm: on becomes off and off becomes on.
+      const entry = byId.get(timerId);
+      if (entry?.timer.kind === "alarm") {
+        write("device_copy.timer_change", {
+          timer_id: timerId,
+          switched_on: !entry.switched_on,
+        });
+      }
+      return;
+    }
     const action = name.replace(/^timer\./, "") as TimerSheetAction;
     if (
       action === "pause" ||

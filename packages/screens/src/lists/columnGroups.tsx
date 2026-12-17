@@ -35,9 +35,9 @@ export function columnGroups(
         <Icon icon={Lock} small label="Private" />
       ) : (
         <AvatarStack>
-          {household.slice(0, shownPeople).map((person) => (
+          {household.slice(0, shownPeople).map((person, index) => (
             <Avatar
-              key={person.name}
+              key={index}
               size={24}
               name={person.name}
               photo={person.photo}

@@ -123,9 +123,9 @@ function ListGroupLine({
           ) : people.length > 0 ? (
             <RowEnd>
               <AvatarStack>
-                {people.slice(0, shownPeople).map((person) => (
+                {people.slice(0, shownPeople).map((person, index) => (
                   <Avatar
-                    key={person.name}
+                    key={index}
                     size={24}
                     name={person.name}
                     photo={person.photo}

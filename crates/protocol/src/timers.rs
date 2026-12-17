@@ -160,6 +160,12 @@ pub struct TimerStopped {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub next_due_at: Option<Timestamp>,
+    /// True when a person stopped the occurrence, from any device or client.
+    /// False for the server's own stop that follows a device's ring report. A
+    /// device that holds its own copy ends its ring and snooze of the
+    /// occurrence only on a person's stop.
+    #[serde(default)]
+    pub stopped_by_person: bool,
 }
 
 /// Payload of `timer.rang_on_device`.
@@ -236,6 +242,10 @@ pub struct TimerChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub remaining_ms: Option<u64>,
+    /// Whether an alarm is switched on. An alarm that is off rings nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub switched_on: Option<bool>,
 }
 
 /// Payload of `timer.paused`.
@@ -315,6 +325,14 @@ pub struct HouseholdTimer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub snoozed_until: Option<Timestamp>,
+    /// Whether an alarm is switched on. False: it rings nowhere and shows as
+    /// "Off". Every other timer is on.
+    #[serde(default = "switched_on_by_default")]
+    pub switched_on: bool,
+}
+
+fn switched_on_by_default() -> bool {
+    true
 }
 
 /// Server to admin: every timer. Answers `timers.household_read`.
@@ -352,6 +370,7 @@ mod tests {
                 state: TimerState::Running,
                 remaining_ms: None,
                 rang_due_at: None,
+                switched_on: true,
                 snoozed_until: None,
             }],
         };

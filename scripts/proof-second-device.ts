@@ -34,7 +34,8 @@ if (
     mode !== "route" &&
     mode !== "list" &&
     mode !== "lists" &&
-    mode !== "watch")
+    mode !== "watch" &&
+    mode !== "stop")
 )
   throw new Error(
     "usage: proof-second-device.ts <https-port> <admin-file> timer [label] [duration-ms] | follow [seconds] | route <device-id> | list <name> <item> | lists | watch <seconds>",
@@ -201,6 +202,41 @@ if (mode === "route") {
       throw new Error(`the push of ${change.change} was not accepted`);
   }
   console.log(`[second-device] list ${listId} ${argument} item ${itemId}`);
+  socket.close();
+} else if (mode === "stop") {
+  // A person stops a ringing occurrence from this device (a phone, say).
+  const timerId = argument ?? "";
+  const changeId = `proof-stop-${timerId}-${Date.now()}`;
+  const push = (basedOn?: number) =>
+    ask(
+      "sync.push",
+      {
+        changes: [
+          {
+            change: changeId,
+            log: "household",
+            record_key: `timer:${timerId}`,
+            kind: "timer.stopped",
+            based_on: basedOn,
+            data: {
+              timer_id: timerId,
+              due_at: Number(argumentTwo),
+              stopped_by_person: true,
+            },
+          },
+        ],
+      },
+      "sync.push_result",
+    );
+  // This device holds no copy of the timer: the first try says which version it is at.
+  let result = await push();
+  const refused = (result.refused ?? []) as { version?: number }[];
+  if (refused[0]?.version !== undefined)
+    result = await push(refused[0].version);
+  console.log(`[second-device] stop ${JSON.stringify(result)}`);
+  const accepted = (result.accepted ?? []) as { change: string }[];
+  if (!accepted.some((a) => a.change === changeId))
+    throw new Error(`the stop ${changeId} was not accepted`);
   socket.close();
 } else if (mode === "lists") {
   const reply = await ask("lists.household_read", {}, "lists.household");

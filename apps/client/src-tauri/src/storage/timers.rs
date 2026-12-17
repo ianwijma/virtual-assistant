@@ -6,7 +6,7 @@ use heem_core::notifications::schedule::Weekday;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceRing, DeviceSnooze, DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{TimerId, TimerKind, TimerState};
-use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::Change;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -56,6 +56,7 @@ struct TimerRow {
     timer_state: String,
     last_rang_due_at: Option<i64>,
     finished_by_device_ring: bool,
+    switched_on: bool,
     snoozed_due_at: Option<i64>,
     snoozed_until: Option<i64>,
     ringing_due_at: Option<i64>,
@@ -93,6 +94,7 @@ impl TimerRow {
             timer_state,
             last_rang_due_at: self.last_rang_due_at.map(Timestamp),
             finished_by_device_ring: self.finished_by_device_ring,
+            switched_on: self.switched_on,
             snoozed: self
                 .snoozed_due_at
                 .zip(self.snoozed_until)
@@ -168,7 +170,7 @@ impl DeviceStore {
                         t.set_on_device_id, t.ring_on_device_id, t.duration_ms, t.minute_of_day,
                         t.started_at, t.next_due_at, t.timer_state, t.last_rang_due_at,
                         t.version, t.remaining_ms, t.finished_by_device_ring,
-                        s.due_at, s.snoozed_until, r.due_at, r.rang_at
+                        s.due_at, s.snoozed_until, r.due_at, r.rang_at, t.switched_on
                  FROM timers t
                  LEFT JOIN timer_snoozes s ON s.timer_id = t.timer_id
                  LEFT JOIN timer_device_rings r ON r.timer_id = t.timer_id
@@ -198,6 +200,7 @@ impl DeviceStore {
                     snoozed_until: row.get(16)?,
                     ringing_due_at: row.get(17)?,
                     ringing_rang_at: row.get(18)?,
+                    switched_on: row.get(19)?,
                 })
             })
             .map_err(port_error)?;
@@ -428,7 +431,8 @@ impl DeviceStore {
     /// Writes a local cancel in one transaction: the timer is hidden, and the
     /// cancel is put in the outbox. The row stays with the server's state, so
     /// when the server refuses the cancel (the timer was edited elsewhere
-    /// meanwhile), [`Self::restore_refused_cancels`] brings it back; the echo
+    /// meanwhile), the outbox's `remove_answered` brings it back in the same transaction
+    /// that takes the refused cancel out of the outbox; the echo
     /// of an accepted cancel removes it. Writes nothing and returns false when
     /// this store no longer holds the sign-in `generation`, or the stored timer
     /// is no longer the `before` the cancel was worked out from (same state and
@@ -470,24 +474,6 @@ impl DeviceStore {
         insert_outbox_change(&transaction, change)?;
         transaction.commit().map_err(port_error)?;
         Ok(true)
-    }
-
-    /// Brings back the timers whose cancel the server refused. `refused` holds
-    /// the ids of the refused changes. True when a timer came back.
-    pub fn restore_refused_cancels(&self, refused: &[ChangeId]) -> Result<bool, PortError> {
-        let connection = self.lock()?;
-        let mut restored = false;
-        for change in refused {
-            let changed = connection
-                .execute(
-                    "UPDATE timers SET cancel_pending_change_id = NULL \
-                     WHERE cancel_pending_change_id = ?1",
-                    params![change.0],
-                )
-                .map_err(port_error)?;
-            restored |= changed > 0;
-        }
-        Ok(restored)
     }
 
     /// Ends the snooze of `timer_id` that rings again at `snoozed_until`, so the
@@ -556,8 +542,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                                      set_on_device_id, ring_on_device_id, duration_ms,
                                      minute_of_day, started_at, next_due_at, timer_state,
                                      last_rang_due_at, version, remaining_ms,
-                                     finished_by_device_ring)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                                     finished_by_device_ring, switched_on)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                  ON CONFLICT (timer_id) DO UPDATE SET
                     timer_kind = excluded.timer_kind,
                     label = excluded.label,
@@ -572,7 +558,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                     last_rang_due_at = excluded.last_rang_due_at,
                     version = excluded.version,
                     remaining_ms = excluded.remaining_ms,
-                    finished_by_device_ring = excluded.finished_by_device_ring",
+                    finished_by_device_ring = excluded.finished_by_device_ring,
+                    switched_on = excluded.switched_on",
             params![
                 timer.timer_id.0,
                 timer.timer_kind.as_str(),
@@ -588,7 +575,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                 timer.last_rang_due_at.map(|at| at.0),
                 version,
                 timer.remaining_ms.map(to_sql_integer).transpose()?,
-                timer.finished_by_device_ring
+                timer.finished_by_device_ring,
+                timer.switched_on
             ],
         )
         .map_err(port_error)?;

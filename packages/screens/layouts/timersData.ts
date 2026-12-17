@@ -140,19 +140,22 @@ function rowOf(entry: HouseholdTimer, now: number): TimerRowData {
     when_text: whenText,
     place: "",
     state,
-    // An alarm with no next ring is off.
+    // An alarm that was switched off is off; the others are on while they will ring.
     enabled:
-      snoozed || timer.next_due_at !== undefined || entry.state === "ringing",
+      timer.kind === "alarm"
+        ? entry.switched_on
+        : snoozed ||
+          timer.next_due_at !== undefined ||
+          entry.state === "ringing",
   };
 }
 
 /**
- * The data model of the timers layout. The ringing ones come first, apart
- * from the others. A heading is one entry while its rows exist, so an empty
- * section draws nothing. The empty line shows while there is nothing at all.
+ * The data model of the timers layout. In each section a ringing one is
+ * first (board T2), with no label of its own. A heading is one entry while
+ * its section has rows, so an empty section draws nothing. The empty line shows while there is nothing at all.
  */
 export type TimersData = {
-  ringing_heading: Record<string, never>[];
   ringing_timers: TimerRowData[];
   ringing_alarms: TimerRowData[];
   ringing_reminders: TimerRowData[];
@@ -192,19 +195,14 @@ export function timersDataModel(
   };
   const heading = (held: readonly unknown[]) => (held.length > 0 ? [{}] : []);
   return {
-    ringing_heading: heading([
-      ...ringingTimers,
-      ...ringingAlarms,
-      ...ringingReminders,
-    ]),
     ringing_timers: ringingTimers,
     ringing_alarms: ringingAlarms,
     ringing_reminders: ringingReminders,
-    timers_heading: heading(quiet.timers),
+    timers_heading: heading([...ringingTimers, ...quiet.timers]),
     timers: quiet.timers,
-    alarms_heading: heading(quiet.alarms),
+    alarms_heading: heading([...ringingAlarms, ...quiet.alarms]),
     alarms: quiet.alarms,
-    reminders_heading: heading(quiet.reminders),
+    reminders_heading: heading([...ringingReminders, ...quiet.reminders]),
     reminders: quiet.reminders,
     empty_line: timers.length === 0 ? [{ text: "No timers yet." }] : [],
   };

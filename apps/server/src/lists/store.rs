@@ -14,7 +14,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::Owner;
-use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Timestamp, Version};
+use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Seq, Timestamp, Version};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::db::event_log::append_in;
@@ -98,7 +98,28 @@ impl SqliteListStore {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let moved_to = log_after_move(&transaction, log, &event)?;
+            let origin = log;
             let log = moved_to.as_ref().unwrap_or(log);
+            // A change is accepted once, wherever its list was then. A resend of a change
+            // that any log the list has been in already holds is a duplicate, even after
+            // the list moved (and moved back), so it cannot bring back what was removed in
+            // the meantime.
+            if event.kind != LIST_CREATED
+                && let Some(change) = &event.change
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(list) = list_of_key(record_key)
+                && let Some(seq) = transaction
+                    .query_row(
+                        "SELECT seq FROM events WHERE change_id = ?1 AND log != ?2 AND log IN (
+                             SELECT from_log FROM list_moves WHERE list_id = ?3
+                             UNION SELECT to_log FROM list_moves WHERE list_id = ?3)",
+                        params![change.0, log_key(log), list.0],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .optional()?
+            {
+                return Ok(Appended::Duplicate(Seq(seq as u64)));
+            }
             if event.change.is_some()
                 && event.kind == LIST_ITEM_CHANGED
                 && event.based_on == Some(Version(0))
@@ -136,6 +157,42 @@ impl SqliteListStore {
                 )?
             {
                 event.based_on = Some(latest);
+            }
+            // An edit made on a list before it moved, which the device saw in the log it
+            // left, stands on the record's version in the new log while the record has
+            // not changed in either log since the move.
+            if moved_to.is_some()
+                && event.change.is_some()
+                && let Some(based_on) = event.based_on
+                && based_on != Version(0)
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(list) = list_of_key(record_key)
+                && current_version(&transaction, origin, record_key)? == based_on
+                && Some(current_version(&transaction, log, record_key)?)
+                    == arrival_version(&transaction, log, &list)?
+            {
+                event.based_on = Some(current_version(&transaction, log, record_key)?);
+            }
+            // The same edit written by a device that already holds the list in its new log
+            // (it made the list private offline) but still has the record at the version it
+            // had in the log the list came from. It stands on the arrival's version while the
+            // record has not changed in the new log since the move, and the version it names
+            // is the one the record has in the log the list came from.
+            if moved_to.is_none()
+                && event.change.is_some()
+                && is_versioned_edit(&event.kind)
+                && let Some(based_on) = event.based_on
+                && based_on != Version(0)
+                && let Some(record_key) = event.record_key.as_deref()
+                && let Some(list) = list_of_key(record_key)
+                && list_in_log(&transaction, log, &list)?
+                && current_version(&transaction, log, record_key)? != based_on
+                && Some(current_version(&transaction, log, record_key)?)
+                    == arrival_version(&transaction, log, &list)?
+                && version_in_source_log(&transaction, log, &list, record_key)? == Some(based_on)
+                && moves_of_list(&transaction, &list)? == 1
+            {
+                event.based_on = Some(current_version(&transaction, log, record_key)?);
             }
             // A resend is answered by the event log as a duplicate, before any of this.
             if !is_resend(&transaction, log, &event)? {
@@ -357,24 +414,58 @@ impl SqliteListStore {
 
     /// The items of a list, in order.
     pub fn items(&self, list: &ListId) -> Result<Vec<ListItem>, PortError> {
+        self.db.with(|connection| list_items_in(connection, list))
+    }
+
+    /// The items of a list as `person` may see them: `None` when the list does not
+    /// exist or is private to someone else. The owner check and the read of the items
+    /// happen in one transaction, so a list made private in between shows nothing.
+    pub fn items_visible_to(
+        &self,
+        list: &ListId,
+        person: Option<&PersonId>,
+    ) -> Result<Option<Vec<ListItem>>, PortError> {
         self.db.with(|connection| {
-            let mut statement = connection.prepare(
-                "SELECT item_id, item_text, ticked, added_by_person_id, added_at FROM list_items
-                 WHERE list_id = ?1 ORDER BY position",
-            )?;
-            statement
-                .query_map(params![list.0], |row| {
-                    Ok(ListItem {
-                        id: row.get(0)?,
-                        text: row.get(1)?,
-                        done: row.get::<_, i64>(2)? != 0,
-                        added_by: row.get::<_, Option<String>>(3)?.map(PersonId),
-                        added_at: Timestamp(row.get(4)?),
-                    })
-                })?
-                .collect()
+            let transaction = connection.transaction()?;
+            let owner: Option<Option<String>> = transaction
+                .query_row(
+                    "SELECT owner_person_id FROM lists WHERE list_id = ?1",
+                    params![list.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let allowed = match owner {
+                None => false,
+                Some(None) => true,
+                Some(Some(owner)) => person.is_some_and(|person| person.0 == owner),
+            };
+            if !allowed {
+                return Ok(None);
+            }
+            Ok(Some(list_items_in(&transaction, list)?))
         })
     }
+}
+
+fn list_items_in(
+    connection: &rusqlite::Connection,
+    list: &ListId,
+) -> rusqlite::Result<Vec<ListItem>> {
+    let mut statement = connection.prepare(
+        "SELECT item_id, item_text, ticked, added_by_person_id, added_at FROM list_items
+         WHERE list_id = ?1 ORDER BY position",
+    )?;
+    statement
+        .query_map(params![list.0], |row| {
+            Ok(ListItem {
+                id: row.get(0)?,
+                text: row.get(1)?,
+                done: row.get::<_, i64>(2)? != 0,
+                added_by: row.get::<_, Option<String>>(3)?.map(PersonId),
+                added_at: Timestamp(row.get(4)?),
+            })
+        })?
+        .collect()
 }
 
 /// The list a record key is about: `list:<id>` or `list:<id>/item:<item>`.
@@ -427,6 +518,55 @@ fn log_after_move(
         Some(Some(person)) if person == by.0 => Some(LogId::Person(PersonId(person))),
         _ => None,
     })
+}
+
+/// The place of the latest `list.moved_in` of the list in `log`: the version its record
+/// and its items had when they arrived.
+fn arrival_version(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    list: &ListId,
+) -> rusqlite::Result<Option<Version>> {
+    let seq: Option<i64> = transaction
+        .query_row(
+            "SELECT MAX(seq) FROM events WHERE log = ?1 AND record_key = ?2 AND kind = ?3",
+            params![log_key(log), list_key(list), LIST_MOVED_IN],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(seq.map(|seq| Version(seq as u64)))
+}
+
+/// How many times the list has moved between logs. After a second move the numbers of the
+/// two logs can meet by chance, so a version in the log it left proves nothing about the
+/// edit's base.
+fn moves_of_list(transaction: &Transaction<'_>, list: &ListId) -> rusqlite::Result<i64> {
+    transaction.query_row(
+        "SELECT COUNT(*) FROM list_moves WHERE list_id = ?1",
+        params![list.0],
+        |row| row.get(0),
+    )
+}
+
+/// The version a record has in the log the list last came into `log` from, if it has one.
+fn version_in_source_log(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    list: &ListId,
+    record_key: &str,
+) -> rusqlite::Result<Option<Version>> {
+    let version: Option<i64> = transaction
+        .query_row(
+            "SELECT record_versions.version FROM record_versions
+             WHERE record_versions.record_key = ?3 AND record_versions.log = (
+                 SELECT from_log FROM list_moves WHERE list_id = ?1 AND to_log = ?2
+                 ORDER BY move_id DESC LIMIT 1)",
+            params![list.0, log_key(log), record_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(version.map(|version| Version(version as u64)))
 }
 
 /// The version of a record in a log now, `Version(0)` when it has none.
@@ -482,7 +622,8 @@ fn unchanged_since_add(
             "SELECT seq FROM events
              WHERE log = ?1 AND record_key = ?2 AND change_id = ?3 AND by_person IS ?4",
             // The named change is the sender's own latest change to the item: its add,
-            // or an edit of it that came after the add.
+            // or an edit of it that came after the add. Per person, not per device,
+            // for the reason given at `unchanged_since_change`.
             params![key, record_key, added_by.0, by.map(|person| &person.0)],
             |row| row.get(0),
         )
@@ -534,6 +675,20 @@ fn unchanged_since_change(
     let current = current_version(transaction, log, record_key)?.0 as i64;
     // The named change must be the sender's own: another person's change id does
     // not stand in for the version the sender saw.
+    //
+    // The check is per person, not per device, on purpose. What protects against a
+    // lost update is that the named change is still the record's current version
+    // (`seq == current` below): nothing else touched the record since, so an edit
+    // placed on that version overwrites nothing, whichever device of the person made
+    // the named change. A second device of the same person can only know a change id
+    // it saw in the log, and the person sees the same lists on every device. So a second
+    // device that names the person's latest change has read the record's current
+    // version from the log: it overwrites nothing it has not seen, and it only acts for
+    // the same person who could make the edit on either device (recording the pushing
+    // device would add a table and a migration for no further protection). A
+    // per-device check would also need the server to remember which device pushed
+    // each list change, which it does not (it does for timers only), and would refuse
+    // an edit made right after the person's other device changed the same record.
     let found: Option<i64> = transaction
         .query_row(
             "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND change_id = ?3 \

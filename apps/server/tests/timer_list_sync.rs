@@ -1049,6 +1049,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         timer_id: rang.timer_id.clone(),
         due_at: rang.due_at,
         next_due_at: None,
+        stopped_by_person: true,
     };
     push_accepted(
         &mut other,
@@ -1288,6 +1289,114 @@ async fn a_snooze_a_device_reports_snoozes_the_open_ring_of_a_phone_to_the_same_
     };
     assert_eq!(snoozed.snoozed_until, Some(until));
     assert_ne!(snoozed.section, Section::Settled);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_stop_from_another_device_ends_a_ring_a_device_rings_from_its_own_copy() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    admin.invite_person("d@example.org", Role::Member).await;
+
+    // Device A holds its own copy of the timers.
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    let granted: Granted = a.sign_in_personal(&sink, "d@example.org").await;
+    let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+    let store = Arc::new(MemoryDeviceTimerStore::new());
+    let timers = DeviceTimers::new(store.clone(), granted.device.clone());
+    a.send(&follow_from(0)).await;
+    events_until(&mut a, &["list.created"]).await;
+    let set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000020",
+        granted.person.clone(),
+        &granted.device,
+        1000,
+    );
+    push_accepted(
+        &mut a,
+        set_timer_change(ChangeId("a-timer".into()), LogId::Household, &set),
+    )
+    .await;
+    for event in &events_until(&mut a, &["timer.set"]).await {
+        timers.apply(event, now(), &calendar).unwrap();
+    }
+
+    // A rings its own copy and reports it: the server logs its own stop of the
+    // occurrence, which is not a person's.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let timer_id = TimerId(set.timer_id.0.clone());
+    let due_at = timers.due(now()).unwrap()[0].next_due_at.unwrap();
+    let rang = timers
+        .rang_locally(
+            &timer_id,
+            due_at,
+            now(),
+            ChangeId("a-rang".into()),
+            &calendar,
+        )
+        .unwrap();
+    push_accepted(&mut a, rang).await;
+    let reported = events_until(&mut a, &["timer.rang_on_device", "timer.stopped"]).await;
+    for event in &reported {
+        timers.apply(event, now(), &calendar).unwrap();
+    }
+    let server_stop = reported
+        .iter()
+        .find(|event| event.kind == "timer.stopped")
+        .unwrap();
+    assert_eq!(server_stop.data["stopped_by_person"], false);
+    let ringing = |store: &MemoryDeviceTimerStore| store.load_timers().unwrap()[0].ringing;
+    assert!(
+        ringing(&store).is_some(),
+        "the server's own stop does not end the ring on A"
+    );
+
+    // Device B (the admin's) sees the ring and stops it.
+    admin.send(&follow_from(0)).await;
+    let seen = events_until(&mut admin, &["timer.stopped"]).await;
+    let version = seen
+        .iter()
+        .rev()
+        .find(|event| event.record_key.as_deref() == Some(&format!("timer:{}", set.timer_id.0)))
+        .unwrap()
+        .seq;
+    let stopped = TimerStopped {
+        timer_id: set.timer_id.clone(),
+        due_at,
+        next_due_at: None,
+        stopped_by_person: true,
+    };
+    push_accepted(
+        &mut admin,
+        Change {
+            change: ChangeId("b-stop".into()),
+            log: LogId::Household,
+            record_key: Some(format!("timer:{}", set.timer_id.0)),
+            based_on: Some(Version(version.0)),
+            kind: "timer.stopped".to_string(),
+            data: serde_json::to_value(&stopped).unwrap(),
+        },
+    )
+    .await;
+
+    // A folds the person's stop: its ring ends.
+    let after = events_until(&mut a, &["timer.stopped"]).await;
+    let person_stop = after
+        .iter()
+        .find(|event| event.kind == "timer.stopped")
+        .unwrap();
+    assert_eq!(person_stop.data["stopped_by_person"], true);
+    for event in &after {
+        timers.apply(event, now(), &calendar).unwrap();
+    }
+    assert!(ringing(&store).is_none(), "A still rings after B's stop");
 
     server.shutdown().await;
 }

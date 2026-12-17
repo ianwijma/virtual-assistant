@@ -2992,7 +2992,14 @@ due_at: Timestamp,
  * The timer's next occurrence after this one, as the server reckons it with
  * the household's calendar. Absent when it will not ring again.
  */
-next_due_at?: Timestamp, };
+next_due_at?: Timestamp, 
+/**
+ * True when a person stopped the occurrence, from any device or client.
+ * False for the server's own stop that follows a device's ring report. A
+ * device that holds its own copy ends its ring and snooze of the
+ * occurrence only on a person's stop.
+ */
+stopped_by_person: boolean, };
 
 export type TimerRangOnDevice = { 
 /**
@@ -3068,7 +3075,11 @@ next_due_at?: Timestamp,
 /**
  * The time left of a paused timer after the edit.
  */
-remaining_ms?: number, };
+remaining_ms?: number, 
+/**
+ * Whether an alarm is switched on. An alarm that is off rings nowhere.
+ */
+switched_on?: boolean, };
 
 export type TimerPaused = { 
 /**
@@ -3142,7 +3153,12 @@ rang_due_at?: Timestamp,
  * When a snoozed occurrence rings again. Only the device's own copy
  * fills it.
  */
-snoozed_until?: Timestamp, };
+snoozed_until?: Timestamp, 
+/**
+ * Whether an alarm is switched on. False: it rings nowhere and shows as
+ * "Off". Every other timer is on.
+ */
+switched_on: boolean, };
 
 export type HouseholdTimers = { 
 /**
@@ -3759,7 +3775,11 @@ repeat_days?: Array<Weekday>,
 /**
  * The new device it rings on, when it changes.
  */
-ring_on?: DeviceId, };
+ring_on?: DeviceId, 
+/**
+ * Switch an alarm on or off, when it changes.
+ */
+switched_on?: boolean, };
 
 export type DeviceTimerStop = { 
 /**
