@@ -32,6 +32,8 @@ declare module "#heem-figure-wasm" {
      * after `setSpeech` when the samples were resampled.
      */
     setTagSampleRate(sampleRate: number): void;
+    /** The position, in seconds, the device reported as heard. */
+    setConfirmedHeardSeconds(seconds: number): void;
     /**
      * How many characters of the reply text the page has shown; the tags at
      * a text offset fire when it reaches their offset.

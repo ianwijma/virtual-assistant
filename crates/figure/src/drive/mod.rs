@@ -74,6 +74,10 @@ pub struct FigureDriver {
     /// The device cut its playback of this reply short: its tags are dropped.
     playback_stopped: bool,
     speech_rate: Option<f32>,
+    /// The position the device last reported as heard in this reply, from its playback
+    /// reports, not the page's run-on between reports. Cleared when a reply starts and when
+    /// it ends.
+    confirmed_heard_seconds: Option<f64>,
     /// How many characters of the reply text the page has shown, for a typed reply.
     /// None until the page reports a count: no transcript is shown, and the tags at a text
     /// offset wait for the end of the reply.
@@ -159,6 +163,7 @@ impl FigureDriver {
             queue: Vec::new(),
             playback_stopped: false,
             speech_rate: None,
+            confirmed_heard_seconds: None,
             shown_text_chars: None,
             dropped_tags: Vec::new(),
         })
@@ -222,6 +227,8 @@ impl FigureDriver {
         self.gaze.look_at_person(next == DeviceState::Thinking);
         if next != DeviceState::Speaking {
             self.playback_stopped = false;
+        } else {
+            self.confirmed_heard_seconds = None;
         }
         if previous == DeviceState::Speaking {
             self.reply_ended(next);
@@ -244,12 +251,35 @@ impl FigureDriver {
     /// the actions go quickly; any other end fires the tags for after the answer.
     fn reply_ended(&mut self, next: DeviceState) {
         let queued = std::mem::take(&mut self.queue);
+        let confirmed = self.confirmed_heard_seconds.take();
         self.shown_text_chars = None;
         if next == DeviceState::Listening {
             self.actions.release_all(INTERRUPT_SECONDS);
             return;
         }
         self.actions.end_scope(Scope::Reply, EXPRESSION_OUT_SECONDS);
+        // A tag the device's last report confirmed as heard can be missed when the state change
+        // comes before the step that brings the audio position past it. Fire those, first. A
+        // tag past the confirmed position was never heard, and is dropped.
+        if let (Some(heard), Some(rate)) = (confirmed, self.speech_rate)
+            && rate > 0.0
+        {
+            let rate = f64::from(rate);
+            for queued_tag in &queued {
+                if let TagMoment::InClause {
+                    clause_start_sample,
+                    at_ms,
+                    ..
+                } = queued_tag.moment
+                {
+                    let at = clause_start_sample as f64 / rate + f64::from(at_ms) / 1000.0;
+                    // Within half a sample: the sum can round just above the same moment.
+                    if at <= heard + 0.5 / rate {
+                        self.fire(&queued_tag.tag, Scope::Free, 0.0);
+                    }
+                }
+            }
+        }
         for queued_tag in queued {
             if matches!(
                 queued_tag.moment,
@@ -376,6 +406,11 @@ impl FigureDriver {
     /// given to `set_speech` (a browser resamples what it decodes). Call it after `set_speech`.
     pub fn set_tag_sample_rate(&mut self, sample_rate: f32) {
         self.speech_rate = Some(sample_rate);
+    }
+
+    /// The position, in seconds, the device reported as heard. Call it on each playback report.
+    pub fn set_confirmed_heard_seconds(&mut self, seconds: f64) {
+        self.confirmed_heard_seconds = Some(seconds);
     }
 
     /// Stops following speech.

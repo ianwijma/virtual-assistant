@@ -194,6 +194,20 @@ pub fn bridge_ready<R: Runtime>(
     });
 }
 
+/// Emit one message (JSON text) as the event [`EVENT`] to every page that
+/// called `bridge_ready`. It is not kept for a page that comes later, and it is
+/// not a session-state type. Nothing happens when the pages are not served.
+pub fn emit_to_pages<R: Runtime>(app: &AppHandle<R>, message: &str) {
+    let Some(pages) = app.try_state::<ServedPages>() else {
+        return;
+    };
+    let labels: Vec<String> = pages.served().labels.iter().cloned().collect();
+    for label in labels {
+        // The window may be gone while the app shuts down. Nothing to do then.
+        let _ = app.emit_to(label, EVENT, message);
+    }
+}
+
 /// The command the page calls when it closes its bridge: `invoke("bridge_closed")`.
 /// Messages wait again once no page is left, until the next `bridge_ready`.
 #[::tauri::command]
