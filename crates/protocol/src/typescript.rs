@@ -9,8 +9,8 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices, email,
     enrolment, favourites, figure, figure_files, glance, health, ids, layouts, lists,
-    notifications, people, permission, reference, rooms, session, setup, signin, speaker, sync,
-    timer_commands, timers, voice, wallpapers,
+    notifications, people, permission, pinned_areas, reference, rooms, session, setup, signin,
+    speaker, sync, timer_commands, timers, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -204,6 +204,9 @@ pub fn protocol_ts() -> String {
     o.plain::<glance::GlanceFact>();
     o.plain::<glance::GlanceBar>();
     o.message::<glance::GlanceBarsChanged>();
+    // Pinned areas.
+    o.plain::<pinned_areas::PinnedKind>();
+    o.plain::<pinned_areas::PinnedArea>();
     // Health.
     o.message::<health::Ping>();
     o.message::<health::Pong>();

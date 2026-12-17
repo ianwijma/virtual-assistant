@@ -1260,6 +1260,22 @@ export type GlanceBarsChanged = {
  */
 bars: Array<GlanceBar>, };
 
+export type PinnedKind = "area" | "list" | "module_screen";
+
+export type PinnedArea = { 
+/**
+ * The place, from 1 to 4.
+ */
+pin_position: number, 
+/**
+ * What the entry points at.
+ */
+pinned_kind: PinnedKind, 
+/**
+ * Which one: an area name, a list id or a module screen name.
+ */
+pinned_key: string, };
+
 export type Ping = Record<string, never>;
 
 export type Pong = Record<string, never>;
