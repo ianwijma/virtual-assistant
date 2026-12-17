@@ -395,12 +395,51 @@
         '<span class="btn btn-primary btn-lg btn-block">Done</span>');
     }
     var tryIt = '<div class="xcapt" style="display:flex;align-items:center;gap:var(--s-2);padding:var(--s-2) var(--s-4)"><span style="color:var(--accent);display:flex">' + ic('microphone', 22) + '</span><b class="t-strong">Say “Hey Juno” to try it</b></div>';
-    return section(12, 'q12', 'The last screen', 'The last pane after the recordings are sent and the server has made the voiceprint.',
+    return section(12, 'q12', 'The last screen', 'The last pane after the recordings are sent and the server has made the voice.',
       opt('A. A plain promise', '“Juno knows your voice now”, the line about shared devices, and Done.', done()) +
       opt('B. With a try-out', 'The same, plus “Say Hey Juno to try it”.', done(tryIt)));
   }
 
-  document.getElementById('page').innerHTML = q1() + q2() + q3() + q4() + q5() + q6() + q7() + q8() + q9() + q10() + q11() + q12();
+  /* ---- Round 3: two open questions about where the person meets the recording ---- */
+  function section3(n, id, title, lead, opts) {
+    return '<section class="q" id="' + id + '"><h2>Question ' + n + ' of 21: ' + title + '</h2><p>' + lead + '</p><div class="xos">' + opts + '</div></section>';
+  }
+  function frame(label, body) { return '<div><span class="cap">' + label + '</span>' + body + '</div>'; }
+  var TABS = '<div class="xdock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic">' + ic('home') + '</span><span>Overview</span></span><span class="tab is-on"><span class="tab-ic">' + ic('assistant') + '</span><span>Juno</span></span><span class="tab"><span class="tab-ic">' + ic('timeline') + '</span><span>Timeline</span></span><span class="tab"><span class="tab-ic">' + ic('chat') + '</span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  function area(card, cross) {
+    var c = card ? '<div class="row glass card tap" style="align-self:stretch;position:relative">' + ic('microphone') + '<span class="row-main"><span class="row-title">Record your voice</span><span class="row-sub">For shared devices.</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Record</span></span>' + (cross ? '<span class="glass-thick" aria-label="Put away" style="position:absolute;top:-12px;right:-6px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center">' + ic('x', 16) + '</span>' : '') + '</div>' : '';
+    return phone('<div class="xtb"><span class="t" style="padding:0">Juno</span></div><div class="xmid" style="justify-content:flex-start;gap:var(--s-3)">' + stage(150, 'idle') + c + '</div>', { bare: true, over: TABS });
+  }
+  function setupDots(now) {
+    var d = ''; for (var i = 0; i < 6; i++) d += '<i class="' + (i < now ? 'done' : i === now ? 'now' : '') + '"></i>';
+    return '<div class="setup-top"><span class="back btn btn-sm btn-quiet">' + ic('caret-left') + 'Back</span><div class="steps">' + d + '</div><span></span></div>';
+  }
+  function setupPane() {
+    return phone('<div class="setup" style="flex:1">' + setupDots(5) + '<div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym">' + ic('microphone') + '</span><div class="setup-title">Teach Juno your voice</div><div class="setup-lead">About 40 seconds. Read five sentences, then say “Hey Juno” five times. It stays on your home server.</div><span class="btn btn-primary btn-lg btn-block">Start</span><div class="setup-alt"><a class="link">Not now</a></div></div></div></div>', { bare: true, style: 'padding:0;gap:0' });
+  }
+  function setupReading() {
+    return phone(setupDots(5) + '<div style="flex:1;display:flex;flex-direction:column;gap:var(--s-3);padding:0 var(--s-4) var(--s-4)">' + rec({ steps: ['Sentences', 'Wake word'], now: 0, size: 120, caption: capt('Sentence 2 of 5', SENT, 's'), dots: dots(1, 5), bottom: '<div class="xacts">' + btn('Pause', 'btn-lg btn-block', 'pause') + '</div>' }) + '</div>', { bare: true, style: 'padding:0;gap:0' });
+  }
+  function yourVoice() {
+    return phone('<p class="t-label t-2" style="margin:0">Record your voice, so that your assistants can recognise you on shared devices.</p>' +
+      group('What it takes', '', setting('About 40 seconds', 'Five sentences, five wake words.', '', false) + setting('Stays on your home server', 'Goes nowhere else.', '', false)) +
+      '<span class="xfill"></span><span class="btn btn-primary btn-lg btn-block">Start</span>');
+  }
+  function q19() {
+    return section3(19, 'q19', 'Can the card be put away?', 'The card on the assistant’s screen asks the person to record their voice. The page “Your voice” in Settings stays in both.',
+      opt('A. With a cross', 'A person can close the card and it does not come back on that device.', '<div class="row-of">' + frame('The card has a cross', area(true, true)) + frame('Closed: it stays away on this device', area(false)) + '</div>', true) +
+      opt('B. It stays', 'The card stays until a voice is recorded.', '<div class="row-of">' + frame('The card has no cross', area(true, false)) + frame('Gone once a voice is recorded', area(false)) + '</div>', true));
+  }
+  function q20() {
+    return section3(20, 'q20', 'Start in the first set-up', 'The set-up step for the voice is the sixth and last dot, after the pane with the device’s name, room and microphone. Only for a personal device. The person taps Start.',
+      opt('A. Record in the set-up', 'Recording runs in the set-up itself, the dots on top stay, then the set-up is done and the app opens.', '<div class="row-of">' + frame('1. The set-up step', setupPane()) + frame('2. Recording, dots stay', setupReading()) + frame('3. The set-up is done, the app opens', area(false)) + '</div>', true) +
+      opt('B. Go to Your voice', 'The set-up is finished first, then the page “Your voice” opens and Start is there.', '<div class="row-of">' + frame('1. The set-up step', setupPane()) + frame('2. Set-up done: the page opens', yourVoice()) + '</div>', true));
+  }
+  function round3() {
+    return '<section class="q" id="round3"><h2>Round 3</h2><p>Two more questions, drawn in the phone app. Nothing here is decided.</p></section>';
+  }
+
+  document.getElementById('page').innerHTML = q1() + q2() + q3() + q4() + q5() + q6() + q7() + q8() + q9() + q10() + q11() + q12() + round3() + q19() + q20();
 </script>
 </body>
 </html>

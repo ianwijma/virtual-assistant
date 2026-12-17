@@ -2020,7 +2020,7 @@ Owns: `crates/protocol/src/enrolment.rs`, `apps/server/src/enrolment`.
 
 Needs: Voice wired in the server.
 
-Done when: A test client of a person with no voice is told that none is recorded, with the wake word phrases and sentences to record and how many recordings of each; after a submit it is told since when the voice is recorded and that nothing is left to record; after a wake word is added to an assistant it is told that only that wake word is to record; a submit of only that wake word's recordings is answered with `enrolment.done` and the voiceprint is made again from all the kept recordings; a submit that leaves the old voice in place fails while the new one is not saved; and a submit that is refused today is still refused.
+Done when: A test client of a person with no voice is told that none is recorded, with the wake word phrases and sentences to record and how many recordings of each; after a submit it is told since when the voice is recorded and that nothing is left to record; after a wake word is added to an assistant it is told that only that wake word is to record; a submit of only that wake word's recordings is answered with `enrolment.done` and the voiceprint is made again from all the kept recordings; a submit that is refused today is still refused; and after a refused submit the old voice is still recognised.
 
 Design: [speaker-identification](design/technical/voice/speaker-identification.md), [protocol](design/technical/server/protocol.md#enrolment), [voice-enrolment](design/visual/voice-enrolment.md).
 

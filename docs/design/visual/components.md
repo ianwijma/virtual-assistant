@@ -126,7 +126,9 @@ drawn in
   own that says what will happen, with a field in which the person types
   the name of the action, such as Reset, before the danger button works,
   and Keep to go back. There is no sheet.** It then acts at once and does
-  not go through the Save bar.
+  not go through the Save bar. The one exception is
+  [deleting a recorded voice](voice-enrolment.md#a-voice-that-is-recorded),
+  which asks one question in a sheet, without a typed word.
 - **At rest, dangerous actions are quiet rows with their titles in the
   danger colour,** under the heading "Dangerous actions" with the
   sentence "These cannot be undone." A touch on a row makes it grow in

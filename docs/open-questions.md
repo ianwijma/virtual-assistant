@@ -70,16 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-Numbered on from the end of the list:
-
-40. Reading: you chose a list of weak recordings at the end, drawn with a
-    Redo for each, and then said there is no redo. Read as: the list only
-    names the weak recordings, and the person sends them anyway or starts
-    everything again. [visual voice enrolment]
-41. Reading: you chose that the last assistant's figure stays while the
-    sentences are read, and also that the sentences come first. Read as:
-    the figure is the assistant whose wake word comes next.
-    [visual voice enrolment]
+None at the moment.
 
 ## 1. Now
 

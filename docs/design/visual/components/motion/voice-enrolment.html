@@ -1,0 +1,494 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The recording step in motion</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<style>
+/*
+  The recording step of voice enrolment in the phone app, as one run: sentence 5 of 5, the five wake words
+  (a cut from 2 of 5 to 5 of 5), "Saving your voice" and "Juno knows your voice now". The screens are 5, 6, 11 and 12 of
+  ../screens/voice-enrolment.html; the parts are its parts. Nothing is pressed from the first second to the last.
+  The film is a function of time: seek(ms) sets every part from the clock, so a recorder can render it frame by frame.
+  Played in a browser it loops by itself. ?slow plays it at one third of the speed (every time and duration times 3),
+  ?reduced with reduced motion (the tokens are read from the page, so they become at most 100 ms and the spring a straight line),
+  ?once stops after one run and sets window.filmDone, ?capture does not play: the recorder calls seek(ms) itself.
+  Every duration and easing is a motion token (t-fast, t-base, t-slow, --ease, --spring); where a time is a pause of the run
+  (how long speech lasts, the silence) it is written in the cue table and is not a token.
+  The figure is the real one: butterfly.zip of figures/butterfly (butterfly.vrm with its clips idle, listen, think and nod),
+  drawn with three.js and three-vrm as packages/figure-view draws it (same camera, same lights). The clips are sampled as
+  crates/figure/src/runtime.rs does: the state's clip crossfades over 0.42 s (t-slow) with a smoothstep, the old one keeps
+  playing; the nod is a gesture over the head, in over t-base and out over t-base. three and three-vrm are read from the
+  root node_modules (bun install); the zip from figures/butterfly/package.
+*/
+html, body { margin: 0; }
+body { background: var(--bg); }
+.film { width: 360px; height: 800px; box-sizing: border-box; padding: 14px 30px 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.head { font: 600 13px/20px var(--font-sans); letter-spacing: -.005em; white-space: nowrap; margin-inline: -16px; }
+.badge-slow, .badge-red { display: none; font: var(--type-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.slow-on .badge-slow { display: inline; color: var(--accent); }
+.reduced-motion .badge-red { display: inline; color: var(--warning); }
+.under { display: flex; flex-direction: column; gap: 3px; margin-inline: -16px; }
+.step { font: var(--type-body-strong); font-size: 13px; line-height: 18px; min-height: 36px; }
+.tok { font: var(--type-mono); color: var(--text-2); font-size: 11px; line-height: 15px; min-height: 15px; }
+.nopress { font: var(--type-label); font-size: 12px; line-height: 16px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.nopress b { color: var(--success); font-weight: 600; }
+.badges { min-height: 14px; }
+
+/* The phone: the frame of ../screens/voice-enrolment.html, 300 by 650, with its narrow tokens. */
+.frame.pm { width: 300px; height: 650px; border-radius: 32px; position: relative; overflow: hidden; flex: none;
+  border: 1px solid var(--line); display: flex; flex-direction: column;
+  --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 38px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
+  --type-body: 400 13px/18px var(--font-sans); --type-body-strong: 600 13px/18px var(--font-sans);
+  --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans);
+  --type-title: 600 19px/24px var(--font-sans); --type-display: 600 22px/28px var(--font-sans);
+  --type-caption: 500 9px/12px var(--font-sans);
+  --top-inset: var(--s-3); }
+.frame.pm .top-bar { --top-title-w: 46cqw; }
+.frame.pm .top-title { text-align: center; }
+.frame.pm .top-dock { top: 30px; }
+.sb { display: flex; justify-content: space-between; padding: 12px 22px 2px; font: var(--type-label); font-size: 12px; font-weight: 600; flex: none; }
+.pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); padding-bottom: var(--s-3); display: flex; flex-direction: column; position: relative; }
+.vr-scene { position: relative; flex: 1; min-height: 0; }
+.vr-scene > * { position: absolute; }
+.vr-scene .btn { transition: none; }
+
+/* The page-only parts of the recording step, as on the screens page. */
+.vr-strip { left: 0; right: 0; top: 0; display: flex; gap: var(--s-2); align-items: center; justify-content: center; font: var(--type-caption); font-size: 10px; letter-spacing: .03em; color: var(--text-2); }
+.vr-strip span { display: inline-flex; align-items: center; white-space: nowrap; }
+.vr-strip .vr-tick { overflow: hidden; display: inline-block; width: 0; height: 11px; }
+.vr-strip .vr-tick svg { width: 11px; height: 11px; display: block; }
+.vr-strip i { width: 12px; height: 1px; background: var(--line); display: block; flex: none; }
+.vr-strip .n { font-weight: 700; }
+.vr-fig { left: 50%; top: 0; width: 190px; height: 182px; margin-left: -95px; display: grid; place-items: center; transform-origin: 50% 50%; }
+.vr-fig .halo { position: absolute; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; left: 50%; top: 50%; }
+.vr-fig .halo.h2 { opacity: .22; width: 184px; height: 184px; margin: -92px 0 0 -92px; }
+.vr-fig .halo.h1 { width: 166px; height: 166px; margin: -83px 0 0 -83px; }
+.vr-fig canvas { position: relative; width: 190px; height: 182px; display: block; }
+.vr-slot { left: 0; right: 0; display: flex; align-items: center; justify-content: center; }
+.vr-cap { position: relative; max-width: 100%; box-sizing: border-box; border-radius: var(--r-lg); background: var(--glass-solid); border: 1px solid var(--line); box-shadow: var(--shadow-1); text-align: center; overflow: hidden; }
+.vr-cap .lay { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); padding: 0 var(--s-3); box-sizing: border-box; }
+.vr-cap .lab { font: var(--type-caption); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 2px; }
+.vr-cap .big { font: 700 22px/27px var(--font-sans); letter-spacing: -.01em; }
+.vr-cap .big.s { font: 600 17px/22px var(--font-sans); letter-spacing: -.005em; }
+.vr-cap .sub { font: var(--type-label); color: var(--text-2); display: block; margin-top: 4px; }
+.vr-meter { left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 2px; height: 26px; }
+.vr-meter i { display: block; width: 3px; border-radius: 3px; background: var(--accent); }
+.vr-dots { left: 0; right: 0; display: flex; gap: var(--s-3); justify-content: center; align-items: center; height: 24px; }
+.vr-dots i { display: block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--text-3); box-sizing: content-box; }
+.vr-acts { left: 0; right: 0; bottom: 0; }
+.vr-title { font: var(--type-title); margin: 0; letter-spacing: -.01em; text-align: center; }
+.vr-text { font: var(--type-body); color: var(--text-2); margin: 0; text-align: center; }
+.vr-msg { left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); }
+</style></head>
+<body class="va light"><div class="film" id="film">
+<div class="head">Question 21 of 21: The recording step in motion</div>
+<div class="frame pm backdrop accent-tide" id="phone"></div>
+<div class="under"><div class="step" id="step">&nbsp;</div><div class="tok" id="tok">&nbsp;</div><div class="nopress"><b>&#10003;</b> No finger on the screen. Pause is never pressed.</div><div class="badges"><span class="badge-slow">One third speed</span><span class="badge-red">Reduced motion</span></div></div>
+</div>
+<script src="../lib/icons.js"></script>
+<script>
+window.ICONS.pause = '<path d="M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z"/>';
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "../../../../../node_modules/three/build/three.module.js",
+  "three/addons/": "../../../../../node_modules/three/examples/jsm/",
+  "@pixiv/three-vrm": "../../../../../node_modules/@pixiv/three-vrm/lib/three-vrm.module.js",
+  "@pixiv/three-vrm-animation": "../../../../../node_modules/@pixiv/three-vrm-animation/lib/three-vrm-animation.module.js"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { unzipSync } from 'three/addons/libs/fflate.module.js';
+import { VRMLoaderPlugin } from '@pixiv/three-vrm';
+import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+
+var q = location.search, SLOW = /slow/.test(q) ? 3 : 1, RED = /reduced/.test(q), CAPTURE = /capture/.test(q), ONCE = /once/.test(q);
+if (RED) document.documentElement.classList.add('reduced-motion');
+var film = document.getElementById('film'); if (SLOW > 1) film.classList.add('slow-on');
+function ic(n, c) { return '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
+function $(s, r) { return (r || document).querySelector(s); }
+
+/* ---------- the motion tokens, as the page has them ---------- */
+var T = {};
+function readTokens() {
+  var cs = getComputedStyle(film);
+  T.fast = parseFloat(cs.getPropertyValue('--t-fast')); T.base = parseFloat(cs.getPropertyValue('--t-base')); T.slow = parseFloat(cs.getPropertyValue('--t-slow'));
+  T.ease = bezier(cs.getPropertyValue('--ease')); T.spring = bezier(cs.getPropertyValue('--spring'));
+}
+function bezier(str) {
+  var m = str.match(/cubic-bezier\(([^)]+)\)/); if (!m) return function (t) { return t; };
+  var p = m[1].split(',').map(parseFloat), x1 = p[0], y1 = p[1], x2 = p[2], y2 = p[3];
+  function cx(t) { return 3 * x1 * t * (1 - t) * (1 - t) + 3 * x2 * t * t * (1 - t) + t * t * t; }
+  function cy(t) { return 3 * y1 * t * (1 - t) * (1 - t) + 3 * y2 * t * t * (1 - t) + t * t * t; }
+  return function (x) { if (x <= 0) return 0; if (x >= 1) return 1; var lo = 0, hi = 1, t = x; for (var i = 0; i < 28; i++) { t = (lo + hi) / 2; if (cx(t) < x) lo = t; else hi = t; } return cy(t); };
+}
+var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+var lerp = function (a, b, p) { return a + (b - a) * p; };
+var raw = function (t, at, dur) { return dur <= 0 ? (t >= at ? 1 : 0) : clamp((t - at) / dur, 0, 1); };
+var smooth = function (x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };   /* the figure core's own ease */
+
+/* ---------- the run: the cue table, in ms at normal speed ---------- */
+var C = {
+  lean: 300,                          /* idle to listening, t-slow */
+  speak1: [450, 2650],                /* sentence 5 of 5 is read */
+  fill1: 3300,                        /* a short silence has passed: the dot fills, Juno nods */
+  strip: 3750, card: 3900, reset: 4000,
+  wake: [[4700, 5500, 5950], [6750, 7550, 8000], [9650, 10450, 10900]],   /* said from, to; the dot fills */
+  label2: 6350, active2: 6200, active3: 8250,
+  cut: 8750,
+  save: 12100, done: 13800, end: 15800
+};
+var TOTAL = C.end;
+var SPEECH = [C.speak1].concat(C.wake.map(function (w) { return [w[0], w[1]]; }));
+var NODS = [C.fill1, C.wake[0][2], C.wake[1][2], C.wake[2][2]];
+
+/* ---------- the phone ---------- */
+var HH = [10, 18, 30, 44, 36, 22, 40, 52, 34, 20, 28, 46, 38, 24, 14, 32, 48, 40, 26, 18, 34, 44, 30, 16, 12, 24];
+var meterBars = '', dotEls = '';
+for (var i = 0; i < 26; i++) meterBars += '<i></i>';
+for (var d = 0; d < 5; d++) dotEls += '<i></i>';
+$('#phone').innerHTML =
+  '<div class="sb"><span>9:41</span><span>●●●</span></div>' +
+  '<div class="pb top-room"><div class="vr-scene" id="scene">' +
+    '<div class="vr-strip" id="strip"><span id="s1"><span class="vr-tick" id="tick">' + ic('check') + '</span><span class="n">1</span>&nbsp;Sentences</span><i></i><span id="s2"><span class="n">2</span>&nbsp;Wake word</span></div>' +
+    '<div class="vr-fig" id="fig"><span class="halo h2"></span><span class="halo h1"></span><canvas id="cv"></canvas></div>' +
+    '<div class="vr-slot" id="slot"><div class="vr-cap" id="cap">' +
+      '<div class="lay" id="lay1"><span class="lab">Sentence 5 of 5</span><div class="big s">Rice is often served in round bowls.</div><span class="sub">Read it in English, as it is written.</span></div>' +
+      '<div class="lay" id="lay2"><span class="lab" id="lab2">Wake word · 1 of 5</span><div class="big">“Hey Juno”</div></div>' +
+    '</div></div>' +
+    '<div class="vr-meter" id="meter">' + meterBars + '</div>' +
+    '<div class="vr-dots" id="dots">' + dotEls + '</div>' +
+    '<div class="vr-msg" id="saving"><h3 class="vr-title">Saving your voice</h3><p class="vr-text">Juno is learning it. This takes a few seconds.</p><span class="loader" id="loader" style="width:22px;height:22px;animation:none"></span></div>' +
+    '<div class="vr-msg" id="donemsg"><h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you.</p></div>' +
+    '<div class="vr-acts" id="pause"><span class="btn btn-lg btn-block">' + ic('pause') + 'Pause</span></div>' +
+    '<div class="vr-acts" id="donebtn"><span class="btn btn-primary btn-lg btn-block">Done</span></div>' +
+  '</div></div>' +
+  '<div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back">' + ic('back') + '<span>Voice</span></span></span><span class="top-title">Your voice</span><span class="top-end"></span></div></div>';
+
+var E = {};
+['scene', 'strip', 's1', 's2', 'tick', 'fig', 'slot', 'cap', 'lay1', 'lay2', 'lab2', 'meter', 'dots', 'saving', 'donemsg', 'loader', 'pause', 'donebtn', 'step', 'tok'].forEach(function (k) { E[k] = document.getElementById(k); });
+var bars = [].slice.call(E.meter.children), dts = [].slice.call(E.dots.children);
+
+/* Places inside the scene, filled in once it has its size. Nothing around the card moves when it changes size:
+   the room for its largest state is kept. */
+var G = {};
+function layout() {
+  var h = E.scene.clientHeight;
+  G.h = h;
+  G.figA = 18; G.figB = 70; G.figC = 90;      /* top of the figure box in layouts A (recording), B (saving), C (done) */
+  G.slotTop = 220; G.slotH = 104;
+  E.strip.style.top = '0px';
+  E.slot.style.top = G.slotTop + 'px'; E.slot.style.height = G.slotH + 'px';
+  E.meter.style.top = (G.slotTop + G.slotH + 22) + 'px';
+  E.dots.style.top = (G.slotTop + G.slotH + 22 + 26 + 18) + 'px';
+  E.saving.style.top = '284px'; E.donemsg.style.top = '326px';
+  G.wA = E.scene.clientWidth; G.hA = 104; G.wB = 196; G.hB = 66;
+}
+
+/* ---------- the parts, set from the clock ---------- */
+var mix = function (a, aw, b) { return 'color-mix(in srgb, ' + a + ' ' + (aw * 100).toFixed(1) + '%, ' + b + ')'; };
+function level(t) {
+  var v = 0;
+  SPEECH.forEach(function (s) {
+    var a = smooth((t - s[0]) / 140) * (1 - smooth((t - s[1]) / 200));
+    if (a > 0) v = Math.max(v, a * (.55 + .45 * Math.abs(Math.sin(t * .0113) * Math.sin(t * .0041 + 1.3) + .15)));
+  });
+  return clamp(v, 0, 1);
+}
+function setMeter(t) {
+  var l = level(t), idle = l < .03;
+  bars.forEach(function (b, i) {
+    var wob = .5 + .5 * Math.pow(Math.sin(t * .019 * (1 + (i % 5) * .23) + i * 1.7), 2);
+    var h = idle ? 3 : Math.max(3, Math.round(HH[i] / 54 * 24 * l * (.45 + .55 * wob)));
+    b.style.height = h + 'px';
+    b.style.background = mix('var(--accent)', smooth(l / .12), 'var(--text-3)');
+  });
+}
+
+/* Dot states: 0 to come, 1 now, 2 done. Each dot has a list of [time, state, instant?]. */
+function dotPlan() {
+  var P = [[], [], [], [], []];
+  for (var i = 0; i < 4; i++) P[i].push([-1, 2]);
+  P[4].push([-1, 1]); P[4].push([C.fill1, 2]);
+  var a = C.reset;
+  for (var i2 = 0; i2 < 5; i2++) P[i2].push([a, 0]);
+  P[0].push([a + T.fast, 1]);
+  var w = C.wake;
+  P[0].push([w[0][2], 2]); P[1].push([C.active2, 1]); P[1].push([w[1][2], 2]); P[2].push([C.active3, 1]);
+  for (var i3 = 0; i3 < 4; i3++) P[i3].push([C.cut + T.fast, 2, 1]);
+  P[2].push([C.cut + T.fast, 2, 1]);
+  P[4].push([C.cut + T.fast, 1, 1]);
+  P[4].push([w[2][2], 2]);
+  return P;
+}
+var DOTV = [[0, 0, 0, 0], [.0, 1, 1, 1], [1, 0, 1, 0]];   /* fill, soft, border, halo */
+function setDots(t, plan) {
+  plan.forEach(function (ev, i) {
+    var cur = ev[0], prev = ev[0], at = -1e9, inst = 1, pop = 0;
+    for (var k = 0; k < ev.length; k++) { if (t >= ev[k][0]) { prev = cur; cur = ev[k]; at = ev[k][0]; inst = !!ev[k][2]; } }
+    var st = cur[1], pst = prev === cur ? st : prev[1];
+    var dur = inst ? 0 : (st === 2 ? T.base : T.fast), r = raw(t, at, dur), p = st === 2 ? T.spring(r) : T.ease(r);
+    var v = DOTV[st].map(function (x, j) { return lerp(DOTV[pst][j], x, p); });
+    var d = dts[i];
+    d.style.background = mix('var(--accent)', clamp(v[0], 0, 1), mix('var(--accent-soft)', clamp(v[1], 0, 1), 'transparent'));
+    d.style.borderColor = mix('var(--accent)', clamp(v[2], 0, 1), 'var(--text-3)');
+    d.style.boxShadow = '0 0 0 ' + (4 * clamp(v[3], 0, 1)).toFixed(2) + 'px color-mix(in srgb, var(--accent-soft) ' + (clamp(v[3], 0, 1) * 100).toFixed(1) + '%, transparent)';
+    /* a dot that arrives or fills pops a little, as the badge does (spring, t-base) */
+    var pr = st === 2 && pst !== 2 && !inst ? r : 0;
+    d.style.transform = 'scale(' + (1 + .32 * Math.sin(Math.PI * pr) * (1 - pr * .3)).toFixed(3) + ')';
+  });
+}
+
+function setStrip(t) {
+  var rf = raw(t, C.strip, T.fast), pf = T.ease(rf), rt = raw(t, C.strip, T.base);
+  E.s1.style.color = mix('var(--success)', pf, 'var(--accent)');
+  E.s2.style.color = mix('var(--accent)', pf, 'var(--text-2)');
+  E.tick.style.width = (11 * T.ease(rt)) + 'px'; E.tick.style.marginRight = (4 * T.ease(rt)) + 'px';
+  E.tick.style.opacity = T.ease(rt); E.tick.style.transform = 'scale(' + (.6 + .4 * T.spring(rt)).toFixed(3) + ')';
+}
+function setCard(t) {
+  var o1 = 1 - T.ease(raw(t, C.card, T.fast)), o2 = T.ease(raw(t, C.card + T.fast, T.base));
+  E.lay1.style.opacity = o1; E.lay2.style.opacity = o2;
+  E.lay1.style.visibility = o1 <= 0 ? 'hidden' : 'visible'; E.lay2.style.visibility = o2 <= 0 ? 'hidden' : 'visible';
+  var p = T.ease(raw(t, C.card, T.base));
+  E.cap.style.width = lerp(G.wA, G.wB, p) + 'px'; E.cap.style.height = lerp(G.hA, G.hB, p) + 'px';
+  /* the label of the wake word: 1 of 5 to 2 of 5, then (after the cut) 5 of 5, each as a short dip of the words */
+  var txt = 'Wake word · 1 of 5', o = 1, r = t - C.label2;
+  if (r >= 0) {
+    txt = r < T.fast ? 'Wake word · 1 of 5' : 'Wake word · 2 of 5';
+    o = r < T.fast ? 1 - T.ease(r / T.fast) : T.ease(clamp((r - T.fast) / T.base, 0, 1));
+  }
+  if (t >= C.cut + T.fast) { txt = 'Wake word · 5 of 5'; o = 1; }   /* under the dip of the cut */
+  E.lab2.textContent = txt; E.lab2.style.opacity = o;
+}
+function setScenes(t) {
+  /* the cut: the run jumps from 2 of 5 to 5 of 5; the screen dips for t-fast and comes back over t-base */
+  var dip = t < C.cut ? 0 : t < C.cut + T.fast ? T.ease((t - C.cut) / T.fast) : 1 - T.ease(clamp((t - C.cut - T.fast) / T.base, 0, 1));
+  var dipped = 1 - .85 * dip;
+  var out = T.ease(raw(t, C.save, T.fast)), toSave = T.ease(raw(t, C.save, T.slow));
+  var rec = (1 - out) * dipped;
+  ['strip', 'slot', 'meter', 'dots', 'pause'].forEach(function (k) { E[k].style.opacity = rec; });
+  /* the figure moves to its new place as the rest changes: the saving layout, then the done layout */
+  var toDone = T.ease(raw(t, C.done, T.slow));
+  var top = lerp(lerp(G.figA, G.figB, toSave), G.figC, toDone), sc = lerp(lerp(1, 1.06, toSave), 1.22, toDone);
+  E.fig.style.top = top + 'px'; E.fig.style.transform = 'scale(' + sc.toFixed(4) + ')';
+  E.fig.style.opacity = 1 - .85 * dip;
+  /* saving: the words come in over t-base, go over t-fast; the spinner turns */
+  var sIn = T.ease(raw(t, C.save + T.fast, T.base)), sOut = T.ease(raw(t, C.done - T.fast, T.fast));
+  E.saving.style.opacity = sIn * (1 - sOut); E.saving.style.visibility = (sIn * (1 - sOut)) > 0 ? 'visible' : 'hidden';
+  E.loader.style.transform = 'rotate(' + (((t * 360 / 800) % 360)).toFixed(1) + 'deg)';
+  var dIn = T.ease(raw(t, C.done + T.fast, T.base));
+  E.donemsg.style.opacity = dIn; E.donemsg.style.visibility = dIn > 0 ? 'visible' : 'hidden';
+  var bIn = raw(t, C.done + T.fast * 2, T.base), bs = T.spring(bIn);
+  E.donebtn.style.opacity = clamp(bs, 0, 1); E.donebtn.style.visibility = bIn > 0 ? 'visible' : 'hidden';
+  E.donebtn.style.transform = 'scale(' + (.9 + .1 * bs).toFixed(4) + ')';
+  E.pause.style.visibility = rec <= 0 ? 'hidden' : 'visible';
+}
+
+/* The words under the phone: what happens, and the tokens at work. */
+var CAPS = [
+  [0, 'Sentence 5 of 5. Juno listens and leans in.', 'state: t-slow · level follows the voice'],
+  [C.speak1[1], 'A short silence: the recording ends by itself.', ''],
+  [C.fill1, 'The dot fills and Juno nods.', 'dot: t-base · spring  ·  nod: t-base'],
+  [C.strip, 'Nothing is pressed. The next one starts itself.', 'strip: t-fast  ·  card: t-fast out, t-base in'],
+  [C.wake[0][0], 'Wake word 1 of 5, said aloud.', 'the dots start again at five'],
+  [C.wake[0][2], 'Dot fills, Juno nods, the next one starts.', 'dot: t-base · spring'],
+  [C.wake[1][0], 'Wake word 2 of 5, said aloud.', ''],
+  [C.cut - 150, 'Cut: recordings 3 and 4 go the same way.', ''],
+  [C.wake[2][0], 'Wake word 5 of 5, said aloud.', ''],
+  [C.wake[2][2], 'The last dot fills and Juno nods.', 'dot: t-base · spring'],
+  [C.save - 100, 'All recordings are sent together.', 'figure moves: t-slow · ease  ·  state: t-slow'],
+  [C.done, 'Juno knows your voice now.', 'words: t-base  ·  Done: t-base · spring']
+];
+function setCaption(t) {
+  var c = CAPS[0]; CAPS.forEach(function (x) { if (t >= x[0]) c = x; });
+  if (E.step.textContent !== c[1]) { E.step.textContent = c[1]; E.tok.textContent = c[2] || ' '; }
+}
+
+/* ---------- the figure: the real clips ---------- */
+var fig = { ready: false };
+var renderer, scene3, camera, vrm, wings, clips = {}, rest = new Map();
+var STATES = [[0, 'idle'], [C.lean, 'listen'], [C.save, 'think'], [C.done, 'idle']];
+var BLINKS = [1900, 6200, 9300, 13000];
+
+function keyOf(obj, prop) { return obj.uuid + '|' + prop; }
+/* Everything a clip keys, as a list of {obj, prop, interpolant, size}. */
+function prepClip(clip, only) {
+  var list = [];
+  clip.tracks.forEach(function (tr) {
+    var b = THREE.PropertyBinding.parseTrackName(tr.name);
+    var obj = THREE.PropertyBinding.findNode(vrm.scene, b.nodeName);
+    if (!obj) return;
+    if (only && !only.test(b.nodeName)) return;
+    var prop = b.propertyName;
+    if (!(prop in obj)) return;
+    var ip = tr.createInterpolant(), size = tr.getValueSize();
+    list.push({ obj: obj, prop: prop, ip: ip, size: size, key: keyOf(obj, prop) });
+  });
+  return { list: list, duration: clip.duration };
+}
+function restOf(item) {
+  var k = item.key;
+  if (!rest.has(k)) {
+    var v = item.prop === 'quaternion' ? item.obj.quaternion.toArray() : item.prop === 'position' ? item.obj.position.toArray() : [item.obj[item.prop]];
+    rest.set(k, v);
+  }
+  return rest.get(k);
+}
+/* The pose of a clip at a time, as a map key to {item, v}. */
+function sample(pc, time, loops) {
+  var out = new Map(), dur = pc.duration, tm = dur > 0 ? (loops ? time % dur : Math.min(time, dur)) : 0;
+  pc.list.forEach(function (it) { out.set(it.key, { it: it, v: Array.prototype.slice.call(it.ip.evaluate(tm)) }); });
+  return out;
+}
+function blend(a, b, w) {
+  var out = new Map(), keys = new Set([].concat(Array.from(a.keys()), Array.from(b.keys())));
+  keys.forEach(function (k) {
+    var ea = a.get(k), eb = b.get(k), it = (ea || eb).it, r = restOf(it);
+    var va = ea ? ea.v : r, vb = eb ? eb.v : r, v;
+    if (it.prop === 'quaternion') { v = [0, 0, 0, 0]; THREE.Quaternion.slerpFlat(v, 0, va, 0, vb, 0, w); }
+    else v = va.map(function (x, i) { return x + (vb[i] - x) * w; });
+    out.set(k, { it: it, v: v });
+  });
+  return out;
+}
+function statePose(t) {
+  var si = 0; STATES.forEach(function (s, i) { if (t >= s[0]) si = i; });
+  var st = STATES[si], clip = clips[st[1]], el = (t - st[0]) / 1000;
+  var cur = sample(clip, el, st[1] === 'idle' || st[1] === 'think');
+  if (si === 0) return cur;
+  var pv = STATES[si - 1], pclip = clips[pv[1]];
+  var amount = smooth(el / (T.slow / 1000));
+  if (amount >= 1) return cur;
+  var old = sample(pclip, (t - pv[0]) / 1000, pv[1] === 'idle' || pv[1] === 'think');
+  return blend(old, cur, amount);
+}
+/* The part values of each clip (figure.toml [clips]): how far the wings are open. They fade with the state, over t-slow. */
+var WINGS = { idle: .72, listen: .8, think: .67 };
+function wingsOpen(t) {
+  var si = 0; STATES.forEach(function (s, i) { if (t >= s[0]) si = i; });
+  var cur = WINGS[STATES[si][1]];
+  if (si === 0) return cur;
+  return lerp(WINGS[STATES[si - 1][1]], cur, smooth((t - STATES[si][0]) / T.slow));
+}
+function nodWeight(t) {
+  var best = 0;
+  NODS.forEach(function (n) {
+    var el = t - n, len = clips.nodLen;
+    if (el < 0 || el > len) return;
+    var w = Math.min(smooth(el / T.base), smooth((len - el) / T.base));
+    best = Math.max(best, w);
+  });
+  return best;
+}
+function nodPose(t) {
+  var best = null, bw = 0;
+  NODS.forEach(function (n) { var el = t - n; if (el >= 0 && el <= clips.nodLen) { best = (t - n) / 1000; } });
+  return best;
+}
+function applyFigure(t, dt) {
+  var pose = statePose(t), nt = nodPose(t);
+  if (nt !== null) {
+    var w = nodWeight(t), g = sample(clips.nod, nt, false);
+    var over = new Map(pose); g.forEach(function (e, k) { over.set(k, e); });
+    var head = blend(pose, over, w);
+    pose = head;
+  }
+  pose.forEach(function (e) {
+    var o = e.it.obj;
+    if (e.it.prop === 'quaternion') o.quaternion.fromArray(e.v);
+    else if (e.it.prop === 'position') o.position.fromArray(e.v);
+    else o[e.it.prop] = e.v[0];
+  });
+  var wo = wingsOpen(t), ang = (66 + (-27 - 66) * wo) * Math.PI / 180;
+  wings.forEach(function (w) { w.obj.quaternion.copy(w.rest).multiply(new THREE.Quaternion().setFromAxisAngle(w.axis, ang)); });
+  var bl = 0; BLINKS.forEach(function (b) { var r = (t - b) / 180; if (r >= 0 && r <= 1) bl = Math.max(bl, Math.sin(Math.PI * r)); });
+  if (vrm.expressionManager) vrm.expressionManager.setValue('blink', bl);   /* the four clips key no blink */
+  vrm.update(dt);
+  renderer.render(scene3, camera);
+}
+
+async function loadFigure() {
+  readTokens();
+  var zip = unzipSync(new Uint8Array(await (await fetch('../../../../../figures/butterfly/package/butterfly.zip')).arrayBuffer()));
+  var buf = function (u8) { return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength); };
+  var loader = new GLTFLoader();
+  loader.register(function (p) { return new VRMLoaderPlugin(p); });
+  var gltf = await loader.parseAsync(buf(zip['butterfly.vrm']), '');
+  vrm = gltf.userData.vrm;
+  vrm.scene.traverse(function (n) { n.frustumCulled = false; });
+  var aload = new GLTFLoader(); aload.register(function (p) { return new VRMAnimationLoaderPlugin(p); });
+  async function vrma(name) { var g = await aload.parseAsync(buf(zip['clips/' + name + '.vrma']), ''); return createVRMAnimationClip(g.userData.vrmAnimations[0], vrm); }
+  /* the wings are turned by the figure's "wings-open" driver (figure.toml), as crates/figure/src/drivers.rs does:
+     the bone's rest rotation turned about its z axis (the right side mirrored) by an angle between 66 and -27 degrees */
+  var named = {};
+  gltf.parser.associations.forEach(function (assoc, obj) {
+    var idx = assoc && assoc.nodes, def = idx === undefined ? null : gltf.parser.json.nodes[idx];
+    if (def && def.name && obj.isObject3D) named[def.name] = obj;
+  });
+  /* the first choice of every option, as the runtime takes it (figure.toml [[option]], runtime.rs): "pattern" is "own",
+     which shows wings-round; the optional meshes it does not show (wings-tailed) are hidden. The butterfly has no other
+     optional part (no antenna or lower-wing variants) and "own" holds no expression. */
+  ['wings-round', 'wings-tailed'].forEach(function (n) { if (n !== 'wings-round') named[n].visible = false; });
+  wings = ['wing-fore.L.1', 'wing-fore.R.1', 'wing-hind.L.1', 'wing-hind.R.1'].map(function (n) {
+    return { obj: named[n], rest: named[n].quaternion.clone(), axis: new THREE.Vector3(0, 0, /\.R\./.test(n) ? -1 : 1) };
+  });
+  vrm.update(0);
+  for (var name of ['idle', 'listen', 'think']) {
+    var pc = prepClip(await vrma(name));
+    pc.list.forEach(restOf);
+    clips[name] = pc;
+  }
+  var nodClip = await vrma('nod');
+  clips.nod = prepClip(nodClip, /head|neck/i); clips.nodLen = nodClip.duration * 1000;
+
+  renderer = new THREE.WebGLRenderer({ canvas: $('#cv'), alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setPixelRatio(Math.min((window.devicePixelRatio || 1) * 1.25, 3));
+  renderer.setSize(190, 182, false);
+  scene3 = new THREE.Scene();
+  var fill = new THREE.HemisphereLight(0xffffff, 0xd9dde6, 2.4), key = new THREE.DirectionalLight(0xffffff, 1.7);
+  key.position.set(.6, 1.6, 2.2); scene3.add(fill, key, vrm.scene);
+  camera = new THREE.PerspectiveCamera(28, 190 / 182, .01, 100);
+  /* the frame: as packages/figure-view frames it, around every pose the run uses, so that no wing is cut off */
+  var box = new THREE.Box3();
+  [0, C.lean + 600, C.save + 700, C.wake[0][2] + 500].forEach(function (tt) {
+    applyFigure(tt, 0); vrm.scene.updateMatrixWorld(true); box.union(new THREE.Box3().setFromObject(vrm.scene, true));
+  });
+  var size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  var tan = Math.tan(14 * Math.PI / 180), aspect = 190 / 182;
+  var dist = Math.max(size.y / 2 / tan, size.x / 2 / (tan * aspect)) * 1.12 + size.z / 2;
+  camera.near = Math.max(.01, dist - size.z * 2); camera.far = dist + size.z * 4;
+  camera.position.set(center.x, center.y + size.y * .02, center.z + dist); camera.lookAt(center); camera.updateProjectionMatrix();
+  fig.ready = true;
+}
+
+/* ---------- time ---------- */
+var plan, lastT = null;
+function seek(t) {
+  readTokens();
+  if (!plan) { layout(); plan = dotPlan(); }
+  setMeter(t); setDots(t, plan); setStrip(t); setCard(t); setScenes(t); setCaption(t);
+  if (fig.ready) {
+    var dt = lastT === null || t < lastT ? 0 : Math.min((t - lastT) / 1000, .1);
+    /* the springs run in the time of the film, so a slow film is not a jittery one */
+    applyFigure(t, dt); lastT = t;
+  }
+}
+window.seek = seek;
+window.resetFilm = function () { lastT = null; plan = null; };
+window.filmTotal = TOTAL;
+
+(async function () {
+  try { await loadFigure(); } catch (e) { document.title = 'figure failed: ' + e.message; window.figureError = String(e && e.stack || e); }
+  window.filmReady = true;
+  seek(0);
+  if (CAPTURE) return;
+  var t0 = performance.now();
+  (function tick(now) {
+    var t = (now - t0) / SLOW;
+    if (t > TOTAL + 900) { if (ONCE) { window.filmDone = true; return; } t0 = now; lastT = null; plan = null; t = 0; }
+    seek(Math.min(t, TOTAL)); requestAnimationFrame(tick);
+  })(t0);
+})();
+</script>
+</body></html>

@@ -50,6 +50,11 @@ first-run setup of the server does, in the density of that device. See
 5. **The last pane:** the device's name, its room and, except on the
    desktop, the microphone.
 
+On a person's own phone or computer one more pane follows, in which they
+record their voice or choose "Not now". It is left out when the server
+already has their voice. See
+[voice enrolment](../../visual/voice-enrolment.md#where-it-is).
+
 - **A pairing code is six digits,** lasts 10 minutes, and five wrong
   tries cancel it. An invite code uses the same six boxes.
 - **A code is shown only while it can still be claimed.** A sign-in code

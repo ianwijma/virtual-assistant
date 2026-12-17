@@ -65,7 +65,9 @@ Status: agreed.
 - **The first-run setup has six dots, one per pane:** the welcome, the
   mail account, the first admin's code, the household, the AI provider
   and speech. The AI provider and speech each have their own pane. A new
-  device's setup keeps its five.
+  device's setup keeps its five, with a sixth for
+  [recording a voice](voice-enrolment.md#where-it-is) on a person's own
+  phone or computer.
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code. It is built from the set-up's own email
   and code card, without the step dots. Every member can sign in to the
