@@ -466,7 +466,7 @@ phone_screens() {
   present_clause "02 notification row on Overview" "Heem phone proof*" notbar failed
 
   say "03-timeline-timer: a timer from the second device shows on Timeline"
-  bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" | tee "$EVIDENCE/second-device-timer.txt" || true
+  bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" 3600000 | tee "$EVIDENCE/second-device-timer.txt" || true
   if tap_text Timeline bar; then
     sleep 4
     shot 03-timeline-timer
@@ -594,7 +594,10 @@ phone_screens() {
 
   say "10-opens-on: choose Timeline, restart, the app opens on Timeline"
   ensure_app
-  if open_all_sheet && tap_tile Settings && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any && tap_text "Opens on" any; then
+  if open_all_sheet && tap_tile Settings && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any; then
+    # No tap on "Opens on" itself: the last node of that name is the choice
+    # control, and its centre is the Assistant choice. That change brought up the
+    # Save bar over the Timeline choice, so the tap on Timeline was lost.
     sleep 2
     shot 10a-opens-on-choices
     if tap_text Timeline any; then
