@@ -613,7 +613,11 @@ phone_screens() {
       sleep 12
       shot 10c-after-restart
       # Timeline lists the timer; Overview shows the notification row instead.
-      if has_text "Proof timer*" notbar && ! has_text "Heem phone proof*" notbar; then clause "10 the app opens on Timeline after a restart" ok; else clause "10 the app opens on Timeline after a restart" failed; fi
+      # A look can fail while the screen settles: look again for a while.
+      local opened_on=failed
+      if wait_for 20 "Timeline after the restart" 'has_text "Proof timer*" notbar && ! has_text "Heem phone proof*" notbar'; then opened_on=ok; fi
+      cp "$UI_XML" "$EVIDENCE/ui-10c-after-restart.xml" 2>/dev/null || true
+      clause "10 the app opens on Timeline after a restart" "$opened_on"
     else
       clause "10 Timeline is a choice of Opens on" "not there"
     fi
