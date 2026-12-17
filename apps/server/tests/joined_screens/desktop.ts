@@ -402,7 +402,7 @@ async function recordBridgeMessages() {
      const handler = I.transformCallback((event) => {
        try { window.__bridgeSeen.push(JSON.parse(String(event.payload))); } catch {}
      });
-     I.invoke("plugin:event|listen", { event: "heem-bridge:message", target: { kind: "Any" }, handler });`,
+     I.invoke("plugin:event|listen", { event: "heem-bridge:message", target: { kind: "AnyLabel", label: "main" }, handler });`,
   );
 }
 
@@ -615,7 +615,9 @@ const steps: Record<string, Step> = {
   async chat_lines_once() {
     const page = await bodyText();
     const typedTwice = page.includes("hellohello");
-    const repliedTwice = page.split(STUB_REPLY_SHOWN).length > 2;
+    // The reply is shown once per turn; twice in a row is a doubled line.
+    const reply = STUB_REPLY_SHOWN.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const repliedTwice = new RegExp(`${reply}\\s*${reply}`).test(page);
     // What the core handed the page: a `voice.text` that came twice would be
     // the server's or the core's doing; once each, the page's.
     const seen = await run<Array<{ type?: string; body?: unknown }>>(
@@ -626,7 +628,9 @@ const steps: Record<string, Step> = {
       join(EVIDENCE, "desktop-voice-text-events.json"),
       JSON.stringify(texts, null, 2),
     );
-    if (typedTwice || repliedTwice)
+    const ids = texts.map((message) => (message as { id?: number }).id);
+    const handedTwice = new Set(ids).size !== ids.length;
+    if (typedTwice || repliedTwice || handedTwice)
       throw new Error(
         `the transcript shows a line twice (typed line ${typedTwice}, reply ${repliedTwice}; the page was handed ${texts.length} voice.text events, see desktop-voice-text-events.json): ${page.slice(-160).replace(/\s+/g, " ")}`,
       );
