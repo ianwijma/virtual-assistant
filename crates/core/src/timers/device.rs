@@ -491,12 +491,11 @@ impl DeviceTimers {
                     {
                         timer.snoozed = None;
                     }
-                    if timer
-                        .ringing
-                        .is_some_and(|ring| ring.due_at == stopped.due_at)
-                    {
-                        timer.ringing = None;
-                    }
+                    // The ring on this device is not ended here: the server
+                    // logs its own stop of an occurrence right after the
+                    // device's report of that ring, and that stop is not a
+                    // person's. A ring ends by this device's stop or snooze,
+                    // a cancel, or an edit that moves the occurrence.
                 })
             }
             TIMER_SNOOZED_ON_DEVICE => {
@@ -1493,6 +1492,47 @@ mod tests {
             .unwrap();
         store.save_timer(&stop.timer_after).unwrap();
         assert_eq!(held().ringing, None);
+    }
+
+    #[test]
+    fn the_servers_events_after_the_devices_report_leave_the_ring_ringing() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let due = Timestamp(60_000);
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        timers
+            .rang_locally(&id, due, Timestamp(60_010), ChangeId("c1".into()), &CAL)
+            .unwrap();
+
+        let event = |seq: u64, kind: &str, data: serde_json::Value| LogEvent {
+            seq: Seq(seq),
+            kind: kind.into(),
+            record_key: Some("timer:a".into()),
+            by: None,
+            at: Timestamp(70_000),
+            data,
+        };
+        let wire_id = heem_protocol::ids::TimerId("a".into());
+        let rang = TimerRangOnDevice {
+            timer_id: wire_id.clone(),
+            due_at: due,
+            device: device(),
+            rang_at: Timestamp(60_010),
+        };
+        let stopped = TimerStopped {
+            timer_id: wire_id,
+            due_at: due,
+            next_due_at: None,
+        };
+        for event in [
+            event(2, TIMER_RANG_ON_DEVICE, serde_json::to_value(rang).unwrap()),
+            event(3, TIMER_STOPPED, serde_json::to_value(stopped).unwrap()),
+        ] {
+            timers.apply(&event, Timestamp(70_000), &CAL).unwrap();
+        }
+        let held = store.load_timers().unwrap().remove(0);
+        assert_eq!(held.ringing.map(|ring| ring.due_at), Some(due));
     }
 
     #[test]

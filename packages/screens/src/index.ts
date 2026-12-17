@@ -11,6 +11,13 @@ export {
 } from "./layout/areas";
 export { Placeholder } from "./layout/Placeholder";
 export {
+  keysToPinnedAreas,
+  listIdOfSlotKey,
+  listSlotKey,
+  pinnedAreasToKeys,
+  resolveBarKeys,
+} from "./layout/pinnedAreas";
+export {
   railFrom,
   useWidthClass,
   type WidthClass,

@@ -14,6 +14,8 @@ export type ListsCopy = {
   people: DevicePerson[];
   /** Photo addresses by person id. */
   photos: Record<string, string>;
+  /** The first read of the lists has come back. */
+  loaded: boolean;
 };
 
 function bodyOf<T>(envelope: { body: unknown }): T {
@@ -28,6 +30,7 @@ export function useListsCopy(bridge: Bridge): ListsCopy {
   const [lists, setLists] = useState<HouseholdList[]>([]);
   const [people, setPeople] = useState<DevicePerson[]>([]);
   const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -37,6 +40,7 @@ export function useListsCopy(bridge: Bridge): ListsCopy {
         .then((envelope) => {
           if (live && envelope.type === "device_copy.lists") {
             setLists(bodyOf<DeviceLists>(envelope).lists);
+            setLoaded(true);
           }
         })
         .catch(() => {});
@@ -78,5 +82,5 @@ export function useListsCopy(bridge: Bridge): ListsCopy {
     };
   }, [bridge]);
 
-  return { lists, people, photos };
+  return { lists, people, photos, loaded };
 }
