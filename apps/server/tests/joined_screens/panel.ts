@@ -35,9 +35,9 @@ const SET_UP_ASSISTANT = env("SET_UP_ASSISTANT", "Heem");
 mkdirSync(EVIDENCE, { recursive: true });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const { chromium } = (await import(PLAYWRIGHT)) as typeof import(
-  "../../../web-admin/node_modules/@playwright/test"
-);
+const { chromium } = (await import(
+  PLAYWRIGHT
+)) as typeof import("../../../web-admin/node_modules/@playwright/test");
 const browser = await chromium.launch({
   args: ["--ignore-certificate-errors"],
 });
@@ -76,10 +76,13 @@ async function mailedCode(before: number): Promise<string> {
 
 const next = () => page.getByRole("button", { name: "Continue" }).click();
 
+/** The words on the page. */
+const pageText = async () => (await page.locator("body").textContent()) ?? "";
+
 /** What a failed step leaves for the diagnosis. */
 async function dump(name: string) {
   try {
-    writeFileSync(join(EVIDENCE, `panel-${name}.txt`), await page.innerText("body"));
+    writeFileSync(join(EVIDENCE, `panel-${name}.txt`), await pageText());
     await shot(`panel-${name}-failed`);
   } catch {}
 }
@@ -106,9 +109,7 @@ const steps: Record<string, Step> = {
     await page.locator("input").first().focus();
     await page.keyboard.type(code);
     await next();
-    await page
-      .getByRole("heading", { name: "Your household" })
-      .waitFor();
+    await page.getByRole("heading", { name: "Your household" }).waitFor();
     await page.getByLabel("Name").fill(HOUSEHOLD_NAME);
     await next();
     await page.getByRole("radio", { name: "Ollama" }).click();
@@ -155,7 +156,9 @@ const steps: Record<string, Step> = {
     await page.getByRole("radio", { name: "Chosen" }).click();
     await shot("panel-7-set-up-assistant-devices");
     await page.getByRole("button", { name: "Save" }).click();
-    await page.getByRole("button", { name: "Save" }).waitFor({ state: "hidden" });
+    await page
+      .getByRole("button", { name: "Save" })
+      .waitFor({ state: "hidden" });
     await shot("panel-8-set-up-assistant-saved");
     return `${SET_UP_ASSISTANT} is on no chosen device now`;
   },
@@ -165,12 +168,8 @@ const steps: Record<string, Step> = {
     await page.getByRole("button", { name: "Audit", exact: true }).click();
     const row = page.getByText(new RegExp(env("SETTING_PHRASE"), "i")).first();
     await row.waitFor({ timeout: 60_000 });
-    const text = await page.innerText("body");
     await shot("panel-6-audit");
-    return `Audit shows "${env("SETTING_PHRASE")}": ${text
-      .split("\n")
-      .filter((line) => new RegExp(env("SETTING_PHRASE"), "i").test(line))
-      .join(" | ")}`;
+    return `Audit shows "${await row.textContent()}"`;
   },
 };
 

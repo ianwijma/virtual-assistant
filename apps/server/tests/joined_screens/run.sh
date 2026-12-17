@@ -115,7 +115,8 @@ FAILED=0
 : >"$CLAUSES"
 
 say() { printf '\n== %s\n' "$*"; }
-db() { sqlite3 "$DB" "$@"; }
+# The server writes while the run reads: wait for its lock instead of failing.
+db() { sqlite3 -cmd ".timeout 5000" "$DB" "$@"; }
 port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 start() { # name, command...
@@ -169,9 +170,10 @@ step() { # port, step
   ANSWER="$(ask "$1" "$2" | head -n 1)"
   [ -n "$ANSWER" ] || ANSWER="failed (empty answer)"
 }
-# The answer of the last step, or a failure when the database does not agree.
+# The answer of the last step, or a failure when the database does not agree
+# (the server may need a few seconds to write what the app already shows).
 need() { # description, shell condition
-  if [[ "$ANSWER" == ok* ]] && ! eval "$2" >/dev/null 2>&1; then
+  if [[ "$ANSWER" == ok* ]] && ! wait_for 20 "$1" "$2" 2>/dev/null; then
     ANSWER="failed (the server's database: $1)"
   fi
 }

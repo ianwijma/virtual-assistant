@@ -253,7 +253,9 @@ async function cardButton(label: string, text: string): Promise<Handle | null> {
 // ---- The server's database
 
 function dbAll(sql: string): string[] {
-  const result = spawnSync("sqlite3", [DB, sql], { encoding: "utf8" });
+  const result = spawnSync("sqlite3", ["-cmd", ".timeout 5000", DB, sql], {
+    encoding: "utf8",
+  });
   return result.stdout.split("\n").filter((line) => line !== "");
 }
 
@@ -310,7 +312,12 @@ function xdotool(...args: string[]) {
 }
 
 const launcherMapped = () => {
-  const result = xdotool("search", "--onlyvisible", "--name", "^Heem launcher$");
+  const result = xdotool(
+    "search",
+    "--onlyvisible",
+    "--name",
+    "^Heem launcher$",
+  );
   return result.status === 0 && result.stdout.trim() !== "";
 };
 
@@ -453,17 +460,20 @@ const steps: Record<string, Step> = {
     );
     // The entry is the chosen one: the Row marks itself with aria-current, and
     // no address field is typed.
-    const chosen = await waitFor("the discovered entry to be picked", async () =>
-      run<string | null>(
-        `const hit = [...document.querySelectorAll("[aria-current='true']")].find((n) => n.textContent.includes(arguments[0]));
+    const chosen = await waitFor(
+      "the discovered entry to be picked",
+      async () =>
+        run<string | null>(
+          `const hit = [...document.querySelectorAll("[aria-current='true']")].find((n) => n.textContent.includes(arguments[0]));
          return hit ? hit.textContent.replace(/\\s+/g, " ") : null;`,
-        HOUSEHOLD_NAME,
-      ),
+          HOUSEHOLD_NAME,
+        ),
     );
     const typed = await first(
       `//input[@aria-label='Server address' or @placeholder='Server address']`,
     );
-    if (typed) throw new Error("the server address field is shown: typed, not found");
+    if (typed)
+      throw new Error("the server address field is shown: typed, not found");
     await click("Continue");
     await waitText("Whose device is this?");
     await click("Continue");
@@ -524,10 +534,14 @@ const steps: Record<string, Step> = {
       args: [],
     });
     if (answer === "" || answer.startsWith("error"))
-      throw new Error(`the app holds no figure package for ${ASSISTANT}: ${answer}`);
+      throw new Error(
+        `the app holds no figure package for ${ASSISTANT}: ${answer}`,
+      );
     const zip = join(EVIDENCE, "desktop-figure-package.zip");
     writeFileSync(zip, Buffer.from(answer, "base64"));
-    const listing = spawnSync("unzip", ["-l", zip], { encoding: "utf8" }).stdout;
+    const listing = spawnSync("unzip", ["-l", zip], {
+      encoding: "utf8",
+    }).stdout;
     writeFileSync(join(EVIDENCE, "desktop-figure-package.txt"), listing);
     if (!listing.includes(`${wantedFigure}.vrm`))
       throw new Error(
@@ -561,7 +575,10 @@ const steps: Record<string, Step> = {
       30,
     );
     const png = await wd<string>("GET", session("/screenshot"));
-    writeFileSync(join(EVIDENCE, "desktop-notify-launcher.png"), Buffer.from(png, "base64"));
+    writeFileSync(
+      join(EVIDENCE, "desktop-notify-launcher.png"),
+      Buffer.from(png, "base64"),
+    );
     // The first Esc may only leave the notification view or clear the words.
     for (let presses = 0; presses < 4 && launcherMapped(); presses++) {
       await press([ESCAPE]);
@@ -599,9 +616,19 @@ const steps: Record<string, Step> = {
     const page = await bodyText();
     const typedTwice = page.includes("hellohello");
     const repliedTwice = page.split(STUB_REPLY_SHOWN).length > 2;
+    // What the core handed the page: a `voice.text` that came twice would be
+    // the server's or the core's doing; once each, the page's.
+    const seen = await run<Array<{ type?: string; body?: unknown }>>(
+      "return window.__bridgeSeen || []",
+    );
+    const texts = seen.filter((message) => message.type === "voice.text");
+    writeFileSync(
+      join(EVIDENCE, "desktop-voice-text-events.json"),
+      JSON.stringify(texts, null, 2),
+    );
     if (typedTwice || repliedTwice)
       throw new Error(
-        `the transcript shows a line twice (typed line ${typedTwice}, reply ${repliedTwice}): ${page.slice(-160).replace(/\s+/g, " ")}`,
+        `the transcript shows a line twice (typed line ${typedTwice}, reply ${repliedTwice}; the page was handed ${texts.length} voice.text events, see desktop-voice-text-events.json): ${page.slice(-160).replace(/\s+/g, " ")}`,
       );
     return "one bubble per line";
   },
@@ -626,9 +653,18 @@ const steps: Record<string, Step> = {
         LIST_NAME,
       ),
     );
+    // The sheet fades out over the list: wait until it no longer covers it.
+    await waitFor(
+      "the New list sheet to be gone",
+      async () => !(await first("//*[normalize-space(.)='Create']")),
+      15,
+    );
+    await sleep(800);
     await click("Add an item");
     const add = await field("Add an item");
-    await wd("POST", session(`/element/${add}/value`), { text: `${ITEM_TEXT}${ENTER}` });
+    await wd("POST", session(`/element/${add}/value`), {
+      text: `${ITEM_TEXT}${ENTER}`,
+    });
     await waitText(ITEM_TEXT, 15);
     return `${ITEM_TEXT} in ${LIST_NAME}`;
   },
@@ -655,7 +691,9 @@ const steps: Record<string, Step> = {
       180,
     );
     await screenshot("desktop-timer-ringing");
-    const snooze = await waitFor("Snooze", () => cardButton(TIMER_LABEL, "Snooze"));
+    const snooze = await waitFor("Snooze", () =>
+      cardButton(TIMER_LABEL, "Snooze"),
+    );
     await wd("POST", session(`/element/${snooze}/click`), {});
     await waitText("Snoozed until", 30);
     return (await bodyText()).match(/Snoozed until \d{1,2}[:.]\d{2}/)?.[0];
@@ -703,14 +741,18 @@ Bun.serve({
     if (!step) return new Response(`failed (no step ${name})\n`);
     try {
       const note = await step();
-      if (sessionId && name !== "stop") await screenshot(`desktop-${name}`).catch(() => {});
+      if (sessionId && name !== "stop")
+        await screenshot(`desktop-${name}`).catch(() => {});
       return new Response(`ok${note ? ` (${note})` : ""}\n`);
     } catch (error) {
       if (sessionId) {
         await screenshot(`desktop-${name}-failed`).catch(() => {});
         try {
           await switchTo("main");
-          writeFileSync(join(EVIDENCE, `desktop-${name}-failed.txt`), await bodyText());
+          writeFileSync(
+            join(EVIDENCE, `desktop-${name}-failed.txt`),
+            await bodyText(),
+          );
         } catch {}
       }
       return new Response(
