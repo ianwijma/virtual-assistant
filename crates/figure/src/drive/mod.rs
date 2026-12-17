@@ -273,7 +273,8 @@ impl FigureDriver {
                 } = queued_tag.moment
                 {
                     let at = clause_start_sample as f64 / rate + f64::from(at_ms) / 1000.0;
-                    if at <= heard {
+                    // Within half a sample: the sum can round just above the same moment.
+                    if at <= heard + 0.5 / rate {
                         self.fire(&queued_tag.tag, Scope::Free, 0.0);
                     }
                 }
