@@ -117,4 +117,12 @@ its list of modules.
 
 ## Open questions
 
-None at the moment.
+- Which window actions on other applications' windows does an assistant
+  get in the first release? Suggested answer: bring forward, minimize,
+  maximize and close a window, picked by application name or window
+  title; offered only to a device with the `window_control` capability;
+  X11 done by the client (EWMH), Wayland and GNOME through the Linux glue
+  package.
+- May an assistant act on a device other than the one spoken to ("open
+  the settings on the tablet")? Suggested answer: not in the first
+  release; device control acts only on the device spoken to.
