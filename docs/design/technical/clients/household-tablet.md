@@ -25,6 +25,15 @@ uses an admin's invite, and waits for an admin's approval. See
   device owner, set once at set-up (for a test, `adb shell dpm
   set-device-owner`). A tablet whose app is not the device owner falls
   back to screen pinning, which Android asks the person to confirm.
+- **Leaving kiosk mode is made easy, in two ways.** On the tablet, a swipe
+  down from the top edge shows a small sheet "Leave kiosk mode" with an
+  admin's sign-in code in six boxes, as at sign-in, with Leave and Cancel.
+  The tablet has no sign-in of its own, so an admin confirms with their
+  code (Reading, to confirm). How the code is checked is an open
+  question. In the admin panel, the device page of the tablet has a
+  "Kiosk mode" switch: switched off, the server tells the tablet and it
+  leaves kiosk mode. The switch and the server message are work for the
+  admin area (the admin panel and the server).
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A browser** is not a fallback in the first release. See
@@ -140,7 +149,11 @@ Mute, Chat, End and the field to type. See
 - **The conversation closes** when the person ends it with End, by a
   spoken end, or, for a wake-word or typed conversation, by a long
   silence or after an answer with no `[[listen]]` in "the assistant
-  decides" mode. The idle screen then returns. A call started with a
+  decides" mode. The idle screen then returns. After a close by silence
+  the server sends no `voice.closed`, so for now the tablet goes back to
+  the idle screen 35 seconds after the voice goes idle (the household's
+  30-second close plus a margin). (Reading, to confirm; see the open
+  question below.) A call started with a
   button closes only with End. See
   [summoning](../voice/summoning.md#how-a-conversation-closes).
 - **No countdown is shown,** and the character does not wind down.
@@ -211,17 +224,26 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-1. How does a household tablet leave kiosk mode, for example to update
-   Android or take it out of use? Options: an admin switches kiosk off on
-   the device page in the admin panel; removing the device in the admin
-   panel ends kiosk mode; a hidden touch gesture with an admin's sign-in.
-   Feedback (owner, 2026-12-18): it should be relatively easy to leave;
-   maybe a switch in the admin panel, maybe a not so secret gesture such
-   as swiping down from the top. The owner wants to go over a couple of
-   ideas with a picture. [household tablet] [admin panel]
-2. How does an Android tablet calibrate its light steps?
+1. How does an Android tablet calibrate its light steps?
    Suggested answer: the tablet keeps the lowest and highest light it
    measured over the last seven days, stored on the device, and divides
    that range into day, dusk, night and dark on a logarithmic scale. Until
    it has a day of readings it follows the hours. (from 2. Next)
    [household tablet]
+2. How does the tablet check the admin's code for leaving kiosk mode? No
+   message for it exists.
+   Suggested answer: the sheet asks for an admin's email address; the
+   server mails that admin a six-digit code, as at sign-in; the tablet
+   sends the code in a new message, and the server answers whether it is
+   a valid code of an admin of this household. Five wrong codes block it
+   for a while, as for a pairing code. (from 2. Next) [household tablet]
+   [pairing]
+3. After a wake-word conversation closes by silence, the server sends no
+   `voice.closed`, so the tablet cannot tell that the conversation
+   closed. For now the tablet goes back to the idle screen 35 seconds
+   after the voice goes idle (the household's 30-second close plus a
+   margin).
+   Suggested answer: the server sends `voice.closed` whenever a
+   conversation closes, also by silence, and the tablet goes back to idle
+   on it; the 35-second wait is removed then. (from 2. Next)
+   [household tablet] [summoning]
