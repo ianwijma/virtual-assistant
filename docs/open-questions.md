@@ -127,6 +127,15 @@ the owner.
    control on Wayland and GNOME is a later step of the Device control
    package.
    (from a code review) [desktop]
+7. When does the app install and enable its GNOME extension, and where
+   does it ask the person to log out once (decision 765)? The installer
+   exists (`apps/client/src-tauri/src/linux/gnome_extension.rs`) but
+   nothing calls it yet.
+   Suggested answer: on GNOME, the app installs and enables the extension
+   at start when it is missing or older than the app's own build, and the
+   settings page shows a short notice asking the person to log out once;
+   the notice is work for the settings page's thread.
+   (from a review of Linux glue) [desktop]
 
 ## 1. Now
 
