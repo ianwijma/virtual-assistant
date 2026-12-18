@@ -1,0 +1,312 @@
+//! Claude Code as a conversation backend. One running `claude` process
+//! serves one conversation, over its stream-json protocol. See
+//! `docs/design/technical/harness/backends.md`.
+//!
+//! Real now: open, start a turn, interrupt, check and close. Add to a turn,
+//! copy, answer and throw away refuse until a part needs them.
+
+mod process;
+#[cfg(test)]
+mod tests;
+mod wire;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use heem_core::ports::conversation_backend::{
+    BackendAbilities, BackendCheck, BackendConversationId, BackendEvent, BackendQuestionId,
+    Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
+    ToolAccess, ToolServerAccess, TurnInput, TurnMark,
+};
+use heem_core::ports::{PortError, Stream, boxed};
+use process::{Launch, Process, command};
+use serde::Deserialize;
+
+/// How long a process may stay unused before it is closed.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// What a running process takes, in bytes: the top of the 200 to 360 MB
+/// that was measured.
+const BYTES_PER_PROCESS: u64 = 360 * 1024 * 1024;
+
+/// Where the tool is and where it keeps its sign-in. The backend does not
+/// look for either.
+#[derive(Clone, Debug)]
+pub struct ClaudeCodeConfig {
+    /// The `claude` binary.
+    pub binary_path: PathBuf,
+    /// The tool's own home folder, given to it as `CLAUDE_CONFIG_DIR`.
+    /// Empty leaves the tool to its default home, for a manual run only.
+    pub home_dir: PathBuf,
+    /// How long a process may stay unused. The default is 10 minutes.
+    pub idle_timeout: Duration,
+    /// The most processes at once. Without it, the free memory sets it.
+    pub max_processes: Option<usize>,
+}
+
+impl ClaudeCodeConfig {
+    pub fn new(binary_path: PathBuf, home_dir: PathBuf) -> Self {
+        Self {
+            binary_path,
+            home_dir,
+            idle_timeout: IDLE_TIMEOUT,
+            max_processes: None,
+        }
+    }
+}
+
+/// One open conversation.
+struct Conversation {
+    open: OpenConversation,
+    process: Option<Arc<Process>>,
+}
+
+/// The backend for Claude Code.
+pub struct ClaudeCodeBackend {
+    config: ClaudeCodeConfig,
+    conversations: Mutex<HashMap<String, Conversation>>,
+    next_id: AtomicU64,
+}
+
+impl ClaudeCodeBackend {
+    pub fn new(config: ClaudeCodeConfig) -> Self {
+        Self {
+            config,
+            conversations: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// The most processes that may run at once.
+    fn process_cap(&self) -> usize {
+        self.config
+            .max_processes
+            .unwrap_or_else(|| cap_for_free_memory(free_memory_bytes()))
+    }
+
+    /// The running process of a conversation, started when there is none.
+    async fn process_for(
+        &self,
+        conversation: &BackendConversationId,
+    ) -> Result<Arc<Process>, PortError> {
+        let launch = {
+            let conversations = self.conversations.lock().unwrap();
+            let entry = conversations
+                .get(&conversation.0)
+                .ok_or_else(|| PortError::not_found("no such conversation"))?;
+            if let Some(process) = entry.process.as_ref().filter(|process| process.is_alive()) {
+                return Ok(process.clone());
+            }
+            let running = conversations
+                .values()
+                .filter(|other| {
+                    other
+                        .process
+                        .as_ref()
+                        .is_some_and(|process| process.is_alive())
+                })
+                .count();
+            if running >= self.process_cap() {
+                return Err(PortError::unavailable(
+                    "too many Claude Code processes are running",
+                ));
+            }
+            // A process that ended is started again where it left off.
+            let resume_session = entry
+                .process
+                .as_ref()
+                .and_then(|process| process.session_id())
+                .or_else(|| entry.open.resume_session.clone());
+            Launch {
+                binary_path: self.config.binary_path.clone(),
+                home_dir: self.config.home_dir.clone(),
+                prompt: entry.open.prompt.clone(),
+                model_name: entry.open.model_name.clone(),
+                tool_server: entry.open.tool_server.clone(),
+                resume_session,
+                idle_timeout: self.config.idle_timeout,
+            }
+        };
+        let process = Process::start(launch).await?;
+        let mut conversations = self.conversations.lock().unwrap();
+        match conversations.get_mut(&conversation.0) {
+            Some(entry) => entry.process = Some(process.clone()),
+            None => {
+                process.close();
+                return Err(PortError::not_found("the conversation was closed"));
+            }
+        }
+        Ok(process)
+    }
+
+    fn running_process(&self, conversation: &BackendConversationId) -> Option<Arc<Process>> {
+        self.conversations
+            .lock()
+            .unwrap()
+            .get(&conversation.0)
+            .and_then(|entry| entry.process.clone())
+    }
+
+    /// Run the tool with the arguments and read what it prints.
+    async fn run_tool(&self, arguments: &[&str]) -> Option<String> {
+        let output = command(&self.config.binary_path, &self.config.home_dir)
+            .args(arguments)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output()
+            .await
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+}
+
+/// How many processes the free memory holds, at least 1.
+pub(crate) fn cap_for_free_memory(free_bytes: Option<u64>) -> usize {
+    let count = free_bytes.map_or(1, |bytes| bytes / BYTES_PER_PROCESS);
+    usize::try_from(count).unwrap_or(usize::MAX).max(1)
+}
+
+/// The memory that is free, from the system, where it can be read.
+fn free_memory_bytes() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("MemAvailable:"))?;
+    let kibibytes: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kibibytes * 1024)
+}
+
+fn refusal(what: &str) -> PortError {
+    PortError::refused(format!("Claude Code does not support {what} yet"))
+}
+
+#[derive(Deserialize)]
+struct AuthStatus {
+    #[serde(rename = "loggedIn", default)]
+    logged_in: bool,
+}
+
+#[async_trait::async_trait]
+impl ConversationBackend for ClaudeCodeBackend {
+    fn abilities(&self) -> BackendAbilities {
+        BackendAbilities {
+            loop_runner: LoopRunner::Vendor,
+            throw_away: ThrowAway::NewProcess,
+            copy: true,
+            replaces_vendor_prompt: true,
+            compaction: Compaction::Off,
+            tool_access: ToolAccess::ToolServer,
+            conversations_per_process: ProcessShare::One,
+            prepared_turns: false,
+        }
+    }
+
+    async fn check(&self) -> Result<BackendCheck, PortError> {
+        let installed_version = self
+            .run_tool(&["--version"])
+            .await
+            .and_then(|text| text.split_whitespace().next().map(str::to_string));
+        if installed_version.is_none() {
+            return Ok(BackendCheck {
+                installed_version: None,
+                signed_in: false,
+            });
+        }
+        // Only the yes or no is read, never the account.
+        let signed_in = self
+            .run_tool(&["auth", "status", "--json"])
+            .await
+            .and_then(|text| serde_json::from_str::<AuthStatus>(&text).ok())
+            .is_some_and(|status| status.logged_in);
+        Ok(BackendCheck {
+            installed_version,
+            signed_in,
+        })
+    }
+
+    async fn open(&self, open: OpenConversation) -> Result<BackendConversationId, PortError> {
+        let id = format!(
+            "claude-code-{}",
+            self.next_id.fetch_add(1, Ordering::SeqCst)
+        );
+        // The process starts with the first turn.
+        self.conversations.lock().unwrap().insert(
+            id.clone(),
+            Conversation {
+                open,
+                process: None,
+            },
+        );
+        Ok(BackendConversationId(id))
+    }
+
+    async fn start_turn(
+        &self,
+        conversation: &BackendConversationId,
+        input: TurnInput,
+    ) -> Result<Stream<'static, BackendEvent>, PortError> {
+        let process = self.process_for(conversation).await?;
+        let receiver = process.start_turn(input.text).await?;
+        Ok(boxed(futures::stream::unfold(
+            receiver,
+            |mut receiver| async move {
+                let event = receiver.recv().await?;
+                Some((event, receiver))
+            },
+        )))
+    }
+
+    async fn add_to_turn(
+        &self,
+        _conversation: &BackendConversationId,
+        _text: String,
+    ) -> Result<(), PortError> {
+        Err(refusal("adding to a turn"))
+    }
+
+    async fn interrupt(&self, conversation: &BackendConversationId) -> Result<(), PortError> {
+        match self.running_process(conversation) {
+            Some(process) => process.interrupt().await,
+            None => Ok(()),
+        }
+    }
+
+    async fn throw_away(
+        &self,
+        _conversation: &BackendConversationId,
+        _mark: TurnMark,
+    ) -> Result<(), PortError> {
+        Err(refusal("throwing a turn away"))
+    }
+
+    async fn copy(
+        &self,
+        _conversation: &BackendConversationId,
+        _tool_server: Option<ToolServerAccess>,
+    ) -> Result<BackendConversationId, PortError> {
+        Err(refusal("copying a conversation"))
+    }
+
+    async fn answer(
+        &self,
+        _conversation: &BackendConversationId,
+        _question: BackendQuestionId,
+        _answer: String,
+    ) -> Result<(), PortError> {
+        Err(refusal("answering a question"))
+    }
+
+    async fn close(&self, conversation: &BackendConversationId) {
+        let entry = self.conversations.lock().unwrap().remove(&conversation.0);
+        if let Some(process) = entry.and_then(|entry| entry.process) {
+            process.close();
+        }
+    }
+}

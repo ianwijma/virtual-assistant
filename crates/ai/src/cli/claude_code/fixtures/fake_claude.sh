@@ -1,0 +1,25 @@
+#!/bin/sh
+# A stand-in for `claude`, for the tests. It answers the few calls the
+# backend makes. A turn echoes its arguments and its home folder, so the
+# test can see how it was started.
+case "$1" in
+  --version)
+    echo "2.1.348 (Claude Code)"
+    exit 0
+    ;;
+  auth)
+    echo '{"loggedIn":true,"authMethod":"claude.ai"}'
+    exit 0
+    ;;
+esac
+
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"user"'*)
+      echo '{"type":"system","subtype":"init","session_id":"fake-session","tools":[]}'
+      echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"home="}}}'
+      echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"$CLAUDE_CONFIG_DIR\"}}}"
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"done","usage":{"input_tokens":2,"output_tokens":3}}'
+      ;;
+  esac
+done

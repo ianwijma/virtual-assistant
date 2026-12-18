@@ -1,0 +1,222 @@
+use std::os::unix::fs::PermissionsExt;
+
+use futures::StreamExt;
+use heem_core::ports::conversation_backend::{
+    BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess, TurnEndReason, TurnInput,
+};
+
+use super::wire::events_of_line;
+use super::{ClaudeCodeBackend, ClaudeCodeConfig, cap_for_free_memory};
+
+fn events(lines: &[&str]) -> Vec<BackendEvent> {
+    lines
+        .iter()
+        .flat_map(|line| events_of_line(line, false))
+        .collect()
+}
+
+#[test]
+fn a_plain_answer_becomes_text_usage_and_an_end() {
+    let found = events(&[
+        r#"{"type":"system","subtype":"init","session_id":"s1","tools":[]}"#,
+        r#"{"type":"system","subtype":"status","status":"requesting"}"#,
+        r#"{"type":"stream_event","event":{"type":"message_start","message":{"role":"assistant"}}}"#,
+        r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}}"#,
+        r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" there!"}}}"#,
+        r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello there!"}]}}"#,
+        r#"{"type":"rate_limit_event","rate_limit_info":{}}"#,
+        r#"{"type":"result","subtype":"success","is_error":false,"result":"Hello there!","usage":{"input_tokens":2,"cache_creation_input_tokens":1051,"cache_read_input_tokens":10,"output_tokens":7}}"#,
+    ]);
+    assert_eq!(
+        found,
+        vec![
+            BackendEvent::SessionId("s1".to_string()),
+            BackendEvent::Text("Hello".to_string()),
+            BackendEvent::Text(" there!".to_string()),
+            BackendEvent::Usage {
+                input_tokens: 1063,
+                output_tokens: 7
+            },
+            BackendEvent::TurnEnded {
+                reason: TurnEndReason::Done
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_tool_call_becomes_a_start_and_a_done() {
+    let found = events(&[
+        r#"{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"mcp__heem__lists_add_item","input":{}}}}"#,
+        r#"{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{}"}}}"#,
+        r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}}"#,
+        r#"{"type":"result","subtype":"success","is_error":false,"result":"Added."}"#,
+    ]);
+    assert_eq!(
+        found,
+        vec![
+            BackendEvent::ToolCallStarted {
+                call_id: "toolu_1".to_string(),
+                tool_name: "mcp__heem__lists_add_item".to_string()
+            },
+            BackendEvent::ToolCallDone {
+                call_id: "toolu_1".to_string()
+            },
+            BackendEvent::TurnEnded {
+                reason: TurnEndReason::Done
+            },
+        ]
+    );
+}
+
+#[test]
+fn an_error_result_fails_the_turn_and_an_interrupted_one_is_interrupted() {
+    let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#;
+    assert_eq!(
+        events_of_line(line, false),
+        vec![BackendEvent::TurnEnded {
+            reason: TurnEndReason::Failed("error_during_execution".to_string())
+        }]
+    );
+    assert_eq!(
+        events_of_line(line, true),
+        vec![BackendEvent::TurnEnded {
+            reason: TurnEndReason::Interrupted
+        }]
+    );
+}
+
+#[test]
+fn the_cap_follows_free_memory_and_is_at_least_one() {
+    let mebibyte = 1024 * 1024;
+    assert_eq!(cap_for_free_memory(Some(3600 * mebibyte)), 10);
+    assert_eq!(cap_for_free_memory(Some(100 * mebibyte)), 1);
+    assert_eq!(cap_for_free_memory(None), 1);
+}
+
+#[tokio::test]
+async fn a_turn_runs_through_a_fake_claude_in_its_own_home() {
+    let folder = tempfile::tempdir().unwrap();
+    let binary = folder.path().join("claude");
+    std::fs::write(&binary, include_str!("fixtures/fake_claude.sh")).unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let home = folder.path().join("home");
+    let backend = ClaudeCodeBackend::new(ClaudeCodeConfig::new(binary, home.clone()));
+
+    let check = backend.check().await.unwrap();
+    assert_eq!(check.installed_version.as_deref(), Some("2.1.348"));
+    assert!(check.signed_in);
+
+    let conversation = backend
+        .open(OpenConversation {
+            prompt: "Be brief.".to_string(),
+            model_name: "haiku".to_string(),
+            tools: Vec::new(),
+            tool_server: Some(ToolServerAccess {
+                url: "http://127.0.0.1:1/mcp".to_string(),
+                conversation_key: "key".to_string(),
+            }),
+            resume_session: None,
+        })
+        .await
+        .unwrap();
+    // Two turns share one process.
+    for _ in 0..2 {
+        let stream = backend
+            .start_turn(
+                &conversation,
+                TurnInput {
+                    text: "hi".to_string(),
+                },
+            )
+            .await
+            .unwrap();
+        let found: Vec<BackendEvent> = stream.collect().await;
+        assert_eq!(found[0], BackendEvent::TurnStarted);
+        assert_eq!(
+            found[1],
+            BackendEvent::SessionId("fake-session".to_string())
+        );
+        let text: String = found
+            .iter()
+            .filter_map(|event| match event {
+                BackendEvent::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(text, format!("home={}", home.display()));
+        assert_eq!(
+            found.last(),
+            Some(&BackendEvent::TurnEnded {
+                reason: TurnEndReason::Done
+            })
+        );
+    }
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn the_operations_that_wait_refuse() {
+    let backend = ClaudeCodeBackend::new(ClaudeCodeConfig::new("claude".into(), "home".into()));
+    let conversation = backend
+        .open(OpenConversation {
+            prompt: String::new(),
+            model_name: "haiku".to_string(),
+            tools: Vec::new(),
+            tool_server: None,
+            resume_session: None,
+        })
+        .await
+        .unwrap();
+    assert!(
+        backend
+            .add_to_turn(&conversation, "x".to_string())
+            .await
+            .is_err()
+    );
+    assert!(backend.copy(&conversation, None).await.is_err());
+}
+
+/// A real turn with the installed `claude`. Run by hand:
+/// `HEEM_CLAUDE_BINARY=~/.local/bin/claude cargo nextest run -p heem-ai --run-ignored only real_claude`
+/// The tool must be signed in under its normal home: the empty home leaves
+/// `CLAUDE_CONFIG_DIR` as the environment has it.
+#[tokio::test]
+#[ignore = "needs the real claude, signed in"]
+async fn real_claude_answers_a_turn() {
+    let binary = std::env::var("HEEM_CLAUDE_BINARY").unwrap_or_else(|_| "claude".to_string());
+    let backend = ClaudeCodeBackend::new(ClaudeCodeConfig::new(binary.into(), "".into()));
+    let conversation = backend
+        .open(OpenConversation {
+            prompt: "Answer in two words.".to_string(),
+            model_name: "haiku".to_string(),
+            tools: Vec::new(),
+            tool_server: None,
+            resume_session: None,
+        })
+        .await
+        .unwrap();
+    let stream = backend
+        .start_turn(
+            &conversation,
+            TurnInput {
+                text: "Say hello.".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    let found: Vec<BackendEvent> = stream.collect().await;
+    backend.close(&conversation).await;
+    assert!(
+        found
+            .iter()
+            .any(|event| matches!(event, BackendEvent::Text(_))),
+        "{found:?}"
+    );
+    assert_eq!(
+        found.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+}
