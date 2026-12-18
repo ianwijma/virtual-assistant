@@ -1,6 +1,7 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
 mod approvals;
+mod device_control;
 mod lone_wake;
 mod notifications;
 mod routes;
