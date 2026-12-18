@@ -12,6 +12,7 @@ pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
 mod unconfirmed_receipts;
+mod wallpaper_pictures;
 
 #[cfg(test)]
 mod tests;
@@ -109,6 +110,9 @@ pub struct DeviceStore {
     figures_folder: PathBuf,
     /// Where the photos of people are kept: `person_photos`, next to the file.
     person_photos_folder: PathBuf,
+    /// Where the wallpaper pictures of the assigned gallery are kept:
+    /// `wallpapers`, next to the file.
+    wallpapers_folder: PathBuf,
     /// Where the bytes of image and file copies are kept: `clipboard_contents`,
     /// next to the file.
     clipboard_contents_folder: PathBuf,
@@ -162,6 +166,7 @@ impl DeviceStore {
             connection: Arc::new(Mutex::new(connection)),
             figures_folder: path.with_file_name("figures"),
             person_photos_folder: path.with_file_name("person_photos"),
+            wallpapers_folder: path.with_file_name("wallpapers"),
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
         })
@@ -488,6 +493,7 @@ impl SignInStore for DeviceStore {
         transaction.commit().map_err(port_error)?;
         if switched {
             self.remove_person_photo_files();
+            self.remove_wallpaper_picture_files();
             self.remove_clipboard_content_files();
         }
         Ok(())
@@ -506,6 +512,7 @@ impl SignInStore for DeviceStore {
             transaction.commit().map_err(port_error)?;
         }
         self.remove_person_photo_files();
+        self.remove_wallpaper_picture_files();
         self.remove_clipboard_content_files();
         Ok(())
     }
@@ -531,6 +538,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "signed_in_device",
         "signed_in_person",
         "person_photos",
+        "device_wallpaper_pictures",
         // The assistants' figure assignments belong to the household of the
         // sign-in; the packages (by hash) may stay.
         "assistant_figure_choices",

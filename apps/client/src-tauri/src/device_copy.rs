@@ -60,8 +60,8 @@ use heem_protocol::device_copy::{
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
     DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
     DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
-    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaperPictureBytes,
-    DeviceWallpaperPictureRead, DeviceWallpaperRead,
+    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaper,
+    DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
@@ -905,12 +905,96 @@ impl DeviceCopy {
         Ok(photo_answer(person_id, kept))
     }
 
-    /// One wallpaper picture, fetched from the server with the device
-    /// credential. Not connected, or not found: the answer has no bytes.
+    /// The gallery assigned to this device, folded from the saved events.
+    async fn assigned_wallpaper(&self) -> Result<DeviceWallpaper, PortError> {
+        let own_device = self.store.signed_in_generation().ok().flatten();
+        let settings = self.held_settings()?;
+        device_wallpaper::read(
+            &self.sync,
+            &settings,
+            own_device.as_ref().map(|kept| &kept.device),
+        )
+        .await
+    }
+
+    /// Drop the kept pictures that are no longer in the assigned gallery, and
+    /// fetch the ones not kept yet in the background.
+    async fn keep_wallpaper_pictures(&self) {
+        let assigned = match self.assigned_wallpaper().await {
+            Ok(assigned) => assigned,
+            Err(error) => {
+                eprintln!("heem: could not read the wallpaper gallery: {error}");
+                return;
+            }
+        };
+        let (gallery_id, wanted): (String, Vec<String>) = match assigned.gallery {
+            Some(gallery) => (
+                gallery.gallery_id.0,
+                gallery
+                    .pictures
+                    .into_iter()
+                    .map(|picture| picture.picture_id.0)
+                    .collect(),
+            ),
+            None => (String::new(), Vec::new()),
+        };
+        if let Err(error) = self.store.drop_wallpaper_pictures_except(&wanted) {
+            eprintln!("heem: could not drop wallpaper pictures: {error}");
+        }
+        let missing: Vec<String> = match self.store.kept_wallpaper_picture_ids() {
+            Ok(kept) => wanted.into_iter().filter(|id| !kept.contains(id)).collect(),
+            Err(_) => return,
+        };
+        if missing.is_empty() {
+            return;
+        }
+        let store = self.store.clone();
+        let connection = self.connection.clone();
+        tauri::async_runtime::spawn(async move {
+            let Some(target) = connection() else {
+                return;
+            };
+            let Ok(fetcher) = SnapshotFetcher::new(&target) else {
+                return;
+            };
+            for picture_id in missing {
+                match fetcher.wallpaper_picture(&picture_id).await {
+                    Ok(Some((media_type, bytes))) => {
+                        if let Err(error) = store.keep_wallpaper_picture(
+                            &gallery_id,
+                            &picture_id,
+                            &media_type,
+                            &bytes,
+                        ) {
+                            eprintln!(
+                                "heem: could not keep wallpaper picture {picture_id}: {error}"
+                            );
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("heem: could not fetch wallpaper picture {picture_id}: {error}");
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
+    /// One wallpaper picture: the kept one when there is one, else fetched
+    /// from the server with the device credential, and kept when it is in the
+    /// assigned gallery. Not connected, or not found: the answer has no bytes.
     async fn wallpaper_picture(
         &self,
         picture_id: PictureId,
     ) -> Result<DeviceWallpaperPictureBytes, PortError> {
+        if let Some((media_type, bytes)) = self.store.kept_wallpaper_picture(&picture_id.0)? {
+            return Ok(DeviceWallpaperPictureBytes {
+                picture_id,
+                media_type,
+                picture_base64: Some(STANDARD.encode(bytes)),
+            });
+        }
         let fetched = match (self.connection)() {
             Some(target) => {
                 SnapshotFetcher::new(&target)?
@@ -919,6 +1003,26 @@ impl DeviceCopy {
             }
             None => None,
         };
+        if let Some((media_type, bytes)) = &fetched
+            && let Ok(DeviceWallpaper {
+                gallery: Some(gallery),
+            }) = self.assigned_wallpaper().await
+            && gallery
+                .pictures
+                .iter()
+                .any(|picture| picture.picture_id == picture_id)
+            && let Err(error) = self.store.keep_wallpaper_picture(
+                &gallery.gallery_id.0,
+                &picture_id.0,
+                media_type,
+                bytes,
+            )
+        {
+            eprintln!(
+                "heem: could not keep wallpaper picture {}: {error}",
+                picture_id.0
+            );
+        }
         Ok(match fetched {
             Some((media_type, bytes)) => DeviceWallpaperPictureBytes {
                 picture_id,
@@ -1143,6 +1247,7 @@ impl DeviceCopyHost for DeviceCopy {
                         && event.data.get("setting_key").and_then(|key| key.as_str())
                             == Some(device_wallpaper::WALLPAPER_SETTING_KEY))
             }) {
+                self.keep_wallpaper_pictures().await;
                 self.wallpaper_notice.fire(());
             }
             if saved
@@ -3373,5 +3478,87 @@ mod tests {
         assert_eq!(back[0].timer_state, CoreState::Paused);
         assert_eq!(back[0].remaining_ms, Some(1_000_000));
         assert_eq!(fired.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_kept_wallpaper_picture_is_read_offline_and_a_removed_one_is_dropped() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let event = |seq: u64, kind: &str, data: serde_json::Value| LogEvent {
+            seq: Seq(seq),
+            kind: kind.to_owned(),
+            record_key: None,
+            by: None,
+            at: heem_protocol::ids::Timestamp(0),
+            data,
+        };
+        let added = |seq: u64, picture: &str| {
+            event(
+                seq,
+                "gallery.picture_added",
+                json!({ "gallery_id": "g1", "picture_id": picture,
+                        "picture_path": format!("/wallpapers/pictures/{picture}"),
+                        "added_by": "p1" }),
+            )
+        };
+        let events = vec![
+            event(
+                1,
+                "gallery.saved",
+                json!({ "gallery_id": "g1", "gallery_name": "House",
+                        "change_every_minutes": 15, "members_may_add": false }),
+            ),
+            added(2, "pic1"),
+            added(3, "pic2"),
+            event(
+                4,
+                SETTING_CHANGED,
+                serde_json::to_value(SettingChanged {
+                    owner: settings::SettingOwner::Household,
+                    setting_key: "wallpaper_gallery_id".to_owned(),
+                    value: json!("g1"),
+                })
+                .unwrap(),
+            ),
+        ];
+        SavedEventStore::save(&*store, &LogId::Household, events)
+            .await
+            .unwrap();
+        store
+            .keep_wallpaper_picture("g1", "pic1", "image/png", &[0, 1, 2])
+            .unwrap();
+        store
+            .keep_wallpaper_picture("g1", "pic2", "image/png", &[3, 4, 5])
+            .unwrap();
+
+        // Home cannot be reached: the kept picture is answered.
+        let picture = copy
+            .wallpaper_picture(PictureId("pic1".into()))
+            .await
+            .unwrap();
+        assert_eq!(picture.media_type.as_deref(), Some("image/png"));
+        assert_eq!(picture.picture_base64.as_deref(), Some("AAEC"));
+
+        // The picture leaves the gallery: it is dropped, the other stays.
+        SavedEventStore::save(
+            &*store,
+            &LogId::Household,
+            vec![event(
+                5,
+                "gallery.picture_removed",
+                json!({ "gallery_id": "g1", "picture_id": "pic1" }),
+            )],
+        )
+        .await
+        .unwrap();
+        copy.keep_wallpaper_pictures().await;
+        assert_eq!(store.kept_wallpaper_picture("pic1").unwrap(), None);
+        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
+        let gone = copy
+            .wallpaper_picture(PictureId("pic1".into()))
+            .await
+            .unwrap();
+        assert_eq!(gone.picture_base64, None);
     }
 }
