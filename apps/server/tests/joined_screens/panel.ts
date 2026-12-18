@@ -91,6 +91,8 @@ type Step = () => Promise<string | undefined>;
 
 // The `?value=` of the step's request.
 let stepValue = "";
+// The `?old=` of the step's request: the value before the change, when it had one.
+let stepOldValue = "";
 
 const steps: Record<string, Step> = {
   /** First-run set-up through the panel's wizard, ending signed in with the mailed code. */
@@ -179,13 +181,24 @@ const steps: Record<string, Step> = {
       .first();
     await title.waitFor({ timeout: 60_000 });
     await shot("panel-6-audit");
-    // The row holds the title and, under it, "old -> new".
-    const row = (await title.locator("xpath=..").textContent()) ?? "";
-    if (!new RegExp(newValue, "i").test(row))
+    // Under the title the row shows the old value (struck through) and, after
+    // an arrow, the new value (bold): each is asserted in its own cell.
+    const oldCell = title.locator(
+      "xpath=following::span[contains(@class,'line-through')][1]",
+    );
+    const newCell = oldCell.locator("xpath=following-sibling::span[last()]");
+    const shownOld = ((await oldCell.textContent()) ?? "").trim();
+    const shownNew = ((await newCell.textContent()) ?? "").trim();
+    if (!new RegExp(`^${newValue}$`, "i").test(shownNew))
       throw new Error(
-        `the Audit row does not show the new value ${newValue}: "${row}"`,
+        `the Audit row's new value is "${shownNew}", not ${newValue} (old: "${shownOld}")`,
       );
-    return `Audit shows "${row.replace(/\s+/g, " ").trim()}"`;
+    const oldValue = stepOldValue;
+    if (oldValue && !new RegExp(`^${oldValue}$`, "i").test(shownOld))
+      throw new Error(
+        `the Audit row's old value is "${shownOld}", not ${oldValue} (new: "${shownNew}")`,
+      );
+    return `Audit shows old "${shownOld}" -> new "${shownNew}"`;
   },
 };
 
@@ -197,6 +210,7 @@ Bun.serve({
     const url = new URL(request.url);
     const name = url.pathname.slice(1);
     stepValue = url.searchParams.get("value") ?? "";
+    stepOldValue = url.searchParams.get("old") ?? "";
     if (name === "stop") {
       setTimeout(async () => {
         await browser.close();

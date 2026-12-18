@@ -549,7 +549,8 @@ const steps: Record<string, Step> = {
     if (wantedFigure === setUpFigure)
       throw new Error(`${ASSISTANT} has the figure of ${SET_UP_ASSISTANT}`);
     // The canvas the page drew, with the assistant and the package it was
-    // given (AssistantFigure.tsx marks them). The package is read back from
+    // given (AssistantFigure.tsx marks them), once the figure loaded and a
+    // frame was drawn (data-figure-drawn), and not the placeholder shape. The package is read back from
     // that address in the page, and its own files name the figure.
     const canvas = await waitFor(
       `the figure's canvas of ${ASSISTANT}`,
@@ -557,6 +558,8 @@ const steps: Record<string, Step> = {
         run<string | null>(
           `const c = document.querySelector("canvas[data-assistant-id]");
            return c && c.getBoundingClientRect().height > 0 && c.getAttribute("data-assistant-id") === arguments[0]
+             && c.getAttribute("data-figure-drawn") === "true"
+             && !document.querySelector("div.rounded-full.bg-accent-soft")
              ? c.getAttribute("data-figure-package") : null;`,
           assistantId,
         ),

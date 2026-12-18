@@ -121,6 +121,7 @@ export function AssistantFigure({
     const canvas = canvasRef.current;
     if (!packageUrl || !canvas) return;
     setFailed(false);
+    canvas.removeAttribute("data-figure-drawn");
     let stopped = false;
     let player: DrivePlayer | null = null;
     const stops: (() => void)[] = [];
@@ -131,6 +132,13 @@ export function AssistantFigure({
           return;
         }
         player = made;
+        // The model is loaded; after two frames of the loop the canvas holds
+        // a drawn figure. The joined run reads this mark.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
+          }),
+        );
         // How many characters of the reply the page shows (the committed
         // chat text, tags removed): the tags at a text offset fire when the
         // count reaches them. Nothing is reported while no transcript is

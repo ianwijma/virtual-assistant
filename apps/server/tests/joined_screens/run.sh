@@ -62,6 +62,7 @@ if [ -z "${JOINED_IN_NAMESPACE:-}" ]; then
   # A fresh folder for every run: a unique one, or the one asked for in OUT,
   # which must not exist yet (an old run's data would make the run lie).
   if [ -n "${OUT:-}" ]; then
+    case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
     [ ! -e "$OUT" ] || { echo "OUT already exists: $OUT" >&2; exit 1; }
     mkdir -p "$OUT"
   else
@@ -307,13 +308,13 @@ figure_differs() {
   [ "$(db "select count(*) from assistants where name='$ASSISTANT_NAME' and figure_id is not null and figure_id is not (select figure_id from assistants where name='$SET_UP_ASSISTANT')")" = 1 ]
 }
 # The desktop shows only the first assistant assigned to it, and that is the
-# set-up assistant (on every device). This is an open question for the owner
-# (QUESTION on PR #515: "which assistant a desktop shows"; see
-# docs/open-questions.md). Until it is answered, the run takes the set-up
-# assistant off the desktop first, as a step of its own, and then checks that
-# the new assistant is the one shown.
-echo "note: the desktop shows only the first assigned assistant (open question, PR #515: which assistant a desktop shows); the set-up assistant is taken off the desktop before the check" >>"$CLAUSES"
-echo "[note] the set-up assistant is taken off the desktop, then the desktop is checked (open question, PR #515)"
+# set-up assistant (on every device). Issue #516: the desktop will later
+# support several assistants, as the phone does. Until then, the run takes the
+# set-up assistant off the desktop first, as a step of its own, and then
+# checks that the new assistant is the one shown. The figure choice in the
+# panel is issue #517.
+echo "note: the desktop shows only the first assigned assistant (issue #516: the desktop will later support several assistants, as the phone does); the set-up assistant is taken off the desktop before the check; the figure choice is issue #517" >>"$CLAUSES"
+echo "[note] the set-up assistant is taken off the desktop, then the desktop is checked (issue #516; figure choice: issue #517)"
 step "$PANEL_PORT" set_up_assistant_off_desktop
 SET_UP_OFF_ANSWER="$ANSWER"
 echo "[step] set_up_assistant_off_desktop: $SET_UP_OFF_ANSWER"
@@ -368,9 +369,6 @@ fi
 step "$DESKTOP_PORT" list_item
 need "no list item $ITEM_TEXT in $LIST_NAME" "[ \"\$(db \"select count(*) from list_items i join lists l on l.list_id=i.list_id where l.list_name='$LIST_NAME' and i.item_text='$ITEM_TEXT'\")\" = 1 ]"
 LIST_ANSWER="$ANSWER"
-step "$DESKTOP_PORT" timer
-need "no timer $TIMER_LABEL" "[ \"\$(db \"select count(*) from timers where label='$TIMER_LABEL'\")\" = 1 ]"
-TIMER_ANSWER="$ANSWER"
 PHONE_LIST=failed
 PHONE_TIMER=failed
 if [[ "$PHONE_RESULT" == ok ]]; then
@@ -378,6 +376,13 @@ if [[ "$PHONE_RESULT" == ok ]]; then
     PHONE_LIST=ok
   fi
   phone_shot phone-2-list
+fi
+# The timer is made after the phone's list check, so it has not rung by the
+# time the phone looks for it.
+step "$DESKTOP_PORT" timer
+need "no timer $TIMER_LABEL" "[ \"\$(db \"select count(*) from timers where label='$TIMER_LABEL'\")\" = 1 ]"
+TIMER_ANSWER="$ANSWER"
+if [[ "$PHONE_RESULT" == ok ]]; then
   if phone_open_area Timers && phone_wait_text "$TIMER_LABEL*" 60; then PHONE_TIMER=ok; fi
   phone_shot phone-3-timer
   ui_dump && cp "$UI_XML" "$EVIDENCE/phone-ui-timers.xml" || true
@@ -408,7 +413,9 @@ if [[ "$ANSWER" == ok* ]]; then
   db_dump db-setting-changes.txt "select * from setting_changes"
   # The value the desktop saved, as the server holds it: the Audit row shows it too.
   NEW_DENSITY="$(db "select trim(new_value_json, '\"') from setting_changes where setting_key='density' order by setting_change_id desc limit 1")"
-  step "$PANEL_PORT" "audit?value=$NEW_DENSITY"
+  # The value before the change, when the server holds one (else the row says "Not set").
+  OLD_DENSITY="$(db "select trim(coalesce(old_value_json, ''), '\"') from setting_changes where setting_key='density' order by setting_change_id desc limit 1")"
+  step "$PANEL_PORT" "audit?value=$NEW_DENSITY&old=$OLD_DENSITY"
   [[ "$ANSWER" == ok* ]] && ANSWER="ok ($DENSITY_ANSWER; $ANSWER)" || true
 fi
 clause "8 Density saved on the desktop shows in the panel's Audit view" "$ANSWER"
