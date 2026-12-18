@@ -52,15 +52,16 @@ pub enum SignInStage {
     SignedOut,
     /// A sign-in has started and waits for the person.
     Waiting {
+        /// Names this sign-in. A pasted code or a cancel carries it, so a
+        /// stale one cannot reach a newer sign-in.
+        sign_in_attempt_id: String,
         /// The page the person opens to sign in.
         link: Option<String>,
-        /// The code the person types on that page, when the vendor gives one.
-        device_code: Option<String>,
+        /// The code shown to the person, which they type on that page, when
+        /// the vendor gives one.
+        user_code: Option<String>,
         /// Whether the page gives a code that the person pastes back.
         needs_pasted_code: bool,
-        /// The vendor's own warning, for the page to state where the
-        /// sign-in is made. Codex has one; Claude Code has none.
-        vendor_warning: Option<String>,
     },
     /// Someone is signed in.
     SignedIn,
@@ -71,10 +72,23 @@ pub enum SignInStage {
     },
 }
 
+/// The vendor's own warning about signing in, which the admin page states
+/// beside the sign-in action, before the admin starts it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SignInWarning {
+    /// The warning, in the vendor's words.
+    pub warning_text: String,
+    /// The vendor's documentation page about it, when there is one.
+    pub documentation_link: Option<String>,
+}
+
 /// One tool as the admin panel shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct VendorToolState {
     pub tool_name: VendorToolName,
+    /// The vendor's warning about signing in. Codex has one; Claude Code has
+    /// none.
+    pub sign_in_warning: Option<SignInWarning>,
     /// The version this build installs, fixed in the code.
     pub fixed_version: String,
     /// The version on the server, or `None` when not installed. The page
@@ -86,6 +100,7 @@ pub struct VendorToolState {
 
 /// Admin to server: list the state of every tool.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
 pub struct VendorToolsList {}
 
 impl Message for VendorToolsList {
@@ -137,6 +152,8 @@ impl Message for VendorToolSignIn {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct VendorToolSignInCode {
     pub tool_name: VendorToolName,
+    /// The sign-in the code belongs to, from `SignInStage::Waiting`.
+    pub sign_in_attempt_id: String,
     pub pasted_code: String,
 }
 
@@ -148,6 +165,8 @@ impl Message for VendorToolSignInCode {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct VendorToolSignInCancel {
     pub tool_name: VendorToolName,
+    /// The sign-in to stop, from `SignInStage::Waiting`.
+    pub sign_in_attempt_id: String,
 }
 
 impl Message for VendorToolSignInCancel {
@@ -201,14 +220,18 @@ mod tests {
         let changed = VendorToolStateChanged {
             state: VendorToolState {
                 tool_name: VendorToolName::Codex,
+                sign_in_warning: Some(SignInWarning {
+                    warning_text: "A warning".to_string(),
+                    documentation_link: Some("https://example.com/docs".to_string()),
+                }),
                 fixed_version: "0.174.0".to_string(),
                 installed_version: Some("0.170.0".to_string()),
                 install: InstallStage::Installed,
                 sign_in: SignInStage::Waiting {
+                    sign_in_attempt_id: "attempt-1".to_string(),
                     link: Some("https://example.com/device".to_string()),
-                    device_code: Some("ABCD-1234".to_string()),
+                    user_code: Some("ABCD-1234".to_string()),
                     needs_pasted_code: false,
-                    vendor_warning: Some("Not meant for commercial services".to_string()),
                 },
             },
         };

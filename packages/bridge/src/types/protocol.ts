@@ -4522,28 +4522,44 @@ reason: string, };
 
 export type SignInStage = { "type": "unknown" } | { "type": "signed_out" } | { "type": "waiting", 
 /**
+ * Names this sign-in. A pasted code or a cancel carries it, so a
+ * stale one cannot reach a newer sign-in.
+ */
+sign_in_attempt_id: string, 
+/**
  * The page the person opens to sign in.
  */
 link: string | null, 
 /**
- * The code the person types on that page, when the vendor gives one.
+ * The code shown to the person, which they type on that page, when
+ * the vendor gives one.
  */
-device_code: string | null, 
+user_code: string | null, 
 /**
  * Whether the page gives a code that the person pastes back.
  */
-needs_pasted_code: boolean, 
-/**
- * The vendor's own warning, for the page to state where the
- * sign-in is made. Codex has one; Claude Code has none.
- */
-vendor_warning: string | null, } | { "type": "signed_in" } | { "type": "failed", 
+needs_pasted_code: boolean, } | { "type": "signed_in" } | { "type": "failed", 
 /**
  * Why, in words for the admin.
  */
 reason: string, };
 
+export type SignInWarning = { 
+/**
+ * The warning, in the vendor's words.
+ */
+warning_text: string, 
+/**
+ * The vendor's documentation page about it, when there is one.
+ */
+documentation_link: string | null, };
+
 export type VendorToolState = { tool_name: VendorToolName, 
+/**
+ * The vendor's warning about signing in. Codex has one; Claude Code has
+ * none.
+ */
+sign_in_warning: SignInWarning | null, 
 /**
  * The version this build installs, fixed in the code.
  */
@@ -4554,7 +4570,7 @@ fixed_version: string,
  */
 installed_version: string | null, install: InstallStage, sign_in: SignInStage, };
 
-export type VendorToolsList = Record<symbol, never>;
+export type VendorToolsList = Record<string, never>;
 
 export type VendorToolsStates = { tools: Array<VendorToolState>, };
 
@@ -4564,9 +4580,17 @@ export type VendorToolUpdate = { tool_name: VendorToolName, };
 
 export type VendorToolSignIn = { tool_name: VendorToolName, };
 
-export type VendorToolSignInCode = { tool_name: VendorToolName, pasted_code: string, };
+export type VendorToolSignInCode = { tool_name: VendorToolName, 
+/**
+ * The sign-in the code belongs to, from `SignInStage::Waiting`.
+ */
+sign_in_attempt_id: string, pasted_code: string, };
 
-export type VendorToolSignInCancel = { tool_name: VendorToolName, };
+export type VendorToolSignInCancel = { tool_name: VendorToolName, 
+/**
+ * The sign-in to stop, from `SignInStage::Waiting`.
+ */
+sign_in_attempt_id: string, };
 
 export type VendorToolStateChanged = { state: VendorToolState, };
 

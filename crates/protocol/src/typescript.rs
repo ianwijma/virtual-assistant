@@ -529,6 +529,7 @@ pub fn protocol_ts() -> String {
     o.plain::<vendor_tools::VendorToolName>();
     o.plain::<vendor_tools::InstallStage>();
     o.plain::<vendor_tools::SignInStage>();
+    o.plain::<vendor_tools::SignInWarning>();
     o.plain::<vendor_tools::VendorToolState>();
     o.message::<vendor_tools::VendorToolsList>();
     o.message::<vendor_tools::VendorToolsStates>();
