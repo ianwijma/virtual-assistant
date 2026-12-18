@@ -22,6 +22,11 @@ mod fake_core;
 mod figures;
 #[cfg(desktop)]
 mod launcher;
+// The Linux glue: tray, the launcher key on Wayland, the notification service,
+// the GNOME extension. Its use from `setup` is wired in a pull request of its own.
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+mod linux;
 #[cfg(desktop)]
 mod listening;
 mod storage;
