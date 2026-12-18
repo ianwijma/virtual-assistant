@@ -12,11 +12,13 @@
 //!   signature was verified with GnuPG.
 //! - Codex: the SHA-256 of the `codex-<platform>.tar.gz` asset of the GitHub
 //!   release `rust-v0.174.0`. The assets were downloaded and hashed, and the
-//!   hash equals the digest GitHub lists. Signature not yet checked by hand:
-//!   the release has `.sigstore` bundles, but they are old-style cosign
-//!   bundles (`base64Signature`, `cert`, `rekorBundle`), which
-//!   `gh attestation verify` rejects, and `cosign` is not installed on the
-//!   development machine (checked 19 Dec 2026).
+//!   hash equals the digest GitHub lists. The signature was checked by hand
+//!   on 19 Dec 2026 with cosign v3.1.7 (`cosign verify-blob`, old bundle
+//!   format, as `gh attestation verify` rejects it). The release's
+//!   `codex-<platform>.sigstore` bundle signs the program inside the pinned
+//!   archive. The streamed program verified for both platforms. The signer is
+//!   `https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v0.174.0`,
+//!   issued for GitHub Actions (`https://token.actions.githubusercontent.com`).
 //!
 //! Pinning a new version means changing the version, the address and the hash
 //! of every platform together.
