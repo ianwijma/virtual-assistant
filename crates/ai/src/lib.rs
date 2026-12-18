@@ -4,6 +4,8 @@
 //! browser. The crate itself still builds there, empty.
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod cli;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ollama;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod openrouter;
