@@ -102,11 +102,13 @@ pub fn pick_window(
 }
 
 /// The window manager features the window actions need.
-const REQUIRED_FEATURES: [&str; 4] = [
+const REQUIRED_FEATURES: [&str; 6] = [
     "_NET_CLIENT_LIST",
     "_NET_ACTIVE_WINDOW",
     "_NET_CLOSE_WINDOW",
     "_NET_WM_STATE",
+    "_NET_WM_STATE_MAXIMIZED_VERT",
+    "_NET_WM_STATE_MAXIMIZED_HORZ",
 ];
 
 /// Whether X11 can be reached and the window manager says (`_NET_SUPPORTED`

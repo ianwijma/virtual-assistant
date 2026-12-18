@@ -4,7 +4,7 @@
 
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use heem_bridge::relay::{SessionEvent, SessionSender};
+use heem_bridge::relay::{SessionEvent, SessionId, SessionSender};
 use heem_protocol::device_control::{
     DeviceCommand, DeviceCommandKind, DeviceCommandOutcome, DeviceCommandResult,
 };
@@ -65,27 +65,52 @@ pub fn window_capabilities() -> WindowCapabilities {
     }
 }
 
-/// The connection the outcomes go back on, while one is ready.
-static SESSION: Mutex<Option<SessionSender>> = Mutex::new(None);
+/// The connection that is ready now, and the connection the server signed the
+/// device in on (the device is paired and welcomed there), if any.
+struct Connections {
+    ready: Option<SessionSender>,
+    signed_in: Option<SessionId>,
+}
+
+static SESSION: Mutex<Connections> = Mutex::new(Connections {
+    ready: None,
+    signed_in: None,
+});
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Keep the connection the outcomes are sent on.
+/// Keep the connection the commands arrive on and the outcomes go back on.
 pub fn on_session_event(event: &SessionEvent) {
+    let mut connections = lock(&SESSION);
     match event {
-        SessionEvent::Started(sender) => *lock(&SESSION) = Some(sender.clone()),
-        SessionEvent::Ended(_) => *lock(&SESSION) = None,
-        SessionEvent::SignedIn(_) => {}
+        SessionEvent::Started(sender) => {
+            connections.ready = Some(sender.clone());
+            connections.signed_in = None;
+        }
+        SessionEvent::SignedIn(session) => connections.signed_in = Some(*session),
+        SessionEvent::Ended(session) => {
+            connections.ready = None;
+            if connections.signed_in == Some(*session) {
+                connections.signed_in = None;
+            }
+        }
     }
 }
 
-/// Tell the server how a command went, on the same connection it came on.
-fn send_outcome(command_key: CommandKey, outcome: DeviceCommandResult) {
-    let Some(sender) = lock(&SESSION).clone() else {
-        return;
-    };
+/// The connection a command that arrives now came on, only when the server
+/// has signed this device in on it. Commands on any other connection are not
+/// carried out.
+fn signed_in_connection() -> Option<SessionSender> {
+    let connections = lock(&SESSION);
+    connections.signed_in?;
+    connections.ready.clone()
+}
+
+/// Tell the server how a command went, on the connection the command came on.
+/// When that connection is gone or replaced, the outcome is dropped.
+fn send_outcome(sender: SessionSender, command_key: CommandKey, outcome: DeviceCommandResult) {
     tauri::async_runtime::spawn(async move {
         sender
             .send_message(&DeviceCommandOutcome {
@@ -141,11 +166,17 @@ pub fn on_server_text(text: &str) {
     else {
         return;
     };
+    // A command is carried out only on a connection the server signed this
+    // device in on. The reply goes back on that same connection.
+    let Some(connection) = signed_in_connection() else {
+        eprintln!("heem: ignored a command from the server: the device is not signed in");
+        return;
+    };
     let Some(launcher_command) = launcher_command_for(&command) else {
         // X11 calls can block, so they do not run in the receive loop.
         std::thread::spawn(move || {
             if let Some(outcome) = act_on_other_window(&command) {
-                send_outcome(command_key, outcome);
+                send_outcome(connection, command_key, outcome);
             }
         });
         return;
@@ -157,7 +188,7 @@ pub fn on_server_text(text: &str) {
     let handle = app.clone();
     let result =
         app.run_on_main_thread(move || match launcher_hand_over(handle, launcher_command) {
-            Ok(()) => send_outcome(command_key, DeviceCommandResult::Done),
+            Ok(()) => send_outcome(connection, command_key, DeviceCommandResult::Done),
             Err(error) => {
                 eprintln!("heem: could not carry out the command from the server: {error}");
             }
