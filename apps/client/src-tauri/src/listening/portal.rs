@@ -31,7 +31,7 @@ pub(super) fn push_to_talk_id(key: &str) -> String {
 }
 
 /// The app id the portal knows this app by (`identifier` in `tauri.conf.json`).
-const APP_ID: &str = "app.heem.client";
+pub(crate) const APP_ID: &str = "app.heem.client";
 
 /// What the portal tells about a shortcut: pressed or let go. The events are
 /// handled in the order the messages came from the bus.
@@ -42,14 +42,14 @@ pub struct PortalEvent {
 }
 
 /// The portal's bus name.
-const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
+pub(crate) const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
 const SHORTCUTS_INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
 const SESSION_INTERFACE: &str = "org.freedesktop.portal.Session";
 
 /// What the stream of the listener carries: an event of the session's
 /// shortcuts, or a reason the session no longer counts.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum SessionItem {
+pub(crate) enum SessionItem {
     Event(PortalEvent),
     /// The session was closed.
     Closed,
@@ -79,7 +79,7 @@ pub fn on_portal_event(
 /// A signal of the portal as an item of the session at `session_path`: an
 /// Activated or Deactivated of the GlobalShortcuts interface for this session,
 /// or the Closed of this session. Any other message is `None`.
-fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionItem> {
+pub(crate) fn session_item(message: &zbus::Message, session_path: &str) -> Option<SessionItem> {
     let header = message.header();
     let interface = header.interface()?.as_str();
     let member = header.member()?.as_str();
@@ -296,7 +296,9 @@ pub struct BindOutcome {
 /// Every signal of the portal on the session bus, in the order they arrive:
 /// one stream, so a press cannot be applied after the close that came before
 /// it. The subscription is made when this returns.
-async fn portal_signals(connection: &zbus::Connection) -> Result<zbus::MessageStream, String> {
+pub(crate) async fn portal_signals(
+    connection: &zbus::Connection,
+) -> Result<zbus::MessageStream, String> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(PORTAL_BUS_NAME)
@@ -309,7 +311,7 @@ async fn portal_signals(connection: &zbus::Connection) -> Result<zbus::MessageSt
 
 /// Told when the portal leaves the bus (its name has no owner any more). The
 /// subscription is made when this returns.
-async fn owner_loss_items(
+pub(crate) async fn owner_loss_items(
     connection: &zbus::Connection,
 ) -> Result<impl Stream<Item = SessionItem> + Unpin + use<>, String> {
     let bus = zbus::fdo::DBusProxy::new(connection)
@@ -330,7 +332,7 @@ async fn owner_loss_items(
 }
 
 /// The object path of a session.
-fn session_path(session: &Session<GlobalShortcuts>) -> Result<OwnedObjectPath, String> {
+pub(crate) fn session_path(session: &Session<GlobalShortcuts>) -> Result<OwnedObjectPath, String> {
     let context = Context::new(wire::LE, 0);
     let bytes = wire::to_bytes(context, session).map_err(|error| error.to_string())?;
     bytes

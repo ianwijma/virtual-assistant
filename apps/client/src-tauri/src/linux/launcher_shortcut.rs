@@ -1,0 +1,179 @@
+//! The launcher's open key on Wayland. The Tauri global-shortcut plugin only
+//! works on X11, so here the key is asked of the GlobalShortcuts portal, in a
+//! session of its own: push-to-talk closes and opens its session whenever its
+//! keys change, and that must not take the launcher key with it. A press does
+//! what the plugin's key does: it toggles the launcher
+//! ([`crate::launcher::bring_launcher_forward`]). See `desktop.md`, "Linux
+//! desktops". Where the portal is missing or refuses, the failure is logged and
+//! the person binds a command in the desktop's own settings.
+
+use std::str::FromStr;
+
+use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
+use ashpd::{AppID, zbus};
+use futures::stream::PollNext;
+use futures::{Stream, StreamExt};
+use tauri::AppHandle;
+
+use crate::launcher::{LAUNCHER_OPEN_KEY, bring_launcher_forward};
+use crate::listening::portal::{
+    APP_ID, PORTAL_BUS_NAME, SessionItem, is_wayland_session, owner_loss_items, portal_signals,
+    session_item, session_path, xdg_trigger,
+};
+
+/// The id of the launcher's shortcut in its portal session.
+const SHORTCUT_ID: &str = "launcher-open";
+
+/// What the desktop shows the person next to the key.
+const SHORTCUT_DESCRIPTION: &str = "Open the launcher";
+
+/// Ask the portal for the launcher key when this is a Wayland session; on X11
+/// the plugin has it. Runs in the background: the portal may show a dialog and
+/// wait for the person.
+pub fn start(app: &AppHandle) {
+    if !is_wayland_session(
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+    ) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = run(&app).await {
+            eprintln!("heem: the launcher key is not registered with the portal: {error}");
+        }
+    });
+}
+
+/// Open the session, ask for the key and toggle the launcher on each press,
+/// until the session ends.
+async fn run(app: &AppHandle) -> Result<(), String> {
+    let trigger = xdg_trigger(LAUNCHER_OPEN_KEY)?;
+    let connection = zbus::Connection::session()
+        .await
+        .map_err(|error| format!("no session bus: {error}"))?;
+    // An app outside a sandbox has to tell the portal who it is.
+    let app_id =
+        AppID::from_str(APP_ID).map_err(|error| format!("bad app id {APP_ID}: {error}"))?;
+    if let Err(error) = ashpd::register_host_app_with_connection(connection.clone(), app_id).await {
+        eprintln!("heem: could not register the app with the portal: {error}");
+    }
+    let portal = GlobalShortcuts::with_connection(connection.clone())
+        .await
+        .map_err(|error| format!("no global shortcuts portal: {error}"))?;
+    let session = portal
+        .create_session(Default::default())
+        .await
+        .map_err(|error| format!("could not start a shortcut session: {error}"))?;
+    // Listened to before the key is asked for, so no press is missed.
+    let path = session_path(&session)?.to_string();
+    let signals = portal_signals(&connection).await?;
+    let owner_lost = owner_loss_items(&connection).await?;
+    let portal_owner = zbus::fdo::DBusProxy::new(&connection)
+        .await
+        .map_err(|error| error.to_string())?
+        .get_name_owner(
+            PORTAL_BUS_NAME
+                .try_into()
+                .map_err(|error| format!("{error}"))?,
+        )
+        .await
+        .map_err(|error| error.to_string())?
+        .to_string();
+    let shortcut =
+        NewShortcut::new(SHORTCUT_ID, SHORTCUT_DESCRIPTION).preferred_trigger(trigger.as_str());
+    let bound = portal
+        .bind_shortcuts(&session, &[shortcut], None, Default::default())
+        .await
+        .map_err(|error| error.to_string())?
+        .response()
+        .map_err(|error| error.to_string())?;
+    if !bound
+        .shortcuts()
+        .iter()
+        .any(|shortcut| shortcut.id() == SHORTCUT_ID)
+    {
+        let _ = session.close().await;
+        return Err("the desktop did not accept the launcher key".to_owned());
+    }
+    drop(bound);
+
+    // Only signals sent by the portal's own unique name count.
+    let session_items = signals
+        .filter_map(move |message| {
+            std::future::ready(match message {
+                Ok(message)
+                    if message.header().sender().map(|sender| sender.as_str())
+                        != Some(portal_owner.as_str()) =>
+                {
+                    None
+                }
+                Ok(message) => session_item(&message, &path),
+                Err(_) => Some(SessionItem::Failed),
+            })
+        })
+        .boxed();
+    let items = futures::stream::select_with_strategy(owner_lost, session_items, |_: &mut ()| {
+        PollNext::Left
+    });
+    follow_launcher_key(items, || {
+        eprintln!("heem: launcher key pressed (portal)");
+        bring_launcher_forward(app);
+    })
+    .await;
+    let _ = session.close().await;
+    Ok(())
+}
+
+/// Call `on_press` for each press of the launcher's shortcut, until the session
+/// ends (closed, the portal gone, a message that could not be read).
+async fn follow_launcher_key(
+    mut items: impl Stream<Item = SessionItem> + Unpin,
+    mut on_press: impl FnMut(),
+) {
+    while let Some(item) = items.next().await {
+        match item {
+            SessionItem::Event(event) if event.shortcut_id == SHORTCUT_ID && event.held => {
+                on_press();
+            }
+            SessionItem::Event(_) => {}
+            SessionItem::Closed | SessionItem::OwnerLost | SessionItem::Failed => {
+                eprintln!("heem: the launcher key's portal session ended");
+                break;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::listening::portal::PortalEvent;
+
+    fn event(shortcut_id: &str, held: bool) -> SessionItem {
+        SessionItem::Event(PortalEvent {
+            shortcut_id: shortcut_id.to_owned(),
+            held,
+        })
+    }
+
+    #[test]
+    fn the_launcher_key_is_a_portal_trigger() {
+        assert_eq!(xdg_trigger(LAUNCHER_OPEN_KEY).unwrap(), "CTRL+space");
+    }
+
+    #[tokio::test]
+    async fn only_a_press_of_the_launcher_shortcut_toggles_it() {
+        let items = futures::stream::iter(vec![
+            event(SHORTCUT_ID, true),
+            event(SHORTCUT_ID, false),
+            event("push-to-talk:F9", true),
+            event(SHORTCUT_ID, true),
+            SessionItem::Closed,
+            event(SHORTCUT_ID, true),
+        ]);
+        let mut presses = 0;
+        follow_launcher_key(items, || presses += 1).await;
+        assert_eq!(presses, 2);
+    }
+}

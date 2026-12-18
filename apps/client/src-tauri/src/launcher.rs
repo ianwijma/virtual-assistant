@@ -193,6 +193,7 @@ pub fn register_launcher_key(app: &AppHandle) {
         .global_shortcut()
         .on_shortcut(LAUNCHER_OPEN_KEY, |app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
+                eprintln!("heem: launcher key pressed (x11)");
                 bring_launcher_forward(app);
             }
         });
@@ -203,7 +204,7 @@ pub fn register_launcher_key(app: &AppHandle) {
 
 /// Show the launcher centred on the monitor that holds the pointer, focus it,
 /// and tell its page it opened. Already in front: hide it instead.
-fn bring_launcher_forward(app: &AppHandle) {
+pub(crate) fn bring_launcher_forward(app: &AppHandle) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
