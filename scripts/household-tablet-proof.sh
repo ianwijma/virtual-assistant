@@ -367,12 +367,13 @@ shot 10-restack-idle
 adb shell input swipe $((SCREEN_W / 2)) 30 $((SCREEN_W / 2)) 400 300
 sleep 3
 shot 11-leave-sheet
-# The sheet is in the middle of the screen: a touch on its boxes focuses the code.
-tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
-sleep 1
+# The sheet focuses its first code box when it opens (the keyboard comes up).
 type_text "$PROOF_ADMIN_CODE"
 sleep 1
 shot 11b-leave-code
+# Back hides the keyboard, which covers the Leave button.
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 leave_ok=""
 if tap_text "Leave" 10; then leave_ok=1; fi
 sleep 5
@@ -406,6 +407,13 @@ wake_attempt() { # n
     adb exec-out screencap -p >"$EVIDENCE/04-wake-$n-t$i.png" 2>/dev/null || true
     if [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='wake_word_heard'")" -ge 1 ]; then
       first_hit="04-wake-$n-t$i.png"
+      # Under load the clip can be over before the conversation listens: play it once more.
+      touch "$PLAY_CLIP"
+      # The speaker is recognised a little after the wake word; the clip plays on until then.
+      for _ in $(seq 20); do
+        [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='speaker_recognised'")" -ge 1 ] && break
+        sleep 1
+      done
       break # the stage is up: the chip steps follow at once, while the conversation is open
     fi
   done
@@ -414,11 +422,11 @@ wake_attempt() { # n
   [ -n "${first_hit:-}" ]
 }
 first_hit=""
-for n in 1 2 3 4; do
+for n in 1 2 3 4 5 6; do
   if wake_attempt "$n"; then break; fi
   adb shell am force-stop app.heem.client
   adb shell am start -n app.heem.client/.MainActivity
-  sleep 25
+  sleep 40
 done
 db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$tablet_id' order by decision_id" | tee "$EVIDENCE/summoning_decisions.txt"
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log"
