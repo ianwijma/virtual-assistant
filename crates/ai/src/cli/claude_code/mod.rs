@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use heem_core::ports::conversation_backend::{
@@ -23,7 +23,7 @@ use heem_core::ports::conversation_backend::{
     ToolAccess, ToolServerAccess, TurnInput, TurnMark,
 };
 use heem_core::ports::{PortError, Stream, boxed};
-use process::{Launch, Process, command};
+use process::{Launch, Process, Slot, command};
 use serde::Deserialize;
 
 /// How long a process may stay unused before it is closed.
@@ -69,14 +69,32 @@ pub struct ClaudeCodeBackend {
     config: ClaudeCodeConfig,
     conversations: Mutex<HashMap<String, Conversation>>,
     next_id: AtomicU64,
+    /// The processes whose child is not reaped yet, closing ones included.
+    live_processes: Arc<AtomicUsize>,
+}
+
+/// The process of a conversation, as `process_for` finds it.
+enum Found {
+    /// Running, or just started.
+    Ready(Arc<Process>),
+    /// Closing: the next starts once this one is reaped.
+    Closing(Arc<Process>),
 }
 
 impl ClaudeCodeBackend {
-    pub fn new(config: ClaudeCodeConfig) -> Self {
+    pub fn new(mut config: ClaudeCodeConfig) -> Self {
+        // The tool reads a relative path from inside its home, which is
+        // also its working folder, so the home is made absolute first.
+        if !config.home_dir.as_os_str().is_empty()
+            && let Ok(home_dir) = std::path::absolute(&config.home_dir)
+        {
+            config.home_dir = home_dir;
+        }
         Self {
             config,
             conversations: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
+            live_processes: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -90,25 +108,24 @@ impl ClaudeCodeBackend {
     /// The running process of a conversation, started when there is none.
     /// The count against the cap, the start and the publishing of the
     /// process all happen under the one lock of the table, so two starts
-    /// cannot both take the last place or replace each other's process.
-    fn process_for(&self, conversation: &BackendConversationId) -> Result<Arc<Process>, PortError> {
+    /// cannot both take the last place or replace each other's process. A
+    /// process counts until its child is reaped, also after its
+    /// conversation was closed, and a conversation's next process starts
+    /// only once the last one is reaped.
+    fn process_for(&self, conversation: &BackendConversationId) -> Result<Found, PortError> {
         let mut conversations = self.conversations.lock().unwrap();
-        let running = conversations
-            .values()
-            .filter(|other| {
-                other
-                    .process
-                    .as_ref()
-                    .is_some_and(|process| process.is_alive())
-            })
-            .count();
         let entry = conversations
             .get_mut(&conversation.0)
             .ok_or_else(|| PortError::not_found("no such conversation"))?;
-        if let Some(process) = entry.process.as_ref().filter(|process| process.is_alive()) {
-            return Ok(process.clone());
+        if let Some(process) = &entry.process {
+            if process.is_open() {
+                return Ok(Found::Ready(process.clone()));
+            }
+            if !process.is_reaped() {
+                return Ok(Found::Closing(process.clone()));
+            }
         }
-        if running >= self.process_cap() {
+        if self.live_processes.load(Ordering::SeqCst) >= self.process_cap() {
             return Err(PortError::unavailable(
                 "too many Claude Code processes are running",
             ));
@@ -127,9 +144,10 @@ impl ClaudeCodeBackend {
             tool_server: entry.open.tool_server.clone(),
             resume_session,
             idle_timeout: self.config.idle_timeout,
+            slot: Slot::take(&self.live_processes),
         })?;
         entry.process = Some(process.clone());
-        Ok(process)
+        Ok(Found::Ready(process))
     }
 
     fn running_process(&self, conversation: &BackendConversationId) -> Option<Arc<Process>> {
@@ -244,14 +262,19 @@ impl ConversationBackend for ClaudeCodeBackend {
         conversation: &BackendConversationId,
         input: TurnInput,
     ) -> Result<Stream<'static, BackendEvent>, PortError> {
-        // A process that is closing takes no turn: the next one is fresh.
+        // A process that is closing takes no turn: the next one starts once
+        // it is reaped.
         let mut receiver = None;
-        for _ in 0..2 {
-            receiver = self
-                .process_for(conversation)?
-                .start_turn(input.text.clone())?;
-            if receiver.is_some() {
-                break;
+        for _ in 0..3 {
+            match self.process_for(conversation)? {
+                Found::Ready(process) => {
+                    receiver = process.start_turn(input.text.clone()).await?;
+                    if receiver.is_some() {
+                        break;
+                    }
+                    process.reaped().await;
+                }
+                Found::Closing(process) => process.reaped().await,
             }
         }
         let receiver =
@@ -274,10 +297,10 @@ impl ConversationBackend for ClaudeCodeBackend {
     }
 
     async fn interrupt(&self, conversation: &BackendConversationId) -> Result<(), PortError> {
-        match self.running_process(conversation) {
-            Some(process) => process.interrupt(),
-            None => Ok(()),
+        if let Some(process) = self.running_process(conversation) {
+            process.interrupt();
         }
+        Ok(())
     }
 
     async fn throw_away(

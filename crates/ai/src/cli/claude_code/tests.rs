@@ -1,4 +1,5 @@
 use std::os::unix::fs::PermissionsExt;
+use std::sync::atomic::Ordering::SeqCst;
 
 use futures::StreamExt;
 use heem_core::ports::conversation_backend::{
@@ -253,6 +254,83 @@ async fn a_process_that_dies_in_a_turn_ends_it_once_and_the_next_turn_starts_aga
             reason: TurnEndReason::Failed(_)
         }
     ));
+    let found = turn(&backend, &conversation, "hi").await;
+    assert_eq!(
+        found.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn a_result_written_just_before_the_end_is_delivered() {
+    let (_folder, backend) = fake_backend();
+    // A fresh process each time: one that is ending may take a turn and
+    // fail it.
+    for _ in 0..20 {
+        let conversation = backend.open(open_with_key("key")).await.unwrap();
+        let found = turn(&backend, &conversation, "last").await;
+        assert_eq!(
+            found.last(),
+            Some(&BackendEvent::TurnEnded {
+                reason: TurnEndReason::Failed("the real error".to_string())
+            }),
+            "{found:?}"
+        );
+        backend.close(&conversation).await;
+    }
+}
+
+#[tokio::test]
+async fn a_closing_process_holds_its_place_until_it_is_reaped() {
+    let (_folder, mut backend) = fake_backend();
+    backend.config.max_processes = Some(1);
+    let first = backend.open(open_with_key("key")).await.unwrap();
+    let second = backend.open(open_with_key("key")).await.unwrap();
+    turn(&backend, &first, "hi").await;
+    // The test runtime has one thread: nothing runs the closing task
+    // between these two calls, so the first child is not reaped yet.
+    backend.close(&first).await;
+    let refused = backend
+        .start_turn(
+            &second,
+            TurnInput {
+                text: "hi".to_string(),
+            },
+        )
+        .await;
+    assert!(refused.is_err());
+    for _ in 0..50 {
+        if backend.live_processes.load(SeqCst) == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let found = turn(&backend, &second, "hi").await;
+    assert_eq!(
+        found.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+    backend.close(&second).await;
+}
+
+#[tokio::test]
+async fn an_idle_close_leaves_no_task_and_the_next_turn_starts_again() {
+    let (_folder, mut backend) = fake_backend();
+    backend.config.idle_timeout = std::time::Duration::from_millis(100);
+    let conversation = backend.open(open_with_key("key")).await.unwrap();
+    turn(&backend, &conversation, "hi").await;
+    let process = backend.running_process(&conversation).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), process.reaped())
+        .await
+        .unwrap();
+    // The one task that held the input has ended: nothing takes requests.
+    assert!(!process.is_open());
+    assert_eq!(backend.live_processes.load(SeqCst), 0);
     let found = turn(&backend, &conversation, "hi").await;
     assert_eq!(
         found.last(),

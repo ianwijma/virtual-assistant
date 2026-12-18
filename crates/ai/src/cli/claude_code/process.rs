@@ -1,25 +1,28 @@
 //! One running `claude` process: it starts, takes turns one at a time,
 //! reports their events, and closes when it is idle or has failed.
 //!
-//! Everything that changes while the process runs sits in one state,
-//! behind one lock: idle, in a turn, or closing. A turn is accepted, an
-//! idle close is decided and a failure is recorded only under that lock, so
-//! they cannot cross each other.
+//! One task owns the child. It alone reads the tool's output, writes its
+//! input, waits on the child and keeps the running turn; callers talk to it
+//! over a channel. So accepting a turn, closing when idle and noticing that
+//! the child ended happen one after the other, in that task, and cannot
+//! cross. The task holds the process's place under the cap until it has
+//! reaped the child.
 
 use std::io::Write as _;
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::conversation_backend::{BackendEvent, ToolServerAccess, TurnEndReason};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::{Notify, mpsc};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::Instant;
 
 use super::wire::{Input, events_of_line};
 
@@ -28,8 +31,27 @@ const TOOL_SERVER_NAME: &str = "heem";
 /// The longest a turn may go without a line from the tool. After that the
 /// turn fails and the process is closed.
 const TURN_SILENCE_LIMIT: Duration = Duration::from_secs(5 * 60);
+/// How long the output is still read after the child has ended, for the
+/// lines it wrote just before.
+const DRAIN_LIMIT: Duration = Duration::from_secs(2);
 /// The tool settings that name no tool server at all.
 const NO_TOOL_SERVERS: &str = r#"{"mcpServers":{}}"#;
+
+/// A place under the cap of running processes, given back when dropped.
+pub(super) struct Slot(Arc<AtomicUsize>);
+
+impl Slot {
+    pub fn take(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 /// What it takes to start a process.
 pub(super) struct Launch {
@@ -40,52 +62,26 @@ pub(super) struct Launch {
     pub tool_server: Option<ToolServerAccess>,
     pub resume_session: Option<String>,
     pub idle_timeout: Duration,
+    /// Held until the child is reaped.
+    pub slot: Slot,
 }
 
-/// What the process and its tasks share.
-struct Shared {
-    state: Mutex<State>,
-    /// Woken when the process is closing, so the child is killed.
-    closing: Notify,
+/// What a caller asks of the task that owns the child.
+enum Request {
+    StartTurn {
+        text: String,
+        reply: oneshot::Sender<Result<mpsc::UnboundedReceiver<BackendEvent>, PortError>>,
+    },
+    Interrupt,
+    Close,
 }
 
-struct State {
-    phase: Phase,
-    /// The last line from the tool, or the start of the turn or the process.
-    last_activity: Instant,
-    session_id: Option<String>,
-}
-
-enum Phase {
-    /// No turn runs.
-    Idle,
-    /// A turn runs, until its result is read. The events go to the sender.
-    InTurn(mpsc::UnboundedSender<BackendEvent>),
-    /// The process is closed or closing. It takes no turn.
-    Closing,
-}
-
-impl Shared {
-    /// Close the process. A turn that runs ends with one failure.
-    fn close(&self, reason: &str) {
-        self.close_locked(&mut self.state.lock().unwrap(), reason);
-    }
-
-    fn close_locked(&self, state: &mut State, reason: &str) {
-        if let Phase::InTurn(sender) = std::mem::replace(&mut state.phase, Phase::Closing) {
-            let _ = sender.send(BackendEvent::TurnEnded {
-                reason: TurnEndReason::Failed(reason.to_string()),
-            });
-        }
-        self.closing.notify_one();
-    }
-}
-
+/// A handle to a running process. The task that owns the child ends when
+/// it is closed, idle or silent too long, or when the child ends.
 pub(super) struct Process {
-    shared: Arc<Shared>,
-    /// The lines for the tool's standard input, written in order by one task.
-    lines: mpsc::UnboundedSender<String>,
-    next_request: AtomicU64,
+    requests: mpsc::UnboundedSender<Request>,
+    session_id: Arc<Mutex<Option<String>>>,
+    reaped: watch::Receiver<bool>,
 }
 
 /// A file that only we can read, removed when it is dropped.
@@ -177,7 +173,8 @@ pub(super) fn arguments(launch: &Launch, mcp_config: &str) -> Vec<String> {
 }
 
 /// A command that runs the tool in its own home folder. An empty home
-/// leaves the tool to its default one (for a manual run only).
+/// leaves the tool to its default one (for a manual run only). The home is
+/// absolute: the backend makes it so.
 pub(super) fn command(binary_path: &Path, home_dir: &Path) -> Command {
     let mut command = Command::new(binary_path);
     if !home_dir.as_os_str().is_empty() {
@@ -191,8 +188,8 @@ pub(super) fn command(binary_path: &Path, home_dir: &Path) -> Command {
 }
 
 impl Process {
-    /// Start the process and the tasks that write to it, read it and watch
-    /// it. Must run inside the runtime.
+    /// Start the process and the task that owns it. Must run inside the
+    /// runtime.
     pub fn start(launch: Launch) -> Result<Arc<Self>, PortError> {
         let file_folder = if launch.home_dir.as_os_str().is_empty() {
             std::env::temp_dir()
@@ -229,154 +226,227 @@ impl Process {
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(PortError::other("claude has no standard input or output"));
         };
-        let shared = Arc::new(Shared {
-            state: Mutex::new(State {
-                phase: Phase::Idle,
-                last_activity: Instant::now(),
-                session_id: launch.resume_session.clone(),
-            }),
-            closing: Notify::new(),
-        });
-        let (lines, line_receiver) = mpsc::unbounded_channel();
-        tokio::spawn(write_input(shared.clone(), stdin, line_receiver));
-        tokio::spawn(read_output(shared.clone(), BufReader::new(stdout)));
-        tokio::spawn(watch(shared.clone(), child, launch.idle_timeout, mcp_file));
+        let (requests, request_receiver) = mpsc::unbounded_channel();
+        let session_id = Arc::new(Mutex::new(launch.resume_session.clone()));
+        let (reaped_sender, reaped) = watch::channel(false);
+        tokio::spawn(own_child(Owned {
+            child,
+            stdin,
+            stdout,
+            requests: request_receiver,
+            session_id: session_id.clone(),
+            idle_timeout: launch.idle_timeout,
+            reaped: reaped_sender,
+            slot: launch.slot,
+            mcp_file,
+        }));
         Ok(Arc::new(Self {
-            shared,
-            lines,
-            next_request: AtomicU64::new(1),
+            requests,
+            session_id,
+            reaped,
         }))
     }
 
-    pub fn is_alive(&self) -> bool {
-        !matches!(self.shared.state.lock().unwrap().phase, Phase::Closing)
+    /// Whether the process still takes requests. A process that does not is
+    /// closing, and holds its place until it is reaped.
+    pub fn is_open(&self) -> bool {
+        !self.requests.is_closed()
+    }
+
+    pub fn is_reaped(&self) -> bool {
+        *self.reaped.borrow()
+    }
+
+    /// Wait until the child has ended and was reaped.
+    pub async fn reaped(&self) {
+        let mut reaped = self.reaped.clone();
+        // An error means the task is gone, which it is only once reaped.
+        let _ = reaped.wait_for(|done| *done).await;
     }
 
     /// The session id the tool gave, to resume from.
     pub fn session_id(&self) -> Option<String> {
-        self.shared.state.lock().unwrap().session_id.clone()
+        self.session_id.lock().unwrap().clone()
     }
 
     /// Send a turn. The events come on the receiver, up to and including
-    /// `TurnEnded`. `None` says the process is closing: start another.
-    pub fn start_turn(
+    /// `TurnEnded`. `None` says the process is closing: wait until it is
+    /// reaped, and start another.
+    pub async fn start_turn(
         &self,
         text: String,
     ) -> Result<Option<mpsc::UnboundedReceiver<BackendEvent>>, PortError> {
-        let mut state = self.shared.state.lock().unwrap();
-        match state.phase {
-            Phase::Closing => return Ok(None),
-            Phase::InTurn(_) => return Err(PortError::refused("a turn is already running")),
-            Phase::Idle => {}
-        }
-        if self.lines.send(Input::user(text).to_line()).is_err() {
-            self.shared.close_locked(&mut state, "claude stopped");
+        let (reply, answer) = oneshot::channel();
+        if self
+            .requests
+            .send(Request::StartTurn { text, reply })
+            .is_err()
+        {
             return Ok(None);
         }
-        let (sender, receiver) = mpsc::unbounded_channel();
-        let _ = sender.send(BackendEvent::TurnStarted);
-        state.phase = Phase::InTurn(sender);
-        state.last_activity = Instant::now();
-        Ok(Some(receiver))
+        match answer.await {
+            Ok(result) => result.map(Some),
+            Err(_) => Ok(None),
+        }
     }
 
     /// Ask the tool to stop the running turn. Nothing happens between turns.
     /// The turn is still running, and takes no other, until its result is
     /// read.
-    pub fn interrupt(&self) -> Result<(), PortError> {
-        let state = self.shared.state.lock().unwrap();
-        if !matches!(state.phase, Phase::InTurn(_)) {
-            return Ok(());
-        }
-        let request = self.next_request.fetch_add(1, Ordering::SeqCst);
-        self.lines
-            .send(Input::interrupt(format!("interrupt-{request}")).to_line())
-            .map_err(|_| PortError::unavailable("claude is not running"))
+    pub fn interrupt(&self) {
+        let _ = self.requests.send(Request::Interrupt);
     }
 
-    /// Close the process.
+    /// Close the process. It keeps its place until the child is reaped.
     pub fn close(&self) {
-        self.shared.close("claude was closed");
+        let _ = self.requests.send(Request::Close);
     }
 }
 
-/// Write the lines to the tool, in order. A write that fails closes the
-/// process.
-async fn write_input(
-    shared: Arc<Shared>,
-    mut stdin: ChildStdin,
-    mut lines: mpsc::UnboundedReceiver<String>,
-) {
-    while let Some(line) = lines.recv().await {
-        if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
-            shared.close("cannot write to claude");
-            return;
-        }
-    }
-}
-
-/// Read the lines of the tool and hand the events to the running turn. When
-/// the output ends in the middle of a turn, the turn failed.
-async fn read_output(shared: Arc<Shared>, stdout: BufReader<tokio::process::ChildStdout>) {
-    let mut lines = stdout.lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let events = events_of_line(&line);
-        let mut state = shared.state.lock().unwrap();
-        state.last_activity = Instant::now();
-        for event in events {
-            if let BackendEvent::SessionId(id) = &event {
-                state.session_id = Some(id.clone());
-            }
-            let ends = matches!(event, BackendEvent::TurnEnded { .. });
-            if let Phase::InTurn(sender) = &state.phase {
-                let _ = sender.send(event);
-                if ends {
-                    state.phase = Phase::Idle;
-                }
-            }
-        }
-    }
-    shared.close("claude stopped");
-}
-
-/// Own the child: close it when asked, when it has been idle too long or
-/// when a turn has been silent too long.
-async fn watch(
-    shared: Arc<Shared>,
-    mut child: Child,
+/// All that the owning task holds.
+struct Owned {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: ChildStdout,
+    requests: mpsc::UnboundedReceiver<Request>,
+    session_id: Arc<Mutex<Option<String>>>,
     idle_timeout: Duration,
-    _mcp_file: Option<PrivateFile>,
-) {
-    loop {
-        let deadline = {
-            let state = shared.state.lock().unwrap();
-            match state.phase {
-                Phase::Closing => break,
-                Phase::InTurn(_) => state.last_activity + TURN_SILENCE_LIMIT,
-                Phase::Idle => state.last_activity + idle_timeout,
-            }
+    reaped: watch::Sender<bool>,
+    slot: Slot,
+    mcp_file: Option<PrivateFile>,
+}
+
+/// Why the task stopped taking requests.
+enum Ending {
+    /// The child ended, or its pipes did: what it wrote is still read.
+    Stopped,
+    /// We end it, for this reason.
+    Kill(&'static str),
+}
+
+/// Own the child until it is reaped.
+async fn own_child(owned: Owned) {
+    let Owned {
+        mut child,
+        mut stdin,
+        stdout,
+        mut requests,
+        session_id,
+        idle_timeout,
+        reaped,
+        slot,
+        mcp_file,
+    } = owned;
+    let mut output = BufReader::new(stdout).lines();
+    let mut turn: Option<mpsc::UnboundedSender<BackendEvent>> = None;
+    let mut last_activity = Instant::now();
+    let mut next_request: u64 = 1;
+    let ending = loop {
+        let limit = if turn.is_some() {
+            TURN_SILENCE_LIMIT
+        } else {
+            idle_timeout
         };
         tokio::select! {
-            _ = child.wait() => {
-                shared.close("claude stopped");
-                break;
-            }
-            () = shared.closing.notified() => break,
-            () = tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)) => {
-                // Decided under the lock: a turn that was just accepted is
-                // not silent.
-                let mut state = shared.state.lock().unwrap();
-                let silent = state.last_activity.elapsed();
-                let expired = match state.phase {
-                    Phase::InTurn(_) => silent >= TURN_SILENCE_LIMIT,
-                    Phase::Idle => silent >= idle_timeout,
-                    Phase::Closing => false,
-                };
-                if expired {
-                    shared.close_locked(&mut state, "claude went silent");
+            // Output first, so a line the tool wrote is read before its end.
+            biased;
+            line = output.next_line() => match line {
+                Ok(Some(line)) => {
+                    last_activity = Instant::now();
+                    hand_on(&line, &mut turn, &session_id);
                 }
+                _ => break Ending::Stopped,
+            },
+            _ = child.wait() => break Ending::Stopped,
+            request = requests.recv() => match request {
+                Some(Request::StartTurn { text, reply }) => {
+                    if turn.is_some() {
+                        let _ = reply.send(Err(PortError::refused("a turn is already running")));
+                        continue;
+                    }
+                    // The lines are short and the tool reads its input all
+                    // the time, so a write does not hold up the reading.
+                    if write_line(&mut stdin, &Input::user(text).to_line()).await.is_err() {
+                        // The reply is dropped: the caller starts another.
+                        break Ending::Stopped;
+                    }
+                    let (sender, receiver) = mpsc::unbounded_channel();
+                    let _ = sender.send(BackendEvent::TurnStarted);
+                    turn = Some(sender);
+                    last_activity = Instant::now();
+                    let _ = reply.send(Ok(receiver));
+                }
+                Some(Request::Interrupt) => {
+                    if turn.is_some() {
+                        let line = Input::interrupt(format!("interrupt-{next_request}")).to_line();
+                        next_request += 1;
+                        if write_line(&mut stdin, &line).await.is_err() {
+                            break Ending::Stopped;
+                        }
+                    }
+                }
+                Some(Request::Close) | None => break Ending::Kill("claude was closed"),
+            },
+            () = tokio::time::sleep_until(last_activity + limit) => {
+                break Ending::Kill("claude went silent");
+            }
+        }
+    };
+    // No more requests: a caller that waits starts another process once
+    // this one is reaped. The input closes with it.
+    drop(requests);
+    drop(stdin);
+    let reason = match ending {
+        Ending::Stopped => {
+            // Read what the tool wrote before it ended, such as the result
+            // of the turn.
+            let _ = tokio::time::timeout(DRAIN_LIMIT, async {
+                while let Ok(Some(line)) = output.next_line().await {
+                    hand_on(&line, &mut turn, &session_id);
+                }
+            })
+            .await;
+            "claude stopped"
+        }
+        Ending::Kill(reason) => reason,
+    };
+    let _ = child.start_kill();
+    let _ = child.wait().await;
+    // A turn whose result was not read ends here, once.
+    if let Some(sender) = turn.take() {
+        let _ = sender.send(BackendEvent::TurnEnded {
+            reason: TurnEndReason::Failed(reason.to_string()),
+        });
+    }
+    drop(mcp_file);
+    // The place is free before anyone is told, so a waiting caller can
+    // take it.
+    drop(slot);
+    let _ = reaped.send(true);
+}
+
+/// Hand the events of one line to the running turn. The turn ends with its
+/// result.
+fn hand_on(
+    line: &str,
+    turn: &mut Option<mpsc::UnboundedSender<BackendEvent>>,
+    session_id: &Mutex<Option<String>>,
+) {
+    for event in events_of_line(line) {
+        if let BackendEvent::SessionId(id) = &event {
+            *session_id.lock().unwrap() = Some(id.clone());
+        }
+        let ends = matches!(event, BackendEvent::TurnEnded { .. });
+        if let Some(sender) = turn.as_ref() {
+            let _ = sender.send(event);
+            if ends {
+                *turn = None;
             }
         }
     }
-    let _ = child.kill().await;
+}
+
+async fn write_line(stdin: &mut ChildStdin, line: &str) -> std::io::Result<()> {
+    stdin.write_all(line.as_bytes()).await?;
+    stdin.flush().await
 }

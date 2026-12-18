@@ -19,6 +19,11 @@ while IFS= read -r line; do
     *'"content":"die"'*)
       exit 1
       ;;
+    # The turn "last" writes its result and ends the process at once.
+    *'"content":"last"'*)
+      echo '{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["the real error"]}'
+      exit 0
+      ;;
     # The turn "args" answers with the arguments the process got.
     *'"content":"args"'*)
       echo '{"type":"system","subtype":"init","session_id":"fake-session","tools":[]}'
