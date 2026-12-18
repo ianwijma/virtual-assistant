@@ -63,6 +63,11 @@ export type DesktopScreensProps = {
   speakerChip?: ReactNode;
   /** The written "Tap or say Hey" line on the assistant screen. Default true. */
   wakeHintShown?: boolean;
+  /**
+   * A household tablet: the side bar has no pencil to change the pinned four
+   * and no person at its foot. Default false.
+   */
+  householdDevice?: boolean;
 };
 
 const accents = [
@@ -95,6 +100,7 @@ export function DesktopScreens({
   links,
   speakerChip,
   wakeHintShown,
+  householdDevice = false,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -306,7 +312,8 @@ export function DesktopScreens({
       links={links}
       widthClass={widthClass}
       dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
-      person={sidePerson}
+      person={householdDevice ? undefined : sidePerson}
+      pinsChangeable={!householdDevice}
     >
       {openKey === "overview" ? (
         <OverviewScreen

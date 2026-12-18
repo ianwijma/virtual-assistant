@@ -133,6 +133,7 @@ export function TabletRoot({
           key={mode}
           bridge={bridge}
           wakeHintShown={false}
+          householdDevice
           startArea={mode === "conversation" ? "assistant" : "overview"}
           speakerChip={
             mode === "conversation" && chip ? (
