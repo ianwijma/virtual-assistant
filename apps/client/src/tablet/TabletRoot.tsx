@@ -7,6 +7,7 @@ import { useSession } from "../screens/useSession";
 import { type AdminCodeCheck, adminCodeCheckForBuild } from "./adminCodeCheck";
 import { enterKiosk, leaveKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
+import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useGlanceBars } from "./useGlanceBars";
 import { useNightSettings } from "./useNightSettings";
@@ -49,6 +50,8 @@ export function TabletRoot({
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
   const [conversationOpen, setConversationOpen] = useState(false);
+  // The tablet's own settings, over the areas.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => enterKiosk(), []);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
@@ -112,42 +115,58 @@ export function TabletRoot({
   const wallpaper = useWallpaper(bridge);
   const { chip, reportWrongMatch } = useSpeakerChip(bridge);
 
-  const screen =
-    mode === "idle" && !conversationOpen ? (
-      <IdleScreen
-        wallpaperUrl={wallpaper.url}
-        now={now}
-        bars={glanceBars}
-        figure={
-          <AssistantFigure
-            bridge={bridge}
-            assistantId={session.assistantId ?? ""}
-          />
-        }
-        darkness={night.darkness}
-        nightScreen={night.nightScreen}
-        onTouch={() => setMode("areas")}
-      />
-    ) : (
-      // A touch anywhere in the areas starts the wait again.
-      <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
-        <DesktopScreens
+  const screenShown = mode !== "idle" || conversationOpen;
+  // The settings go with the areas.
+  useEffect(() => {
+    if (!screenShown) setSettingsOpen(false);
+  }, [screenShown]);
+  const screen = !screenShown ? (
+    <IdleScreen
+      wallpaperUrl={wallpaper.url}
+      now={now}
+      bars={glanceBars}
+      figure={
+        <AssistantFigure
           bridge={bridge}
-          wakeHintShown={false}
-          householdDevice
-          conversationOpen={conversationOpen}
-          startArea={conversationOpen ? "assistant" : "overview"}
-          speakerChip={
-            conversationOpen && chip ? (
-              <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
-            ) : undefined
-          }
+          assistantId={session.assistantId ?? ""}
         />
-      </div>
-    );
+      }
+      darkness={night.darkness}
+      nightScreen={night.nightScreen}
+      onTouch={() => setMode("areas")}
+    />
+  ) : (
+    // A touch anywhere in the areas starts the wait again.
+    <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
+      <DesktopScreens
+        bridge={bridge}
+        wakeHintShown={false}
+        householdDevice
+        conversationOpen={conversationOpen}
+        onOpenSettings={() => setSettingsOpen(true)}
+        startArea={conversationOpen ? "assistant" : "overview"}
+        speakerChip={
+          conversationOpen && chip ? (
+            <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
+          ) : undefined
+        }
+      />
+    </div>
+  );
   return (
     <div className="relative h-dvh w-full">
       {screen}
+      {settingsOpen && screenShown ? (
+        <div
+          className="absolute inset-0 z-20 bg-bg text-text"
+          onPointerDownCapture={armReturn}
+        >
+          <TabletSettings
+            bridge={bridge}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </div>
+      ) : null}
       <LeaveKioskSheet
         open={leaving}
         check={adminCodeCheck}
