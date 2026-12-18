@@ -119,7 +119,14 @@ approvals and questions from an assistant. How it looks is in
   so it shows the popup at once. It then forwards the notification to the
   server, where it is routed like any other and kept in history. After
   the desktop carries out Open or Reply on the source, it closes the
-  notification there, so the application sees it as handled.
+  notification there, so the application sees it as handled. Until the
+  Notification cards package shows a captured notification as a local
+  card at once, nothing shows it on the machine in development builds
+  (decision 1794).
+- **A captured notification carries `can_reply`** in
+  `NotificationForwarded` when the source offers a reply (such as KDE's
+  inline reply). The launcher offers Reply when it is set, without making
+  it a required answer (decision 1795).
 
 ## Notifications on every personal device
 
@@ -434,18 +441,5 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Once the app is the notification service, a captured notification is
-  only forwarded; nothing shows it on the machine at once, which "Sources"
-  asks for. Which part shows the local popup? It is also listed in
-  [the desktop](../clients/desktop.md#open-questions).
-  Suggested answer: the Notification cards package shows a captured
-  notification as a local card at once; until then the gap is accepted in
-  development builds.
-- A captured chat notification may offer a reply (KDE's inline reply),
-  but it is forwarded with `needs_answer: false`, so the launcher offers
-  no Reply.
-  Suggested answer: `NotificationForwarded` gets a field `can_reply` (a
-  shared-interface change in a small pull request of its own) and the
-  launcher offers Reply when it is set, without making it a required
-  answer.
+None at the moment.
 

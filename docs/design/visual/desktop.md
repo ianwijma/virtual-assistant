@@ -163,7 +163,8 @@ Status: agreed.
   do, what this kind can do, and Delete last, in the danger colour. Each
   action shows its Ctrl key.
 - **The tray icon is the solid small form of the logo,** in one colour
-  that follows the system tray.
+  that follows the system tray. It is drawn from the butterfly figure, in
+  the drawing "A Chibi Front" (decision 1793).
 - **The account switch shows the people as photos in their rings, and then
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
@@ -235,9 +236,4 @@ clipboard item are decided as drawn. They are written out in
 
 ## Open questions
 
-- Which thread draws the solid one-colour small logo for the tray
-  (decision 451), and when? The tray uses the app icon
-  `apps/client/src-tauri/icons/icon.png` until it exists.
-  Pending: decided that the Linux glue thread draws the tray icon, from
-  the project's butterfly figure; the choice of drawing is pending with
-  the owner. The client uses the app icon until then.
+None at the moment.

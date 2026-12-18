@@ -258,7 +258,9 @@ Ctrl Shift L. The model is in
 ### The tray icon
 
 The client puts an icon in the system tray: the solid small form of the
-logo, in one colour that follows the tray. Its menu holds four things:
+logo, in one colour that follows the tray. It is drawn from the butterfly
+figure, in the drawing "A Chibi Front" (decision 1793); the files are
+`apps/client/src-tauri/icons/tray.svg` and `tray.png`. Its menu holds four things:
 open the launcher, the settings, the state of the connection, and quit.
 
 ## Glass over the desktop
@@ -331,7 +333,11 @@ screen that holds the pointer. On Wayland each is different:
   builds of the extension, since the format changed in GNOME 45. The
   app unpacks the fitting build into the person's extensions folder,
   enables it, and asks the person to log out once, which Wayland needs.
-  The extension and the app talk over D-Bus.
+  The extension and the app talk over D-Bus. On GNOME the app installs
+  and enables the extension at start when it is missing or older than the
+  app's own build. The settings page shows a short notice asking the
+  person to log out once; the notice is work for the settings page's
+  thread (decision 1797).
 - **Until the extension is there,** GNOME shows the system's own
   notifications. With the extension enabled, the app is the notification
   service on GNOME too: the extension hands the name
@@ -348,6 +354,13 @@ screen that holds the pointer. On Wayland each is different:
 - **After the desktop carries out Open or Reply on the source of a
   captured notification, it closes the notification there,** so the
   application sees it as handled.
+- **On KDE Plasma the app captures nothing for now.** Plasma owns
+  `org.freedesktop.Notifications` and does not let another program take
+  it, so Plasma stays the notification service (decision 1798).
+- **The source application of a copy on Wayland and GNOME** is a
+  follow-up step of Linux glue, after its first pull request (decision
+  1603). **Window control on Wayland and GNOME** is a later step of
+  Device control (decision 1796).
 - **The launcher key and the push-to-talk key each open their own
   GlobalShortcuts portal session.** Both keys in one portal session is
   later work; until then the launcher key binds after push-to-talk, since
@@ -640,35 +653,3 @@ are not gates.
   ones included, because the owner uses an older GNOME; the build for
   GNOME before 45 is tested in a real older shell, not only
   syntax-checked.
-- Once the app is the notification service, a captured notification is
-  only forwarded; nothing shows it on the machine at once. Which part
-  shows the local popup? It is also listed in
-  [notifications and routing](../server/notifications-and-routing.md#open-questions).
-  Suggested answer: the Notification cards package shows a captured
-  notification as a local card at once; until then the gap is accepted in
-  development builds.
-- The design gives Linux glue the application a copy came from on Wayland
-  and GNOME (decision 1603) and window control on Wayland (table under
-  "Linux desktops"), but the Linux glue package lists neither.
-  Suggested answer: the source application of a copy is a follow-up step
-  of Linux glue (decision 1603), after this pull request; window control
-  on Wayland and GNOME is a later step of the Device control package.
-- On KDE Plasma, Plasma owns `org.freedesktop.Notifications` and does not
-  let another program take it, so the desktop app captures nothing there.
-  What should the app do on Plasma? Leave Plasma as the service and
-  capture nothing on Plasma for now, or replace Plasma's notifications
-  with a Plasma add-on later.
-- Which thread draws the solid one-colour small logo for the tray
-  (decision 451), and when? It is also listed in
-  [the visual desktop design](../../visual/desktop.md#open-questions).
-  Pending: decided that the Linux glue thread draws the tray icon, from
-  the project's butterfly figure; the choice of drawing is pending with
-  the owner. The client uses the app icon until then.
-- When does the app install and enable its GNOME extension, and where
-  does it ask the person to log out once (decision 765)? The installer
-  exists (`apps/client/src-tauri/src/linux/gnome_extension.rs`) but
-  nothing calls it yet.
-  Suggested answer: on GNOME, the app installs and enables the extension
-  at start when it is missing or older than the app's own build, and the
-  settings page shows a short notice asking the person to log out once;
-  the notice is work for the settings page's thread.
