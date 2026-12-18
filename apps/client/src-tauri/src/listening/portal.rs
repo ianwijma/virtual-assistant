@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 use ashpd::desktop::Session;
 use ashpd::desktop::global_shortcuts::{Activated, Deactivated, GlobalShortcuts, NewShortcut};
@@ -60,21 +59,31 @@ impl BindGate {
         }
     }
 
-    /// A bind has begun.
-    pub(crate) fn begin(&self) {
+    /// A bind has begun. The gate opens again when the guard is dropped: the
+    /// bind worked, failed, was cancelled, or its task panicked.
+    pub(crate) fn begin(&self) -> BindGuard {
         self.pending.send_replace(true);
+        BindGuard {
+            pending: self.pending.clone(),
+        }
     }
 
-    /// The bind is over (it worked, failed or was given up).
-    pub(crate) fn end(&self) {
-        self.pending.send_replace(false);
-    }
-
-    /// Wait until no bind is running, but never longer than `limit`: a bind
-    /// may be waiting for the person's dialog.
-    pub(crate) async fn wait(&self, limit: Duration) {
+    /// Wait until no bind is running. There is no time limit: the launcher key
+    /// comes after push-to-talk, whatever its dialog takes.
+    pub(crate) async fn wait(&self) {
         let mut pending = self.pending.subscribe();
-        let _ = tokio::time::timeout(limit, pending.wait_for(|pending| !*pending)).await;
+        let _ = pending.wait_for(|pending| !*pending).await;
+    }
+}
+
+/// Holds the gate shut while a bind runs; dropping it opens the gate.
+pub(crate) struct BindGuard {
+    pending: tokio::sync::watch::Sender<bool>,
+}
+
+impl Drop for BindGuard {
+    fn drop(&mut self) {
+        self.pending.send_replace(false);
     }
 }
 
@@ -531,6 +540,8 @@ async fn open_session(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -553,17 +564,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_launcher_key_waits_for_a_running_bind_but_not_for_ever() {
+    async fn the_launcher_key_waits_until_the_bind_is_over() {
         let gate = BindGate::new();
-        gate.wait(Duration::from_secs(5)).await;
-        gate.begin();
-        let started = std::time::Instant::now();
-        gate.wait(Duration::from_millis(100)).await;
-        assert!(started.elapsed() >= Duration::from_millis(90));
-        gate.end();
-        let started = std::time::Instant::now();
-        gate.wait(Duration::from_secs(5)).await;
-        assert!(started.elapsed() < Duration::from_secs(1));
+        gate.wait().await;
+        let guard = gate.begin();
+        // Still shut after a while: there is no time limit.
+        let waited = tokio::time::timeout(Duration::from_millis(200), gate.wait()).await;
+        assert!(waited.is_err());
+        // Dropping the guard (also on a panic or a cancel) opens it.
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(5), gate.wait())
+            .await
+            .unwrap();
     }
 
     #[test]

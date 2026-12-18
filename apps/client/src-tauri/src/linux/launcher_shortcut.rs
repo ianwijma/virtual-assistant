@@ -46,8 +46,9 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         // After push-to-talk's first bind: two binds at once lose the first
-        // one on GNOME. Never waits for ever.
-        STARTUP_BIND.wait(BIND_WAIT_LIMIT).await;
+        // one on GNOME. Waits until that bind has completed, failed or been
+        // cancelled (decision 1792).
+        STARTUP_BIND.wait().await;
         let mut attempts_left = RESTART_ATTEMPTS;
         let mut was_bound = false;
         loop {
@@ -71,9 +72,6 @@ pub fn start(app: &AppHandle) {
         }
     });
 }
-
-/// How long the launcher key waits for push-to-talk's first bind.
-const BIND_WAIT_LIMIT: Duration = Duration::from_secs(30);
 
 /// The wait before the launcher key's session is started again.
 const RESTART_DELAY: Duration = Duration::from_secs(5);
