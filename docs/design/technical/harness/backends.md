@@ -47,7 +47,7 @@ Each backend also states what it can do, since they differ:
 | It states | Our loop | Claude Code | Codex |
 |---|---|---|---|
 | Who runs the loop | We | The vendor | The vendor |
-| Throwing away a turn | At once | Needs a new process | At once |
+| Throwing away a turn | At once | At once | At once |
 | Copying a conversation, what the tool can do | At once | Yes | Yes |
 | The prompt | Ours | Ours, replaced | Ours, replaced |
 | Keeping a conversation short | We | The vendor, or switched off | The vendor, on request |
@@ -86,12 +86,14 @@ cancels it. It keeps no conversation and does not run tools.
   We can only keep the prompt and the list of tools the same, to the
   letter.
 - **Throwing away a turn.** In our loop the turn is simply not added.
-  Codex can go back in place. Claude Code needs a new process, which
-  costs 4 to 7 seconds; a spare process, already started at the last
-  confirmed turn, would hide that. No project that was read does this.
-  Whether a prepared turn can be thrown away in a running Claude Code is
-  tried inside the package "Claude Code and Codex"; until then a Claude
-  Code backend starts at the real end of the turn.
+  Codex can go back in place. So can Claude Code 2.1.348: the control
+  request `rewind_conversation` over stream-json, with the id of the user
+  message to go back to (we give each message an id), removes that turn
+  and the later ones. The same process and session go on, and a next
+  turn did not know a fact planted in the removed turn. The tool refuses
+  it while a turn runs (`turn_running`), so a running turn is
+  interrupted first. The control request is not in the tool's public
+  documentation, so it is checked again when the pinned version changes.
 - **A screen** is always written as the input of one of our tools, for
   every provider, so a wrong screen comes back as that tool's error and
   the words for speech stay apart from it. With a vendor's loop this is

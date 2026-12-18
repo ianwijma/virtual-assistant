@@ -14,6 +14,8 @@ pub(super) enum Input {
     User {
         message: InputMessage,
         client_composed: bool,
+        /// The id of the message, to go back to it with a rewind.
+        uuid: String,
     },
     /// A request to the tool, such as an interrupt.
     ControlRequest {
@@ -35,16 +37,29 @@ pub(super) struct InputMessage {
 pub(super) enum ControlRequest {
     /// Stop the turn that is running.
     Interrupt,
+    /// Remove the user message with this id and everything after it. The
+    /// tool refuses while a turn runs.
+    RewindConversation { target_message_uuid: String },
 }
 
 impl Input {
-    pub fn user(text: String) -> Self {
+    pub fn user(text: String, uuid: String) -> Self {
         Self::User {
             message: InputMessage {
                 role: "user",
                 content: text,
             },
             client_composed: true,
+            uuid,
+        }
+    }
+
+    pub fn rewind(request_id: String, target_message_uuid: String) -> Self {
+        Self::ControlRequest {
+            request_id,
+            request: ControlRequest::RewindConversation {
+                target_message_uuid,
+            },
         }
     }
 
@@ -177,6 +192,56 @@ pub(super) struct Usage {
     pub cache_read_input_tokens: u64,
     #[serde(default)]
     pub output_tokens: u64,
+}
+
+/// The answer of the tool to a control request.
+#[derive(Deserialize)]
+struct ControlResponseLine {
+    #[serde(rename = "type")]
+    line_type: String,
+    response: ControlResponse,
+}
+
+#[derive(Deserialize)]
+struct ControlResponse {
+    #[serde(default)]
+    request_id: String,
+    /// The text of an error answer.
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    response: Option<RewindAnswer>,
+}
+
+#[derive(Deserialize)]
+struct RewindAnswer {
+    #[serde(default)]
+    rewound: bool,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// The answer to a control request in this line, by the id of the request:
+/// `Ok` when the tool rewound, otherwise why it did not. `None` for any other
+/// line.
+pub(super) fn control_answer_of_line(line: &str) -> Option<(String, Result<(), String>)> {
+    let line = serde_json::from_str::<ControlResponseLine>(line).ok()?;
+    if line.line_type != "control_response" {
+        return None;
+    }
+    let ControlResponse {
+        request_id,
+        error,
+        response,
+    } = line.response;
+    let outcome = match (error, response) {
+        (Some(error), _) => Err(error),
+        (None, Some(answer)) if !answer.rewound => Err(answer
+            .reason
+            .unwrap_or_else(|| "the tool did not rewind".to_string())),
+        _ => Ok(()),
+    };
+    Some((request_id, outcome))
 }
 
 /// Turn one output line into backend events. A line that is not understood

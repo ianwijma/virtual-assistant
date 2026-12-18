@@ -2,8 +2,8 @@
 //! serves one conversation, over its stream-json protocol. See
 //! `docs/design/technical/harness/backends.md`.
 //!
-//! Real now: open, start a turn, interrupt, check and close. Add to a turn,
-//! copy, answer and throw away refuse until a part needs them.
+//! Real now: open, start a turn, interrupt, throw a turn away, check and
+//! close. Add to a turn, copy and answer refuse until a part needs them.
 
 mod process;
 #[cfg(test)]
@@ -214,15 +214,16 @@ impl ConversationBackend for ClaudeCodeBackend {
     fn abilities(&self) -> BackendAbilities {
         BackendAbilities {
             loop_runner: LoopRunner::Vendor,
-            // Throwing away, copying and prepared turns are not built
-            // (decision 1802), so the abilities say they cannot be called.
-            throw_away: ThrowAway::No,
+            // Copying is not built (decision 1802). Throwing a turn away
+            // works in the running process (decision 982), so a turn may
+            // be prepared ahead.
+            throw_away: ThrowAway::AtOnce,
             copy: false,
             replaces_vendor_prompt: true,
             compaction: Compaction::Vendor,
             tool_access: ToolAccess::ToolServer,
             conversations_per_process: ProcessShare::One,
-            prepared_turns: false,
+            prepared_turns: true,
         }
     }
 
@@ -311,12 +312,23 @@ impl ConversationBackend for ClaudeCodeBackend {
         Ok(())
     }
 
+    /// Goes back in the running process, with the tool's `rewind_conversation`
+    /// control request: the marked turn and the later ones are removed from
+    /// the conversation and the next turn continues from before them. No
+    /// new process starts. The tool refuses it while a turn runs, so a
+    /// running turn is interrupted first and ends as thrown away. The turns
+    /// are counted from the first one of the running process, so a mark
+    /// before a restart of the process is refused.
     async fn throw_away(
         &self,
-        _conversation: &BackendConversationId,
-        _mark: TurnMark,
+        conversation: &BackendConversationId,
+        mark: TurnMark,
     ) -> Result<(), PortError> {
-        Err(refusal("throwing a turn away"))
+        let process = self
+            .running_process(conversation)
+            .filter(|process| process.is_open())
+            .ok_or_else(|| PortError::not_found("no running process to throw a turn away in"))?;
+        process.throw_away(mark.turn_index).await
     }
 
     async fn copy(

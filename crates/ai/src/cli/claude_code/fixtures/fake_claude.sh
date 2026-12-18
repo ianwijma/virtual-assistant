@@ -47,7 +47,19 @@ while IFS= read -r line; do
       echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"args=$*\"}}}"
       echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'
       ;;
+    # A rewind writes the id it was asked to go back to, and says it did.
+    *'"rewind_conversation"'*)
+      id=${line#*\"request_id\":\"}
+      id=${id%%\"*}
+      target=${line#*\"target_message_uuid\":\"}
+      target=${target%%\"*}
+      echo "$target" > "$CLAUDE_CONFIG_DIR/rewound"
+      echo "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"$id\",\"response\":{\"rewound\":true}}}"
+      ;;
     *'"type":"user"'*)
+      # The ids of the messages it was given, one a line.
+      message=${line#*\"uuid\":\"}
+      echo "${message%%\"*}" >> "$CLAUDE_CONFIG_DIR/messages"
       echo '{"type":"system","subtype":"init","session_id":"fake-session","tools":[]}'
       echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"home="}}}'
       echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"$CLAUDE_CONFIG_DIR\"}}}"
