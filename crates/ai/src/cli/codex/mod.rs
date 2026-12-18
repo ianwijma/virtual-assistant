@@ -1,0 +1,569 @@
+//! Codex as a conversation backend. One running `codex app-server` process
+//! serves every conversation, over its JSON-RPC protocol. See
+//! `docs/design/technical/harness/backends.md`.
+//!
+//! Real now: open, start a turn, interrupt, check, throw away and close.
+//! Add to a turn, copy and answer refuse until a part needs them.
+//!
+//! One lock owns the process handle and its state (idle, in use, closing)
+//! and the conversations. A turn is carried by a task of its own, so a
+//! dropped stream does not leave it half over, and a turn's stream ends
+//! exactly once: with the vendor's end, or with a `Failed` end when the
+//! process dies.
+
+mod rpc;
+#[cfg(test)]
+mod tests;
+mod wire;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use heem_core::ports::conversation_backend::{
+    BackendAbilities, BackendCheck, BackendConversationId, BackendEvent, BackendQuestionId,
+    Compaction, ConversationBackend, LoopRunner, OpenConversation, ProcessShare, ThrowAway,
+    ToolAccess, ToolServerAccess, TurnEndReason, TurnInput, TurnMark,
+};
+use heem_core::ports::{PortError, Stream, boxed};
+use rpc::{Notification, Rpc};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tokio::process::Command;
+use tokio::sync::{Mutex, mpsc};
+use wire::{ThreadParams, ThreadResponse, TurnStartParams, TurnStartResponse};
+
+/// How long the process may stay unused before it is closed.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How long `--version` and `login status` may take.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Where the tool is and where it keeps its sign-in. The backend does not
+/// look for either.
+#[derive(Clone, Debug)]
+pub struct CodexConfig {
+    /// The `codex` binary.
+    pub binary_path: PathBuf,
+    /// The tool's own home folder, given to it as `CODEX_HOME`. Empty leaves
+    /// the tool to its default home, for a manual run only.
+    pub home_dir: PathBuf,
+    /// How long the process may stay unused. The default is 10 minutes.
+    pub idle_timeout: Duration,
+}
+
+impl CodexConfig {
+    pub fn new(binary_path: PathBuf, home_dir: PathBuf) -> Self {
+        Self {
+            binary_path,
+            home_dir,
+            idle_timeout: IDLE_TIMEOUT,
+        }
+    }
+}
+
+/// What the running process is doing.
+enum ServerState {
+    /// No turn runs, since this moment.
+    Idle { since: Instant },
+    /// This many turns run.
+    InUse { turns: usize },
+    /// It is being ended and takes no new work.
+    Closing,
+}
+
+/// The running process.
+struct Server {
+    /// Tells this process from an earlier one.
+    generation: u64,
+    rpc: Arc<Rpc>,
+    state: ServerState,
+}
+
+impl Server {
+    fn begin_turn(&mut self) {
+        self.state = match self.state {
+            ServerState::InUse { turns } => ServerState::InUse { turns: turns + 1 },
+            _ => ServerState::InUse { turns: 1 },
+        };
+    }
+
+    fn end_turn(&mut self) {
+        self.state = match self.state {
+            ServerState::InUse { turns } if turns > 1 => ServerState::InUse { turns: turns - 1 },
+            ServerState::Closing => ServerState::Closing,
+            _ => ServerState::Idle {
+                since: Instant::now(),
+            },
+        };
+    }
+
+    /// Count the moment as use, so the idle time starts again.
+    fn touch(&mut self) {
+        if let ServerState::Idle { since } = &mut self.state {
+            *since = Instant::now();
+        }
+    }
+}
+
+/// The turn that runs in a conversation.
+struct RunningTurn {
+    turn_id: String,
+}
+
+/// One open conversation: a thread of Codex.
+struct Conversation {
+    open: OpenConversation,
+    /// The process this thread is loaded in.
+    loaded_in: u64,
+    /// The ids of the turns so far, oldest first.
+    turn_ids: Vec<String>,
+    running: Option<RunningTurn>,
+}
+
+#[derive(Default)]
+struct Inner {
+    server: Option<Server>,
+    last_generation: u64,
+    conversations: HashMap<String, Conversation>,
+}
+
+impl Inner {
+    /// The running process of a generation.
+    fn server_of(&mut self, generation: u64) -> Option<&mut Server> {
+        self.server
+            .as_mut()
+            .filter(|server| server.generation == generation)
+    }
+}
+
+/// The backend for Codex.
+pub struct CodexBackend {
+    config: Arc<CodexConfig>,
+    inner: Arc<Mutex<Inner>>,
+}
+
+impl CodexBackend {
+    pub fn new(config: CodexConfig) -> Self {
+        Self {
+            config: Arc::new(config),
+            inner: Arc::new(Mutex::new(Inner::default())),
+        }
+    }
+
+    /// Run the tool for a quick answer. `None` when it does not run, takes
+    /// too long or fails.
+    async fn run_tool(&self, args: &[&str]) -> Option<String> {
+        let mut command = Command::new(&self.config.binary_path);
+        command
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        if !self.config.home_dir.as_os_str().is_empty() {
+            command.env("CODEX_HOME", &self.config.home_dir);
+        }
+        let output = tokio::time::timeout(CHECK_TIMEOUT, command.output())
+            .await
+            .ok()?
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    /// The running process, started when there is none.
+    async fn ensure_server(&self, inner: &mut Inner) -> Result<(Arc<Rpc>, u64), PortError> {
+        if let Some(server) = &inner.server
+            && !matches!(server.state, ServerState::Closing)
+            && server.rpc.is_alive()
+        {
+            return Ok((server.rpc.clone(), server.generation));
+        }
+        let rpc = Rpc::start(&self.config.binary_path, &self.config.home_dir)?;
+        let hello = rpc
+            .request(
+                "initialize",
+                json!({"clientInfo": {"name": "heem", "version": env!("CARGO_PKG_VERSION")}}),
+            )
+            .await;
+        if let Err(error) = hello {
+            rpc.kill();
+            return Err(error);
+        }
+        rpc.notify("initialized");
+
+        inner.last_generation += 1;
+        let generation = inner.last_generation;
+        inner.server = Some(Server {
+            generation,
+            rpc: rpc.clone(),
+            state: ServerState::Idle {
+                since: Instant::now(),
+            },
+        });
+        tokio::spawn(forget_when_ended(
+            self.inner.clone(),
+            rpc.clone(),
+            generation,
+        ));
+        tokio::spawn(close_when_idle(
+            self.inner.clone(),
+            generation,
+            self.config.idle_timeout,
+        ));
+        Ok((rpc, generation))
+    }
+
+    /// The process, with the thread of a conversation loaded in it.
+    async fn ready(&self, inner: &mut Inner, key: &str) -> Result<(Arc<Rpc>, u64), PortError> {
+        if !inner.conversations.contains_key(key) {
+            return Err(PortError::not_found("no such conversation"));
+        }
+        let (rpc, generation) = self.ensure_server(inner).await?;
+        let conversation = inner.conversations.get_mut(key).expect("checked above");
+        if conversation.loaded_in != generation {
+            // A new process starts with no thread loaded: it reads it from
+            // Codex's own home.
+            let params = ThreadParams::new(&conversation.open, Some(key));
+            let response: ThreadResponse =
+                parse(rpc.request("thread/resume", params).await?, "thread/resume")?;
+            conversation.turn_ids = response
+                .thread
+                .turns
+                .into_iter()
+                .map(|turn| turn.id)
+                .collect();
+            conversation.loaded_in = generation;
+        }
+        Ok((rpc, generation))
+    }
+}
+
+/// Read a reply as the type the backend expects.
+fn parse<T: DeserializeOwned>(value: Value, method: &str) -> Result<T, PortError> {
+    serde_json::from_value(value)
+        .map_err(|error| PortError::other(format!("Codex gave an unreadable {method}: {error}")))
+}
+
+/// Once a process has ended, forget it.
+async fn forget_when_ended(inner: Arc<Mutex<Inner>>, rpc: Arc<Rpc>, generation: u64) {
+    rpc.exited().await;
+    let mut inner = inner.lock().await;
+    if inner.server_of(generation).is_some() {
+        inner.server = None;
+    }
+}
+
+/// Close the process when it has been unused for the idle time.
+async fn close_when_idle(inner: Arc<Mutex<Inner>>, generation: u64, idle_timeout: Duration) {
+    loop {
+        let wait = {
+            let mut inner = inner.lock().await;
+            let Some(server) = inner.server_of(generation) else {
+                return;
+            };
+            match server.state {
+                ServerState::Idle { since } if since.elapsed() >= idle_timeout => {
+                    server.state = ServerState::Closing;
+                    server.rpc.kill();
+                    return;
+                }
+                ServerState::Idle { since } => idle_timeout - since.elapsed(),
+                ServerState::InUse { .. } => idle_timeout,
+                ServerState::Closing => return,
+            }
+        };
+        tokio::time::sleep(wait).await;
+    }
+}
+
+/// What a turn's task needs to follow the turn and leave things tidy.
+struct TurnTask {
+    inner: Arc<Mutex<Inner>>,
+    rpc: Arc<Rpc>,
+    generation: u64,
+    key: String,
+    turn_id: String,
+}
+
+impl TurnTask {
+    /// Follow the turn until it ends, send its events, then tidy up and send
+    /// the end. The tidying comes first, so a caller that sees the end can
+    /// start the next turn.
+    async fn run(
+        self,
+        mut notes: mpsc::UnboundedReceiver<Notification>,
+        out: mpsc::UnboundedSender<BackendEvent>,
+    ) {
+        let _ = out.send(BackendEvent::SessionId(self.key.clone()));
+        let reason = loop {
+            let Some(note) = notes.recv().await else {
+                break TurnEndReason::Failed("Codex stopped".to_string());
+            };
+            let mapped = wire::map_notification(&note.method, &note.params);
+            if mapped
+                .turn_id
+                .as_deref()
+                .is_some_and(|id| id != self.turn_id)
+            {
+                continue;
+            }
+            for event in mapped.events {
+                let _ = out.send(event);
+            }
+            if let Some(reason) = mapped.end {
+                break reason;
+            }
+        };
+        self.tidy().await;
+        let _ = out.send(BackendEvent::TurnEnded { reason });
+    }
+
+    /// The turn is over: free the conversation and the process.
+    async fn tidy(&self) {
+        let mut inner = self.inner.lock().await;
+        if let Some(conversation) = inner.conversations.get_mut(&self.key) {
+            conversation.running = None;
+        }
+        if let Some(server) = inner.server_of(self.generation) {
+            server.end_turn();
+        }
+        self.rpc.stop_listening(&self.key);
+    }
+}
+
+#[async_trait::async_trait]
+impl ConversationBackend for CodexBackend {
+    fn abilities(&self) -> BackendAbilities {
+        BackendAbilities {
+            loop_runner: LoopRunner::Vendor,
+            throw_away: ThrowAway::AtOnce,
+            copy: false,
+            replaces_vendor_prompt: true,
+            compaction: Compaction::VendorOnRequest,
+            tool_access: ToolAccess::ToolServer,
+            conversations_per_process: ProcessShare::Many,
+            prepared_turns: false,
+        }
+    }
+
+    async fn check(&self) -> Result<BackendCheck, PortError> {
+        let installed_version = self.run_tool(&["--version"]).await.and_then(|text| {
+            text.lines()
+                .next()
+                .and_then(|line| line.split_whitespace().last())
+                .map(str::to_string)
+        });
+        if installed_version.is_none() {
+            return Ok(BackendCheck {
+                installed_version: None,
+                signed_in: false,
+            });
+        }
+        // Only the yes or no is read, never the account.
+        let signed_in = self.run_tool(&["login", "status"]).await.is_some();
+        Ok(BackendCheck {
+            installed_version,
+            signed_in,
+        })
+    }
+
+    async fn open(&self, open: OpenConversation) -> Result<BackendConversationId, PortError> {
+        let mut inner = self.inner.lock().await;
+        let (rpc, generation) = self.ensure_server(&mut inner).await?;
+        let response: ThreadResponse = match open.resume_session.as_deref() {
+            Some(session) => parse(
+                rpc.request("thread/resume", ThreadParams::new(&open, Some(session)))
+                    .await?,
+                "thread/resume",
+            )?,
+            None => parse(
+                rpc.request("thread/start", ThreadParams::new(&open, None))
+                    .await?,
+                "thread/start",
+            )?,
+        };
+        let key = response.thread.id;
+        inner.conversations.insert(
+            key.clone(),
+            Conversation {
+                open,
+                loaded_in: generation,
+                turn_ids: response
+                    .thread
+                    .turns
+                    .into_iter()
+                    .map(|turn| turn.id)
+                    .collect(),
+                running: None,
+            },
+        );
+        if let Some(server) = inner.server_of(generation) {
+            server.touch();
+        }
+        Ok(BackendConversationId(key))
+    }
+
+    async fn start_turn(
+        &self,
+        conversation: &BackendConversationId,
+        input: TurnInput,
+    ) -> Result<Stream<'static, BackendEvent>, PortError> {
+        let key = conversation.0.clone();
+        let mut inner = self.inner.lock().await;
+        let (rpc, generation) = self.ready(&mut inner, &key).await?;
+        let known = inner.conversations.get(&key).expect("ready checked it");
+        if known.running.is_some() {
+            return Err(PortError::refused("a turn is already running"));
+        }
+        // Listen before asking, so no notification is missed.
+        let notes = rpc.listen(&key)?;
+        let params = TurnStartParams {
+            thread_id: &key,
+            input: [wire::TextInput::new(&input.text)],
+        };
+        let started = match rpc.request("turn/start", params).await {
+            Ok(value) => parse::<TurnStartResponse>(value, "turn/start"),
+            Err(error) => Err(error),
+        };
+        let turn_id = match started {
+            Ok(response) => response.turn.id,
+            Err(error) => {
+                rpc.stop_listening(&key);
+                return Err(error);
+            }
+        };
+        let conversation = inner.conversations.get_mut(&key).expect("ready checked it");
+        conversation.running = Some(RunningTurn {
+            turn_id: turn_id.clone(),
+        });
+        conversation.turn_ids.push(turn_id.clone());
+        if let Some(server) = inner.server_of(generation) {
+            server.begin_turn();
+        }
+
+        let (out, events) = mpsc::unbounded_channel();
+        let task = TurnTask {
+            inner: self.inner.clone(),
+            rpc,
+            generation,
+            key,
+            turn_id,
+        };
+        tokio::spawn(task.run(notes, out));
+        Ok(boxed(futures::stream::unfold(events, |mut events| async {
+            events.recv().await.map(|event| (event, events))
+        })))
+    }
+
+    async fn add_to_turn(
+        &self,
+        _conversation: &BackendConversationId,
+        _text: String,
+    ) -> Result<(), PortError> {
+        Err(PortError::refused(
+            "Codex cannot take words into a running turn yet",
+        ))
+    }
+
+    async fn interrupt(&self, conversation: &BackendConversationId) -> Result<(), PortError> {
+        let inner = self.inner.lock().await;
+        let known = inner
+            .conversations
+            .get(&conversation.0)
+            .ok_or_else(|| PortError::not_found("no such conversation"))?;
+        let Some(running) = &known.running else {
+            return Ok(());
+        };
+        let Some(server) = inner
+            .server
+            .as_ref()
+            .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive())
+        else {
+            return Ok(());
+        };
+        // The turn then ends with the vendor's "interrupted".
+        server
+            .rpc
+            .request(
+                "turn/interrupt",
+                json!({"threadId": conversation.0, "turnId": running.turn_id}),
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn throw_away(
+        &self,
+        conversation: &BackendConversationId,
+        mark: TurnMark,
+    ) -> Result<(), PortError> {
+        let mut inner = self.inner.lock().await;
+        let key = conversation.0.as_str();
+        let known = inner
+            .conversations
+            .get(key)
+            .ok_or_else(|| PortError::not_found("no such conversation"))?;
+        if known.running.is_some() {
+            return Err(PortError::refused("a turn is running"));
+        }
+        let index = mark.turn_index as usize;
+        let turn_id = known
+            .turn_ids
+            .get(index)
+            .cloned()
+            .ok_or_else(|| PortError::not_found("no such turn"))?;
+        let (rpc, generation) = self.ready(&mut inner, key).await?;
+        rpc.request(
+            "thread/revert",
+            json!({"threadId": key, "beforeTurnId": turn_id}),
+        )
+        .await?;
+        if let Some(known) = inner.conversations.get_mut(key) {
+            known.turn_ids.truncate(index);
+        }
+        if let Some(server) = inner.server_of(generation) {
+            server.touch();
+        }
+        Ok(())
+    }
+
+    async fn copy(
+        &self,
+        _conversation: &BackendConversationId,
+        _tool_server: Option<ToolServerAccess>,
+    ) -> Result<BackendConversationId, PortError> {
+        Err(PortError::refused(
+            "copying a Codex conversation is not built yet",
+        ))
+    }
+
+    async fn answer(
+        &self,
+        _conversation: &BackendConversationId,
+        _question: BackendQuestionId,
+        _answer: String,
+    ) -> Result<Stream<'static, BackendEvent>, PortError> {
+        Err(PortError::refused("Codex asks no questions yet"))
+    }
+
+    async fn close(&self, conversation: &BackendConversationId) {
+        let mut inner = self.inner.lock().await;
+        let Some(known) = inner.conversations.remove(&conversation.0) else {
+            return;
+        };
+        if let Some(server) = inner
+            .server
+            .as_ref()
+            .filter(|server| server.generation == known.loaded_in && server.rpc.is_alive())
+        {
+            // Best effort: the thread stays in Codex's home to be resumed.
+            let _ = server
+                .rpc
+                .request("thread/unsubscribe", json!({"threadId": conversation.0}))
+                .await;
+        }
+    }
+}

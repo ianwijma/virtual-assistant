@@ -1,0 +1,254 @@
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::time::Duration;
+
+use futures::StreamExt;
+use heem_core::ports::PortErrorKind;
+use heem_core::ports::conversation_backend::{
+    BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess, TurnEndReason,
+    TurnInput, TurnMark,
+};
+use serde_json::Value;
+
+use super::wire::map_notification;
+use super::{CodexBackend, CodexConfig};
+
+/// The events and the end of every notification of a recording.
+fn events_of(recording: &str) -> (Vec<BackendEvent>, Option<TurnEndReason>) {
+    let mut events = Vec::new();
+    let mut end = None;
+    for line in recording.lines() {
+        let note: Value = serde_json::from_str(line).unwrap();
+        let mapped = map_notification(note["method"].as_str().unwrap(), &note["params"]);
+        events.extend(mapped.events);
+        end = end.or(mapped.end);
+    }
+    (events, end)
+}
+
+#[test]
+fn a_recorded_plain_answer_becomes_text_usage_and_a_done_end() {
+    let (events, end) = events_of(include_str!("fixtures/plain_answer.jsonl"));
+    assert_eq!(
+        events,
+        vec![
+            BackendEvent::TurnStarted,
+            BackendEvent::Text("Hello".to_string()),
+            BackendEvent::Text("!".to_string()),
+            BackendEvent::Text(" 👋".to_string()),
+            BackendEvent::Usage {
+                input_tokens: 15618,
+                output_tokens: 8
+            },
+        ]
+    );
+    assert_eq!(end, Some(TurnEndReason::Done));
+}
+
+#[test]
+fn a_tool_call_becomes_a_start_and_a_done_and_a_failed_turn_says_why() {
+    let (events, end) = events_of(include_str!("fixtures/tool_call_failed.jsonl"));
+    assert_eq!(
+        events,
+        vec![
+            BackendEvent::TurnStarted,
+            BackendEvent::ToolCallStarted {
+                call_id: "call-1".to_string(),
+                tool_name: "lists_add_item".to_string()
+            },
+            BackendEvent::ToolCallDone {
+                call_id: "call-1".to_string()
+            },
+            // The call of another turn is mapped; the turn's task drops it.
+            BackendEvent::ToolCallDone {
+                call_id: "call-0".to_string()
+            },
+        ]
+    );
+    assert_eq!(end, Some(TurnEndReason::Failed("rate limited".to_string())));
+}
+
+/// A backend over the stand-in, with a home folder of its own.
+fn fake_backend(dir: &Path, idle_timeout: Duration) -> CodexBackend {
+    let binary = dir.join("codex");
+    std::fs::write(&binary, include_str!("fixtures/fake_codex.sh")).unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let mut config = CodexConfig::new(binary, home);
+    config.idle_timeout = idle_timeout;
+    CodexBackend::new(config)
+}
+
+fn open_request() -> OpenConversation {
+    OpenConversation {
+        prompt: "Be brief.".to_string(),
+        model_name: "gpt-test".to_string(),
+        tools: Vec::new(),
+        tool_server: Some(ToolServerAccess {
+            url: "http://127.0.0.1:1/mcp".to_string(),
+            conversation_key: "secret-key".to_string(),
+        }),
+        resume_session: None,
+    }
+}
+
+async fn run_turn(
+    backend: &CodexBackend,
+    conversation: &heem_core::ports::conversation_backend::BackendConversationId,
+    text: &str,
+) -> Vec<BackendEvent> {
+    let stream = backend
+        .start_turn(
+            conversation,
+            TurnInput {
+                text: text.to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    stream.collect().await
+}
+
+#[tokio::test]
+async fn a_turn_runs_against_a_fake_app_server_and_the_rest_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+
+    let check = backend.check().await.unwrap();
+    assert_eq!(check.installed_version.as_deref(), Some("0.174.0"));
+    assert!(check.signed_in);
+
+    let conversation = backend.open(open_request()).await.unwrap();
+    assert_eq!(conversation.0, "thread-1");
+
+    let home = dir.path().join("home");
+    let expected_text = format!(
+        "home={} args=app-server --stdio key_in_message=yes",
+        home.display()
+    );
+    for turn in 1..=2 {
+        let events = run_turn(&backend, &conversation, "hi").await;
+        assert_eq!(
+            events,
+            vec![
+                BackendEvent::SessionId("thread-1".to_string()),
+                BackendEvent::TurnStarted,
+                BackendEvent::ToolCallStarted {
+                    call_id: format!("call-{turn}"),
+                    tool_name: "lists_add_item".to_string()
+                },
+                BackendEvent::ToolCallDone {
+                    call_id: format!("call-{turn}"),
+                },
+                BackendEvent::Text(expected_text.clone()),
+                BackendEvent::TurnEnded {
+                    reason: TurnEndReason::Done
+                },
+            ]
+        );
+    }
+
+    // Going back to before the second turn asks Codex to revert there.
+    backend
+        .throw_away(&conversation, TurnMark { turn_index: 1 })
+        .await
+        .unwrap();
+    let log = std::fs::read_to_string(home.join("log")).unwrap();
+    assert!(log.contains(r#""beforeTurnId":"turn-2""#), "{log}");
+    let missing = backend
+        .throw_away(&conversation, TurnMark { turn_index: 5 })
+        .await
+        .unwrap_err();
+    assert_eq!(missing.kind, PortErrorKind::NotFound);
+
+    let refused = backend
+        .add_to_turn(&conversation, "more".to_string())
+        .await
+        .unwrap_err();
+    assert_eq!(refused.kind, PortErrorKind::Refused);
+    backend.close(&conversation).await;
+}
+
+#[tokio::test]
+async fn a_process_that_dies_ends_the_turn_once_with_failed_and_a_new_one_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_secs(600));
+    let conversation = backend.open(open_request()).await.unwrap();
+
+    let events = run_turn(&backend, &conversation, "please crash").await;
+    assert_eq!(
+        events,
+        vec![
+            BackendEvent::SessionId("thread-1".to_string()),
+            BackendEvent::TurnStarted,
+            BackendEvent::TurnEnded {
+                reason: TurnEndReason::Failed("Codex stopped".to_string())
+            },
+        ]
+    );
+
+    // The conversation goes on in a new process, with its thread resumed.
+    let events = run_turn(&backend, &conversation, "hi").await;
+    assert_eq!(
+        events.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+}
+
+#[tokio::test]
+async fn an_idle_process_is_closed_and_the_next_turn_starts_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = fake_backend(dir.path(), Duration::from_millis(100));
+    let conversation = backend.open(open_request()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(backend.inner.lock().await.server.is_none());
+
+    let events = run_turn(&backend, &conversation, "hi").await;
+    assert_eq!(
+        events.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+}
+
+/// A real turn with the installed `codex` (0.174.0). It uses the account
+/// that is signed in, in the `CODEX_HOME` of the shell. Run it by hand:
+/// `cargo nextest run -p heem-ai --run-ignored ignored-only codex`.
+#[tokio::test]
+#[ignore = "runs the real codex and spends a turn of its account"]
+async fn a_real_codex_answers_a_turn() {
+    let backend = CodexBackend::new(CodexConfig::new("codex".into(), "".into()));
+    let check = backend.check().await.unwrap();
+    assert!(check.signed_in, "codex is not signed in");
+    let conversation = backend
+        .open(OpenConversation {
+            prompt: "Answer in at most five words.".to_string(),
+            model_name: std::env::var("HEEM_CODEX_MODEL").unwrap_or_default(),
+            tools: Vec::new(),
+            tool_server: None,
+            resume_session: None,
+        })
+        .await
+        .unwrap();
+    let events = run_turn(&backend, &conversation, "Say hello").await;
+    let text: String = events
+        .iter()
+        .filter_map(|event| match event {
+            BackendEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    println!("answer: {text}");
+    assert!(!text.is_empty());
+    assert_eq!(
+        events.last(),
+        Some(&BackendEvent::TurnEnded {
+            reason: TurnEndReason::Done
+        })
+    );
+    backend.close(&conversation).await;
+}
