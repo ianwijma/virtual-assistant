@@ -18,6 +18,13 @@ import { useWallpaper } from "./useWallpaper";
  */
 export const AREAS_RETURN_TO_IDLE_MS = 60_000;
 
+/**
+ * How long a conversation stays idle before the idle screen returns, when the
+ * server has not sent `voice.closed`. Just over the server's default close
+ * after silence (30 s).
+ */
+export const CONVERSATION_QUIET_RETURN_MS = 35_000;
+
 type TabletMode = "idle" | "areas" | "conversation";
 
 /**
@@ -33,16 +40,35 @@ export function TabletRoot({ bridge }: { bridge: Bridge }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  // A conversation opens with the voice and closes with `voice.closed`.
+  // A conversation opens with the voice and closes with `voice.closed`. The
+  // server does not send `voice.closed` when the conversation closes after its
+  // silence (only for End and for a closing answer), so a conversation that
+  // stays idle for a little longer than that silence (30 s by default) is taken
+  // as closed: the idle screen returns.
   useEffect(() => {
+    let quiet: number | undefined;
     const stops = [
       bridge.on("voice.state", (body) => {
-        if (body.state !== "idle" && body.state !== "ringing")
+        window.clearTimeout(quiet);
+        if (body.state === "idle") {
+          quiet = window.setTimeout(
+            () =>
+              setMode((current) =>
+                current === "conversation" ? "idle" : current,
+              ),
+            CONVERSATION_QUIET_RETURN_MS,
+          );
+        } else if (body.state !== "ringing") {
           setMode("conversation");
+        }
       }),
-      bridge.on("voice.closed", () => setMode("idle")),
+      bridge.on("voice.closed", () => {
+        window.clearTimeout(quiet);
+        setMode("idle");
+      }),
     ];
     return () => {
+      window.clearTimeout(quiet);
       for (const stop of stops) stop();
     };
   }, [bridge]);
