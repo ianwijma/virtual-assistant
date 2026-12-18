@@ -4,9 +4,9 @@
 //
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> approve <device-name>
 //       wait for the waiting device of that name and approve it; prints its id.
-//   bun scripts/proof-tablet.ts <https-port> <admin-file> night <device-id> <starts-at> <ends-at>
-//       the device's settings: light_and_dark time_of_day, and the night screen
-//       "clock" from <starts-at> to <ends-at> ("HH:MM").
+//   bun scripts/proof-tablet.ts <https-port> <admin-file> bytime <device-id>
+//       the device's setting light_and_dark: time_of_day (the hours are then
+//       set on the tablet, in its settings).
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> wallpaper <device-id> [gallery-name]
 //       a gallery with one generated PNG, assigned to the device.
 //   bun scripts/proof-tablet.ts <https-port> <admin-file> enrol <wav>
@@ -14,11 +14,11 @@
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
-const [httpsPort, adminFile, mode, argument, argumentTwo, argumentThree] =
+const [httpsPort, adminFile, mode, argument, argumentTwo] =
   process.argv.slice(2);
 if (!adminFile || !mode)
   throw new Error(
-    "usage: proof-tablet.ts <https-port> <admin-file> approve <name> | night <device-id> <from> <to> | wallpaper <device-id> | enrol <wav>",
+    "usage: proof-tablet.ts <https-port> <admin-file> approve <name> | bytime <device-id> | wallpaper <device-id> | enrol <wav>",
   );
 const admin = JSON.parse(readFileSync(adminFile, "utf8")) as {
   credential: string;
@@ -106,7 +106,8 @@ function makePng(width: number, height: number): Buffer {
     const row = y * (width * 3 + 1);
     for (let x = 0; x < width; x++) {
       const t = (x / width + y / height) / 2;
-      const sun = Math.hypot(x - width * 0.78, y - height * 0.3) < height * 0.12;
+      const sun =
+        Math.hypot(x - width * 0.78, y - height * 0.3) < height * 0.12;
       raw[row + 1 + x * 3] = sun ? 255 : Math.round(30 + 190 * t);
       raw[row + 2 + x * 3] = sun ? 214 : Math.round(120 - 60 * t);
       raw[row + 3 + x * 3] = sun ? 90 : Math.round(170 + 40 * (1 - t));
@@ -149,7 +150,11 @@ function framesOfWav(path: string): { samples: number[] }[] {
 if (mode === "approve") {
   const end = Date.now() + 900_000;
   for (;;) {
-    const waiting = (await ask("devices.list_waiting", {}, "devices.waiting_list")) as {
+    const waiting = (await ask(
+      "devices.list_waiting",
+      {},
+      "devices.waiting_list",
+    )) as {
       devices: { device: string; name: string }[];
     };
     const found = waiting.devices.find((d) => d.name === argument);
@@ -158,7 +163,8 @@ if (mode === "approve") {
       console.log(`[proof-tablet] approved ${found.device}`);
       break;
     }
-    if (Date.now() > end) throw new Error(`no waiting device named ${argument}`);
+    if (Date.now() > end)
+      throw new Error(`no waiting device named ${argument}`);
     await sleep(1000);
   }
 } else if (mode === "glance") {
@@ -182,26 +188,18 @@ if (mode === "approve") {
     "people.changed",
   );
   console.log(`[proof-tablet] the admin person is named ${argument}`);
-} else if (mode === "night") {
+} else if (mode === "bytime") {
+  // Only the admin may set light_and_dark; the night hours are set on the
+  // tablet itself, in its settings.
   const written = await ask(
     "settings.write",
     {
       owner: { type: "device", device: argument },
-      values: [
-        { setting_key: "light_and_dark", value: "time_of_day" },
-        {
-          setting_key: "night_screen",
-          value: {
-            night_screen: "clock",
-            night_starts_at: argumentTwo,
-            night_ends_at: argumentThree,
-          },
-        },
-      ],
+      values: [{ setting_key: "light_and_dark", value: "time_of_day" }],
     },
     "settings.written",
   );
-  console.log(`[proof-tablet] night ${argumentTwo}-${argumentThree}: ${JSON.stringify(written)}`);
+  console.log(`[proof-tablet] by time: ${JSON.stringify(written)}`);
 } else if (mode === "wallpaper") {
   const saved = (await ask(
     "wallpapers.gallery_save",
@@ -225,13 +223,17 @@ if (mode === "approve") {
     } as RequestInit,
   );
   if (!response.ok)
-    throw new Error(`picture upload: ${response.status} ${await response.text()}`);
+    throw new Error(
+      `picture upload: ${response.status} ${await response.text()}`,
+    );
   await ask(
     "wallpapers.assign",
     { gallery_id: saved.gallery_id, device_id: argument },
     "wallpapers.assigned",
   );
-  console.log(`[proof-tablet] gallery ${saved.gallery_id} assigned to ${argument}`);
+  console.log(
+    `[proof-tablet] gallery ${saved.gallery_id} assigned to ${argument}`,
+  );
 } else if (mode === "enrol") {
   const frames = framesOfWav(argument);
   const recordings = [
@@ -245,13 +247,17 @@ if (mode === "approve") {
     })),
   ];
   const id = next++;
-  socket.send(JSON.stringify({ type: "enrolment.submit", id, body: { recordings } }));
+  socket.send(
+    JSON.stringify({ type: "enrolment.submit", id, body: { recordings } }),
+  );
   const end = Date.now() + 120_000;
   for (;;) {
     const at = inbox.findIndex((m) => m.re === id);
     if (at >= 0) {
       const [message] = inbox.splice(at, 1);
-      console.log(`[proof-tablet] enrol: ${message.type} ${JSON.stringify(message.body)}`);
+      console.log(
+        `[proof-tablet] enrol: ${message.type} ${JSON.stringify(message.body)}`,
+      );
       if (message.type !== "enrolment.done") process.exitCode = 2;
       break;
     }

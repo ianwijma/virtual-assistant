@@ -245,6 +245,38 @@ tap_text() { # text [seconds]
   echo "tap_text: '$1' is not on the screen" >&2
   return 1
 }
+# Choose <wanted> in the time select that now shows <current> (every half hour of the day).
+pick_time() { # current, wanted
+  local i
+  [ "$1" = "$2" ] && return 0
+  tap_text "$1" 20 || return 1
+  for i in $(seq 14); do
+    # The last match is the entry in the open list, not the closed select.
+    if tap_text "$2" 2 2>/dev/null; then return 0; fi
+    adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 3)) 300
+  done
+  return 1
+}
+# Set the night hours on the tablet itself: touch, Settings, "Dark from" and
+# "Light from" (they show because the admin set light_and_dark to by time), Back.
+# The tablet starts with 21:00 and 07:00 and each call carries on from the last.
+night_from_now=21:00
+night_to_now=07:00
+set_night_hours_in_ui() { # from, to
+  local ok=1
+  tap $((SCREEN_W / 2)) $((SCREEN_H / 2))
+  tap_text "Settings" 30 || ok=0
+  on_screen "Dark from" 30 || ok=0
+  if [ "$ok" = 1 ]; then
+    pick_time "$night_from_now" "$1" || ok=0
+    night_from_now="$1"
+    pick_time "$night_to_now" "$2" || ok=0
+    night_to_now="$2"
+  fi
+  shot "night-hours-settings-$1"
+  tap_text "Back" 10 || ok=0
+  [ "$ok" = 1 ]
+}
 # Tap the (only, or last) text field and type into it; check the text arrived whole.
 enter_in_field() { # text
   local line b left top right bottom try
@@ -316,11 +348,20 @@ say "set-up as the admin: wallpaper, voice, timer, comfort settings"
 PERSON_NAME="${PERSON_NAME:-Ian}"
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" name "$PERSON_NAME" | tee "$EVIDENCE/admin-name.txt"
 bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" wallpaper "$tablet_id" | tee "$EVIDENCE/admin-wallpaper.txt"
-# Night hours that are hours away, so the tablet starts in the light.
+# Only an admin sets "Light and dark" (by time); the hours are set on the tablet.
+bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" bytime "$tablet_id" | tee "$EVIDENCE/admin-bytime.txt"
+# Night hours that are hours away, so the tablet starts in the light: set in the
+# tablet's own settings, on half hours (the select offers those).
 device_now="$(adb shell date +%s | tr -d '\r')"
-far_starts="$(adb shell date -d "@$((device_now + 21600))" +%H:%M | tr -d '\r')"
-far_ends="$(adb shell date -d "@$((device_now + 25200))" +%H:%M | tr -d '\r')"
-bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" night "$tablet_id" "$far_starts" "$far_ends" | tee "$EVIDENCE/admin-night-daytime.txt"
+far_starts_epoch=$((((device_now + 21600) / 1800) * 1800))
+far_starts="$(adb shell date -d "@$far_starts_epoch" +%H:%M | tr -d '\r')"
+far_ends="$(adb shell date -d "@$((far_starts_epoch + 3600))" +%H:%M | tr -d '\r')"
+if set_night_hours_in_ui "$far_starts" "$far_ends"; then
+  echo "night hours $far_starts-$far_ends set in the tablet's settings" | tee "$EVIDENCE/ui-night-daytime.txt"
+else
+  echo "the tablet's settings did not take the daytime night hours" | tee "$EVIDENCE/ui-night-daytime.txt"
+fi
+wait_for 150 "the idle screen to return" '! has_text Overview' || true
 bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" 3600000 | tee "$EVIDENCE/admin-timer.txt"
 if [ -z "${NO_ENROL:-}" ]; then
   bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" enrol "$WAKE_CLIP" | tee "$EVIDENCE/admin-enrol.txt" || echo "enrolment failed: the Guest chip path is used"
@@ -509,15 +550,31 @@ say "3 dark by the hours of the comfort settings"
 # The conversation closes by itself and the idle screen returns.
 wait_for 180 "the idle screen to return" '! has_text Overview' || true
 device_epoch="$(adb shell date +%s | tr -d '\r')"
-starts_epoch=$(((device_epoch / 60 + 3) * 60))
+# The tablet's select offers half hours. Where the emulator lets the clock be set,
+# it is moved to 4 minutes before the next half hour so the proof does not wait.
+next_half=$(((device_epoch / 1800 + 1) * 1800))
+if [ $((next_half - device_epoch)) -gt 300 ]; then
+  adb shell settings put global auto_time 0 || true
+  adb root >/dev/null 2>&1 || true
+  adb wait-for-device
+  adb shell date -s "@$((next_half - 240))" >/dev/null 2>&1 || echo "the device clock could not be set: the proof waits for the half hour"
+  device_epoch="$(adb shell date +%s | tr -d '\r')"
+fi
+starts_epoch=$(((device_epoch / 1800 + 1) * 1800))
+# Leave time to set the hours before the boundary.
+if [ $((starts_epoch - device_epoch)) -lt 150 ]; then starts_epoch=$((starts_epoch + 1800)); fi
 starts="$(adb shell date -d "@$starts_epoch" +%H:%M | tr -d '\r')"
-ends="$(adb shell date -d "@$((starts_epoch + 900))" +%H:%M | tr -d '\r')"
-echo "device time $(adb shell date +%H:%M:%S | tr -d '\r'); night from $starts to $ends" | tee "$EVIDENCE/night-hours.txt"
-bun scripts/proof-tablet.ts "$HTTPS_PORT" "$ADMIN_FILE" night "$tablet_id" "$starts" "$ends" | tee -a "$EVIDENCE/night-hours.txt"
+ends="$(adb shell date -d "@$((starts_epoch + 3600))" +%H:%M | tr -d '\r')"
+echo "device time $(adb shell date +%H:%M:%S | tr -d '\r'); night from $starts to $ends, set in the tablet's settings" | tee "$EVIDENCE/night-hours.txt"
+if set_night_hours_in_ui "$starts" "$ends"; then
+  echo "set through the tablet's settings" | tee -a "$EVIDENCE/night-hours.txt"
+else
+  echo "the tablet's settings did not take the night hours" | tee -a "$EVIDENCE/night-hours.txt"
+fi
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 5
 shot 03a-before-boundary
-wait_for 400 "the start of the night hours" "[ \$(adb shell date +%s | tr -d '\r') -ge $((starts_epoch + 75)) ]"
+wait_for $((starts_epoch + 75 - $(adb shell date +%s | tr -d '\r') + 120)) "the start of the night hours" "[ \$(adb shell date +%s | tr -d '\r') -ge $((starts_epoch + 75)) ]"
 sleep 3
 shot 03b-after-boundary
 clause "3 dark by the hours" "see shots" "night-hours.txt 03a-before-boundary.png 03b-after-boundary.png"
