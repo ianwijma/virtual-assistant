@@ -157,4 +157,28 @@ never kept for the new provider.
 
 ## Open questions
 
-None at the moment.
+- How is "the vendor's own signed release" verified at install? Options:
+  a) the SHA-256 of each platform archive is pinned in our code at the
+  fixed version, and the vendor's signature is checked by hand when a
+  version is pinned; b) the vendor's signature is verified at install
+  time (GPG on Claude's manifest, the sigstore bundle for Codex); c)
+  both.
+  Suggested answer: a). It is as strong for fixed versions and adds no
+  crypto dependency.
+- Where does each tool keep its credential file and settings? Options:
+  a) a home per tool in the data dir (`<data>/tools/<tool>/home`, set
+  with `CLAUDE_CONFIG_DIR` and `CODEX_HOME`), apart from any personal
+  sign-in; b) the server user's normal home (`~/.claude`, `~/.codex`),
+  where an existing sign-in works at once but personal settings leak in.
+  Suggested answer: a). It keeps to the container volume and to the
+  server's own sign-in.
+- What can an admin do with an installed tool? Options: a) install and
+  sign in only, as the package says; sign out, remove and update to a new
+  fixed version come in later small pull requests; b) sign out now (one
+  more message), remove and update later.
+  Suggested answer: a).
+- What is Codex's own warning text at sign-in, if its source wording
+  cannot be found? Options: a) the quote in
+  [research](../harness/research.md) with a link to OpenAI's docs page;
+  b) a plain warning in our words, saying it is OpenAI's position.
+  Suggested answer: a).

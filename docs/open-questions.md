@@ -96,6 +96,66 @@ the owner.
    GNOME before 45 is tested in a real older shell, not only
    syntax-checked.
    (from 2. Next) [desktop]
+3. In the package "Claude Code and Codex": how is "the vendor's own
+   signed release" verified at install? Options: a) the SHA-256 of each
+   platform archive is pinned in our code at the fixed version, and the
+   vendor's signature is checked by hand when a version is pinned; b) the
+   vendor's signature is verified at install time (GPG on Claude's
+   manifest, the sigstore bundle for Codex); c) both.
+   Suggested answer: a). It is as strong for fixed versions and adds no
+   crypto dependency.
+   (from 2. Next, The harness) [harness] [ai providers]
+4. In the package "Claude Code and Codex": where does each tool keep its
+   credential file and settings? Options: a) a home per tool in the data
+   dir (`<data>/tools/<tool>/home`, set with `CLAUDE_CONFIG_DIR` and
+   `CODEX_HOME`), apart from any personal sign-in; b) the server user's
+   normal home (`~/.claude`, `~/.codex`), where an existing sign-in works
+   at once but personal settings leak in.
+   Suggested answer: a). It keeps to the container volume and to the
+   server's own sign-in.
+   (from 2. Next, The harness) [harness] [ai providers]
+5. In the package "Claude Code and Codex": is our tool server (MCP, one
+   key per conversation) built in this package? Options: a) yes, and
+   "Done when" shows a tool call; b) no, the package runs turns without
+   our tools and the tool server is a later package.
+   Suggested answer: a). An assistant without its tools is of little use.
+   (from 2. Next, The harness) [harness]
+6. In the package "Claude Code and Codex": which operations of the
+   conversation interface are implemented now? Options: a) all eight are
+   in the trait; open, start turn, interrupt, check and throw away
+   (Codex) are real, and add to turn, copy and answer are refused until a
+   part uses them; b) all eight are real for both tools.
+   Suggested answer: a), as the first release aims at a working product
+   first.
+   (from 2. Next, The harness) [harness]
+7. In the package "Claude Code and Codex": how long before an idle
+   vendor process is closed, and what caps the number of processes?
+   Options: a) idle close after 10 minutes, and a cap of free memory
+   divided by 360 MB, at least 1; b) idle close after 30 minutes, and a
+   fixed cap of 4 Claude Code processes.
+   Suggested answer: a).
+   (from 3. Later, The harness and memory) [harness]
+8. In the package "Claude Code and Codex": where does the page for the
+   tools sit in the admin panel, and how is it laid out? Needs a preview
+   first. Options: a) an own side-bar entry "AI tools" right after "AI
+   providers", one card per tool; b) no side-bar entry, the page is
+   reached from the Claude Code and Codex rows of the AI providers page.
+   Suggested answer: a), plus a link from those rows.
+   (from 2. Next, Clients) [admin panel] [ai providers]
+9. In the package "Claude Code and Codex": what can an admin do with an
+   installed tool? Options: a) install and sign in only, as the package
+   says; sign out, remove and update to a new fixed version come in later
+   small pull requests; b) sign out now (one more message), remove and
+   update later.
+   Suggested answer: a).
+   (from 2. Next, Clients) [admin panel] [ai providers]
+10. In the package "Claude Code and Codex": what is Codex's own warning
+    text at sign-in, if its source wording cannot be found? Options: a)
+    the quote in [research](design/technical/harness/research.md) with a
+    link to OpenAI's docs page; b) a plain warning in our words, saying
+    it is OpenAI's position.
+    Suggested answer: a).
+    (from 2. Next, Clients) [admin panel] [ai providers]
 
 ## 1. Now
 

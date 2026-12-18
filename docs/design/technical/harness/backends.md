@@ -195,6 +195,24 @@ stable enough to follow.
 
 ## Open questions
 
+- Is our tool server (MCP, one key per conversation) built in the package
+  "Claude Code and Codex"? Options: a) yes, and "Done when" shows a tool
+  call; b) no, the package runs turns without our tools and the tool
+  server is a later package.
+  Suggested answer: a). An assistant without its tools is of little use.
+- Which operations of the conversation interface are implemented now?
+  Options: a) all eight are in the trait; open, start turn, interrupt,
+  check and throw away (Codex) are real, and add to turn, copy and answer
+  are refused until a part uses them; b) all eight are real for both
+  tools.
+  Suggested answer: a), as the first release aims at a working product
+  first.
+- How long before an idle vendor process is closed, and what caps the
+  number of processes ("after some minutes", "follows the memory of the
+  box")? Options: a) idle close after 10 minutes, and a cap of free memory
+  divided by 360 MB, at least 1; b) idle close after 30 minutes, and a
+  fixed cap of 4 Claude Code processes.
+  Suggested answer: a).
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".

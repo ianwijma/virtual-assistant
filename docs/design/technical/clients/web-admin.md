@@ -537,4 +537,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   existing components and existing views as examples. The page is
   reworked after the design is approved. This is design work for a design
   thread the owner starts.
+- Where does the page for Claude Code and Codex sit in the admin panel,
+  and how is it laid out? Needs a preview first. Options: a) an own
+  side-bar entry "AI tools" right after "AI providers", one card per
+  tool; b) no side-bar entry, the page is reached from the Claude Code
+  and Codex rows of the AI providers page.
+  Suggested answer: a), plus a link from those rows.
 
