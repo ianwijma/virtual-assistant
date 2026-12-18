@@ -198,10 +198,12 @@ impl ConversationBackend for ClaudeCodeBackend {
     fn abilities(&self) -> BackendAbilities {
         BackendAbilities {
             loop_runner: LoopRunner::Vendor,
-            throw_away: ThrowAway::NewProcess,
-            copy: true,
+            // Throwing away, copying and prepared turns are not built
+            // (decision 1802), so the abilities say they cannot be called.
+            throw_away: ThrowAway::No,
+            copy: false,
             replaces_vendor_prompt: true,
-            compaction: Compaction::Off,
+            compaction: Compaction::Vendor,
             tool_access: ToolAccess::ToolServer,
             conversations_per_process: ProcessShare::One,
             prepared_turns: false,
@@ -299,7 +301,7 @@ impl ConversationBackend for ClaudeCodeBackend {
         _conversation: &BackendConversationId,
         _question: BackendQuestionId,
         _answer: String,
-    ) -> Result<(), PortError> {
+    ) -> Result<Stream<'static, BackendEvent>, PortError> {
         Err(refusal("answering a question"))
     }
 
