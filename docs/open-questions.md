@@ -96,6 +96,13 @@ the owner.
    GNOME before 45 is tested in a real older shell, not only
    syntax-checked.
    (from 2. Next) [desktop]
+3. In the package "Claude Code and Codex": what can an admin do with an
+   installed tool besides install, sign in and update? (The owner decided
+   that updating to the new fixed version is built in this package, and
+   said nothing about signing out and removing.)
+   Reading: sign out and remove come later, in small pull requests of
+   their own.
+   [admin panel] [ai providers]
 
 ## 1. Now
 

@@ -5,6 +5,7 @@
 
 pub mod ai;
 pub mod clock;
+pub mod conversation_backend;
 pub mod event_log;
 pub mod lists;
 pub mod network;
