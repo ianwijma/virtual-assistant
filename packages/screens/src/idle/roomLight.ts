@@ -11,13 +11,6 @@ export const roomLightWindowMs = 7 * 24 * hourMs;
 /** The tablet follows the hours until its oldest kept reading is this old. */
 export const roomLightMinimumSpanMs = 24 * hourMs;
 
-/**
- * The highest light must be at least this many times the lowest (both as
- * lux + 1) to be divided into four steps. A closer range has no day and night
- * to tell apart, so the hours are followed.
- */
-export const roomLightMinimumRatio = 2;
-
 /** From the top of the range: day, dusk, night, dark. */
 const stepsFromBrightest: IdleDarkness[] = ["day", "dusk", "night", "dark"];
 
@@ -29,7 +22,7 @@ const stepsFromBrightest: IdleDarkness[] = ["day", "dusk", "night", "dark"];
  * The window rolls, so the steps are worked out again with every call.
  *
  * Returns undefined when the caller should follow the hours: before a day of
- * readings, or when the range is too narrow to divide.
+ * readings, or when the range is zero and cannot be divided.
  */
 export function roomLightStep(
   readings: readonly RoomLightReading[],
@@ -49,7 +42,7 @@ export function roomLightStep(
   const scale = kept.map((reading) => Math.log(reading.lux + 1));
   const lowest = Math.min(...scale);
   const highest = Math.max(...scale);
-  if (highest - lowest < Math.log(roomLightMinimumRatio)) return undefined;
+  if (highest <= lowest) return undefined;
 
   const latest = kept.reduce((newest, reading) =>
     reading.measured_at_ms > newest.measured_at_ms ? reading : newest,
