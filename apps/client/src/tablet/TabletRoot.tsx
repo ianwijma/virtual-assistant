@@ -11,7 +11,7 @@ import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useGlanceBars } from "./useGlanceBars";
 import { useNightSettings } from "./useNightSettings";
-import { useSpeakerChip } from "./useSpeakerChip";
+import { accentNameOf, useSpeakerChip } from "./useSpeakerChip";
 import { useTopEdgeSwipe } from "./useTopEdgeSwipe";
 import { useWallpaper } from "./useWallpaper";
 
@@ -182,8 +182,16 @@ export function TabletRoot({
       />
     </div>
   );
+  // The person's accent holds until the conversation ends: the class is
+  // dropped then and the device's accent shows again.
+  const personAccent =
+    conversationOpen && chip?.kind === "person"
+      ? accentNameOf(chip.accent)
+      : undefined;
   return (
-    <div className="relative h-dvh w-full">
+    <div
+      className={`relative h-dvh w-full ${personAccent ? `accent-${personAccent}` : ""}`}
+    >
       {screen}
       {settingsOpen && screenShown ? (
         <div

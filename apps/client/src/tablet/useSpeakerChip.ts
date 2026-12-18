@@ -16,6 +16,31 @@ export type SpeakerChipState =
     }
   | { kind: "guest" };
 
+const accentNames = [
+  "tide",
+  "ember",
+  "aurora",
+  "moss",
+  "blossom",
+  "cherry",
+  "graphite",
+];
+
+/**
+ * The name of a ready accent in the `accent` of `speaker.recognised`: the
+ * setting is an object with `accent_name`. Undefined when the person set none
+ * (or an accent of their own colours): the device keeps its accent.
+ */
+export function accentNameOf(accent: unknown): string | undefined {
+  const name =
+    accent && typeof accent === "object"
+      ? (accent as { accent_name?: unknown }).accent_name
+      : accent;
+  return typeof name === "string" && accentNames.includes(name)
+    ? name
+    : undefined;
+}
+
 /** What the chip shows when the server sends no name. Not set by the design. */
 export const unnamedPersonLabel = "Someone";
 

@@ -1,6 +1,17 @@
 import type { Bridge } from "@heem/bridge";
 import { expect, test, vi } from "vitest";
-import { type SpeakerChipState, watchSpeakerChip } from "./useSpeakerChip";
+import {
+  accentNameOf,
+  type SpeakerChipState,
+  watchSpeakerChip,
+} from "./useSpeakerChip";
+
+test("the accent is the accent_name of the setting's object", () => {
+  expect(accentNameOf({ accent_name: "ember" })).toBe("ember");
+  expect(accentNameOf("moss")).toBe("moss");
+  expect(accentNameOf({ accent_name: "nope" })).toBeUndefined();
+  expect(accentNameOf(undefined)).toBeUndefined();
+});
 
 /** A bridge that pushes what the test says and records what is sent. */
 function fakeBridge() {
