@@ -1163,13 +1163,13 @@ impl DeviceCopy {
 /// Keep a room light reading (when given), and answer with the hourly readings.
 fn room_light_answer(store: &DeviceStore, lux: Option<f64>) -> Option<DeviceCopyReply> {
     let result = store.lock().and_then(|connection| {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis() as i64);
         if let Some(lux) = lux {
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_millis() as i64);
             crate::storage::room_light_readings::save_room_light_reading(&connection, lux, now_ms)?;
         }
-        crate::storage::room_light_readings::room_light_readings(&connection)
+        crate::storage::room_light_readings::room_light_readings(&connection, now_ms)
     });
     match result {
         Ok(readings) => DeviceCopyReply::of(&DeviceRoomLightReadings { readings }),
