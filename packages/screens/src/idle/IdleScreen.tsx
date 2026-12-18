@@ -143,7 +143,11 @@ export function IdleScreen({
         {figure}
       </div>
       <IdleShelf
-        bars={bars}
+        // A bar with no action of its own passes the touch on: the areas open.
+        bars={bars.map((bar) => ({
+          ...bar,
+          onOpen: bar.onOpen ?? onTouch,
+        }))}
         assistants={assistants}
         activeAssistant={activeAssistant}
         onSelectAssistant={onSelectAssistant}
