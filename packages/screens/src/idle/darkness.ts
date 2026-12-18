@@ -54,8 +54,10 @@ export function darknessByHours(
 }
 
 /**
- * How dark the screen is for the setting `light_and_dark`. Until a light
- * sensor reaches the client, `room_light` goes by the hours too.
+ * How dark the screen is for the setting `light_and_dark`. `room_light` uses
+ * `roomLightStep` (the step the caller worked out from the light sensor); the
+ * hours stay the fallback while there is none. With `figure_asleep` it never
+ * goes past night.
  */
 export function darknessFor(
   lightAndDark: LightAndDark | undefined,
@@ -63,15 +65,23 @@ export function darknessFor(
   startsAt: string | undefined,
   endsAt: string | undefined,
   nightScreen: NightScreen,
+  roomLightStep?: IdleDarkness,
 ): IdleDarkness {
   switch (lightAndDark) {
+    case "room_light":
+      if (roomLightStep === undefined) {
+        return darknessByHours(now, startsAt, endsAt, nightScreen);
+      }
+      return roomLightStep === "dark" && nightScreen === "figure_asleep"
+        ? "night"
+        : roomLightStep;
     case "dark":
       return nightScreen === "figure_asleep" ? "night" : "dark";
     case "light":
     case "follow_device":
       return "day";
     default:
-      // time_of_day, room_light (hours for now) and a missing setting.
+      // time_of_day and a missing setting.
       return darknessByHours(now, startsAt, endsAt, nightScreen);
   }
 }

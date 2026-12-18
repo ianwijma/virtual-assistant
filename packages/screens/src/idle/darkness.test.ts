@@ -55,4 +55,24 @@ describe("darknessFor", () => {
       darknessFor("room_light", at(23), undefined, undefined, "clock"),
     ).toBe("dark");
   });
+
+  it("uses the room light step for room_light, never past night for figure_asleep", () => {
+    const noon = at(12);
+    expect(
+      darknessFor("room_light", noon, undefined, undefined, "clock", "dusk"),
+    ).toBe("dusk");
+    expect(
+      darknessFor("room_light", noon, undefined, undefined, "clock", "dark"),
+    ).toBe("dark");
+    expect(
+      darknessFor(
+        "room_light",
+        noon,
+        undefined,
+        undefined,
+        "figure_asleep",
+        "dark",
+      ),
+    ).toBe("night");
+  });
 });
