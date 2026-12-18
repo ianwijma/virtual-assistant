@@ -957,27 +957,11 @@ impl DeviceCopy {
             let Ok(fetcher) = SnapshotFetcher::new(&target) else {
                 return;
             };
-            for picture_id in missing {
-                match fetcher.wallpaper_picture(&picture_id).await {
-                    Ok(Some((media_type, bytes))) => {
-                        if let Err(error) = store.keep_wallpaper_picture(
-                            &gallery_id,
-                            &picture_id,
-                            &media_type,
-                            &bytes,
-                        ) {
-                            eprintln!(
-                                "heem: could not keep wallpaper picture {picture_id}: {error}"
-                            );
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        eprintln!("heem: could not fetch wallpaper picture {picture_id}: {error}");
-                        return;
-                    }
-                }
-            }
+            fetch_wallpaper_pictures(&store, &gallery_id, missing, |picture_id| {
+                let fetcher = &fetcher;
+                async move { fetcher.wallpaper_picture(&picture_id).await }
+            })
+            .await;
         });
     }
 
@@ -1066,6 +1050,34 @@ impl DeviceCopy {
             person_id,
             assistant_id,
         })
+    }
+}
+
+/// Fetch and keep the pictures not kept yet. A picture that fails is left for
+/// the next reconcile, and the others are still fetched.
+async fn fetch_wallpaper_pictures<F, Fut>(
+    store: &DeviceStore,
+    gallery_id: &str,
+    missing: Vec<String>,
+    fetch: F,
+) where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<Option<(String, Vec<u8>)>, PortError>>,
+{
+    for picture_id in missing {
+        match fetch(picture_id.clone()).await {
+            Ok(Some((media_type, bytes))) => {
+                if let Err(error) =
+                    store.keep_wallpaper_picture(gallery_id, &picture_id, &media_type, &bytes)
+                {
+                    eprintln!("heem: could not keep wallpaper picture {picture_id}: {error}");
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("heem: could not fetch wallpaper picture {picture_id}: {error}");
+            }
+        }
     }
 }
 
@@ -1241,13 +1253,15 @@ impl DeviceCopyHost for DeviceCopy {
                 // Saved events touch settings, and are readable now.
                 self.settings_notice.fire(Vec::new());
             }
+            // Every sync that brings events reconciles the kept pictures, so a
+            // picture that failed earlier is fetched again after a reconnect.
+            self.keep_wallpaper_pictures().await;
             if saved.events.iter().any(|event| {
                 device_wallpaper::is_gallery_event(event)
                     || (event.kind == SETTING_CHANGED
                         && event.data.get("setting_key").and_then(|key| key.as_str())
                             == Some(device_wallpaper::WALLPAPER_SETTING_KEY))
             }) {
-                self.keep_wallpaper_pictures().await;
                 self.wallpaper_notice.fire(());
             }
             if saved
@@ -3478,6 +3492,33 @@ mod tests {
         assert_eq!(back[0].timer_state, CoreState::Paused);
         assert_eq!(back[0].remaining_ms, Some(1_000_000));
         assert_eq!(fired.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_picture_download_is_retried_by_the_next_reconcile() {
+        let (_copy, store, _dir) = offline_copy();
+        let fail_second = Arc::new(Mutex::new(true));
+        let fetch = |fail: Arc<Mutex<bool>>| {
+            move |id: String| {
+                let fail = fail.clone();
+                async move {
+                    if id == "pic2" && *fail.lock().unwrap() {
+                        Err(PortError::unavailable("cut off"))
+                    } else {
+                        Ok(Some(("image/png".to_owned(), vec![1])))
+                    }
+                }
+            }
+        };
+        let all: Vec<String> = ["pic1", "pic2", "pic3"].map(String::from).to_vec();
+        fetch_wallpaper_pictures(&store, "g1", all, fetch(fail_second.clone())).await;
+        let mut kept = store.kept_wallpaper_picture_ids().unwrap();
+        kept.sort();
+        assert_eq!(kept, ["pic1", "pic3"]);
+
+        *fail_second.lock().unwrap() = false;
+        fetch_wallpaper_pictures(&store, "g1", vec!["pic2".into()], fetch(fail_second)).await;
+        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
     }
 
     #[tokio::test]
