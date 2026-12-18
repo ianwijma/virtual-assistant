@@ -48,11 +48,14 @@ Each backend also states what it can do, since they differ:
 |---|---|---|---|
 | Who runs the loop | We | The vendor | The vendor |
 | Throwing away a turn | At once | Needs a new process | At once |
-| Copying a conversation | At once | Yes | Yes |
+| Copying a conversation, what the tool can do | At once | Yes | Yes |
 | The prompt | Ours | Ours, replaced | Ours, replaced |
 | Keeping a conversation short | We | The vendor, or switched off | The vendor, on request |
 | How it gets our tools | Directly | As a tool server | As a tool server |
 | Conversations in one process | Any number | One | Any number |
+
+Copying is not built yet: the interface refuses it until a part needs
+it (decision 1802).
 
 **How this fits the interface that is built.** The merged `AiProvider`
 port, in `crates/core/src/ports/ai.rs`, is for a single request, not a
