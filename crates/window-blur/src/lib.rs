@@ -61,7 +61,10 @@ mod tests {
             ext_background_effect_can_blur: true,
             has_kde_blur: true,
         };
-        assert_eq!(choose_wayland_method(offer), BlurMethod::ExtBackgroundEffect);
+        assert_eq!(
+            choose_wayland_method(offer),
+            BlurMethod::ExtBackgroundEffect
+        );
     }
 
     #[test]

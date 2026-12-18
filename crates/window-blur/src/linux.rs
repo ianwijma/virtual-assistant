@@ -156,8 +156,7 @@ pub unsafe fn blur_wayland_surface(
     // SAFETY: the caller promises the surface is live and of this display.
     let surface_id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.cast()) }
         .map_err(|e| failed("surface", e))?;
-    let surface =
-        WlSurface::from_id(&connection, surface_id).map_err(|e| failed("surface", e))?;
+    let surface = WlSurface::from_id(&connection, surface_id).map_err(|e| failed("surface", e))?;
 
     let mut effect = None;
     let mut kde_blur = None;

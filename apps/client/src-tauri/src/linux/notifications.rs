@@ -17,9 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use heem_bridge::relay::{SessionEvent, SessionId, SessionSender};
-use heem_protocol::notifications::{
-    NotificationForwarded, SourceActionRequested, SourceRequest,
-};
+use heem_protocol::notifications::{NotificationForwarded, SourceActionRequested, SourceRequest};
 use heem_protocol::{Envelope, Message};
 use zbus::connection::Builder;
 use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
@@ -174,7 +172,9 @@ impl NotificationService {
             SourceRequest::Open if offered.iter().any(|key| key == DEFAULT_ACTION) => {
                 emit(&connection, "ActionInvoked", &(id, DEFAULT_ACTION)).await
             }
-            SourceRequest::Reply { text } if offered.iter().any(|key| key == INLINE_REPLY_ACTION) => {
+            SourceRequest::Reply { text }
+                if offered.iter().any(|key| key == INLINE_REPLY_ACTION) =>
+            {
                 emit(&connection, "NotificationReplied", &(id, text.as_str())).await
             }
             SourceRequest::Open | SourceRequest::Reply { .. } => {
@@ -208,7 +208,9 @@ impl NotificationService {
         let mut owner_changes = bus
             .receive_name_owner_changed_with_args(&[(0, SERVICE_NAME)])
             .await?;
-        let our_name = connection.unique_name().map(|name| name.as_str().to_owned());
+        let our_name = connection
+            .unique_name()
+            .map(|name| name.as_str().to_owned());
         let mut logged_taken = false;
         loop {
             // Neither replace an owner nor wait in the queue.
@@ -510,7 +512,9 @@ mod tests {
             Duration::from_secs(10),
             tokio::task::spawn_blocking(move || {
                 let mut printed = String::new();
-                stdout.read_to_string(&mut printed).expect("read notify-send");
+                stdout
+                    .read_to_string(&mut printed)
+                    .expect("read notify-send");
                 let _ = notify_send.wait();
                 printed
             }),

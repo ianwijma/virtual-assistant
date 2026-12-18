@@ -35,11 +35,9 @@ pub fn blur_behind(window: &WebviewWindow) -> Result<WindowBlur, String> {
         (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(surface)) => {
             // SAFETY: both pointers belong to the live window, which outlives
             // this call; the returned handle only keeps our own queue.
-            unsafe {
-                blur_wayland_surface(display.display.as_ptr(), surface.surface.as_ptr())
-            }
-            .map(WindowBlur::Wayland)
-            .map_err(|e| e.to_string())
+            unsafe { blur_wayland_surface(display.display.as_ptr(), surface.surface.as_ptr()) }
+                .map(WindowBlur::Wayland)
+                .map_err(|e| e.to_string())
         }
         (_, RawWindowHandle::Xlib(window)) => blur_x11_window(window.window as u32)
             .map(|method| match method {
