@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
+use crate::ids::CommandKey;
 
 /// What a device is asked to do on itself. A later command adds a variant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -18,12 +19,13 @@ pub enum DeviceCommandKind {
     OpenSettings,
     /// Act on a window of another application on the device.
     ///
-    /// The window is picked by matching, all case-insensitive and by substring.
-    /// The application name matches the window's `WM_CLASS` (the instance name
-    /// or the class name). The window title matches `_NET_WM_NAME`, or
-    /// `WM_NAME` when that is missing. When both are given, both must match.
-    /// The device acts only when exactly one window matches. With no match,
-    /// or with several, it does nothing.
+    /// The window is picked by matching, all case-insensitive. The
+    /// application name matches the window's `WM_CLASS` (the instance name or
+    /// the class name). The window title matches `_NET_WM_NAME`, or `WM_NAME`
+    /// when that is missing. When both are given, both must match. An exact
+    /// match wins over a match on part of the text. The device acts only when
+    /// one window is picked. With no match, or with several, it does nothing
+    /// and says so in its outcome.
     WindowAction {
         /// What to do with the window.
         action: WindowActionKind,
@@ -52,12 +54,44 @@ pub enum WindowActionKind {
 /// Server to one device: carry out a command on the device itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct DeviceCommand {
+    /// Names this command, so the device's reply can say which one it answers.
+    pub command_key: CommandKey,
     /// What the device is asked to do.
     pub command: DeviceCommandKind,
 }
 
 impl Message for DeviceCommand {
     const TYPE: &'static str = "device_control.command";
+}
+
+/// How a device carried out a command.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(tag = "type", rename_all = "snake_case")]
+pub enum DeviceCommandResult {
+    /// The device carried the command out.
+    Done,
+    /// No window matched, so the device did nothing.
+    NoMatch,
+    /// Several windows matched, so the device did nothing.
+    Ambiguous {
+        /// The titles of the windows that matched.
+        window_titles: Vec<String>,
+    },
+}
+
+/// One device to the server: how it carried out a command. The device sends
+/// one for every command it receives.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceCommandOutcome {
+    /// The command this answers.
+    pub command_key: CommandKey,
+    /// What came of it.
+    pub outcome: DeviceCommandResult,
+}
+
+impl Message for DeviceCommandOutcome {
+    const TYPE: &'static str = "device_control.outcome";
 }
 
 #[cfg(test)]
@@ -68,6 +102,7 @@ mod tests {
     #[test]
     fn device_command_round_trips() {
         let command = DeviceCommand {
+            command_key: CommandKey("1".to_string()),
             command: DeviceCommandKind::OpenSettings,
         };
         let envelope = Envelope::new(MessageId(1), &command).unwrap();
@@ -82,6 +117,7 @@ mod tests {
     #[test]
     fn window_action_round_trips() {
         let command = DeviceCommand {
+            command_key: CommandKey("2".to_string()),
             command: DeviceCommandKind::WindowAction {
                 action: WindowActionKind::BringForward,
                 application_name: Some("firefox".to_string()),
@@ -94,6 +130,23 @@ mod tests {
         assert_eq!(
             envelope.decode::<DeviceCommand>().unwrap().unwrap(),
             command
+        );
+    }
+
+    #[test]
+    fn outcome_round_trips() {
+        let outcome = DeviceCommandOutcome {
+            command_key: CommandKey("3".to_string()),
+            outcome: DeviceCommandResult::Ambiguous {
+                window_titles: vec!["One".to_string(), "Two".to_string()],
+            },
+        };
+        let envelope = Envelope::new(MessageId(3), &outcome).unwrap();
+        assert_eq!(envelope.kind, "device_control.outcome");
+        assert_eq!(envelope.body["outcome"]["type"], "ambiguous");
+        assert_eq!(
+            envelope.decode::<DeviceCommandOutcome>().unwrap().unwrap(),
+            outcome
         );
     }
 }

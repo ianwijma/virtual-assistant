@@ -66,6 +66,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::PictureId>();
     o.plain::<ids::TimerId>();
     o.plain::<ids::ChangeId>();
+    o.plain::<ids::CommandKey>();
     o.plain::<ids::Credential>();
     o.plain::<ids::LogId>();
     o.plain::<ids::Seq>();
@@ -196,7 +197,9 @@ pub fn protocol_ts() -> String {
     // Device control.
     o.plain::<device_control::WindowActionKind>();
     o.plain::<device_control::DeviceCommandKind>();
+    o.plain::<device_control::DeviceCommandResult>();
     o.message::<device_control::DeviceCommand>();
+    o.message::<device_control::DeviceCommandOutcome>();
     // Layouts.
     o.plain::<layouts::ScreenLayoutVersion>();
     o.message::<layouts::LayoutsHeld>();

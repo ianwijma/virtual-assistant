@@ -38,6 +38,11 @@ pub struct TimerId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ChangeId(pub String);
 
+/// The id of one device command, made by the server. A device names it in its
+/// reply. An opaque string.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct CommandKey(pub String);
+
 /// A secret a device keeps after sign-in. The server stores only its hash.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Credential(pub String);
