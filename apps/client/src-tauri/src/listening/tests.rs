@@ -277,6 +277,7 @@ async fn the_portal_shortcut_holds_the_microphone_open() {
     let event = |held: bool, id: &str| PortalEvent {
         shortcut_id: id.to_owned(),
         held,
+        activation_token: None,
     };
     let (desk, control) = desk_with_control().await;
     control.on_lock_changed(false);
@@ -313,6 +314,7 @@ async fn the_end_of_a_session_is_applied_in_order() {
         SessionItem::Event(PortalEvent {
             shortcut_id: push_to_talk_id("F9"),
             held: true,
+            activation_token: None,
         })
     };
     let keys = vec!["F9".to_owned()];

@@ -22,6 +22,11 @@ mod fake_core;
 mod figures;
 #[cfg(desktop)]
 mod launcher;
+// The Linux glue: tray, the launcher key on Wayland, the notification service,
+// the GNOME extension. Its use from `setup` is wired in a pull request of its own.
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+mod linux;
 #[cfg(desktop)]
 mod listening;
 mod storage;
@@ -475,6 +480,8 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         let stored = copy_text.on_server_text(text);
         #[cfg(desktop)]
         windows::on_server_text(text);
+        #[cfg(target_os = "linux")]
+        linux::notifications::on_server_text(text);
         if let Some(voice_text) = &voice_text {
             voice_text(text, stored);
         }
@@ -490,6 +497,11 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         copy_session.on_session_event(&event);
         #[cfg(desktop)]
         windows::on_session_event(&event);
+        #[cfg(target_os = "linux")]
+        {
+            linux::notifications::on_session_event(&event);
+            linux::tray::on_session_event(&event);
+        }
         if let Some(voice_session) = &voice_session {
             voice_session(event);
         }
@@ -572,6 +584,15 @@ pub fn run() {
             heem_bridge::tauri::attach(app.handle(), bridge);
             #[cfg(desktop)]
             launcher::register_launcher_key(app.handle());
+            // On Wayland the launcher key goes through the portal; the tray and
+            // the notification service are the Linux glue's.
+            #[cfg(target_os = "linux")]
+            {
+                linux::launcher_shortcut::start(app.handle());
+                linux::tray::build_tray(app.handle());
+                linux::notifications::start();
+                linux::gnome_extension::install_at_start();
+            }
             build_main_window(app, &page)?;
             // The launcher's own window, hidden, so its page listens from the start.
             #[cfg(desktop)]
