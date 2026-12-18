@@ -218,12 +218,18 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId, identityKnown } = useSession(notificationHub.bridge);
+  const { personId, identityKnown, unauthenticated } = useSession(
+    notificationHub.bridge,
+  );
   // The kiosk is asked for only once the stored identity says no person.
   const form = deviceForm();
   const awaitingIdentity =
     screen !== "setup" && form === "tablet" && !identityKnown;
-  const kiosk = screen !== "setup" && isHouseholdTablet(form, personId);
+  const kiosk =
+    screen !== "setup" &&
+    identityKnown &&
+    !unauthenticated &&
+    isHouseholdTablet(form, personId);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const adminLink: AllAreasLink = {

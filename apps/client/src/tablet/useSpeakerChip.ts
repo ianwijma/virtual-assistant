@@ -1,5 +1,11 @@
 import type { Bridge, DevicePersonPhoto, SpeakerChipId } from "@heem/bridge";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { photoUrlOf } from "../screens/usePeople";
 
 /** The chip beside the assistant's name while a conversation is open. */
@@ -29,7 +35,7 @@ const accentNames = [
 /**
  * The name of a ready accent in the `accent` of `speaker.recognised`: the
  * setting is an object with `accent_name`. Undefined when the person set none
- * (or an accent of their own colours): the device keeps its accent.
+ * or an accent of their own colours (see `ownAccentStyleOf`).
  */
 export function accentNameOf(accent: unknown): string | undefined {
   const name =
@@ -39,6 +45,36 @@ export function accentNameOf(accent: unknown): string | undefined {
   return typeof name === "string" && accentNames.includes(name)
     ? name
     : undefined;
+}
+
+/**
+ * The style of an own accent in the `accent` of `speaker.recognised`: its four
+ * colours (the first and the second, each for light and for dark), set as the
+ * built-in accents set theirs. Undefined when the accent is not "own" or lacks
+ * a colour.
+ */
+export function ownAccentStyleOf(accent: unknown): CSSProperties | undefined {
+  if (!accent || typeof accent !== "object") return undefined;
+  const stored = accent as Record<string, unknown>;
+  if (stored.accent_name !== "own") return undefined;
+  const colour = (key: string) => {
+    const value = stored[key];
+    return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)
+      ? value
+      : undefined;
+  };
+  const firstLight = colour("accent_own_first_light_colour");
+  const firstDark = colour("accent_own_first_dark_colour");
+  const secondLight = colour("accent_own_second_light_colour");
+  const secondDark = colour("accent_own_second_dark_colour");
+  if (!firstLight || !firstDark || !secondLight || !secondDark)
+    return undefined;
+  return {
+    "--accent": `light-dark(${firstLight}, ${firstDark})`,
+    "--accent-2": `light-dark(${secondLight}, ${secondDark})`,
+    "--on-accent": "#fff",
+    "--backdrop-a": "var(--accent)",
+  } as CSSProperties;
 }
 
 /** What the chip shows when the server sends no name. Not set by the design. */

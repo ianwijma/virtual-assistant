@@ -80,18 +80,37 @@ the owner.
    [the talking screens](design/visual/talking-screens.md). Building it
    is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
-2. May a person at the tablet set the hours of the night screen in the
-   tablet's own settings? The hours (`night_starts_at`, `night_ends_at`)
-   are stored with `night_screen`, a comfort key the tablet may save
-   itself ([settings](design/technical/server/settings.md)), and the
-   package's Done when speaks of "the hours set in its comfort
-   settings", but the design shows "Dark from" and "Light from" only on
-   the admin panel's device page. The tablet's settings show the night
-   screen choice only for now.
-   Suggested answer: yes; the tablet's settings show "Dark from" and
-   "Light from" under the night screen when "Light and dark" is "By
-   time", as the admin panel does.
-   (from 2. Next) [household tablet]
+2. What does decision 727 mean by "until then GNOME shows the system's
+   notifications"? On GNOME the app also needs to be the notification
+   service.
+   Reading: with our GNOME extension enabled, the app is the notification
+   service on GNOME too. The extension hands the name
+   `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+   Shell releases the name. From GNOME 49 a separate GNOME helper process
+   owns it, which the extension cannot release, so the extension ends that
+   process, and starts it again when the extension is disabled. On GNOME
+   42 too a separate GNOME helper may own the name (review finding), so
+   the extension hands over whatever owns it.
+   Reading: the extension supports a wide range of GNOME versions, older
+   ones included, because the owner uses an older GNOME; the build for
+   GNOME before 45 is tested in a real older shell, not only
+   syntax-checked.
+   (from 2. Next) [desktop]
+3. In the package "Claude Code and Codex": what can an admin do with an
+   installed tool besides install, sign in and update? (The owner decided
+   that updating to the new fixed version is built in this package, and
+   said nothing about signing out and removing.)
+   Reading: sign out and remove come later, in small pull requests of
+   their own.
+   [admin panel] [ai providers]
+4. May a phone be paired as a household device? The set-up offers
+   Household on a phone and the server accepts it, but the design
+   describes a household device as a tablet in a room
+   (`docs/design/visual/README.md:19`,
+   `docs/design/technical/server/identity-and-sharing.md:110`), and a
+   household phone would announce the idle screen without having one.
+   Suggested answer: no; the set-up offers Household only on a tablet.
+   (from 2. Next) [household tablet] [pairing]
 
 ## 1. Now
 
@@ -163,6 +182,7 @@ the owner.
    layout has. A phone in landscape or a tablet (600 or wider) has no
    way to open the admin panel from the app. Where does the link go in
    the wide layout? [mobile]
+
 ### Speech
 
 ### The harness

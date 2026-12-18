@@ -26,6 +26,7 @@ import {
 import {
   type AllAreasLink,
   Avatar,
+  type ChatTextSize,
   type SideBarPerson,
   type TabArea,
 } from "@heem/ui";
@@ -75,6 +76,10 @@ export type DesktopScreensProps = {
   conversationOpen?: boolean;
   /** The assistant to show and call, when it is not the first assigned one. */
   assistant?: { assistantId: string; name: string };
+  /** Called whenever a call that a button started begins or ends. */
+  onButtonCallChange?: (callOn: boolean) => void;
+  /** The size of the text in the Chat area. Left out: medium. */
+  chatTextSize?: ChatTextSize;
 };
 
 /** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
@@ -113,6 +118,8 @@ export function DesktopScreens({
   householdDevice = false,
   conversationOpen = false,
   assistant,
+  onButtonCallChange,
+  chatTextSize,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -133,9 +140,10 @@ export function DesktopScreens({
         ? resolveBarKeys(
             savedBarKeys,
             new Set(lists.map((entry) => entry.list_id)),
+            householdDevice ? householdBarKeys : undefined,
           )
         : savedBarKeys,
-    [savedBarKeys, lists, listsLoaded],
+    [savedBarKeys, lists, listsLoaded, householdDevice],
   );
   // The areas of the app, and a slot for each list on the bar.
   const listIcon = screenAreas.find((area) => area.key === "lists")?.icon;
@@ -181,6 +189,12 @@ export function DesktopScreens({
     onEnd: () => bridge.send("call.end", {}),
   });
   const resetCall = call.reset;
+  const buttonCallOn = call.callOn;
+  useEffect(() => {
+    onButtonCallChange?.(buttonCallOn);
+    // A screen that goes away takes no call with it that it still reports.
+    return () => onButtonCallChange?.(false);
+  }, [buttonCallOn, onButtonCallChange]);
   // Mute, the transcript column and End of the call, or of a conversation
   // this screen did not start (a wake-word turn): the server takes the same
   // messages for both.
@@ -417,6 +431,7 @@ export function DesktopScreens({
           onSend={conversation.sendTyped}
           onCall={session.signedIn ? startCall : undefined}
           foldedCall={foldedCall}
+          textSize={chatTextSize}
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
         <ListsArea

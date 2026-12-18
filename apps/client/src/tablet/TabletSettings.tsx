@@ -1,5 +1,12 @@
 import type { Bridge, DeviceSettings } from "@heem/bridge";
-import { Button, PageHead, Segmented, SettingsField, Slider } from "@heem/ui";
+import {
+  Button,
+  PageHead,
+  Segmented,
+  Select,
+  SettingsField,
+  Slider,
+} from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   readDeviceSetting,
@@ -15,14 +22,35 @@ type Comfort = {
   brightness: number;
   chatTextSize: string;
   nightScreen: "clock" | "figure_asleep";
+  /** Whether the tablet goes dark by the hours: set in the admin panel. */
+  darkByTime: boolean;
+  nightStartsAt: string;
+  nightEndsAt: string;
 };
+
+/** The hours of the night screen when none are stored, as in the admin panel. */
+const startingNightStartsAt = "21:00";
+const startingNightEndsAt = "07:00";
 
 const starting: Comfort = {
   volume: 50,
   brightness: 50,
   chatTextSize: "medium",
   nightScreen: "clock",
+  darkByTime: false,
+  nightStartsAt: startingNightStartsAt,
+  nightEndsAt: startingNightEndsAt,
 };
+
+/** Every half hour of the day as HH:MM, and the saved time when it is not one of them. */
+function timeOptions(current: string): { value: string; label: string }[] {
+  const times = Array.from({ length: 48 }, (_, half) => {
+    const hour = String(Math.floor(half / 2)).padStart(2, "0");
+    return `${hour}:${half % 2 === 0 ? "00" : "30"}`;
+  });
+  if (!times.includes(current)) times.push(current);
+  return times.sort().map((time) => ({ value: time, label: time }));
+}
 
 function percentOf(value: unknown, fallback: number): number {
   return typeof value === "number" ? value : fallback;
@@ -49,14 +77,24 @@ function comfortOf(reply: DeviceSettings): Comfort {
     chatTextSize: typeof size === "string" ? size : starting.chatTextSize,
     nightScreen:
       night.night_screen === "figure_asleep" ? "figure_asleep" : "clock",
+    darkByTime:
+      readDeviceSetting(reply, "light_and_dark").value === "time_of_day",
+    nightStartsAt:
+      typeof night.night_starts_at === "string"
+        ? night.night_starts_at
+        : startingNightStartsAt,
+    nightEndsAt:
+      typeof night.night_ends_at === "string"
+        ? night.night_ends_at
+        : startingNightEndsAt,
   };
 }
 
 /**
  * The tablet's own settings: the comfort settings anyone at the tablet may
  * change, and nothing else. They are read from the device copy and saved to
- * it, as every device setting is. The night hours are set in the admin panel,
- * so the night screen is saved with the hours it already has.
+ * it, as every device setting is. The night hours show when the tablet goes
+ * dark by time (set in the admin panel) and are saved with the night screen.
  */
 export function TabletSettings({
   bridge,
@@ -72,6 +110,8 @@ export function TabletSettings({
   // Saves go one after the other, each on the version the one before made.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timers = useRef<Record<string, number>>({});
+  // The values that wait for their timer: saved at once when Settings closes.
+  const pending = useRef<Record<string, unknown>>({});
 
   useEffect(() => {
     let live = true;
@@ -115,19 +155,45 @@ export function TabletSettings({
   const saveSoon = useCallback(
     (key: string, value: unknown) => {
       window.clearTimeout(timers.current[key]);
-      timers.current[key] = window.setTimeout(
-        () => save(key, value),
-        SAVE_AFTER_MS,
-      );
+      pending.current[key] = value;
+      timers.current[key] = window.setTimeout(() => {
+        delete pending.current[key];
+        save(key, value);
+      }, SAVE_AFTER_MS);
     },
     [save],
   );
+  // The hours are saved with the night screen, as the admin panel saves them.
+  const saveHours = (
+    field: "night_starts_at" | "night_ends_at",
+    next: string,
+  ) => {
+    if (!comfort) return;
+    setComfort({
+      ...comfort,
+      ...(field === "night_starts_at"
+        ? { nightStartsAt: next }
+        : { nightEndsAt: next }),
+    });
+    nightHours.current = {
+      night_screen: comfort.nightScreen,
+      night_starts_at: comfort.nightStartsAt,
+      night_ends_at: comfort.nightEndsAt,
+      ...nightHours.current,
+      [field]: next,
+    };
+    save("night_screen", nightHours.current);
+  };
+  // Leaving Settings (Back, or the areas closing) saves what still waits.
   useEffect(
     () => () => {
       for (const timer of Object.values(timers.current))
         window.clearTimeout(timer);
+      for (const [key, value] of Object.entries(pending.current))
+        save(key, value);
+      pending.current = {};
     },
-    [],
+    [save],
   );
 
   if (!comfort) return null;
@@ -184,12 +250,31 @@ export function TabletSettings({
               ...comfort,
               nightScreen: next as Comfort["nightScreen"],
             });
-            // The hours stay as they are: they are set in the admin panel.
             nightHours.current = { ...nightHours.current, night_screen: next };
             save("night_screen", nightHours.current);
           }}
         />
       </SettingsField>
+      {comfort.darkByTime ? (
+        <>
+          <SettingsField label="Dark from">
+            <Select
+              aria-label="Dark from"
+              options={timeOptions(comfort.nightStartsAt)}
+              value={comfort.nightStartsAt}
+              onValueChange={(next) => saveHours("night_starts_at", next)}
+            />
+          </SettingsField>
+          <SettingsField label="Light from">
+            <Select
+              aria-label="Light from"
+              options={timeOptions(comfort.nightEndsAt)}
+              value={comfort.nightEndsAt}
+              onValueChange={(next) => saveHours("night_ends_at", next)}
+            />
+          </SettingsField>
+        </>
+      ) : null}
       <div>
         <Button onClick={onClose}>Back</Button>
       </div>

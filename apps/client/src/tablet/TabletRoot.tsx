@@ -9,9 +9,14 @@ import { enterKiosk, leaveKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import { TabletSettings } from "./TabletSettings";
 import { TabletSpeakerChip } from "./TabletSpeakerChip";
+import { useComfortSettings } from "./useComfortSettings";
 import { useGlanceBars } from "./useGlanceBars";
 import { useNightSettings } from "./useNightSettings";
-import { accentNameOf, useSpeakerChip } from "./useSpeakerChip";
+import {
+  accentNameOf,
+  ownAccentStyleOf,
+  useSpeakerChip,
+} from "./useSpeakerChip";
 import { useTopEdgeSwipe } from "./useTopEdgeSwipe";
 import { useWallpaper } from "./useWallpaper";
 
@@ -50,6 +55,12 @@ export function TabletRoot({
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
   const [conversationOpen, setConversationOpen] = useState(false);
+  // Whether a call that a button started is on. It lives here, not in the
+  // areas, which are unmounted while the idle screen shows.
+  const buttonCall = useRef(false);
+  const setButtonCall = useCallback((on: boolean) => {
+    buttonCall.current = on;
+  }, []);
   // The tablet's own settings, over the areas.
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => enterKiosk(), []);
@@ -73,7 +84,11 @@ export function TabletRoot({
     const stops = [
       bridge.on("voice.state", (body) => {
         window.clearTimeout(quiet);
-        if (body.state === "idle") {
+        // A call a button started stays open, quiet or not: it ends with End
+        // or `voice.closed`. A typed turn in it also sends `idle`.
+        if (body.state === "idle" && buttonCall.current) {
+          setConversationOpen(true);
+        } else if (body.state === "idle") {
           quiet = window.setTimeout(() => {
             setConversationOpen(false);
             setMode("idle");
@@ -117,6 +132,7 @@ export function TabletRoot({
   const session = useSession(bridge);
   const glanceBars = useGlanceBars(bridge, now);
   const night = useNightSettings(bridge, now);
+  const comfort = useComfortSettings(bridge);
   const wallpaper = useWallpaper(bridge);
   const { chip, reportWrongMatch, clearChip } = useSpeakerChip(bridge);
   // The chip belongs to one conversation. It goes when the conversation ends
@@ -170,6 +186,8 @@ export function TabletRoot({
         bridge={bridge}
         wakeHintShown={false}
         householdDevice
+        onButtonCallChange={setButtonCall}
+        chatTextSize={comfort.chatTextSize}
         conversationOpen={conversationOpen}
         assistant={activeAssistant}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -188,9 +206,14 @@ export function TabletRoot({
     conversationOpen && chip?.kind === "person"
       ? accentNameOf(chip.accent)
       : undefined;
+  const ownAccentStyle =
+    conversationOpen && chip?.kind === "person"
+      ? ownAccentStyleOf(chip.accent)
+      : undefined;
   return (
     <div
       className={`relative h-dvh w-full ${personAccent ? `accent-${personAccent}` : ""}`}
+      style={ownAccentStyle}
     >
       {screen}
       {settingsOpen && screenShown ? (

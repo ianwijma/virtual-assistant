@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use heem_core::ports::PortError;
 use rusqlite::{OptionalExtension, params};
 
+use super::signed_in_device::SignedInGeneration;
 use super::{DeviceStore, port_error};
 
 /// A kept picture: its media type, when known, and its bytes.
@@ -37,9 +38,11 @@ fn io_error(error: std::io::Error) -> PortError {
 
 impl DeviceStore {
     /// Keep a picture of the assigned gallery, replacing the one kept before.
-    /// Nothing is kept once the sign-in is gone. `Ok(false)` then.
+    /// Nothing is kept once the sign-in is gone or is not the `generation` the
+    /// work started for. `Ok(false)` then.
     pub fn keep_wallpaper_picture(
         &self,
+        generation: Option<&SignedInGeneration>,
         gallery_id: &str,
         picture_id: &str,
         media_type: &str,
@@ -72,7 +75,17 @@ impl DeviceStore {
                 row.get(0)
             })
             .map_err(port_error)?;
-        if !signed_in {
+        let now_kept: Option<(String, i64)> = connection
+            .query_row(
+                "SELECT device_id, signed_in_at FROM signed_in_device WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(port_error)?;
+        let same = now_kept.as_ref().map(|(device, at)| (device.as_str(), *at))
+            == generation.map(|kept| (kept.device.0.as_str(), kept.signed_in_at_ms));
+        if !signed_in || !same {
             drop(connection);
             let _ = std::fs::remove_file(self.wallpapers_folder.join(&file_name));
             return Ok(false);

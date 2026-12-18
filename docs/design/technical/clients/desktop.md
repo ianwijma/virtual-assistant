@@ -188,7 +188,8 @@ item. A new feature adds commands, and they can be bound at once.
   notices, it shows as a desktop notification card.
 - **Notifications:** see and act on notifications. The desktop is the
   notification service of the machine: it shows local notifications at
-  once and forwards them to the server. See
+  once and forwards them to the server. On KDE Plasma, Plasma stays the
+  service and the app captures nothing for now (decision 1798). See
   [notifications and routing](../server/notifications-and-routing.md).
 - **Assistant:** the desktop is a voice device by default. A person can
   summon an assistant by wake word, by a shortcut or a launcher action,
@@ -258,7 +259,9 @@ Ctrl Shift L. The model is in
 ### The tray icon
 
 The client puts an icon in the system tray: the solid small form of the
-logo, in one colour that follows the tray. Its menu holds four things:
+logo, in one colour that follows the tray. It is drawn from the butterfly
+figure, in the drawing "A Chibi Front" (decision 1793); the files are
+`apps/client/src-tauri/icons/tray.svg` and `tray.png`. Its menu holds four things:
 open the launcher, the settings, the state of the connection, and quit.
 
 ## Glass over the desktop
@@ -331,9 +334,38 @@ screen that holds the pointer. On Wayland each is different:
   builds of the extension, since the format changed in GNOME 45. The
   app unpacks the fitting build into the person's extensions folder,
   enables it, and asks the person to log out once, which Wayland needs.
-  The extension and the app talk over D-Bus.
+  The extension and the app talk over D-Bus. On GNOME the app installs
+  and enables the extension at start when it is missing or older than the
+  app's own build. The settings page shows a short notice asking the
+  person to log out once; the notice is work for the settings page's
+  thread (decision 1797).
 - **Until the extension is there,** GNOME shows the system's own
-  notifications.
+  notifications. With the extension enabled, the app is the notification
+  service on GNOME too: the extension hands the name
+  `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME Shell
+  releases the name. From GNOME 49 a separate GNOME helper process owns
+  it, which the extension cannot release, so it ends that process, and
+  starts it again when the extension is disabled. On GNOME 42 too a
+  separate GNOME helper may own the name, so the extension hands over
+  whatever owns it. (A reading of decision 727, to confirm.)
+- **The extension supports a wide range of GNOME versions, older ones
+  included,** because the owner uses an older GNOME. The build for GNOME
+  before 45 is tested in a real older shell, not only syntax-checked.
+  (A reading, to confirm.)
+- **After the desktop carries out Open or Reply on the source of a
+  captured notification, it closes the notification there,** so the
+  application sees it as handled.
+- **On KDE Plasma the app captures nothing for now.** Plasma owns
+  `org.freedesktop.Notifications` and does not let another program take
+  it, so Plasma stays the notification service (decision 1798).
+- **The source application of a copy on Wayland and GNOME** is a
+  follow-up step of Linux glue, after its first pull request (decision
+  1603). **Window control on Wayland and GNOME** is a later step of
+  Device control (decision 1796).
+- **The launcher key and the push-to-talk key each open their own
+  GlobalShortcuts portal session.** Both keys in one portal session is
+  later work; until then the launcher key binds after push-to-talk, since
+  on GNOME two binds at the same moment lose the first one.
 - **The push-to-talk key is registered through the GlobalShortcuts
   portal on Wayland, and through the Tauri global-shortcut plugin on
   X11.** Where the portal is missing, the registration fails and is
@@ -608,3 +640,17 @@ are not gates.
   [the phone](../../visual/phone.md) (with several assistants, the name
   in the top bar opens a menu of them) and
   [the talking screens](../../visual/talking-screens.md).
+- What does decision 727 mean by "until then GNOME shows the system's
+  notifications"?
+  Reading: with our GNOME extension enabled, the app is the notification
+  service on GNOME too. The extension hands the name
+  `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
+  Shell releases the name. From GNOME 49 a separate GNOME helper process
+  owns it, which the extension cannot release, so the extension ends that
+  process, and starts it again when the extension is disabled. On GNOME 42
+  too a separate GNOME helper may own the name (review finding), so the
+  extension hands over whatever owns it.
+  Reading: the extension supports a wide range of GNOME versions, older
+  ones included, because the owner uses an older GNOME; the build for
+  GNOME before 45 is tested in a real older shell, not only
+  syntax-checked.

@@ -7,16 +7,17 @@ import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
+import app.heem.client.comfort.ComfortChannel
 import app.heem.client.kiosk.Kiosk
 import app.heem.client.kiosk.KioskChannel
+import app.heem.client.light.HeemLight
+import app.heem.client.light.RoomLight
 import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import app.heem.client.light.HeemLight
-import app.heem.client.light.RoomLight
 
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
@@ -95,14 +96,20 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
     webView.addJavascriptInterface(KioskChannel(this) { this.webView }, "HeemKiosk")
-    applyInsets()
     webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
+    webView.addJavascriptInterface(ComfortChannel(this), "HeemComfort")
+    applyInsets()
   }
 
-  // A kiosk request made while the app was in the background is retried here.
+  // A hold that could not start earlier is tried again when the app is back.
   override fun onResume() {
     super.onResume()
     Kiosk.retryHold(this)
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) Kiosk.onFocusGained(this)
   }
 
   // Runs now, and at the start of every later page load.

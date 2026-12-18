@@ -487,6 +487,9 @@ Admin backend, Admin panel on the real server. Part of stage 5.
 Using $project-lead, finish only the work package "Claude Code and Codex" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+The owner allows this thread to merge every pull request of this package
+itself, once CI passes and the review rounds find nothing major.
+
 ### Cloud speech
 
 Start when: these are merged: S8 Speech parts. Its two referral link pull

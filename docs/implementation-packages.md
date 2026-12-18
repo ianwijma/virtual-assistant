@@ -835,6 +835,8 @@ A building thread.
 - The row menu of a notification, with the `notifications.acted`
   messages.
 - The desktop's settings view with the save bar.
+- A captured Linux notification shows as a local card at once (decision 1794); until then the gap is accepted in development builds.
+- The settings page shows a short notice asking the person to log out once after the app installs the GNOME extension (decision 1797).
 
 - Merged on the mock, before the backend-first rule. Shared screens in the desktop app puts it on the real server.
 
@@ -1813,6 +1815,7 @@ A building thread.
 - The module with which an assistant acts on a device.
 - Window control on the Linux desktop.
 - The message that carries a command such as "open the settings" from the server to one device, in a file of its own (`crates/protocol/src/device_control.rs`), sent through the connection by a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The protocol has no such message today.
+- A later step: window control on Wayland and GNOME (decision 1796).
 
 Owns: `crates/modules/src/device`, `apps/client/src-tauri/src/windows`, `crates/protocol/src/device_control.rs`, `apps/server/src/connection` (the device control dispatch only).
 
@@ -1847,6 +1850,8 @@ A building thread.
 - The GNOME extension.
 - The crate that blurs the desktop behind a window.
 - Capturing a notification from a Linux application, and carrying out its source actions.
+- A follow-up step, after the first pull request: the source application of a copy on Wayland and GNOME (decisions 1603 and 1796).
+- On KDE Plasma nothing is captured for now (decision 1798).
 
 Owns: `apps/client/src-tauri/src/linux`, `apps/client/gnome-extension`, the blur crate in `crates/` under its own name.
 
@@ -1915,14 +1920,16 @@ A building thread.
 - The backend is a new interface beside `AiProvider`, added first in a small pull request of its own.
 - Tries throwing away a prepared turn in a running Claude Code; until that works, it starts at the real end of the turn.
 - The admin panel states Codex's warning at its sign-in.
+- Updating a tool to the new fixed version, from its card on the page (decision 1805). Signing out and removing come later, in small pull requests of their own.
+- Our tool server (MCP, a key per conversation), so the vendors' tools call our tools through it (decision 1801).
 - The types for Claude Code's protocol are written by us; those for Codex come from Codex's own crate at the tool's fixed version.
-- Its admin messages first, in a file of their own (`crates/protocol/src/vendor_tools.rs`): each tool's state, installing the vendor's signed release, and the sign-in steps, handled in `apps/server/src/vendor_tools` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The page follows on those messages, by the backend-first rule.
+- Its admin messages first, in a file of their own (`crates/protocol/src/vendor_tools.rs`): each tool's state, installing the vendor's signed release, updating a tool to the new fixed version, and the sign-in steps, handled in `apps/server/src/vendor_tools` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The page follows on those messages, by the backend-first rule.
 
 Owns: `crates/ai/src/cli`, `apps/web-admin/src/pages/vendor-tools`, `crates/protocol/src/vendor_tools.rs`, `apps/server/src/vendor_tools`, `apps/server/src/connection` (the vendor tools dispatch only).
 
 Needs: S3 AI and tools, Research: agent runtime, Admin backend, Admin panel on the real server.
 
-Done when: An assistant runs a turn through each tool, signed in on the development machine; and against the real server, an admin installs a tool and signs in to it from its page.
+Done when: An assistant runs a turn through each tool, signed in on the development machine, and the tool calls one of our tools through the tool server; and against the real server, an admin installs a tool, signs in to it and updates it from its page.
 
 Design: [ai-providers](design/technical/server/ai-providers.md), [harness backends](design/technical/harness/backends.md).
 
