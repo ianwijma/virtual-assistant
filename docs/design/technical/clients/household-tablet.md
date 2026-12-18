@@ -21,6 +21,10 @@ uses an admin's invite, and waits for an admin's approval. See
   screen off. The voice service is its own piece in Kotlin over the Rust
   core, apart from the screens, and so is kiosk mode. See
   [phone and tablet app](mobile.md).
+- **Kiosk mode on Android** is Android lock task mode, with the app as the
+  device owner, set once at set-up (for a test, `adb shell dpm
+  set-device-owner`). A tablet whose app is not the device owner falls
+  back to screen pinning, which Android asks the person to confirm.
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A browser** is not a fallback in the first release. See
@@ -63,7 +67,9 @@ device uses the roomy density.
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
 - **A touch anywhere on the idle screen shows the areas:** the side bar
-  slides in. Nothing is added to the idle screen for it.
+  slides in. Nothing is added to the idle screen for it. The idle screen
+  comes back after 60 seconds without a touch, when no conversation is
+  open.
 - **Several assistants.** A tablet shows one figure at a time. Only the
   assistants assigned to it appear. Small dots under the figure show that
   there are others. A touch on the dots changes the figure. The assistant
@@ -88,7 +94,9 @@ A device's settings hold:
   light uses the time of day, with hours that can be set. By the hours
   stays a setting.
 - **An Android tablet reads its light sensor** without a permission
-  (verified from documentation).
+  (verified from documentation). Like the iPad's camera meter, it
+  calibrates its steps (day, dusk, night, dark) per tablet over the day,
+  not by fixed lux values.
 - **An iPad cannot read its light sensor** (verified from Apple's
   documentation). It may use the camera as a light meter: it takes a
   photo now and then, and is calibrated by photos through the day so it
@@ -203,25 +211,17 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-1. How is kiosk mode held on an Android household tablet?
-   Suggested answer: Android lock task mode, with the app as the device
-   owner, set once at set-up (for a test, `adb shell dpm set-device-owner`).
-   A tablet whose app is not the device owner falls back to screen
-   pinning, which Android asks the person to confirm. A device-owner app is
-   also freer to start the microphone service
-   ([Tauri](../../../reference/tauri.md)). (from 2. Next) [household
-   tablet] [mobile]
-2. After a touch shows the areas on the idle screen, when does the idle
-   screen come back?
-   Suggested answer: after 60 seconds without a touch, when no
-   conversation is open. (from 2. Next) [household tablet]
-3. How does a household tablet leave kiosk mode, for example to update
+1. How does a household tablet leave kiosk mode, for example to update
    Android or take it out of use? Options: an admin switches kiosk off on
    the device page in the admin panel; removing the device in the admin
    panel ends kiosk mode; a hidden touch gesture with an admin's sign-in.
-   [household tablet] [admin panel]
-4. Which room light counts as day, dusk, night and dark for the idle
-   screen ("room_light")? The light sensor gives lux. Options: fixed steps
-   (for example over 50 lux day, 10 to 50 dusk, 2 to 10 night, under 2
-   dark); steps calibrated per tablet over the day, as the iPad camera
-   meter is. [household tablet]
+   Feedback (owner, 2026-12-18): it should be relatively easy to leave;
+   maybe a switch in the admin panel, maybe a not so secret gesture such
+   as swiping down from the top. The owner wants to go over a couple of
+   ideas with a picture. [household tablet] [admin panel]
+2. How does an Android tablet calibrate its light steps?
+   Suggested answer: the tablet keeps the lowest and highest light it
+   measured over the last seven days, stored on the device, and divides
+   that range into day, dusk, night and dark on a logarithmic scale. Until
+   it has a day of readings it follows the hours. (from 2. Next)
+   [household tablet]
