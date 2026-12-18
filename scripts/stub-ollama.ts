@@ -3,6 +3,7 @@
 // The first chat request that offers `notifications.send` (and has no tool
 // result yet) is answered with a call of that tool, with the arguments in
 // STUB_TOOL_ARGS (JSON). Every other request is answered with a short text.
+// STUB_REPLY_ECHO=1 appends "(You said: <the last user message>)" to STUB_REPLY.
 // `POST /arm` makes the next such request call the tool again.
 //
 //   STUB_PORT=11434 STUB_TOOL_ARGS='{"person":"Admin","title":"Hello"}' bun scripts/stub-ollama.ts
@@ -68,7 +69,18 @@ Bun.serve({
     } else {
       // STUB_REPLY, when set, is the text answer, for example one with reply
       // tags such as "Hello [[smile]] there. [[pause:300]] Done."
-      const reply = process.env.STUB_REPLY;
+      // STUB_REPLY_ECHO=1 ends the reply with the last user message, so each
+      // turn has a reply of its own: "... (You said: hello)".
+      const lastUser = [...messages]
+        .reverse()
+        .find((message) => message.role === "user")?.content;
+      const reply = process.env.STUB_REPLY
+        ? process.env.STUB_REPLY_ECHO
+          ? `${process.env.STUB_REPLY} (You said: ${(lastUser ?? "").trim()})`
+          : process.env.STUB_REPLY
+        : undefined;
+      if (process.env.STUB_REPLY_ECHO)
+        console.log(`[stub-ollama] last user message: ${lastUser}`);
       text = reply
         ? lines(piece(reply), end)
         : lines(piece("Done. "), piece("I sent it."), end);

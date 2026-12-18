@@ -92,6 +92,10 @@ import {
   peopleOf,
   signOut,
 } from "../setup/firstRun";
+import {
+  createMemberAiProvidersApi,
+  createMemberSpeechApi,
+} from "./memberApis";
 
 const DESTINATIONS = [
   { name: "People", icon: Users, summary: "The people of your household." },
@@ -158,7 +162,7 @@ function useAssistants(
 ) {
   // The built panel talks to the real server; the dev mock keeps the fakes.
   // A member's page asks neither AI providers nor speech (the server refuses
-  // them) and hides those fields, so the fakes only fill the props.
+  // them) and hides those fields, so inert APIs only fill the props.
   const [apis] = useState(() =>
     onServer
       ? {
@@ -167,10 +171,10 @@ function useAssistants(
             member ? ownPerson : undefined,
           ),
           aiProvidersApi: member
-            ? createFakeAiProvidersApi()
+            ? createMemberAiProvidersApi()
             : createServerAiProvidersApi(bridge),
           speechApi: member
-            ? createFakeSpeechApi()
+            ? createMemberSpeechApi()
             : createServerSpeechApi(bridge),
         }
       : {

@@ -399,6 +399,10 @@ core.
 - **Typed text in the chat goes to the assistant of the reference
   conversation,** until the message of M1 tells the device which
   assistants it has.
+- **With several assistants assigned, the desktop supports them the way
+  the phone does,** not only one. See
+  [the phone](../../visual/phone.md). Building it is work for the
+  desktop thread.
 - **The set-up has no microphone toggle.** A desktop's microphone can
   disappear, so when a person starts talking to the assistant, the device
   checks whether it has a microphone and shows a warning or an error when
@@ -569,4 +573,11 @@ are not gates.
 
 ## Open questions
 
-None at the moment.
+- When more than one assistant is assigned to a desktop device, which
+  one does the desktop show? Today it shows only the oldest assigned one
+  (`apps/client/src/screens/useSession.ts:69`).
+  Reading: the desktop supports several assigned assistants the same way
+  the phone does, instead of showing only one. The phone's way is in
+  [the phone](../../visual/phone.md) (with several assistants, the name
+  in the top bar opens a menu of them) and
+  [the talking screens](../../visual/talking-screens.md).
