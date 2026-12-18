@@ -67,17 +67,18 @@ fn with_live_surfaces<T>(action: impl FnOnce(&mut LiveSurfaces) -> T) -> T {
 }
 
 /// The protocol objects that keep the blur on. Dropping the handle sends the
-/// protocol destructors and flushes, which ends the blur. The handle holds the
+/// destructors of our own objects and flushes. It sends nothing that names the
+/// foreign surface, so the blur goes away with the surface or at its next
+/// commit. The claim on the surface is released, but a new surface (the window
+/// shown again) needs a new blur request. The handle holds the
 /// foreign `wl_display`'s connection, so it must be dropped before that
 /// display goes away (see [`blur_wayland_surface`]).
 pub struct BlurHandle {
     method: BlurMethod,
     surface_address: usize,
     connection: Connection,
-    surface: WlSurface,
     ext_manager: Option<ExtBackgroundEffectManagerV1>,
     effect: Option<ExtBackgroundEffectSurfaceV1>,
-    kde_manager: Option<OrgKdeKwinBlurManager>,
     kde_blur: Option<OrgKdeKwinBlur>,
 }
 
@@ -91,24 +92,16 @@ impl BlurHandle {
 
 impl Drop for BlurHandle {
     fn drop(&mut self) {
-        let mut changed = false;
+        // Only requests on our own objects: the surface is foreign and GTK may
+        // already have destroyed it, so nothing is sent that names it.
         if let Some(effect) = self.effect.take() {
             effect.destroy();
-            changed = true;
         }
         if let Some(manager) = self.ext_manager.take() {
             manager.destroy();
         }
         if let Some(blur) = self.kde_blur.take() {
-            if let Some(manager) = &self.kde_manager {
-                manager.unset(&self.surface);
-            }
             blur.release();
-            changed = true;
-        }
-        if changed {
-            // The removal takes effect with the surface's next commit.
-            self.surface.commit();
         }
         // Nothing more can be done about a failed flush while dropping.
         let _ = self.connection.flush();
@@ -273,10 +266,8 @@ unsafe fn build_handle(
         method,
         surface_address,
         connection,
-        surface,
         ext_manager,
         effect,
-        kde_manager,
         kde_blur,
     })
 }
