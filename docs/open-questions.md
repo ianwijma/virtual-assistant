@@ -80,6 +80,18 @@ the owner.
    [the talking screens](design/visual/talking-screens.md). Building it
    is work for the desktop thread, not this pull request.
    (from the M2 joined screens run) [desktop]
+2. May a person at the tablet set the hours of the night screen in the
+   tablet's own settings? The hours (`night_starts_at`, `night_ends_at`)
+   are stored with `night_screen`, a comfort key the tablet may save
+   itself ([settings](design/technical/server/settings.md)), and the
+   package's Done when speaks of "the hours set in its comfort
+   settings", but the design shows "Dark from" and "Light from" only on
+   the admin panel's device page. The tablet's settings show the night
+   screen choice only for now.
+   Suggested answer: yes; the tablet's settings show "Dark from" and
+   "Light from" under the night screen when "Light and dark" is "By
+   time", as the admin panel does.
+   (from 2. Next) [household tablet]
 
 ## 1. Now
 

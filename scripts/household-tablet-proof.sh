@@ -376,7 +376,17 @@ adb shell input keyevent KEYCODE_BACK
 sleep 1
 tap_text "Send code" 10 || true
 sleep 2
-# The code boxes take the focus (the keyboard comes up).
+# The code boxes do not take the focus by themselves: tap the code input
+# (one real input sits over the six boxes), then type.
+if ui_dump; then
+  code_line="$(grep 'class="android.widget.EditText"' "$UI_XML" | head -n 1 || true)"
+  code_bounds="$(line_bounds "$code_line")"
+  if [ -n "$code_bounds" ]; then
+    read -r cl ct cr cb <<<"$code_bounds"
+    tap $(((cl + cr) / 2)) $(((ct + cb) / 2))
+    sleep 1
+  fi
+fi
 type_text "$PROOF_ADMIN_CODE"
 sleep 1
 shot 11b-leave-code
@@ -463,8 +473,13 @@ if has_text "$PERSON_NAME"; then
   cp "$UI_XML" "$EVIDENCE/ui-05-chip.xml"
   clause "5 chip of the recognised person" held "05-chip.png ui-05-chip.xml summoning_decisions.txt"
   # 6: touch the chip, then the one item that says it is not that person.
-  tap_text "$PERSON_NAME" 5
-  sleep 2
+  # The stage can redraw as the turn goes on and swallow the first touch:
+  # touch again until the item shows.
+  for _ in 1 2 3 4; do
+    tap_text "$PERSON_NAME" 5 || true
+    sleep 2
+    if has_text "This is not"; then break; fi
+  done
   shot 06a-chip-menu
   ui_dump && cp "$UI_XML" "$EVIDENCE/ui-06-chip-menu.xml"
   wrong_before="$(db "select count(*) from wrong_match_reports")"
