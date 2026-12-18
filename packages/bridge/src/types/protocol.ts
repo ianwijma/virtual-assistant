@@ -4556,8 +4556,7 @@ documentation_link: string | null, };
 
 export type VendorToolState = { tool_name: VendorToolName, 
 /**
- * The vendor's warning about signing in. Codex has one; Claude Code has
- * none.
+ * The warning the page states at the sign-in. Either tool can fill it.
  */
 sign_in_warning: SignInWarning | null, 
 /**

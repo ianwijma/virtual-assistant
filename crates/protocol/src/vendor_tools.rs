@@ -86,8 +86,7 @@ pub struct SignInWarning {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct VendorToolState {
     pub tool_name: VendorToolName,
-    /// The vendor's warning about signing in. Codex has one; Claude Code has
-    /// none.
+    /// The warning the page states at the sign-in. Either tool can fill it.
     pub sign_in_warning: Option<SignInWarning>,
     /// The version this build installs, fixed in the code.
     pub fixed_version: String,
