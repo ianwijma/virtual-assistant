@@ -93,8 +93,16 @@ The tools of Device control act only on the device spoken to. An
 assistant cannot act on another device, such as "open the settings on the
 tablet". Its window actions bring forward, minimize, maximize and close a
 window of another application, picked by application name or window
-title. They are offered only to a device with the `window_control`
-capability. See [the desktop client](../clients/desktop.md#linux-desktops).
+title. An exact match of the application name or window title wins.
+With several matches and no exact one nothing is done, and the device
+tells the assistant the request is ambiguous, with the matching window
+titles. With no match it says so. The device answers every device
+command with a reply message to the server. The window actions are
+offered only to a device with the `window_control` capability. "Open the
+settings" is offered only to a device with the `open_settings`
+capability: it can open its own settings when asked. The desktop app
+sets it now, and the phone and tablet set it once they handle the
+command. See [the desktop client](../clients/desktop.md#linux-desktops).
 
 There is no Home Assistant integration in the first release. It may be
 reconsidered later. The preference is that, when smart-home control is
@@ -124,15 +132,4 @@ its list of modules.
 
 ## Open questions
 
-- When several windows match a window action, which one is acted on?
-  Suggested answer: an exact match of the application name or title
-  wins; with several matches and no exact one, nothing is done and the
-  device tells the assistant the request is ambiguous, with the matching
-  titles. This needs a reply message from the device to the server.
-  Until answered, the device acts only when exactly one window matches.
-- Which devices are offered "open the settings"? Suggested answer: a
-  new capability "can open its settings when asked" (`open_settings`),
-  set by the desktop app now and by the phone and tablet once they
-  handle the command; the tool is offered only with it. Until answered,
-  every device is offered it and it reports only that the command was
-  sent.
+None at the moment.

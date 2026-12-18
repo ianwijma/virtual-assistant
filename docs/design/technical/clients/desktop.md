@@ -159,7 +159,14 @@ item. A new feature adds commands, and they can be bound at once.
   through EWMH. On Wayland and GNOME they come with the Linux glue
   package. The client announces the `window_control` capability only
   where it can do them, and the assistant is offered the window actions
-  only for such a device. See
+  only for such a device. An exact match of the application name or
+  window title wins. With several matches and no exact one nothing is
+  done, and the client tells the assistant the request is ambiguous, with
+  the matching window titles. With no match it says so. The client
+  answers every device command with a reply message to the server. The
+  desktop app also announces the `open_settings` capability, and the
+  assistant is offered "open the settings" only for a device that has
+  it. See
   [Device control](../modules/README.md).
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
@@ -576,15 +583,4 @@ are not gates.
 
 ## Open questions
 
-- When several windows match a window action, which one is acted on?
-  Suggested answer: an exact match of the application name or title
-  wins; with several matches and no exact one, nothing is done and the
-  device tells the assistant the request is ambiguous, with the matching
-  titles. This needs a reply message from the device to the server.
-  Until answered, the device acts only when exactly one window matches.
-- Which devices are offered "open the settings"? Suggested answer: a
-  new capability "can open its settings when asked" (`open_settings`),
-  set by the desktop app now and by the phone and tablet once they
-  handle the command; the tool is offered only with it. Until answered,
-  every device is offered it and it reports only that the command was
-  sent.
+None at the moment.

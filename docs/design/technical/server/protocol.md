@@ -339,6 +339,7 @@ own.
 | Clipboard | It captures and restores clipboard items |
 | Window control | It can control other applications' windows |
 | Start applications | It can open an application or a link |
+| Open settings | It can open its own settings when asked |
 | Always on | It is expected to stay on, such as a tablet in kiosk mode |
 | Idle screen | It shows an idle screen with glance bars while nobody uses it |
 
@@ -372,9 +373,3 @@ components that its version knows.
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
-- Which devices are offered "open the settings"? Suggested answer: a
-  new capability "can open its settings when asked" (`open_settings`),
-  set by the desktop app now and by the phone and tablet once they
-  handle the command; the tool is offered only with it. Until answered,
-  every device is offered it and it reports only that the command was
-  sent.
