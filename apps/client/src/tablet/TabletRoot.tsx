@@ -24,7 +24,9 @@ export const AREAS_RETURN_TO_IDLE_MS = 60_000;
 /**
  * How long a conversation stays idle before the idle screen returns, when the
  * server has not sent `voice.closed`. Just over the server's default close
- * after silence (30 s).
+ * after silence (30 s). A workaround: it waits for the "To confirm" question
+ * on `voice.closed` after silence (docs/open-questions.md), and goes when the
+ * server sends `voice.closed` then.
  */
 export const CONVERSATION_QUIET_RETURN_MS = 35_000;
 
