@@ -51,6 +51,12 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         args: serde_json::Value,
     ) -> Result<serde_json::Value, PortError>;
 
+    /// Whether the tool is offered to a device with these capabilities. A tool
+    /// that does not fit is not listed for the model, and a call to it is refused.
+    fn fits_device(&self, _capabilities: &Capabilities) -> bool {
+        true
+    }
+
     /// The final text of a call, to read back in the approval prompt, for a tool
     /// that sends something out. `None`: the prompt only names the tool.
     fn approval_read_back(&self, _ctx: &ToolContext, _args: &serde_json::Value) -> Option<String> {

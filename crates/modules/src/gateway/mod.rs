@@ -62,7 +62,7 @@ impl Gateway {
         // The map is sorted by name, so the list has a stable order.
         for tool in self.tools.values() {
             let spec = tool.spec();
-            if self.check(caller, &spec).await.is_ok() {
+            if self.check(caller, tool.as_ref(), &spec).await.is_ok() {
                 specs.push(spec);
             }
         }
@@ -125,7 +125,7 @@ impl Gateway {
             };
         };
         let spec = tool.spec();
-        if let Err(reason) = self.check(caller, &spec).await {
+        if let Err(reason) = self.check(caller, tool.as_ref(), &spec).await {
             return ToolOutcome::Refused { reason };
         }
         // Check 1: the arguments. Before the approval, so it shows what runs.
@@ -167,8 +167,12 @@ impl Gateway {
         }
     }
 
-    /// Checks 2, 3 and 4. The error is the reason, in one line.
-    async fn check(&self, caller: &Caller, spec: &ToolSpec) -> Result<(), String> {
+    /// Checks 2, 3 and 4, and whether the tool fits the device. The error is the
+    /// reason, in one line.
+    async fn check(&self, caller: &Caller, tool: &dyn Tool, spec: &ToolSpec) -> Result<(), String> {
+        if !tool.fits_device(&caller.capabilities) {
+            return Err("this device cannot use this tool".to_string());
+        }
         // Check 2: the person. No person is a guest. Only a guest assistant serves one.
         // Device and household settings that allow guests do not exist yet.
         if caller.actor.person.is_none() && !caller.guest_assistant {

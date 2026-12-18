@@ -105,6 +105,62 @@ fn an_assistant_needs_the_module() {
     );
 }
 
+/// A tool that fits only a device with a screen.
+struct NeedsScreen;
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for NeedsScreen {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "lists.show".to_string(),
+            module: "lists".to_string(),
+            description: String::new(),
+            parameters: json!({ "type": "object", "properties": {} }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        Ok(json!({}))
+    }
+
+    fn fits_device(&self, capabilities: &heem_protocol::session::Capabilities) -> bool {
+        capabilities.screen
+    }
+}
+
+#[test]
+fn a_tool_that_does_not_fit_the_device_is_not_listed_and_is_refused() {
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(NeedsScreen));
+    let call = ToolCall {
+        id: "call-1".to_string(),
+        name: "lists.show".to_string(),
+        args: json!({}),
+    };
+
+    let without_screen = caller(Some("person-1"), lists_module(), false);
+    assert!(block_on(gateway.tools_for(&without_screen)).is_empty());
+    let outcome = block_on(gateway.call(&without_screen, &call));
+    assert!(
+        matches!(outcome, ToolOutcome::Refused { .. }),
+        "{outcome:?}"
+    );
+
+    let mut with_screen = caller(Some("person-1"), lists_module(), false);
+    with_screen.capabilities.screen = true;
+    assert_eq!(block_on(gateway.tools_for(&with_screen)).len(), 1);
+    let outcome = block_on(gateway.call(&with_screen, &call));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+}
+
 #[test]
 #[should_panic(expected = "double underscore")]
 fn a_tool_name_with_a_double_underscore_is_refused() {
