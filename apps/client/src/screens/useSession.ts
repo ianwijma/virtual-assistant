@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 export type SessionFacts = {
   /** The signed-in person, from `session.welcome`. */
   personId?: string;
+  /** This device's id, from `session.welcome` or the kept identity. */
+  deviceId?: string;
   /** The first assistant of `assistants.assigned`. */
   assistantId?: string;
   assistantName?: string;
@@ -42,6 +44,7 @@ export function watchSession(bridge: Bridge): SessionStore {
   bridge.on("device_copy.identity", (body) =>
     update((current) => ({
       ...current,
+      deviceId: current.deviceId ?? body.device_id,
       personId: current.personId ?? body.person_id,
       assistantId: current.assistantId ?? body.assistant_id,
     })),
@@ -52,6 +55,7 @@ export function watchSession(bridge: Bridge): SessionStore {
       // A household device has no person: the live welcome replaces any
       // kept person, and a device ID is what marks the session signed in.
       personId: body.person,
+      deviceId: body.device ?? current.deviceId,
       signedIn: body.device !== undefined,
     })),
   );
