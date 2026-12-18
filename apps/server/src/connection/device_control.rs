@@ -137,18 +137,23 @@ pub fn send_device_command(
     device: &DeviceId,
     command: DeviceCommandKind,
 ) -> Option<PendingOutcome> {
-    let connection = registry.current_connection(device)?;
     let waiters = registry.device_commands.clone();
-    let (command_key, receiver) = waiters.expect(device, connection);
-    let sent = Envelope::new(
-        ids.next(),
-        &DeviceCommand {
-            command_key: command_key.clone(),
-            command,
-        },
-    )
-    .is_ok_and(|envelope| registry.send_to_connection(connection, envelope));
-    if !sent {
+    let mut waiting = None;
+    let sent = registry.send_to_current_connection(device, |connection| {
+        let (command_key, receiver) = waiters.expect(device, connection);
+        let envelope = Envelope::new(
+            ids.next(),
+            &DeviceCommand {
+                command_key: command_key.clone(),
+                command,
+            },
+        )
+        .ok();
+        waiting = Some((command_key, receiver));
+        envelope
+    });
+    let (command_key, receiver) = waiting?;
+    if sent.is_none() {
         waiters.forget(&command_key);
         return None;
     }

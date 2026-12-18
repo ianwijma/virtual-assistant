@@ -177,16 +177,28 @@ impl Registry {
         }
     }
 
-    /// The newest live connection of a device. Connection ids only grow, so
-    /// the highest one is the newest.
-    pub fn current_connection(&self, device: &DeviceId) -> Option<ConnectionId> {
-        self.entries
-            .lock()
-            .unwrap()
+    /// Send to the newest live connection of a device. Connection ids only
+    /// grow, so the highest one is the newest. The connection is chosen and
+    /// the envelope queued under one lock, so the connection cannot change in
+    /// between. `build` is given the chosen connection and makes the
+    /// envelope; it must not call the registry. It returns the connection
+    /// when the envelope was queued, otherwise `None`.
+    pub fn send_to_current_connection(
+        &self,
+        device: &DeviceId,
+        build: impl FnOnce(ConnectionId) -> Option<Envelope>,
+    ) -> Option<ConnectionId> {
+        let entries = self.entries.lock().unwrap();
+        let (connection, entry) = entries
             .iter()
             .filter(|(_, entry)| entry.device.as_ref() == Some(device))
-            .map(|(id, _)| *id)
-            .max()
+            .max_by_key(|(id, _)| **id)?;
+        let envelope = build(*connection)?;
+        entry
+            .commands
+            .send(Command::Send(envelope))
+            .is_ok()
+            .then_some(*connection)
     }
 
     /// End every live connection of a device.
