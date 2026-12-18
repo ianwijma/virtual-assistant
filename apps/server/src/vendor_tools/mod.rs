@@ -86,6 +86,32 @@ fn index(tool: VendorToolName) -> usize {
     }
 }
 
+/// How a tool stands, from its installed row and its live state.
+fn state_from(
+    tool: VendorToolName,
+    installed: Option<InstalledTool>,
+    live: &Live,
+) -> VendorToolState {
+    let install = live.install.clone().unwrap_or(if installed.is_some() {
+        InstallStage::Installed
+    } else {
+        InstallStage::NotInstalled
+    });
+    let sign_in = if installed.is_some() {
+        live.sign_in.clone()
+    } else {
+        SignInStage::Unknown
+    };
+    VendorToolState {
+        tool_name: tool,
+        sign_in_warning: Some(sign_in_warning(tool)),
+        fixed_version: fixed_version(tool).to_string(),
+        installed_version: installed.map(|installed| installed.installed_version),
+        install,
+        sign_in,
+    }
+}
+
 const TOOLS: [VendorToolName; 2] = [VendorToolName::ClaudeCode, VendorToolName::Codex];
 
 /// The warning the admin page states at the sign-in. The words are the ones the
@@ -227,24 +253,7 @@ impl VendorTools {
     pub fn state(&self, tool: VendorToolName) -> Result<VendorToolState, PortError> {
         let installed = self.store.installed(tool)?;
         let live = self.live.lock().unwrap()[index(tool)].clone();
-        let install = live.install.unwrap_or(if installed.is_some() {
-            InstallStage::Installed
-        } else {
-            InstallStage::NotInstalled
-        });
-        let sign_in = if installed.is_some() {
-            live.sign_in
-        } else {
-            SignInStage::Unknown
-        };
-        Ok(VendorToolState {
-            tool_name: tool,
-            sign_in_warning: Some(sign_in_warning(tool)),
-            fixed_version: fixed_version(tool).to_string(),
-            installed_version: installed.map(|installed| installed.installed_version),
-            install,
-            sign_in,
-        })
+        Ok(state_from(tool, installed, &live))
     }
 
     async fn start_install(
@@ -254,20 +263,17 @@ impl VendorTools {
         tool: VendorToolName,
         update: bool,
     ) -> Result<(), PortError> {
-        let release = match self.begin_install(tool, update) {
-            Ok(release) => release,
+        // Nothing that can fail sits between marking the tool busy and
+        // spawning the worker: the first reply is built from the row that
+        // `begin_install` read.
+        let (release, state) = match self.begin_install(tool, update) {
+            Ok(started) => started,
             Err(reason) => {
                 self.refuse(actor, re, tool, reason);
                 return Ok(());
             }
         };
-        self.reply(
-            actor,
-            re,
-            &VendorToolStateChanged {
-                state: self.state(tool)?,
-            },
-        );
+        self.reply(actor, re, &VendorToolStateChanged { state });
         let this = Arc::clone(self);
         let device = actor.device.clone();
         tokio::spawn(async move {
@@ -279,8 +285,17 @@ impl VendorTools {
     }
 
     /// Check that the install or update may start, and mark it as started. The
-    /// error is a reason in words for the admin.
-    fn begin_install(&self, tool: VendorToolName, update: bool) -> Result<Release, String> {
+    /// error is a reason in words for the admin. The lock on the live state is
+    /// held from the read of the installed row to the mark, so a running install
+    /// that has just recorded its row cannot be missed: it clears its mark only
+    /// after the row is written, and that needs this lock. Returns the release
+    /// and the state to tell the admin first.
+    fn begin_install(
+        &self,
+        tool: VendorToolName,
+        update: bool,
+    ) -> Result<(Release, VendorToolState), String> {
+        let mut live = self.live.lock().unwrap();
         let installed = self
             .store
             .installed(tool)
@@ -299,13 +314,12 @@ impl VendorTools {
             .source
             .release(tool)
             .ok_or_else(|| "This platform is not supported.".to_string())?;
-        let mut live = self.live.lock().unwrap();
         let live = &mut live[index(tool)];
         if matches!(live.install, Some(InstallStage::Downloading { .. })) {
             return Err("An install is already running.".to_string());
         }
         live.install = Some(InstallStage::Downloading { percent: 0 });
-        Ok(release)
+        Ok((release, state_from(tool, installed, live)))
     }
 
     /// Download, check and place the release, and say how it went.
@@ -398,71 +412,58 @@ impl VendorTools {
         re: MessageId,
         tool: VendorToolName,
     ) -> Result<(), PortError> {
-        let Some(installed) = self.store.installed(tool)? else {
-            self.refuse(
-                actor,
-                re,
-                tool,
-                "It is not installed. Install it first.".to_string(),
-            );
-            return Ok(());
-        };
         let home = home_folder(&self.data_dir, tool);
-        if let Err(error) = crate::files::create_private_dir(&home) {
-            self.refuse(
-                actor,
-                re,
-                tool,
-                format!("The tool's folder could not be made: {error}"),
-            );
-            return Ok(());
-        }
         let (commands, command_receiver) = unbounded_channel();
         let sign_in_attempt_id = new_attempt_id();
-        // The lock is held across the start of the process, so two requests
-        // cannot both start one.
+        // The lock is held from the read of the installed row to the start of
+        // the process: two requests cannot both start one, and an update cannot
+        // replace the program in between. The session is marked only once the
+        // process runs, and the first reply is built from the row read here, so
+        // nothing that can fail sits between the mark and the worker.
         let started = {
             let mut live = self.live.lock().unwrap();
             let live = &mut live[index(tool)];
-            if live.session.is_some() {
-                Err("A sign-in is already waiting. Cancel it first.".to_string())
-            } else {
-                match SignInProcess::spawn(
-                    tool,
-                    std::path::Path::new(&installed.binary_path),
-                    &home,
-                ) {
-                    Ok(started) => {
-                        live.session = Some(SignInSession {
-                            sign_in_attempt_id: sign_in_attempt_id.clone(),
-                            commands,
-                        });
-                        live.sign_in = SignInStage::Waiting {
-                            sign_in_attempt_id: sign_in_attempt_id.clone(),
-                            link: None,
-                            user_code: None,
-                            needs_pasted_code: false,
-                        };
-                        Ok(started)
-                    }
-                    Err(error) => Err(format!("The tool's sign-in could not be started: {error}")),
+            match self.store.installed(tool) {
+                Err(error) => Err(format!("the install state could not be read: {error:?}")),
+                Ok(None) => Err("It is not installed. Install it first.".to_string()),
+                Ok(Some(_)) if live.session.is_some() => {
+                    Err("A sign-in is already waiting. Cancel it first.".to_string())
                 }
+                Ok(Some(installed)) => match crate::files::create_private_dir(&home) {
+                    Err(error) => Err(format!("The tool's folder could not be made: {error}")),
+                    Ok(()) => match SignInProcess::spawn(
+                        tool,
+                        std::path::Path::new(&installed.binary_path),
+                        &home,
+                    ) {
+                        Ok(started) => {
+                            live.session = Some(SignInSession {
+                                sign_in_attempt_id: sign_in_attempt_id.clone(),
+                                commands,
+                            });
+                            live.sign_in = SignInStage::Waiting {
+                                sign_in_attempt_id: sign_in_attempt_id.clone(),
+                                link: None,
+                                user_code: None,
+                                needs_pasted_code: false,
+                            };
+                            Ok((started, state_from(tool, Some(installed), live)))
+                        }
+                        Err(error) => {
+                            Err(format!("The tool's sign-in could not be started: {error}"))
+                        }
+                    },
+                },
             }
         };
-        let (process, lines) = match started {
+        let ((process, lines), state) = match started {
             Ok(started) => started,
             Err(reason) => {
                 self.refuse(actor, re, tool, reason);
                 return Ok(());
             }
         };
-        self.reply(
-            actor,
-            re,
-            &VendorToolStateChanged {
-                state: self.state(tool)?,
-            },
-        );
+        self.reply(actor, re, &VendorToolStateChanged { state });
         let this = Arc::clone(self);
         let device = actor.device.clone();
         tokio::spawn(async move {

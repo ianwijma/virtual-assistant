@@ -141,7 +141,11 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
     assert_eq!(state.installed_version, None);
     assert!(state.sign_in_warning.is_some());
 
-    let release = tools.begin_install(tool, false).unwrap();
+    let (release, first_state) = tools.begin_install(tool, false).unwrap();
+    assert_eq!(
+        first_state.install,
+        InstallStage::Downloading { percent: 0 }
+    );
     assert_eq!(
         tools.state(tool).unwrap().install,
         InstallStage::Downloading { percent: 0 }
@@ -173,7 +177,7 @@ async fn an_install_records_the_tool_and_a_wrong_checksum_fails_it() {
         sha256_hex(b"something else"),
         Packaging::Program,
     ));
-    let release = tools.begin_install(tool, false).unwrap();
+    let (release, _) = tools.begin_install(tool, false).unwrap();
     tools
         .finish_install(tool, release, &DeviceId("d1".into()))
         .await
@@ -204,7 +208,7 @@ async fn a_failing_database_write_leaves_the_install_retryable() {
         })
         .unwrap();
 
-    let release = tools.begin_install(tool, false).unwrap();
+    let (release, _) = tools.begin_install(tool, false).unwrap();
     tools
         .finish_install(tool, release, &DeviceId("d1".into()))
         .await
@@ -223,6 +227,39 @@ async fn a_failing_database_write_leaves_the_install_retryable() {
     assert!(told_failure);
     // The program that was placed is removed, and another try is not refused as busy.
     assert!(!data_dir.path().join("tools/claude_code/2.1.348").exists());
+    assert!(tools.begin_install(tool, false).is_ok());
+}
+
+#[tokio::test]
+async fn a_failing_read_leaves_the_tool_retryable() {
+    let program = b"#!/bin/sh\nexit 1\n";
+    let (tools, _replies, _data_dir) = build_tools(fake_source(
+        program,
+        sha256_hex(program),
+        Packaging::Program,
+    ));
+    let tool = VendorToolName::ClaudeCode;
+    // Make every read fail, then let them work again.
+    tools
+        .store
+        .database()
+        .with(|connection| {
+            connection.execute_batch("ALTER TABLE vendor_tool_installs RENAME TO moved_away")
+        })
+        .unwrap();
+    assert!(tools.begin_install(tool, false).is_err());
+    assert!(
+        tools.live.lock().unwrap()[super::index(tool)]
+            .install
+            .is_none()
+    );
+    tools
+        .store
+        .database()
+        .with(|connection| {
+            connection.execute_batch("ALTER TABLE moved_away RENAME TO vendor_tool_installs")
+        })
+        .unwrap();
     assert!(tools.begin_install(tool, false).is_ok());
 }
 
