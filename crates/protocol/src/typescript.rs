@@ -484,7 +484,7 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceWallpaper>();
     o.message::<device_copy::DeviceWallpaperChanged>();
     o.message::<device_copy::DeviceWallpaperPictureRead>();
-    o.message::<device_copy::DeviceWallpaperPicture>();
+    o.message::<device_copy::DeviceWallpaperPictureBytes>();
     // Admin logs.
     o.plain::<admin_logs::LogFilter>();
     o.plain::<admin_logs::LogPagePosition>();

@@ -60,7 +60,7 @@ use heem_protocol::device_copy::{
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
     DevicePersonPhotoRead, DeviceSettingChange, DeviceSettingResult, DeviceSettingSaveOutcome,
     DeviceSettingValue, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
-    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaperPicture,
+    DeviceSettingsSaved, DeviceTimers, DeviceTimersRead, DeviceWallpaperPictureBytes,
     DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
 use heem_protocol::ids::{
@@ -910,7 +910,7 @@ impl DeviceCopy {
     async fn wallpaper_picture(
         &self,
         picture_id: PictureId,
-    ) -> Result<DeviceWallpaperPicture, PortError> {
+    ) -> Result<DeviceWallpaperPictureBytes, PortError> {
         let fetched = match (self.connection)() {
             Some(target) => {
                 SnapshotFetcher::new(&target)?
@@ -920,12 +920,12 @@ impl DeviceCopy {
             None => None,
         };
         Ok(match fetched {
-            Some((media_type, bytes)) => DeviceWallpaperPicture {
+            Some((media_type, bytes)) => DeviceWallpaperPictureBytes {
                 picture_id,
                 media_type: Some(media_type),
                 picture_base64: Some(STANDARD.encode(bytes)),
             },
-            None => DeviceWallpaperPicture {
+            None => DeviceWallpaperPictureBytes {
                 picture_id,
                 media_type: None,
                 picture_base64: None,

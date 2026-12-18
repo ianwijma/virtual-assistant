@@ -4000,7 +4000,7 @@ export type DeviceWallpaperPictureRead = {
  */
 picture_id: PictureId, };
 
-export type DeviceWallpaperPicture = { 
+export type DeviceWallpaperPictureBytes = { 
 /**
  * The picture.
  */
@@ -4764,7 +4764,7 @@ export type Messages = {
   "device_copy.wallpaper": DeviceWallpaper,
   "device_copy.wallpaper_changed": DeviceWallpaperChanged,
   "device_copy.wallpaper_picture_read": DeviceWallpaperPictureRead,
-  "device_copy.wallpaper_picture": DeviceWallpaperPicture,
+  "device_copy.wallpaper_picture": DeviceWallpaperPictureBytes,
   "logs.list_timelines": ListRequestTimelines,
   "logs.timelines": RequestTimelinesListed,
   "logs.list_summoning": ListSummoningDecisions,

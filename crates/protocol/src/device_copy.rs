@@ -828,7 +828,7 @@ impl Message for DeviceWallpaperPictureRead {
 
 /// Core to page: one wallpaper picture. Answers `device_copy.wallpaper_picture_read`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct DeviceWallpaperPicture {
+pub struct DeviceWallpaperPictureBytes {
     /// The picture.
     pub picture_id: PictureId,
     /// The media type of the picture. Absent when the picture is not available.
@@ -841,7 +841,7 @@ pub struct DeviceWallpaperPicture {
     pub picture_base64: Option<String>,
 }
 
-impl Message for DeviceWallpaperPicture {
+impl Message for DeviceWallpaperPictureBytes {
     const TYPE: &'static str = "device_copy.wallpaper_picture";
 }
 
@@ -1089,7 +1089,7 @@ mod tests {
         round_trip(DeviceWallpaperPictureRead {
             picture_id: PictureId("pic1".into()),
         });
-        round_trip(DeviceWallpaperPicture {
+        round_trip(DeviceWallpaperPictureBytes {
             picture_id: PictureId("pic1".into()),
             media_type: Some("image/jpeg".into()),
             picture_base64: Some("AAEC".into()),
