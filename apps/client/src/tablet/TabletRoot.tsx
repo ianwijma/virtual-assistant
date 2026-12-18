@@ -30,11 +30,14 @@ export const AREAS_RETURN_TO_IDLE_MS = 60_000;
  */
 export const CONVERSATION_QUIET_RETURN_MS = 35_000;
 
-type TabletMode = "idle" | "areas" | "conversation";
+/** The idle screen, or the areas after a touch. */
+type TabletMode = "idle" | "areas";
 
 /**
  * The household tablet's screens: the idle screen, the areas after a touch,
- * and the conversation while the assistant is in one.
+ * and the conversation while the assistant is in one. The conversation is
+ * state beside the mode, not another screen: the areas stay mounted, so a
+ * call that a button started keeps its controls.
  */
 export function TabletRoot({
   bridge,
@@ -45,6 +48,7 @@ export function TabletRoot({
   adminCodeCheck?: AdminCodeCheck;
 }) {
   const [mode, setMode] = useState<TabletMode>("idle");
+  const [conversationOpen, setConversationOpen] = useState(false);
   useEffect(() => enterKiosk(), []);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
@@ -67,19 +71,17 @@ export function TabletRoot({
       bridge.on("voice.state", (body) => {
         window.clearTimeout(quiet);
         if (body.state === "idle") {
-          quiet = window.setTimeout(
-            () =>
-              setMode((current) =>
-                current === "conversation" ? "idle" : current,
-              ),
-            CONVERSATION_QUIET_RETURN_MS,
-          );
+          quiet = window.setTimeout(() => {
+            setConversationOpen(false);
+            setMode("idle");
+          }, CONVERSATION_QUIET_RETURN_MS);
         } else if (body.state !== "ringing") {
-          setMode("conversation");
+          setConversationOpen(true);
         }
       }),
       bridge.on("voice.closed", () => {
         window.clearTimeout(quiet);
+        setConversationOpen(false);
         setMode("idle");
       }),
     ];
@@ -111,7 +113,7 @@ export function TabletRoot({
   const { chip, reportWrongMatch } = useSpeakerChip(bridge);
 
   const screen =
-    mode === "idle" ? (
+    mode === "idle" && !conversationOpen ? (
       <IdleScreen
         wallpaperUrl={wallpaper.url}
         now={now}
@@ -130,13 +132,13 @@ export function TabletRoot({
       // A touch anywhere in the areas starts the wait again.
       <div className="h-dvh w-full" onPointerDownCapture={armReturn}>
         <DesktopScreens
-          key={mode}
           bridge={bridge}
           wakeHintShown={false}
           householdDevice
-          startArea={mode === "conversation" ? "assistant" : "overview"}
+          conversationOpen={conversationOpen}
+          startArea={conversationOpen ? "assistant" : "overview"}
           speakerChip={
-            mode === "conversation" && chip ? (
+            conversationOpen && chip ? (
               <TabletSpeakerChip chip={chip} onWrongMatch={reportWrongMatch} />
             ) : undefined
           }
