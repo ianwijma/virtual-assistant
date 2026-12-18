@@ -7,7 +7,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
 use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
-use heem_protocol::device_control::DeviceCommandKind;
+use heem_protocol::device_control::{DeviceCommandKind, WindowActionKind};
 use heem_protocol::ids::DeviceId;
 use serde_json::json;
 
@@ -33,9 +33,116 @@ impl OpenDeviceSettings {
     }
 }
 
+/// The tool `control_window`: bring forward, minimize, maximize or close a
+/// window of another application on the device the person is talking to. It
+/// has no parameter for a device: it never acts on another one.
+pub struct ControlWindow {
+    port: Arc<dyn DeviceCommandPort>,
+}
+
+impl ControlWindow {
+    /// A tool that sends through this port.
+    pub fn new(port: Arc<dyn DeviceCommandPort>) -> Self {
+        Self { port }
+    }
+}
+
 /// The tools of the device module.
 pub fn tools(port: Arc<dyn DeviceCommandPort>) -> Vec<Arc<dyn Tool>> {
-    vec![Arc::new(OpenDeviceSettings::new(port))]
+    vec![
+        Arc::new(OpenDeviceSettings::new(port.clone())),
+        Arc::new(ControlWindow::new(port)),
+    ]
+}
+
+/// A text argument that is present and not blank.
+fn text_argument(args: &serde_json::Value, name: &str) -> Option<String> {
+    args.get(name)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for ControlWindow {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "control_window".to_string(),
+            module: "device".to_string(),
+            description: "Bring forward, minimize, maximize or close a window of another \
+                application on the device the person is talking to. Pick the window by \
+                application name, window title or both; at least one is needed. Only a \
+                device that can control windows takes this."
+                .to_string(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["bring_forward", "minimize", "maximize", "close"],
+                    },
+                    "application_name": {
+                        "type": "string",
+                        "description": "Part of the application's name, for example firefox.",
+                    },
+                    "window_title": {
+                        "type": "string",
+                        "description": "Part of the window's title.",
+                    },
+                },
+                "required": ["action"],
+            }),
+            risk: Risk::Read,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        ctx: &ToolContext,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError> {
+        // The gateway offers every tool to every device, so the refusal is here.
+        if !ctx.capabilities.window_control {
+            return Err(PortError::refused("this device cannot control windows"));
+        }
+        let action: WindowActionKind = args
+            .get("action")
+            .cloned()
+            .and_then(|action| serde_json::from_value(action).ok())
+            .ok_or_else(|| {
+                PortError::other(
+                    "the argument `action` must be bring_forward, minimize, maximize or close",
+                )
+            })?;
+        let application_name = text_argument(&args, "application_name");
+        let window_title = text_argument(&args, "window_title");
+        if application_name.is_none() && window_title.is_none() {
+            return Err(PortError::other(
+                "give an `application_name`, a `window_title` or both",
+            ));
+        }
+        let sent = self
+            .port
+            .send(
+                &ctx.actor.device,
+                DeviceCommandKind::WindowAction {
+                    action,
+                    application_name,
+                    window_title,
+                },
+            )
+            .await?;
+        if !sent {
+            return Err(PortError::unavailable(
+                "the device is not connected, so its windows cannot be controlled",
+            ));
+        }
+        Ok(json!({ "sent": true }))
+    }
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
@@ -128,6 +235,64 @@ mod tests {
                 DeviceCommandKind::OpenSettings
             )]
         );
+    }
+
+    fn window_context(device: &str, window_control: bool) -> ToolContext {
+        let mut ctx = context(device);
+        ctx.capabilities.window_control = window_control;
+        ctx
+    }
+
+    #[test]
+    fn control_window_sends_only_to_the_actors_device_whatever_the_arguments_say() {
+        // Decision 1783: device control acts only on the device spoken to.
+        let port = Arc::new(FakeDeviceCommands {
+            connected: true,
+            ..Default::default()
+        });
+        let tool = ControlWindow::new(port.clone());
+        let args = json!({
+            "action": "minimize",
+            "application_name": "firefox",
+            "device": "tablet-9",
+        });
+        let result = block_on(tool.call(&window_context("desktop-1", true), args)).unwrap();
+        assert_eq!(result, json!({ "sent": true }));
+        assert_eq!(
+            *port.sent.lock().unwrap(),
+            vec![(
+                DeviceId("desktop-1".to_string()),
+                DeviceCommandKind::WindowAction {
+                    action: WindowActionKind::Minimize,
+                    application_name: Some("firefox".to_string()),
+                    window_title: None,
+                }
+            )]
+        );
+    }
+
+    #[test]
+    fn control_window_is_refused_without_the_window_control_capability() {
+        let port = Arc::new(FakeDeviceCommands {
+            connected: true,
+            ..Default::default()
+        });
+        let tool = ControlWindow::new(port.clone());
+        let args = json!({ "action": "close", "application_name": "firefox" });
+        assert!(block_on(tool.call(&window_context("desktop-1", false), args)).is_err());
+        assert!(port.sent.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn control_window_needs_an_application_name_or_a_window_title() {
+        let port = Arc::new(FakeDeviceCommands {
+            connected: true,
+            ..Default::default()
+        });
+        let tool = ControlWindow::new(port.clone());
+        let args = json!({ "action": "close", "application_name": "  " });
+        assert!(block_on(tool.call(&window_context("desktop-1", true), args)).is_err());
+        assert!(port.sent.lock().unwrap().is_empty());
     }
 
     #[test]
