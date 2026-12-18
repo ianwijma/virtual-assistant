@@ -523,7 +523,14 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         }
     });
     if let Some(capabilities) = voice.capabilities {
-        core = core.with_capabilities(with_idle_screen_if_household(capabilities, &store));
+        // The idle-screen flags are resolved at each hello, from the sign-in
+        // stored at that moment, not from the state at process start.
+        let resolve_store = store.clone();
+        core = core
+            .with_capabilities(capabilities)
+            .with_capabilities_resolver(move |capabilities| {
+                with_idle_screen_if_household(capabilities, &resolve_store)
+            });
     }
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
