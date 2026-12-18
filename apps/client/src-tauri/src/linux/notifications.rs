@@ -44,8 +44,8 @@ const MOST_REMEMBERED: usize = 256;
 struct State {
     /// The id given to the next notification that does not replace one.
     next_id: u32,
-    /// The action keys each shown notification offered, by notification id.
-    offered_actions: BTreeMap<u32, Vec<String>>,
+    /// The notifications shown, by notification id.
+    shown: BTreeMap<u32, Shown>,
     /// Notifications that arrived while the device was not signed in. They
     /// are sent, in order, when it signs in.
     waiting_for_sign_in: Vec<NotificationForwarded>,
@@ -53,7 +53,20 @@ struct State {
     signed_in: bool,
 }
 
+/// One notification an application sent.
+struct Shown {
+    /// The unique bus name of the application that sent it. Only that peer
+    /// may replace or close it, and only it hears the signals about it.
+    sender: String,
+    /// The action keys it offered.
+    offered_actions: Vec<String>,
+}
+
 struct Inner {
+    /// Tells this service instance apart from another one (an earlier run, or
+    /// another device): it prefixes every key sent to the server, so a request
+    /// for a key of another instance is not taken for one of ours.
+    instance_id: String,
     state: Mutex<State>,
     /// Where forwarded notifications go. The wiring sends them to the server.
     forwarded: UnboundedSender<NotificationForwarded>,
@@ -79,9 +92,10 @@ impl NotificationService {
     pub fn new(forwarded: UnboundedSender<NotificationForwarded>) -> Self {
         Self {
             inner: Arc::new(Inner {
+                instance_id: uuid::Uuid::new_v4().simple().to_string(),
                 state: Mutex::new(State {
                     next_id: 1,
-                    offered_actions: BTreeMap::new(),
+                    shown: BTreeMap::new(),
                     waiting_for_sign_in: Vec::new(),
                     signed_in: false,
                 }),
@@ -109,9 +123,22 @@ impl NotificationService {
         self.inner.owns_name.load(Ordering::SeqCst)
     }
 
-    /// Take in one notification an application sent. Returns its id.
+    /// Put a notification that could not be sent back at the front of the
+    /// queue, so it goes out on the next sign-in.
+    fn requeue(&self, message: NotificationForwarded) {
+        let mut state = lock(&self.inner.state);
+        state.waiting_for_sign_in.insert(0, message);
+        if state.waiting_for_sign_in.len() > MOST_REMEMBERED {
+            state.waiting_for_sign_in.pop();
+        }
+    }
+
+    /// Take in one notification the application `sender` sent. Returns its
+    /// id. A `replaces_id` that belongs to another application is not
+    /// honoured: the notification gets an id of its own.
     fn take_notification(
         &self,
+        sender: &str,
         replaces_id: u32,
         application: String,
         title: String,
@@ -119,7 +146,11 @@ impl NotificationService {
         actions: &[String],
     ) -> u32 {
         let mut state = lock(&self.inner.state);
-        let id = if replaces_id != 0 {
+        let replaced = state
+            .shown
+            .get(&replaces_id)
+            .is_some_and(|shown| shown.sender == sender);
+        let id = if replaced {
             replaces_id
         } else {
             let id = state.next_id;
@@ -127,14 +158,20 @@ impl NotificationService {
             id
         };
         // The actions come as key, label, key, label.
-        let keys = actions.iter().step_by(2).cloned().collect();
-        state.offered_actions.insert(id, keys);
-        while state.offered_actions.len() > MOST_REMEMBERED {
-            state.offered_actions.pop_first();
+        let offered_actions = actions.iter().step_by(2).cloned().collect();
+        state.shown.insert(
+            id,
+            Shown {
+                sender: sender.to_owned(),
+                offered_actions,
+            },
+        );
+        while state.shown.len() > MOST_REMEMBERED {
+            state.shown.pop_first();
         }
         let message = NotificationForwarded {
             application,
-            source_key: id.to_string(),
+            source_key: format!("{}:{id}", self.inner.instance_id),
             title,
             body,
             needs_answer: false,
@@ -152,17 +189,27 @@ impl NotificationService {
 
     /// Do what the server asked on the application that showed the
     /// notification: open it (the `default` action) or reply to it (the KDE
-    /// inline reply). When the application did not offer that, log it.
+    /// inline reply). When the application did not offer that, log it. After
+    /// the application is told, the notification is closed (reason 2 of the
+    /// specification, "dismissed by the user": the person dealt with it) and
+    /// forgotten.
     pub async fn carry_out(&self, request: SourceActionRequested) {
-        let Ok(id) = request.source_key.parse::<u32>() else {
+        let id = request
+            .source_key
+            .split_once(':')
+            .filter(|(instance, _)| *instance == self.inner.instance_id)
+            .and_then(|(_, id)| id.parse::<u32>().ok());
+        let Some(id) = id else {
             eprintln!("heem: the server asked for a notification with a key I did not give");
             return;
         };
-        let offered = lock(&self.inner.state)
-            .offered_actions
-            .get(&id)
-            .cloned()
-            .unwrap_or_default();
+        let (peer, offered) = match lock(&self.inner.state).shown.get(&id) {
+            Some(shown) => (shown.sender.clone(), shown.offered_actions.clone()),
+            None => {
+                eprintln!("heem: the server asked for notification {id}, which is gone");
+                return;
+            }
+        };
         let connection = lock(&self.inner.connection).clone();
         let Some(connection) = connection else {
             eprintln!("heem: no notification service on the bus to answer on");
@@ -170,12 +217,18 @@ impl NotificationService {
         };
         let result = match request.request {
             SourceRequest::Open if offered.iter().any(|key| key == DEFAULT_ACTION) => {
-                emit(&connection, "ActionInvoked", &(id, DEFAULT_ACTION)).await
+                emit(&connection, &peer, "ActionInvoked", &(id, DEFAULT_ACTION)).await
             }
             SourceRequest::Reply { text }
                 if offered.iter().any(|key| key == INLINE_REPLY_ACTION) =>
             {
-                emit(&connection, "NotificationReplied", &(id, text.as_str())).await
+                emit(
+                    &connection,
+                    &peer,
+                    "NotificationReplied",
+                    &(id, text.as_str()),
+                )
+                .await
             }
             SourceRequest::Open | SourceRequest::Reply { .. } => {
                 eprintln!(
@@ -186,7 +239,18 @@ impl NotificationService {
         };
         if let Err(error) = result {
             eprintln!("heem: could not tell the application about its notification: {error}");
+            return;
         }
+        lock(&self.inner.state).shown.remove(&id);
+        if let Err(error) = emit(&connection, &peer, "NotificationClosed", &(id, 2u32)).await {
+            eprintln!("heem: could not tell the application its notification closed: {error}");
+        }
+    }
+
+    /// Whether the notification with this id is still remembered.
+    #[cfg(test)]
+    fn is_shown(&self, id: u32) -> bool {
+        lock(&self.inner.state).shown.contains_key(&id)
     }
 
     /// Own the notification name on the session bus and keep trying. Returns
@@ -213,11 +277,13 @@ impl NotificationService {
             .map(|name| name.as_str().to_owned());
         let mut logged_taken = false;
         loop {
-            // Neither replace an owner nor wait in the queue.
+            // Do not replace an owner and do not wait in the queue, but let
+            // the desktop's own service (GNOME Shell, Plasma) take the name
+            // from us. Then the owner change below tells us it is lost.
             let reply = bus
                 .request_name(
                     zbus::names::WellKnownName::from_static_str_unchecked(SERVICE_NAME),
-                    RequestNameFlags::DO_NOT_QUEUE,
+                    RequestNameFlags::ALLOW_REPLACEMENT | RequestNameFlags::DO_NOT_QUEUE,
                 )
                 .await?;
             let owns = matches!(
@@ -241,23 +307,30 @@ impl NotificationService {
                 };
                 match args.new_owner().as_ref() {
                     None => break,
-                    Some(owner) => self.inner.owns_name.store(
-                        Some(owner.as_str()) == our_name.as_deref(),
-                        Ordering::SeqCst,
-                    ),
+                    Some(owner) => {
+                        let ours = Some(owner.as_str()) == our_name.as_deref();
+                        // The name was taken from us: stop being the service
+                        // and ask again only when it is free.
+                        if self.inner.owns_name.swap(ours, Ordering::SeqCst) && !ours {
+                            eprintln!(
+                                "heem: {SERVICE_NAME} was taken over, so desktop notifications are no longer forwarded"
+                            );
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/// Send a signal of the notification service.
-async fn emit<B>(connection: &Connection, signal: &str, body: &B) -> zbus::Result<()>
+/// Send a signal of the notification service to one peer only, not to every
+/// program on the bus.
+async fn emit<B>(connection: &Connection, peer: &str, signal: &str, body: &B) -> zbus::Result<()>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
     connection
-        .emit_signal(None::<&str>, SERVICE_PATH, SERVICE_NAME, signal, body)
+        .emit_signal(Some(peer), SERVICE_PATH, SERVICE_NAME, signal, body)
         .await
 }
 
@@ -279,20 +352,46 @@ impl Notifications {
         actions: Vec<String>,
         _hints: HashMap<String, Variant<'_>>,
         _expire_timeout: i32,
+        #[zbus(header)] header: zbus::message::Header<'_>,
     ) -> u32 {
+        let sender = header
+            .sender()
+            .map(|name| name.as_str())
+            .unwrap_or_default();
         self.service
-            .take_notification(replaces_id, app_name, summary, body, &actions)
+            .take_notification(sender, replaces_id, app_name, summary, body, &actions)
     }
 
     /// The application asks to take the notification away. Reason 3 of the
-    /// specification: closed by a call of `CloseNotification`.
+    /// specification: closed by a call of `CloseNotification`. Only the
+    /// application that sent the notification may close it, and only it is told.
     async fn close_notification(
         &self,
         id: u32,
         #[zbus(connection)] connection: &Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
     ) -> zbus::fdo::Result<()> {
-        lock(&self.service.inner.state).offered_actions.remove(&id);
-        emit(connection, "NotificationClosed", &(id, 3u32))
+        let caller = header
+            .sender()
+            .map(|name| name.as_str())
+            .unwrap_or_default();
+        let owned = {
+            let mut state = lock(&self.service.inner.state);
+            if state
+                .shown
+                .get(&id)
+                .is_some_and(|shown| shown.sender == caller)
+            {
+                state.shown.remove(&id);
+                true
+            } else {
+                false
+            }
+        };
+        if !owned {
+            return Ok(());
+        }
+        emit(connection, caller, "NotificationClosed", &(id, 3u32))
             .await
             .map_err(|error| zbus::fdo::Error::Failed(error.to_string()))
     }
@@ -345,16 +444,20 @@ pub fn start() {
 }
 
 /// Send each forwarded notification on the connection the device is signed
-/// in on. A notification that finds no such connection is dropped: the
-/// service queues them itself while signed out.
+/// in on. A notification that cannot be sent goes back in the queue of the
+/// service, for the next sign-in.
 async fn send_to_server(mut to_send: UnboundedReceiver<NotificationForwarded>) {
     while let Some(message) = to_send.next().await {
         let sender = {
             let connections = lock(&SESSION);
             connections.signed_in.and(connections.ready.clone())
         };
-        if let Some(sender) = sender {
-            sender.send_message(&message).await;
+        let sent = match sender {
+            Some(sender) => sender.send_message(&message).await,
+            None => false,
+        };
+        if !sent && let Some(service) = SERVICE.get() {
+            service.requeue(message);
         }
     }
 }
@@ -505,7 +608,20 @@ mod tests {
                 _ => None,
             })
             .expect("the hub did not ask the source device");
+        // A key of another service instance is ignored.
+        let (_, local_id) = request.source_key.split_once(':').expect("scoped key");
+        let local_id: u32 = local_id.parse().expect("numeric id");
+        let mut foreign = request.clone();
+        foreign.source_key = format!("other:{local_id}");
+        service.carry_out(foreign).await;
+        assert!(service.is_shown(local_id), "a foreign key closed it");
+        assert!(
+            notify_send.try_wait().expect("poll notify-send").is_none(),
+            "a foreign key reached the sender"
+        );
+
         service.carry_out(request).await;
+        assert!(!service.is_shown(local_id), "the notification stayed");
 
         let mut stdout = notify_send.stdout.take().expect("piped");
         let printed = timeout(
