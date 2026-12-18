@@ -68,9 +68,11 @@ export async function register(
   },
 ): Promise<Registered> {
   const windows = await windowCapabilities();
+  const form = deviceForm();
+  const onTheWall = entry.kind === "household" && form === "tablet";
   const answer = await bridge.request("signin.register", {
     kind: entry.kind,
-    form: deviceForm(),
+    form,
     name: entry.deviceName,
     ...(entry.room ? { room: entry.room } : {}),
     capabilities: {
@@ -87,8 +89,9 @@ export async function register(
       clipboard: false,
       ...windows,
       start_applications: false,
-      always_on: false,
-      idle_screen: false,
+      // The tablet on the wall shows the idle screen and the glance bars.
+      always_on: onTheWall,
+      idle_screen: onTheWall,
     },
   });
   if (answer.type === "signin.refused") {

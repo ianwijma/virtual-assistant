@@ -25,7 +25,10 @@ import {
   SettingsView,
   tauriListeningApi,
 } from "./settings";
+import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
+import { isHouseholdTablet } from "./tablet/isHouseholdTablet";
+import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
 
@@ -288,16 +291,20 @@ export function App(props: { walk?: boolean }) {
       )}
       {reached.has("main") && (
         <div className={slot("main")}>
-          <DesktopScreens
-            bridge={notificationHub.bridge}
-            startArea={areaAtStart}
-            onOpenSettings={openSettings}
-            areaRequest={areaRequest}
-            sheetOpen={phone ? sheetOpen : undefined}
-            onSheetOpenChange={phone ? setSheetOpen : undefined}
-            onOpenKeyChange={phone ? setOpenKey : undefined}
-            links={phone && personId !== undefined ? [adminLink] : undefined}
-          />
+          {screen !== "setup" && isHouseholdTablet(deviceForm(), personId) ? (
+            <TabletRoot bridge={notificationHub.bridge} />
+          ) : (
+            <DesktopScreens
+              bridge={notificationHub.bridge}
+              startArea={areaAtStart}
+              onOpenSettings={openSettings}
+              areaRequest={areaRequest}
+              sheetOpen={phone ? sheetOpen : undefined}
+              onSheetOpenChange={phone ? setSheetOpen : undefined}
+              onOpenKeyChange={phone ? setOpenKey : undefined}
+              links={phone && personId !== undefined ? [adminLink] : undefined}
+            />
+          )}
         </div>
       )}
       {reached.has("settings") && (

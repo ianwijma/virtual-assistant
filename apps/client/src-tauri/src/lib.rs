@@ -323,6 +323,29 @@ fn android_voice_taps() -> VoiceTaps {
     }
 }
 
+/// A signed-in Android device with no person is a household device: the tablet
+/// on the wall. It shows the idle screen, and the server sends glance bars only
+/// to a device that announces one. A personal device must not announce it, as
+/// the model is told what the device can do.
+#[cfg(target_os = "android")]
+fn with_idle_screen_if_household(
+    mut capabilities: Capabilities,
+    store: &DeviceStore,
+) -> Capabilities {
+    if store.signed_in_generation().ok().flatten().is_some()
+        && store.signed_in_person().ok().flatten().is_none()
+    {
+        capabilities.always_on = true;
+        capabilities.idle_screen = true;
+    }
+    capabilities
+}
+
+#[cfg(not(target_os = "android"))]
+fn with_idle_screen_if_household(capabilities: Capabilities, _store: &DeviceStore) -> Capabilities {
+    capabilities
+}
+
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
@@ -500,7 +523,7 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         }
     });
     if let Some(capabilities) = voice.capabilities {
-        core = core.with_capabilities(capabilities);
+        core = core.with_capabilities(with_idle_screen_if_household(capabilities, &store));
     }
     // A credential goes only with the key it was granted under.
     let core = core.with_connection_key({
