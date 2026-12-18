@@ -111,8 +111,10 @@ function startScreen(): Screen {
 export function App(props: { walk?: boolean }) {
   const walk = props.walk ?? false;
   const [screen, setScreen] = useState<Screen>(startScreen);
-  // The screens to go back to, the last one on top.
-  const before = useRef<Screen[]>([]);
+  // The screens to go back to, the last one on top. A window built straight
+  // into the settings (by the launcher, for a paired person) goes back to the
+  // main home, not to the set-up.
+  const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
   const goBack = () => setScreen(before.current.pop() ?? "setup");
   const { cards, setListOpen } = useNotificationCards(feed);
   const [cardListOpen, setCardListOpen] = useState(false);

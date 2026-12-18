@@ -275,11 +275,18 @@ async function step(
   console.log(`[step] ${line} -> ${file}.png`);
 }
 
-function runBun(args: string[], output: string): Promise<number> {
+function runBun(
+  args: string[],
+  output: string,
+  onOutput?: (text: string) => void,
+): Promise<number> {
   return new Promise((resolve) => {
     const child = spawn("bun", args, { cwd: REPO });
     const chunks: Buffer[] = [];
-    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    child.stdout.on("data", (chunk) => {
+      chunks.push(chunk);
+      onOutput?.(Buffer.concat(chunks).toString());
+    });
     child.stderr.on("data", (chunk) => chunks.push(chunk));
     child.on("close", (code) => {
       writeFileSync(output, Buffer.concat(chunks));
@@ -401,11 +408,20 @@ async function main() {
     "settings-opened",
     async () => {
       // The second device listens while the typed turn runs.
+      // It prints a ready line once it is paired and welcomed: wait for that.
+      let secondDeviceReady = false;
       const second = runBun(
         ["scripts/proof-second-device.ts", HTTPS_PORT, ADMIN_FILE, "commands", "40"],
         secondDeviceOutput,
+        (text) => {
+          if (text.includes("listening for commands")) secondDeviceReady = true;
+        },
       );
-      await sleep(3000);
+      await waitFor(
+        "the second device paired and connected",
+        async () => secondDeviceReady,
+        40,
+      );
       await mainWindow();
       await click("Chat");
       // The Settings view is told apart by its search line and its sections.
