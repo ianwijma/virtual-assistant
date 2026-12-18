@@ -3,8 +3,10 @@ import { expect, test } from "vitest";
 import { createFakeAssistantInterface } from "./assistants";
 import { createFakeServerTransport } from "./fakeServer";
 import {
+  adminLinkToken,
   confirmCode,
   peopleOf,
+  redeemAdminLink,
   requestCode,
   saveAiProvider,
   saveHousehold,
@@ -12,6 +14,20 @@ import {
   saveSpeech,
   waitForSetupNeeded,
 } from "./firstRun";
+
+test("the admin link token is read from the address and redeemed", async () => {
+  expect(adminLinkToken("?admin_link=abc")).toBe("abc");
+  expect(adminLinkToken("?other=1")).toBeUndefined();
+
+  const answering = (type: string) =>
+    ({
+      request: async () => ({ type, body: {} }),
+    }) as unknown as Parameters<typeof redeemAdminLink>[0];
+  await redeemAdminLink(answering("signin.accepted"), "abc");
+  await expect(
+    redeemAdminLink(answering("signin.refused"), "abc"),
+  ).rejects.toThrow("run out or was used already");
+});
 
 test("continue on the speech step sends setup.speech in the chosen language", async () => {
   const fake = createFakeServerTransport();

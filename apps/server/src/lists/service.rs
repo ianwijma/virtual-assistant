@@ -218,6 +218,7 @@ impl ListEditor for ListService {
                 item_text: text.map(str::to_string),
                 ticked,
                 added_by_change: None,
+                based_on_log: None,
             }),
         )?;
         self.item(actor, list, item)
@@ -239,6 +240,7 @@ impl ListEditor for ListService {
                 list_id: list.clone(),
                 list_kind: kind_name(kind).to_string(),
                 based_on_change: None,
+                based_on_log: None,
             }),
         )?;
         self.visible(actor, list)

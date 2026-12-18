@@ -654,6 +654,12 @@ impl TimerService {
                 {
                     return Ok(invalid());
                 }
+                // A change names the device it was made on, like a ring or a
+                // snooze does: only the sending device may say so, or another
+                // device could end a ring that is not its own.
+                if edit.made_on().is_some_and(|made| made.device != *device) {
+                    return Ok(invalid());
+                }
                 // The change must be based on exactly the version the record has now,
                 // or on the one before the sender's own ring report.
                 let based =

@@ -1,4 +1,5 @@
 import { Badged, Count } from "../../../core/badge/Badge";
+import { Banner } from "../../../core/banner/Banner";
 import { Button } from "../../../core/button/Button";
 import { Icon, IconBox } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
@@ -65,9 +66,56 @@ export function AllAreasTile({
   );
 }
 
+/** A tile that does something (opens a link) instead of opening an area. */
+export type AllAreasLink = {
+  key: string;
+  label: string;
+  icon: TabArea["icon"];
+  /** The link is being made: the tile turns and cannot be touched. */
+  busy?: boolean;
+  /** A sentence under the tiles when it failed. */
+  error?: string;
+  onPress: () => void;
+};
+
+/** One link as a button: the same box over its word, with a loader while busy. */
+function AllAreasLinkTile({ link }: { link: AllAreasLink }) {
+  return (
+    <button
+      type="button"
+      data-tile={link.key}
+      aria-busy={link.busy || undefined}
+      disabled={link.busy}
+      onClick={link.onPress}
+      className={cx(
+        "group flex min-w-[0] cursor-pointer select-none flex-col items-center gap-1 border-0 bg-transparent p-[0px] text-center text-text outline-none",
+        "transition-opacity duration-fast ease-standard active:opacity-70",
+        link.busy && "pointer-events-none opacity-70",
+      )}
+    >
+      <IconBox large className={cx(boxPlainHover, boxFocus)}>
+        {link.busy ? (
+          <span
+            aria-hidden="true"
+            className="size-[calc(var(--icon-sm)+4px)] animate-spin rounded-full border-2 border-[color-mix(in_srgb,var(--text)_25%,transparent)] border-solid border-t-text [animation-duration:800ms]"
+          />
+        ) : (
+          <Icon icon={link.icon} />
+        )}
+      </IconBox>
+      <span className="type-label max-w-full truncate">{link.label}</span>
+    </button>
+  );
+}
+
 export type AllAreasSheetProps = {
   /** Every area, in the order they are shown. */
   areas: TabArea[];
+  /**
+   * Links drawn after the areas. They are not areas: not on the bar, and not
+   * offered while changing the bar.
+   */
+  links?: AllAreasLink[];
   /** The keys of the four areas that are on the tab bar. */
   barKeys: string[];
   /** Changing the tab bar: Done, no X, and the dimmed area does nothing. */
@@ -108,6 +156,7 @@ export type AllAreasSheetProps = {
  */
 export function AllAreasSheet({
   areas,
+  links = [],
   barKeys,
   editing,
   chosenSlot,
@@ -132,8 +181,12 @@ export function AllAreasSheet({
       open={open}
       still={still}
       origin={origin}
-      // The sheet floats 82 above the foot: the bar's 62, 12 below it and 8.
-      className={cx("items-end! pb-[82px]!", className)}
+      // The sheet floats 82 above the foot: the bar's 62, 12 below it and 8,
+      // and above the system bar where the app sets `--safe-bottom`.
+      className={cx(
+        "items-end! pb-[calc(82px+var(--safe-bottom,0px))]!",
+        className,
+      )}
       onDismiss={editing ? undefined : onClose}
     >
       <Sheet
@@ -165,7 +218,21 @@ export function AllAreasSheet({
               onChoose={onChoose}
             />
           ))}
+          {editing
+            ? null
+            : links.map((link) => (
+                <AllAreasLinkTile key={link.key} link={link} />
+              ))}
         </div>
+        {editing
+          ? null
+          : links.map((link) =>
+              link.error ? (
+                <Banner key={link.key} kind="error" className="mt-2">
+                  {link.error}
+                </Banner>
+              ) : null,
+            )}
       </Sheet>
     </SheetLayer>
   );

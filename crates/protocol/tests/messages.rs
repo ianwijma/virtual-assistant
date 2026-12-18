@@ -90,6 +90,7 @@ fn timer_changed_wire_shape() {
         next_due_at: None,
         remaining_ms: Some(5),
         switched_on: None,
+        made_on: None,
     };
     let json = serde_json::to_string(&changed).unwrap();
     assert_eq!(
@@ -111,6 +112,7 @@ fn timer_paused_wire_shape() {
     let paused = TimerPaused {
         timer_id: TimerId("t".into()),
         remaining_ms: 60000,
+        made_on: None,
     };
     assert_eq!(
         serde_json::to_string(&paused).unwrap(),

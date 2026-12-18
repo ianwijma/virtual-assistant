@@ -2366,7 +2366,13 @@ ticked?: boolean,
  * server: the change id of that add. The server accepts such an edit (based on
  * `Version(0)`) only when this add is the one it accepted.
  */
-added_by_change?: ChangeId, };
+added_by_change?: ChangeId, 
+/**
+ * The log the version this edit is based on comes from: where the device's copy of
+ * the item was settled. Versions are numbered per log, so a version is only known
+ * together with its log. Set when the list has moved since.
+ */
+based_on_log?: LogId, };
 
 export type ListKindChanged = { 
 /**
@@ -2382,7 +2388,11 @@ list_kind: string,
  * server: the change id of its last change to the list. The server accepts such
  * an edit (based on `Version(0)`) only when that change is the latest on the list.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListRenamed = { 
 /**
@@ -2396,7 +2406,11 @@ list_name: string,
 /**
  * As for `list.kind_changed`.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListDeleted = { 
 /**
@@ -2406,7 +2420,11 @@ list_id: ListId,
 /**
  * As for `list.kind_changed`.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListItemRemoved = { 
 /**
@@ -2422,7 +2440,11 @@ item_id: string,
  * server: the change id of its last change to the item. The server accepts it
  * (based on `Version(0)`) only when that change is the latest on the item.
  */
-based_on_change?: ChangeId, };
+based_on_change?: ChangeId, 
+/**
+ * The log the based-on version comes from, as for `list.item_changed`.
+ */
+based_on_log?: LogId, };
 
 export type ListMovedOut = { 
 /**
@@ -3043,6 +3065,16 @@ export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device",
  */
 device_id: DeviceId, };
 
+export type TimerMadeOn = { 
+/**
+ * The device that made the change.
+ */
+device: DeviceId, 
+/**
+ * When it made the change, on its own clock.
+ */
+at: Timestamp, };
+
 export type TimerChanged = { 
 /**
  * The timer that is edited.
@@ -3079,7 +3111,11 @@ remaining_ms?: number,
 /**
  * Whether an alarm is switched on. An alarm that is off rings nowhere.
  */
-switched_on?: boolean, };
+switched_on?: boolean, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerPaused = { 
 /**
@@ -3089,7 +3125,11 @@ timer_id: TimerId,
 /**
  * The time left when it was paused, in milliseconds.
  */
-remaining_ms: number, };
+remaining_ms: number, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerResumed = { 
 /**
@@ -3099,7 +3139,11 @@ timer_id: TimerId,
 /**
  * When it rings now.
  */
-next_due_at: Timestamp, };
+next_due_at: Timestamp, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerExtended = { 
 /**
@@ -3117,7 +3161,11 @@ next_due_at?: Timestamp,
 /**
  * The time left. Set when the timer is paused.
  */
-remaining_ms?: number, };
+remaining_ms?: number, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type TimerRestarted = { 
 /**
@@ -3127,7 +3175,11 @@ timer_id: TimerId,
 /**
  * When it rings now: its full length from the restart.
  */
-next_due_at: Timestamp, };
+next_due_at: Timestamp, 
+/**
+ * The device that made the change, and when, on its own clock.
+ */
+made_on?: TimerMadeOn, };
 
 export type HouseholdTimersRead = Record<string, never>;
 

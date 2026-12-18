@@ -1,16 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { Monitor } from "@heem/assets/icons";
+import type { AllAreasLink } from "@heem/ui";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { createNotificationHub } from "./notificationHub";
 import { NotificationCards, useNotificationCards } from "./notifications";
+import {
+  backStep,
+  isPhone,
+  openAdminPanel,
+  useBackButton,
+  useOpeningScreen,
+} from "./phone";
 import { DesktopScreens } from "./screens";
-import { watchSession } from "./screens/useSession";
+import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   fakeListeningApi,
   previewFromUrl,
+  type SettingsStore,
   SettingsView,
   tauriListeningApi,
 } from "./settings";
@@ -26,6 +37,9 @@ watchAssignedAssistant(bridge);
 
 // No Tauri around: a browser with the mock.
 const inMock = !("__TAURI_INTERNALS__" in window);
+// The Tauri app on an Android phone: it has its own opening screen, back
+// button and admin link.
+const phone = isPhone();
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -139,6 +153,85 @@ export function App(props: { walk?: boolean }) {
     });
   }, []);
 
+  // The phone: open the screen the person chose, once, when it is read. A
+  // `?area=` at start wins.
+  const {
+    openingScreen,
+    loaded: openingLoaded,
+    followSaved,
+  } = useOpeningScreen(notificationHub.bridge);
+  // Settings saves "Opens on" itself; the back target follows what was saved.
+  const followRef = useRef(followSaved);
+  followRef.current = followSaved;
+  const watchedStore = useMemo<SettingsStore>(
+    () => ({
+      ...settingsStore,
+      save: async (changes) => {
+        const outcome = await settingsStore.save(changes);
+        const applied = outcome.applied.find(
+          (change) => change.setting_key === "opening_screen",
+        );
+        if (applied) followRef.current(applied.value);
+        return outcome;
+      },
+    }),
+    [],
+  );
+  const openedAtStart = useRef(false);
+  useEffect(() => {
+    if (!phone || !openingLoaded || openedAtStart.current) return;
+    openedAtStart.current = true;
+    if (areaAtStart === undefined) {
+      setAreaRequest({ key: openingScreen, at: Date.now() });
+    }
+  }, [openingLoaded, openingScreen]);
+
+  // The phone's back button: close the sheet, leave Settings, go to the
+  // opening screen, then the system leaves the app.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [openKey, setOpenKey] = useState(areaAtStart ?? "overview");
+  const step = backStep({
+    sheetOpen,
+    cardListOpen,
+    inSettings: screen === "settings",
+    openKey,
+    openingScreen,
+    inSetup: screen === "setup",
+  });
+  useBackButton(phone ? step : "leave-app", (next) => {
+    if (next === "close-sheet") setSheetOpen(false);
+    else if (next === "to-opening-screen")
+      setAreaRequest({ key: openingScreen, at: Date.now() });
+    // Escape goes to the document and bubbles: an open card list or leave
+    // question closes on it, else Settings clears a search, asks about unsaved
+    // changes, and only then leaves.
+    else
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+  });
+
+  // The phone's All sheet has a tile that opens the admin panel signed in,
+  // for a person (a household device has none, and gets no tile).
+  const { personId } = useSession(notificationHub.bridge);
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminError, setAdminError] = useState<string>();
+  const adminLink: AllAreasLink = {
+    key: "admin-panel",
+    label: "Admin panel",
+    icon: Monitor,
+    busy: adminBusy,
+    error: adminError,
+    onPress: () => {
+      setAdminBusy(true);
+      setAdminError(undefined);
+      void openAdminPanel(notificationHub.bridge, openUrl).then((result) => {
+        setAdminBusy(false);
+        if (!result.ok) setAdminError(result.error);
+      });
+    },
+  };
+
   // A device with a kept sign-in opens the main screens: on an authenticated
   // welcome (a kept credential resumed), and, offline, on the page location
   // the core replays at start. Only the set-up is left; a visit to Settings
@@ -198,13 +291,17 @@ export function App(props: { walk?: boolean }) {
             startArea={areaAtStart}
             onOpenSettings={openSettings}
             areaRequest={areaRequest}
+            sheetOpen={phone ? sheetOpen : undefined}
+            onSheetOpenChange={phone ? setSheetOpen : undefined}
+            onOpenKeyChange={phone ? setOpenKey : undefined}
+            links={phone && personId !== undefined ? [adminLink] : undefined}
           />
         </div>
       )}
       {reached.has("settings") && (
         <div className={slot("settings")}>
           <SettingsView
-            store={settingsStore}
+            store={phone ? watchedStore : settingsStore}
             listeningApi={listeningApi}
             initialListeningDraft={
               import.meta.env.DEV && inMock ? listeningPreview.draft : undefined
@@ -212,6 +309,9 @@ export function App(props: { walk?: boolean }) {
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
+            hideListening={phone}
+            hideDesktopOnly={phone}
+            showOpeningScreen={phone}
           />
         </div>
       )}

@@ -84,6 +84,12 @@ android-bindings:
 android-voice-proof:
     scripts/android-voice-proof.sh
 
+# Prove the shared screens on the phone: the emulator `heem-phone`, a real
+# server, taps by uiautomator. APK=<path> uses a prebuilt APK (a baseline), and
+# PROOF_LABEL names the run's folder under target/android-phone-proof/.
+phone-screens-proof:
+    SCENARIO=phone-screens scripts/android-voice-proof.sh
+
 # Sign in to the built admin panel on a real server, in a browser.
 # Other browser versions on the machine are left alone (no clean-up).
 e2e: wasm-bundle

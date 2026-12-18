@@ -31,8 +31,8 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, Granted};
 use heem_protocol::sync::{Change, Events, Follow, LogEvent, LogPosition, Push, PushResult};
 use heem_protocol::timers::{
-    HouseholdTimers, HouseholdTimersRead, TimerExtended, TimerKind, TimerPaused, TimerRang,
-    TimerRangOnDevice, TimerResumed, TimerSet, TimerStopped,
+    HouseholdTimers, HouseholdTimersRead, TimerExtended, TimerKind, TimerMadeOn, TimerPaused,
+    TimerRang, TimerRangOnDevice, TimerResumed, TimerSet, TimerStopped,
 };
 use heem_protocol::{Envelope, MessageId};
 
@@ -713,6 +713,7 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
     let paused = TimerPaused {
         timer_id: set.timer_id.clone(),
         remaining_ms: 500_000,
+        made_on: None,
     };
     let paused_seq = push_seq(
         &mut a,
@@ -740,6 +741,7 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
                 &TimerResumed {
                     timer_id: set.timer_id.clone(),
                     next_due_at: now(),
+                    made_on: None,
                 },
             )],
         })
@@ -750,6 +752,7 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
         added_ms: 60_000,
         next_due_at: None,
         remaining_ms: Some(560_000),
+        made_on: None,
     };
     push_seq(
         &mut a,
@@ -777,6 +780,69 @@ async fn a_paused_timer_and_one_more_minute_reach_a_second_client() {
     assert_eq!(held.state, heem_core::timers::TimerState::Paused);
     assert_eq!(held.remaining_ms, Some(560_000));
 
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_edit_may_only_name_the_sending_device_as_where_it_was_made() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    a.invite_person("b@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    let granted_b = b.sign_in_personal(&sink, "b@example.org").await;
+
+    let set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000003",
+        granted_a.person.clone(),
+        &granted_a.device,
+        600_000,
+    );
+    let set_seq = push_seq(
+        &mut a,
+        set_timer_change(ChangeId("a-timer".into()), LogId::Household, &set),
+    )
+    .await;
+    let pause = |change: &str, device: &DeviceId| {
+        pause_timer_change(
+            ChangeId(change.into()),
+            LogId::Household,
+            Version(set_seq.0),
+            &TimerPaused {
+                timer_id: set.timer_id.clone(),
+                remaining_ms: 500_000,
+                made_on: Some(TimerMadeOn {
+                    device: device.clone(),
+                    at: Timestamp(1),
+                }),
+            },
+        )
+    };
+    // B claims its edit was made on A's device, before A's ring: refused.
+    let forged: PushResult = b
+        .ask(&Push {
+            changes: vec![pause("b-forged", &granted_a.device)],
+        })
+        .await;
+    assert_eq!(forged.refused.len(), 1, "{forged:?}");
+    assert!(forged.accepted.is_empty(), "{forged:?}");
+    assert_eq!(
+        server_timer(&server, &set.timer_id.0).state,
+        heem_core::timers::TimerState::Running
+    );
+
+    // The same edit naming B's own device is accepted.
+    let honest: PushResult = b
+        .ask(&Push {
+            changes: vec![pause("b-honest", &granted_b.device)],
+        })
+        .await;
+    assert_eq!(honest.accepted.len(), 1, "{honest:?}");
     server.shutdown().await;
 }
 
@@ -842,6 +908,7 @@ async fn one_more_minute_queued_after_the_devices_own_ring_is_accepted() {
             added_ms: 60_000,
             next_due_at: Some(Timestamp(now().0 + 60_000)),
             remaining_ms: None,
+            made_on: None,
         },
     );
     let result: PushResult = a
@@ -918,6 +985,7 @@ async fn one_more_minute_queued_after_a_timer_set_and_rung_offline_is_accepted()
             added_ms: 60_000,
             next_due_at: Some(Timestamp(now().0 + 60_000)),
             remaining_ms: None,
+            made_on: None,
         },
     );
     let result: PushResult = a

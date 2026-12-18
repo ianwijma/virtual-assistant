@@ -11,17 +11,35 @@
 #      request. Reported as "idle: ok|failed|skipped".
 # Evidence (logs, database rows, screenshots) goes to $EVIDENCE.
 #
+# SCENARIO=phone-screens runs the proof of "Shared screens on the phone" instead
+# (see the `phone-screens-proof` recipe): after pairing, the shared screens are
+# walked by uiautomator taps, and the voice parts A, B and C are skipped. Every
+# step records a clause (ok, failed, or "not there" when the screen it needs is
+# not in the APK, as in a baseline build of develop) and goes on. Shots and
+# clauses go to target/android-phone-proof/${PROOF_LABEL:-branch}/evidence. A
+# run of the same label first moves the earlier folder aside (nothing is deleted).
+#
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
 # debug x86_64 APK is built from this checkout, unless APK=<path> names one.
 # The proof has its own emulator (a free port, its own serial) and touches no
-# other emulator, adb device or process. See the `android-voice-proof` recipe in
-# the justfile.
+# other emulator, adb device or process: an emulator that is already running is
+# left alone, and only the one this script started is killed. See the
+# `android-voice-proof` recipe in the justfile.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-PROOF_BASE="${PROOF_DIR:-$REPO/target/android-voice-proof}"
-mkdir -p "$PROOF_BASE"
-OUT="$(mktemp -d "$PROOF_BASE/run.XXXXXX")" # this run's own folder; nothing is deleted
+SCENARIO="${SCENARIO:-}"
+if [ "$SCENARIO" = phone-screens ]; then
+  PROOF_BASE="${PROOF_DIR:-$REPO/target/android-phone-proof}"
+  mkdir -p "$PROOF_BASE"
+  OUT="$PROOF_BASE/${PROOF_LABEL:-branch}"
+  if [ -e "$OUT" ]; then mv "$OUT" "$OUT.$(date +%Y%m%d-%H%M%S)"; fi
+  mkdir -p "$OUT"
+else
+  PROOF_BASE="${PROOF_DIR:-$REPO/target/android-voice-proof}"
+  mkdir -p "$PROOF_BASE"
+  OUT="$(mktemp -d "$PROOF_BASE/run.XXXXXX")" # this run's own folder; nothing is deleted
+fi
 EVIDENCE="${EVIDENCE:-$OUT/evidence}"
 MODELS="${HEEM_VOICE_MODELS:-$HOME/.cache/heem-voice-models}"
 AVD="${AVD:-heem-phone}"
@@ -95,6 +113,7 @@ wait_for() { # seconds, description, shell condition (evaluated every second)
     sleep 1
   done
   echo "timed out waiting for: $what" >&2
+  adb exec-out screencap -p >"$EVIDENCE/timeout-screen.png" 2>/dev/null || true
   return 1
 }
 
@@ -124,13 +143,21 @@ say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
 TITLE_FILE="$OUT/notification-title"
-printf 'Heem proof' >"$TITLE_FILE"
-STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
-  start stub-ollama bun scripts/stub-ollama.ts
+if [ "$SCENARIO" != phone-screens ]; then
+  printf 'Heem proof' >"$TITLE_FILE"
+  STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
+    start stub-ollama bun scripts/stub-ollama.ts
+fi
+# The phone proof's Admin panel tile needs the built admin panel (bun run --filter
+# @heem/web-admin build, after `just wasm-bundle`); the server serves it when found.
+if [ "$SCENARIO" = phone-screens ] && [ -z "${ADMIN_DIR:-}" ] && [ -f "$REPO/apps/web-admin/dist/index.html" ]; then
+  ADMIN_DIR="$REPO/apps/web-admin/dist"
+fi
 start_server() { # the same data dir and ports every time; the log is kept per start
   SERVER_STARTS=$((SERVER_STARTS + 1))
   RUST_LOG=info \
-    start "server-$SERVER_STARTS" target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080
+    start "server-$SERVER_STARTS" target/debug/heem-server --data-dir "$DATA" --https-port "$HTTPS_PORT" --http-port 8080 \
+    ${ADMIN_DIR:+--admin-dir "$ADMIN_DIR"}
   SERVER_PID="${PIDS[${#PIDS[@]} - 1]}"
   ln -sf "server-$SERVER_STARTS.log" "$LOG/server.log"
 }
@@ -140,14 +167,28 @@ start_server
 wait_for 60 "the server" 'grep -q "HTTPS on" "$LOG/server.log"'
 
 say "first-run set-up over the connection (mail, admin, assistant, speech, wake phrase)"
-bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
+ADMIN_FILE="$OUT/admin.json"
+PROOF_ADMIN_FILE="$ADMIN_FILE" bun scripts/proof-setup.ts "$HTTPS_PORT" "$MAIL_PORT" "$OUT/mail" "$EMAIL"
 
+if [ "$SCENARIO" = phone-screens ]; then
+  # The stub starts after set-up: the first typed turn makes the AI call
+  # notifications.send to the admin's person, which the phone belongs to.
+  ADMIN_PERSON="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).person)' "$ADMIN_FILE")"
+  printf 'Heem phone proof' >"$TITLE_FILE"
+  STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_REPLY='Hello from the stub.' \
+    STUB_TOOL_ARGS="{\"person\":\"$ADMIN_PERSON\",\"title\":\"Heem phone proof\",\"body\":\"Sent by the assistant\"}" \
+    start stub-ollama bun scripts/stub-ollama.ts
+  wait_for 20 "the stub" 'grep -q listening "$LOG/stub-ollama.log"'
+fi
+
+# Other emulators or devices that were already there are only listed, never used.
+command adb devices >"$EVIDENCE/adb-devices-before.txt" 2>&1 || true
 EMULATOR_PORT="$(pick_emulator_port)" || { echo "no free emulator port" >&2; exit 1; }
 SERIAL="emulator-$EMULATOR_PORT"
 say "booting the emulator $AVD as $SERIAL"
 start emulator emulator -avd "$AVD" -port "$EMULATOR_PORT" -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -grpc "$GRPC_PORT"
 command adb start-server >/dev/null
-wait_for 300 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
+wait_for 900 "the emulator to boot" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 
@@ -158,37 +199,76 @@ adb shell pm grant app.heem.client android.permission.RECORD_AUDIO
 adb shell pm grant app.heem.client android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am start -n app.heem.client/.MainActivity
-sleep 8
+
+# The emulator is slow: wait until a text is on the screen before each step.
+on_screen() { # text, seconds
+  wait_for "${2:-240}" "'$1' on the screen" "screen_has '$1'"
+}
+# One look at the screen; an "isn't responding" dialog of the system (the host is
+# busy) is answered with Wait.
+screen_has() {
+  local dump wait_node b
+  dump="$(adb exec-out uiautomator dump /dev/tty 2>/dev/null)" || return 1
+  if grep -q "isn't responding" <<<"$dump"; then
+    # The dialog moves: find its Wait button.
+    wait_node="$(sed 's/<node /\n&/g' <<<"$dump" | grep ' text="Wait" ' | head -n 1)"
+    b="$(sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' <<<"$wait_node")"
+    if [ -n "$b" ]; then
+      read -r l t r bt <<<"$b"
+      adb shell input tap $(((l + r) / 2)) $(((t + bt) / 2))
+    fi
+    return 1
+  fi
+  grep -q "$1" <<<"$dump"
+}
+
+# Tap a field and type into it; under load the emulator drops keys, so check the
+# text arrived whole and otherwise clear the field and type again.
+enter_text() { # x, y, text
+  local try
+  for try in 1 2 3 4; do
+    if [ "$try" = 1 ]; then tap "$1" "$2"; fi # the field keeps its focus afterwards
+    sleep 1
+    adb shell input keycombination 113 29 || true # ctrl+a
+    adb shell input keyevent 67 || true # delete
+    type_text "$3"
+    if on_screen "$3" 25 2>/dev/null; then return 0; fi
+  done
+  on_screen "$3" 30
+}
 
 say "pairing the app through its own screens"
-tap 540 1552 # Get started
+on_screen "Get started"
+# A tap is sometimes lost on a busy host: press again until the next page shows.
+press_until() { # x, y, text of the next page
+  local _
+  for _ in 1 2 3 4 5 6; do
+    tap "$1" "$2"
+    on_screen "$3" 40 2>/dev/null && return 0
+  done
+  on_screen "$3" 30
+}
+press_until 540 1552 "Server address" # Get started
 sleep 2
-tap 540 1405 # server address
-sleep 1
-type_text "10.0.2.2:$HTTPS_PORT"
-sleep 1
-tap 540 1162 # Continue (the keyboard is up)
-sleep 4
-tap 540 1697 # Personal device: Continue
-sleep 4
-tap 540 1405 # email
-sleep 1
-type_text "$EMAIL"
-sleep 1
+enter_text 540 1405 "10.0.2.2:$HTTPS_PORT" # server address
+press_until 540 1162 "Whose device is this" # Continue (the keyboard is up)
+sleep 2
+shot pair-1-device-kind
+press_until 540 1697 "We will email you a code" # Personal device: Continue
+sleep 2
+enter_text 540 1405 "$EMAIL" # email
+shot pair-2-email
 tap 540 1162 # Continue
-wait_for 60 "the sign-in mail" '[ "$(ls "$OUT/mail" | wc -l)" -gt 1 ]'
+wait_for 120 "the sign-in mail" '[ "$(ls "$OUT/mail" | wc -l)" -gt 1 ]'
 code=$(grep -ho 'sign-in code: [0-9]*' "$OUT/mail/mail-$(ls "$OUT/mail" | wc -l).txt" | grep -o '[0-9]*$')
 sleep 3
 tap 200 1348 # first digit box
 sleep 1
 type_text "$code"
-sleep 2
+sleep 4
 tap 540 1237 # Continue
-sleep 5
-tap 540 1298 # device name
-sleep 1
-type_text "$DEVICE_NAME"
-sleep 1
+sleep 10
+enter_text 540 1298 "$DEVICE_NAME" # device name
 tap 540 1270 # Continue
 wait_for 60 "the phone to be a device of the server" '[ "$(db "select count(*) from devices where device_name=\"$DEVICE_NAME\"")" = 1 ]'
 sleep 8
@@ -196,6 +276,431 @@ shot 01-paired
 echo "paired: $(db "select device_name from devices where device_name='$DEVICE_NAME'")"
 
 phone_id=$(db "select device_id from devices where device_name='$DEVICE_NAME'")
+
+# ---- SCENARIO=phone-screens: the shared screens on the phone. Every step records a
+# clause and goes on: ok, failed, or "not there" when the UI the step needs is not
+# in this APK (a baseline build of develop lacks the tile, the row, the back handling).
+UI_XML="$EVIDENCE/ui-current.xml"
+CLAUSES="$EVIDENCE/clauses.txt"
+SCREEN_H=2400
+
+clause() { # name, result
+  echo "$1: $2" >>"$CLAUSES"
+  echo "[clause] $1: $2"
+}
+
+# Dump the screen's nodes to $UI_XML, one node per line (retried: uiautomator
+# sometimes cannot get an idle state while the page animates).
+ui_dump() {
+  local try
+  for try in 1 2 3; do
+    if adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr -d '\r' >"$UI_XML.raw" && grep -q '<hierarchy' "$UI_XML.raw"; then
+      sed 's/<node /\n&/g' "$UI_XML.raw" >"$UI_XML"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+# The nodes whose text or content-desc is <text>; a trailing * means "starts with".
+node_lines() {
+  local text="$1" suffix='' escaped
+  text="${text//&/&amp;}"
+  if [[ "$text" == *'*' ]]; then
+    text="${text%\*}"
+    suffix='[^"]*'
+  fi
+  escaped="$(printf '%s' "$text" | sed 's#[][\.*^$/(){}+?|]#\\&#g')"
+  grep -E " (text|content-desc)=\"$escaped$suffix\" " "$UI_XML" || true
+}
+
+line_bounds() { # a node line -> "left top right bottom"
+  sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' <<<"$1"
+}
+
+# The centre ("x y") of the last node that matches <text> and the pick:
+# bar (in the bottom 15% of the screen), notbar (above it) or any. Empty when none.
+node_centre() { # text, pick
+  local pick="${2:-any}" line b left top right bottom found=''
+  while IFS= read -r line; do
+    b="$(line_bounds "$line")"
+    [ -n "$b" ] || continue
+    read -r left top right bottom <<<"$b"
+    if [ "$left" -eq "$right" ] || [ "$top" -eq "$bottom" ]; then continue; fi
+    case "$pick" in
+      bar) if [ $(((top + bottom) / 2)) -lt $((SCREEN_H * 85 / 100)) ]; then continue; fi ;;
+      notbar) if [ $(((top + bottom) / 2)) -ge $((SCREEN_H * 85 / 100)) ]; then continue; fi ;;
+    esac
+    found="$(((left + right) / 2)) $(((top + bottom) / 2))"
+  done < <(node_lines "$1")
+  printf '%s' "$found"
+}
+
+has_text() { # text [bar|notbar|any]: one look at the screen
+  ui_dump || return 1
+  [ -n "$(node_centre "$1" "${2:-any}")" ]
+}
+
+# Tap the centre of the node whose text or content-desc is <text> (waits up to
+# TAP_WAIT seconds, default 6, for it). Fails with a message when it is absent.
+# The default pick is notbar: the bar's own labels need the pick "bar".
+tap_text() { # text [bar|notbar|any]
+  local text="$1" pick="${2:-notbar}" point x y i
+  for i in $(seq "${TAP_WAIT:-20}"); do
+    if ui_dump; then
+      point="$(node_centre "$text" "$pick")"
+      if [ -n "$point" ]; then
+        read -r x y <<<"$point"
+        echo "tap '$text' at $x,$y"
+        tap "$x" "$y"
+        return 0
+      fi
+    fi
+    sleep 1
+  done
+  echo "tap_text: '$text' ($pick) is not on the screen (see $EVIDENCE/ui-missing.xml)" >&2
+  cp "$UI_XML" "$EVIDENCE/ui-missing.xml" 2>/dev/null || true
+  return 1
+}
+
+# present_clause <name> <text> <pick> <result when it is absent>
+present_clause() {
+  # A look at the screen can fail while it animates: look again for a few seconds.
+  if has_text "$2" "$3" || wait_for 8 "$2 on the screen" "has_text '$2' '$3'"; then clause "$1" ok; else clause "$1" "$4"; fi
+}
+# Press a tile of the All sheet; a lost tap leaves the sheet open, so press again.
+tap_tile() { # text
+  local try
+  for try in 1 2 3; do
+    tap_text "$1" any || return 1
+    wait_for 12 "the All sheet to close" '! has_text "All areas" any' && return 0
+  done
+  return 1
+}
+# absent_clause <name> <text> <pick> <result when it is there>
+absent_clause() {
+  if has_text "$2" "$3"; then clause "$1" "$4"; else clause "$1" ok; fi
+}
+
+top_activity() {
+  local top
+  top="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -n 1 || true)"
+  echo "$top" >>"$EVIDENCE/top-activity.txt"
+  printf '%s' "$top"
+}
+front_has() { [[ "$(top_activity)" == *"$1"* ]]; }
+ensure_app() {
+  if ! front_has app.heem.client; then
+    adb shell am start -n app.heem.client/.MainActivity
+    sleep 8
+  fi
+  # Settings has no bar: leave it with back (Settings asks about unsaved changes).
+  if has_text "Settings groups" any; then
+    adb shell input keyevent 4
+    sleep 3
+  fi
+}
+# The single text field of the Chat screen: "left top right bottom", or empty.
+edit_bounds() {
+  local line
+  ui_dump || return 0
+  line="$(grep 'class="android.widget.EditText"' "$UI_XML" | tail -n 1 || true)"
+  [ -n "$line" ] && line_bounds "$line"
+  return 0
+}
+scroll_top() {
+  local i
+  for i in 1 2 3 4 5; do
+    adb shell input swipe 540 $((SCREEN_H * 30 / 100)) 540 $((SCREEN_H * 75 / 100)) 250
+  done
+  sleep 1
+}
+# 0 when <text> is found above the bar, scrolling the page down up to 5 times.
+text_scrolling() {
+  local i
+  for i in 1 2 3 4 5; do
+    if has_text "$1" "${2:-notbar}"; then return 0; fi
+    adb shell input swipe 540 $((SCREEN_H * 70 / 100)) 540 $((SCREEN_H * 30 / 100)) 300
+    sleep 1
+  done
+  has_text "$1" "${2:-notbar}"
+}
+# Tap All and wait until the sheet has settled (it animates in, slowly on a busy host).
+open_all_sheet() {
+  # A sheet left open by an earlier step would be closed by the tap: close it first.
+  if has_text "All areas" any; then
+    adb shell input keyevent 4
+    sleep 2
+  fi
+  tap_text All bar || return 1
+  wait_for 40 "the All sheet" 'has_text Lists any' || true
+  sleep 2
+}
+
+phone_screens() {
+  : >"$CLAUSES"
+  SCREEN_H="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+$' | tail -n 1 | cut -dx -f2)"
+  echo "screen height: $SCREEN_H" | tee "$EVIDENCE/screen-size.txt"
+  adb shell input keyevent KEYCODE_WAKEUP
+
+  say "01-opening: a new person's phone opens on its opening screen, with the bar"
+  ensure_app
+  sleep 3
+  shot 01-opening
+  ui_dump && cp "$UI_XML" "$EVIDENCE/ui-01-opening.xml"
+  for label in Overview Timeline Chat All; do
+    present_clause "01 bar label $label" "$label" bar failed
+  done
+  if has_text Assistant bar || has_text Heem bar; then clause "01 bar label Assistant (or its name)" ok; else clause "01 bar label Assistant (or its name)" failed; fi
+
+  say "02-notification: a second device makes the assistant notify the admin's person"
+  bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" notify "send me a notification" | tee "$EVIDENCE/second-device-notify.txt" || true
+  wait_for 60 "the notification row" '[ "$(db "select count(*) from notifications")" -ge 1 ]' || true
+  sleep 4
+  shot 02-notification
+  db -header -column "select * from notifications" | tee "$EVIDENCE/db-notifications.txt"
+  adb shell dumpsys notification --noredact | awk '/NotificationRecord\(/{keep = ($0 ~ /pkg=app\.heem\.client/)} keep' >"$EVIDENCE/dumpsys-notification.txt" || true
+  clause "02 notification row in the server" "$([ "$(db "select count(*) from notifications where title='Heem phone proof'")" -ge 1 ] && echo ok || echo failed)"
+  clause "02 system notification of the app" "$(grep -qF 'Heem phone proof' "$EVIDENCE/dumpsys-notification.txt" && echo ok || echo failed)"
+  present_clause "02 notification row on Overview" "Heem phone proof*" notbar failed
+
+  say "03-timeline-timer: a timer from the second device shows on Timeline"
+  bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" timer "Proof timer" 3600000 | tee "$EVIDENCE/second-device-timer.txt" || true
+  if tap_text Timeline bar; then
+    sleep 4
+    shot 03-timeline-timer
+    present_clause "03 Timeline lists the timer" "Proof timer*" notbar failed
+  else
+    shot 03-timeline-timer
+    clause "03 Timeline lists the timer" failed
+  fi
+
+  say "04-timers: All -> Timers"
+  if open_all_sheet && tap_tile Timers; then
+    sleep 3
+    wait_for 20 "the timer in the Timers area" 'has_text "Proof timer*" notbar' || true
+    shot 04-timers
+    present_clause "04 Timers area lists the timer" "Proof timer*" notbar failed
+  else
+    shot 04-timers
+    clause "04 Timers area lists the timer" failed
+  fi
+
+  say "05-assistant: the Assistant area"
+  if tap_text Assistant bar || tap_text Heem bar; then
+    sleep 6
+    shot 05-assistant
+    clause "05 Assistant area" "opened; the shot shows if the figure is drawn (or the fallback)"
+  else
+    shot 05-assistant
+    clause "05 Assistant area" failed
+  fi
+
+  say "06-chat-keyboard: Chat, the field focused, the keyboard up"
+  if tap_text Chat bar; then
+    sleep 3
+    local bounds left top right bottom
+    bounds="$(edit_bounds)"
+    if [ -n "$bounds" ]; then
+      read -r left top right bottom <<<"$bounds"
+      tap $(((left + right) / 2)) $(((top + bottom) / 2))
+      sleep 2
+      type_text "hello%sphone"
+      sleep 2
+      shot 06-chat-keyboard
+      adb shell dumpsys input_method | grep -E 'mInputShown' >"$EVIDENCE/ime-state.txt" || true
+      clause "06 keyboard is up" "$(grep -q 'mInputShown=true' "$EVIDENCE/ime-state.txt" && echo ok || echo failed)"
+      bounds="$(edit_bounds)"
+      echo "field bounds with the keyboard up: ${bounds:-none}" | tee "$EVIDENCE/chat-field-bounds.txt"
+      if [ -n "$bounds" ]; then
+        read -r left top right bottom <<<"$bounds"
+        # The keyboard covers about the lower 40%: the field must be above 65%.
+        clause "06 chat field is visible above the keyboard" "$([ "$bottom" -lt $((SCREEN_H * 65 / 100)) ] && echo ok || echo "failed (field bottom $bottom of $SCREEN_H)")"
+      else
+        clause "06 chat field is visible above the keyboard" failed
+      fi
+      adb shell input keyevent 4 # the first back only hides the keyboard
+      sleep 1
+    else
+      shot 06-chat-keyboard
+      clause "06 chat field found" failed
+    fi
+  else
+    shot 06-chat-keyboard
+    clause "06 Chat area" failed
+  fi
+
+  say "07-all-sheet: the All sheet"
+  ensure_app
+  if open_all_sheet; then
+    sleep 2
+    shot 07-all-sheet
+    for label in Lists Timers Clipboard Settings; do
+      present_clause "07 sheet has $label" "$label" any failed
+    done
+    present_clause "07 sheet has the Admin panel tile" "Admin panel" any "not there"
+  else
+    shot 07-all-sheet
+    clause "07 All sheet opens" failed
+  fi
+
+  say "08-back: the sheet, then the opening screen, then the app"
+  ensure_app
+  if open_all_sheet; then
+    sleep 2
+    adb shell input keyevent 4
+    sleep 2
+    shot 08a-back-sheet
+    if front_has app.heem.client && ! has_text Clipboard any; then clause "08 back closes the All sheet" ok; else clause "08 back closes the All sheet" "not there"; fi
+  else
+    clause "08 back closes the All sheet" failed
+  fi
+  ensure_app
+  if tap_text Chat bar; then
+    sleep 3
+    adb shell input keyevent 4
+    sleep 2
+    shot 08b-back-to-opening
+    if front_has app.heem.client && [ -z "$(edit_bounds)" ]; then clause "08 back from Chat goes to the opening screen" ok; else clause "08 back from Chat goes to the opening screen" "not there"; fi
+  else
+    clause "08 back from Chat goes to the opening screen" failed
+  fi
+  ensure_app
+  shot 08c-at-opening
+  adb shell input keyevent 4
+  sleep 3
+  shot 08c-back-leaves
+  if front_has app.heem.client; then clause "08 back at the opening screen leaves the app" "not there"; else clause "08 back at the opening screen leaves the app" ok; fi
+  ensure_app
+
+  say "09-settings: no Listening group, an Opens on row"
+  if open_all_sheet && tap_tile Settings; then
+    wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
+    sleep 2
+    shot 09-settings
+    ui_dump && cp "$UI_XML" "$EVIDENCE/ui-09-settings.xml"
+    scroll_top
+    if text_scrolling "Opens on" any; then shot 09b-settings-opens-on; clause "09 Settings has the Opens on row" ok; else clause "09 Settings has the Opens on row" "not there"; fi
+    scroll_top
+    if text_scrolling Listening any; then clause "09 Settings has no Listening group" "not there"; else clause "09 Settings has no Listening group" ok; fi
+    scroll_top
+    if text_scrolling Voice any; then echo "info: a Voice group is shown" | tee -a "$EVIDENCE/settings-info.txt"; else echo "info: no Voice group is shown" | tee -a "$EVIDENCE/settings-info.txt"; fi
+    scroll_top
+  else
+    shot 09-settings
+    clause "09 Settings opens" failed
+  fi
+
+  say "10-opens-on: choose Timeline, restart, the app opens on Timeline"
+  ensure_app
+  if open_all_sheet && tap_tile Settings && wait_for 60 "Settings to load" 'has_text "Settings groups" any' && scroll_top && text_scrolling "Opens on" any; then
+    # No tap on "Opens on" itself: the last node of that name is the choice
+    # control, and its centre is the Assistant choice. That change brought up the
+    # Save bar over the Timeline choice, so the tap on Timeline was lost.
+    sleep 2
+    shot 10a-opens-on-choices
+    if tap_text Timeline any; then
+      sleep 1
+      TAP_WAIT=8 tap_text "Save*" any || echo "no Save button: the choice may save by itself"
+      sleep 3
+      shot 10b-opens-on-saved
+      wait_for 20 "opening_screen saved" "[ \"\$(db \"select opening_screen from device_settings where device_id='$phone_id'\")\" = timeline ]" || true
+      db -header -column "select device_id, opening_screen from device_settings" | tee "$EVIDENCE/db-opening-screen.txt"
+      clause "10 opening_screen of the phone is timeline in the server" "$([ "$(db "select opening_screen from device_settings where device_id='$phone_id'")" = timeline ] && echo ok || echo failed)"
+      adb shell am force-stop app.heem.client
+      adb shell am start -n app.heem.client/.MainActivity
+      sleep 12
+      shot 10c-after-restart
+      # Timeline lists the timer; Overview shows the notification row instead.
+      # A look can fail while the screen settles: look again for a while.
+      local opened_on=failed
+      if wait_for 20 "Timeline after the restart" 'has_text "Proof timer*" notbar && ! has_text "Heem phone proof*" notbar'; then opened_on=ok; fi
+      cp "$UI_XML" "$EVIDENCE/ui-10c-after-restart.xml" 2>/dev/null || true
+      clause "10 the app opens on Timeline after a restart" "$opened_on"
+    else
+      clause "10 Timeline is a choice of Opens on" "not there"
+    fi
+  else
+    shot 10a-opens-on-choices
+    clause "10 Opens on row" "not there"
+  fi
+
+  say "11-quick-link: All -> Admin panel opens the admin panel signed in, in Chrome"
+  ensure_app
+  local devices_before chrome_seen=no label point x y
+  devices_before="$(db "select count(*) from devices")"
+  local try
+  if open_all_sheet && tap_text "Admin panel" any; then
+    # On a busy host the server can miss the app's 10 s limit: the tile shows the
+    # error and a second press tries again (the first error is kept as a shot).
+    for try in 1 2 3; do
+      wait_for 45 "Chrome in the foreground" 'front_has com.android.chrome' && break
+      shot "11-quick-link-try-$try"
+      tap_text "Admin panel" any || break
+    done
+    if front_has com.android.chrome; then
+      chrome_seen=yes
+      # First-run screens of Chrome and the server's certificate warning (the
+      # browser trusts the server's certificate once: decision 736).
+      for _ in $(seq 14); do
+        sleep 2
+        if ui_dump; then
+          for label in "Accept & continue" "Use without an account" "No thanks" "No, thanks" "Got it" "Advanced" "Proceed to*"; do
+            point="$(node_centre "$label" any)"
+            if [ -n "$point" ]; then
+              read -r x y <<<"$point"
+              echo "chrome: tap '$label' at $x,$y"
+              tap "$x" "$y"
+              sleep 3
+              break
+            fi
+          done
+        fi
+        if [ "$(db "select count(*) from admin_links")" = 0 ] && [ "$(db "select count(*) from devices")" -gt "$devices_before" ]; then break; fi
+      done
+      sleep 8
+      shot 11-quick-link
+      db -header -column "select device_id, device_name from devices" | tee "$EVIDENCE/db-devices-after-link.txt"
+      db -header -column "select admin_link_id, person_id, valid_until from admin_links" | tee "$EVIDENCE/db-admin-links.txt"
+      clause "11 Chrome opened" ok
+      clause "11 the one-time link is gone after it is used" "$([ "$(db "select count(*) from admin_links")" = 0 ] && echo ok || echo failed)"
+      clause "11 a new device row for the browser" "$([ "$(db "select count(*) from devices")" -gt "$devices_before" ] && echo ok || echo failed)"
+    else
+      shot 11-quick-link
+      clause "11 Chrome opened" failed
+    fi
+  else
+    shot 11-quick-link
+    clause "11 Admin panel tile" "not there"
+  fi
+  echo "chrome seen: $chrome_seen" >>"$EVIDENCE/top-activity.txt"
+  adb shell input keyevent KEYCODE_HOME
+
+  say "12-no-fakes: the release frontend holds no fakes"
+  if [ -d "$REPO/apps/client/dist" ]; then
+    # The dist is the checkout's; with a baseline APK it is not the baseline's.
+    if "$REPO/scripts/check-release-fakes.sh" "$REPO/apps/client/dist" >"$EVIDENCE/check-release-fakes.txt" 2>&1; then clause "12 no fakes in apps/client/dist" ok; else clause "12 no fakes in apps/client/dist" failed; fi
+  else
+    clause "12 no fakes in apps/client/dist" "not there (no dist)"
+  fi
+
+  adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
+  strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
+}
+
+if [ "$SCENARIO" = phone-screens ]; then
+  phone_screens
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then
+    echo "the phone proof has failed clauses" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 BASELINE=0
 # A request_heard of this attempt, after a wake_word_heard of this attempt:
 # both newer than the highest decision the phone had before the clip.
