@@ -11,6 +11,7 @@ use heem_protocol::signin::{Granted, RefusedReason};
 use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::device_control::DeviceCommandWaiters;
 use crate::conversation::ReplySink;
 use crate::voice::VoiceSink;
 
@@ -64,6 +65,8 @@ struct Entry {
 pub struct Registry {
     next: AtomicU64,
     entries: Mutex<HashMap<ConnectionId, Entry>>,
+    /// The device commands that wait for the device's outcome.
+    pub device_commands: DeviceCommandWaiters,
 }
 
 impl Registry {
