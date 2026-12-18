@@ -15,7 +15,6 @@ mod device_copy;
 mod device_list_writes;
 mod device_lists;
 mod device_timer_writes;
-mod device_wallpaper;
 #[cfg(desktop)]
 mod discovery;
 #[cfg(debug_assertions)]
@@ -239,10 +238,6 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     copy.lists_notice().set({
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
-    });
-    copy.wallpaper_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceWallpaperChanged {})
     });
     // An item another device sent here: the clipboard view shows a short notice.
     copy.clipboard_notice().set({
