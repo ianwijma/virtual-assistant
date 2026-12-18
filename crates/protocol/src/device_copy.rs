@@ -845,6 +845,57 @@ impl Message for DeviceWallpaperPictureBytes {
     const TYPE: &'static str = "device_copy.wallpaper_picture";
 }
 
+// ---------------------------------------------------------------------------
+// Room light.
+// ---------------------------------------------------------------------------
+
+/// Page to core: keep one reading of the room light. The device keeps the
+/// lowest and highest reading of each hour for seven days, and answers with
+/// them as `device_copy.room_light_readings`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRoomLightReadingSave {
+    /// The light now, in lux.
+    pub lux: f64,
+}
+
+impl Message for DeviceRoomLightReadingSave {
+    const TYPE: &'static str = "device_copy.room_light_reading_save";
+}
+
+/// Page to core: read the hourly room light readings the device kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceRoomLightReadingsRead {}
+
+impl Message for DeviceRoomLightReadingsRead {
+    const TYPE: &'static str = "device_copy.room_light_readings_read";
+}
+
+/// The lowest and highest room light of one hour.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRoomLightHourlyReading {
+    /// The start of the hour, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub reading_hour_start_ms: i64,
+    /// The lowest reading of the hour, in lux.
+    pub lowest_lux: f64,
+    /// The highest reading of the hour, in lux.
+    pub highest_lux: f64,
+}
+
+/// Core to page: the hourly room light readings of the last seven days,
+/// oldest first. Answers `device_copy.room_light_reading_save` and
+/// `device_copy.room_light_readings_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRoomLightReadings {
+    /// One entry per hour with a reading.
+    pub readings: Vec<DeviceRoomLightHourlyReading>,
+}
+
+impl Message for DeviceRoomLightReadings {
+    const TYPE: &'static str = "device_copy.room_light_readings";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1093,6 +1144,19 @@ mod tests {
             picture_id: PictureId("pic1".into()),
             media_type: Some("image/jpeg".into()),
             picture_base64: Some("AAEC".into()),
+        });
+    }
+
+    #[test]
+    fn room_light_messages_round_trip() {
+        round_trip(DeviceRoomLightReadingSave { lux: 120.5 });
+        round_trip(DeviceRoomLightReadingsRead {});
+        round_trip(DeviceRoomLightReadings {
+            readings: vec![DeviceRoomLightHourlyReading {
+                reading_hour_start_ms: 1_700_000_000_000,
+                lowest_lux: 3.0,
+                highest_lux: 80.0,
+            }],
         });
     }
 
