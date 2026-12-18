@@ -71,6 +71,11 @@ pub fn install_extension() -> Result<ExtensionInstall, String> {
     let folder = extensions_folder()?.join(EXTENSION_UUID);
     unpack_build(build, &folder)?;
     let enabled = enable_extension();
+    if !enabled {
+        // A copy that could not be enabled is not a finished install: remove
+        // it so the next start tries again.
+        let _ = std::fs::remove_dir_all(&folder);
+    }
     Ok(ExtensionInstall {
         build,
         folder,
@@ -109,10 +114,11 @@ fn install_if_outdated() -> String {
     };
     let build = ExtensionBuild::for_shell_version(major);
     let embedded = embedded_version(build);
-    let installed = extensions_folder()
+    let installed_folder = extensions_folder()
         .ok()
-        .and_then(|folder| installed_version(&folder.join(EXTENSION_UUID)));
-    if !needs_install(installed, embedded) {
+        .map(|folder| folder.join(EXTENSION_UUID));
+    let installed = installed_folder.as_deref().and_then(installed_metadata);
+    if !needs_install(installed, build, embedded) {
         return format!("GNOME extension: version {embedded} is already installed");
     }
     match install_extension() {
@@ -121,17 +127,33 @@ fn install_if_outdated() -> String {
             install.folder.display()
         ),
         Ok(install) => format!(
-            "GNOME extension: installed version {embedded} but could not enable it ({})",
+            "GNOME extension: could not enable it, removed the copy to try again at the next start ({})",
             install.folder.display()
         ),
         Err(error) => format!("GNOME extension: install failed: {error}"),
     }
 }
 
+/// What `metadata.json` of an installed extension says about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct InstalledExtension {
+    version: u32,
+    /// The `heem-build` field: the folder name of the build that was unpacked.
+    build_folder: Option<String>,
+}
+
 /// Whether the installed extension (None when missing or unreadable) is
-/// older than the embedded one.
-fn needs_install(installed: Option<u32>, embedded: u32) -> bool {
-    installed.is_none_or(|installed| installed < embedded)
+/// older than the embedded one, or is the other build than the one that fits
+/// the running shell (after a GNOME upgrade across 45).
+fn needs_install(
+    installed: Option<InstalledExtension>,
+    build: ExtensionBuild,
+    embedded: u32,
+) -> bool {
+    installed.is_none_or(|installed| {
+        installed.version < embedded
+            || installed.build_folder.as_deref() != Some(build.folder_name())
+    })
 }
 
 /// The `version` of the build inside this client; 0 when it has none.
@@ -139,18 +161,24 @@ fn embedded_version(build: ExtensionBuild) -> u32 {
     EXTENSION_FILES
         .get_file(format!("{}/metadata.json", build.folder_name()))
         .and_then(|file| file.contents_utf8())
-        .and_then(parse_metadata_version)
-        .unwrap_or(0)
+        .and_then(parse_installed_metadata)
+        .map_or(0, |metadata| metadata.version)
 }
 
-/// The `version` in the `metadata.json` of an installed extension folder.
-fn installed_version(folder: &Path) -> Option<u32> {
-    parse_metadata_version(&std::fs::read_to_string(folder.join("metadata.json")).ok()?)
+/// The `metadata.json` of an installed extension folder.
+fn installed_metadata(folder: &Path) -> Option<InstalledExtension> {
+    parse_installed_metadata(&std::fs::read_to_string(folder.join("metadata.json")).ok()?)
 }
 
-fn parse_metadata_version(metadata: &str) -> Option<u32> {
+fn parse_installed_metadata(metadata: &str) -> Option<InstalledExtension> {
     let value: serde_json::Value = serde_json::from_str(metadata).ok()?;
-    u32::try_from(value.get("version")?.as_u64()?).ok()
+    Some(InstalledExtension {
+        version: u32::try_from(value.get("version")?.as_u64()?).ok()?,
+        build_folder: value
+            .get("heem-build")
+            .and_then(|build| build.as_str())
+            .map(str::to_string),
+    })
 }
 
 /// The major version of the installed GNOME Shell, from `gnome-shell --version`.
@@ -265,13 +293,33 @@ mod tests {
     }
 
     #[test]
-    fn only_a_missing_or_older_extension_is_installed() {
-        assert!(needs_install(None, 1));
-        assert!(needs_install(Some(1), 2));
-        assert!(!needs_install(Some(2), 2));
-        assert!(!needs_install(Some(3), 2));
-        assert_eq!(parse_metadata_version(r#"{"version": 4}"#), Some(4));
-        assert_eq!(parse_metadata_version(r#"{"name": "x"}"#), None);
+    fn only_a_missing_older_or_wrong_build_extension_is_installed() {
+        let installed = |version, build: &str| {
+            Some(InstalledExtension {
+                version,
+                build_folder: Some(build.to_string()),
+            })
+        };
+        let esm = ExtensionBuild::Esm;
+        assert!(needs_install(None, esm, 1));
+        assert!(needs_install(installed(1, "esm"), esm, 2));
+        assert!(!needs_install(installed(2, "esm"), esm, 2));
+        assert!(!needs_install(installed(3, "esm"), esm, 2));
+        // Upgraded across GNOME 45: same version, other build.
+        assert!(needs_install(installed(2, "legacy"), esm, 2));
+        assert!(needs_install(
+            Some(InstalledExtension {
+                version: 2,
+                build_folder: None
+            }),
+            esm,
+            2
+        ));
+        assert_eq!(
+            parse_installed_metadata(r#"{"version": 4, "heem-build": "esm"}"#),
+            installed(4, "esm")
+        );
+        assert_eq!(parse_installed_metadata(r#"{"name": "x"}"#), None);
         assert!(embedded_version(ExtensionBuild::Esm) >= 1);
         assert!(embedded_version(ExtensionBuild::Legacy) >= 1);
     }

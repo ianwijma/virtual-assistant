@@ -58,6 +58,8 @@ function ownerOf(name) {
 
 export default class HeemExtension extends Extension {
   enable() {
+    // A quick disable then enable: the helper restart of that disable is off.
+    this._cancelHelperRestart();
     this._exported = Gio.DBusExportedObject.wrapJSObject(INTERFACE_XML, {
       // The version of this interface. It grows when a method is added.
       Version: 1,
@@ -126,6 +128,11 @@ export default class HeemExtension extends Extension {
     this._watchId = 0;
   }
 
+  _cancelHelperRestart() {
+    if (this._restartWatchId) Gio.bus_unwatch_name(this._restartWatchId);
+    this._restartWatchId = 0;
+  }
+
   // Both ways ask for the name with "replace", so they also work when the app
   // holds it with AllowReplacement.
   _takeNotificationsBack() {
@@ -140,8 +147,7 @@ export default class HeemExtension extends Extension {
         Gio.BusNameWatcherFlags.NONE,
         null,
         () => {
-          Gio.bus_unwatch_name(this._restartWatchId);
-          this._restartWatchId = 0;
+          this._cancelHelperRestart();
           callBus(
             "StartServiceByName",
             "(su)",

@@ -95,4 +95,16 @@ sleep 4
 echo "(d) quick disable: owner is now = $(owner org.freedesktop.Notifications)"
 has_owner org.freedesktop.Notifications || fail "no owner after a quick disable"
 
+# (e) Disable and enable at once: the helper restart of the disable must not run
+# while the extension is enabled again.
+gnome-extensions enable "$UUID"
+wait_for "the extension to own app.heem.Shell" has_owner app.heem.Shell
+wait_for "org.freedesktop.Notifications to be released" no_owner org.freedesktop.Notifications
+gnome-extensions disable "$UUID"
+gnome-extensions enable "$UUID"
+sleep 4
+echo "(e) disable then enable at once: owner is now = '$(owner org.freedesktop.Notifications)'"
+has_owner app.heem.Shell || fail "extension not enabled after disable then enable"
+has_owner org.freedesktop.Notifications && fail "helper owns the name while the extension is enabled"
+
 echo "PASS"
