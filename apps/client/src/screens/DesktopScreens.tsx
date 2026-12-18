@@ -73,6 +73,8 @@ export type DesktopScreensProps = {
    * the assistant opens on the stage with the transcript column, Mute and End.
    */
   conversationOpen?: boolean;
+  /** The assistant to show and call, when it is not the first assigned one. */
+  assistant?: { assistantId: string; name: string };
 };
 
 const accents = [
@@ -107,6 +109,7 @@ export function DesktopScreens({
   wakeHintShown,
   householdDevice = false,
   conversationOpen = false,
+  assistant,
 }: DesktopScreensProps) {
   const [openKey, setOpenKey] = useState(startArea);
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
@@ -156,8 +159,8 @@ export function DesktopScreens({
   const widthClass = useWidthClass();
 
   const session = useSession(bridge);
-  const assistantId = session.assistantId ?? "";
-  const assistantName = session.assistantName ?? "Assistant";
+  const assistantId = assistant?.assistantId ?? session.assistantId ?? "";
+  const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
   const notifications = useNotifications(bridge);
   const copyCode = useCopyCode(bridge, session.signedIn);
   const conversation = useConversation(bridge, assistantId);

@@ -131,6 +131,16 @@ export function TabletRoot({
   useEffect(() => {
     if (!screenShown) setSettingsOpen(false);
   }, [screenShown]);
+  // The figure on the idle screen: the one picked by a touch on the dots, and
+  // kept as the last used until another is picked. The figure does not change
+  // by itself: no setting for that exists on the client yet.
+  const assistants = session.assistants ?? [];
+  const [pickedAssistantId, setPickedAssistantId] = useState<string>();
+  const activeIndex = Math.max(
+    0,
+    assistants.findIndex((entry) => entry.assistantId === pickedAssistantId),
+  );
+  const activeAssistant = assistants[activeIndex];
   const screen = !screenShown ? (
     <IdleScreen
       wallpaperUrl={wallpaper.url}
@@ -139,8 +149,15 @@ export function TabletRoot({
       figure={
         <AssistantFigure
           bridge={bridge}
-          assistantId={session.assistantId ?? ""}
+          assistantId={
+            activeAssistant?.assistantId ?? session.assistantId ?? ""
+          }
         />
+      }
+      assistants={assistants.map((entry) => ({ name: entry.name }))}
+      activeAssistant={activeIndex}
+      onSelectAssistant={(index) =>
+        setPickedAssistantId(assistants[index]?.assistantId)
       }
       darkness={night.darkness}
       nightScreen={night.nightScreen}
@@ -154,6 +171,7 @@ export function TabletRoot({
         wakeHintShown={false}
         householdDevice
         conversationOpen={conversationOpen}
+        assistant={activeAssistant}
         onOpenSettings={() => setSettingsOpen(true)}
         startArea={conversationOpen ? "assistant" : "overview"}
         speakerChip={
