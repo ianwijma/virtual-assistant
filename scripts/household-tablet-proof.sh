@@ -404,6 +404,7 @@ sleep 8
 say "4 wake word: the recorded clip, played into the microphone"
 wake_attempt() { # n
   local n="$1"
+  turn_progressed=""
   BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
   rm -f "$PLAY_CLIP"
   bun scripts/emulator-inject-audio.ts "$WAKE_CLIP" "$GRPC_PORT" "$PLAY_CLIP" >"$LOG/microphone-$n.log" 2>&1 &
@@ -423,12 +424,20 @@ wake_attempt() { # n
         [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='speaker_recognised'")" -ge 1 ] && break
         sleep 1
       done
+      # The turn must progress: the request is heard, not only the wake word.
+      for _ in $(seq 30); do
+        if [ "$(db "select count(*) from summoning_decisions where device_id='$tablet_id' and decision_id>$BASELINE and reason_code='request_heard'")" -ge 1 ]; then
+          turn_progressed=1
+          break
+        fi
+        sleep 1
+      done
       break # the stage is up: the chip steps follow at once, while the conversation is open
     fi
   done
   kill -TERM "$injector" 2>/dev/null || true
   wait "$injector" 2>/dev/null || true
-  [ -n "${first_hit:-}" ]
+  [ -n "$turn_progressed" ]
 }
 first_hit=""
 for n in 1 2 3 4 5 6; do
@@ -439,7 +448,7 @@ for n in 1 2 3 4 5 6; do
 done
 db -header -column "select decision_id, from_state, to_state, reason_code, reason_text from summoning_decisions where device_id='$tablet_id' order by decision_id" | tee "$EVIDENCE/summoning_decisions.txt"
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log"
-if [ -n "$first_hit" ]; then
+if [ -n "$first_hit" ] && [ -n "$turn_progressed" ]; then
   clause "4 wake word starts a turn" held "summoning_decisions.txt server.log $first_hit"
 else
   clause "4 wake word starts a turn" "not held" "summoning_decisions.txt microphone logs"
@@ -502,3 +511,8 @@ adb logcat -d >"$EVIDENCE/logcat-full.txt" || true
 strip_ansi "$LOG/server.log" >"$EVIDENCE/server.log" || true
 say "done: evidence in $EVIDENCE"
 cat "$CLAUSES"
+# A clause that is not held fails the proof; the screenshots stay for the eye.
+if grep -q ' | not held | ' "$CLAUSES"; then
+  echo "the proof failed: a clause is not held" >&2
+  exit 1
+fi
