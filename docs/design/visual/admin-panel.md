@@ -248,6 +248,9 @@ Status: agreed.
 - **A features page hides the frame's middle list column and uses one
   wide column,** because it brings its own inner list. Feedback moves
   from the frame's fixed list into the features entry.
+- **The vendors' AI tools have an own side-bar entry, "AI tools",** right
+  after "AI providers". Its page has one card per tool. The Claude Code
+  and Codex rows of the AI providers page link to it.
 - **Signing in to a vendor's subscription, Claude or Codex, warns** that
   shared household use can lead to the vendor closing the account.
 - **The Claude sign-in also states Anthropic's own rule:** its terms do
@@ -273,9 +276,4 @@ Status: agreed.
 
 ## Open questions
 
-- Where does the page for Claude Code and Codex sit in the admin panel,
-  and how is it laid out? Needs a preview first. Options: a) an own
-  side-bar entry "AI tools" right after "AI providers", one card per
-  tool; b) no side-bar entry, the page is reached from the Claude Code
-  and Codex rows of the AI providers page.
-  Suggested answer: a), plus a link from those rows.
+None at the moment.

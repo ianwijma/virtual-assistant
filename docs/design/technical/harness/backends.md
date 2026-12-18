@@ -32,6 +32,10 @@ What the interface offers:
 
 A backend answers with the events of [the core](core.md).
 
+All eight operations are in the interface. In the package "Claude Code
+and Codex", open, start a turn, interrupt, check and throw away (Codex)
+are real. Add to a turn, copy and answer refuse until a part needs them.
+
 Each backend also states what it can do, since they differ:
 
 | It states | Our loop | Claude Code | Codex |
@@ -151,6 +155,7 @@ OpenCode and Goose do, with a copy shipped in the server.
   Codex can also take tools directly, but marks that as experimental.
   `rmcp` is the MCP crate in the
   [starting list of crates](../repository.md#the-starting-list-of-crates).
+  The tool server is built in the package "Claude Code and Codex".
 - **ACP is not the interface.** It has no way to go back or throw away
   a turn, it cannot replace the prompt, and it reaches Claude Code and
   Codex only through adapters that others maintain, written for Node.
@@ -161,10 +166,11 @@ OpenCode and Goose do, with a copy shipped in the server.
 
 - **Claude Code: one running process for each conversation.** It is
   restarted only when its prompt, tools or model change. A process that
-  is not used is closed after some minutes.
+  is not used is closed after 10 minutes.
 - **Codex: one running process for all conversations.**
 - **The number of running processes follows the memory of the box.**
-  Each uses 200 to 360 MB.
+  Each uses 200 to 360 MB. The cap is the free memory divided by 360 MB,
+  and at least 1.
 - **A process that hangs or crashes** marks its turn as failed. The
   conversation goes on in a new process.
 - **The versions are fixed.** A version that was not tested is not
@@ -195,24 +201,6 @@ stable enough to follow.
 
 ## Open questions
 
-- Is our tool server (MCP, one key per conversation) built in the package
-  "Claude Code and Codex"? Options: a) yes, and "Done when" shows a tool
-  call; b) no, the package runs turns without our tools and the tool
-  server is a later package.
-  Suggested answer: a). An assistant without its tools is of little use.
-- Which operations of the conversation interface are implemented now?
-  Options: a) all eight are in the trait; open, start turn, interrupt,
-  check and throw away (Codex) are real, and add to turn, copy and answer
-  are refused until a part uses them; b) all eight are real for both
-  tools.
-  Suggested answer: a), as the first release aims at a working product
-  first.
-- How long before an idle vendor process is closed, and what caps the
-  number of processes ("after some minutes", "follows the memory of the
-  box")? Options: a) idle close after 10 minutes, and a cap of free memory
-  divided by 360 MB, at least 1; b) idle close after 30 minutes, and a
-  fixed cap of 4 Claude Code processes.
-  Suggested answer: a).
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
