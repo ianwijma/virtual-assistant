@@ -159,17 +159,23 @@ item. A new feature adds commands, and they can be bound at once.
   through EWMH. On Wayland and GNOME they come with the Linux glue
   package. The client announces the `window_control` capability only
   where it can do them, and the assistant is offered the window actions
-  only for such a device. An exact match of the application name or
-  window title wins. With several matches and no exact one nothing is
-  done, and the client tells the assistant the request is ambiguous, with
-  the matching window titles. With no match it says so. When both an
-  application name and a window title are given, an exact match needs
-  both to match exactly. When several windows match exactly, that also
-  counts as ambiguous: nothing is done and the client answers with their
-  titles. The client answers every device command with a reply message to
-  the server. When a command fails on the client, or the client cannot
-  try it, it sends no reply, and the assistant hears "no answer" after 5
-  seconds. The
+  only for such a device. When both an application name and a window
+  title are given, each is judged separately: a window must match both.
+  If exactly one of those windows matches the name or the title exactly,
+  it wins (for example, Firefox and "Inbox" pick "Firefox / Inbox - Mail"
+  over "Firefox Beta / Inbox - Work"). Otherwise, when several windows
+  match exactly, the action applies to the most recent one, the window
+  used last, which is read from the window stacking order
+  (`_NET_CLIENT_LIST_STACKING`): the highest of the exact matches. With
+  several matches and no exact one nothing is done, and the client tells
+  the assistant the request is ambiguous, with the matching window
+  titles. With no match it says so. The client answers every device
+  command with a reply message to the server. When it could not carry a
+  command out, because the desktop lost its connection to the display or
+  the window manager did not apply the action (for example maximize on a
+  fixed-size dialog), it replies `failed` at once. It checks the
+  resulting window state within about one second. When there is no reply
+  at all, the assistant hears "no answer" after 5 seconds. The
   desktop app also announces the `open_settings` capability, and the
   assistant is offered "open the settings" only for a device that has
   it. See
@@ -589,12 +595,7 @@ are not gates.
 
 ## Open questions
 
-To confirm (readings of decision 1784):
+To confirm:
 
-- Reading: when several windows match exactly, that also counts as
-  ambiguous: nothing is done and the device answers with their titles.
-- Reading: when a command fails on the device, or the device cannot try
-  it, it sends no reply, and the assistant hears "no answer" after 5
-  seconds.
-- Reading: when both an application name and a window title are given,
-  an exact match needs both to match exactly.
+- Reading: the window used last is read from the window stacking order
+  (`_NET_CLIENT_LIST_STACKING`): the highest of the exact matches.

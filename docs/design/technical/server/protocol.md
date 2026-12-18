@@ -346,6 +346,11 @@ own.
 The catalog version is one number. The server sends a device only
 components that its version knows.
 
+A device answers every device command with a reply message. When it
+could not carry a command out, it replies `failed` at once. With no reply
+at all, the assistant hears "no answer" after 5 seconds. See
+[Device control](../modules/README.md).
+
 ### The capability record on the wire
 
 - The record has one named yes-or-no field for each capability of the
