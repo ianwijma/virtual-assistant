@@ -1,3 +1,4 @@
+import type { Bridge, DeviceRoomLightReadings } from "@heem/bridge";
 import {
   type IdleDarkness,
   type RoomLightReading,
@@ -15,48 +16,21 @@ declare global {
 /** How often the light sensor is read. */
 export const roomLightPollMs = 30_000;
 
-const hourMs = 60 * 60 * 1000;
-const weekMs = 7 * 24 * hourMs;
-
-/** The lowest and highest light of one hour, each with when it was measured. */
-type HourOfLight = {
-  hour_starts_at_ms: number;
-  lowest: RoomLightReading;
-  highest: RoomLightReading;
-};
-
-/** Adds one measure to the hours kept; drops the hours older than a week (at most 169 stay). */
-export function addToHours(
-  hours: readonly HourOfLight[],
-  reading: RoomLightReading,
-): HourOfLight[] {
-  const hourStart = Math.floor(reading.measured_at_ms / hourMs) * hourMs;
-  const kept = hours.filter(
-    (hour) => hour.hour_starts_at_ms > reading.measured_at_ms - weekMs - hourMs,
-  );
-  const last = kept[kept.length - 1];
-  if (last === undefined || last.hour_starts_at_ms !== hourStart) {
-    return [
-      ...kept,
-      { hour_starts_at_ms: hourStart, lowest: reading, highest: reading },
-    ];
-  }
-  return [
-    ...kept.slice(0, -1),
-    {
-      ...last,
-      lowest: reading.lux < last.lowest.lux ? reading : last.lowest,
-      highest: reading.lux > last.highest.lux ? reading : last.highest,
-    },
-  ];
-}
-
-/** The readings the step is worked out from: each hour's lowest and highest, and the latest. */
+/**
+ * The readings the step is worked out from: the lowest and highest light of
+ * each stored hour (dated at the start of the hour), and the latest.
+ */
 export function readingsOf(
-  hours: readonly HourOfLight[],
+  stored: DeviceRoomLightReadings,
   latest: RoomLightReading,
 ): RoomLightReading[] {
-  return [...hours.flatMap((hour) => [hour.lowest, hour.highest]), latest];
+  return [
+    ...stored.readings.flatMap((hour) => [
+      { measured_at_ms: hour.reading_hour_start_ms, lux: hour.lowest_lux },
+      { measured_at_ms: hour.reading_hour_start_ms, lux: hour.highest_lux },
+    ]),
+    latest,
+  ];
 }
 
 /**
@@ -65,26 +39,45 @@ export function readingsOf(
  * browser), until a day of readings is kept, or when the light barely changes:
  * the caller then follows the hours.
  *
- * The hours are kept in memory, forgotten on restart; the table for it waits
- * for the owner (see architect QUESTION). A restart so starts the day of
- * readings again, and the hours are followed meanwhile.
+ * Each reading is saved in the device store (`device_copy.room_light_reading_save`),
+ * which keeps the lowest and highest of each hour for seven days and answers
+ * with them. The stored hours are read when the hook starts, so a restart
+ * keeps the days of readings.
  */
-export function useRoomLight(): IdleDarkness | undefined {
+export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
   const [step, setStep] = useState<IdleDarkness | undefined>();
   useEffect(() => {
-    let hours: HourOfLight[] = [];
+    let stopped = false;
+    let latest: RoomLightReading | undefined;
+    const work = (stored: DeviceRoomLightReadings) => {
+      if (stopped || latest === undefined) return;
+      setStep(roomLightStep(readingsOf(stored, latest), latest.measured_at_ms));
+    };
     const read = () => {
       const lux = window.HeemLight?.currentLux();
       if (lux === undefined || !Number.isFinite(lux)) return;
-      const reading = { measured_at_ms: Date.now(), lux };
-      hours = addToHours(hours, reading);
-      setStep(
-        roomLightStep(readingsOf(hours, reading), reading.measured_at_ms),
-      );
+      latest = { measured_at_ms: Date.now(), lux };
+      bridge
+        .request("device_copy.room_light_reading_save", { lux })
+        .then((answer) => work(answer.body as DeviceRoomLightReadings))
+        .catch((error) => console.warn("light: could not save", error));
     };
+    // The stored hours are read first, so the step is known before the first save answers.
+    bridge
+      .request("device_copy.room_light_readings_read", {})
+      .then((answer) => {
+        const lux = window.HeemLight?.currentLux();
+        if (lux === undefined || !Number.isFinite(lux)) return;
+        latest = { measured_at_ms: Date.now(), lux };
+        work(answer.body as DeviceRoomLightReadings);
+      })
+      .catch((error) => console.warn("light: could not read", error));
     read();
     const timer = window.setInterval(read, roomLightPollMs);
-    return () => window.clearInterval(timer);
-  }, []);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [bridge]);
   return step;
 }

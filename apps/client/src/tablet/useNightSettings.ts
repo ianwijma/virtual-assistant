@@ -69,7 +69,7 @@ export function useNightSettings(
   }, [bridge]);
   // Once a minute is enough: the hours are set to the minute.
   const minute = Math.floor(now.getTime() / 60_000);
-  const roomLightStep = useRoomLight();
+  const roomLightStep = useRoomLight(bridge);
   const darkness = darknessFor(
     settings.lightAndDark,
     new Date(minute * 60_000),
