@@ -176,3 +176,7 @@ never kept for the new provider.
   said nothing about signing out and removing.
   Reading: sign out and remove come later, in small pull requests of
   their own. (To confirm.)
+- Which address does the admin panel link to beside Codex's own warning
+  at its sign-in? The decision (decision 1806) says the quote is shown
+  with a link to OpenAI's documentation page, but no address is
+  recorded. Until it is, the link is left out.
