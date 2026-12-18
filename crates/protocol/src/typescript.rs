@@ -7,10 +7,10 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    admin, admin_logs, assistants, audio, call, character, clipboard, device_copy, devices, email,
-    enrolment, favourites, figure, figure_files, glance, health, ids, layouts, lists,
-    notifications, people, permission, pinned_areas, reference, rooms, session, setup, signin,
-    speaker, sync, timer_commands, timers, voice, wallpapers,
+    admin, admin_logs, assistants, audio, call, character, clipboard, device_control, device_copy,
+    devices, email, enrolment, favourites, figure, figure_files, glance, health, ids, layouts,
+    lists, notifications, people, permission, pinned_areas, reference, rooms, session, setup,
+    signin, speaker, sync, timer_commands, timers, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -193,6 +193,9 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationForwarded>();
     o.message::<notifications::NotificationActed>();
     o.message::<notifications::SourceActionRequested>();
+    // Device control.
+    o.plain::<device_control::DeviceCommandKind>();
+    o.message::<device_control::DeviceCommand>();
     // Layouts.
     o.plain::<layouts::ScreenLayoutVersion>();
     o.message::<layouts::LayoutsHeld>();

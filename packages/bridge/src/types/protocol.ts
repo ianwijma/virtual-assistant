@@ -1117,6 +1117,14 @@ source_key: string,
  */
 request: SourceRequest, };
 
+export type DeviceCommandKind = { "type": "open_settings" };
+
+export type DeviceCommand = { 
+/**
+ * What the device is asked to do.
+ */
+command: DeviceCommandKind, };
+
 export type ScreenLayoutVersion = { 
 /**
  * Our screen's name, for example `timers` or `lists`.
@@ -4529,6 +4537,7 @@ export type Messages = {
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
   "notifications.source_action": SourceActionRequested,
+  "device_control.command": DeviceCommand,
   "layouts.held": LayoutsHeld,
   "layouts.update": LayoutUpdate,
   "character.tag": TagEvent,
