@@ -244,4 +244,14 @@ reconnect, and the server does not ring it again. See
 
 ## Open questions
 
-None at the moment.
+1. May a person at the tablet set the hours of the night screen in the
+   tablet's own settings? The hours (`night_starts_at`, `night_ends_at`)
+   are stored with `night_screen`, a comfort key the tablet may save
+   itself ([settings](../server/settings.md)), and the package's Done
+   when speaks of "the hours set in its comfort settings", but the design
+   shows "Dark from" and "Light from" only on the admin panel's device
+   page. The tablet's settings show the night screen choice only for now.
+   Suggested answer: yes; the tablet's settings show "Dark from" and
+   "Light from" under the night screen when "Light and dark" is "By
+   time", as the admin panel does.
+   [household tablet]
