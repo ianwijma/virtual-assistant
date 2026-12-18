@@ -7,9 +7,10 @@
 // When it is disabled, GNOME Shell gets the name back.
 //
 // Who owns `org.freedesktop.Notifications` depends on the GNOME version:
-// - GNOME Shell itself, up to GNOME 48: the extension releases the name.
-// - A helper process, `org.gnome.Shell.Notifications`, from GNOME 49: the
-//   extension ends that process, and starts it again on disable.
+// - A helper process, `org.gnome.Shell.Notifications` (seen in GNOME 42 and
+//   later): the extension ends that process, and starts it again on disable.
+// - GNOME Shell itself, on a shell without the helper: the extension
+//   releases the name.
 
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
@@ -73,15 +74,21 @@ export default class HeemExtension extends Extension {
   }
 
   disable() {
-    this._takeNotificationsBack();
-    Gio.bus_unown_name(this._nameOwnerId);
-    this._nameOwnerId = null;
-    this._exported.unexport();
-    this._exported = null;
+    this._stopWatching();
+    try {
+      this._takeNotificationsBack();
+    } finally {
+      // Our own interface goes away even when the hand-back throws.
+      Gio.bus_unown_name(this._nameOwnerId);
+      this._nameOwnerId = null;
+      this._exported.unexport();
+      this._exported = null;
+    }
   }
 
+  // Makes room for the app. Remembers in `_handBack` what to do on disable.
   _releaseNotifications() {
-    this._helperEnded = false;
+    this._handBack = null;
     const owner = ownerOf(NOTIFICATIONS_NAME);
     if (owner === null) {
       // Nobody owns it yet: the owner may still be starting. Release it when it appears.
@@ -100,6 +107,7 @@ export default class HeemExtension extends Extension {
     if (owner === Gio.DBus.session.get_unique_name()) {
       // GNOME Shell owns the name on this same connection.
       callBus("ReleaseName", "(s)", [NOTIFICATIONS_NAME], "(u)");
+      this._handBack = "shell";
     } else if (owner === ownerOf(NOTIFICATIONS_HELPER_NAME)) {
       const processId = callBus(
         "GetConnectionUnixProcessID",
@@ -108,7 +116,7 @@ export default class HeemExtension extends Extension {
         "(u)",
       );
       GLib.spawn_command_line_async(`kill ${processId}`);
-      this._helperEnded = true;
+      this._handBack = "helper";
     }
     // Any other owner is another notification service: leave it alone.
   }
@@ -118,16 +126,18 @@ export default class HeemExtension extends Extension {
     this._watchId = 0;
   }
 
+  // Both ways ask for the name with "replace", so they also work when the app
+  // holds it with AllowReplacement.
   _takeNotificationsBack() {
-    this._stopWatching();
-    if (this._helperEnded) {
+    if (this._handBack === "helper") {
+      // The helper requests the name with "replace" when it starts.
       callBus(
         "StartServiceByName",
         "(su)",
         [NOTIFICATIONS_HELPER_NAME, 0],
         "(u)",
       );
-    } else {
+    } else if (this._handBack === "shell") {
       callBus(
         "RequestName",
         "(su)",
@@ -135,5 +145,6 @@ export default class HeemExtension extends Extension {
         "(u)",
       );
     }
+    this._handBack = null;
   }
 }

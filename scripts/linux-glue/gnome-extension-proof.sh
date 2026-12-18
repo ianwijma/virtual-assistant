@@ -34,6 +34,7 @@ LOG="$SANDBOX/gnome-shell.log"
 owner() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.GetNameOwner "$1" 2>/dev/null || true; }
 has_owner() { [[ -n "$(owner "$1")" ]]; }
+no_owner() { ! has_owner "$1"; }
 wait_for() { # description, command...
   local what="$1"; shift
   for _ in $(seq 1 100); do "$@" && return 0; sleep 0.3; done
@@ -64,6 +65,24 @@ has_owner org.freedesktop.Notifications && fail "Notifications still has an owne
 gnome-extensions disable "$UUID"
 wait_for "GNOME Shell to take the notifications name back" has_owner org.freedesktop.Notifications
 echo "(b) disabled: owner of org.freedesktop.Notifications = $(owner org.freedesktop.Notifications)"
+has_owner app.heem.Shell && fail "app.heem.Shell still has an owner after disabling"
+
+# (c) The Heem client owns the name with AllowReplacement while the extension is
+# enabled. Disabling the extension must take it back from that owner.
+gnome-extensions enable "$UUID"
+wait_for "the extension to own app.heem.Shell" has_owner app.heem.Shell
+wait_for "org.freedesktop.Notifications to be released" no_owner org.freedesktop.Notifications
+python3 "$REPO/scripts/linux-glue/standin-notification-owner.py" &
+STANDIN_PID=$!
+trap 'kill $SHELL_PID $STANDIN_PID 2>/dev/null || true; wait $SHELL_PID 2>/dev/null || true' EXIT
+wait_for "the stand-in owner to own the name" has_owner org.freedesktop.Notifications
+standin="$(owner org.freedesktop.Notifications)"
+gnome-extensions disable "$UUID"
+taken_from_standin() { local o; o="$(owner org.freedesktop.Notifications)"; [[ -n "$o" && "$o" != "$standin" ]]; }
+wait_for "GNOME to take the name from the stand-in owner" taken_from_standin
+now="$(owner org.freedesktop.Notifications)"
+echo "(c) stand-in owner held the name, extension disabled: owner is now = $now"
+[[ -n "$now" && "$now" != "$standin" ]] || fail "GNOME did not take the name from the stand-in owner"
 has_owner app.heem.Shell && fail "app.heem.Shell still has an owner after disabling"
 
 echo "PASS"

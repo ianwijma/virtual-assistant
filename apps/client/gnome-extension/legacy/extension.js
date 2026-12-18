@@ -6,15 +6,20 @@
 // - releases `org.freedesktop.Notifications`, so the Heem client can own it.
 // When it is disabled, GNOME Shell gets the name back.
 //
-// Before GNOME 45, GNOME Shell itself owns `org.freedesktop.Notifications`,
-// so the extension releases the name. (From GNOME 49 a helper process owns it;
-// that is handled in the build for GNOME 45 and later.)
+// Who owns `org.freedesktop.Notifications` depends on the GNOME version:
+// - A helper process, `org.gnome.Shell.Notifications`, on GNOME 42 (proven in
+//   a real GNOME Shell 42) and later: the extension ends that process, and
+//   starts it again on disable.
+// - GNOME Shell itself, on a shell without the helper: the extension releases
+//   the name.
+// The build for GNOME 45 and later is the same in this respect.
 
 const { Gio, GLib } = imports.gi;
 
 const BUS_NAME = "app.heem.Shell";
 const OBJECT_PATH = "/app/heem/Shell";
 const NOTIFICATIONS_NAME = "org.freedesktop.Notifications";
+const NOTIFICATIONS_HELPER_NAME = "org.gnome.Shell.Notifications";
 // D-Bus RequestName flag: take the name from an owner that allows it, else wait in the queue.
 const REPLACE_EXISTING = 2;
 
@@ -65,24 +70,84 @@ class HeemExtension {
       null,
       null,
     );
-    // GNOME Shell owns the name on this same connection. Any other owner is
-    // another notification service: leave it alone.
-    if (ownerOf(NOTIFICATIONS_NAME) === Gio.DBus.session.get_unique_name()) {
-      callBus("ReleaseName", "(s)", [NOTIFICATIONS_NAME], "(u)");
-    }
+    this._releaseNotifications();
   }
 
   disable() {
-    callBus(
-      "RequestName",
-      "(su)",
-      [NOTIFICATIONS_NAME, REPLACE_EXISTING],
-      "(u)",
-    );
-    Gio.bus_unown_name(this._nameOwnerId);
-    this._nameOwnerId = null;
-    this._exported.unexport();
-    this._exported = null;
+    this._stopWatching();
+    try {
+      this._takeNotificationsBack();
+    } finally {
+      // Our own interface goes away even when the hand-back throws.
+      Gio.bus_unown_name(this._nameOwnerId);
+      this._nameOwnerId = null;
+      this._exported.unexport();
+      this._exported = null;
+    }
+  }
+
+  // Makes room for the app. Remembers in `_handBack` what to do on disable.
+  _releaseNotifications() {
+    this._handBack = null;
+    const owner = ownerOf(NOTIFICATIONS_NAME);
+    if (owner === null) {
+      // Nobody owns it yet: the owner may still be starting (the helper is
+      // started by GNOME Shell). Release it when it appears.
+      this._watchId = Gio.bus_watch_name_on_connection(
+        Gio.DBus.session,
+        NOTIFICATIONS_NAME,
+        Gio.BusNameWatcherFlags.NONE,
+        () => {
+          this._stopWatching();
+          this._releaseNotifications();
+        },
+        null,
+      );
+      return;
+    }
+    if (owner === Gio.DBus.session.get_unique_name()) {
+      // GNOME Shell owns the name on this same connection.
+      callBus("ReleaseName", "(s)", [NOTIFICATIONS_NAME], "(u)");
+      this._handBack = "shell";
+    } else if (owner === ownerOf(NOTIFICATIONS_HELPER_NAME)) {
+      // The helper process owns the name (GNOME 42 and later).
+      const processId = callBus(
+        "GetConnectionUnixProcessID",
+        "(s)",
+        [owner],
+        "(u)",
+      );
+      GLib.spawn_command_line_async(`kill ${processId}`);
+      this._handBack = "helper";
+    }
+    // Any other owner is another notification service: leave it alone.
+  }
+
+  _stopWatching() {
+    if (this._watchId) Gio.bus_unwatch_name(this._watchId);
+    this._watchId = 0;
+  }
+
+  // Both ways ask for the name with "replace", so they also work when the app
+  // holds it with AllowReplacement.
+  _takeNotificationsBack() {
+    if (this._handBack === "helper") {
+      // The helper requests the name with "replace" when it starts.
+      callBus(
+        "StartServiceByName",
+        "(su)",
+        [NOTIFICATIONS_HELPER_NAME, 0],
+        "(u)",
+      );
+    } else if (this._handBack === "shell") {
+      callBus(
+        "RequestName",
+        "(su)",
+        [NOTIFICATIONS_NAME, REPLACE_EXISTING],
+        "(u)",
+      );
+    }
+    this._handBack = null;
   }
 }
 
