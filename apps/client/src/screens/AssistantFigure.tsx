@@ -125,20 +125,17 @@ export function AssistantFigure({
     let stopped = false;
     let player: DrivePlayer | null = null;
     const stops: (() => void)[] = [];
-    createDrivePlayer(canvas, packageUrl, null)
+    // The mark is set by the player's render path, after a frame was drawn
+    // without an error. The joined run reads it.
+    createDrivePlayer(canvas, packageUrl, null, undefined, () => {
+      if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
+    })
       .then((made) => {
         if (stopped) {
           made.dispose();
           return;
         }
         player = made;
-        // The model is loaded; after two frames of the loop the canvas holds
-        // a drawn figure. The joined run reads this mark.
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
-          }),
-        );
         // How many characters of the reply the page shows (the committed
         // chat text, tags removed): the tags at a text offset fire when the
         // count reaches them. Nothing is reported while no transcript is

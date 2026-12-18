@@ -62,7 +62,7 @@ if [ -z "${JOINED_IN_NAMESPACE:-}" ]; then
   # A fresh folder for every run: a unique one, or the one asked for in OUT,
   # which must not exist yet (an old run's data would make the run lie).
   if [ -n "${OUT:-}" ]; then
-    case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
+    OUT="$(realpath -m "$OUT")"
     [ ! -e "$OUT" ] || { echo "OUT already exists: $OUT" >&2; exit 1; }
     mkdir -p "$OUT"
   else
@@ -106,6 +106,9 @@ LIST_NAME="Joined list"
 ITEM_TEXT="Joined milk"
 TIMER_LABEL="Joined timer"
 TIMER_SECONDS=45
+# The density the desktop step chooses; the database row and the Audit row are
+# both checked against it (the setting starts as "compact").
+DENSITY_VALUE=roomy
 # What the stub answers; the reply tags are not shown in the chat.
 STUB_REPLY='Hello [[smile]] from the joined run. [[pause:300]] Glad to help.'
 STUB_REPLY_SHOWN='from the joined run'
@@ -269,7 +272,7 @@ env "${CONTROL_ENV[@]}" CONTROL_PORT="$PANEL_PORT" ORIGIN="https://localhost:$HT
 PIDS+=("$!")
 env "${CONTROL_ENV[@]}" CONTROL_PORT="$DESKTOP_PORT" DRIVER_URL="http://127.0.0.1:$DRIVER_PORT" APP_BINARY="$APP_BINARY" EMAIL="$EMAIL" \
   DEVICE_NAME="$DESKTOP_NAME" NOTIFICATION_TITLE="$NOTIFICATION_TITLE" TIMER_LABEL="$TIMER_LABEL" \
-  LIST_NAME="$LIST_NAME" ITEM_TEXT="$ITEM_TEXT" TIMER_SECONDS="$TIMER_SECONDS" STUB_REPLY_SHOWN="$STUB_REPLY_SHOWN" DB="$DB" XDOTOOL="$XDOTOOL" \
+  LIST_NAME="$LIST_NAME" ITEM_TEXT="$ITEM_TEXT" TIMER_SECONDS="$TIMER_SECONDS" STUB_REPLY_SHOWN="$STUB_REPLY_SHOWN" DENSITY_VALUE="$DENSITY_VALUE" DB="$DB" XDOTOOL="$XDOTOOL" \
   bun "$HERE/desktop.ts" >"$LOG/desktop.log" 2>&1 &
 PIDS+=("$!")
 wait_for 60 "the panel's step server" "! port_free $PANEL_PORT"
@@ -407,15 +410,13 @@ step "$DESKTOP_PORT" density
 if [[ "$ANSWER" == ok* ]]; then
   DENSITY_ANSWER="$ANSWER"
   # The server may need a few seconds to write what the app already saved.
-  need "the server holds no density change" "[ \"\$(db \"select count(*) from setting_changes where setting_key='density'\")\" -ge 1 ]"
+  need "the server holds no density change to $DENSITY_VALUE" "[ \"\$(db \"select count(*) from setting_changes where setting_key='density' and trim(new_value_json, '\\\"')='$DENSITY_VALUE'\")\" -ge 1 ]"
 fi
 if [[ "$ANSWER" == ok* ]]; then
   db_dump db-setting-changes.txt "select * from setting_changes"
-  # The value the desktop saved, as the server holds it: the Audit row shows it too.
-  NEW_DENSITY="$(db "select trim(new_value_json, '\"') from setting_changes where setting_key='density' order by setting_change_id desc limit 1")"
   # The value before the change, when the server holds one (else the row says "Not set").
-  OLD_DENSITY="$(db "select trim(coalesce(old_value_json, ''), '\"') from setting_changes where setting_key='density' order by setting_change_id desc limit 1")"
-  step "$PANEL_PORT" "audit?value=$NEW_DENSITY&old=$OLD_DENSITY"
+  OLD_DENSITY="$(db "select trim(coalesce(old_value_json, ''), '\"') from setting_changes where setting_key='density' and trim(new_value_json, '\"')='$DENSITY_VALUE' order by setting_change_id desc limit 1")"
+  step "$PANEL_PORT" "audit?value=$DENSITY_VALUE&old=$OLD_DENSITY"
   [[ "$ANSWER" == ok* ]] && ANSWER="ok ($DENSITY_ANSWER; $ANSWER)" || true
 fi
 clause "8 Density saved on the desktop shows in the panel's Audit view" "$ANSWER"

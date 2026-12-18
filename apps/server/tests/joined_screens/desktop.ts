@@ -11,7 +11,7 @@
 // Environment: CONTROL_PORT, DRIVER_URL, APP_BINARY, EVIDENCE, MAIL_DIR, EMAIL,
 // DEVICE_NAME, HOUSEHOLD_NAME, ASSISTANT_NAME (the new assistant), SET_UP_ASSISTANT
 // (the first one), NOTIFICATION_TITLE, TIMER_LABEL, LIST_NAME, ITEM_TEXT,
-// TIMER_SECONDS, DB, XDOTOOL, DISPLAY.
+// TIMER_SECONDS, DENSITY_VALUE, DB, XDOTOOL, DISPLAY.
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -804,9 +804,12 @@ const steps: Record<string, Step> = {
     await waitFor("the Density setting", () =>
       first(`//*[@role='radiogroup' and @aria-label='Density']`),
     );
-    const other = await waitFor("the other density", () =>
+    // The density run.sh chose (DENSITY_VALUE, "roomy"): the setting starts as
+    // "compact", so choosing it is a change.
+    const wanted = env("DENSITY_VALUE").toLowerCase();
+    const other = await waitFor(`the density ${wanted}`, () =>
       first(
-        `//*[@role='radiogroup' and @aria-label='Density']//*[@role='radio' and @aria-checked='false']`,
+        `//*[@role='radiogroup' and @aria-label='Density']//*[@role='radio' and @aria-checked='false' and (translate(@aria-label,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='${wanted}' or translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='${wanted}')]`,
       ),
     );
     const chosen = await run<string>(

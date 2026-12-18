@@ -181,10 +181,15 @@ const steps: Record<string, Step> = {
       .first();
     await title.waitFor({ timeout: 60_000 });
     await shot("panel-6-audit");
-    // Under the title the row shows the old value (struck through) and, after
-    // an arrow, the new value (bold): each is asserted in its own cell.
-    const oldCell = title.locator(
-      "xpath=following::span[contains(@class,'line-through')][1]",
+    // The row of that setting and device: the nearest ancestor of its title
+    // that holds the old value. Under the title the row shows the old value
+    // (struck through) and, after an arrow, the new value (bold): each is
+    // asserted in its own cell, and only inside this row.
+    const row = title.locator(
+      "xpath=ancestor::*[.//span[contains(@class,'line-through')]][1]",
+    );
+    const oldCell = row.locator(
+      "xpath=.//span[contains(@class,'line-through')]",
     );
     const newCell = oldCell.locator("xpath=following-sibling::span[last()]");
     const shownOld = ((await oldCell.textContent()) ?? "").trim();
