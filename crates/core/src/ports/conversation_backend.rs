@@ -83,13 +83,59 @@ pub enum ProcessShare {
     Many,
 }
 
-/// What a backend can do.
+/// Who runs the loop of a conversation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopRunner {
+    /// We do.
+    Ours,
+    /// The vendor's tool does.
+    Vendor,
+}
+
+/// Who keeps a conversation short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Compaction {
+    /// We do.
+    Ours,
+    /// The vendor's tool does, by itself.
+    Vendor,
+    /// The vendor's tool does, when asked.
+    VendorOnRequest,
+    /// It is switched off.
+    Off,
+}
+
+/// How a backend gets our tools.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolAccess {
+    /// Directly, as part of a request.
+    Direct,
+    /// Through our tool server, see [`ToolServerAccess`].
+    ToolServer,
+}
+
+/// What a backend can do. These are the differences that
+/// `docs/design/technical/harness/backends.md` lists between backends.
+///
+/// For the vendors' backends (Claude Code, Codex) these are fixed:
+/// `loop_runner` is [`LoopRunner::Vendor`], `copy` is true,
+/// `replaces_vendor_prompt` is true and `tool_access` is
+/// [`ToolAccess::ToolServer`]. They differ in `throw_away`,
+/// `conversations_per_process`, `compaction` and `prepared_turns`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BackendAbilities {
+    /// Who runs the loop.
+    pub loop_runner: LoopRunner,
     /// How it throws a turn away.
     pub throw_away: ThrowAway,
     /// Whether it can copy a conversation.
     pub copy: bool,
+    /// Whether our prompt replaces the vendor's own.
+    pub replaces_vendor_prompt: bool,
+    /// Who keeps a conversation short.
+    pub compaction: Compaction,
+    /// How it gets our tools.
+    pub tool_access: ToolAccess,
     /// How many conversations a process serves.
     pub conversations_per_process: ProcessShare,
     /// Whether it can prepare a turn ahead and throw it away unused.
@@ -109,35 +155,47 @@ pub enum TurnEndReason {
     Failed(String),
 }
 
-/// One piece of a turn.
+/// One piece of a turn. A backend answers with the events of the core
+/// (`docs/design/technical/harness/core.md`); each variant says which
+/// core event it becomes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BackendEvent {
-    /// The turn started.
+    /// The turn started. Becomes the core event "turn started".
     TurnStarted,
-    /// A piece of the answer text.
+    /// A piece of the answer text. Becomes "text".
     Text(String),
-    /// The vendor's loop started a tool call.
+    /// The vendor's loop started a tool call. Becomes "tool call started".
     ToolCallStarted {
         /// The id of the call.
         call_id: String,
         /// The tool's name.
         tool_name: String,
     },
-    /// A tool call is done.
+    /// A tool call is done. Becomes "tool call done".
     ToolCallDone {
         /// The id of the call.
         call_id: String,
     },
-    /// The tokens used so far.
+    /// The backend asks a question and waits for an answer. Becomes
+    /// "approval asked". The turn ends after it; the answer, given with
+    /// [`ConversationBackend::answer`], starts a new one.
+    QuestionAsked {
+        /// The id to answer with.
+        question_id: BackendQuestionId,
+        /// What the backend asks.
+        prompt: String,
+    },
+    /// The tokens used so far. Becomes "usage".
     Usage {
         /// Tokens read.
         input_tokens: u64,
         /// Tokens written.
         output_tokens: u64,
     },
-    /// The vendor's own session id, to resume from later.
+    /// The vendor's own session id, to resume from later. It has no core
+    /// event; the driver keeps it.
     SessionId(String),
-    /// The turn is over.
+    /// The turn is over. Becomes "turn ended" with the same reason.
     TurnEnded {
         /// Why it ended.
         reason: TurnEndReason,
@@ -182,13 +240,16 @@ pub trait ConversationBackend: SendOutsideWasm + SyncOutsideWasm {
         mark: TurnMark,
     ) -> Result<(), PortError>;
 
-    /// Copy a conversation with its history.
+    /// Copy a conversation with its history. The copy gets its own tool
+    /// server key, in `tool_server`, when the backend runs our tools through us.
     async fn copy(
         &self,
         conversation: &BackendConversationId,
+        tool_server: Option<ToolServerAccess>,
     ) -> Result<BackendConversationId, PortError>;
 
-    /// Answer a question the backend asked.
+    /// Answer a question the backend asked with
+    /// [`BackendEvent::QuestionAsked`].
     async fn answer(
         &self,
         conversation: &BackendConversationId,
@@ -210,12 +271,17 @@ mod tests {
 
     struct FakeBackend;
 
-    #[async_trait::async_trait]
+    #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+    #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
     impl ConversationBackend for FakeBackend {
         fn abilities(&self) -> BackendAbilities {
             BackendAbilities {
+                loop_runner: LoopRunner::Vendor,
                 throw_away: ThrowAway::No,
                 copy: false,
+                replaces_vendor_prompt: true,
+                compaction: Compaction::Off,
+                tool_access: ToolAccess::ToolServer,
                 conversations_per_process: ProcessShare::One,
                 prepared_turns: false,
             }
@@ -268,6 +334,7 @@ mod tests {
         async fn copy(
             &self,
             _conversation: &BackendConversationId,
+            _tool_server: Option<ToolServerAccess>,
         ) -> Result<BackendConversationId, PortError> {
             Err(PortError::refused("not supported"))
         }
