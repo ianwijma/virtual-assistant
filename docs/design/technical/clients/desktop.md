@@ -162,8 +162,14 @@ item. A new feature adds commands, and they can be bound at once.
   only for such a device. An exact match of the application name or
   window title wins. With several matches and no exact one nothing is
   done, and the client tells the assistant the request is ambiguous, with
-  the matching window titles. With no match it says so. The client
-  answers every device command with a reply message to the server. The
+  the matching window titles. With no match it says so. When both an
+  application name and a window title are given, an exact match needs
+  both to match exactly. When several windows match exactly, that also
+  counts as ambiguous: nothing is done and the client answers with their
+  titles. The client answers every device command with a reply message to
+  the server. When a command fails on the client, or the client cannot
+  try it, it sends no reply, and the assistant hears "no answer" after 5
+  seconds. The
   desktop app also announces the `open_settings` capability, and the
   assistant is offered "open the settings" only for a device that has
   it. See
@@ -583,4 +589,12 @@ are not gates.
 
 ## Open questions
 
-None at the moment.
+To confirm (readings of decision 1784):
+
+- Reading: when several windows match exactly, that also counts as
+  ambiguous: nothing is done and the device answers with their titles.
+- Reading: when a command fails on the device, or the device cannot try
+  it, it sends no reply, and the assistant hears "no answer" after 5
+  seconds.
+- Reading: when both an application name and a window title are given,
+  an exact match needs both to match exactly.

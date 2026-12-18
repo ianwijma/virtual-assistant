@@ -96,8 +96,14 @@ window of another application, picked by application name or window
 title. An exact match of the application name or window title wins.
 With several matches and no exact one nothing is done, and the device
 tells the assistant the request is ambiguous, with the matching window
-titles. With no match it says so. The device answers every device
-command with a reply message to the server. The window actions are
+titles. With no match it says so. When both an application name and a
+window title are given, an exact match needs both to match exactly.
+When several windows match exactly, that also counts as ambiguous:
+nothing is done and the device answers with their titles. The device
+answers every device command with a reply message to the server. When a
+command fails on the device, or the device cannot try it, it sends no
+reply, and the assistant hears "no answer" after 5 seconds. The window
+actions are
 offered only to a device with the `window_control` capability. "Open the
 settings" is offered only to a device with the `open_settings`
 capability: it can open its own settings when asked. The desktop app
@@ -132,4 +138,12 @@ its list of modules.
 
 ## Open questions
 
-None at the moment.
+To confirm (readings of decision 1784):
+
+- Reading: when several windows match exactly, that also counts as
+  ambiguous: nothing is done and the device answers with their titles.
+- Reading: when a command fails on the device, or the device cannot try
+  it, it sends no reply, and the assistant hears "no answer" after 5
+  seconds.
+- Reading: when both an application name and a window title are given,
+  an exact match needs both to match exactly.
