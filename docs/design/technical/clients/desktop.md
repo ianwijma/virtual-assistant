@@ -576,4 +576,15 @@ are not gates.
 
 ## Open questions
 
-None at the moment.
+- When several windows match a window action, which one is acted on?
+  Suggested answer: an exact match of the application name or title
+  wins; with several matches and no exact one, nothing is done and the
+  device tells the assistant the request is ambiguous, with the matching
+  titles. This needs a reply message from the device to the server.
+  Until answered, the device acts only when exactly one window matches.
+- Which devices are offered "open the settings"? Suggested answer: a
+  new capability "can open its settings when asked" (`open_settings`),
+  set by the desktop app now and by the phone and tablet once they
+  handle the command; the tool is offered only with it. Until answered,
+  every device is offered it and it reports only that the command was
+  sent.

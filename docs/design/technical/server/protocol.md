@@ -372,3 +372,9 @@ components that its version knows.
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
+- Which devices are offered "open the settings"? Suggested answer: a
+  new capability "can open its settings when asked" (`open_settings`),
+  set by the desktop app now and by the phone and tablet once they
+  handle the command; the tool is offered only with it. Until answered,
+  every device is offered it and it reports only that the command was
+  sent.
