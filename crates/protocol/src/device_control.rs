@@ -78,6 +78,9 @@ pub enum DeviceCommandResult {
         /// The titles of the windows that matched.
         window_titles: Vec<String>,
     },
+    /// Sent at once when the device could not carry the command out: it lost
+    /// the display, or the window manager did not apply the change.
+    Failed,
 }
 
 /// One device to the server: how it carried out a command. The device sends

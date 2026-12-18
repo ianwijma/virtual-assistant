@@ -1143,7 +1143,7 @@ export type DeviceCommandResult = { "type": "done" } | { "type": "no_match" } | 
 /**
  * The titles of the windows that matched.
  */
-window_titles: Array<string>, };
+window_titles: Array<string>, } | { "type": "failed" };
 
 export type DeviceCommand = { 
 /**
