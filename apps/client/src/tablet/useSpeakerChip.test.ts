@@ -32,7 +32,7 @@ function watch() {
   return { send, push, shown, watcher };
 }
 
-test("a touch on a recognised chip reports it, then the chip is a guest", () => {
+test("a touch on a recognised chip reports it and keeps the chip until the server sends guest", () => {
   const { send, push, shown, watcher } = watch();
   push("speaker.recognised", {
     chip: 1,
@@ -47,6 +47,8 @@ test("a touch on a recognised chip reports it, then the chip is a guest", () => 
   });
   watcher.reportWrongMatch();
   expect(send).toHaveBeenCalledWith("speaker.wrong_match", { chip: 1 });
+  expect(shown.at(-1)).toMatchObject({ kind: "person", chip: 1 });
+  push("speaker.guest", {});
   expect(shown.at(-1)).toEqual({ kind: "guest" });
 });
 

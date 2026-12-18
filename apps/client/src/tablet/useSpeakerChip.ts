@@ -20,7 +20,7 @@ export type SpeakerChipState =
 export const unnamedPersonLabel = "Someone";
 
 export type SpeakerChipWatcher = {
-  /** A touch on the person's chip: report it, then go on as a guest. */
+  /** A touch on the person's chip: report it. The chip changes when the server sends `speaker.guest`. */
   reportWrongMatch: () => void;
   stop: () => void;
 };
@@ -65,8 +65,9 @@ export function watchSpeakerChip(
   return {
     reportWrongMatch: () => {
       if (current?.kind !== "person") return;
+      // The chip stays until the server sends `speaker.guest`: it discards a
+      // stale report, and only an accepted one changes the conversation.
       bridge.send("speaker.wrong_match", { chip: current.chip });
-      set({ kind: "guest" });
     },
     stop: () => {
       for (const stop of stops) stop();
