@@ -238,5 +238,6 @@ clipboard item are decided as drawn. They are written out in
 - Which thread draws the solid one-colour small logo for the tray
   (decision 451), and when? The tray uses the app icon
   `apps/client/src-tauri/icons/icon.png` until it exists.
-  Suggested answer: the visual design thread draws it as part of the icon
-  set. The client uses the app icon until then.
+  Pending: decided that the Linux glue thread draws the tray icon, from
+  the project's butterfly figure; the choice of drawing is pending with
+  the owner. The client uses the app icon until then.

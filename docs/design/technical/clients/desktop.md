@@ -338,8 +338,20 @@ screen that holds the pointer. On Wayland each is different:
   `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME Shell
   releases the name. From GNOME 49 a separate GNOME helper process owns
   it, which the extension cannot release, so it ends that process, and
-  starts it again when the extension is disabled. (A reading of decision
-  727, to confirm.)
+  starts it again when the extension is disabled. On GNOME 42 too a
+  separate GNOME helper may own the name, so the extension hands over
+  whatever owns it. (A reading of decision 727, to confirm.)
+- **The extension supports a wide range of GNOME versions, older ones
+  included,** because the owner uses an older GNOME. The build for GNOME
+  before 45 is tested in a real older shell, not only syntax-checked.
+  (A reading, to confirm.)
+- **After the desktop carries out Open or Reply on the source of a
+  captured notification, it closes the notification there,** so the
+  application sees it as handled.
+- **The launcher key and the push-to-talk key each open their own
+  GlobalShortcuts portal session.** Both keys in one portal session is
+  later work; until then the launcher key binds after push-to-talk, since
+  on GNOME two binds at the same moment lose the first one.
 - **The push-to-talk key is registered through the GlobalShortcuts
   portal on Wayland, and through the Tauri global-shortcut plugin on
   X11.** Where the portal is missing, the registration fails and is
@@ -621,17 +633,34 @@ are not gates.
   `org.freedesktop.Notifications` to the app. Before GNOME 49, GNOME
   Shell releases the name. From GNOME 49 a separate GNOME helper process
   owns it, which the extension cannot release, so the extension ends that
-  process, and starts it again when the extension is disabled.
-- After the desktop carries out Open or Reply on the source of a captured
-  Linux notification, should it also close that notification (send
-  `NotificationClosed`), so the application sees it as handled? Today it
-  does not. It is also listed in
+  process, and starts it again when the extension is disabled. On GNOME 42
+  too a separate GNOME helper may own the name (review finding), so the
+  extension hands over whatever owns it.
+  Reading: the extension supports a wide range of GNOME versions, older
+  ones included, because the owner uses an older GNOME; the build for
+  GNOME before 45 is tested in a real older shell, not only
+  syntax-checked.
+- Once the app is the notification service, a captured notification is
+  only forwarded; nothing shows it on the machine at once. Which part
+  shows the local popup? It is also listed in
   [notifications and routing](../server/notifications-and-routing.md#open-questions).
-  Suggested answer: yes. Close it after Open, and after Reply too.
-- The launcher key and the push-to-talk key each open their own
-  GlobalShortcuts portal session. Tested: two sessions bound one after the
-  other both work on KDE and GNOME. On GNOME, two binds at the same moment
-  lost the first one.
-  Suggested answer: the desktop binds both keys in one portal session
-  (one bind call), which removes the race. Until then, the launcher key
-  binds after push-to-talk.
+  Suggested answer: the Notification cards package shows a captured
+  notification as a local card at once; until then the gap is accepted in
+  development builds.
+- The design gives Linux glue the application a copy came from on Wayland
+  and GNOME (decision 1603) and window control on Wayland (table under
+  "Linux desktops"), but the Linux glue package lists neither.
+  Suggested answer: the source application of a copy is a follow-up step
+  of Linux glue (decision 1603), after this pull request; window control
+  on Wayland and GNOME is a later step of the Device control package.
+- On KDE Plasma, Plasma owns `org.freedesktop.Notifications` and does not
+  let another program take it, so the desktop app captures nothing there.
+  What should the app do on Plasma? Leave Plasma as the service and
+  capture nothing on Plasma for now, or replace Plasma's notifications
+  with a Plasma add-on later.
+- Which thread draws the solid one-colour small logo for the tray
+  (decision 451), and when? It is also listed in
+  [the visual desktop design](../../visual/desktop.md#open-questions).
+  Pending: decided that the Linux glue thread draws the tray icon, from
+  the project's butterfly figure; the choice of drawing is pending with
+  the owner. The client uses the app icon until then.

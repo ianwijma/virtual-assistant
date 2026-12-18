@@ -117,7 +117,9 @@ approvals and questions from an assistant. How it looks is in
 - **On a desktop:** local applications, such as a chat program or a
   finished build. The desktop is the notification service of that machine,
   so it shows the popup at once. It then forwards the notification to the
-  server, where it is routed like any other and kept in history.
+  server, where it is routed like any other and kept in history. After
+  the desktop carries out Open or Reply on the source, it closes the
+  notification there, so the application sees it as handled.
 
 ## Notifications on every personal device
 
@@ -432,10 +434,18 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- After the desktop carries out Open or Reply on the source of a captured
-  Linux notification, should it also close that notification (send
-  `NotificationClosed`), so the application sees it as handled? Today it
-  does not. It is also listed in
+- Once the app is the notification service, a captured notification is
+  only forwarded; nothing shows it on the machine at once, which "Sources"
+  asks for. Which part shows the local popup? It is also listed in
   [the desktop](../clients/desktop.md#open-questions).
-  Suggested answer: yes. Close it after Open, and after Reply too.
+  Suggested answer: the Notification cards package shows a captured
+  notification as a local card at once; until then the gap is accepted in
+  development builds.
+- A captured chat notification may offer a reply (KDE's inline reply),
+  but it is forwarded with `needs_answer: false`, so the launcher offers
+  no Reply.
+  Suggested answer: `NotificationForwarded` gets a field `can_reply` (a
+  shared-interface change in a small pull request of its own) and the
+  launcher offers Reply when it is set, without making it a required
+  answer.
 
